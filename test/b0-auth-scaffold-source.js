@@ -66,6 +66,18 @@ ok(/const allowed = valid \|\| \(!strict && mode !== "enforced"\)/.test(TOKEN_FN
   'strict client entry must require an active client and current token without changing the global flag');
 ok(/!CLIENT_ENTRY_VIEWS\.has\(view\)/.test(TOKEN_FN),
   'client-token-verify must reject unsupported client-entry views');
+// Every database call is bounded, the audit insert cannot hold the answer, and the budgets fit inside the
+// browser's 8 s preflight (a 150 s hang on 2026-11-10 showed a client "We could not verify this link").
+{
+  const n = (re) => Number((TOKEN_FN.match(re) || [])[1]);
+  const read = n(/const READ_TIMEOUT_MS = (\d+);/), audit = n(/const AUDIT_TIMEOUT_MS = (\d+);/);
+  ok(read > 0 && audit > 0 && 2 * read + audit < 8000, 'client-token-verify stage budgets must sum under the browser 8 s');
+  ok(/bounded\("auth_mode", READ_TIMEOUT_MS/.test(TOKEN_FN) && /bounded\("token_lookup", READ_TIMEOUT_MS/.test(TOKEN_FN)
+    && /bounded\("audit_insert", AUDIT_TIMEOUT_MS/.test(TOKEN_FN), 'every client-token-verify database call must be bounded');
+  ok((TOKEN_FN.match(/\.abortSignal\(signal\)/g) || []).length === 3, 'each bounded call must pass its abort signal');
+  ok(/audit row skipped/.test(TOKEN_FN), 'a slow audit insert must be skipped, not fail the verdict');
+  ok(/"verify_timeout" \}, 503\)/.test(TOKEN_FN), 'a timed-out read must answer a retryable 5xx');
+}
 ok(/reason: !allowed && strict \? "invalid_link" : reason/.test(TOKEN_FN)
   && /slug: valid \|\| !strict \? slug : undefined/.test(TOKEN_FN),
   'strict denials must not expose whether a client, token row, or token value matched');
