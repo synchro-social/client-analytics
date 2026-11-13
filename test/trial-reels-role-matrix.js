@@ -1,0 +1,47 @@
+'use strict';
+/*
+ * Trial version card, step 1b (plan docs/plans/2026-11-trial-version-card/plan.md, round 17 L3): the role-by-action
+ * matrix of trial-reels. `staffAllows` (supabase/functions/trial-reels/logic.mjs) is now the only guard on who may do
+ * what: the placement push carries the admin key, so production-write's role policy no longer backstops any trial
+ * move. This pins every action the function answers today, for every staff key, plus the actions steps 4 and 5 add
+ * (Clear, Schedule, Unschedule), so a new action is refused for an editor and the automation key unless it is listed.
+ * Fully offline.
+ */
+const path = require('node:path');
+const fs = require('node:fs');
+let passed = 0;
+const failures = [];
+function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
+
+(async () => {
+  const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
+  const answered = [...new Set([...src.matchAll(/action === "([a-z_]+)"/g)].map((m) => m[1]))].sort();
+  const READS = ['list', 'list_many', 'read'];
+  // What an editor's key may write (Q9, V2, V3): links, a new cut, adding and importing versions, a version's fields.
+  const CREATIVE = ['version_link_set', 'version_new_cut', 'version_add', 'versions_import', 'version_fields_set'];
+  // Steps 4 and 5 (plan): Start trial, Clear the winner, Schedule and Unschedule. Their names as the plan gives them.
+  const LATER = ['trial_start', 'trial_clear', 'schedule', 'unschedule', 'winner_set', 'winner_undo'];
+  const all = [...new Set(answered.concat(READS, LATER))].sort();
+
+  ok(answered.length >= 15, `the function answers ${answered.length} actions (read from index.ts)`);
+  for (const action of all) {
+    const read = READS.includes(action);
+    ok(L.staffAllows('admin', action) === true, `admin key: ${action} allowed`);
+    ok(L.staffAllows('smm', action) === true, `SMM key: ${action} allowed`);
+    ok(L.staffAllows('creative', action) === (read || CREATIVE.includes(action)), `editor key: ${action} ${read || CREATIVE.includes(action) ? 'allowed' : 'refused'}`);
+    ok(L.staffAllows('automation', action) === read, `automation key: ${action} ${read ? 'allowed (read)' : 'refused'}`);
+    ok(L.staffAllows('', action) === read && L.staffAllows('unknown', action) === read, `no role or an unknown role: ${action} ${read ? 'allowed (read)' : 'refused'}`);
+  }
+  for (const a of ['trial_start', 'trial_clear', 'schedule', 'unschedule']) {
+    ok(!L.staffAllows('creative', a), `round 17 L3: an editor's key may not ${a}`);
+  }
+  // The function asks staffAllows before any staff write, so the matrix above is what a key meets.
+  ok(/principal\.kind === "staff" && !staffAllows\(principal\.role, action\)\) throw new Refusal\(403, "role_not_allowed"\)/.test(src), 'index.ts refuses a staff key staffAllows does not allow (403 role_not_allowed)');
+  ok(/staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(src), 'list_many asks staffAllows too');
+  const logic = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'), 'utf8');
+  ok(/staffAllows[\s\S]{0,600}only guard/.test(logic) || /only guard[\s\S]{0,600}export function staffAllows/.test(logic), 'logic.mjs says staffAllows is the only guard (round 17 L3)');
+
+  console.log(`\ntrial-reels-role-matrix: ${passed} passed, ${failures.length} failed`);
+  process.exit(failures.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,1470 @@
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
+import {
+  _toastEl, hideToast, showConfirm, showNotify, showToast
+} from './040-shared-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
+import { wlNormalizeClient } from './070-core-client-names.js';
+import {
+  CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
+  _calUpsertFetch, computeOverallStatus
+} from './120-calendar-flags-write-repair.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { closeCalImport } from './134-calendar-prefs-mount.js';
+import { CAL_LOAD_TIMEOUT_MS, _calCacheWrite, _calV2Log } from './150-calendar-hydration-import.js';
+import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
+import {
+  _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput,
+  _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu
+} from './170-calendar-links-status.js';
+import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
+import { _calStringifyComments } from './190-calendar-approval-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    function _calMigratePostShape(p) {
+        if (!p || typeof p !== 'object') return p;
+        const legacy = _calNormStatus(p.status || 'In Progress');
+        const hasV = !!String(p.video_status   || '').trim();
+        const hasG = !!String(p.graphic_status || '').trim();
+        const hasC = !!String(p.caption_status || '').trim();
+        // Only seed sub-statuses from the overall when this is a legacy row
+        // with no sub-statuses at all. Otherwise a blank sub means "untouched"
+        // — and seeding it from `status` (which is the worst-of) would clobber
+        // an approved component the moment a sibling moved to Tweaks Needed.
+        const isLegacyOnly = !hasV && !hasG && !hasC;
+        p.video_status   = hasV ? _calNormStatus(p.video_status)   : (isLegacyOnly ? legacy : 'In Progress');
+        p.graphic_status = hasG ? _calNormStatus(p.graphic_status) : (isLegacyOnly ? legacy : 'In Progress');
+        p.caption_status = hasC ? _calNormStatus(p.caption_status) : (isLegacyOnly ? legacy : 'In Progress');
+        // Title status is independent of the overall card status and is NEVER
+        // seeded from the legacy `status`. It stays empty until an SMM engages
+        // it, so existing / non-YouTube cards never surface a title review and
+        // computeOverallStatus (which ignores it anyway) is unaffected.
+        p.title_status = String(p.title_status || '').trim() ? _calNormStatus(p.title_status) : '';
+        ['video_deliverable_id', 'graphic_deliverable_id'].forEach(k => { if (p[k] == null) p[k] = ''; });
+        ['thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at'].forEach(k => { if (p[k] == null) p[k] = ''; });
+        p.video_comments   = _calLoadCommentsField(p, 'video_tweaks',   p.tweaks);
+        p.graphic_comments = _calLoadCommentsField(p, 'graphic_tweaks', '');
+        p.caption_comments = _calLoadCommentsField(p, 'caption_tweaks', '');
+        p.title_comments   = _calLoadCommentsField(p, 'title_tweaks',   '');
+        // Per-comment merge clock. Legacy comments (and any written before the
+        // field existed) lack updated_at; seed it from created_at so newer-wins
+        // comparisons in the CRDT merge are always well-defined and a later
+        // resolve/delete reliably beats the original.
+        [p.video_comments, p.graphic_comments, p.caption_comments, p.title_comments].forEach(arr => {
+            if (Array.isArray(arr)) arr.forEach(c => { if (c && !c.updated_at) c.updated_at = c.created_at || ''; });
+        });
+        p.comments = p.video_comments;
+        p.status = computeOverallStatus(p);
+        // Seed the local Kasper-seen cache from the sheet's cross-device
+        // `kasper_seen` column (CSV of components), so a device that's never
+        // touched this post still knows which components have been to Kasper.
+        String(p.kasper_seen || '').split(',').map(s => s.trim()).filter(Boolean)
+            .forEach(c => _calMarkKasperSeen(p.id, c));
+        return p;
+    }
+    /* Returns the comments array for a given component. Falls back to the
+       legacy `comments` field for any component when the sub-arrays haven't
+       been seeded yet (defensive). */
+    function _calCommentsFor(post, comp) {
+        if (!post) return [];
+        if (comp === 'graphic') return Array.isArray(post.graphic_comments) ? post.graphic_comments : [];
+        if (comp === 'caption') return Array.isArray(post.caption_comments) ? post.caption_comments : [];
+        if (comp === 'title') return Array.isArray(post.title_comments) ? post.title_comments : [];
+        if (Array.isArray(post.video_comments)) return post.video_comments;
+        return Array.isArray(post.comments) ? post.comments : [];
+    }
+    /* Per-message audience + type, with back-compat defaults for legacy rows
+       (which carry neither field):
+         · audience — who may see the thread. Messages authored by the TEAM
+           (Kasper or the SMM) default to 'internal' (team-only); a client's
+           own message defaults to 'client'. This default doubles as the safety
+           net for historical review-tab change-requests that were saved with no
+           audience tag: an SMM tweak must never be client-visible, so an
+           untagged team message is internal by default. Anything genuinely
+           meant for the client carries an explicit audience:'client', which
+           always wins over the default. A thread's audience is set on its ROOT
+           message; replies inherit it (see _calCommentsForView).
+         · is_tweak — whether the message is a change-request that flips the
+           component to Tweaks Needed and pings the editor. Every legacy
+           message was a tweak, so absent the field we treat it as true. */
+    function _calMsgAudience(c) {
+        if (!c) return 'client';
+        if (c.audience === 'internal' || c.audience === 'client') return c.audience;
+        return (c.role === 'kasper' || c.role === 'smm') ? 'internal' : 'client';
+    }
+    function _calMsgIsTweak(c) {
+        if (!c) return false;
+        if (typeof c.is_tweak === 'boolean') return c.is_tweak;
+        return true;
+    }
+    /* Revision number for a NEW change-request on this component: the Nth tweak
+       (1-based), counting existing change-requests on the same component. Stamped
+       on the tweak at creation so the UI can show "Tweak #2 / #3 …" — the
+       "leave no room for error" history the title review (and every component)
+       wants, without re-deriving it on every render. */
+    function _calNextTweakRound(post, comp) {
+        const list = _calCommentsFor(post, comp);
+        if (!Array.isArray(list)) return 1;
+        return list.filter(c => c && _calMsgIsTweak(c) && !c.deleted).length + 1;
+    }
+    /* Render-side wrapper: same data as _calCommentsFor, but the client-link
+       view only ever sees threads addressed to the client. A thread's audience
+       lives on its ROOT message and replies inherit it. We also hard-hide
+       anything Kasper authored, belt-and-braces, so the client can never see
+       internal review chatter even on a mis-tagged thread. Save/update paths
+       keep using _calCommentsFor (unfiltered) — we hide from this one
+       audience, we never *drop* messages from the row. */
+    function _calCommentsForView(post, comp) {
+        let list = _calCommentsFor(post, comp);
+        if (!Array.isArray(list)) return [];
+        // Tombstoned (soft-deleted) comments stay in storage so the delete
+        // propagates and can't be resurrected by a stale merge or a laggy
+        // poll, but they never render or count for anyone. `hidden` is the same
+        // idea for audit-suppressed comments (e.g. legacy cross-client feedback
+        // that bled onto the wrong client's row): the text is preserved in the
+        // sheet (hide-not-delete) but never shown or counted. The save path uses
+        // _calCommentsFor (unfiltered) so these are never written away.
+        list = list.filter(c => c && (!c.deleted || c.canonical) && !c.hidden);
+        if (!_isClientLink) return list;
+        // Resolve each message's thread-root so a reply inherits the root's
+        // audience (replies point straight at the root via parent_id).
+        const byId = new Map();
+        for (const c of list) if (c && c.id) byId.set(c.id, c);
+        const rootAudience = (c) => {
+            const root = (c.parent_id && byId.has(c.parent_id)) ? byId.get(c.parent_id) : c;
+            return _calMsgAudience(root);
+        };
+        return list.filter(c => {
+            if (!c) return false;
+            if (c.role === 'kasper') return false;   // never expose Kasper authorship
+            return rootAudience(c) === 'client';      // only client-addressed threads
+        });
+    }
+    function _calSetCommentsFor(post, comp, arr) {
+        if (!post) return;
+        const list = Array.isArray(arr) ? arr : [];
+        // Keep both the parsed-array form and the wire-string form in sync.
+        // _calMigratePostShape re-parses from the *_tweaks string on every
+        // load (cache hydrate, polling refresh, etc.) — if the string is
+        // stale the parsed array gets blown away. Updating both here means
+        // a freshly added comment survives a reload before the upsert has
+        // even reached the sheet.
+        const str = _calStringifyComments(list);
+        if (comp === 'graphic') { post.graphic_comments = list; post.graphic_tweaks = str; return; }
+        if (comp === 'caption') { post.caption_comments = list; post.caption_tweaks = str; return; }
+        if (comp === 'title') { post.title_comments = list; post.title_tweaks = str; return; }
+        post.video_comments = list;
+        post.comments = list;
+        post.video_tweaks = str;
+        post.tweaks = str;
+    }
+    /* Maps a component to its Linear issue URL column. Caption has no Linear
+       counterpart. */
+    function _calLinearUrlFor(post, comp) {
+        if (!post) return '';
+        if (comp === 'graphic') return String(post.graphic_linear_issue_id || '').trim();
+        if (comp === 'caption' || comp === 'title') return '';
+        return String(post.linear_issue_id || '').trim();
+    }
+    /* A production component is linked when either epoch can resolve it: the
+       legacy Linear URL column or the native deliverable-id column. Keep every
+       Kasper gate and staff pill lock on this one predicate so a native-only
+       thumbnail remains visible and actionable after the Graphics flip. */
+    /* Linear is retired (owner + Lighthouse, 2026-09-24): a component is
+       linked only when it carries its own SyncView deliverable id. A stored
+       Linear URL with no deliverable id reads as ABSENT -- the pill shows the
+       honest locked N/A instead of an editable status the gateway refuses
+       with native_link_required, and the card offers SyncView's own "add the
+       missing video/thumbnail". The stored URL is not read here, not cleared
+       and not rewritten anywhere. */
+    function _calCompLinked(post, comp) {
+        if (!post) return false;
+        if (comp === 'graphic') return !!String(post.graphic_deliverable_id || '').trim();
+        if (comp === 'video') return !!String(post.video_deliverable_id || '').trim();
+        return true;
+    }
+    /* WHAT A COMPONENT PILL SHOULD DISPLAY (owner ruling 2026-08-20).
+       A video/graphic slot with no Linear sub-issue has no work item behind
+       it, so "In Progress" is a claim the card cannot support. The SMM card
+       already greys and disables such a pill; the client had no signal at all.
+       Both now read N/A.
+
+       ONE helper for four render paths -- the calendar card, the samples card
+       and both in-place pill updaters -- because they drift otherwise: an
+       in-place update that recomputed the label from the stored status would
+       quietly put "In Progress" back on a pill the full render had shown as
+       N/A.
+
+       DISPLAY ONLY. Callers keep the STORED status in `data-val` and in every
+       write path. The owner ruled on 2026-08-19 that N/A is a manual SMM
+       choice the system must never write, and the reconcilers park a card
+       whose STORED status is N/A, so a write here would change reconciliation
+       behaviour too.
+
+       A finished state is never masked: Approved / Scheduled / Posted are the
+       states the client is entitled to see, and one must not vanish behind
+       N/A just because its link was removed. Caption and title are unaffected
+       -- _calCompLinked reports them linked by design, since neither has a
+       Linear sub-issue in the first place. */
+    function _calPillDisplayStatus(post, comp, stored) {
+        if (_CAL_CLIENT_READY_STATES.has(stored)) return stored;
+        return _calCompLinked(post, comp) ? stored : 'N/A';
+    }
+    const CAL_PREFS_KEY = 'syncview_calendar_prefs';
+    /* Per-client month/status filters: { <slug>: { month, status } }. Filters
+       are scoped to the client whose calendar set them — switching tabs must
+       not drag May's filter onto a client you last viewed under All months. */
+    const CAL_FILTERS_KEY = 'syncview_cal_filters_v1';
+    const CAL_PINS_KEY  = 'syncview_calendar_pins';
+    const CAL_SAVE_DEBOUNCE_MS = 650;
+    /* Platforms a post can be marked for. The SMM enables a subset via the
+       kebab → Edit platforms menu (per-client localStorage); each card then
+       toggles individual icons on/off to record where the post is going. */
+    const CAL_PLATFORMS = [
+        { key: 'instagram', label: 'Instagram', color: 'var(--sv-fg-e4405f)',
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" stroke="none"/></svg>' },
+        { key: 'tiktok', label: 'TikTok', color: 'var(--sv-fg-000000)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 3v3.5c1.1.9 2.5 1.5 4 1.5v3.4c-1.5 0-2.8-.4-4-1.1v6.2a5.8 5.8 0 1 1-5.8-5.8c.3 0 .6 0 .9.1v3.5a2.4 2.4 0 1 0 1.7 2.2V3z"/></svg>' },
+        { key: 'youtube', label: 'YouTube', color: 'var(--sv-fg-ff0000)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5 3z"/></svg>' },
+        { key: 'facebook', label: 'Facebook', color: 'var(--sv-fg-1877f2)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.7-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>' },
+        { key: 'linkedin', label: 'LinkedIn', color: 'var(--sv-fg-0a66c2)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.4 3H3.6A.6.6 0 0 0 3 3.6v16.8c0 .3.3.6.6.6h16.8a.6.6 0 0 0 .6-.6V3.6a.6.6 0 0 0-.6-.6zM8.3 18.3H5.7V9.8h2.6zM7 8.6a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11.3 9.7h-2.6v-4.1c0-1 0-2.3-1.4-2.3s-1.6 1.1-1.6 2.2v4.2H10V9.8h2.5v1.1h.1c.4-.6 1.2-1.3 2.5-1.3 2.7 0 3.2 1.8 3.2 4.1z"/></svg>' },
+        { key: 'x', label: 'X (Twitter)', color: 'var(--sv-fg-000000)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 3h3.1l-6.8 7.7L22 21h-6.3l-4.9-6.5L5.2 21H2l7.3-8.3L1.8 3h6.5l4.4 5.9zm-1.1 16h1.7L7.7 4.8H5.9z"/></svg>' },
+        { key: 'threads', label: 'Threads', color: 'var(--sv-fg-000000)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.2 22h-.1c-3 0-5.4-1-6.9-2.9C3.8 17.4 3 15 3 12.1V12c0-2.9.8-5.3 2.2-7C6.7 3 9.1 2 12.1 2c3.7 0 6.3 1.3 7.6 4l-1.9 1.1c-.9-1.9-2.6-2.8-5.7-2.9-2.3 0-4.1.7-5.2 2C5.8 7.4 5.2 9.4 5.2 12s.6 4.6 1.7 5.9c1.1 1.3 2.9 2 5.2 2 2 0 3.4-.5 4.6-1.6.7-.7 1.2-1.5 1.5-2.5-.5-.4-1.1-.7-1.8-.9-.5 1.7-1.7 2.7-3.5 2.7-1.7 0-2.9-.7-3.6-1.9-.7-1.2-.6-2.7.2-3.7 1.1-1.3 3.1-1.6 5.6-1 0-1.6-.8-2.5-2.3-2.5-1.3 0-2 .5-2.5 1.5l-1.8-1.1c.7-1.5 2.1-2.5 4.3-2.5 2.3 0 4.4 1.3 4.4 4.5v.1c1.1.4 2 .9 2.8 1.6 1 .9 1.5 2 1.5 3.4 0 2.6-2.5 5.3-7.2 5.3z"/></svg>' },
+        { key: 'pinterest', label: 'Pinterest', color: 'var(--sv-fg-e60023)',
+          icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12c0 4.2 2.6 7.8 6.3 9.3-.1-.8-.2-2 0-2.9.2-.8 1.2-5 1.2-5s-.3-.6-.3-1.5c0-1.4.8-2.5 1.8-2.5.9 0 1.3.7 1.3 1.4 0 .9-.6 2.2-.9 3.4-.2 1 .5 1.8 1.5 1.8 1.8 0 3.1-1.9 3.1-4.6 0-2.4-1.7-4.1-4.2-4.1-2.9 0-4.6 2.1-4.6 4.4 0 .9.3 1.8.8 2.3 0 .1 0 .2-.1.3l-.3 1.2c0 .2-.2.3-.4.1-1.2-.6-2-2.4-2-3.9 0-3.2 2.3-6.1 6.6-6.1 3.4 0 6.1 2.4 6.1 5.7 0 3.4-2.2 6.2-5.2 6.2-1 0-2-.5-2.3-1.1l-.6 2.4c-.2.9-.8 2-1.2 2.7.9.3 1.9.4 2.9.4 5.5 0 10-4.5 10-10S17.5 2 12 2z"/></svg>' },
+    ];
+    const CAL_PLATFORM_BY_KEY = Object.fromEntries(CAL_PLATFORMS.map(p => [p.key, p]));
+    const CAL_ENABLED_PLATFORMS_KEY = 'syncview_cal_enabled_platforms_v1';
+    function _calEnabledPlatformsLocal(slug) {
+        if (!slug) return [];
+        try {
+            const raw = localStorage.getItem(CAL_ENABLED_PLATFORMS_KEY);
+            const map = raw ? JSON.parse(raw) : {};
+            const list = Array.isArray(map[slug]) ? map[slug] : [];
+            return list.filter(k => CAL_PLATFORM_BY_KEY[k]);
+        } catch { return []; }
+    }
+    function _calEnabledPlatforms(slug) {
+        if (!slug) return [];
+        // Prefer the shared settings row: it's persisted to the backend, so the
+        // CLIENT view and other SMM devices see the same platform icons (the set
+        // used to be localStorage-only, so the client saw none at all). localStorage
+        // stays a first-paint cache. Settings apply to the current client only.
+        try {
+            if (calState && slug === calClientSlug(calState.client)
+                && calState.settings && Array.isArray(calState.settings.enabled_platforms)) {
+                return calState.settings.enabled_platforms.filter(k => CAL_PLATFORM_BY_KEY[k]);
+            }
+        } catch {}
+        return _calEnabledPlatformsLocal(slug);
+    }
+    function _calSetEnabledPlatforms(slug, list) {
+        if (!slug) return;
+        try {
+            const raw = localStorage.getItem(CAL_ENABLED_PLATFORMS_KEY);
+            const map = raw ? JSON.parse(raw) : {};
+            map[slug] = (list || []).filter(k => CAL_PLATFORM_BY_KEY[k]);
+            localStorage.setItem(CAL_ENABLED_PLATFORMS_KEY, JSON.stringify(map));
+        } catch {}
+    }
+    function _calPostPlatforms(post) {
+        const raw = String((post && post.platforms) || '').trim();
+        if (!raw) return [];
+        return raw.split(',').map(s => s.trim().toLowerCase()).filter(k => CAL_PLATFORM_BY_KEY[k]);
+    }
+    /* Alt caption — a second, platform-specific caption (e.g. a LinkedIn
+       rewrite) stored in caption_alt / caption_alt_platform. It is NOT a
+       fourth component: it shares the caption sub-status, tweaks thread and
+       client approval, so the approval flow is untouched — both captions
+       are reviewed and approved together. On the card it renders as two
+       browser-style tabs above a single caption box (no extra height). */
+    const _calCapTabState = new Map();     // pid -> 'main' | 'alt' (session-local active tab)
+    const _calAltCapDraftPlat = new Map(); // pid -> platform picked for an alt tab whose text hasn't been saved yet
+    function _calAltCapLabel(post) {
+        const key = String((post && post.caption_alt_platform) || '').trim().toLowerCase();
+        const p = CAL_PLATFORM_BY_KEY[key];
+        return p ? p.label : 'Alt';
+    }
+    /* Label + icon + colour for one caption section in a review preview.
+       `which` = 'main' | 'alt'. Main gets a neutral text glyph; the alt gets
+       its platform's coloured icon so the two read as clearly different. */
+    function _calCapSecMeta(which, p) {
+        const textIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+        if (which !== 'alt') return { label: 'Main caption', ico: textIco, color: 'var(--sv-fg-111110)' };
+        const key = String((p && p.caption_alt_platform) || '').trim().toLowerCase();
+        const pl = CAL_PLATFORM_BY_KEY[key];
+        return { label: (pl ? pl.label : 'Alt') + ' caption', ico: pl ? pl.icon : textIco, color: pl ? pl.color : 'var(--sv-fg-111110)' };
+    }
+    function _calReviewCapCardHtml(which, p, text) {
+        const m = _calCapSecMeta(which, p);
+        return `<div class="cal-review-cap-card">
+            <div class="cal-review-cap-head"><span class="cal-review-cap-ico" style="background:${m.color}">${m.ico}</span>${_calEsc(m.label)}</div>
+            <div class="cal-review-preview-caption">${text ? _calEsc(text) : '<em>No caption yet.</em>'}</div>
+        </div>`;
+    }
+    function _calAltCapPlatKey(pid, post) {
+        // The saved platform is only authoritative once alt TEXT is saved
+        // with it. A platform column with no text (e.g. residue from the
+        // pre-tabs UI) must not beat the platform the SMM just picked for
+        // a fresh draft tab.
+        const saved = String((post && post.caption_alt_platform) || '').trim().toLowerCase();
+        const hasText = !!String((post && post.caption_alt) || '').trim();
+        if (hasText && saved) return saved;
+        return _calAltCapDraftPlat.get(pid) || saved || 'linkedin';
+    }
+    function _calCapBlockHtml(pid, p, editableText, isBlank) {
+        // `pid` arrives attr-escaped from _calCardHtml (same convention as
+        // every other inline handler on the card).
+        const alt = String(p.caption_alt || '');
+        // The draft marker is redundant only once the alt caption TEXT is
+        // saved (the tab then persists from sheet data). A saved platform
+        // with no text — residue from the pre-tabs UI, or text deleted by
+        // hand — must NOT clear it, or the tab would vanish the moment the
+        // SMM creates it on such a card ("click Instagram, nothing happens").
+        if (alt.trim() && String(p.caption_alt_platform || '').trim()) _calAltCapDraftPlat.delete(pid);
+        const hasAlt = !!alt.trim() || _calAltCapDraftPlat.has(pid);
+        const canEdit = !_isClientLink && !isBlank;
+        let active = _calCapTabState.get(pid) || 'main';
+        if (active === 'alt' && !hasAlt) active = 'main';
+        const platKey = _calAltCapPlatKey(pid, p);
+        const platLabel = (CAL_PLATFORM_BY_KEY[platKey] || {}).label || 'Alt';
+        const chevIco = `<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5L5 6.5l3-3"/></svg>`;
+        const xIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>`;
+        const capToggle = `<button type="button" class="cal-cap-toggle" tabindex="-1" hidden onclick="_calToggleCaption(this)" title="Expand / collapse"><span class="cal-cap-toggle-txt">Show more</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></button>`;
+        let tabsHtml = '';
+        if (hasAlt) {
+            tabsHtml = `<div class="cal-cap-tabs">
+                <button type="button" class="cal-cap-tab${active === 'main' ? ' is-active' : ''}" data-captab="main" onclick="_calCapTabSwitch('${pid}','main')">Caption</button>
+                <button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" data-captab="alt" onclick="_calCapAltTabClick(event,'${pid}',this)" title="${canEdit ? _calEscAttr(platLabel) + ' caption. Click to switch platform.' : _calEscAttr(platLabel) + ' caption'}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span><span class="cal-cap-tab-x" onclick="_calAltCapRemove(event,'${pid}')" title="Remove the ${_calEscAttr(platLabel)} caption">${xIco}</span>` : ''}</button>
+            </div>`;
+        } else if (canEdit) {
+            tabsHtml = `<div class="cal-cap-tabs">
+                <button type="button" class="cal-altcap-add" onclick="_calCapTabAddMenu(event,'${pid}',this)" title="Add a caption for another platform. It’s approved together with the main one."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg>Alt caption</button>
+            </div>`;
+        }
+        const genBtn = canEdit ? _calCapGenBtnHtml(p) : '';
+        return `${tabsHtml}
+            <div class="cal-cap-wrap${active === 'alt' ? ' captab-off' : ''}" data-capwrap="main" onclick="_calCaptionWrapClick(event,this)">
+                <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption" placeholder="Caption" oninput="_calOnCaptionInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!editableText ? ' readonly' : ''}>${_calEsc(p.caption)}</textarea>
+                <div class="cal-cap-fade" aria-hidden="true"></div>
+                ${capToggle}
+                ${genBtn}
+                ${canEdit ? _calCapAiToolsHtml(p) : ''}
+            </div>
+            ${hasAlt ? `<div class="cal-cap-wrap${active === 'alt' ? '' : ' captab-off'}" data-capwrap="alt" onclick="_calCaptionWrapClick(event,this)">
+                <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption_alt" placeholder="${_calEscAttr(platLabel)} caption" oninput="_calOnAltCapInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!(editableText && (_calClientMayEditText(p.id, 'caption_alt') || isBlank)) ? ' readonly' : ''}>${_calEsc(alt)}</textarea>
+                <div class="cal-cap-fade" aria-hidden="true"></div>
+                ${capToggle}
+            </div>` : ''}`;
+    }
+    /* Rebuilds the caption block in place (tab row + both textareas) after a
+       tab is added / removed / re-platformed. Preserves any typed-but-unsaved
+       text by harvesting the live textarea values before the rebuild. */
+    function _calCapBlockRepaint(pid, focusAlt) {
+        const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
+        const block = card ? card.querySelector(`[data-capblock="${pid}"]`) : null;
+        const post = calState.posts.find(p => p.id === pid);
+        if (!card || !block || !post) return;
+        const vals = {};
+        block.querySelectorAll('textarea[data-fld]').forEach(t => { vals[t.dataset.fld] = t.value; });
+        const isBlank = _calIsBlankId(pid);
+        const editableCaption = _calClientMayEditText(pid, 'caption') || isBlank;
+        block.innerHTML = _calCapBlockHtml(pid, post, editableCaption, isBlank);
+        block.querySelectorAll('textarea[data-fld]').forEach(t => {
+            if (vals[t.dataset.fld] != null) t.value = vals[t.dataset.fld];
+            _calRefreshCaption(t, false);
+        });
+        if (focusAlt) {
+            const ta = block.querySelector('[data-capwrap="alt"] textarea');
+            if (ta) ta.focus();
+        }
+    }
+    function _calCapTabSwitch(pid, which) {
+        _calCapTabState.set(pid, which);
+        const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
+        if (!card) return;
+        card.querySelectorAll('.cal-cap-tab[data-captab]').forEach(b => b.classList.toggle('is-active', b.dataset.captab === which));
+        card.querySelectorAll('[data-capwrap]').forEach(w => w.classList.toggle('captab-off', w.dataset.capwrap !== which));
+        const ta = card.querySelector(`[data-capwrap="${which}"] textarea`);
+        if (ta) _calRefreshCaption(ta, false);
+    }
+    /* Alt tab: first click switches to it; clicking it again while active
+       opens the platform picker (SMM only). The ✕ inside the tab removes. */
+    function _calCapAltTabClick(e, pid, btn) {
+        if (e && e.target.closest('.cal-cap-tab-x')) return;
+        const active = _calCapTabState.get(pid) || 'main';
+        if (active !== 'alt') { _calCapTabSwitch(pid, 'alt'); return; }
+        if (_isClientLink) return;
+        _calCapPlatMenu(e, pid, btn, 'change');
+    }
+    function _calCapTabAddMenu(e, pid, btn) { _calCapPlatMenu(e, pid, btn, 'add'); }
+    /* Platform picker — portaled to <body> with the exact positioning and
+       outside-click/scroll/resize close behaviour of the status menus (it
+       rides the same _calOpenStatusMenu slot). */
+    function _calCapPlatMenu(event, pid, triggerEl, mode) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        const menuKey = pid + '|altcap';
+        if (_calOpenStatusMenu && _calOpenStatusMenu.key === menuKey) { _calCloseStatusMenu(); return; }
+        _calCloseStatusMenu();
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post || !triggerEl) return;
+        const current = (mode === 'change') ? _calAltCapPlatKey(pid, post) : '';
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu';
+        menu.innerHTML = `<div class="cal-cap-tab-menu-head">${mode === 'change' ? 'Platform for this caption' : 'Add a caption for…'}</div>`
+            + CAL_PLATFORMS.map(pl => `<button type="button" class="cal-fld-status-item cal-cap-tab-menu-item${pl.key === current ? ' active' : ''}" onclick="_calCapPlatPick('${pid}','${pl.key}','${mode}')"><span class="cal-cap-tab-menu-ico" style="background:${pl.color}">${pl.icon}</span>${_calEsc(pl.label)}</button>`).join('');
+        document.body.appendChild(menu);
+        const rect = triggerEl.getBoundingClientRect();
+        const menuW = Math.max(menu.offsetWidth, 200);
+        const menuH = menu.offsetHeight;
+        let left = rect.left;
+        const maxLeft = window.innerWidth - menuW - 10;
+        if (left > maxLeft) left = maxLeft;
+        if (left < 10) left = 10;
+        menu.style.left = left + 'px';
+        const gap = 5;
+        const spaceBelow = window.innerHeight - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+        let top;
+        if (menuH <= spaceBelow || spaceBelow >= spaceAbove) {
+            /* Math.max floor: with a menu taller than the viewport the inner
+               Math.min goes NEGATIVE and the top of the list leaves the screen.
+               The CSS cap above makes that unreachable in practice; this is the
+               second line of defence, because the cap depends on a stylesheet
+               rule and this does not. */
+            top = Math.max(10, Math.min(rect.bottom + gap, window.innerHeight - menuH - 10));
+        } else {
+            top = Math.max(10, rect.top - menuH - gap);
+        }
+        menu.style.top = top + 'px';
+        menu.style.minWidth = '200px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: menuKey, comp: 'altcap', el: menu, triggerEl });
+    }
+    function _calCapPlatPick(pid, key, mode) {
+        _calCloseStatusMenu();
+        if (!CAL_PLATFORM_BY_KEY[key]) return;
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post) return;
+        if (mode === 'add') {
+            _calAltCapDraftPlat.set(pid, key);
+            _calCapTabState.set(pid, 'alt');
+            _calCapBlockRepaint(pid, true);
+            return;
+        }
+        // Change the platform of an existing alt caption. The draft map is
+        // always updated too: while the alt text is unsaved the tab label
+        // resolves from the draft, so without this the new pick wouldn't
+        // show. Persist only if the row already carries alt data.
+        _calAltCapDraftPlat.set(pid, key);
+        if (String(post.caption_alt || '').trim() || String(post.caption_alt_platform || '').trim()) {
+            post.caption_alt_platform = key;
+            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+            _calPendingEdits[pid].caption_alt_platform = key;
+            if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+            _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
+        }
+        _calCapBlockRepaint(pid, false);
+    }
+    /* Typing in the alt caption also queues the resolved platform key, so the
+       label always travels with the text even when the tab is still a local
+       draft (platform never explicitly saved). */
+    function _calOnAltCapInput(ta) {
+        if (_calClientFieldEditBlocked(ta)) return;
+        const pid = ta.dataset.pid;
+        if (pid) {
+            const post = calState.posts.find(p => p.id === pid);
+            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+            _calPendingEdits[pid].caption_alt_platform = _calAltCapPlatKey(pid, post);
+        }
+        _calOnCaptionInput(ta);
+    }
+    function _calAltCapRemove(e, pid) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        if (_isClientLink) return;   // alt-caption editing is SMM-only
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post) return;
+        const doRemove = () => {
+            const hadSaved = !!String(post.caption_alt || '').trim() || !!String(post.caption_alt_platform || '').trim();
+            post.caption_alt = '';
+            post.caption_alt_platform = '';
+            _calAltCapDraftPlat.delete(pid);
+            _calCapTabState.set(pid, 'main');
+            if (hadSaved) {
+                if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+                _calPendingEdits[pid].caption_alt = '';
+                _calPendingEdits[pid].caption_alt_platform = '';
+                if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+                _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
+            } else if (_calPendingEdits[pid]) {
+                delete _calPendingEdits[pid].caption_alt;
+                delete _calPendingEdits[pid].caption_alt_platform;
+            }
+            _calCapBlockRepaint(pid, false);
+        };
+        // Only ask when there's text to lose — removing an empty draft tab
+        // shouldn't nag.
+        const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
+        const liveTa = card ? card.querySelector('[data-capwrap="alt"] textarea') : null;
+        const liveText = (liveTa ? liveTa.value : String(post.caption_alt || '')).trim();
+        if (liveText) showConfirm(`Remove the ${_calAltCapLabel(post)} caption?`, 'Its text will be deleted from this post.', doRemove, 'Remove');
+        else doRemove();
+    }
+    /* Per-card color tag — for grouping into batches. Four named colors plus
+       the empty "no color" state. Persisted as post.color via the upsert. */
+    const CAL_COLORS = ['red', 'amber', 'emerald', 'indigo'];
+    const CAL_COLOR_HEX = { red: 'var(--sv-misc-ef4444)', amber: 'var(--sv-misc-f59e0b)', emerald: 'var(--sv-misc-10b981)', indigo: 'var(--sv-misc-6366f1)' };
+    function _calPostColor(post) {
+        const c = String((post && post.color) || '').toLowerCase();
+        return CAL_COLORS.includes(c) ? c : '';
+    }
+    function _calColorTagHtml(post, ro) {
+        const color = _calPostColor(post);
+        // Read-only / client view: surface the colour as a passive, read-only
+        // dot — but only when the SMM actually tagged the card (no colour, no
+        // dot), and never the interactive picker.
+        if (ro || _isClientLink) {
+            if (!color) return '';
+            return `<span class="cal-card-color-tag has-color is-readonly" data-color="${color}" title="Color tag. Shows which batch this card is in."><span class="cal-card-color-tag-dot"></span></span>`;
+        }
+        const pid = _calEscAttr(post.id);
+        return `<button type="button" class="cal-card-color-tag${color ? ' has-color' : ''}"${color ? ` data-color="${color}"` : ''} title="Tag this card with a color" onclick="_calOpenColorPicker(event,'${pid}')"><span class="cal-card-color-tag-dot"></span></button>`;
+    }
+    let _calColorPickerOpenFor = null;
+    function _calOpenColorPicker(e, pid) {
+        if (e) e.stopPropagation();
+        if (_calColorPickerOpenFor === pid) { _calCloseColorPicker(); return; }
+        _calCloseColorPicker();
+        const thumb = document.querySelector(`.cal-card[data-pid="${pid}"] .cal-card-thumb`);
+        if (!thumb) return;
+        const picker = document.createElement('div');
+        picker.className = 'cal-card-color-picker is-open';
+        picker.dataset.colorPickerPid = pid;
+        picker.innerHTML = `
+            <button type="button" class="cal-card-color-pick is-clear" data-color="" title="No color" onclick="_calSetCardColor(event,'${pid}','')"></button>
+            ${CAL_COLORS.map(c => `<button type="button" class="cal-card-color-pick" data-color="${c}" style="background:${CAL_COLOR_HEX[c]}" title="${c}" onclick="_calSetCardColor(event,'${pid}','${c}')"></button>`).join('')}`;
+        thumb.appendChild(picker);
+        _calColorPickerOpenFor = pid;
+        svLayerOpen({
+            key: 'cal-color',
+            region: () => document.querySelector('.cal-card-color-picker[data-color-picker-pid="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
+            opener: thumb.querySelector('.cal-card-color-tag'),
+            isOpen: () => _calColorPickerOpenFor === pid,
+            close: () => _calCloseColorPicker(),
+        });
+        setTimeout(() => { document.addEventListener('click', _calMaybeCloseColorPicker, { capture: true }); }, 0);
+    }
+    function _calMaybeCloseColorPicker(e) {
+        if (e.target.closest('.cal-card-color-picker')) return;
+        if (e.target.closest('.cal-card-color-tag')) return;
+        _calCloseColorPicker();
+    }
+    function _calCloseColorPicker() {
+        document.querySelectorAll('.cal-card-color-picker').forEach(p => p.remove());
+        document.removeEventListener('click', _calMaybeCloseColorPicker, { capture: true });
+        _calColorPickerOpenFor = null;
+        svLayerRelease('cal-color', { focus: true });
+    }
+    function _calSetCardColor(e, pid, color) {
+        if (e) e.stopPropagation();
+        if (_isClientLink) return;   // colour tagging is SMM-only
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post) return;
+        post.color = String(color || '');
+        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+        _calPendingEdits[pid].color = post.color;
+        // Reflect on every dot for this post (thumb, month, week) without a
+        // full re-render so the change feels instant.
+        document.querySelectorAll(`.cal-card[data-pid="${pid}"] .cal-card-color-tag`).forEach(tag => {
+            if (post.color) { tag.classList.add('has-color'); tag.dataset.color = post.color; }
+            else { tag.classList.remove('has-color'); tag.removeAttribute('data-color'); }
+        });
+        document.querySelectorAll(`.cal-month-pill[data-cal-move="${pid}"], .cal-week-card[data-cal-move="${pid}"]`).forEach(pill => {
+            if (post.color) pill.setAttribute('data-color', post.color);
+            else pill.removeAttribute('data-color');
+        });
+        _calCloseColorPicker();
+        if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+        _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, 200);
+    }
+    /* ── Multi-select bulk colour ──────────────────────────────────────
+       The colour select-mode swatch row (clear + the four named colours)
+       shown in the bottom select bar; clicking one applies it to every
+       selected card. Rendered disabled until at least one card is picked
+       (see _calSyncSelectionUI). */
+    function _calBulkColorSwatchesHtml() {
+        const sw = (c) => `<button type="button" class="cal-bulk-color-swatch${c ? '' : ' is-clear'}" data-bulk-color="${c}"${c ? ` style="background:${CAL_COLOR_HEX[c]}"` : ''} title="${c ? ('Set ' + c) : 'Clear color'}" onclick="_calApplyBulkColor(event,'${c}')" disabled></button>`;
+        return sw('') + CAL_COLORS.map(sw).join('');
+    }
+    /* Apply one colour (or clear) to every selected card at once. Mirrors the
+       single-card picker's optimistic-then-persist path, but pools the saves
+       (same bound as bulk archive) so a big selection doesn't spike n8n. */
+    async function _calApplyBulkColor(e, color) {
+        if (e) e.stopPropagation();
+        if (_isClientLink) return;   // bulk colour tagging is SMM-only
+        const value = CAL_COLORS.includes(color) ? color : '';
+        const ids = Array.from(calState.selected).filter(id => id && !_calIsBlankId(id));
+        if (!ids.length) return;
+        ids.forEach(pid => {
+            const post = calState.posts.find(p => p.id === pid);
+            if (!post) return;
+            post.color = value;
+            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+            _calPendingEdits[pid].color = value;
+        });
+        // Selection captured — drop out of select mode so the blue overlays and
+        // the swatch bar clear, then repaint with the new dots in place.
+        calState.selectMode = false;
+        calState.selectAction = 'archive';
+        calState.selected = new Set();
+        calState.lastSel = null;
+        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(b => b.classList.remove('active'));
+        _calRenderBody({ preserveScroll: true });
+        // Persist through the same per-card flush the picker uses, pooled.
+        ids.forEach(pid => { if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; } });
+        const results = await _calRunPooled(ids, CAL_BULK_ARCHIVE_CONCURRENCY, pid => _calFlushCardSave(pid));
+        /* The card save never rejects: it catches its own failure and marks the
+           card (`_saveError`). Counting rejections therefore always found none,
+           so this said "Color updated" for colours that were not saved. Count
+           the cards the save marked as failed as well. */
+        const failed = results.filter(r => r.status === 'rejected').length
+            // ("Not saved yet: ..." is an older change still waiting on the card, put back
+            // after a save that worked; it does not mean this colour failed.)
+            + ids.filter(pid => { const p = calState.posts.find(x => x.id === pid); return !!(p && p._saveError && !/^Not saved yet: /.test(String(p._saveError))); }).length;
+        if (failed) showNotify('Some colors were not saved', failed + ' of ' + ids.length + " couldn't be saved — they'll retry on the next edit or refresh.");
+        else showNotify('Color updated', ids.length + ' post' + (ids.length === 1 ? '' : 's') + ' set to ' + (value || 'no') + ' color.');
+    }
+    function _calPlatformsStripHtml(post, ro) {
+        const slug = calClientSlug(calState.client);
+        const enabled = _calEnabledPlatforms(slug);
+        if (!enabled.length) return '';
+        const active = new Set(_calPostPlatforms(post));
+        // Client view shows only the selected platforms — no muted icons
+        // for platforms that aren't part of this post. Drop the whole
+        // strip if the post hasn't been tagged with any.
+        const keys = ro ? enabled.filter(k => active.has(k)) : enabled;
+        if (!keys.length) return '';
+        const pid = _calEscAttr(post.id);
+        const cells = keys.map(k => {
+            const p = CAL_PLATFORM_BY_KEY[k];
+            if (!p) return '';
+            const on = active.has(k);
+            const handler = ro ? '' : ` onclick="_calTogglePostPlatform(event,'${pid}','${k}')"`;
+            const disabled = ro ? ' disabled' : '';
+            const aria = `${p.label}${on ? ' (selected)' : ''}`;
+            return `<button type="button" class="cal-card-platform-btn${on ? ' is-active' : ''}" data-platform="${k}" data-platform-pid="${pid}" title="${_calEscAttr(aria)}" aria-label="${_calEscAttr(aria)}"${handler}${disabled}>${p.icon}</button>`;
+        }).join('');
+        return `<div class="cal-card-platforms" data-platforms-strip="${pid}">${cells}</div>`;
+    }
+    function _calTogglePostPlatform(e, pid, key) {
+        if (e) e.stopPropagation();
+        if (_isClientLink) return;   // per-card platform tagging is SMM-only (client view is read-only)
+        if (!CAL_PLATFORM_BY_KEY[key]) return;
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post) return;
+        const current = _calPostPlatforms(post);
+        const i = current.indexOf(key);
+        if (i >= 0) current.splice(i, 1); else current.push(key);
+        const csv = current.join(',');
+        post.platforms = csv;
+        // Removing YouTube ends any title review on this card: title_status is
+        // meaningful only on an engaged YouTube card, so leaving it set strands
+        // an unreachable review state (it drops from every queue but persists in
+        // the data, and would resurrect if YouTube were re-added). Clear the
+        // status — the title_tweaks comment history is kept — and persist the
+        // cleared value alongside the platform change.
+        const _titleStranded = (key === 'youtube' && i >= 0 && _calTitleEngaged(post));
+        if (_titleStranded) post.title_status = '';
+        // Reflect on the strip without redrawing the whole card so the
+        // toggle feels instant. Other strips for this post (if any) get
+        // refreshed too.
+        document.querySelectorAll(`[data-platforms-strip="${pid}"] [data-platform="${key}"]`).forEach(btn => {
+            const on = current.includes(key);
+            btn.classList.toggle('is-active', on);
+            const p = CAL_PLATFORM_BY_KEY[key];
+            const aria = `${p.label}${on ? ' (selected)' : ''}`;
+            btn.setAttribute('title', aria);
+            btn.setAttribute('aria-label', aria);
+        });
+        // Toggling YouTube while title review is on flips whether the title
+        // status pill should show — that's structural (a pill added/removed),
+        // which the in-place strip tweak above can't do, so redraw the card.
+        // Also redraw when we just cleared a stranded title (its pill must go).
+        if (key === 'youtube' && (_calIsTitleReviewOn() || _titleStranded)) {
+            try { _calRenderBody({ preserveScroll: true }); } catch {}
+        }
+        if (_titleStranded) { try { showToast('Title review ended — YouTube removed from this card.'); } catch {} }
+        // Persist via the usual debounced save path so the platforms field
+        // rides on the next upsert with the rest of the post.
+        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+        _calPendingEdits[pid].platforms = csv;
+        if (_titleStranded) _calPendingEdits[pid].title_status = '';
+        if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+        _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
+    }
+    function openCalPlatformsEditor() {
+        if (_isClientLink) return;   // platform set is SMM-only (client sees the icons, can't edit them)
+        if (!calState.client) return;
+        const slug = calClientSlug(calState.client);
+        const enabled = new Set(_calEnabledPlatforms(slug));
+        const ovl = document.getElementById('calImportOverlay');
+        const modal = document.getElementById('calImportModal');
+        if (!ovl || !modal) return;
+        ovl.classList.add('open');
+        document.body.classList.add('cal-modal-open');
+        const rowsHtml = CAL_PLATFORMS.map(p => `
+            <label class="cal-platforms-row" data-platform-row="${p.key}">
+                <input type="checkbox" data-platform-edit="${p.key}"${enabled.has(p.key) ? ' checked' : ''}>
+                <span class="cal-platforms-row-icon" style="background:${p.color}">${p.icon}</span>
+                <span class="cal-platforms-row-label">${_calEsc(p.label)}</span>
+            </label>`).join('');
+        modal.innerHTML = `
+            <div class="cal-import-head">
+                <button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                <h3>Platform</h3>
+                <p>Pick which platforms appear as icons on every <strong>${_calEsc(calState.client)}</strong> card. Click an icon on a card to mark that the post is going to that platform.</p>
+            </div>
+            <div class="cal-import-body">
+                <div class="cal-platforms-grid">${rowsHtml}</div>
+            </div>
+            <div class="cal-import-foot">
+                <button class="cal-import-btn-ghost" onclick="closeCalImport()">Cancel</button>
+                <button class="cal-import-btn-primary" onclick="_calSavePlatformsSelection()">Save</button>
+            </div>`;
+    }
+    function _calSavePlatformsSelection() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal || !calState.client) return;
+        const slug = calClientSlug(calState.client);
+        const picked = [];
+        modal.querySelectorAll('input[data-platform-edit]').forEach(cb => {
+            if (cb.checked) picked.push(cb.getAttribute('data-platform-edit'));
+        });
+        const apply = () => {
+            _calSetEnabledPlatforms(slug, picked);   // localStorage first-paint cache
+            // Persist to the shared settings row so the client view + other SMM devices
+            // pick up the platform icons (was localStorage-only, so the client saw none).
+            if (slug === calClientSlug(calState.client)) _calSaveSettings({ enabled_platforms: picked });
+            closeCalImport();
+            try { _calRenderBody({ preserveScroll: true }); } catch {}
+        };
+        // Saving an EMPTY set hides the platform strip AND the per-card platform
+        // toggles on every card — on the client view and all devices — and it's
+        // recoverable only by re-opening this editor. Confirm before wiping so a
+        // stray "Save" with nothing ticked can't silently strip every card. The
+        // platforms modal stays open behind the confirm, so Cancel returns the
+        // user to their selection.
+        if (!picked.length) {
+            showConfirm('Hide all platform icons?',
+                'No platforms are selected, so every card will show no platform tags — on the client view and all devices — until you pick at least one again here.',
+                apply, 'Hide all');
+            return;
+        }
+        apply();
+    }
+
+    const calState = {
+        view: 'organizer',
+        client: null,
+        posts: [],
+        postsClient: null,   // the client whose posts were last read from the server (150 loadCalendarPosts)
+        loading: false,
+        error: null,
+        monthCursor: null,
+        weekCursor: null,
+        previewId: null,
+        embedded: false,
+        zoom: 'default',
+        selectMode: false,
+        selectAction: 'archive',
+        selected: new Set(),
+        lastSel: null,
+        monthFilter: null,
+        statusFilter: 'all',
+        cardStatusFilter: { mode: 'show', picks: [] },   // overall card status: show only / hide these (see _calNormCardStatusFilter)
+        // How the Sheet strip is ordered: 'manual' (the drag-and-drop order
+        // stored in order_index — the default and the only mode that existed
+        // before) or 'date' (auto-organized by scheduled date). See
+        // _calOrganizerSort: 'date' is a VIEW-ONLY sort. It never writes
+        // order_index, so flipping back restores the manual order untouched.
+        sortMode: 'manual',
+        settings: { collab_mode: false, title_review: false },
+    };
+
+    /* Per-client calendar settings ride on a sentinel row inside the same
+       Google Sheet tab the posts live on, written via the existing
+       calendar-upsert-post webhook. id is fixed so the row is found/updated
+       in place; the JSON payload lives in the `caption` cell (the only
+       cell wide enough to hold structured data without a schema change).
+       The row is split off from `json.posts` immediately on load so it never
+       renders, never gets archived, and never participates in the
+       de-duplication or filter passes that run over real posts. */
+    const CAL_SETTINGS_PID = 'p_cal_settings';
+    const CAL_SETTINGS_DEFAULTS = { collab_mode: false, title_review: false };
+    /* The backend sentinel row is the SHARED source of truth for these
+       per-client settings: collab mode is something every SMM and the client
+       view must agree on, so whatever the backend holds is what the toggle
+       must show. localStorage is only (a) a first-paint cache so a refresh
+       isn't blank while the network responds, and (b) a short-lived optimistic
+       overlay for a toggle the user JUST made on this device — it outranks the
+       backend for at most CAL_SETTINGS_LOCAL_TRUST_MS after it's written, then
+       the backend always wins. That cap is the fix for the stuck-switch bug:
+       a local toggle whose best-effort backend sync silently failed used to
+       keep a newer _ts forever, so the backend's real value could never
+       reclaim the switch on that device (one SMM saw collab OFF while the
+       client view, and every other device, saw it ON). */
+    const CAL_SETTINGS_LS_KEY = 'syncview_calendar_settings_v1';
+    /* How long a freshly-written local value may outrank the backend. Long
+       enough to cover an optimistic toggle propagating through n8n/Supabase
+       (seconds, occasionally up to ~a minute); short enough that a failed or
+       abandoned write reconciles to the shared truth almost immediately. */
+    const CAL_SETTINGS_LOCAL_TRUST_MS = 120000;
+    function _calLoadLocalSettings(slug) {
+        if (!slug) return null;
+        try {
+            const raw = localStorage.getItem(CAL_SETTINGS_LS_KEY);
+            const map = raw ? JSON.parse(raw) : null;
+            if (!map || typeof map !== 'object') return null;
+            const row = map[slug];
+            return (row && typeof row === 'object') ? Object.assign({}, CAL_SETTINGS_DEFAULTS, row) : null;
+        } catch { return null; }
+    }
+    function _calSaveLocalSettings(slug, settings) {
+        if (!slug) return;
+        try {
+            const raw = localStorage.getItem(CAL_SETTINGS_LS_KEY);
+            const map = (raw && typeof JSON.parse(raw) === 'object') ? JSON.parse(raw) : {};
+            map[slug] = Object.assign({}, CAL_SETTINGS_DEFAULTS, settings || {});
+            localStorage.setItem(CAL_SETTINGS_LS_KEY, JSON.stringify(map));
+        } catch {}
+    }
+    function _calIsSettingsId(pid) { return String(pid || '') === CAL_SETTINGS_PID; }
+    function _calSplitSettings(rows) {
+        const settings = Object.assign({}, CAL_SETTINGS_DEFAULTS);
+        const posts = [];
+        let found = false;
+        if (!Array.isArray(rows)) return { settings, posts, found };
+        for (const r of rows) {
+            if (!r) continue;
+            if (_calIsSettingsId(r.id)) {
+                found = true;
+                const raw = String(r.caption || '').trim();
+                if (raw) {
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === 'object') Object.assign(settings, parsed);
+                    } catch {}
+                }
+            } else {
+                posts.push(r);
+            }
+        }
+        return { settings, posts, found };
+    }
+    /* Decide which collab settings win when a fresh backend snapshot arrives.
+       The backend is authoritative; the local value is kept ONLY while it is
+       both newer than the backend AND still inside the trust window (an
+       in-flight / just-made optimistic toggle on this device). Otherwise the
+       backend value is adopted, so a stale local value — including one left
+       behind by a failed sync — can never permanently mask the shared state.
+       Pure and side-effect free so the rule can be unit-tested in isolation. */
+    function _calReconcileSettings(local, backend, nowMs) {
+        const backendTs = Number((backend && backend._ts) || 0);
+        const localTs = Number((local && local._ts) || 0);
+        const localFresh = localTs > 0 && (nowMs - localTs) < CAL_SETTINGS_LOCAL_TRUST_MS;
+        if (localTs > backendTs && localFresh) return { settings: local, source: 'local' };
+        return { settings: Object.assign({}, CAL_SETTINGS_DEFAULTS, backend), source: 'backend' };
+    }
+    function _calIsCollabOn() { return !!(calState.settings && calState.settings.collab_mode); }
+    /* Who may drag a pill onto a day to (re)schedule it: staff only. A client link never drags on Month or Week,
+       Collaborative mode or not (owner, 2026-10-18); its dates are the team's to move. */
+    function _calCanDragCards() { return !_isClientLink; }
+    // Tail of the serialized settings-write queue (see _calSaveSettings).
+    let _calSettingsWriteChain = Promise.resolve();
+    async function _calSaveSettings(patch) {
+        if (!calState.client) return false;
+        // Pin the destination client at call time, BEFORE the await — otherwise
+        // a tab switch between the toggle and the response could write this
+        // setting into another client's tab (same race as the cross-client
+        // upsert fix in _calFlushCardSave / persistCalReorder).
+        const _saveSlug = calClientSlug(calState.client);
+        // Stamp every write with a client-side timestamp. The backend's
+        // row.updated_at reflects when n8n processed the request, not the
+        // client's intent — so under out-of-order arrival (rare but real:
+        // POST A sent before POST B can still land after it), comparing
+        // server-side updated_at would let a stale POST overwrite a fresher
+        // one. The _ts in the JSON payload travels WITH the value, so the
+        // load-time merge can pick the truly-newest write regardless of
+        // arrival order. localStorage stores it; backend stores it; the
+        // merge compares them.
+        const next = Object.assign({}, calState.settings || CAL_SETTINGS_DEFAULTS, patch || {}, { _ts: Date.now() });
+        calState.settings = next;
+        // localStorage is the durable source of truth on this device — written
+        // synchronously so a refresh, even a crash mid-fetch, keeps the value.
+        _calSaveLocalSettings(_saveSlug, next);
+        // Status is left blank (not 'Archived') so server-side row filters
+        // that drop archived posts before returning them can't silently strip
+        // the settings row before it reaches the client.
+        const wirePost = {
+            id: CAL_SETTINGS_PID,
+            order_index: -1,
+            name: '__cal_settings__',
+            scheduled_date: '',
+            status: '',
+            asset_url: '',
+            thumbnail_url: '',
+            caption: JSON.stringify(next),
+            cta: '',
+            tweaks: '',
+            video_tweaks: '', graphic_tweaks: '', caption_tweaks: '',
+            video_status: '', graphic_status: '', caption_status: '',
+            updated_at: new Date().toISOString()
+        };
+        // The backend write is what makes this toggle real for every other SMM
+        // and for the client view, so don't let a single transient blip drop it
+        // on the floor — retry a few times with a short backoff. localStorage
+        // holds the optimistic value meanwhile; if every attempt fails the value
+        // reconciles back to the backend's truth once the trust window lapses
+        // (see _calReconcileSettings) instead of masking it forever.
+        const doWrite = async () => {
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    const resp = await _calUpsertFetch(_saveSlug, { client: _saveSlug, post: wirePost, comments_base_at: '' });
+                    const j = await resp.json();
+                    if (!j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + resp.status));
+                    return true;
+                } catch (e) {
+                    /* n8n exit, PR 2: the shared save guard refused this write
+                       (saving paused for this client, or its switch could not be
+                       read after its own retries). Retrying here changes nothing
+                       and swallowing it made the toggle look saved, so say so. */
+                    if (e && (e.calWritePaused || e.calWriteHeld)) {
+                        try { showToast(e.calWritePaused ? e.message : 'Setting not saved to the server yet. ' + e.message); } catch (err) {}
+                        return false;
+                    }
+                    if (attempt < 3) { await new Promise(r => setTimeout(r, 500 * attempt)); continue; }
+                    // Every attempt failed. localStorage keeps the optimistic value
+                    // for now; it will reconcile to the backend once the trust window
+                    // lapses. Log so a console-watching SMM can spot a backend issue
+                    // without surfacing a scary modal.
+                    console.warn('[Calendar] settings backend sync failed after 3 attempts; local value will reconcile to the backend once the trust window lapses', e);
+                    _writeUiRecordSaveFailure('calendar', 'calendar_settings_save', e, null, { client_slug: _saveSlug });
+                    return true;
+                }
+            }
+            return true;
+        };
+        // SERIALIZE settings writes: a fast double-toggle (e.g. collab then
+        // YouTube-title-review) used to fire two independent POSTs that could
+        // arrive at the backend out of order, so the older blob clobbered the
+        // newer one and a toggle silently reverted after the trust window. Each
+        // write now lands strictly in toggle order. The wirePost captured above
+        // already carries every earlier toggle (calState.settings is updated
+        // synchronously), so the backend converges on the final state.
+        _calSettingsWriteChain = _calSettingsWriteChain.then(doWrite, doWrite);
+        return _calSettingsWriteChain;
+    }
+    function _calSyncCollabSwitch() {
+        const sw = document.getElementById('calCollabSwitch');
+        if (sw) sw.classList.toggle('is-on', _calIsCollabOn());
+    }
+    async function _calToggleCollabMode() {
+        if (_isClientLink) return;   // kebab modes are SMM-only
+        // Pin the slug up front: the awaited save below could let the user
+        // switch clients mid-flight, and the cache write at the end must
+        // target the client this toggle actually changed.
+        const slug = calClientSlug(calState.client);
+        const next = !_calIsCollabOn();
+        // _calSaveSettings does its in-memory flip + localStorage write + _ts
+        // stamp SYNCHRONOUSLY before its first await; only the backend POST
+        // is async. So we kick it off and immediately repaint — the user
+        // sees the toggle change instantly, and the backend sync rides
+        // behind in the background.
+        const savePromise = _calSaveSettings({ collab_mode: next });
+        _calSyncCollabSwitch();
+        try { _calRenderBody({ preserveScroll: true }); } catch {}
+        // Cache write only if the user is still on the same client. If they've
+        // moved on, the new client's calState.posts is unrelated to this slug,
+        // and writing it would corrupt the destination cache.
+        if (calClientSlug(calState.client) === slug) {
+            try { _calCacheWrite(slug, calState.posts); } catch {}
+        }
+        // Keep the function's promise pending until the backend round-trip
+        // settles so callers (and console error logging) can observe the
+        // outcome without changing the user-visible timing.
+        await savePromise;
+    }
+    function _calSyncTitleReviewSwitch() {
+        const sw = document.getElementById('calTitleReviewSwitch');
+        if (sw) sw.classList.toggle('is-on', _calIsTitleReviewOn());
+    }
+    /* Per-client toggle for the YouTube title-review feature. Mirrors
+       _calToggleCollabMode exactly (synchronous optimistic flip + localStorage
+       + background backend sync), so it's cross-device and stuck-switch-proof
+       for free. */
+    async function _calToggleTitleReviewMode() {
+        if (_isClientLink) return;   // kebab modes are SMM-only
+        const slug = calClientSlug(calState.client);
+        const next = !_calIsTitleReviewOn();
+        const savePromise = _calSaveSettings({ title_review: next });
+        _calSyncTitleReviewSwitch();
+        try { _calRenderBody({ preserveScroll: true }); } catch {}
+        if (calClientSlug(calState.client) === slug) {
+            try { _calCacheWrite(slug, calState.posts); } catch {}
+        }
+        await savePromise;
+    }
+    function _calCurrentMonthIso() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function _calNormMonthFilter(v) {
+        if (v === 'all') return 'all';
+        if (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return v;
+        // Default to ALL months (not the current month). Defaulting to the current
+        // month silently hid every card scheduled in another month behind a small
+        // warning chip, so cards looked "missing" until you noticed the filter.
+        return 'all';
+    }
+    function _calShiftMonthIso(ym, n) {
+        const [Y, M] = ym.split('-').map(Number);
+        const d = new Date(Y, M - 1 + n, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function _calMonthLabel(ym) {
+        const [Y, M] = ym.split('-').map(Number);
+        const d = new Date(Y, M - 1, 1);
+        return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    }
+    function _calPostInMonthFilter(p, ym) {
+        if (!ym || ym === 'all') return true;
+        const d = String(p && p.scheduled_date || '').slice(0, 7);
+        // An undated card has no month, so it must NOT pass a concrete-month
+        // filter (otherwise it masquerades under every month at once). It only
+        // shows under "All months" (handled above) or the "unscheduled" status
+        // filter, which is the reserve pile's home.
+        if (!d) return false;
+        return d === ym;
+    }
+    /* Status filter — splits the Sheet tab by whether a post has a date yet.
+       'unscheduled' is Raha's reserve pile (content with no date assigned);
+       'scheduled' is everything sitting on the calendar. */
+    function _calNormStatusFilter(v) {
+        return (v === 'scheduled' || v === 'unscheduled') ? v : 'all';
+    }
+    function _calPostHasDate(p) {
+        return !!String(p && p.scheduled_date || '').slice(0, 10);
+    }
+    function _calPostInStatusFilter(p, s) {
+        if (!s || s === 'all') return true;
+        return s === 'scheduled' ? _calPostHasDate(p) : !_calPostHasDate(p);
+    }
+    /* Card status filter (STATE_OF_THINGS D3). Filters every Calendar view by
+       each card's OVERALL status: the roll-up that p.status already carries
+       (computeOverallStatus writes it, the status chip reads it). This reads that
+       value and never recomputes it, so the filter can't drift from the chip.
+       Two modes over one list of picks: 'show' keeps only the picked statuses,
+       'hide' drops them. No picks means the filter is off, whichever mode is set.
+       Staff only; the client link never applies it. */
+    function _calNormCardStatusFilter(v) {
+        const raw = (v && Array.isArray(v.picks)) ? v.picks : [];
+        return {
+            mode: (v && v.mode === 'hide') ? 'hide' : 'show',
+            picks: CAL_STATUSES.filter(s => raw.includes(s))
+        };
+    }
+    function _calCardStatusFilterOn(f) {
+        return _calNormCardStatusFilter(f).picks.length > 0;
+    }
+    function _calPostInCardStatusFilter(p, f) {
+        const n = _calNormCardStatusFilter(f);
+        if (!n.picks.length) return true;
+        const hit = n.picks.includes(_calNormStatus(p && p.status));
+        return n.mode === 'hide' ? !hit : hit;
+    }
+    /* Sheet ordering mode. 'manual' is the historical behaviour — the strip is
+       ordered by order_index, which drag-and-drop writes to the sheet. 'date'
+       auto-organizes by scheduled date instead.
+
+       The auto mode is deliberately a RENDER-TIME sort and nothing else: it
+       never touches order_index and never writes to the backend, so a client
+       flipping it on cannot rearrange the shared sheet, and flipping it back
+       returns the strip to exactly the manual order it had. That's also why
+       dragging is disabled while it's on — a drag reads DOM order and writes
+       it into order_index, which under a date sort would silently overwrite
+       the SMM's hand-built order with a date order. */
+    function _calNormSortMode(v) { return v === 'date' ? 'date' : 'manual'; }
+    function _calSortMode() { return _calNormSortMode(calState.sortMode); }
+    function _calIsAutoSortOn() { return _calSortMode() === 'date'; }
+    /* Sort key for the date mode. The '0'/'1' prefix parks every UNDATED card
+       after every dated one (a plain date compare would put '' first), which
+       is the reserve pile's natural home at the tail of the strip. */
+    function _calDateSortKey(p) {
+        const iso = String(p && p.scheduled_date || '').slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? '0' + iso : '1';
+    }
+    /* Order the Sheet strip. Sorts IN PLACE (callers pass their own slice).
+       order_index is the tiebreaker in date mode, so cards sharing a date —
+       and the whole undated tail — keep the manual order the SMM gave them
+       instead of shuffling on every render. */
+    function _calOrganizerSort(list) {
+        const byManual = (a, b) => Number(a.order_index || 0) - Number(b.order_index || 0);
+        if (!_calIsAutoSortOn()) return list.sort(byManual);
+        return list.sort((a, b) => {
+            const ka = _calDateSortKey(a), kb = _calDateSortKey(b);
+            if (ka !== kb) return ka < kb ? -1 : 1;
+            return byManual(a, b);
+        });
+    }
+    const _calPendingEdits = Object.create(null);
+    const _calSaveTimers   = Object.create(null);
+    // Holds a pending Promise while an upsert for this card id is in flight
+    // (falsy otherwise). Saves are serialized per card: a second flush that
+    // fires while one is still running just leaves its edits queued in
+    // _calPendingEdits and the running save re-flushes them when it finishes.
+    // Without this, rapid status changes launch overlapping upserts to the
+    // same sheet row — each a ~1-2s read-modify-write — whose responses (and
+    // server-side writes) can land out of order, so an earlier request's
+    // stale echo reverts a component the user just changed. Other per-card
+    // mutation paths (move-to-date, archive) await this promise so their
+    // writes can't race an in-flight save either.
+    const _calSaveInFlight = Object.create(null);
+    /* Thumbnail cache-bust rev, appended to the derived thumbnail src as `_r`
+       alongside the updated_at-based `_cb`. Two layers feed `_r`:
+         • post.thumb_rev — PERSISTED (a calendar_posts column, written by the
+           upsert and carried on every Supabase read + realtime row). Bumped on
+           a thumbnail/asset link write or when the graphic leaves Tweaks Needed,
+           so it rides the sync to EVERY viewer
+           (the client, Kasper) — their live re-render derives the new _r and
+           reloads the picture without a hard refresh.
+         • _calThumbRev[id] — a SESSION mirror of the same token on the editing
+           browser, used so the local strip updates instantly (no wait for the
+           save echo) and as a graceful fallback before the thumb_rev column / the
+           upsert allow-list entry exist. The persisted post.thumb_rev takes
+           priority once present, so a later server/Linear revision can never be
+           masked by an older token left in this tab's session map.
+       The two cache-bust tokens do different jobs:
+         _cb (updated_at) changes on EVERY save and carries cross-RELOAD freshness
+            (a replaced Drive file behind an unchanged link refetches after a page
+            load). It is deliberately STRIPPED from the harvest key so an unrelated
+            caption/status/date save doesn't re-decode every thumbnail — that was
+            the old per-save flicker.
+         _r changes only when the media link is edited or the graphic leaves
+            Tweaks Needed, and it is KEPT in the harvest key. So a real thumbnail
+            revision forces every render path to drop the stale decoded <img>
+            and load the new one.
+       Net: changing a thumbnail link, or resolving a graphic tweak after the
+       Drive file was replaced behind the same link, updates the picture
+       automatically for everyone with no hard refresh. Unrelated saves still
+       reuse the decoded image with no flicker. */
+    const _calThumbRev = Object.create(null);
+    function _calBumpThumbRev(pid) { const t = Date.now().toString(36); if (pid) _calThumbRev[pid] = t; return t; }
+    function _calShouldBumpThumbRevForGraphicStatus(edits, beforePost, afterPost) {
+        if (!edits || !Object.prototype.hasOwnProperty.call(edits, 'graphic_status')) return false;
+        const before = _calNormStatus(beforePost && beforePost.graphic_status);
+        const after = _calNormStatus(afterPost && afterPost.graphic_status);
+        return before === 'Tweaks Needed' && after !== 'Tweaks Needed';
+    }
+    /* Tracks the last time *this browser* successfully wrote each card.
+       Used by the background-load merge to detect concurrent writes from a
+       different user: if we just saved a card but the server now has a
+       newer updated_at, someone else's write landed after ours and our
+       version was silently overwritten. Map<pid, timestamp_ms>. Entries
+       expire after CAL_CONFLICT_WINDOW_MS so old saves don't keep alarming. */
+    const _calLocalRecentSaves = new Map();
+    /* Per recently-saved card: the sub-status values we just WROTE and the
+       values they had immediately BEFORE that save (`base`). Lets the v2 merge
+       tell a stale Linear status-sync round-trip (server reverts a sub-status to
+       `base`, or just echoes `wrote`) apart from a genuinely NEW value written by
+       someone else (e.g. Kasper approving the card we just routed to him) — so
+       the recent-save guard protects our edit WITHOUT swallowing and then
+       re-clobbering a real approval. Keyed like _calLocalRecentSaves and only
+       read while that entry is still live. */
+    const _calRecentSaveFields = new Map();
+    /* v2 cross-actor reconcile (the Kasper→SMM approval-clobber fix). Given our
+       local row `lp`, the freshly-fetched server row `fp`, and what we last
+       wrote/based for this card (`rsf`), return a COPY of `lp` with any
+       sub-status the server moved to a genuinely NEW value adopted — but only
+       when the server row is strictly newer than ours. A server value equal to
+       what we wrote (our own echo) or to its pre-save base (a stale Linear
+       round-trip) is NOT adopted, so a fresh local edit still rides those out.
+       Returns null when there is nothing to adopt (caller then keeps `lp`).
+       Pure (besides computeOverallStatus) so the regression harness can extract
+       and exercise the real shipped code.
+       Every OTHER plain field (caption, alt caption, call to action, title,
+       date, links...) is taken from the newer server row too, unless this
+       browser wrote it in the window (`rsf.fields`) or holds it unsaved (`pend`:
+       typed or queued, a failed save waiting for its resend, a source repair):
+       a written field can be a stale echo of our own write, a held one is work
+       the person has not saved yet. Before this, the guard
+       kept our whole copy, so an SMM's alt-caption removal stayed on a client
+       link for 90 s after the client's own caption save (OPEN_REPAIRS 636,
+       nightly probe p52). Arrays, comment cells, ordering and local-only
+       underscore keys are left to their own merges. */
+    const CAL_RECONCILE_SKIP_FIELDS = new Set(['id', 'client', 'updated_at', 'created_at', 'order_index', 'status', 'video_status', 'graphic_status', 'caption_status', 'title_status', 'comments']);
+    function _calRecentSaveReconcile(lp, fp, rsf, pend) {
+        if (!lp || !fp || !rsf) return null;
+        const lT = Date.parse(lp.updated_at || '');
+        const fT = Date.parse(fp.updated_at || '');
+        if (!(isFinite(lT) && isFinite(fT) && fT > lT)) return null;
+        let merged = null;
+        let statusAdopted = false;
+        const wroteFields = new Set(Array.isArray(rsf.fields) ? rsf.fields : []);
+        for (const f of Object.keys(fp)) {
+            if (CAL_RECONCILE_SKIP_FIELDS.has(f) || f.charAt(0) === '_' || /_(tweaks|comments)$/.test(f)) continue;
+            if (wroteFields.has(f) || (pend && Object.prototype.hasOwnProperty.call(pend, f))) continue;
+            const sv = fp[f];
+            if (sv !== null && typeof sv === 'object') continue;
+            if (sv === undefined || sv === lp[f]) continue;
+            if (!merged) merged = Object.assign({}, lp);
+            merged[f] = sv;
+            _calV2Log('RECONCILE adopt remote field →', fp.id, '|', f);
+        }
+        for (const f of ['video_status', 'graphic_status', 'caption_status', 'title_status']) {
+            const sv = fp[f];
+            if (sv == null) continue;
+            const wrote = rsf.wrote ? rsf.wrote[f] : undefined;
+            const base = rsf.base ? rsf.base[f] : undefined;
+            if (sv !== wrote && sv !== base) {
+                // Stale Linear round-trip guard (the "video reverts after a
+                // client approves it" bug). The Linear Status Sync writes back
+                // ONLY the matched sub-status (never a comment, never clearing
+                // the client_<comp>_approved_at sign-off, never the overall
+                // status). So when WE just advanced a Linear-backed component to
+                // client review / sign-off and the server now REGRESSES it below
+                // Client Approval with no new change-request comment to justify
+                // it, that's a stale Linear echo of a DRIFTED issue — not a real
+                // action by anyone. Refuse to adopt it: keep the fresh approval.
+                // (A genuine forward move, or a genuine tweak that carries a new
+                // comment, is still adopted — see _calIsStaleLinearRegress.) The
+                // caller re-asserts the kept value to Linear so the drift heals
+                // forward; the 10-min reconciler arbitrates any true conflict.
+                const comp = f.slice(0, f.length - '_status'.length);
+                if (_calIsStaleLinearRegress(lp, fp, comp, rsf)) {
+                    _calV2Log('RECONCILE keep LOCAL (stale Linear regress) →', fp.id, '|', f, ':', lp[f], 'vs server', sv, '(wrote:', wrote, ')');
+                    continue;
+                }
+                if (!merged) merged = Object.assign({}, lp);
+                merged[f] = sv;
+                statusAdopted = true;
+                _calV2Log('RECONCILE adopt remote →', fp.id, '|', f, ':', lp[f], '→', sv, '(wrote:', wrote, '| base:', base, ')');
+            }
+        }
+        if (statusAdopted) merged.status = computeOverallStatus(merged);
+        return merged;
+    }
+    /* Is the server's value for `comp` a stale Linear status-sync round-trip of a
+       DRIFTED issue that would clobber a fresh local approval — as opposed to a
+       genuine new action? True only when ALL hold:
+         · comp is Linear-backed (video / graphic) — caption & title have no
+           Linear, so they can never round-trip and are never suppressed here;
+         · the server value differs from both what we wrote and its pre-save base
+           (a plain echo or a revert-to-base is already handled by the caller);
+         · WE just wrote an at-or-above Client-Approval status for it (so the
+           server value is a REGRESSION of a fresh approval); and
+         · there is NO new, open change-request comment on the component to
+           justify that regression. A real Tweaks-Needed (client/Kasper/SMM in
+           SyncView) always lands a comment with the status, so it is NOT treated
+           as stale and is still adopted; the Linear Status Sync writes only the
+           bare sub-status, so it is. Shared by the reconcile (to refuse the
+           adopt) and the caller (to re-assert to Linear) so the rule has one
+           source of truth. Pure (besides the status normaliser). */
+    function _calIsStaleLinearRegress(lp, fp, comp, rsf) {
+        if (!lp || !fp || !rsf) return false;
+        if (comp !== 'video' && comp !== 'graphic') return false;
+        const f = comp + '_status';
+        const sv = fp[f];
+        if (sv == null) return false;
+        const wrote = rsf.wrote ? rsf.wrote[f] : undefined;
+        const base = rsf.base ? rsf.base[f] : undefined;
+        if (sv === wrote || sv === base) return false;
+        const ABOVE = { 'Client Approval': 1, 'Approved': 1, 'Scheduled': 1, 'Posted': 1 };
+        if (!(ABOVE[_calNormStatus(wrote)] && !ABOVE[_calNormStatus(sv)])) return false;
+        return !_calReconcileHasGenuineTweak(fp, lp, comp);
+    }
+    /* Does the server row carry a NEW (not in our local copy) open change-request
+       on this component? That's the fingerprint of a genuine Tweaks-Needed (which
+       always writes a comment alongside the status) versus a bare Linear
+       round-trip (status only). Used to keep a real tweak adoptable while a stale
+       Linear regress is held back. */
+    function _calReconcileHasGenuineTweak(fp, lp, comp) {
+        const fc = _calCommentsFor(fp, comp);
+        if (!Array.isArray(fc) || !fc.length) return false;
+        const lById = new Map();
+        const lc = _calCommentsFor(lp, comp);
+        if (Array.isArray(lc)) for (const c of lc) if (c && c.id) lById.set(c.id, c);
+        return fc.some(c => c && c.id && _calMsgIsTweak(c) && !c.deleted && !c.done && !lById.has(c.id));
+    }
+    const CAL_CONFLICT_WINDOW_MS = 90 * 1000;
+    /* Set by "Open in content calendar" from the workload view — tells the
+       calendar which client to open and which linked post to scroll to. */
+    let _calFocusRequest = null;
+    // Whether the CURRENT _calFocusRequest has already told the reader its
+    // load failed — set true by loadCalendarPosts's catch, reset whenever a
+    // new request is set. Without this a request that survives a failed
+    // foreground load (kept alive on purpose, see below) would re-notify on
+    // every later background retry that also fails.
+    let _calFocusRequestLoadFailed = false;
+    function _calSetFocusRequestLoadFailed(value) { _calFocusRequestLoadFailed = value; }
+    /* OPEN_REPAIRS item 176 (2026-09-08): a card link only ever announced
+     * itself — outline, or the toast added for item 175 — from INSIDE
+     * _calApplyFocusRequest, which loadCalendarPosts calls exactly once,
+     * and only after that load's network round trip SUCCEEDS. Replicated in
+     * a real browser: with the calendar_posts read mocked to answer in 8s
+     * (an ordinary slow response, not a broken one), the reader had nothing
+     * on screen saying a card link was even recognized until the full 8s had
+     * passed; mocked to never answer at all, they saw nothing, ever, no
+     * error either, indistinguishable from a link that silently did nothing
+     * — the exact report, three times over (2026-08-26, 2026-09-03,
+     * 2026-09-08).
+     *
+     * The fix is not inside _calApplyFocusRequest — the network dependency
+     * is the bug, not that function. So: every site that sets a REAL card
+     * link (a cardId, not the identifier/search-jump shape) funnels through
+     * here, and says so immediately, before any fetch has even started.
+     * `loadCalendarPosts` still owns applying the highlight once the load
+     * lands; this only owns the reader knowing their link was heard at all.
+     *
+     * One assignment point for the same reason `_calSetClient` is one
+     * assignment point (see the deep-link focus tests, "seven assignments,
+     * one of them remembering is not a rule"): a future call site that sets
+     * `_calFocusRequest` directly gets none of this, silently, and this
+     * exact feature has already broken twice from precisely that shape of
+     * miss. */
+    function _calSetFocusRequest(req) {
+        _calFocusRequest = req;
+        _calFocusRequestLoadFailed = false;
+        if (req && req.cardId) {
+            showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
+        }
+    }
+    /* Codex review, PR for item 176 (fourth pass): showToast/hideToast are a
+     * SINGLE shared instance app-wide, so a bare hideToast() call here would
+     * just as happily dismiss an unrelated toast that legitimately replaced
+     * "Opening linked card…" in the interim — an Undo prompt, a save
+     * confirmation — if that toast is still the one on screen when this
+     * runs. Every hideToast() this feature calls goes through here instead,
+     * checking the currently-shown toast is still OURS before touching it.
+     *
+     * Fifth pass: the first version of this check queried the DOM globally
+     * (`document.querySelector('.sv-toast-msg')`), which is exactly wrong
+     * during hideToast's own 220ms fade — it clears `_toastEl` and the
+     * `show` class immediately but leaves the OLD element in the document
+     * for that setTimeout, while showToast() appends the NEW element right
+     * away with no such delay. A global query can return that dying old
+     * element instead of the live one, so this checks `_toastEl` itself —
+     * the one variable that is always the CURRENT toast, never a fading
+     * leftover — not the DOM at large. */
+    function _calHideOwnToast(expectedPrefix) {
+        const el = _toastEl && _toastEl.querySelector('.sv-toast-msg');
+        if (el && el.textContent && el.textContent.indexOf(expectedPrefix) === 0) hideToast();
+    }
+    /* A #calendar/<slug> deep link (e.g. a link handed over by another SMM)
+       whose client wasn't in the allowlist yet when the fast-path router ran:
+       WL_CLIENT_NAMES is seed-only until fetchAll folds in the Clients Info
+       sheet, so a sheet-only client's slug can't be matched synchronously.
+       mountCalendar holds the strip on its loader instead of opening the wrong
+       last-used client, and _calResolvePendingDeepLink (run after fetchAll)
+       opens the real client as a tab. Shape: { slug, cardId }. */
+    let _calPendingDeepLink = null;
+    /* Codex review on PR for OPEN_REPAIRS item 176: a card link for a
+     * sheet-only client (not in the WL_CLIENT_NAMES seed) is recognized here,
+     * before the roster that would resolve it to _calFocusRequest has even
+     * loaded — so without its own announcement, exactly these links kept the
+     * silence item 176 was meant to end, for as long as the ESSENTIALS read
+     * takes instead of the calendar read. Same discipline as
+     * _calSetFocusRequest, and the same reason: one assignment site. */
+    function _calSetPendingDeepLink(v) {
+        _calPendingDeepLink = v;
+        if (v && v.cardId) {
+            showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
+        }
+    }
+    /* Codex review, PR for item 176 (seventh pass): navTo is not the only
+     * route out of the calendar. `render()` (client-profile tab switches)
+     * and the `state.client` popstate branch both explicitly bypass navTo
+     * — see their own "render() bypasses navTo()" / "never reaches navTo"
+     * comments — while still tearing down _calV2Teardown right beside where
+     * this is now called from too. One function, called from every exit
+     * route that already shares that teardown line, for the same reason
+     * _calSetClient owns every client assignment: a fourth exit path that
+     * calls _calV2Teardown without calling this would get none of it,
+     * silently — exactly how this pass's finding happened to the first two. */
+    function _calAbandonLinkOnCalendarExit(stillOnCalendar) {
+        if (stillOnCalendar) return;
+        if ((_calFocusRequest && _calFocusRequest.cardId) || (_calPendingDeepLink && _calPendingDeepLink.cardId)) {
+            _calHideOwnToast('Opening linked card');
+        }
+        _calSetFocusRequest(null);
+        _calSetPendingDeepLink(null);
+    }
+    /* Card ids whose next save must NOT push back to Linear — used when a
+       status was just pulled FROM Linear, so we don't bounce it back. */
+    const _calNoLinearPush = new Set();
+    /* Brand-new cards whose first save failed. They're kept on screen with a
+       "Save failed" chip (instead of being deleted) and preserved through
+       background polls, so a failed create is a visible, retryable state
+       rather than a silent vanish. Cleared on a successful save or archive. */
+    const _calFailedNewCards = new Set();
+
+    function calClientSlug(name) { return wlNormalizeClient(name); }
+    /* Standalone Content Calendar only: keep the browser URL in step with the
+       client whose calendar is showing, as #calendar/<slug>. The hash router
+       already lands on the right client from this shape (see the
+       'calendar/' branch in the boot router), so copying the URL bar — not
+       just the share button — hands someone the exact client's calendar.
+       replaceState (not push) so flipping between client tabs doesn't pile up
+       back-button history. The embedded calendar inside a client profile owns
+       its own #<clientName> URL, so we never touch it. A live #calendar/<slug>/<cardId>
+       card deep link is left intact when it already points at this client. */
+    function _calSyncUrlClient() {
+        if (calState.embedded || currentNav !== 'calendar') return;
+        const base = '/' + svRoute.search().replace(/#.*$/, '');
+        if (!calState.client) {
+            history.replaceState({ nav: 'calendar', client: null }, '', base + '#calendar');
+            return;
+        }
+        const slug = calClientSlug(calState.client);
+        const rawHash = svRoute.hash().replace(/^#/, '');
+        if (rawHash.startsWith('calendar/' + slug + '/')) return; // keep the card deep link
+        history.replaceState({ nav: 'calendar', client: null }, '', base + '#calendar/' + slug);
+    }
+    /* The open card rides in the address (#calendar/<slug>/<card>) so a reload
+       opens it again; closing the card drops it back to #calendar/<slug>. */
+    function _calSyncUrlCard(pid) {
+        if (calState.embedded || currentNav !== 'calendar' || !calState.client) return;
+        const base = '/' + svRoute.search().replace(/#.*$/, '');
+        const slug = calClientSlug(calState.client);
+        history.replaceState({ nav: 'calendar', client: null }, '', base + '#calendar/' + slug + (pid ? '/' + encodeURIComponent(pid) : ''));
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _calAltCapRemove, _calApplyBulkColor, _calCapAltTabClick, _calCapPlatPick, _calCapTabAddMenu,
+        _calCapTabSwitch, _calOnAltCapInput, _calOpenColorPicker, _calSavePlatformsSelection,
+        _calSetCardColor, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, calState,
+        openCalPlatformsEditor
+    });
+export {
+  CAL_CONFLICT_WINDOW_MS, CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PLATFORM_BY_KEY, CAL_PREFS_KEY,
+  CAL_SAVE_DEBOUNCE_MS, CAL_SETTINGS_DEFAULTS, _calAbandonLinkOnCalendarExit,
+  _calBulkColorSwatchesHtml, _calBumpThumbRev, _calCanDragCards, _calCardStatusFilterOn, _calCapBlockHtml, _calCapSecMeta,
+  _calColorTagHtml, _calCommentsFor, _calCommentsForView, _calCompLinked, _calCurrentMonthIso,
+  _calEnabledPlatformsLocal, _calFailedNewCards, _calFocusRequest, _calFocusRequestLoadFailed,
+  _calHideOwnToast, _calIsAutoSortOn, _calIsCollabOn, _calIsStaleLinearRegress, _calLinearUrlFor,
+  _calLoadLocalSettings, _calLocalRecentSaves, _calMigratePostShape, _calMonthLabel,
+  _calMsgAudience, _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calNormMonthFilter,
+  _calNormCardStatusFilter, _calNormSortMode, _calNormStatusFilter, _calOrganizerSort, _calPendingDeepLink, _calPendingEdits,
+  _calPillDisplayStatus, _calPlatformsStripHtml, _calPostColor, _calPostHasDate,
+  _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calPostPlatforms, _calRecentSaveFields,
+  _calRecentSaveReconcile, _calReconcileSettings, _calReviewCapCardHtml, _calSaveInFlight,
+  _calSaveLocalSettings, _calSaveSettings, _calSaveTimers, _calSetCommentsFor, _calSetFocusRequest,
+  _calSetFocusRequestLoadFailed, _calSetPendingDeepLink, _calShiftMonthIso,
+  _calShouldBumpThumbRevForGraphicStatus, _calSplitSettings, _calSyncCollabSwitch,
+  _calSyncTitleReviewSwitch, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
+  calState
+};

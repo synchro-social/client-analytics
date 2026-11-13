@@ -1,0 +1,539 @@
+import { wlState } from './066-core-workload-state.js';
+import { calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* Modern animated loader — a single rotating ring with a subtle label.
+       The visible arc is drawn as a short stroke-dasharray segment so the
+       spinning motion stays smooth across browsers. */
+    function _svSkel(cls, style) {
+        return `<div class="sv-skeleton${cls ? ' ' + cls : ''}"${style ? ` style="${style}"` : ''}></div>`;
+    }
+    function _svTableSkeletonHtml(rows) {
+        rows = rows || 5;
+        return `<div class="table-skeleton" role="status" aria-label="Loading">${Array.from({ length: rows }, (_, i) => `
+            <div class="table-skeleton-row">
+                ${_svSkel('sv-skeleton-line', 'width:' + (i % 2 ? '72%' : '84%') + ';')}
+                ${_svSkel('sv-skeleton-line', 'width:62%;')}
+                ${_svSkel('sv-skeleton-line', 'width:78%;')}
+                ${_svSkel('sv-skeleton-pill', 'height:24px;width:70px;')}
+            </div>`).join('')}</div>`;
+    }
+    function _svCalendarOrganizerSkeletonHtml(label) {
+        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-skeleton-sheet">
+                <div class="cal-skeleton-toolbar">
+                    <div class="cal-skeleton-toolbar-left">
+                        ${_svSkel('sv-skeleton-pill', 'width:150px;height:34px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:152px;height:34px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:146px;height:34px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:34px;height:34px;')}
+                    </div>
+                    <div class="cal-skeleton-toolbar-mid">
+                        ${_svSkel('sv-skeleton-pill', 'width:108px;height:32px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:112px;height:32px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:308px;height:32px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:88px;height:32px;')}
+                    </div>
+                    <div class="cal-skeleton-toolbar-right">
+                        ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                    </div>
+                </div>
+                <div class="cal-skeleton-strip">
+                    ${[0, 1, 2, 3, 4, 5].map(i => `<div class="cal-skeleton-card">
+                        ${_svSkel('cal-skeleton-thumb')}
+                        <div class="cal-skeleton-card-body">
+                            ${_svSkel('sv-skeleton-line', 'width:' + (i % 3 === 1 ? '58%' : '72%') + ';height:18px;')}
+                            ${_svSkel('cal-skeleton-field', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-field', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-field', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-chip', 'width:92px;')}
+                            ${_svSkel('cal-skeleton-copy', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-field', 'width:100%;')}
+                            <div class="sv-skeleton-row">
+                                ${_svSkel('sv-skeleton-line', 'width:74px;height:12px;')}
+                                ${_svSkel('sv-skeleton-pill', 'width:' + (i % 2 ? '24px' : '18px') + ';height:18px;')}
+                            </div>
+                            ${_svSkel('cal-skeleton-field', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-status is-video', 'width:100%;')}
+                            ${_svSkel('cal-skeleton-status ' + (i % 3 === 0 ? 'is-thumb' : 'is-caption'), 'width:100%;')}
+                            ${_svSkel('cal-skeleton-status is-caption', 'width:100%;')}
+                        </div>
+                    </div>`).join('')}
+                </div>
+            </div>
+        </div>`;
+    }
+    /* Staff Calendar Sheet, while its cards load (owner, 2026-10-17: "every
+       skeleton should match the actual shape of what is loading"). The real
+       toolbar is already on screen above #calBody, so this draws only the strip
+       of cards, inside the real strip's own classes, and each card's rows at the
+       real rows' heights (title, date, two links, caption, call to action,
+       notes, Set all and three status rows). Card width and thumb height come
+       from the view's zoom (--cal-card-w, --cal-thumb-h), as the real cards'
+       do. The boot copy in 030-body-shell.html.part is the same markup plus the
+       toolbar. test/calendar-sheet-skeleton-shape-browser.js holds it to the
+       loaded page's boxes. */
+    function _svCalendarSheetCardSkeletonHtml(i) {
+        const status = '<div class="sv-skeleton cal-sk-status"></div>';
+        return `<div class="cal-skeleton-card cal-sk-card">
+            ${_svSkel('cal-skeleton-thumb')}
+            <div class="cal-sk-body">
+                <div class="cal-sk-title">${_svSkel('sv-skeleton-line', 'width:' + (i % 3 === 1 ? '46%' : '58%') + ';')}</div>
+                ${_svSkel('cal-sk-field is-date')}
+                ${_svSkel('cal-sk-field')}
+                ${_svSkel('cal-sk-field')}
+                <div class="cal-sk-cap">${_svSkel('sv-skeleton-pill cal-sk-chip')}${_svSkel('cal-sk-copy')}</div>
+                ${_svSkel('cal-sk-field')}
+                <div class="cal-sk-foot">${_svSkel('sv-skeleton-line', 'width:56px;height:12px;')}</div>
+                <div class="cal-sk-status-row">${_svSkel('cal-sk-setall')}${status}${status}${status}</div>
+            </div>
+        </div>`;
+    }
+    /* Phone staff Sheet (#calView[data-pocket-staff-phone]): the loaded page is
+       the "N posts" bar with its grid/list switch, then a three-column grid of
+       3:4 tiles (099 svThumbCollections). CSS shows this copy only there. */
+    function _svCalendarPhoneSheetSkeletonHtml() {
+        return `<div class="cal-sk-phone" aria-hidden="true">
+            <div class="cal-sk-phone-bar">${_svSkel('sv-skeleton-line', 'width:56px;height:16px;')}${_svSkel('cal-sk-phone-display')}</div>
+            <div class="cal-sk-phone-grid">${Array.from({ length: 9 }, () => _svSkel('cal-sk-phone-tile')).join('')}</div>
+        </div>`;
+    }
+    /* Staff Samples Sheet: the same strip, with a sample card's rows (title,
+       two links, creative direction, Notes, Set all and two status rows).
+       test/samples-sheet-skeleton-shape-browser.js. */
+    function _svSamplesSheetCardSkeletonHtml(i) {
+        const status = '<div class="sv-skeleton cal-sk-status"></div>';
+        return `<div class="cal-skeleton-card cal-sk-card">
+            ${_svSkel('cal-skeleton-thumb')}
+            <div class="cal-sk-body">
+                <div class="cal-sk-title">${_svSkel('sv-skeleton-line', 'width:' + (i % 3 === 1 ? '46%' : '58%') + ';')}</div>
+                ${_svSkel('cal-sk-field')}
+                ${_svSkel('cal-sk-field')}
+                ${_svSkel('cal-sk-direction')}
+                <div class="cal-sk-foot is-notes">${_svSkel('sv-skeleton-pill', 'width:72px;height:24px;')}</div>
+                <div class="cal-sk-status-row">${_svSkel('cal-sk-setall')}${status}${status}</div>
+            </div>
+        </div>`;
+    }
+    function _svSamplesSheetSkeletonHtml(label) {
+        return `<div class="cal-loader cal-skeleton-loader cal-sheet-skeleton" role="status" aria-label="${_calEscAttr(label || 'Loading sample reviews')}">
+            <div class="cal-organizer-wrap cal-sk-desktop"><div class="cal-organizer-strip cal-sk-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(_svSamplesSheetCardSkeletonHtml).join('')}</div></div>
+        </div>`;
+    }
+    /* Staff Samples Review: the loaded list's own wrap and card grid (96px
+       thumbnail, title, the "needs approval" line, the status chips, the two
+       buttons), six cards. test/samples-review-skeleton-shape-browser.js. */
+    function _svSamplesReviewSkeletonHtml(label) {
+        const card = i => `<div class="cal-sk-kcard">
+            ${_svSkel('cal-sk-kcard-thumb')}
+            <div class="cal-sk-kcard-main">
+                <div class="cal-sk-kcard-title">${_svSkel('sv-skeleton-line', 'width:' + (i % 3 === 1 ? '96px' : '120px') + ';height:18px;')}</div>
+                <div class="cal-sk-kcard-line">${_svSkel('sv-skeleton-line', 'width:250px;height:12px;')}</div>
+                <div class="cal-sk-kcard-chips">${_svSkel('', 'width:175px;height:16px;border-radius:5px;')}${_svSkel('', 'width:207px;height:16px;border-radius:5px;')}</div>
+            </div>
+            <div class="cal-sk-kcard-actions">${_svSkel('cal-sk-kcard-btn')}${_svSkel('cal-sk-kcard-btn')}</div>
+        </div>`;
+        return `<div class="cal-loader cal-skeleton-loader cal-sheet-skeleton" role="status" aria-label="${_calEscAttr(label || 'Loading sample reviews')}">
+            <div class="cal-review-wrap"><div class="cal-sk-review-list" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(card).join('')}</div></div>
+        </div>`;
+    }
+    /* Client link Sheet, while its cards load. The client's card is a different
+       card from the staff one: one link row (Video, never edited), the caption and
+       the call to action with no chip or Set all, the Notes button, and the three
+       part statuses as read-only chips. On the phone the same card is a single
+       full-width column with a heading above the caption and the call to action
+       (CSS keys that on #calView:has(.pocket-client-calendar)). Rows are drawn at
+       the loaded rows' heights; test/client-sheet-skeleton-shape-browser.js. */
+    function _svClientSheetCardSkeletonHtml(i) {
+        const head = w => `<div class="cal-sk-csec-head">${_svSkel('sv-skeleton-line', 'width:' + w + 'px;height:14px;')}</div>`;
+        return `<div class="cal-skeleton-card cal-sk-card is-client">
+            ${_svSkel('cal-skeleton-thumb')}
+            <div class="cal-sk-body">
+                <div class="cal-sk-title">${_svSkel('sv-skeleton-line', 'width:' + (i % 3 === 1 ? '46%' : '58%') + ';')}</div>
+                ${_svSkel('cal-sk-field is-date')}
+                ${_svSkel('cal-sk-field is-link')}
+                <div class="cal-sk-csec is-cap">${head(56)}${_svSkel('cal-sk-copy')}</div>
+                <div class="cal-sk-csec is-cta">${head(88)}${_svSkel('cal-sk-field is-cta')}</div>
+                <div class="cal-sk-foot">${_svSkel('sv-skeleton-line', 'width:56px;height:12px;')}</div>
+                <div class="cal-sk-chips">${_svSkel('cal-sk-cpill is-a')}${_svSkel('cal-sk-cpill is-b')}${_svSkel('cal-sk-cpill is-c')}</div>
+            </div>
+        </div>`;
+    }
+    function _svClientLinkSheetSkeletonHtml(label) {
+        return `<div class="cal-loader cal-skeleton-loader cal-sheet-skeleton is-client" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-organizer-wrap"><div class="cal-organizer-strip cal-sk-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(_svClientSheetCardSkeletonHtml).join('')}</div></div>
+        </div>`;
+    }
+    function _svCalendarSheetSkeletonHtml(label) {
+        let client = false;
+        try { client = !!_isClientLink; } catch (e) { client = false; }
+        if (client) return _svClientLinkSheetSkeletonHtml(label);
+        return `<div class="cal-loader cal-skeleton-loader cal-sheet-skeleton" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-organizer-wrap cal-sk-desktop"><div class="cal-organizer-strip cal-sk-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(_svCalendarSheetCardSkeletonHtml).join('')}</div></div>
+            ${_svCalendarPhoneSheetSkeletonHtml()}
+        </div>`;
+    }
+    function _svCalendarPhoneTimelineSkeletonHtml(label) {
+        return `<div class="cal-loader cal-skeleton-loader pocket-cal-timeline-loading" role="status" aria-label="${_calEscAttr(label || 'Loading your calendar')}">
+            <span class="pocket-cal-timeline-loading-label">${_calEsc(label || 'Loading your calendar')}</span>
+            <div class="pocket-cal-timeline-loading-rows" aria-hidden="true">${[0, 1, 2].map(i => `<div class="pocket-cal-timeline-loading-row">
+                ${_svSkel('pocket-cal-timeline-loading-day')}
+                <div class="pocket-cal-timeline-loading-lines">${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '64%' : '82%') + ';')}${_svSkel('sv-skeleton-line', 'width:46%;')}</div>
+            </div>`).join('')}</div>
+        </div>`;
+    }
+    function _svCalendarMonthSkeletonHtml(label) {
+        if (window.matchMedia('(max-width: 767px)').matches) return _svCalendarPhoneTimelineSkeletonHtml(label);
+        const cells = Array.from({ length: 42 }, (_, i) => `<div class="cal-month-cell${i < 3 || i > 36 ? ' out' : ''}">
+            <div class="cal-month-cellhead">
+                ${_svSkel('sv-skeleton-line', 'width:28px;height:10px;')}
+                ${_svSkel('sv-skeleton-pill', 'width:24px;height:18px;')}
+            </div>
+            ${(i % 4 === 0) ? _svSkel('sv-skeleton-pill', 'width:82%;height:24px;margin-top:10px;') : ''}
+            ${(i % 9 === 0) ? _svSkel('sv-skeleton-pill', 'width:62%;height:24px;margin-top:6px;') : ''}
+        </div>`).join('');
+        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-month-wrap">
+                <div class="cal-month-header">
+                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                    ${_svSkel('sv-skeleton-line', 'width:156px;height:20px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:62px;height:32px;')}
+                </div>
+                <div class="cal-month-grid">
+                    ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(() => `<div class="cal-month-head">${_svSkel('sv-skeleton-line', 'width:34px;height:10px;')}</div>`).join('')}
+                    ${cells}
+                </div>
+            </div>
+        </div>`;
+    }
+    function _svCalendarWeekSkeletonHtml(label) {
+        if (window.matchMedia('(max-width: 767px)').matches) return _svCalendarPhoneTimelineSkeletonHtml(label);
+        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-week-wrap">
+                <div class="cal-month-header">
+                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                    ${_svSkel('sv-skeleton-line', 'width:190px;height:20px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:32px;height:32px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:62px;height:32px;')}
+                </div>
+                <div class="cal-week-viewport">
+                    <div class="cal-week-grid">
+                        ${[0, 1, 2, 3, 4, 5, 6].map(i => `<div class="cal-week-day">
+                            <div class="cal-month-cellhead">
+                                ${_svSkel('sv-skeleton-line', 'width:34px;height:10px;')}
+                                ${_svSkel('sv-skeleton-pill', 'width:24px;height:18px;')}
+                            </div>
+                            ${_svSkel('sv-skeleton-pill', 'width:86%;height:28px;margin-top:14px;')}
+                            ${(i % 2 === 0) ? _svSkel('sv-skeleton-pill', 'width:66%;height:28px;margin-top:8px;') : ''}
+                        </div>`).join('')}
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    }
+    function _svCalendarSkeletonHtml(label) {
+        const view = (typeof calState !== 'undefined' && calState && calState.view) ? calState.view : '';
+        if (view === 'month') return _svCalendarMonthSkeletonHtml(label);
+        if (view === 'week') return _svCalendarWeekSkeletonHtml(label);
+        if (view === 'review' || view === 'smmreview') return _svReviewSkeletonHtml(label);
+        // The Calendar's own loader passes no label. Other tabs that borrow
+        // this loader with their own label keep the older generic picture.
+        if (!label) return _svCalendarSheetSkeletonHtml('Loading your calendar');
+        return _svCalendarOrganizerSkeletonHtml(label);
+    }
+    function _svReviewSkeletonHtml(label) {
+        return `<div class="cal-loader cal-skeleton-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="cal-skeleton-review">
+                ${[0, 1, 2].map(i => `<div class="cal-skeleton-review-card">
+                    ${_svSkel('cal-skeleton-review-thumb')}
+                    <div class="sv-skeleton-stack">
+                        ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '56%' : '72%') + ';')}
+                        ${_svSkel('sv-skeleton-line', 'width:88%;')}
+                        ${_svSkel('sv-skeleton-line', 'width:' + (i === 2 ? '48%' : '64%') + ';')}
+                    </div>
+                    ${_svSkel('sv-skeleton-pill', 'width:96px;height:30px;')}
+                </div>`).join('')}
+            </div>
+        </div>`;
+    }
+    function _svSamplesSkeletonHtml(label) {
+        return `<div class="sm-loader" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            <div class="sm-skeleton-strip">
+                ${[0, 1, 2].map(i => `<div class="sm-skeleton-card">
+                    ${_svSkel('sm-skeleton-thumb')}
+                    ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '62%' : '78%') + ';')}
+                    ${_svSkel('sv-skeleton-line', 'width:46%;')}
+                </div>`).join('')}
+            </div>
+        </div>`;
+    }
+    function _svKasperSkeletonHtml(label) {
+        return `<div class="kasper-skeleton-list" role="status" aria-label="${_calEscAttr(label || 'Loading')}">
+            ${[0, 1, 2].map(i => `<div class="kasper-skeleton-card">
+                ${_svSkel('kasper-skeleton-thumb')}
+                <div class="sv-skeleton-stack">
+                    ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '64%' : '80%') + ';')}
+                    ${_svSkel('sv-skeleton-line', 'width:92%;')}
+                    ${_svSkel('sv-skeleton-line', 'width:58%;')}
+                </div>
+                ${_svSkel('sv-skeleton-pill', 'width:96px;height:30px;')}
+            </div>`).join('')}
+        </div>`;
+    }
+    function _svWorkloadSkeletonHtml() {
+        const mode = (typeof wlState !== 'undefined' && wlState && wlState.viewMode === 'week') ? 'week' : 'month';
+        const cells = mode === 'week' ? 5 : 28;
+        return `<div class="workload-skeleton-grid ${mode}" role="status" aria-label="Loading saved work days">${Array.from({ length: cells }, (_, i) => `
+            <div class="workload-skeleton-day">
+                ${_svSkel('sv-skeleton-pill', 'width:34px;height:14px;')}
+                ${(i % 3 === 0 || mode === 'week') ? `<div class="workload-skeleton-card">${_svSkel('sv-skeleton-line', 'width:72%;')}<div class="sv-skeleton-row">${_svSkel('sv-skeleton-pill', 'width:54%;height:16px;')}${_svSkel('sv-skeleton-pill', 'width:28%;height:16px;')}</div></div>` : ''}
+                ${(i % 5 === 0 || mode === 'week') ? `<div class="workload-skeleton-card">${_svSkel('sv-skeleton-line', 'width:58%;')}<div class="sv-skeleton-row">${_svSkel('sv-skeleton-pill', 'width:42%;height:16px;')}</div></div>` : ''}
+            </div>`).join('')}</div>`;
+    }
+    function _svAnalyticsOverviewSkeletonHtml() {
+        const cell = (cls, w) => `<td class="${cls}"><div class="sv-skeleton sv-skeleton-line" style="width:${w};"></div></td>`;
+        const chip = (cls, w) => `<td class="${cls}"><div class="sv-skeleton sv-skeleton-pill" style="width:${w};height:18px;"></div></td>`;
+        const rows = [118, 96, 132, 104, 124].map((nameW, i) => `<tr>
+            <td><div class="cell-inner"><span class="client-view-btn"></span>${_svSkel('sv-skeleton-line', 'width:' + nameW + 'px;')}</div></td>
+            <td>${_svSkel('sv-skeleton-line', 'width:52px;')}</td>
+            ${cell('col-ig main-metric', i % 2 ? '52px' : '60px')}${chip('col-ig', i % 2 ? '36px' : '44px')}${cell('col-ig', i % 2 ? '48px' : '58px')}${chip('col-ig', i % 3 ? '42px' : '36px')}
+            ${cell('col-tt main-metric', i % 2 ? '58px' : '52px')}${chip('col-tt', i % 2 ? '42px' : '38px')}${cell('col-tt', i % 3 ? '56px' : '62px')}${chip('col-tt', i % 2 ? '38px' : '44px')}
+            ${cell('col-yt main-metric', i % 2 ? '50px' : '62px')}${chip('col-yt', i % 2 ? '38px' : '42px')}${cell('col-yt', i % 3 ? '58px' : '52px')}${chip('col-yt', i % 2 ? '44px' : '40px')}
+        </tr>`).join('');
+        return `<div class="overview-wrap analytics-overview-skeleton" role="status" aria-label="Loading">
+            <div class="overview-controls">
+                <div class="controls-left">
+                    ${_svSkel('sv-skeleton-pill', 'width:96px;height:30px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:86px;height:30px;')}
+                </div>
+                ${_svSkel('sv-skeleton-pill', 'width:74px;height:31px;')}
+            </div>
+            <table class="overview-table analytics-overview-table" aria-hidden="true">
+                <colgroup><col class="col-name"><col class="col-date"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"></colgroup>
+                <thead><tr>
+                    <th rowspan="2" style="text-align:left;vertical-align:middle;">${_svSkel('sv-skeleton-line', 'width:72px;')}</th>
+                    <th rowspan="2" style="vertical-align:middle;">${_svSkel('sv-skeleton-line', 'width:44px;')}</th>
+                    <th colspan="4" class="group-ig">${_svSkel('sv-skeleton-line', 'width:86px;')}</th>
+                    <th colspan="4" class="group-tt">${_svSkel('sv-skeleton-line', 'width:62px;')}</th>
+                    <th colspan="4" class="group-yt">${_svSkel('sv-skeleton-line', 'width:74px;')}</th>
+                </tr><tr>
+                    ${['ig-h','ig-h','ig-h','ig-h','tt-h','tt-h','tt-h','tt-h','yt-h','yt-h','yt-h','yt-h'].map((cls, i) => `<th class="${cls}">${_svSkel('sv-skeleton-line', 'width:' + ([54,42,58,42][i % 4]) + 'px;')}</th>`).join('')}
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>`;
+    }
+    function _svAnalyticsDetailSkeletonHtml(name) {
+        const heading = name ? _calEsc(name) : '';
+        const metric = (w1, w2) => `<div class="analytics-skel-metric">${_svSkel('sv-skeleton-line', 'width:' + w1 + ';height:10px;')}${_svSkel('sv-skeleton-line', 'width:' + w2 + ';height:24px;')}${_svSkel('sv-skeleton-pill', 'width:58px;height:18px;')}</div>`;
+        const platform = (cls, count, titleW) => `<div class="platform-section analytics-skel-platform ${cls}">
+            <div class="analytics-skel-platform-head">
+                <span class="platform-name"><span class="platform-pill"></span>${_svSkel('sv-skeleton-line', 'width:' + titleW + ';height:12px;')}</span>
+                ${_svSkel('sv-skeleton-pill', 'width:108px;height:22px;')}
+            </div>
+            <div class="metrics-row analytics-skel-metrics">${Array.from({ length: count }, (_, j) => metric(j % 2 ? '58%' : '72%', j % 2 ? '66%' : '48%')).join('')}</div>
+            <div class="analytics-skel-top-videos">
+                <div class="top-videos-head">
+                    ${_svSkel('sv-skeleton-line', 'width:110px;height:10px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:108px;height:24px;')}
+                </div>
+                <div class="analytics-skel-video-row">
+                    ${[0, 1, 2].map(i => `<div class="analytics-skel-video-card">
+                        ${_svSkel('sv-skeleton-pill', 'width:46px;height:18px;')}
+                        ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '84%' : '92%') + ';height:10px;')}
+                        ${_svSkel('sv-skeleton-line', 'width:' + (i === 2 ? '62%' : '76%') + ';height:10px;')}
+                        <div class="tt-stats">${[0, 1, 2, 3].map(() => _svSkel('sv-skeleton-line', 'width:46px;height:10px;')).join('')}</div>
+                    </div>`).join('')}
+                </div>
+            </div>
+        </div>`;
+        return `<div class="client-view analytics-detail-skeleton" role="status" aria-label="Loading">
+            <div class="detail-hero">
+                <div class="sv-skeleton-stack">
+                    ${heading ? `<div class="detail-name">${heading}</div>` : _svSkel('sv-skeleton-line', 'width:220px;height:28px;')}
+                    ${_svSkel('sv-skeleton-line', 'width:340px;')}
+                </div>
+                <div class="analytics-skel-actions">
+                    ${_svSkel('sv-skeleton-pill', 'width:114px;height:32px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:92px;height:32px;')}
+                </div>
+            </div>
+            <div class="gains-bar">
+                <div class="gains-bar-label">${_svSkel('sv-skeleton-line', 'width:88px;height:10px;')}</div>
+                ${['gp-ig','gp-tt','gp-yt'].map((cls, i) => `<div class="gains-platform-card ${cls}">
+                    <div class="gains-platform-header"><span class="gains-platform-dot"></span>${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '48px' : '74px') + ';height:10px;')}</div>
+                    <div class="gains-metrics-row">${_svSkel('sv-skeleton-line', 'width:64px;height:18px;')}${_svSkel('sv-skeleton-line', 'width:78px;height:18px;')}</div>
+                </div>`).join('')}
+            </div>
+            ${platform('ig', 4, '84px')}
+            ${platform('tt', 3, '56px')}
+            ${platform('yt', 2, '70px')}
+            <div class="chart-section analytics-skel-chart">
+                <div class="chart-top">
+                    ${_svSkel('sv-skeleton-line', 'width:190px;')}
+                    <div class="chart-plat-toggle">
+                        ${_svSkel('sv-skeleton-pill', 'width:92px;height:28px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:72px;height:28px;')}
+                        ${_svSkel('sv-skeleton-pill', 'width:86px;height:28px;')}
+                    </div>
+                </div>
+                <div class="analytics-skel-chart-bars">
+                    ${[42, 68, 52, 84, 58, 74, 46, 66, 56].map(h => _svSkel('', 'height:' + h + '%;')).join('')}
+                </div>
+            </div>
+            <div class="chart-section analytics-skel-chart">
+                <div class="chart-top">
+                    ${_svSkel('sv-skeleton-line', 'width:170px;')}
+                    ${_svSkel('sv-skeleton-pill', 'width:210px;height:28px;')}
+                </div>
+                <div class="analytics-skel-chart-bars">
+                    ${[58, 46, 76, 62, 84, 54, 72, 48, 66].map(h => _svSkel('', 'height:' + h + '%;')).join('')}
+                </div>
+            </div>
+        </div>`;
+    }
+    function _svAnalyticsSkeletonHtml(name, variant) {
+        if (variant === 'overview') return _svAnalyticsOverviewSkeletonHtml();
+        return _svAnalyticsDetailSkeletonHtml(name);
+    }
+    /* The new review page's shape (header, strip of waiting posts, stage and conversation), drawn while a client link
+       this browser last saw switched on is being checked (session Lantern, 2026-10-18). CSS shows it only under
+       html.sv-rs-paint (set by the head script); everyone else keeps the small check card. The page's own first
+       markup carries the same shape (030-body-shell, "boot-skeleton-client-verify"); test/first-paint-theme-browser.js
+       holds the two copies equal. */
+    function _svRsBootSkeletonHtml() {
+        const chip = cur => `<div class="sv-rs-boot-chip${cur ? ' is-cur' : ''}">${_svSkel('sv-rs-boot-thumb')}<div class="sv-rs-boot-chiptext">${_svSkel('sv-skeleton-line', 'width:' + (cur ? '78%' : '64%') + ';height:12px;')}${_svSkel('sv-skeleton-line', 'width:34px;height:8px;')}</div></div>`;
+        return `<div class="sv-rs-boot" aria-hidden="true">
+            <div class="sv-rs-boot-hdr"><div class="sv-rs-boot-who">${_svSkel('sv-skeleton-line', 'width:152px;height:24px;')}${_svSkel('sv-skeleton-line', 'width:104px;height:12px;')}</div><div class="sv-rs-boot-r"><div class="sv-rs-boot-tabs"><span></span></div><div class="sv-rs-boot-round sv-rs-boot-help"></div><div class="sv-rs-boot-round"></div></div></div>
+            <div class="sv-rs-boot-strip">${_svSkel('sv-skeleton-line sv-rs-boot-count', 'width:113px;height:14px;')}<div class="sv-rs-boot-chips">${chip(true)}${chip(false)}${chip(false)}${chip(false)}${chip(false)}${chip(false)}</div></div>
+            <div class="sv-rs-boot-stage"><div class="sv-rs-boot-main">${_svSkel('sv-skeleton-line', 'width:286px;max-width:70%;height:22px;')}<div class="sv-rs-boot-card"><div class="sv-rs-boot-top">${_svSkel('sv-skeleton-line', 'width:78px;height:12px;')}<div class="sv-rs-boot-steps">${_svSkel('sv-skeleton-pill sv-rs-boot-s1')}${_svSkel('sv-skeleton-pill sv-rs-boot-s2')}${_svSkel('sv-skeleton-pill sv-rs-boot-s3')}</div></div><div class="sv-rs-boot-media">${_svSkel('sv-rs-boot-video')}</div><div class="sv-rs-boot-acts">${_svSkel('sv-skeleton-pill sv-rs-boot-a1')}${_svSkel('sv-skeleton-pill sv-rs-boot-a2')}</div></div></div><div class="sv-rs-boot-chat"><div class="sv-rs-boot-chathead">${_svSkel('sv-skeleton-dot', 'width:28px;height:28px;')}<div class="sv-rs-boot-chiptext">${_svSkel('sv-skeleton-line', 'width:84px;height:13px;')}${_svSkel('sv-skeleton-line', 'width:140px;height:10px;')}</div></div><div class="sv-rs-boot-chatfoot">${_svSkel('sv-skeleton-pill', 'width:100%;height:46px;')}</div></div></div>
+            <div class="sv-rs-boot-empty"><div class="sv-rs-boot-ecard">${_svSkel('sv-skeleton-dot sv-rs-boot-eico')}<div class="sv-rs-boot-et">${_svSkel('sv-skeleton-line', 'width:210px;height:20px;')}</div><div class="sv-rs-boot-ep">${_svSkel('sv-skeleton-line', 'width:100%;max-width:340px;height:12px;')}${_svSkel('sv-skeleton-line', 'width:70%;max-width:230px;height:12px;')}</div></div></div>
+        </div>`;
+    }
+    function _svClientVerifySkeletonHtml() {
+        return `<div class="client-link-verify-skeleton" role="status" aria-live="polite" aria-label="Verifying secure client link" data-client-entry-loading="verify">
+            <div class="client-link-verify-card">
+                <div class="client-link-verify-mark" aria-hidden="true">${_svSkel('sv-skeleton-dot')}</div>
+                ${_svSkel('sv-skeleton-line', 'width:210px;height:16px;')}
+                ${_svSkel('sv-skeleton-line', 'width:286px;max-width:86%;')}
+            </div>
+            ${_svRsBootSkeletonHtml()}
+        </div>`;
+    }
+    function _svClientBriefSkeletonHtml(name) {
+        return `<div class="boot-page-skeleton client-profile-boot-skeleton" role="status" aria-live="polite" aria-label="Loading client brief" data-client-entry-loading="brief">
+            <div class="boot-tab-skeleton-row">
+                ${_svSkel('sv-skeleton-pill', 'width:92px;height:34px;')}
+                ${_svSkel('sv-skeleton-pill', 'width:146px;height:34px;')}
+                ${_svSkel('sv-skeleton-pill', 'width:76px;height:34px;')}
+            </div>
+            <div class="detail-hero sv-skeleton-card">
+                ${_svSkel('sv-skeleton-line', 'width:' + (name ? '220px' : '180px') + ';height:28px;')}
+                ${_svSkel('sv-skeleton-line', 'width:270px;max-width:68%;')}
+            </div>
+            <div class="client-brief-boot-grid">
+                <div class="sv-skeleton-card client-brief-boot-card">${_svSkel('sv-skeleton-line', 'width:38%;height:18px;')}${_svSkel('sv-skeleton-line', 'width:94%;')}${_svSkel('sv-skeleton-line', 'width:86%;')}${_svSkel('sv-skeleton-line', 'width:72%;')}</div>
+                <div class="sv-skeleton-card client-brief-boot-card">${_svSkel('sv-skeleton-line', 'width:52%;height:18px;')}${_svSkel('sv-skeleton-line', 'width:88%;')}${_svSkel('sv-skeleton-line', 'width:76%;')}${_svSkel('sv-skeleton-line', 'width:82%;')}</div>
+            </div>
+        </div>`;
+    }
+    function _svOnboardingSkeletonHtml() {
+        return `<div class="onboarding-skeleton" role="status" aria-label="Loading">
+            ${[0, 1, 2].map(i => `<div class="onboarding-skeleton-card">
+                <div class="sv-skeleton-row">
+                    ${_svSkel('sv-skeleton-dot')}
+                    ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '44%' : '58%') + ';')}
+                </div>
+                ${_svSkel('sv-skeleton-line', 'width:88%;')}
+                ${_svSkel('sv-skeleton-line', 'width:64%;')}
+            </div>`).join('')}
+        </div>`;
+    }
+    function _svLinearSearchSkeletonHtml() {
+        return `<div class="linear-search-skeleton" role="status" aria-label="Loading">
+            ${[0, 1, 2].map(i => `<div class="sv-skeleton-row">
+                ${_svSkel('sv-skeleton-dot', 'width:16px;height:16px;')}
+                ${_svSkel('sv-skeleton-line', 'width:' + (i === 1 ? '58%' : '76%') + ';')}
+            </div>`).join('')}
+        </div>`;
+    }
+    function _prodSkeletonHtml() {
+        const rows = Array.from({ length: 9 }, (_, i) => `<div class="prod-loading-row">
+            <span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span>
+            <span class="prod-skeleton" style="height:13px;width:54px;"></span>
+            <span class="prod-skeleton" style="height:13px;width:${i % 2 ? '64%' : '82%'};"></span>
+            <span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span>
+            <span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span>
+        </div>`).join('');
+        return `<div class="prod-loading-skeleton" role="status" aria-label="Loading">
+            <div class="prod-loading-list">${rows}</div>
+            <aside class="prod-loading-detail">
+                <span class="prod-skeleton" style="height:24px;width:70%;"></span>
+                <span class="prod-skeleton" style="height:14px;width:86%;"></span>
+                <span class="prod-skeleton" style="height:14px;width:64%;"></span>
+                <span class="prod-skeleton" style="height:32px;width:100%;margin-top:12px;"></span>
+                <span class="prod-skeleton" style="height:32px;width:100%;"></span>
+                <span class="prod-skeleton" style="height:32px;width:82%;"></span>
+            </aside>
+        </div>`;
+    }
+    /* Leads (328), while a view loads. Each variant draws the real view's own
+       shape inside the real classes (crm-sheet, crm-stage, crm-lead, crm-row,
+       crm-step, crm-sys-item), so nothing jumps when the data lands. */
+    function _svLeadsSkeletonHtml(view) {
+        const line = (w, h) => _svSkel('sv-skeleton-line', 'width:' + w + ';' + (h ? 'height:' + h + 'px;' : ''));
+        const wrap = inner => '<div class="crm-skel" role="status" aria-busy="true" aria-label="Loading leads">' + inner + '</div>';
+        if (view === 'today') {
+            return wrap('<div class="crm-sheet">' + line('180px', 12) + [0, 1, 2, 3, 4, 5].map(i => '<div class="crm-row crm-skel-row"><div class="crm-row-main">'
+                + line(i % 2 ? '38%' : '46%', 13) + line(i % 3 ? '58%' : '64%', 10) + '</div>' + line('64px', 12) + '</div>').join('') + '</div>');
+        }
+        if (view === 'automations') {
+            return wrap('<div class="crm-home-head crm-auto-head">' + line('240px', 34) + line('320px', 14) + '</div><div class="crm-home-tiles crm-auto-tiles">' + [0, 1, 2, 3].map(() => _svSkel('sv-skeleton', 'display:block;height:200px;border-radius:20px;')).join('') + '</div>');
+        }
+        if (view === 'sequences') {
+            return wrap('<div class="crm-seqs">' + [0, 1].map(() => '<div class="crm-sheet crm-seq"><div class="crm-seq-head"><div class="crm-seq-title">' + line('44%', 16) + line('70%', 11) + '</div>' + _svSkel('sv-skeleton-pill', 'width:38px;height:22px;') + '</div>'
+                + [0, 1, 2].map(i => '<div class="crm-step">' + line(i ? '34%' : '40%', 12) + line('92%', 11) + line(i % 2 ? '60%' : '74%', 11) + '</div>').join('') + '</div>').join('') + '</div>');
+        }
+        if (view === 'systems') {
+            return wrap('<div class="crm-sheet">' + line('160px', 14) + [0, 1, 2, 3, 4].map(i => '<div class="crm-sys-item">' + line(i % 2 ? '28%' : '34%', 13) + line(i % 2 ? '86%' : '78%', 11) + '</div>').join('') + '</div>');
+        }
+        if (view === 'panel') {
+            return wrap('<div class="crm-skel-panel">' + line('58%', 20) + line('40%', 11) + line('72%', 12) + '<div class="crm-skel-gap"></div>'
+                + [0, 1, 2, 3].map(i => '<div class="crm-ev">' + line(i % 2 ? '64%' : '82%', 12) + line('30%', 10) + '</div>').join('') + '</div>');
+        }
+        /* The Leads table: its column headers, then rows with one cell per column. */
+        const lead = i => '<div class="crm-lead crm-skel-row">' + [i % 2 ? '62%' : '74%', '58%', i % 3 ? '70%' : '80%', '60%', '40%', '50%', '40%', '50%', i % 2 ? '66%' : '76%', '60px'].map((w, c) => '<span>' + line(w, c ? 11 : 13) + '</span>').join('') + '</div>';
+        return wrap('<div class="crm-sheet"><div class="crm-skel-cols">' + ['40px', '36px', '100px', '60px', '36px', '48px', '36px', '36px', '64px', '28px'].map(w => line(w, 10)).join('') + '</div><div class="crm-stage-body">'
+            + Array.from({ length: 9 }, (_, i) => lead(i)).join('') + '</div></div>');
+    }
+    function _svLoadingSkeletonHtml(kind, opts) {
+        opts = opts || {};
+        if (kind === 'client-verify') return _svClientVerifySkeletonHtml();
+        if (kind === 'client-brief') return _svClientBriefSkeletonHtml(opts.name || '');
+        if (kind === 'analytics' || kind === 'analytics-overview') return _svAnalyticsSkeletonHtml(opts.name || '', 'overview');
+        if (kind === 'analytics-client') return _svAnalyticsSkeletonHtml(opts.name || '', 'client');
+        if (kind === 'workload') return _svWorkloadSkeletonHtml();
+        if (kind === 'samples') return _svSamplesSkeletonHtml(opts.label);
+        if (kind === 'samples-sheet') return _svSamplesSheetSkeletonHtml(opts.label);
+        if (kind === 'samples-review') return _svSamplesReviewSkeletonHtml(opts.label);
+        if (kind === 'review') return _svReviewSkeletonHtml(opts.label);
+        if (kind === 'table') return _svTableSkeletonHtml(opts.rows || 5);
+        if (kind === 'onboarding') return _svOnboardingSkeletonHtml();
+        if (kind === 'linear-search') return _svLinearSearchSkeletonHtml();
+        if (kind === 'kasper') return _svKasperSkeletonHtml(opts.label);
+        if (kind === 'production') return _prodSkeletonHtml();
+        if (kind === 'leads') return _svLeadsSkeletonHtml(opts.view || 'pipeline');
+        return _svCalendarSkeletonHtml(opts.label);
+    }
+    function _calLoaderHtml(label) {
+        const raw = String(label || 'Loading your calendar');
+        const t = raw.toLowerCase();
+        if (t.includes('credential') || t.includes('history')) return _svLoadingSkeletonHtml('table', { label: raw });
+        if (t.includes('sample') || t.includes('review')) return _svLoadingSkeletonHtml('review', { label: raw });
+        if (t.includes('kasper') || t.includes('filming') || t.includes('linear') || t.includes('message')) return _svLoadingSkeletonHtml('kasper', { label: raw });
+        return _svLoadingSkeletonHtml('calendar', { label: label ? raw : '' });
+    }
+export { _calLoaderHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml, _svSkel };

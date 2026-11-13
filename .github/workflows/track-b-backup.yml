@@ -1,0 +1,189 @@
+name: Track-B private backup
+run-name: ${{ github.workflow }} (${{ inputs.source || github.event_name }})
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      backup_corpus:
+        description: 'Authenticated corpus; configured uses the guarded repository variable'
+        type: choice
+        options:
+          - configured
+          - history-v7
+          - history-v8
+          - history-v9
+          - history-v10
+          - history-v11
+          - history-v12
+          - history-v13
+        default: configured
+      restore_rehearsal:
+        description: 'Destructively restore the new backup into the configured scratch project'
+        type: boolean
+        default: false
+      source:
+        description: 'Who started the run: manual (the default) or db-timer (the database timer; the run then behaves exactly like the schedule)'
+        type: string
+        default: manual
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-b-private-backup
+  cancel-in-progress: false
+
+jobs:
+  schedule-guard:
+    # The GitHub schedule copy runs only when the database timer missed this slot (OPEN_REPAIRS 403).
+    # Only a schedule copy asks; any other run skips this job and needs no runner for it (Throttle, 2026-10-17).
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/schedule-fallback-guard.yml
+    # A stand-down copy goes red when the timer's run it stood down for was red
+    # (OPEN_REPAIRS 505: nine green schedule rows over nine red nights).
+    with:
+      mirror_timer_failure: true
+    permissions:
+      actions: read
+      contents: read
+
+  # A green scheduled run can mean "the backup job was skipped", not "a backup
+  # was saved". Say so in the run summary so the tick is not misread.
+  skipped-note:
+    needs: schedule-guard
+    if: needs.schedule-guard.outputs.run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say the backup was skipped here
+        run: |
+          {
+            echo '## Backup skipped here; the db-timer copy owns it'
+            echo
+            echo 'This green tick does NOT mean a backup was saved. The database timer already started this slot, so its run did the backup. Check that run (source: db-timer) for the real result.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backup:
+    needs: schedule-guard
+    if: ${{ !cancelled() && (needs.schedule-guard.result == 'skipped' || (needs.schedule-guard.result == 'success' && needs.schedule-guard.outputs.run == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # A schedule never hardcodes a coverage claim. The protected variable is
+      # advanced only with the matching installed schema/grant/rehearsal release.
+      TRACK_B_BACKUP_CORPUS: ${{ github.event_name == 'workflow_dispatch' && inputs.source != 'db-timer' && inputs.backup_corpus != 'configured' && inputs.backup_corpus || vars.TRACK_B_BACKUP_CORPUS || 'legacy-v3' }}
+      TRACK_B_BACKUP_DATABASE_URL: ${{ secrets.TRACK_B_BACKUP_DATABASE_URL }}
+      TRACK_B_BACKUP_HMAC_KEY: ${{ secrets.TRACK_B_BACKUP_HMAC_KEY }}
+      TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON: ${{ secrets.TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON }}
+      TRACK_B_BACKUP_DRIVE_FOLDER_ID: ${{ vars.TRACK_B_BACKUP_DRIVE_FOLDER_ID }}
+      TRACK_B_BACKUP_FRESHNESS_HOURS: '7'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install PostgreSQL snapshot client
+        shell: bash
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error \
+            --output /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          pg_dump --version
+
+      - name: Require private backup credentials
+        shell: bash
+        run: |
+          missing=0
+          for name in TRACK_B_BACKUP_DATABASE_URL TRACK_B_BACKUP_HMAC_KEY TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON TRACK_B_BACKUP_DRIVE_FOLDER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Take one transactional Track-B snapshot and upload to private Drive
+        id: export
+        run: node scripts/track-b-backup.js export --output="$RUNNER_TEMP/syncview-track-b-latest.snapshot"
+
+      - name: Check seven-hour Drive freshness
+        if: always()
+        run: node scripts/track-b-backup.js freshness
+
+      - name: Remove runner-local sensitive package
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/syncview-track-b-latest.snapshot"
+
+  restore_rehearsal:
+    # A manual run skips schedule-guard, and GitHub skips any job with a skipped job upstream
+    # unless its condition names a status, so this one says outright: after a good backup.
+    if: ${{ !cancelled() && needs.backup.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.source != 'db-timer' && inputs.restore_rehearsal == true }}
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TRACK_B_BACKUP_CORPUS: ${{ github.event_name == 'workflow_dispatch' && inputs.source != 'db-timer' && inputs.backup_corpus != 'configured' && inputs.backup_corpus || vars.TRACK_B_BACKUP_CORPUS || 'legacy-v3' }}
+      TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON: ${{ secrets.TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON }}
+      TRACK_B_BACKUP_HMAC_KEY: ${{ secrets.TRACK_B_BACKUP_HMAC_KEY }}
+      TRACK_B_BACKUP_DRIVE_FOLDER_ID: ${{ vars.TRACK_B_BACKUP_DRIVE_FOLDER_ID }}
+      TRACK_B_RESTORE_DATABASE_URL: ${{ secrets.TRACK_B_RESTORE_DATABASE_URL }}
+      TRACK_B_RESTORE_EXPECTED_PROJECT_REF: ${{ vars.TRACK_B_RESTORE_EXPECTED_PROJECT_REF }}
+      TRACK_B_RESTORE_CONFIRM: SCRATCH_ONLY
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Require scratch-only restore credentials
+        shell: bash
+        run: |
+          missing=0
+          for name in TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON TRACK_B_BACKUP_HMAC_KEY TRACK_B_BACKUP_DRIVE_FOLDER_ID TRACK_B_RESTORE_DATABASE_URL TRACK_B_RESTORE_EXPECTED_PROJECT_REF; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error \
+            --output /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          psql --version
+
+      - name: Download and validate latest private package
+        run: node scripts/track-b-backup.js download-latest --output="$RUNNER_TEMP/syncview-track-b-restore.snapshot"
+
+      - name: Timed scratch restore and integrity verification
+        run: node scripts/track-b-restore-rehearsal.js --apply --package="$RUNNER_TEMP/syncview-track-b-restore.snapshot"
+
+      - name: Remove runner-local sensitive package
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/syncview-track-b-restore.snapshot"

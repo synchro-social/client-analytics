@@ -1,0 +1,633 @@
+// trial-reels, the v2 rules (plan docs/plans/2026-11-trial-version-card/plan.md, step 1a-bis): pure functions with no
+// Deno parts, so test/trial-v2-logic.js runs them in Node. Nothing reads this file yet; step 1b and later wire it in.
+//
+// A card is decided 'v1' or 'v2' once, on its first read under the trial_versions_v2 flag (decideRules, 2.2). On v2:
+//   - a version's approval lives in its parts (video, thumbnail, caption), each with its own stamps and change note,
+//     in studio_trial_versions.parts; null parts means "the whole version follows its one status and stamps";
+//   - no rule reads the card's status to route a version (round 8 H1): the card's status is only a placement value,
+//     written from the versions by routeStatusFor;
+//   - an empty thumbnail, caption or call to action inherits Version A's (S4, Q-U), and an inherited part follows
+//     Version A's approval (16.4).
+
+import { STATUS, live, passed, mainLetter, sentOnWhole, kasperOnRoute, clean } from "./logic.mjs";
+
+/** Adding stops at E on v2 (Q17); the table's own check still allows F and G, so old rows stay valid. */
+export const V2_LETTERS = ["A", "B", "C", "D", "E"];
+export const PARTS = ["video", "thumbnail", "caption"];
+/** The card's component names (calendar_posts *_status) to a version's part. */
+export const COMPONENT_PART = Object.freeze({ video: "video", graphic: "thumbnail", caption: "caption" });
+/** The part words, least advanced first. Tweaks Needed is not ranked: on any counted version it wins (2.2). */
+const RANK = ["In Progress", "For SMM Approval", "Kasper Approval", "Client Approval", "Approved"];
+export const TWEAKS = "Tweaks Needed";
+/** Lifecycle words (16.1): a version in one of these is not routed by its parts. */
+const LIFECYCLE = [STATUS.dropped, STATUS.trial, STATUS.winner, STATUS.lost, "no clear winner"];
+export const lifecycleOf = (v) => (v && LIFECYCLE.includes(v.status) ? v.status : null);
+
+/** Counted (H1): live and not passed by the client. The route value, the pips, the grid and "at least two" use it. */
+export const counted = (v) => live(v) && !passed(v);
+
+const hasLink = (v) => !!clean(v && v.frame_url, 2048);
+const own = (v, field) => {
+  const s = v && v[field];
+  return s === null || s === undefined ? "" : String(s).trim();
+};
+/** The version field a part reads: the thumbnail part reads thumbnail_url; the caption part reads caption (and the
+ *  call to action rides with it, 21.3). */
+const PART_FIELD = Object.freeze({ thumbnail: "thumbnail_url", caption: "caption" });
+
+/** One part's record, normalised. A missing record (parts null, or the part absent) has rev 0 (round 10 L6). */
+export function emptyPart() {
+  return { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null };
+}
+function normPart(p) {
+  const e = emptyPart();
+  if (!p || typeof p !== "object") return e;
+  return {
+    smm_ok_at: p.smm_ok_at || null, kasper_ok_at: p.kasper_ok_at || null, client_ok_at: p.client_ok_at || null,
+    kasper_skipped: p.kasper_skipped === true, client_needed: p.client_needed !== false,
+    change: p.change && typeof p.change === "object" ? p.change : null,
+    rev: Number.isInteger(p.rev) && p.rev >= 0 ? p.rev : 0, approved_value: p.approved_value == null ? null : String(p.approved_value),
+  };
+}
+const hasParts = (v) => !!(v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts));
+
+/** The part as stored, or, with parts null, the version's one status and stamps read as that part (today's meaning). */
+export function partRecord(v, part) {
+  if (hasParts(v)) return normPart(v.parts[part]);
+  const p = emptyPart();
+  p.smm_ok_at = v.smm_ok_at || null;
+  p.kasper_ok_at = v.kasper_ok_at || null;
+  p.client_ok_at = v.client_ok_at || null;
+  if (v.status === STATUS.change) p.change = { by: v.change_by || null, note: v.change_note || null, at: v.change_at || null, needs_client: true };
+  return p;
+}
+
+/*
+ * A short, stable key of what was approved (21.3): the video link as it is, and a hash of the thumbnail URL and of the
+ * caption with its call to action. FNV-1a, 32 bits, hex: the same in Node and Deno, and enough to notice an edit.
+ */
+export function valueKey(part, value) {
+  if (part === "video") return clean(value, 2048);
+  const s = String(value == null ? "" : value);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return part.slice(0, 1) + h.toString(16).padStart(8, "0");
+}
+
+/*
+ * One part's word, from its own record. `current`, when given, is the part's value now (the link, the thumbnail URL,
+ * the caption plus call to action): an approval whose stored value differs reads For SMM Approval (21.3).
+ * Lifecycle states are not part words; callers check lifecycleOf first.
+ */
+export function ownPartWord(v, part, current) {
+  if (!hasParts(v)) {
+    if (v.status === STATUS.change) return TWEAKS;
+    if (v.status === STATUS.approved) return "Approved";
+    if (!hasLink(v)) return "In Progress";
+    if (!v.smm_ok_at) return "For SMM Approval";
+    if (!v.kasper_ok_at) return "Kasper Approval";
+    return "Client Approval";
+  }
+  const p = partRecord(v, part);
+  if (p.change) return TWEAKS;
+  if (part === "video" && !hasLink(v)) return "In Progress";
+  if (!p.smm_ok_at) return "For SMM Approval";
+  // A value that changed since the SMM's stamp goes back to the SMM before anyone later on the route sees it: Kasper and
+  // the client would be refused on it (answerParts, value_changed), so it never waits on them (Codex on #2636).
+  if (current !== undefined && p.approved_value !== null && p.approved_value !== valueKey(part, current)) return "For SMM Approval";
+  if (!p.kasper_ok_at && !p.kasper_skipped) return "Kasper Approval";
+  if (!p.client_ok_at && p.client_needed) return "Client Approval";
+  return "Approved";
+}
+
+/** Does this version's thumbnail or caption part follow Version A's (16.4)? Never for A, never for the video. */
+export function inherits(v, part, cardLetter) {
+  if (part === "video" || !v || v.letter === "A") return false;
+  // The card's version keeps its fields on the card, so it owns them while it is the card's (3.3).
+  if (cardLetter && v.letter === cardLetter) return false;
+  // The call to action rides with the caption (21.3): a version with its own call to action owns its caption part,
+  // so a CTA nobody reviewed never borrows Version A's approval (Codex on #2633).
+  if (part === "caption") return !own(v, "caption") && !own(v, "cta");
+  return !own(v, PART_FIELD[part]);
+}
+
+/** A part's word as everyone reads it: an inherited part is Version A's, otherwise the version's own. */
+export function partWord(v, part, versions, opts) {
+  const o = opts || {};
+  if (inherits(v, part, o.cardLetter)) {
+    const a = (versions || []).find((x) => x.letter === "A");
+    if (a) return ownPartWord(a, part, o.current && o.current.A ? o.current.A[part] : undefined);
+  }
+  return ownPartWord(v, part, o.current && o.current[v.letter] ? o.current[v.letter][part] : undefined);
+}
+
+/** All three parts approved, inherited ones read through Version A (16.1's approvedByParts). */
+export function approvedByParts(v, versions, opts) {
+  return PARTS.every((p) => partWord(v, p, versions, opts) === "Approved");
+}
+
+/** The least-advanced word of a set: Tweaks Needed wins, then the lowest rank; null for none. */
+export function leastWord(words) {
+  const ws = (words || []).filter(Boolean);
+  if (!ws.length) return null;
+  if (ws.includes(TWEAKS)) return TWEAKS;
+  return ws.reduce((m, w) => (RANK.indexOf(w) < RANK.indexOf(m) ? w : m));
+}
+
+/*
+ * The Schedule and Start gate (3.4, 16.6 M9): every live version approved by its parts or dropped, a version the client
+ * passed on blocks until it is dropped or asked again, and at least two counted versions. Returns {ok} or the first
+ * reason, in letter order, with the version and part it is about, for the strip's one line.
+ */
+export function gate(versions, opts) {
+  const vs = [...(versions || [])].sort((a, b) => a.letter.localeCompare(b.letter));
+  for (const v of vs.filter(live)) {
+    if (passed(v)) return { ok: false, reason: "passed", letter: v.letter };
+    if (lifecycleOf(v) && lifecycleOf(v) !== STATUS.trial) continue;
+    for (const p of PARTS) {
+      if (partWord(v, p, vs, opts) !== "Approved") {
+        return { ok: false, reason: "not_approved", letter: v.letter, part: p, borrowed_from: inherits(v, p, opts && opts.cardLetter) ? "A" : null };
+      }
+    }
+  }
+  if (vs.filter(counted).length < 2) return { ok: false, reason: "needs_two" };
+  return { ok: true };
+}
+
+/*
+ * The placement value (2.2): where the card's work item for one component sits on boards and in Workload. Never shown
+ * as a trial card's status. A winner gives Posted; Schedule or a version on trial gives Scheduled (until the winner, the
+ * writer does not move the card again); otherwise, over the counted versions, Tweaks Needed wins, then the
+ * least-advanced part. Null when no counted version has a word (nothing to place).
+ */
+export function routeStatusFor(versions, card) {
+  const c = card || {};
+  const part = COMPONENT_PART[c.component || "video"];
+  if (!part) return null;
+  if (clean(c.winner_letter, 1)) return "Posted";
+  const vs = versions || [];
+  if (c.scheduled_at || vs.some((v) => v.status === STATUS.trial)) return "Scheduled";
+  const words = vs.filter((v) => counted(v) && !lifecycleOf(v)).map((v) => partWord(v, part, vs, { cardLetter: c.card_letter, current: c.current }));
+  return leastWord(words);
+}
+
+/** May the client answer this part of this version now (stage order on parts; never from the card's status)? */
+export function clientMayAnswer(v, part, versions, opts) {
+  if (!counted(v) || lifecycleOf(v)) return false;
+  if (inherits(v, part, opts && opts.cardLetter)) return false;
+  return ownPartWord(v, part) === "Client Approval";
+}
+
+/*
+ * S1 and Q1 (3.6; plan step 1b): once a v2 card is Scheduled or Posted, the client leaves notes only. A change or a pass
+ * is refused (card_scheduled), and an Approve is allowed only on a version the team sent back to the client
+ * ("Needs the client's OK again"): a part of it that waits on the client, the one named when a part is named. Answers
+ * null (go on) or "card_scheduled".
+ */
+export function scheduledClientRefusal(versions, { kind, letter, part, cardLetter }) {
+  if (kind !== "approve") return "card_scheduled";
+  const vs = versions || [];
+  const v = vs.find((x) => x.letter === letter);
+  if (!v) return "card_scheduled";
+  const parts = part ? [part] : PARTS;
+  return parts.some((p) => clientMayAnswer(v, p, vs, { cardLetter })) ? null : "card_scheduled";
+}
+
+/*
+ * The effective thumbnail, caption or call to action of a version (3.3, Q-U). v1 and null keep today's reading,
+ * coalesce(version, card). On v2: the card's version reads the card; any other version its own value, else Version
+ * A's: the card's column while A is the card's version (or until the one-time settle is done, 2.2), A's row otherwise.
+ */
+export const FIELDS = ["thumbnail_url", "caption", "cta"];
+export function effectiveField(v, field, ctx) {
+  const x = ctx || {};
+  const card = x.card || {};
+  const pick = (s) => (s === null || s === undefined || String(s).trim() === "" ? null : String(s).trim());
+  if (x.rules !== "v2") return pick(v && v[field]) || pick(card[field]);
+  const cardLetter = x.cardLetter || "A";
+  if (v && v.letter === cardLetter) return pick(card[field]);
+  const mine = pick(v && v[field]);
+  if (mine) return mine;
+  if (cardLetter === "A" || x.settled === false) return pick(card[field]);
+  const a = (x.versions || []).find((r) => r.letter === "A");
+  return pick(a && a[field]);
+}
+export function effectiveFields(v, ctx) {
+  return Object.fromEntries(FIELDS.map((f) => [f, effectiveField(v, f, ctx)]));
+}
+
+/*
+ * The rules decision (2.2, Q-P): made once, on the first read under the v2 flag, from the card's state at that moment.
+ * Posted, Scheduled, or a version on trial or decided: v1, today's behaviour exactly. Otherwise v2, and the card is
+ * converted so that nothing reads its status again:
+ *   - a card sent on whole (sentOnWhole for Kasper or the client) gives every live version's three parts the SMM's
+ *     stamp, as the system ("carried from the card's send");
+ *   - kasperOnRoute, computed once with the card's status: false gives every live version's parts kasper_skipped.
+ * Versions that need neither keep parts null. card_letter is mainLetter now (never a blind 'A'); a card version
+ * outside A to E stays v1. Returns { rules, card_letter, parts: { <version id>: parts } }.
+ */
+export function decideRules(versions, { cardStatus, mainLink, now }) {
+  const vs = versions || [];
+  const status = clean(cardStatus, 40);
+  const letter = mainLetter(vs, mainLink);
+  const v1 = { rules: "v1", card_letter: letter, parts: {} };
+  if (["Posted", "Scheduled"].includes(status)) return v1;
+  if (vs.some((v) => [STATUS.trial, STATUS.winner, STATUS.lost].includes(v.status))) return v1;
+  if (!V2_LETTERS.includes(letter)) return v1;
+  const whole = sentOnWhole(vs, "kasper", status) || sentOnWhole(vs, "client", status);
+  const skipKasper = !kasperOnRoute(vs, status);
+  const parts = {};
+  if (whole || skipKasper) {
+    for (const v of vs.filter(live)) {
+      const rec = {};
+      for (const p of PARTS) {
+        const r = partRecord(v, p);
+        if (v.status === STATUS.approved) {
+          r.smm_ok_at = r.smm_ok_at || now; r.client_ok_at = r.client_ok_at || now;
+          if (!skipKasper) r.kasper_ok_at = r.kasper_ok_at || now;
+        }
+        if (whole && !r.smm_ok_at) { r.smm_ok_at = now; r.smm_ok_by = "system: carried from the card's send"; }
+        if (skipKasper) r.kasper_skipped = true;
+        rec[p] = r;
+      }
+      parts[v.id] = rec;
+    }
+  }
+  return { rules: "v2", card_letter: letter, parts };
+}
+
+/*
+ * One reviewer's answer on parts of one version (the v2 answer; step 2 wires it into answerPatches). Returns the new
+ * parts object, or {error}. `toClient` is the SMM's "Approve to client": it sets kasper_skipped on this version's
+ * answered parts only. A change asked restarts nothing else; an approve stamps only the named parts.
+ * `current` is each part's value as the reviewer saw it ({video: link, thumbnail: url, caption: caption + "|" + cta}):
+ * an approve stores its key as the part's approved_value, so a later edit reads For SMM Approval again (21.3). An
+ * approve without it is refused: no approval may go unanchored.
+ */
+export function answerParts(v, { stage, kind, parts, note, toClient, needsClient, now, current }) {
+  if (!["smm", "kasper", "client"].includes(stage)) return { error: "stage_invalid" };
+  if (!["approve", "change"].includes(kind)) return { error: "kind_invalid" };
+  const which = (parts && parts.length ? parts : PARTS).filter((p) => PARTS.includes(p));
+  if (!which.length) return { error: "part_invalid" };
+  if (!live(v)) return { error: "version_dropped" };
+  if (kind === "change" && !clean(note, 4000)) return { error: "note_required" };
+  if (kind === "approve" && (!current || which.some((p) => current[p] === undefined))) return { error: "value_required" };
+  const next = {};
+  for (const p of PARTS) next[p] = partRecord(v, p);
+  for (const p of which) {
+    const r = next[p];
+    const word = ownPartWord(v, p);
+    if (kind === "change") {
+      r.change = { by: stage, note: clean(note, 4000), at: now, needs_client: needsClient !== false };
+      r.rev += 1;
+      continue;
+    }
+    if (word === TWEAKS) return { error: "change_open" };
+    // Each stamp anchors the value it was given for (21.3). The value changed since an earlier stamp: Kasper and the
+    // client are refused (they would approve something the SMM never saw); the SMM's approve starts the part again.
+    const key = valueKey(p, current[p]);
+    if (r.approved_value !== null && r.approved_value !== key) {
+      if (stage !== "smm") return { error: "value_changed" };
+      Object.assign(r, { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null });
+    }
+    r.approved_value = key;
+    if (stage === "smm") {
+      r.smm_ok_at = r.smm_ok_at || now;
+      if (toClient) r.kasper_skipped = true;
+      else r.kasper_skipped = false; // the SMM's Approve to Kasper puts him back on this part's route (round 10 M3)
+    } else if (stage === "kasper") {
+      if (word !== "Kasper Approval") return { error: "stage_order" };
+      r.kasper_ok_at = now;
+    } else {
+      if (word !== "Client Approval") return { error: "stage_order" };
+      r.client_ok_at = now;
+    }
+  }
+  return { parts: next };
+}
+
+/*
+ * Step 1b: what a reader gets back for a card whose switch row says rules = 'v2'. Built on readShape (logic.mjs) with
+ * the card's status left out (cardStatus null: no rule reads it on v2), then each version gets its own part words and
+ * where it waits, read from its parts:
+ *   parts    {video, thumbnail, caption}: the word everyone shows (inherited parts read Version A's), or the lifecycle
+ *   waits    {smm, kasper, client}: does any of its own parts wait on that reviewer (an inherited part waits on A)
+ *   place    the least-advanced part as today's place words (smm, kasper, client, approved, new_cut) or the lifecycle
+ *   ready    (client) may the client answer any part of it now
+ * and the card gets rules, card_letter, and no card-level push: card_behind is always false on v2, because only
+ * trial-reels moves a v2 card (the placement reconcile, step 4), never the page's "today's approve".
+ */
+const PLACE_OF_WORD = Object.freeze({ "In Progress": "smm", "For SMM Approval": "smm", "Kasper Approval": "kasper", "Client Approval": "client", "Approved": "approved", "Tweaks Needed": "new_cut" });
+const WAIT_WORD = Object.freeze({ smm: ["For SMM Approval"], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+export function readShapeV2(base, versions, { client, cardLetter, card, mainLink }) {
+  const vs = versions || [];
+  const byId = new Map(vs.map((v) => [v.id, v]));
+  // What each part is now, from the server's own reads (the card's columns, the work item's link), so an approval whose
+  // value was edited since (through the card, Kasper's board, caption-generate, Production) reads For SMM Approval and
+  // waits on the SMM again (21.3; Codex on #2638).
+  const current = Object.fromEntries(vs.map((v) => [v.letter, currentValues(v, vs, { card, cardLetter, mainLink })]));
+  const opts = { cardLetter, current };
+  // Step 3 (the readers; plan 16.4, review H1, M9): a v2 version's effective thumbnail, caption and call to action are
+  // its own, else Version A's, read from the card while the card's version is A and from A's row otherwise (never the
+  // card's while another version is on it). A card with a winner keeps today's reading until step 5 (16.4 L7).
+  const ctx = { rules: "v2", card: card || {}, cardLetter: cardLetter || "A", versions: vs };
+  const hasWinner = vs.some((v) => v.status === STATUS.winner);
+  const rows = (base.versions || []).map((row) => {
+    const v = byId.get(row.id);
+    if (!v) return row;
+    const life = lifecycleOf(v);
+    const words = Object.fromEntries(PARTS.map((p) => [p, life || partWord(v, p, vs, opts)]));
+    const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
+    const waits = Object.fromEntries(Object.entries(WAIT_WORD).map(([stage, ws]) =>
+      [stage, !life && counted(v) && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
+    const least = life || (passed(v) ? "client_dropped" : PLACE_OF_WORD[leastWord(PARTS.map((p) => words[p]))] || "smm");
+    // Each part's rev, which a part-scoped write sends back as expected_revision {part, rev} (16.6, round 9 M3).
+    const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
+    const out = Object.assign({}, row, { parts: words, waits, revs, ready: client ? waits.client : row.ready });
+    if (!hasWinner) out.effective = effectiveFields(v, ctx);
+    if (!client) Object.assign(out, { place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
+    return out;
+  });
+  const countedRows = vs.filter((v) => counted(v) && !lifecycleOf(v));
+  const out = Object.assign({}, base, { versions: rows, rules: "v2", card_letter: cardLetter || null,
+    card_approvable: countedRows.length > 0 && countedRows.every((v) => approvedByParts(v, vs, opts)) });
+  if (!client) {
+    out.card_behind = false;
+    out.stages_done = Object.fromEntries(["smm", "kasper", "client"].map((s) => [s, countedRows.length > 0 && !rows.some((r) => r.waits && r.waits[s])]));
+  }
+  return out;
+}
+
+/*
+ * Step 2: answers on a v2 card write the version's parts. What each part is now, as a reviewer sees it, is computed on
+ * the server, never taken from the page: the video link (the card's own link for the card's version), and the
+ * effective thumbnail and caption-with-call-to-action (21.3). The approval stores its key (answerParts).
+ */
+export function currentValues(v, versions, { card, cardLetter, mainLink, settled }) {
+  const ctx = { rules: "v2", card: card || {}, cardLetter: cardLetter || "A", versions, settled };
+  const link = v.letter === (cardLetter || "A") && clean(mainLink, 2048) ? clean(mainLink, 2048) : clean(v.frame_url, 2048);
+  const f = effectiveFields(v, ctx);
+  return { video: link, thumbnail: f.thumbnail_url || "", caption: (f.caption || "") + "|" + (f.cta || "") };
+}
+
+/** A v2 version's stored status (16.1): its lifecycle word, else read from its parts: change asked, approved, waiting. */
+export function statusFromParts(v, versions, opts) {
+  const life = lifecycleOf(v);
+  if (life) return life;
+  const words = PARTS.map((p) => partWord(v, p, versions, opts));
+  if (words.includes(TWEAKS)) return STATUS.change;
+  return words.every((w) => w === "Approved") ? STATUS.approved : STATUS.waiting;
+}
+
+const STAGE_WORD = Object.freeze({ smm: ["In Progress", "For SMM Approval"], kasper: ["Kasper Approval"], client: ["Client Approval"] });
+
+/*
+ * One reviewer's answer on a v2 card (step 2): approve, change, pass, or approve_all. Approve and approve_all take each
+ * of the version's own parts (never an inherited one: it follows Version A) that waits on this reviewer, or only the
+ * named `part`. A change names its part (default video). A pass is the client's "Not this one", as on v1. Returns
+ * { patches: [{ id, letter, from, patch }] } with the whole new parts object and the status it implies, or { error }.
+ */
+export function answerPatchesV2(versions, { stage, kind, letter, note, part, toClient, needsClient, card, cardLetter, mainLink, settled }, now) {
+  if (!["smm", "kasper", "client"].includes(stage)) return { error: "stage_invalid" };
+  if (!["approve", "change", "approve_all", "pass"].includes(kind)) return { error: "kind_invalid" };
+  if (kind === "pass" && stage !== "client") return { error: "pass_client_only" };
+  if (part != null && part !== "" && !PARTS.includes(part)) return { error: "part_invalid" };
+  if (kind === "change" && !clean(note, 4000)) return { error: "note_required" };
+  const opts = { cardLetter };
+  const one = (v, vs) => {
+    if (!live(v)) return { error: "version_dropped" };
+    if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+    if (!clean(v.frame_url, 2048) && kind !== "change") return { error: "version_has_no_link" };
+    if (kind === "pass") {
+      if (passed(v)) return { error: "version_passed" };
+      if (!PARTS.some((p) => !inherits(v, p, cardLetter) && ownPartWord(v, p) === "Client Approval")) return { error: "stage_order" };
+      if (!vs.some((x) => x.letter !== v.letter && counted(x))) return { error: "last_live_version" };
+      return { patch: { client_pass_at: now } };
+    }
+    const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
+    let which;
+    if (kind === "change") {
+      which = [part || "video"];
+      if (inherits(v, which[0], cardLetter)) return { error: "part_inherited" };
+    } else {
+      which = (part ? [part] : own).filter((p) => own.includes(p) && STAGE_WORD[stage].includes(ownPartWord(v, p)));
+      if (!which.length) return { error: part && !own.includes(part) ? "part_inherited" : "nothing_waiting" };
+    }
+    const r = answerParts(v, { stage, kind: kind === "change" ? "change" : "approve", parts: which, note, toClient, needsClient, now,
+      current: currentValues(v, vs, { card, cardLetter, mainLink, settled }) });
+    if (r.error) return r;
+    const after = Object.assign({}, v, { parts: r.parts });
+    const next = vs.map((x) => (x.id === v.id ? after : x));
+    const patch = { parts: r.parts, status: statusFromParts(after, next, opts) };
+    // The client's own approve clears their "Not this one", as on v1.
+    if (stage === "client" && passed(v)) patch.client_pass_at = null;
+    return { patch };
+  };
+  let targets;
+  if (kind === "approve_all") {
+    targets = versions.filter((v) => counted(v) && !lifecycleOf(v) && PARTS.some((p) => !inherits(v, p, cardLetter) && STAGE_WORD[stage].includes(ownPartWord(v, p))) && clean(v.frame_url, 2048));
+    if (!targets.length) return { patches: [] };
+  } else {
+    const v = versions.find((x) => x.letter === letter);
+    if (!v) return { error: "version_not_found" };
+    targets = [v];
+  }
+  const patches = [];
+  let work = versions;
+  for (const v0 of targets) {
+    const v = work.find((x) => x.id === v0.id);
+    const r = one(v, work);
+    if (r.error) return kind === "approve_all" ? { error: r.error } : r;
+    patches.push({ id: v.id, letter: v.letter, from: v.status, patch: r.patch });
+    work = work.map((x) => (x.id === v.id ? Object.assign({}, x, r.patch) : x));
+  }
+  return { patches };
+}
+
+/* The parts object of a version made explicit (parts null reads as its one status and stamps, partRecord). */
+export function explicitParts(v) {
+  return Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p)]));
+}
+/* A part starts again through the SMM (16.1, 21.3): its stamps, change and approved value go, its rev goes up; the
+   route is the full one again (Kasper back on it, the client at the end). */
+export function restartPart(parts, part) {
+  const was = parts[part] || emptyPart();
+  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1 }) });
+}
+const withStatus = (v, versions, parts, opts, extra) => {
+  const after = Object.assign({}, v, { parts });
+  const next = (versions || []).map((x) => (x.id === v.id ? after : x));
+  return Object.assign({ parts, status: statusFromParts(after, next, opts) }, extra || {});
+};
+
+/*
+ * A version's own thumbnail, caption or call to action on a v2 card (step 2, 8 "only the part that changed restarts").
+ * The thumbnail restarts the thumbnail part; the caption or the call to action the caption part (21.3). A field the
+ * request leaves out stays; an empty one goes back to Version A's (inherits again). The card's version keeps its fields
+ * on the card (version_is_card), as before. An On-trial version stays editable and stays On trial (16.1).
+ */
+export function fieldsPatchV2(versions, { letter, thumbnail_url, caption, cta, cardLetter, card, mainLink }) {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (!live(v)) return { error: "version_dropped" };
+  if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  if (letter === (cardLetter || "A")) return { error: "version_is_card" };
+  if (thumbnail_url === undefined && caption === undefined && cta === undefined) return { error: "nothing_to_set" };
+  const patch = {};
+  const text = (raw, max, err) => {
+    const s = String(raw == null ? "" : raw);
+    if (s.trim().length > max) return { error: err };
+    return { value: s.trim() ? s.trim() : null };
+  };
+  if (thumbnail_url !== undefined) {
+    const s = clean(thumbnail_url, 2049);
+    if (s && (s.length > 2048 || !/^https:\/\/[^\s<>"']+$/i.test(s))) return { error: s.length > 2048 ? "thumbnail_too_long" : "thumbnail_not_https" };
+    if ((s || null) !== (v.thumbnail_url || null)) patch.thumbnail_url = s || null;
+  }
+  if (caption !== undefined) {
+    const t = text(caption, 4000, "caption_too_long");
+    if (t.error) return t;
+    if (t.value !== (v.caption || null)) patch.caption = t.value;
+  }
+  if (cta !== undefined) {
+    const t = text(cta, 1000, "cta_too_long");
+    if (t.error) return t;
+    if (t.value !== (v.cta || null)) patch.cta = t.value;
+  }
+  if (!Object.keys(patch).length) return { patch: null };
+  let parts = explicitParts(v);
+  const restarted = [];
+  if ("thumbnail_url" in patch) { parts = restartPart(parts, "thumbnail"); restarted.push("thumbnail"); }
+  if ("caption" in patch || "cta" in patch) { parts = restartPart(parts, "caption"); restarted.push("caption"); }
+  return { patch: withStatus(Object.assign({}, v, patch), versions, parts, { cardLetter }, patch), restarted };
+}
+
+/* A new video link on a v2 version: only the video part restarts, and only when it replaces a link (a first paste
+   keeps what the part had). Never on a decided version. */
+export function linkPatchV2(versions, letter, link, opts) {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  const had = clean(v.frame_url, 2048);
+  if (link === had) return { patch: null };
+  if (link && versions.some((x) => x.letter !== letter && clean(x.frame_url, 2048) === link)) return { error: "link_used_by_another_version" };
+  const parts = had && link ? restartPart(explicitParts(v), "video") : explicitParts(v);
+  return { patch: withStatus(Object.assign({}, v, { frame_url: link || null }), versions, parts, opts, { frame_url: link || null }), restarted: !!(had && link) };
+}
+
+/* "New cut ready" / "New thumbnail ready" on a v2 version (step 2, round 8 M4): the part with a change asked starts
+   again at the SMM. Only on a part with a change open. */
+export function newCutPatchV2(versions, letter, part, opts) {
+  const p = part || "video";
+  if (!["video", "thumbnail"].includes(p)) return { error: "part_invalid" };
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (!live(v) || [STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  if (ownPartWord(v, p) !== TWEAKS) return { error: "version_not_change_asked" };
+  if (p === "video" && !clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
+  return { patch: withStatus(v, versions, restartPart(explicitParts(v), p), opts, p === "video" ? { revision: (Number(v.revision) || 0) + 1 } : {}) };
+}
+
+/*
+ * The status picker on a v2 version (V1, D1; per part arrives with step 4's part pills): one word set on each of the
+ * version's own parts, or on `part` alone. Approved anchors the values as they are now (21.3). The client's pass goes,
+ * as on v1 ("ask again", 21.8).
+ */
+export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink }, now) {
+  const words = ["In Progress", "For SMM Approval", "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
+  const word = clean(status, 40);
+  if (!words.includes(word)) return { error: "status_invalid" };
+  if (part != null && part !== "" && !PARTS.includes(part)) return { error: "part_invalid" };
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (!live(v)) return { error: "version_dropped" };
+  if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
+  if (!clean(v.frame_url, 2048) && ["Kasper Approval", "Client Approval", "Approved"].includes(word)) return { error: "version_has_no_link" };
+  const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
+  const which = part ? [part] : own;
+  if (which.some((p) => !own.includes(p))) return { error: "part_inherited" };
+  const cur = currentValues(v, versions, { card, cardLetter, mainLink });
+  const parts = explicitParts(v);
+  for (const p of which) {
+    const r = Object.assign({}, parts[p]);
+    const stamps = (s, k, c) => Object.assign(r, { smm_ok_at: s ? r.smm_ok_at || now : null, kasper_ok_at: k ? r.kasper_ok_at || now : null, client_ok_at: c ? r.client_ok_at || now : null, change: null });
+    if (word === "In Progress" || word === "For SMM Approval") stamps(false, false, false);
+    else if (word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
+    else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
+    else if (word === "Approved") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
+    else r.change = { by: "smm", note: null, at: now, needs_client: true };
+    if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = word === "Kasper Approval" || word === "Client Approval" ? valueKey(p, cur[p]) : null;
+    parts[p] = r;
+  }
+  const extra = passed(v) ? { client_pass_at: null } : {};
+  return { patch: withStatus(v, versions, parts, { cardLetter }, extra) };
+}
+
+/* Bring back on a v2 version: reviewed again from the start, every part restarted. */
+export function restorePatchV2(versions, letter, opts) {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (v.status !== STATUS.dropped) return { patch: null };
+  let parts = explicitParts(v);
+  for (const p of PARTS) parts = restartPart(parts, p);
+  const back = Object.assign({}, v, { status: STATUS.waiting });
+  return { patch: Object.assign(withStatus(back, versions, parts, opts), passed(v) ? { client_pass_at: null } : {}) };
+}
+
+/* Import from Frame (V2) and the card-link heal on a v2 card: each replaced link restarts only the version's video part,
+   as a pasted link does (linkPatchV2), never the v1 version-level reset that leaves the old part stamps standing
+   (Codex on #2638). `updates` are importPlan's (or healMainPatch's) changes; each keeps its id, letter and from. */
+export function linkUpdatesV2(versions, updates, cardLetter) {
+  const out = [];
+  for (const u of updates || []) {
+    const link = clean(u && u.patch && u.patch.frame_url, 2048);
+    const r = linkPatchV2(versions, u.letter, link, { cardLetter });
+    if (r.error) return { error: r.error };
+    if (r.patch) out.push(Object.assign({}, u, { patch: r.patch, restarted: !!r.restarted }));
+  }
+  return { updates: out };
+}
+
+/*
+ * Concurrency (16.6, round 9 M3): answer, version_status_set, version_fields_set and version_link_set may say what they
+ * were made against. A number is the version's `revision` (the video cut counter, on either rules); {part, rev} is one
+ * part's rev, on a v2 card only. Left out, nothing is checked (pages from before send none). Answers null (go on),
+ * "conflict" (it moved since) or "expected_revision_invalid".
+ */
+export function revisionCheck(v, expected, opts) {
+  if (expected === undefined || expected === null || expected === "") return null;
+  if (typeof expected === "object") {
+    if (Array.isArray(expected) || !(opts && opts.v2) || !PARTS.includes(expected.part) || !Number.isInteger(expected.rev) || expected.rev < 0) return "expected_revision_invalid";
+    return partRecord(v, expected.part).rev === expected.rev ? null : "conflict";
+  }
+  const n = typeof expected === "number" ? expected : /^\d{1,9}$/.test(String(expected)) ? Number(expected) : NaN;
+  if (!Number.isInteger(n) || n < 0) return "expected_revision_invalid";
+  return (Number(v.revision) || 0) === n ? null : "conflict";
+}
+
+/*
+ * Kasper's history on a v2 card (plan step 1b, rounds 15 and 16 H1) is built from the trial-reels ledger alone, per
+ * version and per part. A row adds what a v2 answer or status pick did: the part it was about, and when a write by anyone
+ * but Kasper moved a part past him (his OK stamped for him by a status pick, or kasper_skipped set by "to the client"),
+ * kasper_skipped: true with those parts, so his history names the person who did it. Kasper's own decisions are his
+ * rows (role kasper).
+ */
+export function ledgerPayloadV2(before, change, { part, role } = {}) {
+  const out = { part: part || null };
+  const after = change && change.patch && change.patch.parts;
+  if (!after || typeof after !== "object" || String(role || "").toLowerCase() === "kasper") return out;
+  const was = before || {};
+  const skipped = PARTS.filter((p) => {
+    const a = after[p], b = partRecord(was, p);
+    if (!a || b.kasper_ok_at || b.kasper_skipped) return false;
+    return !!(a.kasper_ok_at || a.kasper_skipped === true);
+  });
+  // Where the part went, in the card's words (Client Approval, Approved): a v2 row's to_status is the version's own
+  // status ("waiting" on an SMM's Approve to the client), which says nothing about the move (Codex on #2649).
+  if (skipped.length) {
+    const afterV = Object.assign({}, was, change.patch, { parts: after });
+    Object.assign(out, { kasper_skipped: true, parts_skipped: skipped, to_word: ownPartWord(afterV, skipped[0]) });
+  }
+  return out;
+}
+

@@ -1,0 +1,59 @@
+name: Native notification monitor
+run-name: ${{ github.workflow }} (${{ github.event_name }})
+
+# Independent read-only notification health observation. It reports blocked,
+# unknown, retryable and expired sending-lease debt; it makes no provider call.
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-notification-monitor
+  cancel-in-progress: false
+
+jobs:
+  schedule-guard:
+    # The GitHub schedule copy runs only when the database timer missed this slot (OPEN_REPAIRS 403).
+    # Only a schedule copy asks; any other run skips this job and needs no runner for it (Throttle, 2026-10-17).
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/schedule-fallback-guard.yml
+    permissions:
+      actions: read
+      contents: read
+
+  monitor:
+    needs: schedule-guard
+    if: ${{ !cancelled() && (needs.schedule-guard.result == 'skipped' || (needs.schedule-guard.result == 'success' && needs.schedule-guard.outputs.run == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SUPABASE_URL: https://uzltbbrjidmjwwfakwve.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      NOTIFY_URL: ${{ secrets.NATIVE_NOTIFICATION_NOTIFY_URL }}
+      NOTIFY_RUNNER_KEY: ${{ secrets.NATIVE_NOTIFICATION_RUNNER_KEY }}
+      NATIVE_NOTIFICATION_MONITOR_ENABLED: ${{ vars.NATIVE_NOTIFICATION_MONITOR_ENABLED || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read notification delivery debt
+        shell: bash
+        run: |
+          if [ "$NATIVE_NOTIFICATION_MONITOR_ENABLED" != 'true' ]; then
+            echo 'native notification monitor is DORMANT; protected activation has not been enabled.'
+            exit 0
+          fi
+          test -n "$NOTIFY_URL" && test -n "$NOTIFY_RUNNER_KEY"
+          curl --fail-with-body --silent --show-error --max-time 20 \
+            -X POST "$NOTIFY_URL" \
+            -H 'content-type: application/json' \
+            -H "x-notify-runner-key: $NOTIFY_RUNNER_KEY" \
+            --data '{"action":"health"}'
+      - name: Record notification monitor heartbeat
+        if: always()
+        run: node scripts/monitoring-watchdog.js --heartbeat=native_notification_monitor --ok=${{ job.status == 'success' }}

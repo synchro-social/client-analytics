@@ -1,0 +1,2439 @@
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { showNotify, showToast } from './040-shared-briefs.js';
+import { wlNormalizeClient } from './070-core-client-names.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_LIB_URL, CAL_SUPABASE_URL, _svReadWithRetry, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import {
+  CAL_V2_KILL_KEY, CAL_V2_LS_KEY, CAL_V2_RT_DEBOUNCE_MS, CAL_V2_RT_MIN_RELOAD_MS,
+  CAL_V2_RT_STORM_EVENTS, CAL_V2_RT_STORM_RELOAD_MS, CAL_V2_RT_STORM_WINDOW_MS
+} from './115-core-calendar-flags.js';
+import {
+  CAL_STATUSES, _calNormStatus, _calUpsertFetch,
+  _prodStripEphemeralCanonicalPosts, _writeUiAuthoritySnapshot, _writeUiFilterCachedPosts,
+  _writeUiIdentifierAllowed, _writeUiLinkSlotSealed, _writeUiNativeId, _writeUiRefreshAuthority,
+  _writeUiSnapshotRepairRefs
+} from './120-calendar-flags-write-repair.js';
+import {
+  CAL_CONFLICT_WINDOW_MS, CAL_SETTINGS_DEFAULTS, _calCurrentMonthIso, _calEnabledPlatformsLocal,
+  _calFailedNewCards, _calFocusRequest, _calFocusRequestLoadFailed, _calHideOwnToast,
+  _calIsAutoSortOn, _calIsStaleLinearRegress, _calLoadLocalSettings, _calLocalRecentSaves,
+  _calMigratePostShape, _calMonthLabel, _calNormMonthFilter, _calNormStatusFilter,
+  _calPendingEdits, _calRecentSaveFields, _calRecentSaveReconcile, _calReconcileSettings,
+  _calSaveInFlight, _calSaveLocalSettings, _calSaveSettings, _calSetFocusRequest,
+  _calSetFocusRequestLoadFailed, _calShiftMonthIso, _calSplitSettings, _calSyncCollabSwitch,
+  _calSyncTitleReviewSwitch, _calSyncUrlCard, calClientSlug, calState
+} from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calMintId } from './132-calendar-dates-ids.js';
+import {
+  CAL_IMPORT_FIELDS, _calArchivedRefs, _calCleanArchiveLedger, _calClearFocusHighlight,
+  _calCoerceDate, _calDedupeByLinearIssue, _calFocusOutsideHandler, _calImportAoa,
+  _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows, _calImportSelectedIdx,
+  _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy, _calLoadXLSX,
+  _calSchedulePendingRender, _calSetImportAoa, _calSetImportForcedLayout, _calSetImportHeaders,
+  _calSetImportLayout, _calSetImportMap, _calSetImportRows, _calSetImportSelectedIdx,
+  _calSetImportSheetName, _calSetImportWorkbook, _calSetLastNetworkLoadAt,
+  _calSetPendingBackgroundRender
+} from './134-calendar-prefs-mount.js';
+import {
+  CAL_LINEAR_META_LS_KEY, CAL_LINEAR_META_TTL_MS, _calLinearMetaByIdent, _calLinearMetaHydrated,
+  _calParentLinks, _calReassertLinearStatus, _calSetLinearMetaHydrated
+} from './140-calendar-legacy-outbox.js';
+import {
+  _calAdoptThumbnailFolderMeta, _calFmtDateShort, _calMonthWarnChipHtml, _calPostsEqualForRender, _calStaffPhoneActive,
+  _calRenderBody, _calStatusFilterLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards,
+  onCalViewChange
+} from './160-calendar-organize-ui.js';
+import { _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
+import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
+import { _calMergePostComments, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
+import { _isClientLink, _syncviewClientEntryDataRun, _syncviewClientEntryRunCurrent } from './260-production-refresh-boot.js';
+import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
+    function _calHydrateLinearMeta() {
+        if (_calLinearMetaHydrated) return;
+        const authority = _writeUiAuthoritySnapshot();
+        if (!authority) return;
+        _calSetLinearMetaHydrated(true);
+        try {
+            const data = JSON.parse(localStorage.getItem(CAL_LINEAR_META_LS_KEY) || 'null');
+            if (!data || typeof data !== 'object') return;
+            if (!data.savedAt || (Date.now() - data.savedAt) > CAL_LINEAR_META_TTL_MS) return;
+            if (Array.isArray(data.parents)) data.parents.forEach(id => { if (id && _writeUiIdentifierAllowed(id, authority)) _calParentLinks.add(String(id)); });
+            if (data.meta && typeof data.meta === 'object') {
+                for (const k of Object.keys(data.meta)) {
+                    const m = data.meta[k];
+                    if (m && typeof m === 'object' && _writeUiIdentifierAllowed(k, authority)) _calLinearMetaByIdent.set(k, { hasProject: !!m.hasProject, hasDue: !!m.hasDue, hasEditor: !!m.hasEditor });
+                }
+            }
+        } catch {}
+    }
+    function _calPersistLinearMeta() {
+        try {
+            const authority = _writeUiAuthoritySnapshot();
+            if (!authority) return;
+            const meta = {};
+            _calLinearMetaByIdent.forEach((v, k) => { if (_writeUiIdentifierAllowed(k, authority)) meta[k] = { hasProject: !!v.hasProject, hasDue: !!v.hasDue, hasEditor: !!v.hasEditor }; });
+            localStorage.setItem(CAL_LINEAR_META_LS_KEY, JSON.stringify({ schema: 2, savedAt: Date.now(), parents: Array.from(_calParentLinks).filter(id => _writeUiIdentifierAllowed(id, authority)), meta }));
+        } catch {}
+    }
+    function _calPruneLinearMetaForAuthority() {
+        const authority = _writeUiAuthoritySnapshot();
+        if (!authority) return;
+        Array.from(_calParentLinks).forEach(id => { if (!_writeUiIdentifierAllowed(id, authority)) _calParentLinks.delete(id); });
+        Array.from(_calLinearMetaByIdent.keys()).forEach(id => { if (!_writeUiIdentifierAllowed(id, authority)) _calLinearMetaByIdent.delete(id); });
+    }
+    function _calIdentFromUrl(url) {
+        // Linear links can carry a raw UUID instead of ABC-123. A loose match
+        // fabricates a garbage ident from inside the UUID (e.g. "A-94" out of
+        // ...be1a-94e6...), and one garbage id poisons the whole aliased batch
+        // that the linear-issue-statuses webhook sends to Linear (F139). URL
+        // inputs must take the ident from their /issue/<ident> segment; bare
+        // inputs must BE an ident.
+        const s = String(url || '');
+        const seg = s.match(/\/issue\/([^/?#]+)/i);
+        const cand = (seg ? seg[1] : s).trim();
+        const m = cand.match(/^([A-Za-z]+-\d+)$/);
+        return m ? m[1].toUpperCase() : '';
+    }
+    function _calIsParentLinked(url) {
+        const id = _calIdentFromUrl(url);
+        return !!id && _calParentLinks.has(id);
+    }
+    /* For a card linked to a real sub-issue (not a parent), return which of
+       project / due date / editor are missing on the Linear side. Returns null
+       if the card has no link, the link points to a parent, the sub-issue meta
+       hasn't been seen yet, or nothing is missing. Video takes precedence over
+       graphic. The meta is sourced straight from Linear (see
+       _calRefreshParentLinkFlags), so "project" reflects the issue's (or its
+       parent's) ACTUAL Linear project: a genuinely project-less sub-issue is
+       flagged; one that has or inherits a project is not. */
+    function _calLinearMissingForCard(p) {
+        if (!p) return null;
+        const slots = [
+            { comp: 'video',   url: p.linear_issue_id },
+            { comp: 'graphic', url: p.graphic_linear_issue_id }
+        ];
+        for (const { comp, url } of slots) {
+            const ident = _calIdentFromUrl(url);
+            if (!ident) continue;
+            /* OPEN_REPAIRS item 62: a SyncView-authoritative component drops out
+               of this banner, exactly as it already drops out of the
+               parent-linked banner rendered beside it. The banner asks the SMM
+               to open the Linear issue and fill in a missing project, due date
+               or editor -- and for a flipped team that edit is detect-only now,
+               so it is silently discarded. The due date it names is read
+               natively post-flip, so a blank on the Linear side is not even the
+               field that matters any more. Measured 2026-08-30, hours after
+               F1(video): of the live non-TEST cards carrying a link, three
+               video sub-issues reported a missing due date and would have shown
+               this. Keyed on authority, not on the word video, so a rollback
+               restores the banner with no edit. */
+            if (_writeUiLinkSlotSealed(comp)) continue;
+            if (_calParentLinks.has(ident)) continue;
+            const meta = _calLinearMetaByIdent.get(ident);
+            if (!meta) continue;
+            const missing = [];
+            if (!meta.hasProject) missing.push('project');
+            if (!meta.hasDue)     missing.push('due date');
+            if (!meta.hasEditor)  missing.push('editor');
+            if (missing.length) return { comp, url, missing };
+        }
+        return null;
+    }
+    /* Reads linear_issue_url for a set of deliverable ids. The anon role is
+       granted this column. A non-OK response or a throw yields an empty map,
+       which the caller reads as nothing to adopt. Ids are quoted for the
+       PostgREST in.(...) list with split/join rather than a regex literal, for
+       the same reason the crosswalk reader does it. */
+    async function _calFetchDeliverableLinkRows(ids) {
+        const wanted = [...new Set((ids || []).map(id => String(id || '').trim()).filter(Boolean))];
+        if (!wanted.length) return new Map();
+        if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return new Map();
+        const list = wanted.map(id => '"' + String(id).split('"').join('\\"') + '"').join(',');
+        const url = CAL_SUPABASE_URL + '/rest/v1/deliverables?select=id,card_id,linear_issue_url'
+            + '&id=in.(' + encodeURIComponent(list) + ')';
+        try {
+            const response = await fetch(url, {
+                cache: 'no-store',
+                headers: {
+                    apikey: CAL_SUPABASE_ANON_KEY,
+                    Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                    Accept: 'application/json'
+                }
+            });
+            if (!response.ok) return new Map();
+            const payload = await response.json();
+            if (!Array.isArray(payload)) return new Map();
+            const rows = new Map();
+            payload.forEach(row => {
+                const id = String((row && row.id) || '').trim();
+                if (id) rows.set(id, row);
+            });
+            return rows;
+        } catch (_e) {
+            return new Map();
+        }
+    }
+    /* Adopt a Linear link the card should already have had.
+     *
+     * A natively created card is written ONCE, at materialization, taking its
+     * Linear URL from the create response. When the mirror has not finished by
+     * then the card is written with an empty link and nothing ever fills it in:
+     * the sub-issue lands in Linear seconds later, the card just cannot point
+     * at it, permanently, and the only visible symptom is a missing link on a
+     * card that looks otherwise fine. Measured 2026-08-17: 2 of the 6 natively
+     * created cards carried a deliverable whose linear_issue_url was set while
+     * the card link stayed blank.
+     *
+     * The deliverable is the authority: it holds linear_issue_url and it names
+     * its card_id. Adoption only ever FILLS an empty slot and only from a
+     * deliverable that is unbound or bound to this exact card, so neither a
+     * deliberate manual link nor another card can be clobbered. The card
+     * binding is re-read after the lookup await, because the card can be
+     * linked, re-pointed, or archived while it is in flight.
+     */
+    /* The tries are remembered in this browser for a day, so a link the
+       server keeps refusing costs one save a day, not one per page open. A
+       slot the server did fill is never looked at again (the card has it). */
+    const CAL_LINK_ADOPT_TRIED_LS = 'syncview_link_adopt_tried_v1';
+    const CAL_LINK_ADOPT_TRIED_MS = 24 * 3600 * 1000;
+    function _calLinkAdoptTriedSet(surface) {
+        const read = () => {
+            try {
+                const all = JSON.parse(localStorage.getItem(CAL_LINK_ADOPT_TRIED_LS) || '{}');
+                return (all && typeof all === 'object') ? all : {};
+            } catch (e) { return {}; }
+        };
+        const write = (all) => { try { localStorage.setItem(CAL_LINK_ADOPT_TRIED_LS, JSON.stringify(all)); } catch (e) {} };
+        const now = Date.now();
+        const all = read();
+        const set = new Set();
+        Object.keys(all).forEach(k => { if (now - Number(all[k] || 0) < CAL_LINK_ADOPT_TRIED_MS && k.startsWith(surface + '|')) set.add(k.slice(surface.length + 1)); });
+        return {
+            has: k => set.has(k),
+            add: k => { set.add(k); const a = read(); Object.keys(a).forEach(x => { if (Date.now() - Number(a[x] || 0) >= CAL_LINK_ADOPT_TRIED_MS) delete a[x]; }); a[surface + '|' + k] = Date.now(); write(a); },
+            delete: k => { set.delete(k); const a = read(); delete a[surface + '|' + k]; write(a); }
+        };
+    }
+    async function _calAdoptDeliverableLinks(loadRun, slug) {
+        if (!_calLoadRunCurrent(loadRun)) return 0;
+        const wanted = new Map();
+        for (const post of calState.posts || []) {
+            if (!post) continue;
+            for (const component of ['video', 'graphic']) {
+                const field = component === 'video' ? 'linear_issue_id' : 'graphic_linear_issue_id';
+                if (String(post[field] || '').trim()) continue;
+                const deliverableId = _writeUiNativeId(post, component);
+                if (!deliverableId || wanted.has(deliverableId)) continue;
+                wanted.set(deliverableId, { pid: post.id, component, field });
+            }
+        }
+        if (!wanted.size) return 0;
+        const rows = await _calFetchDeliverableLinkRows([...wanted.keys()]);
+        if (!_calLoadRunCurrent(loadRun) || !rows.size) return 0;
+        /* One try per card, slot and link (a day, see above). The save answers
+           ok and echoes the link even when the server keeps the slot empty (its
+           duplicate-link guard: another live card already holds that link), so
+           every load used to try again, and the realtime echo of each try
+           started the next load. Measured 2026-10-14 on the test client: going
+           back to the Calendar ran four loads and rebuilt the board four times,
+           the link flashing on and off. A link another card on the board
+           already holds is never sent at all. */
+        const tried = _calAdoptDeliverableLinks.tried || (_calAdoptDeliverableLinks.tried = _calLinkAdoptTriedSet('calendar'));
+        let adopted = 0;
+        for (const [deliverableId, slot] of wanted) {
+            const row = rows.get(deliverableId);
+            const url = String((row && row.linear_issue_url) || '').trim();
+            if (!url) continue;
+            const boundCard = String((row && row.card_id) == null ? '' : row.card_id).trim();
+            if (boundCard && boundCard !== slot.pid) continue;
+            const post = (calState.posts || []).find(p => p && p.id === slot.pid);
+            if (!post || String(post[slot.field] || '').trim()) continue;
+            if (_writeUiNativeId(post, slot.component) !== deliverableId) continue;
+            const triedKey = slug + '|' + slot.pid + '|' + slot.field + '|' + url;
+            if (tried.has(triedKey)) continue;
+            if ((calState.posts || []).some(p => p && p.id !== slot.pid && String(p.status || '').toLowerCase() !== 'archived'
+                && (String(p.linear_issue_id || '').trim() === url || String(p.graphic_linear_issue_id || '').trim() === url))) continue;
+            tried.add(triedKey);
+            try {
+                const resp = await _writeUiTrackSave('calendar', 'calendar_link_adopt', () => ({ client_slug: slug, id: String(post.id || '') }), () => _calUpsertFetch(slug, { client: slug, post: { id: post.id, [slot.field]: url } }), { requireOk: true });
+                const json = await resp.json().catch(() => ({}));
+                if (!json || json.ok !== true) continue;
+                post[slot.field] = url;
+                adopted += 1;
+            } catch (error) {
+                tried.delete(triedKey);   // never answered: a later load may try again
+                console.warn('[Calendar] could not adopt the deliverable link for ' + slot.component, error);
+            }
+        }
+        if (adopted && _calLoadRunCurrent(loadRun)) {
+            try { _calCacheWrite(slug, calState.posts); } catch {}
+            /* _calSchedulePendingRender only ARMS the interval; the interval's
+               first tick clears itself unless _calPendingBackgroundRender is
+               already true. Calling it alone therefore repainted nothing on a
+               foreground load, so an adopted link reached the row, the cache and
+               the database while the card on screen kept showing "no sub-issue"
+               until some later render happened to run. Set the flag when the cal
+               is busy, and repaint straight away when it is not. */
+            if (_calIsCalBusy()) {
+                _calSetPendingBackgroundRender(true);
+                _calSchedulePendingRender();
+            } else {
+                _calRenderBody({ preserveScroll: true });
+            }
+        }
+        return adopted;
+    }
+    /* Banner metadata (Linear project / due date / editor + sub-vs-parent) used
+       to be re-fetched from the `linear-issue-statuses` n8n webhook on every
+       foreground and tab-return calendar load. That webhook is revoked on
+       2026-09-27, so the fetch is gone -- see OPEN_REPAIRS 236 for the
+       measurement and the three-part dependency proof behind the removal.
+
+       What remains is the PERSISTED copy: the banners keep rendering from
+       whatever the last successful fetch wrote to localStorage, and
+       `_calLinearMissingForCard` already fails OPEN for an ident it holds no
+       meta for (`if (!meta) continue;`), so a card with no persisted entry
+       shows no completeness banner rather than a wrong one. Both production
+       lanes are SyncView-authoritative today, which already seals every slot
+       out of these banners (`_writeUiLinkSlotSealed`, OPEN_REPAIRS 62) -- the
+       fetch was answering questions whose answers were discarded.
+
+       `force` is kept in the signature so the two call sites stay legible and
+       a future NATIVE meta source can reuse the foreground/return distinction
+       without re-plumbing them. */
+    async function _calRefreshParentLinkFlags(loadRun, force) {
+        if (!_calLoadRunCurrent(loadRun)) return;
+        _calHydrateLinearMeta();
+    }
+
+    /* `_calSyncStatusFromLinear` (link-time status adoption through the
+       `linear-subissues` webhook) was removed 2026-09-23 (B2). A pasted link
+       is saved as before; the card's status stays whatever SyncView holds,
+       because SyncView is the status authority. */
+    /* Per-card, per-component "the user just changed this locally" clock.
+       Lets the post-load Linear reconcile skip cards/components whose
+       sub-status was mutated locally within the grace window — Linear's
+       state is eventually-consistent, so without this guard the reconcile
+       silently flips a freshly-approved component back to whatever stale
+       state Linear still reports. */
+    const _calLocalStatusAt = Object.create(null);
+    const CAL_LOCAL_STATUS_GRACE_MS = 5 * 60 * 1000;
+    function _calMarkLocalStatus(pid, comp) {
+        _calLocalStatusAt[pid + '|' + (comp || '')] = Date.now();
+        if (comp) _calLocalStatusAt[pid + '|'] = Date.now();
+    }
+    function _calIsLocalStatusFresh(pid, comp) {
+        const ts = _calLocalStatusAt[pid + '|' + (comp || '')] || _calLocalStatusAt[pid + '|'] || 0;
+        return ts && (Date.now() - ts) < CAL_LOCAL_STATUS_GRACE_MS;
+    }
+    /* Same idea, but cross-session: trust the sheet's updated_at as a
+       "someone just touched this from another tab/browser" signal. Without
+       this, the SMM's reconcile would clobber a client approval made in a
+       different browser the moment Linear hasn't caught up yet. */
+    function _calIsRowRecentlyTouched(post) {
+        if (!post || !post.updated_at) return false;
+        const t = Date.parse(post.updated_at);
+        if (!isFinite(t)) return false;
+        return (Date.now() - t) < CAL_LOCAL_STATUS_GRACE_MS;
+    }
+
+    /* Import from Linear and Bulk Linear sync were removed 2026-09-23
+       (B2, docs/ops/B2_LINEAR_CLEANUP_PLAN.md). Both read the n8n
+       `linear-subissues` webhook, which can only fail now that Linear is no
+       longer a work surface and its API keys are revoked. Posts are created
+       natively (Create Post / Import from Excel); sub-issues are never made
+       from here. */
+
+    /* Bulk-upsert a batch of new posts to the calendar sheet. Sends them
+       one at a time with a small gap between calls — the n8n upsert
+       workflow appears to ack the HTTP response before the Sheets write
+       fully commits, so back-to-back calls were racing and silently
+       dropping rows (or storing them with the wrong order_index). After
+       the initial loop the sheet is queried, and any id that didn't land
+       is re-sent — up to a few retry passes — until every post is on
+       the sheet or we've stopped making progress. */
+    async function _calBulkUpsertPosts(posts, progFn) {
+        const sendOne = async (post) => {
+            try {
+                const _bulkSlug = calClientSlug(calState.client);
+                const resp = await _writeUiTrackSave('calendar', 'calendar_import', { client_slug: _bulkSlug }, () => _calUpsertFetch(_bulkSlug, { client: _bulkSlug, post }), { requireOk: true });
+                const json = await resp.json();
+                return !!json.ok;
+            } catch (e) { return false; }
+        };
+        const sendBatch = async (batch, label) => {
+            for (let i = 0; i < batch.length; i++) {
+                await sendOne(batch[i]);
+                if (progFn) progFn(i + 1, batch.length, label);
+                if (i + 1 < batch.length) await new Promise(r => setTimeout(r, 350));
+            }
+        };
+        // Initial pass: sequential POSTs with a small inter-call gap.
+        await sendBatch(posts, null);
+        // Verify + retry up to a few rounds. The drop rate is small and
+        // independent per call, so two extra rounds is enough to converge
+        // in practice.
+        let retried = 0, missingAfterRetry = 0;
+        const MAX_RETRY_ROUNDS = 3;
+        let lastMissingCount = posts.length;
+        for (let round = 0; round < MAX_RETRY_ROUNDS; round++) {
+            const verify = await _calFetchPostsForVerify();
+            if (!verify) break;
+            const serverIds = new Set(verify.map(p => String(p.id)));
+            const missing = posts.filter(p => !serverIds.has(String(p.id)));
+            if (!missing.length) { missingAfterRetry = 0; break; }
+            // Stop if a retry round didn't shrink the missing set — the
+            // backend is rejecting these specific posts, not racing.
+            if (round > 0 && missing.length >= lastMissingCount) {
+                missingAfterRetry = missing.length;
+                break;
+            }
+            lastMissingCount = missing.length;
+            await sendBatch(missing, `Re-sending ${missing.length} that didn't land…`);
+            retried += missing.length;
+            missingAfterRetry = missing.length;   // pessimistic until we verify again next loop
+        }
+        // Treat anything that made it through retry as "succeeded" for the
+        // caller's summary line.
+        const done = posts.length;
+        const failed = missingAfterRetry;
+        return { done, failed, retried, missingAfterRetry };
+    }
+    async function _calFetchPostsForVerify() {
+        // Verify against the write target. Every Calendar save goes to
+        // calendar_posts through the Edge Functions (n8n exit, PR 2), so the
+        // confirmation read is always Supabase. The Sheet read this used to do
+        // for a client not on the function route would false-fail and re-send
+        // rows that already landed.
+        try {
+            const slug = calClientSlug(calState.client);
+            const baseUrl = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=*&client=eq.' + encodeURIComponent(slug);
+            return await _calSupabaseFetchAllRows(baseUrl);
+        } catch (e) {
+            console.warn('[Calendar] import verification read failed', e);
+            return null;
+        }
+    }
+
+    function _calRenderImportPick() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal) return;
+        modal.innerHTML = `
+            <div class="cal-import-head">
+                <button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                <h3>Import posts from Excel</h3>
+                <p>In your Google Sheet choose <strong>File ▸ Download ▸ Microsoft Excel (.xlsx)</strong>, then drop that file here. You'll match the columns on the next step.</p>
+            </div>
+            <div class="cal-import-body">
+                <label class="cal-import-drop" id="calImportDrop">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+                    <div class="cal-import-drop-title">Choose an .xlsx file</div>
+                    <div class="cal-import-drop-sub">or drag it onto this box</div>
+                    <input type="file" accept=".xlsx,.xls" id="calImportFile" hidden>
+                </label>
+                <div id="calImportErr"></div>
+            </div>
+            <div class="cal-import-foot">
+                <button class="cal-import-btn-ghost" onclick="closeCalImport()">Cancel</button>
+            </div>`;
+        const input = document.getElementById('calImportFile');
+        input.addEventListener('change', () => { if (input.files[0]) _calHandleImportFile(input.files[0]); });
+        const drop = document.getElementById('calImportDrop');
+        ['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor = 'var(--sv-border-111)'; }));
+        ['dragleave'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.style.borderColor = ''; }));
+        drop.addEventListener('drop', e => { e.preventDefault(); drop.style.borderColor = ''; const f = e.dataTransfer.files[0]; if (f) _calHandleImportFile(f); });
+    }
+
+    async function _calHandleImportFile(file) {
+        const errBox = document.getElementById('calImportErr');
+        if (errBox) errBox.innerHTML = `<div class="cal-import-info">Reading ${_calEsc(file.name)}…</div>`;
+        try {
+            const XLSX = await _calLoadXLSX();
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+            if (!wb.SheetNames.length) throw new Error('That workbook has no sheets.');
+            _calSetImportWorkbook(wb);
+            if (wb.SheetNames.length > 1) {
+                _calRenderImportSheetPick();
+            } else {
+                _calLoadImportSheet(wb.SheetNames[0]);
+            }
+        } catch (e) {
+            if (errBox) errBox.innerHTML = `<div class="cal-import-err">${_calEsc(e.message || 'Could not read that file')}</div>`;
+        }
+    }
+
+    /* Parse one sheet from the loaded workbook and continue into the
+       column-matching step. Errors surface in the sheet-picker (if we
+       came from there) or in the upload step. */
+    function _calLoadImportSheet(name) {
+        const wb = _calImportWorkbook;
+        if (!wb) return;
+        const errBox = document.getElementById('calImportErr');
+        try {
+            const XLSX = window.XLSX;
+            const ws = wb.Sheets[name];
+            if (!ws) throw new Error('That sheet is empty.');
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true, blankrows: false });
+            if (!aoa.length) throw new Error('That sheet looks empty.');
+            _calSetImportForcedLayout(null);   // fresh sheet → trust auto-detect again
+            const parsed = _calDetectSheetLayout(aoa);
+            _calSetImportAoa(aoa);
+            _calSetImportSheetName(name);
+            _calSetImportRows(parsed.rows);
+            _calSetImportHeaders(parsed.headers);
+            _calSetImportLayout(parsed.transposed ? 'columns' : 'rows');
+            _calRenderImportMap();
+        } catch (e) {
+            if (errBox) errBox.innerHTML = `<div class="cal-import-err">${_calEsc(e.message || 'Could not read that sheet')}</div>`;
+        }
+    }
+
+    /* Escape hatch for when auto-detect guesses the orientation wrong:
+       re-parse the same sheet reading posts the other way (one per row ⇄ one
+       per column) and rebuild the match step. The current mapping is only
+       replaced once the forced re-parse succeeds, so a layout that yields no
+       posts leaves the user where they were with an explanation. */
+    function _calFlipImportLayout() {
+        if (!_calImportAoa) return;
+        const next = _calImportLayout === 'columns' ? 'rows' : 'columns';
+        const errBox = document.getElementById('calImportErr');
+        try {
+            const parsed = _calDetectSheetLayout(_calImportAoa, next);
+            _calSetImportForcedLayout(next);
+            _calSetImportRows(parsed.rows);
+            _calSetImportHeaders(parsed.headers);
+            _calSetImportLayout(parsed.transposed ? 'columns' : 'rows');
+            _calRenderImportMap();
+        } catch (e) {
+            if (errBox) errBox.innerHTML = `<div class="cal-import-err">Reading one per ${next === 'columns' ? 'column' : 'row'} didn't work — ${_calEsc(e.message || 'no posts found that way')}.</div>`;
+        }
+    }
+
+    /* Step 1.5: when the workbook has multiple sheets, make the user pick
+       which one holds the posts. Auto-picking the first sheet bites us
+       when the calendar tab is sheet 2+ (e.g. a cover sheet or per-channel
+       tabs like "Tiktok"/"Instagram"). */
+    function _calRenderImportSheetPick() {
+        const modal = document.getElementById('calImportModal');
+        const wb = _calImportWorkbook;
+        if (!modal || !wb) return;
+        const XLSX = window.XLSX;
+        const sheets = wb.SheetNames.map(name => {
+            let rowCount = 0;
+            try {
+                const ws = wb.Sheets[name];
+                if (ws) {
+                    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true, blankrows: false });
+                    rowCount = aoa.filter(r => r.some(c => String(c).trim() !== '')).length;
+                }
+            } catch (_) {}
+            return { name, rowCount };
+        });
+        const rowsHtml = sheets.map(s => {
+            const hint = s.rowCount ? `${s.rowCount} non-empty row${s.rowCount === 1 ? '' : 's'}` : 'empty';
+            return `<button type="button" class="cal-import-pick-row cal-import-sheet-row" onclick="_calLoadImportSheet(${_calEscAttr(JSON.stringify(s.name))})">
+                <span class="cal-import-pick-name">${_calEsc(s.name)}</span>
+                <span class="cal-import-pick-date">${_calEsc(hint)}</span>
+            </button>`;
+        }).join('');
+        modal.innerHTML = `
+            <div class="cal-import-head">
+                <button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                <h3>Pick a sheet</h3>
+                <p>This workbook has ${sheets.length} sheets — choose the one with the posts you want to import.</p>
+            </div>
+            <div class="cal-import-body">
+                <div class="cal-import-pick-list">${rowsHtml}</div>
+                <div id="calImportErr"></div>
+            </div>
+            <div class="cal-import-foot">
+                <button class="cal-import-btn-ghost" onclick="_calRenderImportPick()">Back</button>
+            </div>`;
+    }
+
+    /* Figure out how the spreadsheet is laid out. Most calendars put one
+       post per row with field names across the top, but plenty put field
+       names down the first column and one post per column. We score both
+       the best-filled row and the best-filled column against the known
+       calendar field names, and whichever matches more wins. */
+    function _calDetectSheetLayout(aoa, forced) {
+        const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        // Map every alias → the field it belongs to, so a candidate line is
+        // scored by how many DISTINCT fields it matches, not raw cells. This
+        // stops a data line from masquerading as a header just because one
+        // value repeats — e.g. a row full of "Scheduled" statuses would
+        // otherwise rack up hits against the *date* alias "scheduled".
+        const aliasKey = new Map();
+        CAL_IMPORT_FIELDS.forEach(f => {
+            [...f.aliases, f.label, f.key].forEach(a => { const n = norm(a); if (n) aliasKey.set(n, f.key); });
+        });
+        const distinctHits = cells => {
+            const keys = new Set();
+            cells.forEach(c => { const k = aliasKey.get(norm(c)); if (k) keys.add(k); });
+            return keys.size;
+        };
+        const filled = cells => cells.filter(c => String(c).trim() !== '').length;
+        // How "header-like" a line looks: real label lines are all-distinct
+        // (Date, Status, Caption…); data value lines repeat themselves.
+        const uniqRatio = cells => {
+            const v = cells.map(c => String(c).trim()).filter(Boolean);
+            return v.length ? new Set(v).size / v.length : 0;
+        };
+
+        const nRows = aoa.length;
+        const nCols = aoa.reduce((m, r) => Math.max(m, r.length), 0);
+        const cols = [];
+        for (let c = 0; c < nCols; c++) cols.push(aoa.map(r => r[c] ?? ''));
+
+        // Score each candidate header line by how many distinct fields it
+        // matches first, then by how full it is — so the real header line
+        // wins even when a data line is just as long.
+        const bestLine = (lines, cap) => {
+            let idx = 0, score = -1;
+            for (let i = 0; i < Math.min(lines.length, cap); i++) {
+                const sc = distinctHits(lines[i]) * 1000 + filled(lines[i]);
+                if (sc > score) { score = sc; idx = i; }
+            }
+            return idx;
+        };
+        const rIdx = bestLine(aoa, 15);
+        const cIdx = bestLine(cols, 15);
+
+        const rowHits = distinctHits(aoa[rIdx] || []);
+        const colHits = distinctHits(cols[cIdx] || []);
+        let transposed;
+        if (forced === 'columns') transposed = true;
+        else if (forced === 'rows') transposed = false;
+        else if (colHits !== rowHits) transposed = colHits > rowHits;
+        else {
+            // Tie on field matches (common with off-template label words):
+            // labels almost always live in the leading row/column, and read
+            // more header-like than a data line. Default to rows otherwise.
+            const leadCol = cIdx === 0, leadRow = rIdx === 0;
+            if (leadCol && !leadRow) transposed = true;
+            else if (leadRow && !leadCol) transposed = false;
+            else transposed = uniqRatio(cols[cIdx] || []) > uniqRatio(aoa[rIdx] || []);
+        }
+
+        const buildHeaders = (line) => {
+            const names = [], idx = [];
+            line.forEach((h, i) => {
+                const name = String(h).trim();
+                if (!name) return;
+                let u = name, n = 2;
+                while (names.includes(u)) { u = `${name} (${n})`; n++; }
+                names.push(u); idx.push(i);
+            });
+            return { names, idx };
+        };
+
+        let headers, rows;
+        if (transposed) {
+            const built = buildHeaders(cols[cIdx]);
+            headers = built.names;
+            rows = [];
+            for (let c = 0; c < nCols; c++) {
+                if (c === cIdx) continue;
+                const colCells = cols[c];
+                if (!built.idx.some(ri => String(colCells[ri] ?? '').trim() !== '')) continue;
+                const obj = {};
+                headers.forEach((hn, k) => { obj[hn] = colCells[built.idx[k]] ?? ''; });
+                rows.push(obj);
+            }
+        } else {
+            const built = buildHeaders(aoa[rIdx]);
+            headers = built.names;
+            rows = [];
+            for (let i = rIdx + 1; i < nRows; i++) {
+                const arr = aoa[i] || [];
+                if (!filled(arr)) continue;
+                const obj = {};
+                headers.forEach((hn, k) => { obj[hn] = arr[built.idx[k]] ?? ''; });
+                rows.push(obj);
+            }
+        }
+        if (headers.length < 2) throw new Error("Couldn't find the column names in that sheet.");
+        if (!rows.length) throw new Error('Found the headers but no posts to import.');
+        return { headers, rows, transposed };
+    }
+
+    function _calRenderImportMap() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal) return;
+        const headers = _calImportHeaders;
+        const norm = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+        const guess = (field) => {
+            for (const h of headers) { if (field.aliases.some(a => norm(a) === norm(h))) return h; }
+            for (const h of headers) { const nh = norm(h); if (nh && field.aliases.some(a => nh.includes(norm(a)) || norm(a).includes(nh))) return h; }
+            return '';
+        };
+        const rowsHtml = CAL_IMPORT_FIELDS.map(f => {
+            const sel = guess(f);
+            // Default the toggle: required fields stay on, optional fields
+            // are on iff we matched a column. The user can flip either way.
+            const on = f.req || !!sel;
+            const opts = ['<option value="">— none —</option>']
+                .concat(headers.map(h => `<option value="${_calEscAttr(h)}"${h===sel?' selected':''}>${_calEsc(h)}</option>`)).join('');
+            return `<div class="cal-import-map-row${on ? '' : ' is-off'}" data-import-row="${f.key}">
+                <input type="checkbox" class="cal-import-skip-chk" data-import-skip="${f.key}"${on ? ' checked' : ''}${f.req ? ' disabled title="Required field"' : ' title="Include this column"'} onchange="_calToggleImportField(this)">
+                <label>${_calEsc(f.label)}${f.req?' <span class="req">*</span>':''}</label>
+                <select data-import-field="${f.key}"${on ? '' : ' disabled'}>${opts}</select>
+            </div>`;
+        }).join('');
+        modal.innerHTML = `
+            <div class="cal-import-head">
+                <button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                <h3>Match the columns</h3>
+                <p>Matches were guessed from your column names — adjust anything that's off. Only <strong>Post name</strong> is required (red *); everything else can be left as <em>— none —</em> or unchecked to skip. Posts import into <strong>${_calEsc(calState.client)}</strong>'s calendar.</p>
+            </div>
+            <div class="cal-import-body">
+                <div class="cal-import-info">${_calImportRows.length} post${_calImportRows.length!==1?'s':''} found${_calImportSheetName ? ` in sheet <strong>${_calEsc(_calImportSheetName)}</strong>` : ''} — read ${_calImportLayout === 'columns' ? 'one per column (field names down the side)' : 'one per row (field names across the top)'}. Posts with an empty name are skipped.<br><span class="cal-import-flip-note">Wrong — these options look like cell values?</span> <button type="button" class="cal-import-flip" onclick="_calFlipImportLayout()">Read one per ${_calImportLayout === 'columns' ? 'row' : 'column'} instead</button></div>
+                ${rowsHtml}
+                <div id="calImportErr"></div>
+            </div>
+            <div class="cal-import-foot">
+                <button class="cal-import-btn-ghost" onclick="${_calImportWorkbook && _calImportWorkbook.SheetNames.length > 1 ? '_calRenderImportSheetPick()' : '_calRenderImportPick()'}">Back</button>
+                <button class="cal-import-btn-primary" id="calImportGo" onclick="_calProceedToImportSelect()">Next: pick posts</button>
+            </div>`;
+    }
+
+    /* Step 3: pick which rows to actually import. The SMM almost always
+       wants to skip a few rows (filming-plan placeholders, blanks the
+       map step couldn't filter out, etc.) — letting them deselect by
+       name is far less destructive than editing the spreadsheet. */
+    function _calToggleImportField(cb) {
+        const key = cb.getAttribute('data-import-skip');
+        const row = cb.closest('.cal-import-map-row');
+        const sel = row && row.querySelector('select[data-import-field="' + key + '"]');
+        if (!sel) return;
+        sel.disabled = !cb.checked;
+        if (row) row.classList.toggle('is-off', !cb.checked);
+    }
+    function _calProceedToImportSelect() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal || !_calImportRows) return;
+        const map = {};
+        modal.querySelectorAll('select[data-import-field]').forEach(s => {
+            if (s.disabled) return;   // toggle off → skip this column entirely
+            if (s.value) map[s.dataset.importField] = s.value;
+        });
+        const errBox = document.getElementById('calImportErr');
+        if (!map.name) { if (errBox) errBox.innerHTML = `<div class="cal-import-err">Pick which column holds the post name — it's required.</div>`; return; }
+        _calSetImportMap(map);
+        // Default: every row with a non-empty mapped name is pre-selected.
+        const named = [];
+        _calImportRows.forEach((row, i) => {
+            const n = String(row[map.name] ?? '').trim();
+            if (n) named.push(i);
+        });
+        if (!named.length) {
+            if (errBox) errBox.innerHTML = `<div class="cal-import-err">No rows had a value in the selected name column — adjust the mapping.</div>`;
+            return;
+        }
+        _calSetImportSelectedIdx(new Set(named));
+        _calRenderImportSelect();
+    }
+
+    function _calRenderImportSelect() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal || !_calImportRows || !_calImportMap) return;
+        const map = _calImportMap;
+        const named = [];
+        _calImportRows.forEach((row, i) => {
+            const n = String(row[map.name] ?? '').trim();
+            if (n) named.push({ idx: i, name: n, date: map.scheduled_date ? _calCoerceDate(row[map.scheduled_date]) : '' });
+        });
+        const sel = _calImportSelectedIdx || new Set();
+        const allOn = named.every(r => sel.has(r.idx));
+        const rowsHtml = named.map(r => {
+            const checked = sel.has(r.idx) ? ' checked' : '';
+            const dateHtml = r.date ? `<span class="cal-import-pick-date">${_calEsc(r.date)}</span>` : '';
+            return `<label class="cal-import-pick-row">
+                <input type="checkbox" data-import-pick="${r.idx}"${checked} onchange="_calToggleImportRow(this)">
+                <span class="cal-import-pick-name">${_calEsc(r.name)}</span>
+                ${dateHtml}
+            </label>`;
+        }).join('');
+        modal.innerHTML = `
+            <div class="cal-import-head">
+                <button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                <h3>Pick posts to import</h3>
+                <p>Uncheck any rows you don't want as cards on <strong>${_calEsc(calState.client)}</strong>'s calendar.</p>
+            </div>
+            <div class="cal-import-body">
+                <div class="cal-import-pick-bar">
+                    <span class="cal-import-pick-count" id="calImportPickCount">${sel.size} of ${named.length} selected</span>
+                    <button class="cal-import-pick-toggle" type="button" onclick="_calToggleAllImportRows(${allOn ? 'false' : 'true'})">${allOn ? 'Deselect all' : 'Select all'}</button>
+                </div>
+                <div class="cal-import-pick-list">${rowsHtml}</div>
+                <div id="calImportErr"></div>
+            </div>
+            <div class="cal-import-foot">
+                <button class="cal-import-btn-ghost" onclick="_calRenderImportMap()">Back</button>
+                <button class="cal-import-btn-primary" id="calImportGo" onclick="_calRunImport()"${sel.size ? '' : ' disabled'}>Import ${sel.size} post${sel.size === 1 ? '' : 's'}</button>
+            </div>`;
+    }
+
+    function _calToggleImportRow(cb) {
+        if (!_calImportSelectedIdx) return;
+        const i = parseInt(cb.getAttribute('data-import-pick'), 10);
+        if (isNaN(i)) return;
+        if (cb.checked) _calImportSelectedIdx.add(i); else _calImportSelectedIdx.delete(i);
+        const n = _calImportSelectedIdx.size;
+        const totalRow = document.querySelectorAll('.cal-import-pick-row').length;
+        const cnt = document.getElementById('calImportPickCount');
+        if (cnt) cnt.textContent = n + ' of ' + totalRow + ' selected';
+        const btn = document.getElementById('calImportGo');
+        if (btn) {
+            btn.disabled = n === 0;
+            btn.textContent = 'Import ' + n + ' post' + (n === 1 ? '' : 's');
+        }
+        const tog = document.querySelector('.cal-import-pick-toggle');
+        if (tog) tog.textContent = (n === totalRow) ? 'Deselect all' : 'Select all';
+    }
+
+    function _calToggleAllImportRows(on) {
+        if (!_calImportRows || !_calImportMap || !_calImportSelectedIdx) return;
+        _calImportSelectedIdx.clear();
+        if (on) {
+            _calImportRows.forEach((row, i) => {
+                const n = String(row[_calImportMap.name] ?? '').trim();
+                if (n) _calImportSelectedIdx.add(i);
+            });
+        }
+        _calRenderImportSelect();
+    }
+
+    async function _calRunImport() {
+        const modal = document.getElementById('calImportModal');
+        if (!modal || !_calImportRows || !_calImportMap || !_calImportSelectedIdx) return;
+        const map = _calImportMap;
+        const errBox = document.getElementById('calImportErr');
+        const statusByLower = new Map(CAL_STATUSES.map(s => [s.toLowerCase(), s]));
+        statusByLower.set('draft', 'In Progress');
+        statusByLower.set('for kasper approval', 'Kasper Approval');
+        statusByLower.set('smm approval', 'For SMM Approval');
+        statusByLower.set('scheduled', 'Scheduled');
+        statusByLower.set('queued', 'Scheduled');
+        statusByLower.set('queue', 'Scheduled');
+        let baseOrder = calState.posts.reduce((m,p) => Math.max(m, Number(p.order_index||0)), 0);
+        const posts = [];
+        _calImportRows.forEach((row, i) => {
+            if (!_calImportSelectedIdx.has(i)) return;
+            const name = String(row[map.name] ?? '').trim();
+            if (!name) return;
+            baseOrder++;
+            const post = { id: _calMintId(), order_index: baseOrder, name, scheduled_date: '', status: 'In Progress', asset_url: '', thumbnail_url: '', caption: '', cta: '', tweaks: '' };
+            if (map.scheduled_date) post.scheduled_date = _calCoerceDate(row[map.scheduled_date]);
+            if (map.status) { const st = String(row[map.status] ?? '').trim().toLowerCase(); if (statusByLower.has(st)) post.status = statusByLower.get(st); }
+            ['thumbnail_url','asset_url','caption','cta','tweaks'].forEach(k => { if (map[k]) post[k] = String(row[map[k]] ?? '').trim(); });
+            posts.push(post);
+        });
+        if (!posts.length) { if (errBox) errBox.innerHTML = `<div class="cal-import-err">Pick at least one post to import.</div>`; return; }
+        modal.innerHTML = `
+            <div class="cal-import-head"><button class="cal-import-x" type="button" onclick="closeCalImport()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button><h3>Importing…</h3></div>
+            <div class="cal-import-body"><div class="cal-import-progress" id="calImportProg">Importing 0 / ${posts.length}…</div></div>
+            <div class="cal-import-foot"><button class="cal-import-btn-primary" id="calImportDone" disabled onclick="closeCalImport();loadCalendarPosts();">Done</button></div>`;
+        const result = await _calBulkUpsertPosts(posts, (done, total, extra) => {
+            const prog = document.getElementById('calImportProg');
+            if (prog) prog.textContent = extra ? extra : `Importing ${done} / ${total}…`;
+        });
+        const saved = result.done - result.failed;
+        const prog = document.getElementById('calImportProg');
+        if (prog) {
+            const missingNote = result.missingAfterRetry > 0
+                ? ` ${result.missingAfterRetry} couldn't be confirmed — try those again.`
+                : (result.retried > 0 ? ` (${result.retried} re-sent after the first write didn't land.)` : '');
+            prog.textContent = result.failed
+                ? `Imported ${saved} of ${posts.length}. ${result.failed} row${result.failed !== 1 ? 's' : ''} couldn't be saved — try those again.${missingNote}`
+                : `Imported ${saved} post${saved !== 1 ? 's' : ''}.${missingNote}`;
+        }
+        const doneBtn = document.getElementById('calImportDone');
+        if (doneBtn) doneBtn.disabled = false;
+    }
+
+    /* Stale-while-revalidate cache for the calendar. Last successful
+       calendar-get response per client is stashed in localStorage so the
+       view stays usable when the backend is choked (the Linear form burst
+       can saturate n8n's executor for ~2 min). On every render we prime
+       the strip from cache, then revalidate against the network — on
+       failure we keep the cached view and show a small "couldn't refresh"
+       badge instead of blanking to a full-page error. */
+    const CAL_CACHE_KEY_PREFIX = 'syncview_calCache_v2:';
+    const CAL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+    function _calCacheKey(slug) { return CAL_CACHE_KEY_PREFIX + slug; }
+    function _calCacheRead(slug) {
+        try {
+            const authority = _writeUiAuthoritySnapshot();
+            if (!authority) return null;
+            const raw = localStorage.getItem(_calCacheKey(slug));
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !Array.isArray(parsed.posts) || !parsed.savedAt) return null;
+            const hasRepair = parsed.posts.some(post => post && post._writeUiRetrySourceAt);
+            if (!hasRepair && Date.now() - Number(parsed.savedAt) > CAL_CACHE_TTL_MS) return null;
+            return Object.assign({}, parsed, { posts: _writeUiFilterCachedPosts(parsed.posts, authority) });
+        } catch { return null; }
+    }
+    function _calCacheWrite(slug, posts, options) {
+        if (!slug || !Array.isArray(posts)) return false;
+        const key = _calCacheKey(slug);
+        let priorRepairs = [];
+        try {
+            const prior = JSON.parse(localStorage.getItem(key) || '{}');
+            const cleared = new Set(options && Array.isArray(options.clearRepairIds) ? options.clearRepairIds : []);
+            priorRepairs = (Array.isArray(prior.posts) ? prior.posts : []).filter(post => post && post.id && post._writeUiRetrySourceAt && !cleared.has(post.id));
+        } catch (e) {}
+        const repairById = new Map(priorRepairs.map(post => [post.id, post]));
+        const durablePosts = posts.map(post => (post && post._writeUiRetrySourceAt) ? post : (repairById.get(post && post.id) || post));
+        const durableIds = new Set(durablePosts.map(post => post && post.id));
+        priorRepairs.forEach(post => { if (!durableIds.has(post.id)) durablePosts.push(post); });
+        // Persist the current collab/settings alongside the posts so the next
+        // cold load can render the right shape without waiting for the network.
+        const settings = Object.assign({}, CAL_SETTINGS_DEFAULTS, calState.settings || {});
+        // Never persist the canonical crosswalk verdicts or read statuses: they
+        // are live-lookup derived, and a copy rehydrated up to 7 days later
+        // would be a stale authorization (a link repaired, broken or re-pointed
+        // since the snapshot still reading as its old verdict, or a stale
+        // `ready` letting an empty projection act).
+        const payload = JSON.stringify({
+            schema: 2,
+            posts: _prodStripEphemeralCanonicalPosts(durablePosts),
+            settings,
+            savedAt: Date.now()
+        });
+        try { localStorage.setItem(key, payload); return true; }
+        catch (e) {
+            // QuotaExceededError or similar — drop oldest entries with our
+            // prefix until the write fits.
+            try {
+                const entries = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (!k || !k.startsWith(CAL_CACHE_KEY_PREFIX)) continue;
+                    let savedAt = 0;
+                    try { savedAt = Number(JSON.parse(localStorage.getItem(k) || '{}').savedAt) || 0; } catch {}
+                    entries.push({ k, savedAt });
+                }
+                entries.sort((a, b) => a.savedAt - b.savedAt);
+                for (const { k } of entries) {
+                    if (k === key) continue;
+                    localStorage.removeItem(k);
+                    try { localStorage.setItem(key, payload); return true; } catch {}
+                }
+            } catch {}
+            // Still failing (quota held by keys outside our prefix) — drop this
+            // slug's cache rather than keep a stale snapshot seeding every boot
+            // paint (same drop-on-final-fail as _sxrCacheWrite/_smCacheWrite).
+            if (!priorRepairs.length) try { localStorage.removeItem(key); } catch {}
+            return false;
+        }
+    }
+
+    /* ============================================================
+       CALENDAR v2 (Supabase realtime) — Phase 2 runtime
+       ------------------------------------------------------------
+       Read path: when fully configured, the calendar reads its posts
+       from Supabase REST (same { ok, posts[] } shape as calendar-get,
+       so the whole downstream pipeline — settings split, dedupe,
+       normalize, LWW merge, render, cache — is reused unchanged) and
+       subscribes to Postgres-changes realtime so a teammate's edit
+       shows up without the 90 s poll. Writes still go through the
+       n8n upsert webhook (Phase 1 dual-writes them to Supabase), so
+       Linear sync / caption automation are untouched; the realtime
+       echo is what surfaces them to every other viewer.
+       Everything here is inert unless ?v2=1 AND the anon key is set.
+       ============================================================ */
+    /* Debug logging for the v2 realtime/merge/save path — gated, OFF by
+       default. Turn on per session in the console with `_calV2Debug = true`,
+       or with ?v2debug=1 (sticky); ?v2debug=0 clears it. Produces zero output
+       for normal users. Added 2026-06-14 to diagnose the Kasper→SMM
+       status-revert/clobber (a stale local copy winning the merge, then being
+       saved back over a fresh approval). */
+    let _calV2DebugLS = null;
+    function _calV2DebugOn() {
+        if (window._calV2Debug === true) return true;
+        if (window._calV2Debug === false) return false;
+        if (_calV2DebugLS !== null) return _calV2DebugLS;
+        let on = false;
+        try {
+            const q = new URLSearchParams(svRoute.search()).get('v2debug');
+            if (q === '1') { on = true; localStorage.setItem('syncview_cal_v2debug', '1'); }
+            else if (q === '0') { on = false; localStorage.removeItem('syncview_cal_v2debug'); }
+            else on = (localStorage.getItem('syncview_cal_v2debug') === '1');
+        } catch {}
+        _calV2DebugLS = on;
+        return on;
+    }
+    function _calV2Log() {
+        try {
+            if (!_calV2DebugOn()) return;
+            const a = ['[calV2 ' + new Date().toISOString().slice(11, 23) + ']'];
+            for (let i = 0; i < arguments.length; i++) a.push(arguments[i]);
+            console.log.apply(console, a);
+        } catch (e) {}
+    }
+    let _calV2FlagCache = null;
+    function _calV2Enabled() {
+        if (_calV2FlagCache !== null) return _calV2FlagCache;
+        // Phase 3 (2026-06-14): v2 is now the DEFAULT. With no query param it is
+        // ON unless this browser opted out via ?v2=0 (which sets a sticky
+        // kill-switch). ?v2=1 force-enables and clears a prior opt-out.
+        // Rollback for everyone = flip this default back to false; rollback for
+        // one browser = ?v2=0.
+        let on = true;
+        try {
+            const q = new URLSearchParams(svRoute.search()).get('v2');
+            if (q === '0' || q === 'false') { on = false; try { localStorage.setItem(CAL_V2_KILL_KEY, '1'); localStorage.removeItem(CAL_V2_LS_KEY); } catch {} }
+            else if (q === '1' || q === 'true') { on = true; try { localStorage.setItem(CAL_V2_LS_KEY, '1'); localStorage.removeItem(CAL_V2_KILL_KEY); } catch {} }
+            else { on = (localStorage.getItem(CAL_V2_KILL_KEY) !== '1'); }
+        } catch { on = true; }
+        _calV2FlagCache = on;
+        return on;
+    }
+    function _calV2Ready() {
+        return _calV2Enabled() && !!CAL_SUPABASE_URL && !!CAL_SUPABASE_ANON_KEY;
+    }
+    /* Lazy-load supabase-js (UMD) the first time the realtime path is
+       actually used — never on a normal load — then memoize the client.
+       Any failure resolves to null so callers fall back to the n8n read. */
+    let _calV2LibPromise = null;
+    let _calV2ClientObj = null;
+    let _calV2ClientPromise = null;
+    function _calV2LoadLib() {
+        if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+        if (_calV2LibPromise) return _calV2LibPromise;
+        _calV2LibPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = CAL_SUPABASE_LIB_URL; s.async = true;
+            s.onload = () => resolve((window.supabase && window.supabase.createClient) ? window.supabase : null);
+            s.onerror = () => { _calV2LibPromise = null; reject(new Error('supabase-js failed to load')); };
+            document.head.appendChild(s);
+        });
+        return _calV2LibPromise;
+    }
+    function _calV2Client() {
+        if (!_calV2Ready()) return Promise.resolve(null);
+        if (_calV2ClientObj) return Promise.resolve(_calV2ClientObj);
+        if (_calV2ClientPromise) return _calV2ClientPromise;
+        _calV2ClientPromise = _calV2LoadLib().then(lib => {
+            if (!lib || !lib.createClient) return null;
+            _calV2ClientObj = lib.createClient(CAL_SUPABASE_URL, CAL_SUPABASE_ANON_KEY, {
+                auth: { persistSession: false, autoRefreshToken: false },
+                realtime: { params: { eventsPerSecond: 5 } }
+            });
+            return _calV2ClientObj;
+        }).catch(e => { console.warn('[Calendar v2] supabase-js init failed', e); _calV2ClientPromise = null; return null; });
+        return _calV2ClientPromise;
+    }
+    /* PostgREST caps every response at the project's db-max-rows (1000 here)
+       no matter how large a `limit` the client asks for, so a single read
+       silently drops every row past the first 1000 — which once the table
+       crossed 1000 rows hid freshly-added cards from Kasper's unscoped queue
+       (and would hide a heavy client's cards from the calendar). Page through
+       with KEYSET (cursor) pagination — immune to the offset-window drift that
+       skips/dups rows when the LIVE table is written between page reads.
+
+       COMPOUND cursor on (id, client): `id` is NOT globally unique — the same
+       id is reused across different clients (rows are keyed by (client, id), not
+       id alone; e.g. a template applied to several clients reuses one id). An
+       id-only cursor (`id=gt.X`) would skip every sibling of a same-id group
+       that happened to straddle a 1000-row page boundary. (id, client) IS
+       unique, so the compound cursor "(id,client) > (curId,curClient)" never
+       skips or duplicates a row. Requires the caller's `select` to include id
+       AND client — the production callers use `select=*`. The `signal` threads
+       the caller's abort/timeout through every page. Caller passes a URL WITHOUT
+       order/limit/cursor; we add them. */
+    const CAL_SUPABASE_PAGE = 1000;
+    /* The first page the <head> started for a /calendar/<slug> address (see
+       005-head-boot, speed sweep 2026-10-17). Taken once, by exact URL, only
+       for the member and key it was sent for and within ten seconds of the
+       page opening; anything else returns null and the page reads for itself.
+       Only a genuine answer is used: a refusal or error is re-asked normally. */
+    function _calTakeEarlyPostsPage(url) {
+        let early = null;
+        try { early = window.__svEarlyCalendar; } catch (e) {}
+        if (!early || early.url !== url || !early.response || !(Date.now() - early.at < 10000)) return null;
+        try { window.__svEarlyCalendar = null; } catch (e) {}
+        const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
+        if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
+        return early.response;
+    }
+    async function _calSupabaseFetchAllRows(baseUrl, signal) {
+        const sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
+        const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+        const enc = encodeURIComponent;
+        const all = [];
+        let curId = null, curClient = null;
+        for (let page = 0; page < 100000; page++) {     // hard ceiling: 100,000,000 rows
+            let pageUrl = baseUrl + sep + 'order=id.asc,client.asc&limit=' + CAL_SUPABASE_PAGE;
+            if (curId != null) {
+                // (id, client) strictly greater than the last row seen
+                pageUrl += '&or=(id.gt.' + enc(curId) + ',and(id.eq.' + enc(curId) + ',client.gt.' + enc(curClient == null ? '' : curClient) + '))';
+            }
+            let rows = null;
+            const early = page === 0 ? _calTakeEarlyPostsPage(pageUrl) : null;
+            if (early) {
+                try {
+                    const r = await early;
+                    if (r && r.ok) { const j = await r.json(); if (Array.isArray(j)) rows = j; }
+                } catch (e) { /* the normal read below */ }
+                if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            }
+            if (!rows) {
+                const resp = await fetch(pageUrl, { headers, signal: signal || undefined });
+                if (!resp.ok) throw new Error('Supabase HTTP ' + resp.status);
+                rows = await resp.json();
+            }
+            if (!Array.isArray(rows)) throw new Error('Supabase: unexpected payload');
+            for (const r of rows) all.push(r);
+            if (rows.length < CAL_SUPABASE_PAGE) break;
+            const last = rows[rows.length - 1];
+            curId = last.id;
+            curClient = last.client;
+        }
+        return all;
+    }
+    /* Read one client's posts from Supabase REST, shaped like the old
+       calendar-get webhook ({ ok, posts }). n8n exit step F: no n8n fallback.
+       A failed read is retried once after a short wait; if it still fails this
+       throws, and the caller keeps the cards it already has (live or saved copy)
+       and shows a refresh notice, or the unavailable message on a cold load. */
+    async function _calV2FetchPosts(slug, signal) {
+        // Archived rows are filtered on every render path; excluding them here
+        // (NULL-safe: PostgREST neq drops NULL-status rows) keeps long-lived
+        // clients from dragging their whole archive over the wire on each load.
+        const baseUrl = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)&client=eq.' + encodeURIComponent(slug);
+        const rows = await _svReadWithRetry(() => _calSupabaseFetchAllRows(baseUrl, signal), { signal });
+        return { ok: true, posts: rows };
+    }
+    /* Cards for a reply sent from the Messages inbox (326) when the Calendar
+       screen was never opened. loadCalendarPosts belongs to that screen: it
+       drops its own result when #calView is not on the page, so on a cold
+       start on another tab the card list stayed empty and the reply could
+       not save. This reads the same rows the loader reads, shapes them the
+       same way, and fills calState.posts only while calState.client is still
+       this client and no screen load has filled it. Returns the cards. */
+    async function _calLoadPostsWithoutScreen(name) {
+        if (!name || calState.client !== name) return calState.posts;
+        if (calState.posts.length) return calState.posts;
+        const slug = calClientSlug(name);
+        const json = await _calV2FetchPosts(slug, null);
+        if (calState.client !== name || calState.posts.length) return calState.posts;
+        const split = _calSplitSettings((json && json.posts) || []);
+        const archivedRefs = _calArchivedRefs(slug);
+        calState.posts = _calDedupeByLinearIssue(split.posts
+            .filter(p => (p.status || '').toLowerCase() !== 'archived')
+            .filter(p => !_calIsArchivedRef(p, archivedRefs)))
+            .map(p => { p.scheduled_date = _calCoerceDate(p.scheduled_date); p.status = _calNormStatus(p.status); _calMigratePostShape(p); p._baseAt = p.updated_at || ''; return p; });
+        return calState.posts;
+    }
+    /* Realtime subscription lifecycle. One channel per client; switching
+       clients (or leaving the calendar) tears the old one down. A change
+       coalesces into one debounced background reload — the reload reads
+       Supabase (cheap, no n8n quota) and flows through the same merge that
+       protects in-flight edits and optimistic state, so a teammate's change
+       appears without a refresh jump. */
+    let _calV2Channel = null;
+    let _calV2SubSlug = null;
+    /* The live-update connection's REAL state, from the subscribe callback:
+       'idle' (no channel), 'connecting', 'SUBSCRIBED', 'CHANNEL_ERROR',
+       'TIMED_OUT', 'CLOSED', or 'unavailable' (no realtime client could be
+       created at all). A channel object existing is not a connection:
+       measured 2026-09-26, a page whose WebSocket handshake failed every time
+       still reported subscribed:true. While the connection is not up, a
+       fallback pull every CAL_V2_FALLBACK_POLL_MS keeps an open page (the
+       client link included) from going stale; it stops once connected. */
+    let _calV2RtState = 'idle';
+    let _calV2RtStateAt = 0;
+    let _calV2FallbackTimer = null;
+    let _calV2FallbackPulls = 0;
+    const CAL_V2_FALLBACK_POLL_MS = 30000;
+    const CAL_V2_CONNECT_GRACE_MS = 15000;
+    function _calV2SetRtState(state) { _calV2RtState = state; _calV2RtStateAt = Date.now(); }
+    function _calV2StopFallback() {
+        if (_calV2FallbackTimer) { clearTimeout(_calV2FallbackTimer); _calV2FallbackTimer = null; }
+    }
+    function _calV2StartFallback(slug, lease) {
+        _calV2StopFallback();
+        _calV2FallbackTimer = setTimeout(function fallbackTick() {
+            _calV2FallbackTimer = null;
+            if (!_calV2LeaseCurrent(lease)) return;
+            const waitingTooLong = _calV2RtState === 'connecting'
+                && Date.now() - _calV2RtStateAt >= CAL_V2_CONNECT_GRACE_MS;
+            const down = _calV2RtState !== 'SUBSCRIBED' && _calV2RtState !== 'connecting';
+            const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+            if ((down || waitingTooLong) && visible) {
+                _calV2FallbackPulls++;
+                _calV2Log('realtime not connected (', _calV2RtState, '); fallback pull');
+                _calV2OnRealtimeChange(slug, lease);
+            }
+            _calV2FallbackTimer = setTimeout(fallbackTick, CAL_V2_FALLBACK_POLL_MS);
+        }, CAL_V2_FALLBACK_POLL_MS);
+    }
+    let _calV2RtTimer = null;
+    let _calV2RtPending = false;       // a realtime change arrived mid-load → service it after, don't drop it
+    let _calV2SubscribedOnce = false;  // tell the FIRST subscribe apart from a reconnect (catch-up)
+    let _calV2Epoch = 0;
+    let _calV2Lease = null;
+    let _calLastLocalWriteAt = 0;      // when we last saved locally — used to ignore the realtime ECHO of our own write
+    function _calSetLastLocalWriteAt(value) { _calLastLocalWriteAt = value; }
+    let _calV2RtLastReloadAt = 0;      // when realtime last triggered a reload — the floor a foreign burst re-arms against
+    /* The changes waiting for a read, as { arrivedAt, id, stamp }. A change
+       needs no read of its own when a full read already holds it: one that
+       STARTED after the change arrived, or one that returned that card at the
+       change's own version or later (stamp: the row's updated_at in the
+       change). So a tab return, a teammate's change, its echo, the fallback
+       poll and a catch-up landing together collapse into the one read already
+       running or just done. A catch-up or a fallback pull names no card, so
+       only a read that started after it covers it. */
+    let _calV2RtWaiting = [];
+    // Each card's updated_at as the last full read returned it.
+    let _calV2RtReadStamps = new Map();
+    const CAL_RT_SELF_ECHO_MS = 4000;  // a realtime event within this window of a local save is treated as our own echo and deferred
+    let _calV2RtRecent = [];           // recent FOREIGN events as { at, key } — decides normal floor vs storm floor
+    /* Which floor applies right now: the short one for a person's edits, the
+       old 8 s one only while a storm of foreign row writes is landing
+       (CAL_V2_RT_STORM_EVENTS inside CAL_V2_RT_STORM_WINDOW_MS).
+       A STORM IS MANY CARDS, NOT MANY WRITES (2026-10-07 re-test, finding A).
+       One status change on a card with video or thumbnail work makes two or
+       three writes to the SAME card, so a person stepping one card through
+       three statuses reached the limit and got the 8 s floor. Events are now
+       counted once per card in the window; an event that names no card (a
+       fallback pull or a catch-up) still counts on its own. */
+    let _calV2RtAnonSerial = 0;
+    function _calV2RtFloorMs(now) {
+        while (_calV2RtRecent.length && now - _calV2RtRecent[0].at > CAL_V2_RT_STORM_WINDOW_MS) _calV2RtRecent.shift();
+        const cards = new Set(_calV2RtRecent.map(e => e.key)).size;
+        return cards >= CAL_V2_RT_STORM_EVENTS ? CAL_V2_RT_STORM_RELOAD_MS : CAL_V2_RT_MIN_RELOAD_MS;
+    }
+    function _calV2RtEventKey(payload) {
+        const row = payload && ((payload.new && payload.new.id != null) ? payload.new : payload.old);
+        return row && row.id != null ? 'card:' + row.id : 'anon:' + (++_calV2RtAnonSerial);
+    }
+    /* RE-SUBSCRIBE AFTER A DROP (2026-10-06 findings, item 5). After a network
+       cut the channel reported CHANNEL_ERROR and stayed there; only the 30 s
+       fallback pull kept the screen current. supabase-js will not subscribe the
+       same channel object twice, so a failed channel is replaced by a NEW one
+       on the same lease, with exponential backoff (1 s, 2 s, 4 s ... capped at
+       30 s), and at once when the browser reports it is back online. The
+       replacement's SUBSCRIBED runs the usual one catch-up reload, because
+       realtime does not replay what it missed. The fallback pull keeps running
+       underneath until the new channel reports SUBSCRIBED.
+       The cap is 5 s, not 30 (2026-10-07 re-test, finding D): with the longer
+       waits a 30 s cut came back about 9 s after the network did whenever the
+       browser's online signal was missed. */
+    const CAL_V2_RT_RETRY_BASE_MS = 1000;
+    const CAL_V2_RT_RETRY_MAX_MS = 5000;
+    let _calV2RetryTimer = null;
+    let _calV2RetryAttempt = 0;
+    let _calV2RetrySerial = 0;
+    function _calV2RetryDelay(attempt) {
+        return Math.min(CAL_V2_RT_RETRY_MAX_MS, CAL_V2_RT_RETRY_BASE_MS * Math.pow(2, Math.max(0, attempt)));
+    }
+    function _calV2LeaseCurrent(lease) {
+        if (!lease
+            || lease !== _calV2Lease
+            || lease.epoch !== _calV2Epoch
+            || lease.slug !== calClientSlug(calState.client)
+            || !lease.surface
+            || !lease.surface.isConnected) return false;
+        if (lease.clientEntryRun && !_syncviewClientEntryRunCurrent(lease.clientEntryRun)) return false;
+        return !_isClientLink || !!lease.clientEntryRun;
+    }
+    async function _calV2EnsureSubscribed(slug, loadRun) {
+        if (!_calV2Ready() || !slug || !_calLoadRunCurrent(loadRun)) return;
+        if (_calV2SubSlug === slug && _calV2Channel && _calV2LeaseCurrent(_calV2Lease)) return;
+        // This is only an internal realtime-channel replacement after the
+        // matching Calendar read has committed. Full _calV2Teardown() also
+        // revokes the active HTTP transport and is reserved for route/client
+        // ownership changes.
+        if (_calV2Channel || _calV2Lease) ++_calV2Epoch;
+        _calV2DropChannel();
+        const epoch = _calV2Epoch;
+        let client = null;
+        try { client = await _calV2Client(); }
+        catch (e) {
+            if (epoch === _calV2Epoch && _calLoadRunCurrent(loadRun)) {
+                console.warn('[Calendar v2] realtime client failed', e);
+            }
+            client = null;
+        }
+        if (epoch !== _calV2Epoch || !_calLoadRunCurrent(loadRun)) return;
+        if (!client) {
+            // No realtime library or client (blocked CDN, failed load): the
+            // REST read still works, so arm the fallback pull on its own lease
+            // rather than leaving the open page with no updates at all.
+            const bare = { epoch, slug, surface: loadRun.surface, clientEntryRun: loadRun.clientEntryRun };
+            _calV2SubSlug = slug;
+            _calV2Lease = bare;
+            _calV2SetRtState('unavailable');
+            _calV2StartFallback(slug, bare);
+            return;
+        }
+        const lease = {
+            epoch,
+            slug,
+            surface: loadRun.surface,
+            clientEntryRun: loadRun.clientEntryRun
+        };
+        _calV2SubSlug = slug;
+        _calV2Lease = lease;
+        _calV2SubscribedOnce = false;
+        _calV2RetryAttempt = 0;
+        try {
+            const channel = _calV2OpenChannel(client, slug, lease, 'cal-' + slug);
+            _calV2StartFallback(slug, lease);
+            if (epoch !== _calV2Epoch || !_calLoadRunCurrent(loadRun)) {
+                try { if (typeof channel.unsubscribe === 'function') channel.unsubscribe(); } catch (e) {}
+                if (_calV2Lease === lease) _calV2DropChannel();
+            }
+        } catch (e) {
+            if (epoch !== _calV2Epoch || !_calLoadRunCurrent(loadRun)) return;
+            console.warn('[Calendar v2] realtime subscribe failed', e);
+            if (_calV2Lease === lease) _calV2DropChannel();
+        }
+    }
+    /* One channel on one lease. Used for the first subscribe and for every
+       replacement after a drop, so both paths share the exact binding. */
+    function _calV2OpenChannel(client, slug, lease, topic) {
+        const channel = client
+            .channel(topic)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts', filter: 'client=eq.' + slug }, payload => _calV2OnRealtimeChange(slug, lease, payload));
+        _calV2Channel = channel;
+        _calV2SetRtState('connecting');
+        channel.subscribe((status) => {
+            if (_calV2Channel !== channel || !_calV2LeaseCurrent(lease)) return;
+            _calV2SetRtState(String(status || ''));
+            _calV2Log('subscribe status:', status, '| slug:', slug, '| is re-subscribe:', _calV2SubscribedOnce);
+            if (status === 'SUBSCRIBED') {
+                // A *re*-subscribe means the socket had dropped (a
+                // backgrounded/asleep tab whose WebSocket was suspended,
+                // then woke up). Supabase realtime does NOT replay the
+                // row changes missed during that gap, so pull one
+                // catch-up snapshot from Supabase (cheap, no n8n). Skip
+                // the FIRST subscribe — the load that opened this channel
+                // is already current.
+                _calV2RetryAttempt = 0;
+                if (_calV2SubscribedOnce) _calV2OnRealtimeChange(slug, lease);
+                _calV2SubscribedOnce = true;
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                console.warn('[Calendar v2] realtime status:', status);
+                // CLOSED is also what our own removeChannel reports; every path
+                // that removes a channel clears _calV2Channel first, so that one
+                // never reaches here. Errors and timeouts get a new channel.
+                if (status !== 'CLOSED') _calV2ScheduleResubscribe(slug, lease, false);
+            }
+        });
+        return channel;
+    }
+    function _calV2ScheduleResubscribe(slug, lease, immediate) {
+        if (!_calV2LeaseCurrent(lease)) return;
+        if (_calV2RetryTimer) {
+            if (!immediate) return;
+            clearTimeout(_calV2RetryTimer);
+            _calV2RetryTimer = null;
+        }
+        const delay = immediate ? 0 : _calV2RetryDelay(_calV2RetryAttempt++);
+        _calV2Log('realtime: re-subscribing in', delay, 'ms');
+        _calV2RetryTimer = setTimeout(() => {
+            _calV2RetryTimer = null;
+            if (!_calV2LeaseCurrent(lease) || _calV2RtState === 'SUBSCRIBED') return;
+            Promise.resolve(_calV2Client()).then((client) => {
+                if (!client || !_calV2LeaseCurrent(lease) || _calV2RtState === 'SUBSCRIBED') return;
+                const old = _calV2Channel;
+                _calV2Channel = null;   // its late CLOSED / errors are now ignored
+                if (old) {
+                    try {
+                        if (typeof client.removeChannel === 'function') client.removeChannel(old);
+                        else if (typeof old.unsubscribe === 'function') old.unsubscribe();
+                    } catch (e) {}
+                }
+                // The replacement's SUBSCRIBED is a reconnect: run the catch-up.
+                _calV2SubscribedOnce = true;
+                try {
+                    // A fresh topic: supabase-js hands back the channel it still
+                    // holds for a topic, and the failed one may not have
+                    // finished leaving yet.
+                    _calV2OpenChannel(client, slug, lease, 'cal-' + slug + '~' + (++_calV2RetrySerial));
+                } catch (e) {
+                    console.warn('[Calendar v2] realtime re-subscribe failed', e);
+                    _calV2ScheduleResubscribe(slug, lease, false);
+                }
+            }, () => _calV2ScheduleResubscribe(slug, lease, false));
+        }, delay);
+    }
+    function _calV2OnBrowserOnline() {
+        if (_calV2Lease && _calV2SubSlug && _calV2Channel && _calV2RtState !== 'SUBSCRIBED') {
+            _calV2RetryAttempt = 0;
+            _calV2ScheduleResubscribe(_calV2SubSlug, _calV2Lease, true);
+        }
+    }
+    try { window.addEventListener('online', _calV2OnBrowserOnline); } catch (e) {}
+    /* rearmOnly: re-check what is already waiting (a change that arrived
+       while a load was running, serviced once the load is done) without
+       recording a new change, so its card and version stay intact. */
+    function _calV2OnRealtimeChange(slug, lease, payload, rearmOnly) {
+        if (!_calV2LeaseCurrent(lease)) return;
+        _calV2Log('realtime event received for slug:', slug, '| currently viewing:', calClientSlug(calState.client));
+        if (calClientSlug(calState.client) !== slug) return;
+        if (!rearmOnly) {
+            const arrivedAt = Date.now();
+            const row = payload && payload.new && payload.new.id ? payload.new : null;
+            const stamp = row ? Date.parse(row.updated_at || '') : NaN;
+            _calV2RtWaiting.push({ arrivedAt, id: row ? String(row.id) : '', stamp: isFinite(stamp) ? stamp : 0 });
+            // Only foreign events count towards a storm; the echo of our own
+            // save is coalesced by the self-echo window below.
+            if (arrivedAt - _calLastLocalWriteAt >= CAL_RT_SELF_ECHO_MS) _calV2RtRecent.push({ at: arrivedAt, key: _calV2RtEventKey(payload) });
+        }
+        if (_calV2RtTimer) clearTimeout(_calV2RtTimer);
+        _calV2RtTimer = setTimeout(function tick() {
+            _calV2RtTimer = null;
+            if (!_calV2LeaseCurrent(lease)) return;
+            if (calClientSlug(calState.client) !== slug) return;
+            // Every waiting change is already in a full read (a tab return,
+            // a load another change started, the read that brought it in).
+            _calV2RtWaiting = _calV2RtWaiting.filter(w => {
+                if (_calV2RtLastReloadAt > w.arrivedAt) return false;
+                const seen = w.id && w.stamp ? _calV2RtReadStamps.get(w.id) : null;
+                return !(seen != null && seen >= w.stamp);
+            });
+            if (!_calV2RtWaiting.length) {
+                _calV2Log('realtime: already covered by a read; no reload');
+                return;
+            }
+            // Coalesce the echo of our OWN just-made write. A field patch /
+            // comment / delete round-trips back as a realtime event a second or
+            // two later; reloading then only flickers the strip (and can race a
+            // just-deleted comment back into view). If we wrote locally very
+            // recently this event is almost certainly that echo — re-arm and
+            // re-check instead of reloading now, so the reload lands only once
+            // WE'VE settled. A teammate's change while we're idle is never
+            // suppressed (we didn't just write).
+            const sinceLocal = Date.now() - _calLastLocalWriteAt;
+            if (sinceLocal < CAL_RT_SELF_ECHO_MS) { _calV2Log('realtime: suppressed as self-echo (', sinceLocal, 'ms since local write); re-arming'); _calV2RtTimer = setTimeout(tick, CAL_RT_SELF_ECHO_MS - sinceLocal); return; }
+            // Same treatment for a FOREIGN burst: re-arm rather than reload
+            // while we are inside the floor, so changes landing close together
+            // cost one reload, not one each. The floor is short (about 2 s)
+            // for a person's edits and the old 8 s only during a storm.
+            const sinceReload = Date.now() - _calV2RtLastReloadAt;
+            const floor = _calV2RtFloorMs(Date.now());
+            if (sinceReload < floor) {
+                _calV2Log('realtime: inside the reload floor (', sinceReload, 'ms since last, floor', floor, 'ms); re-arming');
+                _calV2RtTimer = setTimeout(tick, floor - sinceReload);
+                return;
+            }
+            // A load is already running — don't DROP this change (that left the
+            // observer tab stale until the next event/focus); defer it. The
+            // load's tail re-services the pending flag once it's free.
+            if (_calBgLoadInFlight || calState.loading) { _calV2Log('realtime: deferred (load already in flight)'); _calV2RtPending = true; return; }
+            _calV2Log('realtime: triggering background reload from Supabase');
+            _calV2RtLastReloadAt = Date.now();
+            _calV2RtWaiting = [];
+            loadCalendarPosts({ background: true, quiet: true });
+        }, CAL_V2_RT_DEBOUNCE_MS);
+    }
+    function _calV2DropChannel() {
+        if (_calV2RtTimer) { clearTimeout(_calV2RtTimer); _calV2RtTimer = null; }
+        _calV2RtWaiting = [];
+        _calV2RtReadStamps = new Map();
+        if (_calV2RetryTimer) { clearTimeout(_calV2RetryTimer); _calV2RetryTimer = null; }
+        _calV2RetryAttempt = 0;
+        const dropping = _calV2Channel;
+        _calV2Channel = null;   // cleared first, so the CLOSED it reports is ignored
+        if (dropping) {
+            try {
+                if (_calV2ClientObj && typeof _calV2ClientObj.removeChannel === 'function') _calV2ClientObj.removeChannel(dropping);
+                else if (typeof dropping.unsubscribe === 'function') dropping.unsubscribe();
+            } catch {}
+        }
+        _calV2SubSlug = null;
+        _calV2Lease = null;
+        _calV2SubscribedOnce = false;
+        _calV2StopFallback();
+        _calV2SetRtState('idle');
+    }
+    function _calV2Teardown() {
+        // Calendar ownership includes the read transport as well as realtime.
+        // Route/client teardown must stop the server read, not merely suppress
+        // its eventual render with a sequence check.
+        ++_calV2Epoch;
+        _calInvalidateActiveLoad();
+        _calV2RtPending = false;
+        /* The floor is a per-client freshness budget, and the clock is global,
+           so a new client would otherwise inherit the outgoing one's throttle
+           and have its first live update suppressed for up to 8 s through no
+           fault of its own. Teardown is exactly the boundary where that budget
+           should reset. */
+        _calV2RtLastReloadAt = 0;
+        _calV2RtRecent = [];
+        _calV2DropChannel();
+    }
+    /* Console helper for the Phase 2 test week: window.calV2Status(). */
+    window.calV2Status = function () {
+        // `subscribed` keeps its old meaning (a channel exists) for existing
+        // probes; `connected` is the honest "live updates are arriving" answer.
+        return { flag: _calV2Enabled(), ready: _calV2Ready(), keySet: !!CAL_SUPABASE_ANON_KEY, subscribed: !!_calV2Channel,
+            connected: _calV2RtState === 'SUBSCRIBED', rtState: _calV2RtState, rtStateAt: _calV2RtStateAt,
+            fallbackPolling: !!_calV2FallbackTimer && _calV2RtState !== 'SUBSCRIBED', fallbackPulls: _calV2FallbackPulls,
+            slug: _calV2SubSlug };
+    };
+
+    let _calLoadSeq = 0;
+    function _calNextLoadSeq() { return ++_calLoadSeq; }
+    let _calActiveLoad = null;
+    let _calBgLoadInFlight = false;
+    function _calSetBgLoadInFlight(value) { _calBgLoadInFlight = value; }
+    function _calAbortActiveLoad() {
+        const run = _calActiveLoad;
+        _calActiveLoad = null;
+        if (!run) return;
+        run.retired = true;
+        // Keep the run's wall-clock sentinel armed. Abort normally rejects the
+        // transport immediately; if a non-conforming transport ignores abort,
+        // the sentinel still settles this retired async frame instead of
+        // leaking it forever.
+        try { if (run.controller) run.controller.abort(); } catch (e) {}
+    }
+    function _calInvalidateActiveLoad() {
+        ++_calLoadSeq;
+        _calAbortActiveLoad();
+    }
+    function _calLoadRunCurrent(run) {
+        if (!run
+            || run.retired
+            || run.seq !== _calLoadSeq
+            || run.slug !== calClientSlug(calState.client)
+            || !run.surface
+            || !run.surface.isConnected
+            || (_calActiveLoad && _calActiveLoad !== run)) return false;
+        if (run.clientEntryRun && !_syncviewClientEntryRunCurrent(run.clientEntryRun)) return false;
+        return !_isClientLink || !!run.clientEntryRun;
+    }
+    // Both only write when the state changes: a refresh touches nothing it
+    // does not change.
+    function _calSetRefreshing(on) {
+        const el = document.getElementById('calRefreshing');
+        if (el && el.hidden !== !on) el.hidden = !on;
+    }
+    function _calSetStaleNotice(on) {
+        const el = document.getElementById('calStaleNotice');
+        if (el && el.hidden !== !on) el.hidden = !on;
+    }
+    const CAL_LOAD_TIMEOUT_MS = 20000;
+    const CAL_AUTHORITY_PAINT_WAIT_MS = 400;
+    async function loadCalendarPosts(opts) {
+        opts = opts || {};
+        if (!calState.client) { _calInvalidateActiveLoad(); _calRenderBody(); return; }
+        // One exact transport owns the Calendar generation. A manual refresh,
+        // client switch, realtime reload, or remount aborts its predecessor
+        // before any state for the replacement is prepared.
+        _calAbortActiveLoad();
+        const seq = ++_calLoadSeq;
+        // Banner metadata (Linear project/due/editor) is persisted across loads;
+        // hydrate it now so the cache-primed render below shows the right banners
+        // instantly instead of blank-until-the-Linear-feed-lands.
+        _calHydrateLinearMeta();
+        // Staff authoring sessions prime the caption-prompt cache used by the
+        // Generate Caption button and editor. Client links do not own caption
+        // generation or cross-client recovery state.
+        if (!_isClientLink) _calLoadCaptionPrompts();
+        // Staff sessions revive caption generations left in flight across a
+        // refresh; client links must never hydrate those browser-wide jobs.
+        if (!_isClientLink) _calCapJobsRestore();
+        // Prime the view from the per-client localStorage cache so the strip
+        // is never blank while we hit the network. The fetch below is then
+        // treated as a background revalidation; on failure we keep the
+        // cached cards on screen instead of wiping to an error.
+        const slug = calClientSlug(calState.client);
+        // Settings hydrate FIRST, from the durable per-client localStorage
+        // record — so a hard refresh restores the right shape (collab on/off)
+        // before the cache or network respond. The defaults are the fallback
+        // when there's no record yet.
+        const localSettings = _calLoadLocalSettings(slug);
+        calState.settings = localSettings
+            ? Object.assign({}, CAL_SETTINGS_DEFAULTS, localSettings)
+            : Object.assign({}, CAL_SETTINGS_DEFAULTS);
+        // Toolbar (and thus the kebab switch) was rendered against the previous
+        // client's settings — keep it in sync now that we've hydrated for the
+        // new client. Same reason _calSyncCollabSwitch is called after the
+        // network split below.
+        _calSyncCollabSwitch();
+        _calSyncTitleReviewSwitch();
+        const cached = !opts.skipCache ? _calCacheRead(slug) : null;
+        const haveCache = !!(cached && Array.isArray(cached.posts) && cached.posts.length > 0);
+        if (haveCache && calState.posts.length === 0) {
+            const cacheSplit = _calSplitSettings(cached.posts);
+            // Cache.settings only overrides defaults; localStorage already took
+            // priority above. Skip the override entirely if localStorage had a
+            // value — local is the authoritative record on this device.
+            if (!localSettings) {
+                calState.settings = (cached.settings && typeof cached.settings === 'object')
+                    ? Object.assign({}, CAL_SETTINGS_DEFAULTS, cached.settings)
+                    : cacheSplit.settings;
+            }
+            _calCleanArchiveLedger(slug, cacheSplit.posts);
+            const cacheArchivedRefs = _calArchivedRefs(slug);
+            calState.posts = _calDedupeByLinearIssue(cacheSplit.posts
+                .filter(p => !_calIsArchivedRef(p, cacheArchivedRefs)))
+                .map(p => {
+                    p.scheduled_date = _calCoerceDate(p.scheduled_date);
+                    p.status = _calNormStatus(p.status);
+                    _calMigratePostShape(p);
+                    return p;
+                });
+            calState.fromCache = true;
+            calState.postsClient = calState.client;
+            // The shell put a loader in #calBody — paint the cached cards
+            // now so the user sees their calendar instead of a spinner
+            // while we revalidate. Without this, when the network response
+            // matches cache (dataChanged=false) the finally-block skips
+            // the render and the loader stays on screen forever.
+            calState.loading = false;
+            calState.error = null;
+            _calRenderBody();
+            setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
+        }
+        // Background refresh (tab regained focus, or we just primed cache):
+        // keep the current calendar on screen and show a small spinner
+        // instead of blanking to "Loading".
+        const background = (!!opts.background && calState.posts.length > 0) || (calState.posts.length > 0 && haveCache)
+            || (_calStaffPhoneActive() && calState.posts.length > 0);
+        if (background) {
+            _calBgLoadInFlight = true;
+            // A quiet refresh (realtime, the fallback poll, a tab return) shows
+            // nothing while it reads: a background refresh is invisible.
+            _calSetRefreshing(!opts.quiet);
+        } else {
+            _calBgLoadInFlight = false;
+            _calSetRefreshing(false);
+            calState.loading = true;
+            calState.error = null;
+            _calRenderBody();
+        }
+        // Two-layer timeout. AbortController aborts the fetch (and its body
+        // stream in modern browsers); Promise.race against a wall-clock timer
+        // guarantees we settle even when abort fails to propagate to a
+        // hanging response body — the quirk that was leaving the chip stuck
+        // on "Refreshing…" when n8n stalled after a Linear bulk creation.
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const loadRun = {
+            seq,
+            slug,
+            surface: document.getElementById('calView'),
+            controller: ctrl,
+            clientEntryRun: _isClientLink ? _syncviewClientEntryDataRun : null,
+            timeoutId: null,
+            retired: false
+        };
+        _calActiveLoad = loadRun;
+        const TIMEOUT_SENTINEL = Symbol('cal-load-timeout');
+        let timeoutId = null;
+        const timeoutPromise = new Promise(resolve => {
+            timeoutId = setTimeout(() => {
+                if (ctrl) { try { ctrl.abort(); } catch {} }
+                resolve(TIMEOUT_SENTINEL);
+            }, CAL_LOAD_TIMEOUT_MS);
+            loadRun.timeoutId = timeoutId;
+        });
+        let ok = false;
+        let dataChanged = true;
+        // Stamp the moment we commit to a network fetch (any path: mount,
+        // manual refresh, or return-refresh). _calRefreshOnReturn reads this
+        // to throttle redundant refetches on rapid tab switches.
+        _calSetLastNetworkLoadAt(Date.now());
+        /* The realtime floor measures "when did we last re-read this whole
+           client", so EVERY full read stamps it -- not only the ones realtime
+           started. Stamping in the realtime path alone left the clock stale
+           after a tab switch or a focus return, so the first backend write
+           arriving in the next moment was not throttled at all: measured, a
+           tab switch cost a second complete reload 550 ms later, pill and
+           repaint, which is the double-refresh texture the owner would still
+           have seen. Found by review on PR 1246 after the floor shipped.
+           OPEN_REPAIRS 129. */
+        _calV2RtLastReloadAt = Date.now();
+        try {
+            const fetchPromise = (async () => {
+                // Phase 2: when v2 is fully configured (flag + Supabase key),
+                // read from Supabase REST instead of the n8n calendar-get
+                // webhook. Identical { ok, posts[] } shape → identical
+                // downstream handling. Falls back to the webhook on error.
+                return _calV2FetchPosts(slug, ctrl ? ctrl.signal : null);
+            })();
+            const json = await Promise.race([fetchPromise, timeoutPromise]);
+            if (!_calLoadRunCurrent(loadRun)) return; // replacement/route/client ownership superseded this one
+            if (json === TIMEOUT_SENTINEL) throw new Error('Load timed out');
+            if (!json || !json.ok) throw new Error((json && json.error) || 'load failed');
+            const prevPosts = calState.posts;
+            const split = _calSplitSettings(json.posts || []);
+            // Only let the backend override settings when it actually returned
+            // the sentinel row. If the row is missing (server-side row filter
+            // stripped it, settings never saved, etc.) the localStorage value
+            // we primed earlier stays authoritative instead of getting reset
+            // to defaults on every refresh.
+            if (split.found) {
+                // The backend sentinel is the shared truth. Adopt it unless a
+                // toggle made on THIS device within the last
+                // CAL_SETTINGS_LOCAL_TRUST_MS is still ahead of it (an
+                // optimistic overlay that hasn't propagated yet). Comparing
+                // payload _ts (not row.updated_at) still survives out-of-order
+                // n8n arrivals; the freshness cap is what stops a stale or
+                // failed local write from masking the backend forever — the
+                // stuck-switch bug where an SMM saw OFF while the client saw ON.
+                const decision = _calReconcileSettings(calState.settings, split.settings, Date.now());
+                if (decision.source === 'backend') {
+                    calState.settings = decision.settings;
+                    _calSaveLocalSettings(slug, calState.settings);
+                    _calSyncCollabSwitch();
+                    _calSyncTitleReviewSwitch();
+                }
+            }
+            // One-time platforms migration (SMM only): the enabled-platforms set
+            // used to live solely in this browser's localStorage, so the client
+            // view and other devices never saw the icons. If this device has a local
+            // set but the shared settings row doesn't carry one yet, push it up once
+            // so it becomes visible everywhere. Fires at most once per client — after
+            // the write, settings carries enabled_platforms and the guard is false.
+            if (!_isClientLink && calState.settings && !Array.isArray(calState.settings.enabled_platforms)) {
+                const _lsPlatforms = _calEnabledPlatformsLocal(slug);
+                if (_lsPlatforms.length) {
+                    calState.settings = Object.assign({}, calState.settings, { enabled_platforms: _lsPlatforms });
+                    _calSaveSettings({ enabled_platforms: _lsPlatforms });
+                }
+            }
+            _calCleanArchiveLedger(slug, split.posts);
+            const archivedRefs = _calArchivedRefs(slug);
+            const fetchedPosts = _calDedupeByLinearIssue(split.posts
+                .filter(p => (p.status || '').toLowerCase() !== 'archived')
+                .filter(p => !_calIsArchivedRef(p, archivedRefs)))
+                .map(p => { p.scheduled_date = _calCoerceDate(p.scheduled_date); p.status = _calNormStatus(p.status); _calMigratePostShape(p); return p; });
+            // Last-write-wins merge: if the local copy has a newer
+            // updated_at than the fetched copy, the local copy holds an
+            // optimistic mutation the upsert hasn't propagated to the sheet
+            // yet. Keep local so a slow round-trip doesn't visibly snap the
+            // pill back to its pre-click value before the write lands.
+            // Also detect concurrent writes: if WE recently saved this
+            // card and the server now has a NEWER stamp than ours, somebody
+            // else wrote after us and overwrote our changes.
+            const prevById = new Map(prevPosts.map(p => [p.id, p]));
+            const nowMs = Date.now();
+            const newPosts = fetchedPosts.map(fp => {
+                const lp = prevById.get(fp.id);
+                if (!lp) { fp._baseAt = fp.updated_at || ''; return fp; }
+                let winner = (() => {
+                    // A save for this card is mid-flight: our optimistic local
+                    // state hasn't been acknowledged by the sheet yet, so the
+                    // fetched row is by definition pre-change. Never let a poll
+                    // overwrite it. (The success-gated _calLocalRecentSaves
+                    // guard below only kicks in AFTER the upsert resolves,
+                    // leaving the ~1-2s in-flight window exposed to a
+                    // clock-skewed revert.)
+                    if (_calSaveInFlight[fp.id]) return lp;
+                    const lT = Date.parse(lp.updated_at || '');
+                    const fT = Date.parse(fp.updated_at || '');
+                    const recentSave = _calLocalRecentSaves.get(fp.id);
+                    if (recentSave && (nowMs - recentSave) > CAL_CONFLICT_WINDOW_MS) {
+                        _calLocalRecentSaves.delete(fp.id);
+                        _calRecentSaveFields.delete(fp.id);
+                        // recentSave now considered expired below.
+                    }
+                    const stillRecent = _calLocalRecentSaves.has(fp.id);
+                    // Recent-save protection. Within CAL_CONFLICT_WINDOW_MS
+                    // of a successful local upsert, prefer the local copy
+                    // unconditionally — even if the server's updated_at is
+                    // numerically newer. This guards against the Linear
+                    // status-sync workflow round-tripping our just-set
+                    // sub-status back to whatever Linear's state currently
+                    // is (which can be stale by a few seconds and would
+                    // otherwise flicker a freshly-approved component back
+                    // to Client Approval).
+                    if (stillRecent) {
+                        // …but under v2 don't let that blanket "keep local"
+                        // swallow a genuinely newer sub-status from another actor
+                        // (Kasper approving the card we just routed to him) and
+                        // then re-save our stale copy back over it — a silent
+                        // approval clobber. Adopt only the sub-statuses the server
+                        // moved to a NEW value; a stale Linear round-trip (a
+                        // revert to base, or an echo of what we wrote) is still
+                        // kept local.
+                        if (_calV2Enabled()) {
+                            const _rsf = _calRecentSaveFields.get(fp.id);
+                            // Everything this browser holds unsaved for the card: typed and
+                            // queued, a failed save awaiting its resend, a source repair.
+                            const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
+                            _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
+                            const reconciled = _calRecentSaveReconcile(lp, fp, _rsf, _held);
+                            // Heal any stale Linear round-trip we just refused to
+                            // adopt: re-assert the kept approval onto the Linear
+                            // sub-issue so the next sync echoes the right value
+                            // (throttled; never touches caption/title).
+                            ['video', 'graphic'].forEach(comp => {
+                                if (_calIsStaleLinearRegress(lp, fp, comp, _rsf)) _calReassertLinearStatus(lp, comp);
+                            });
+                            if (reconciled) return reconciled;
+                        }
+                        return lp;
+                    }
+                    // Last-write-wins fallback: keep local if its updated_at
+                    // is newer than — or equal to — the server's. On an exact
+                    // tie the two are almost always the same version (so the
+                    // choice is moot), but preferring local guarantees a
+                    // same-second local edit is never silently dropped for an
+                    // equally-stamped server row.
+                    if (isFinite(lT) && isFinite(fT) && lT >= fT) return lp;
+                    // Taking the server copy — but never silently drop edits
+                    // the user has queued locally that haven't been written
+                    // yet (e.g. a debounced field still waiting on its timer,
+                    // or edits the reconcile queued without bumping
+                    // updated_at). Overlay them so the next flush still has
+                    // them.
+                    const pend = _calPendingEdits[fp.id];
+                    if (pend) {
+                        const w = Object.assign({}, fp, pend);
+                        // A pending edit can carry a *_tweaks STRING (a queued
+                        // comment add, or a delete-tombstone) while the matching
+                        // parsed *_comments ARRAY on `w` is still fp's PRE-edit
+                        // copy (Object.assign overlaid only the string). The
+                        // comment merge + render below read the ARRAY, so without
+                        // re-deriving it a just-deleted comment is silently
+                        // resurrected (the "delete needs ~3 tries" bug). Re-parse
+                        // the tweaks back into the arrays so the tombstone wins.
+                        if (Object.keys(pend).some(k => /_tweaks$/.test(k))) _calMigratePostShape(w);
+                        return w;
+                    }
+                    return fp;
+                })();
+                // Source-repair metadata is local crash state, not a server
+                // field. Carry it across every background merge until the
+                // post-gateway Calendar shadow write is acknowledged.
+                if (lp._writeUiRetrySourceAt) {
+                    if (winner !== lp) winner = Object.assign({}, winner);
+                    winner._writeUiRetrySourceAt = lp._writeUiRetrySourceAt;
+                    winner._writeUiRetryEdits = Object.assign({}, lp._writeUiRetryEdits || {});
+                    winner._writeUiHeldSourceEdits = Object.assign({}, lp._writeUiHeldSourceEdits || {});
+                    winner._writeUiRetryPrincipal = lp._writeUiRetryPrincipal || '';
+                    winner._writeUiRepairRefs = _writeUiSnapshotRepairRefs(lp);
+                    if (winner._writeUiRepairRefs.length) winner._writeUiPrecommittedNative = true;
+                    winner._saveError = lp._saveError || 'Source repair pending';
+                }
+                winner = _calAdoptThumbnailFolderMeta(winner, fp);
+                winner = _thumbAdoptPersistedRevision(winner, fp);
+                if (_calV2DebugOn() && winner === lp &&
+                    (lp.video_status !== fp.video_status || lp.graphic_status !== fp.graphic_status ||
+                     lp.caption_status !== fp.caption_status || lp.title_status !== fp.title_status || lp.status !== fp.status)) {
+                    _calV2Log('MERGE kept LOCAL over a DIFFERING server row →', fp.id,
+                        '| reason:', _calSaveInFlight[fp.id] ? 'saveInFlight' : (_calLocalRecentSaves.has(fp.id) ? 'recentSave<90s' : 'localTs>=serverTs'),
+                        '| localTs:', lp.updated_at, 'serverTs:', fp.updated_at,
+                        '| LOCAL v/g/c/t/overall:', lp.video_status + '/' + lp.graphic_status + '/' + lp.caption_status + '/' + lp.title_status + '/' + lp.status,
+                        '| SERVER v/g/c/t/overall:', fp.video_status + '/' + fp.graphic_status + '/' + fp.caption_status + '/' + fp.title_status + '/' + fp.status,
+                        '— this local copy will be re-saved over the server (clobber) on the next write');
+                }
+                if (_calV2DebugOn() && winner !== lp &&
+                    (lp.video_status !== winner.video_status || lp.graphic_status !== winner.graphic_status ||
+                     lp.caption_status !== winner.caption_status || lp.title_status !== winner.title_status || lp.status !== winner.status)) {
+                    _calV2Log('MERGE took SERVER/reconciled over LOCAL →', fp.id,
+                        '| localTs:', lp.updated_at, 'serverTs:', fp.updated_at,
+                        '| LOCAL v/g/c/t/overall:', lp.video_status + '/' + lp.graphic_status + '/' + lp.caption_status + '/' + lp.title_status + '/' + lp.status,
+                        '| WINNER v/g/c/t/overall:', winner.video_status + '/' + winner.graphic_status + '/' + winner.caption_status + '/' + winner.title_status + '/' + winner.status,
+                        '— a status here that differs from your last action IS the revert');
+                }
+                // Comments live in one cell per component that both the client
+                // and the SMM overwrite wholesale, so the LWW winner may carry
+                // a stale thread that dropped the other side's comments or
+                // un-resolved one. Union them per-comment so neither side's
+                // tweaks/resolutions vanish from the view. (The server upsert
+                // is authoritative for persistence and deletions.)
+                // Union comments against the side the winner ISN'T. winner can
+                // now be a reconciled copy (neither lp nor fp), so key off fp:
+                // anything but the server row unions with the server's comments.
+                _calMergePostComments(winner, winner === fp ? lp : fp);
+                // Record the server version we just observed as the base for
+                // the server's next 3-way comment merge. Only ever advanced by
+                // a real server read or save echo — never by an optimistic
+                // local write — so it always reflects what this browser last
+                // saw the sheet contain.
+                winner._baseAt = fp.updated_at || '';
+                // Pin a just-applied / in-flight drag's order_index over a
+                // reload that raced the reorder write — the fetched row can
+                // still carry the PRE-drag order until the write is readable in
+                // Supabase, and a reorder bumps no updated_at so LWW above can't
+                // protect it. See _calReorderOptimistic. Expired entries are
+                // dropped so a genuinely newer reorder (anyone) still wins.
+                const _ro = _calReorderOptimistic.get(fp.id);
+                if (_ro) {
+                    if ((nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
+                    else _calReorderOptimistic.delete(fp.id);
+                }
+                return winner;
+            });
+            // Preserve locally-created/edited cards the fetch doesn't include
+            // yet. A just-saved row can be absent from a background poll for a
+            // few seconds while the sheet read catches up — and because
+            // newPosts is built purely from the fetched set, that card would
+            // otherwise be dropped from the strip, so a post the user just made
+            // appears to vanish on the next tab-switch / 30 s tick. Keep any
+            // prev card that's missing from the fetch AND that we have a local
+            // reason to trust: a save in flight, queued edits, or a successful
+            // write within the conflict window. (A card archived/removed
+            // elsewhere isn't in prevPosts, so this can't resurrect deletions.)
+            const fetchedIds = new Set(fetchedPosts.map(p => p.id));
+            prevPosts.forEach(lp => {
+                if (fetchedIds.has(lp.id)) return;
+                const recentSave = _calLocalRecentSaves.get(lp.id);
+                const stillRecent = recentSave && (nowMs - recentSave) <= CAL_CONFLICT_WINDOW_MS;
+                if (_calSaveInFlight[lp.id] || _calPendingEdits[lp.id] || stillRecent || _calFailedNewCards.has(lp.id)) newPosts.push(lp);
+            });
+            _calV2RtReadStamps = new Map(fetchedPosts.map(fp => [String(fp.id), Date.parse(fp.updated_at || '') || 0]));
+            dataChanged = !_calPostsEqualForRender(prevPosts, newPosts);
+            calState.posts = newPosts;
+            calState.postsClient = calState.client;   // whose posts these are (180 _calUndatedMemoNote)
+            _thumbRefreshChangedCards('calendar', prevPosts, newPosts);
+            calState.error = null;
+            calState.fromCache = false;
+            calState.staleNotice = null;
+            try { _calCacheWrite(slug, newPosts); } catch {}
+            setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
+            const liveIds = new Set(calState.posts.map(p => p.id));
+            calState.selected = new Set(Array.from(calState.selected).filter(id => liveIds.has(id)));
+            ok = true;
+            // Edits typed on this client while the view was elsewhere, held by
+            // _calParkEditsForClient. calState describes this client now, so
+            // the normal engine can have them.
+            try { _calRestoreParkedEdits(slug); } catch (e) {}
+        } catch (e) {
+            if (!_calLoadRunCurrent(loadRun)) return;
+            const isAbort = e && (e.name === 'AbortError' || /aborted|timed out/i.test(String(e.message || '')));
+            console.warn('[Calendar] load failed', isAbort ? 'timed out after ' + (CAL_LOAD_TIMEOUT_MS/1000) + 's' : e);
+            // If we already have cards on screen (live or cached), keep them
+            // and surface a small "couldn't refresh" notice instead of
+            // blanking to the full-page error.
+            if (calState.posts.length > 0) {
+                calState.staleNotice = isAbort ? 'busy' : 'failed';
+            } else if (!background) {
+                calState.error = isAbort
+                    ? "The calendar is taking longer than usual — the server might be busy. Try again in a moment."
+                    : (e.message || String(e));
+                calState.posts = [];
+            }
+            /* OPEN_REPAIRS item 176. _calApplyFocusRequest only ever runs on
+             * the SUCCESS path below (`if (... && ok)`), so a card link whose
+             * load fails or times out reaches neither the outline nor the
+             * "Opening linked card…" toast's resolution — the reader who saw
+             * that toast start would otherwise watch it expire with no
+             * follow-up, which is the "did it work or not" version of the
+             * exact silence item 175 fixed for the success path. A background
+             * poll failing is not this: it means an EARLIER foreground load
+             * already told the reader once (or already succeeded), so it
+             * says nothing and leaves the pin alone for the next attempt to
+             * try again. _calFocusRequestLoadFailed stops a slow string of
+             * background retries from re-notifying for the same pin.
+             *
+             * Gated on opts.background (the CALLER's intent), not the local
+             * `background` above — Codex review, PR for this item. `background`
+             * also turns true whenever cache-priming left posts on screen
+             * (`calState.posts.length > 0 && haveCache`), which is exactly the
+             * cold, first-ever deep-link load of a RETURNING user: cache paints
+             * something instantly, but the network read this notice exists for
+             * is still the initial, deliberate one. Gating on that flag would
+             * have re-silenced precisely the returning-user case the toast was
+             * built to fix. */
+            if (!opts.background && _calFocusRequest && _calFocusRequest.cardId && !_calFocusRequestLoadFailed
+                && wlNormalizeClient(calState.client) === wlNormalizeClient(_calFocusRequest.client)) {
+                _calSetFocusRequestLoadFailed(true);
+                // Codex review, PR for item 176: _calApplyFocusRequest is
+                // never reached on this failure path (ok never became true),
+                // so its own hideToast() never runs either — a fetch that
+                // rejects quickly (well short of the toast's ~21s duration)
+                // left "Opening linked card…" on screen right next to this
+                // modal saying the opposite.
+                _calHideOwnToast('Opening linked card');
+                showNotify('Linked card not confirmed', (isAbort
+                    ? "The calendar took too long to load, so the card this link points to couldn't be confirmed."
+                    : "That calendar couldn't be loaded, so the card this link points to couldn't be confirmed.")
+                    + ' Try the link again.');
+            }
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+            loadRun.timeoutId = null;
+            /* The board usually arrives just before the live write-authority
+               read. Painting then draws the Linear link seal fail-open, and
+               the authority read repaints the whole board ~100-250 ms later
+               to change it. Give that read a short, bounded head start so the
+               first paint is already the live answer; if it is slow or down,
+               paint fail-open exactly as before. Client links never render
+               the seal, so they never wait. */
+            if (ok && !_isClientLink && !_writeUiAuthoritySnapshot() && _calLoadRunCurrent(loadRun)) {
+                try {
+                    await Promise.race([
+                        _writeUiRefreshAuthority(),
+                        new Promise(resolve => setTimeout(resolve, CAL_AUTHORITY_PAINT_WAIT_MS))
+                    ]);
+                } catch {}
+            }
+            // A late completion from an aborted generation must never detach
+            // the replacement controller or clear its in-flight indicators.
+            if (_calLoadRunCurrent(loadRun)) {
+                _calSetRefreshing(false);
+                _calBgLoadInFlight = false;
+                calState.loading = false;
+                if (background) {
+                    if (!dataChanged) {
+                        // _calPostsEqualForRender can be a FALSE negative for a
+                        // comment that the LWW merge folded into the KEPT-LOCAL
+                        // row: _calMergePostComments mutates that row IN PLACE, so
+                        // the "before" snapshot is the very same object and now
+                        // already carries the new comment — the equality check
+                        // sees no diff. That left a client/Kasper note that landed
+                        // while we were inside our own recent-save window unable to
+                        // light the unread Notes dot (the "client comment from the
+                        // Review surface doesn't badge the SMM" bug). Refresh the
+                        // Notes dots from the already-merged calState so the badge
+                        // can't miss it — a cheap footer swap, never a focused field.
+                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                    } else if (opts.background && _calIsCalBusy()) {
+                        // Only a PASSIVE refresh (focus/visibility return, the
+                        // sole caller that passes {background:true}) may defer
+                        // its repaint to avoid yanking a caret mid-edit. A
+                        // DELIBERATE load (client-tab switch, mount, view change,
+                        // "Done" in an import modal) becomes "background" merely
+                        // because cache-priming populated the strip — it must
+                        // still paint the freshly-fetched data immediately.
+                        // Deferring it was the bug behind "I edit a card, switch
+                        // client, come back and it looks like nothing saved": the
+                        // stale pre-edit card primed from cache kept showing
+                        // while the repaint sat deferred forever, because any
+                        // queued edit in _calPendingEdits keeps _calIsCalBusy()
+                        // true. A full page refresh "fixed" it only because it
+                        // resets that in-memory map.
+                        // Changes away from what the person is using are
+                        // drawn now, card by card; only when one touches it
+                        // does the repaint wait for them.
+                        if (!_calRenderBody({ preserveScroll: true, patchOnly: true })) {
+                            _calSetPendingBackgroundRender(true);
+                            _calSchedulePendingRender();
+                        }
+                        // A teammate's (Kasper's / the client's) new note must
+                        // surface LIVE — but the full repaint above is deferred
+                        // whenever the cal is "busy" (any pending edit), which
+                        // left the unread Notes dot stuck off until the deferred
+                        // render finally ran ("had to open Notes for it to show").
+                        // Refresh just the Notes dots now: a cheap footer-button
+                        // swap that never touches a focused field. v2 only (the
+                        // realtime path); v1 has no live push to surface.
+                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                    } else {
+                        _calRenderBody({ preserveScroll: true });
+                    }
+                } else {
+                    _calRenderBody();
+                }
+                _calSetStaleNotice(!!calState.staleNotice);
+                try { _calRefreshOpenNotesAfterLoad(); } catch (e) {}
+            }
+            // Successful reads retain their exact owner through the ancillary
+            // Linear/meta and realtime tail so route/pagehide teardown can
+            // physically abort those transports too. Failed or stale reads
+            // have no tail and release only their own owner here.
+            if ((!ok || !_calLoadRunCurrent(loadRun)) && _calActiveLoad === loadRun) {
+                _calActiveLoad = null;
+            }
+        }
+        if (_calLoadRunCurrent(loadRun) && ok) {
+            try {
+                const ownedTailTasks = [];
+                // The browser-side Linear-status reconcile was removed with the
+                // `linear-issue-statuses` webhook (OPEN_REPAIRS 236). It was
+                // already unreachable under v2 (the default since 2026-06-14),
+                // and on a `?v2=0` browser it could overwrite a correct native
+                // status with a stale Linear one -- both lanes are SyncView-
+                // authoritative, so Linear is not the source of truth. There is
+                // no Linear reconcile anymore: the server-side reconciler this
+                // comment used to name was itself retired ahead of the Linear
+                // credential revoke (OPEN_REPAIRS 238). A native status change
+                // is written straight to `calendar_posts` and reaches every
+                // other open tab over the v2 realtime subscription on that
+                // table (`_calV2EnsureSubscribed`); every load re-reads it
+                // natively through `_calV2FetchPosts`.
+                if (!opts.background) {
+                    ownedTailTasks.push(_calRefreshParentLinkFlags(loadRun, false));
+                } else if (opts.forceMeta) {
+                    // Return/BFCache refresh: the meta request is part of this
+                    // completed load's exact surface lease. It remains event-driven
+                    // and force-throttled; realtime reloads carry no forceMeta flag.
+                    ownedTailTasks.push(_calRefreshParentLinkFlags(loadRun, true));
+                }
+                // Runs on EVERY successful load, background included: a card
+                // created moments ago is exactly the one whose mirror had not
+                // landed yet, and the background poll is what sees it arrive.
+                // It costs one request only when some card is actually missing
+                // a link, and returns immediately when none is.
+                ownedTailTasks.push(_calAdoptDeliverableLinks(loadRun, slug));
+                _calApplyFocusRequest();
+                // Ancillary Linear work must not delay realtime. Both branches
+                // start under the same owner and teardown aborts/revokes either.
+                if (_calV2Ready()) {
+                    ownedTailTasks.push((async () => {
+                        await _calV2EnsureSubscribed(slug, loadRun);
+                        if (!_calLoadRunCurrent(loadRun)) return;
+                        // A realtime change that arrived while this load was in
+                        // flight was deferred, not dropped — service it now.
+                        if (_calV2RtPending) {
+                            _calV2RtPending = false;
+                            _calV2OnRealtimeChange(slug, _calV2Lease, null, true);
+                        }
+                    })());
+                }
+                if (ownedTailTasks.length) await Promise.all(ownedTailTasks);
+            } finally {
+                // Exact-object release: an old tail can never detach the
+                // controller installed by a newer client/load generation.
+                if (_calActiveLoad === loadRun) _calActiveLoad = null;
+            }
+        }
+    }
+    /* After a load, if the workload view asked to open a specific sub-issue,
+       scroll its card into view and flash it. */
+    function _calApplyFocusRequest() {
+        const req = _calFocusRequest;
+        if (!req) return;
+        if (wlNormalizeClient(calState.client) !== wlNormalizeClient(req.client)) return;
+        _calSetFocusRequest(null);
+        // Codex review, PR for item 176: _calSetFocusRequest(null) clears the
+        // PIN, not the "Opening linked card…" TOAST it fired earlier — so a
+        // card that resolves fast into "Card not found"/"Card not shown"
+        // below left that toast on screen contradicting the modal that
+        // follows it. Only a cardId request could have shown it.
+        if (req.cardId) _calHideOwnToast('Opening linked card');
+        let post = null;
+        let persistent = false;
+        if (req.cardId) {
+            post = calState.posts.find(p => p.id === req.cardId);
+            persistent = true;
+        } else {
+            const ident = String(req.identifier || '').replace(/[^A-Z0-9-]/g, '');
+            // Codex review, PR for OPEN_REPAIRS 218 (fix 3): `req.nativeId`
+            // is its OWN field, carried separately from `req.identifier` by
+            // wlOpenInContentCalendar. It must NOT go through `ident`'s
+            // strip above -- that regex assumes a Linear identifier
+            // (letters/digits/hyphen only) and silently mangles a native
+            // deliverable id by dropping underscores and any lowercase hex
+            // character, which broke every native match even when the id
+            // was being passed through correctly.
+            const nativeId = String(req.nativeId || '').trim().toUpperCase();
+            if (!ident && !nativeId) return;
+            if (ident) {
+                const re = new RegExp('(^|[^A-Z0-9])' + ident + '([^0-9]|$)');
+                post = calState.posts.find(p => re.test(String(p.linear_issue_id || '').toUpperCase()));
+            }
+            if (!post && nativeId) {
+                // A native card with no Linear URL still carries its own
+                // video/graphic deliverable id -- match that directly
+                // (exact, case-insensitive, no character stripping) before
+                // giving up, so a native-sourced focus request can still
+                // find its card instead of always hitting "Not on this
+                // calendar yet".
+                post = calState.posts.find(p =>
+                    String(p.video_deliverable_id || '').toUpperCase() === nativeId
+                    || String(p.graphic_deliverable_id || '').toUpperCase() === nativeId);
+            }
+            if (!post) {
+                const label = ident || nativeId;
+                showNotify('Not on this calendar yet', label + ' is not linked to a card on ' + calState.client + "'s content calendar.");
+                return;
+            }
+        }
+        if (!post) {
+            if (req.cardId) showNotify('Card not found', "That linked card isn't on this calendar — it may have been archived.");
+            return;
+        }
+        /*
+         * OWNER REPORT 2026-08-26: an SMM sent a #calendar/<slug>/<cardId> link
+         * for one card and it "focused on another card". The month and content
+         * filters were both at All, so the card was not filtered out, and the
+         * card is in the data -- the find() above resolved it.
+         *
+         * Both remaining ways this could fail were SILENT, which is why it read
+         * as "it opened the wrong one" rather than "it did nothing":
+         *
+         *   1. `if (!card) return`. The post exists in calState.posts, but its
+         *      element may not be in the DOM on the very next frame -- the
+         *      strip is still rendering, or the card sits in a group that has
+         *      not painted yet. One frame, one query, give up without a word.
+         *      The reader is then left looking at the calendar's ordinary
+         *      state, where a DIFFERENT card carries the .cal-card-current
+         *      highlight. Nothing was focused; something else already was.
+         *   2. `behavior: 'smooth'`. A smooth scroll computes its target offset
+         *      ONCE and animates toward it. The strip's thumbnails decode
+         *      during that animation, every card ahead of the target changes
+         *      width, and the scroll finishes at an offset that now belongs to
+         *      a NEIGHBOUR. The outline is on the right card, off screen, and
+         *      what is centred is the wrong one.
+         *
+         * So: keep looking for a bounded number of frames, put the outline on
+         * before moving anything, scroll INSTANTLY (an instant scroll cannot be
+         * invalidated mid-flight), correct once after the layout settles, and
+         * say so out loud if the element never appears.
+         */
+        const CAL_FOCUS_MAX_FRAMES = 40; // ~0.6s at 60fps; a render that has not
+                                         // landed by then is not going to.
+        let framesWaited = 0;
+        /* OWNER REPORT 2026-09-03: "I click on the link and it just goes to the
+         * first thing. It doesn't show the card I'm opening." Then, after a
+         * first fix: "nothing happens... it should be at the center, and it
+         * should be highlighted or something, we had that before."
+         *
+         * They had it before, and the mechanism is still here. A card link has
+         * to do the same three things the review queue's own jump does in
+         * `_calReviewOpenInSheet`:
+         *
+         *   1. BYPASS THE FILTERS rather than clear them. `calState.focusPid`
+         *      already forces one card through the month filter, the status
+         *      filter and the client "ready only" filter -- see the three
+         *      `p.id === calState.focusPid ||` clauses in the organizer's post
+         *      list. The first version of this fix CLEARED the filters instead,
+         *      which worked but threw away a saved per-client view to show one
+         *      card, and persisted that loss. A surgical bypass already existed;
+         *      using it is both gentler and correct.
+         *   2. BE ON THE SHEET. `.cal-card` is emitted only by
+         *      `renderCalOrganizer`; review, smmreview, month and week emit
+         *      none. Mount forces the Sheet when a focus request already exists
+         *      (`calState.view = _calFocusRequest ? 'organizer' : ...`), but the
+         *      DEFERRED path -- a client outside the 30-name seed, resolved only
+         *      once `fetchAll` folds in the roster -- creates the request AFTER
+         *      mount, and `_calOpenClientTab` does not change the view. Two of
+         *      the four cards in the owner's report take exactly that path.
+         *   3. RE-RENDER, so both of the above take effect before we go looking
+         *      for the element.
+         *
+         * The highlight itself is a class on a DOM node, so any later re-render
+         * drops it. `focusPid` is state and survives, which is why the card also
+         * stays visible after the strip repaints.
+         */
+        if (req.cardId) calState.focusPid = post.id;
+        if (calState.view !== 'organizer') onCalViewChange('organizer');
+        else if (req.cardId) _calRenderBody({ preserveScroll: true });
+        /* The entry guard above ran ONCE, and this loop spans up to 40 frames.
+         * `calState.focusPid` is global, so a client switch mid-wait would leave
+         * one client's focus pinned on another client's board. Capture the
+         * request's client and re-check before touching anything. */
+        const focusClient = req.client;
+        const focusClientStillActive = () =>
+            wlNormalizeClient(calState.client) === wlNormalizeClient(focusClient);
+        const focusWhenPainted = () => {
+            if (!focusClientStillActive()) return;   // the reader moved on; leave their calendar alone
+            const safe = (window.CSS && CSS.escape) ? CSS.escape(post.id) : post.id;
+            const card = document.querySelector('.cal-card[data-pid="' + safe + '"]');
+            if (!card) {
+                if (++framesWaited < CAL_FOCUS_MAX_FRAMES) { requestAnimationFrame(focusWhenPainted); return; }
+                // Never give up in silence: a link that visibly does nothing is
+                // indistinguishable from a link that opened the wrong thing.
+                showNotify('Card not shown', '"' + String(post.name || 'That card')
+                    + '" is on this calendar but did not render in the current view.');
+                return;
+            }
+            // Outline first. If anything below goes wrong the reader can still
+            // see WHICH card was meant, which is the whole point of the link.
+            if (persistent) {
+                _calClearFocusHighlight();
+                card.classList.add('cal-card-focused');
+                _calSyncUrlCard(post.id);
+                setTimeout(() => document.addEventListener('mousedown', _calFocusOutsideHandler, true), 0);
+                // The outline alone wasn't enough — both prior reports said "I can't
+                // tell which card this is," even after the outline shipped. Say it
+                // in words too: a toast naming the card is unmissable in a way a
+                // border color isn't, especially in a dense strip of similar cards.
+                const _focusDate = post.scheduled_date ? _calFmtDateShort(post.scheduled_date) : '';
+                showToast('Linked to “' + (post.name || 'Untitled post').trim() + '”' + (_focusDate ? ' · ' + _focusDate : ''));
+            } else {
+                card.classList.add('cal-card-flash');
+                setTimeout(() => card.classList.remove('cal-card-flash'), 2200);
+            }
+            // Centre horizontally in the strip but never yank the page
+            // vertically (block:center scrolled the whole page down on open).
+            card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+            // One correction for the shift that happens AFTER the scroll rather
+            // than during it -- late thumbnails, a re-render, a lazy row. Guarded
+            // on the element still being in the document so a repaint that
+            // replaced the card cannot scroll to a detached node.
+            setTimeout(() => {
+                if (!document.body.contains(card)) return;
+                const box = card.getBoundingClientRect();
+                const width = window.innerWidth || document.documentElement.clientWidth || 0;
+                if (box.right <= 0 || box.left >= width) {
+                    card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+                }
+            }, 400);
+        };
+        requestAnimationFrame(focusWhenPainted);
+    }
+
+    /* ── The Organize menu ──────────────────────────────────────────────────
+       One toolbar pill holding everything that decides WHAT the Sheet shows
+       and IN WHAT ORDER: the ordering mode (manual vs auto-by-date), the month
+       filter, and the content filter. Before this it was two separate pills
+       ("All months" / "All content") with no ordering control at all.
+
+       The trigger stays informative so collapsing three controls into one menu
+       doesn't cost at-a-glance state: it names whatever is non-default
+       ("By date · July 2026") and only falls back to the word "Organize" when
+       everything sits at its default. */
+    function _calOrganizeTriggerLabel() {
+        const parts = [];
+        if (_calIsAutoSortOn()) parts.push('By date');
+        const m = _calNormMonthFilter(calState.monthFilter);
+        if (m !== 'all') parts.push(_calMonthLabel(m));
+        const s = _calNormStatusFilter(calState.statusFilter);
+        if (s !== 'all') parts.push(_calStatusFilterLabel(s));
+        return parts.length ? parts.join(' · ') : 'Organize';
+    }
+    function _calOrganizeIsActive() {
+        return _calIsAutoSortOn()
+            || _calNormMonthFilter(calState.monthFilter) !== 'all'
+            || _calNormStatusFilter(calState.statusFilter) !== 'all';
+    }
+    /* Order section. The row is a real ARIA switch, and its own label is the
+       help trigger (shared data-tip) rather than an info icon beside it — see
+       docs/features/UI_DESIGN_STANDARDS.md, "Explain through the label". */
+    function _calOrganizeOrderSectionHtml() {
+        const on = _calIsAutoSortOn();
+        const tip = 'Sorts by scheduled date, oldest first, with unscheduled cards last. '
+            + 'Your drag order is kept. Turn this off to get it back.';
+        return `<button type="button" class="dropdown-item cal-org-toggle" role="menuitemcheckbox" aria-checked="${on ? 'true' : 'false'}"
+                data-sv-explain data-tip="${_calEscAttr(tip)}" onclick="onCalSortModeToggle(event)">
+            <span class="cal-org-toggle-txt">
+                <span class="cal-org-toggle-name">Auto-organize by date</span>
+                <span class="cal-org-toggle-sub">${on ? 'Oldest first · unscheduled last' : 'Off — your drag order'}</span>
+            </span>
+            <span class="cal-kebab-switch${on ? ' is-on' : ''}" id="calOrgSortSwitch" aria-hidden="true"></span>
+        </button>`;
+    }
+    function _calOrganizeMonthSectionHtml() {
+        const cur = _calNormMonthFilter(calState.monthFilter);
+        const today = _calCurrentMonthIso();
+        const prev  = _calShiftMonthIso(today, -1);
+        const next  = _calShiftMonthIso(today,  1);
+        const isPreset = cur === 'all' || cur === prev || cur === today || cur === next;
+        const mkItem = (val, label, tag) => `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalMonthFilterChange('${val}')"><span>${_calEsc(label)}</span>${tag || ''}</button>`;
+        const customLabel = !isPreset ? `Custom · ${_calMonthLabel(cur)}` : 'Custom…';
+        const customVal = !isPreset ? cur : '';
+        const customItem = `<div class="dropdown-item cal-month-filter-custom${!isPreset ? ' active' : ''}">
+            <span>${_calEsc(customLabel)}</span>
+            <input type="month" class="cal-month-filter-custom-input" value="${_calEscAttr(customVal)}" onchange="onCalMonthFilterChange(this.value)" onclick="event.stopPropagation()" aria-label="Pick a month">
+        </div>`;
+        return [
+            mkItem('all', 'All months'),
+            mkItem(prev,  _calMonthLabel(prev),  '<span class="cal-month-filter-tag">Previous</span>'),
+            mkItem(today, _calMonthLabel(today), '<span class="cal-month-filter-tag">This month</span>'),
+            mkItem(next,  _calMonthLabel(next),  '<span class="cal-month-filter-tag">Next</span>'),
+            customItem,
+        ].join('');
+    }
+    function _calOrganizeContentSectionHtml() {
+        const cur = _calNormStatusFilter(calState.statusFilter);
+        return ['all', 'scheduled', 'unscheduled'].map(val =>
+            `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalStatusFilterChange('${val}')"><span>${_calStatusFilterLabel(val)}</span></button>`
+        ).join('');
+    }
+    function _calOrganizeHtml() {
+        if (!calState.client || calState.view !== 'organizer') return '';
+        const chev = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
+        const tune = `<svg class="cal-org-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h4.2M11.3 4.5H14M2 11.5h2.7M9.8 11.5H14"/><circle cx="8.7" cy="4.5" r="2.1"/><circle cx="7.3" cy="11.5" r="2.1"/></svg>`;
+        return `<div class="cal-month-filter cal-organize" id="calOrganizeWrap">
+            ${_calMonthWarnChipHtml()}
+            <button type="button" class="dropdown-trigger${_calOrganizeIsActive() ? ' is-filtered' : ''}" id="calOrganizeBtn" onclick="_calToggleOrganizeMenu(event)" title="Choose the order and which cards show" aria-haspopup="menu" aria-expanded="false">
+                ${tune}<span class="cal-org-trigger-txt">${_calEsc(_calOrganizeTriggerLabel())}</span>${chev}
+            </button>
+            <div class="dropdown-menu cal-org-menu" id="calOrganizeMenu" role="menu" aria-label="Organize the Sheet">
+                <div class="cal-org-sec" id="calOrgSecOrder">Order</div>
+                <div role="group" aria-labelledby="calOrgSecOrder">${_calOrganizeOrderSectionHtml()}</div>
+                <div class="cal-org-sep" role="separator"></div>
+                <div class="cal-org-sec" id="calOrgSecMonth">Month</div>
+                <div role="group" aria-labelledby="calOrgSecMonth">${_calOrganizeMonthSectionHtml()}</div>
+                <div class="cal-org-sep" role="separator"></div>
+                <div class="cal-org-sec" id="calOrgSecContent">Content</div>
+                <div role="group" aria-labelledby="calOrgSecContent">${_calOrganizeContentSectionHtml()}</div>
+            </div>
+        </div>`;
+    }
+    function _calSetOrganizeOpen(open, opts) {
+        const menu = document.getElementById('calOrganizeMenu');
+        const btn  = document.getElementById('calOrganizeBtn');
+        if (!menu || !btn) return;
+        menu.classList.toggle('open', !!open);
+        btn.classList.toggle('open', !!open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            _calWireOrganizeDismiss();
+            /* A layer on the staff side: Escape closes only the top pop-up and
+               a click outside closes it. The client link keeps the dismissal
+               code above untouched. */
+            if (!_isClientLink) svLayerOpen({
+                key: 'cal-organize',
+                region: '#calOrganizeWrap',
+                opener: () => document.getElementById('calOrganizeBtn'),
+                isOpen: () => { const m = document.getElementById('calOrganizeMenu'); return !!m && m.classList.contains('open'); },
+                close: () => _calSetOrganizeOpen(false),
+            });
+        } else {
+            svLayerRelease('cal-organize');
+            if (opts && opts.focusTrigger) btn.focus();
+        }
+    }
+    function _calToggleOrganizeMenu(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('calOrganizeMenu');
+        if (!menu) return;
+        _calSetOrganizeOpen(!menu.classList.contains('open'));
+    }
+    /* One persistent pair of document listeners rather than a per-open closure.
+
+       The click listener runs in the CAPTURE phase deliberately. Half the
+       controls on a card stop click propagation (thumb, caption, link fields,
+       status pills), so a bubble-phase listener never sees a click that lands
+       on one — the menu would stay stuck open over the strip until you clicked
+       some inert patch of page. Capture sees every click before any of them.
+
+       The detached-target guard covers the other direction: a capture-phase
+       listener elsewhere may re-render the control mid-dispatch, and a target
+       that is no longer in the document can't be tested for containment. */
+    let _calOrgDismissWired = false;
+    function _calWireOrganizeDismiss() {
+        if (_calOrgDismissWired) return;
+        _calOrgDismissWired = true;
+        document.addEventListener('click', (ev) => {
+            const menu = document.getElementById('calOrganizeMenu');
+            if (!menu || !menu.classList.contains('open')) return;
+            const t = ev.target;
+            if (t && t.nodeType === 1 && !t.isConnected) return;   // node this click just re-rendered
+            const wrap = document.getElementById('calOrganizeWrap');
+            if (wrap && wrap.contains(t)) return;
+            _calSetOrganizeOpen(false);
+        }, true);
+        document.addEventListener('keydown', (ev) => {
+            if (ev.key !== 'Escape') return;
+            const menu = document.getElementById('calOrganizeMenu');
+            if (!menu || !menu.classList.contains('open')) return;
+            _calSetOrganizeOpen(false, { focusTrigger: true });
+        });
+    }
+    /* Rebuild the pill in place, preserving whether the menu was open — the
+       menu is a settings panel, so changing one thing in it shouldn't slam it
+       shut before you change the next. */
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _calFlipImportLayout, _calLoadImportSheet, _calProceedToImportSelect, _calRenderImportMap,
+        _calRenderImportPick, _calRunImport, _calToggleAllImportRows, _calToggleImportField,
+        _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts
+    });
+export {
+  CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
+  _calFetchDeliverableLinkRows, _calHydrateLinearMeta, _calIdentFromUrl, _calLinkAdoptTriedSet, _calLocalStatusAt,
+  _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeIsActive,
+  _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,
+  _calSetBgLoadInFlight, _calSetLastLocalWriteAt, _calSetOrganizeOpen, _calSetRefreshing,
+  _calSupabaseFetchAllRows, _calV2Client, _calV2ClientObj, _calV2Enabled, _calV2FetchPosts,
+  _calV2LoadLib, _calV2Log, _calV2Ready, _calV2Teardown, loadCalendarPosts
+};

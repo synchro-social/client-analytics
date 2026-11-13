@@ -1,0 +1,945 @@
+name: F27 team rollback proof
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "migrations/2026-07-20-f27-team-rollback.sql"
+      - "migrations/2026-07-23-f202-production-descriptions.sql"
+      - "migrations/2026-07-23-f203-production-issue-create.sql"
+      - "migrations/2026-07-23-f34-f53-production-attachments.sql"
+      - "migrations/2026-07-23-production-comment-thread-lifecycle.sql"
+      - "migrations/2026-07-28-f27-write-authorization-only.sql"
+      - "scripts/f27-team-rollback-proof.sql"
+      - "scripts/f27-drill-runner.js"
+      - "scripts/f27-drill-runner-fixture.sql"
+      - "scripts/f27-apply-migration.js"
+      - "scripts/f27-edge-source-rollback.js"
+      - "scripts/f27-edge-source-rollback-lib.js"
+      - "scripts/f27-edge-source-rollback-supabase-adapter.js"
+      - "scripts/f27-inbound-freshness.js"
+      - "scripts/f27-database-rollback-recipe.js"
+      - "scripts/f27-database-rollback-execute.js"
+      - "scripts/f27-database-rollback-postgres-proof.js"
+      - "scripts/f27-migration-preinstall-abort-proof.sql"
+      - "scripts/f27-migration-preinstall-drift.sql"
+      - "scripts/f27-install-checklist.js"
+      - "scripts/f27-mirror-outbox-snapshot.js"
+      - "scripts/f27-retained-state-diagnose.js"
+      - "scripts/f27-private-snapshot-store.js"
+      - "scripts/f27-private-snapshot-fetch.js"
+      - "scripts/f27-reconciler-closure.js"
+      - "scripts/f27-final-verification.js"
+      - "scripts/linear-deliverables-reconcile.js"
+      - "scripts/linear-deliverables-reconcile-lib.js"
+      - "scripts/linear-reconcile-inbound-pager.js"
+      - "scripts/b3-linkage-backfill.js"
+      - "scripts/prod-authority-guard.js"
+      - "scripts/f200-attribution.js"
+      - "scripts/f200-attribution-plan.js"
+      - "test/f27-team-rollback.js"
+      - "test/f27-drill-runner.js"
+      - "test/f27-apply-migration.js"
+      - "test/f27-edge-source-rollback.js"
+      - "test/f27-inbound-freshness.js"
+      - "test/f27-database-rollback-recipe.js"
+      - "test/f27-database-rollback-execute.js"
+      - "test/f27-database-rollback-postgres-proof.js"
+      - "test/f27-migration-preinstall-gate.js"
+      - "test/f27-install-checklist.js"
+      - "test/f27-mirror-outbox-snapshot.js"
+      - "test/f27-retained-state-diagnose.js"
+      - "test/f27-private-snapshot-store.js"
+      - "test/f27-private-snapshot-fetch.js"
+      - "test/f27-private-artifact-round-trip.js"
+      - "test/f27-reconciler-closure.js"
+      - "test/f27-final-verification.js"
+      - "package.json"
+      - ".github/workflows/linear-deliverables-reconcile.yml"
+      - "supabase/functions/linear-inbound/deno.json"
+      - "supabase/functions/linear-inbound/deno.lock"
+      - "supabase/functions/linear-inbound/index.ts"
+      - "docs/ops/F27_INSTALL_RUNBOOK.md"
+      - "docs/ops/F27_INSTALL_CHECKLIST.md"
+      - ".github/workflows/f27-team-rollback-proof.yml"
+      - ".github/workflows/f27-post-contract-capture.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  f27-proof:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.2.15
+      - name: Validate the already-produced frozen inbound lock
+        run: |
+          deno --version
+          deno cache --frozen \
+            --config supabase/functions/linear-inbound/deno.json \
+            supabase/functions/linear-inbound/index.ts
+          git diff --exit-code -- \
+            supabase/functions/linear-inbound/deno.json \
+            supabase/functions/linear-inbound/deno.lock
+      - name: Validate fail-closed operator contracts
+        run: |
+          node test/f27-apply-migration.js
+          node test/f27-drill-runner.js
+          node test/f27-edge-source-rollback.js
+          node test/f27-inbound-freshness.js
+          node test/f27-database-rollback-recipe.js
+          node test/f27-database-rollback-execute.js
+          node test/f27-database-rollback-postgres-proof.js
+          node test/f27-migration-preinstall-gate.js
+          node test/f27-edge-source-windows-cli.js
+          node test/f27-install-checklist.js
+          node test/f27-mirror-outbox-snapshot.js
+          node test/f27-retained-state-diagnose.js
+          node test/f27-private-snapshot-store.js
+          node test/f27-private-snapshot-fetch.js
+          node test/f27-private-artifact-round-trip.js
+          node test/f27-reconciler-closure.js
+          node test/f27-final-verification.js
+          node test/f27-team-rollback.js
+      - name: Run isolated TEST proof and prepare pristine toolkit fixture
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+        run: |
+          set -o pipefail
+          mkdir -p "$F27_PROOF_DIR"
+          createdb f27_contract
+          PGDATABASE=f27_contract \
+            psql -X -v ON_ERROR_STOP=1 -f scripts/f27-team-rollback-proof.sql \
+            | tee "$F27_PROOF_DIR/terminal.txt"
+          sha256sum "$F27_PROOF_DIR/terminal.txt" | tee "$F27_PROOF_DIR/terminal.sha256"
+          createdb f27_operator_toolkit
+          PGDATABASE=f27_operator_toolkit \
+            psql -X -q -v ON_ERROR_STOP=1 -f scripts/f27-drill-runner-fixture.sql \
+            > "$F27_PROOF_DIR/operator-fixture.txt"
+          createdb f27_preinstall_subset
+          PGDATABASE=f27_preinstall_subset \
+            psql -X -q -v ON_ERROR_STOP=1 -v f27_preinstall_only=1 \
+              -f scripts/f27-drill-runner-fixture.sql \
+            > "$F27_PROOF_DIR/preinstall-fixture.txt"
+          createdb f27_rollback_execution
+          PGDATABASE=f27_rollback_execution \
+            psql -X -q -v ON_ERROR_STOP=1 -v f27_preinstall_only=1 \
+              -f scripts/f27-drill-runner-fixture.sql \
+            > /dev/null
+          createdb f27_final_verifier
+          PGDATABASE=f27_final_verifier \
+            psql -X -q -v ON_ERROR_STOP=1 -v f27_preinstall_only=1 \
+              -f scripts/f27-drill-runner-fixture.sql \
+            > /dev/null
+      - name: Outside-n8n terminal observer
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+        run: |
+          grep -q "F27_PROOF_OK" "$F27_PROOF_DIR/terminal.txt"
+          {
+            echo "## F27 isolated TEST proof"
+            echo
+            echo "- observer: GitHub Actions (outside n8n)"
+            echo "- terminal: F27_PROOF_OK"
+            echo "- receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/terminal.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fingerprint the exact post-migration contract
+        env:
+          F27_CANDIDATE_RELEASE_SHA: ${{ github.sha }}
+          F27_DISPOSABLE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/f27_operator_toolkit
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+          F27_POST_CONTRACT_PRIVATE_DIR: ${{ runner.temp }}/f27-post-contract-private
+        run: |
+          set -o pipefail
+          mkdir -m 700 "$F27_POST_CONTRACT_PRIVATE_DIR"
+          node - <<'NODE' | tee "$F27_PROOF_DIR/post-contract.json"
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          const { fingerprintPost } = require('./scripts/f27-mirror-outbox-snapshot.js');
+          const releaseSha = process.env.F27_CANDIDATE_RELEASE_SHA;
+          const headSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          const dirty = Boolean(execFileSync('git', [
+            'status', '--porcelain=v1', '--untracked-files=all',
+          ], { encoding: 'utf8' }).trim());
+          const migrationSha256 = crypto.createHash('sha256').update(fs.readFileSync(
+            'migrations/2026-07-20-f27-team-rollback.sql',
+          )).digest('hex');
+          const receipt = fingerprintPost({
+            confirmed: true,
+            database: 'f27_operator_toolkit',
+            databaseUrl: process.env.F27_DISPOSABLE_DATABASE_URL,
+            outputDir: process.env.F27_POST_CONTRACT_PRIVATE_DIR,
+            releaseSha,
+            releaseInfo: {
+              headSha,
+              originMainSha: null,
+              dirty,
+              migrationSha256,
+            },
+          });
+          process.stdout.write(`${JSON.stringify({ ...receipt, release_scope: 'checked_out_candidate' })}\n`);
+          NODE
+          grep -q '"status":"PASS"' "$F27_PROOF_DIR/post-contract.json"
+          grep -q '"release_scope":"checked_out_candidate"' "$F27_PROOF_DIR/post-contract.json"
+          test "$(find "$F27_POST_CONTRACT_PRIVATE_DIR" -maxdepth 1 -type f -name '*.inventory.json' | wc -l)" -eq 1
+          rm -rf "$F27_POST_CONTRACT_PRIVATE_DIR"
+          sha256sum "$F27_PROOF_DIR/post-contract.json" | tee "$F27_PROOF_DIR/post-contract.sha256"
+          {
+            echo
+            echo "## F27 exact post-migration contract"
+            echo
+            echo "- source: clean checked-out candidate migration on disposable PostgreSQL 17"
+            echo "- terminal: PASS"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/post-contract.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove the exact preinstall subset contract
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+          PGDATABASE: f27_preinstall_subset
+        run: |
+          set -o pipefail
+          node - <<'NODE' | tee "$F27_PROOF_DIR/preinstall-subset.json"
+          const crypto = require('node:crypto');
+          const { spawnSync } = require('node:child_process');
+          const {
+            parseTranscript,
+            sqlText,
+          } = require('./scripts/f27-mirror-outbox-snapshot.js');
+          const result = spawnSync('psql', [
+            '-X', '--quiet', '--no-align', '--tuples-only',
+            '--set', 'ON_ERROR_STOP=1', '--file', '-',
+          ], {
+            input: sqlText(),
+            encoding: 'utf8',
+            env: process.env,
+          });
+          if (result.status !== 0) throw new Error('exact preinstall-subset SQL gate failed');
+          const parsed = parseTranscript(result.stdout, 'f27_preinstall_subset');
+          const baseline = JSON.stringify(parsed.preF27Baseline);
+          process.stdout.write(`${JSON.stringify({
+            status: 'PASS',
+            entry_state: parsed.preF27Baseline.entry_state,
+            reviewed_contract: parsed.preF27Baseline.reviewed_contract,
+            reviewed_contract_sha256: parsed.preF27Baseline.reviewed_contract_sha256,
+            sealed_baseline_value_sha256: crypto.createHash('sha256').update(baseline).digest('hex'),
+          })}\n`);
+          NODE
+          grep -q '"status":"PASS"' "$F27_PROOF_DIR/preinstall-subset.json"
+          sha256sum "$F27_PROOF_DIR/preinstall-subset.json" \
+            | tee "$F27_PROOF_DIR/preinstall-subset.sha256"
+          {
+            echo
+            echo "## F27 exact pristine entry state"
+            echo
+            echo "- source: approved subset then read-only catalog gate on disposable PostgreSQL 17"
+            echo "- terminal: PASS"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/preinstall-subset.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove the packaged final verifier can pass and stay red on a seeded violation
+        env:
+          F27_DISPOSABLE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/f27_final_verifier
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+        run: |
+          set -euo pipefail
+          export F27_EXPECTED_POST_CONTRACT_SHA256="$(
+            node -e '
+              const fs = require("node:fs");
+              const receipt = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              if (!/^[0-9a-f]{64}$/.test(String(receipt.f27_post_contract_sha256 || ""))) {
+                process.exit(1);
+              }
+              process.stdout.write(receipt.f27_post_contract_sha256);
+            ' "$F27_PROOF_DIR/post-contract.json"
+          )"
+          node test/f27-final-verification.js --postgres-proof \
+            | tee "$F27_PROOF_DIR/final-verifier-postgres-proof.txt"
+          grep -q "F27_FINAL_VERIFIER_POSTGRES_RED_PROOF_OK persisted_open_rollback=1" \
+            "$F27_PROOF_DIR/final-verifier-postgres-proof.txt"
+          sha256sum "$F27_PROOF_DIR/final-verifier-postgres-proof.txt" \
+            | tee "$F27_PROOF_DIR/final-verifier-postgres-proof.sha256"
+          {
+            echo
+            echo "## F27 packaged final verifier"
+            echo
+            echo "- disposable-only PostgreSQL 17 green terminal: PASS"
+            echo "- seeded open real-team rollback: FAIL"
+            echo "- seeded violation retained: PASS"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/final-verifier-postgres-proof.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove every preinstall drift aborts before DDL
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+          F27_GATE_PRIVATE_DIR: ${{ runner.temp }}/f27-gate-drift
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$F27_GATE_PRIVATE_DIR"
+          receipt="$F27_PROOF_DIR/preinstall-drift-abort.txt"
+          : > "$receipt"
+          cases=(
+            runtime_f4
+            fence_generation
+            fence_acl_public
+            fence_acl_service_write
+            fence_acl_service_grant
+            fence_acl_unexpected_grantee
+            function_source
+            function_acl
+            mirror_enqueue_acl
+            production_authority_source
+            production_authority_acl
+            production_authority_overload
+            extra_function_overload
+            fence_shape
+            outbox_catalog
+            outbox_constraint
+            outbox_index
+            outbox_trigger
+            extra_schema
+            extra_type_domain
+            extra_rule
+            extra_inheritance
+            extra_collation
+            extra_opclass
+            extra_opfamily
+          )
+          for drift_case in "${cases[@]}"; do
+            database="f27_gate_${drift_case}"
+            log="$F27_GATE_PRIVATE_DIR/${drift_case}.log"
+            snapshot_log="$F27_GATE_PRIVATE_DIR/${drift_case}-snapshot.log"
+            createdb "$database"
+            PGDATABASE="$database" \
+              psql -X -q -v ON_ERROR_STOP=1 -v f27_preinstall_only=1 \
+                -f scripts/f27-drill-runner-fixture.sql \
+              > /dev/null
+            PGDATABASE="$database" \
+              psql -X -q -v ON_ERROR_STOP=1 \
+                -v "f27_gate_drift_case=$drift_case" \
+                -f scripts/f27-migration-preinstall-drift.sql \
+              > /dev/null
+            if PGDATABASE="$database" node - > "$snapshot_log" 2>&1 <<'NODE'
+          const { spawnSync } = require('node:child_process');
+          const {
+            parseTranscript,
+            sqlText,
+          } = require('./scripts/f27-mirror-outbox-snapshot.js');
+          const result = spawnSync('psql', [
+            '-X', '--quiet', '--no-align', '--tuples-only',
+            '--set', 'ON_ERROR_STOP=1', '--file', '-',
+          ], {
+            input: sqlText(),
+            encoding: 'utf8',
+            env: process.env,
+          });
+          let rejection = '';
+          if (result.status === 0 && !result.error && !result.signal) {
+            try {
+              parseTranscript(result.stdout, process.env.PGDATABASE);
+            } catch (error) {
+              rejection = error && error.code ? error.code : '';
+            }
+            if (!rejection) process.exit(0);
+          } else if (
+            String(result.stderr).includes('F27_SNAPSHOT_PRE_F27_BASELINE_REQUIRED')
+          ) {
+            rejection = 'PRE_F27_BASELINE_REQUIRED';
+          } else {
+            process.stderr.write('F27_SNAPSHOT_DRIFT_ABORT_UNEXPECTED\n');
+            process.exit(2);
+          }
+          if (![
+            'PRE_F27_BASELINE_REQUIRED',
+            'RUNTIME_SAFETY_INVALID',
+          ].includes(rejection)) {
+            process.stderr.write('F27_SNAPSHOT_DRIFT_ABORT_UNEXPECTED\n');
+            process.exit(2);
+          }
+          process.stderr.write(
+            `F27_SNAPSHOT_DRIFT_ABORT_OK code=${rejection}\n`,
+          );
+          process.exit(1);
+          NODE
+            then
+              echo "read-only snapshot unexpectedly accepted $drift_case" >&2
+              exit 1
+            fi
+            grep -q "F27_SNAPSHOT_DRIFT_ABORT_OK" "$snapshot_log"
+            if PGDATABASE="$database" \
+              psql -X -q -v ON_ERROR_STOP=1 \
+                -f migrations/2026-07-20-f27-team-rollback.sql \
+                > "$log" 2>&1; then
+              echo "candidate migration unexpectedly accepted $drift_case" >&2
+              exit 1
+            fi
+            case "$drift_case" in
+              runtime_f4)
+                expected=F27_PREINSTALL_GATE_RUNTIME_FLAGS_REQUIRED
+                ;;
+              fence_generation|fence_acl_public|fence_acl_service_write|fence_acl_service_grant|fence_acl_unexpected_grantee|fence_shape|extra_inheritance)
+                expected=F27_PREINSTALL_GATE_FENCE_SUBSET_DRIFT
+                ;;
+              function_source|function_acl)
+                expected=F27_PREINSTALL_GATE_WRITE_AUTHORIZATION_DRIFT
+                ;;
+              mirror_enqueue_acl)
+                expected=F27_PREINSTALL_GATE_MIRROR_ENQUEUE_ACL_DRIFT
+                ;;
+              production_authority_source|production_authority_acl)
+                expected=F27_PREINSTALL_GATE_PRODUCTION_AUTHORITY_DRIFT
+                ;;
+              *)
+                expected=F27_PREINSTALL_GATE_UNEXPECTED_F27_OBJECT
+                ;;
+            esac
+            grep -q "$expected" "$log"
+            terminal="$(
+              PGDATABASE="$database" \
+                psql -X -qAt -v ON_ERROR_STOP=1 \
+                  -f scripts/f27-migration-preinstall-abort-proof.sql
+            )"
+            test "$terminal" = "F27_PREINSTALL_DRIFT_ABORT_OK"
+            printf '%s snapshot_gate=PASS migration_gate_error=%s no_ddl=PASS\n' \
+              "$drift_case" "$expected" >> "$receipt"
+          done
+          test "$(wc -l < "$receipt")" -eq "${#cases[@]}"
+          rm -rf "$F27_GATE_PRIVATE_DIR"
+          sha256sum "$receipt" \
+            | tee "$F27_PROOF_DIR/preinstall-drift-abort.sha256"
+          {
+            echo
+            echo "## F27 atomic preinstall drift abort"
+            echo
+            echo "- disposable drift cases: ${#cases[@]}"
+            echo "- terminal: PASS"
+            echo "- read-only snapshot drift gate: PASS"
+            echo "- persistent DDL residue: zero"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/preinstall-drift-abort.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the packaged reserved-drill operator
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+        run: |
+          set -o pipefail
+          PGDATABASE=f27_operator_toolkit \
+            node scripts/f27-drill-runner.js \
+              --transport=psql \
+              --confirm=F27_DISPOSABLE_DRILL_ONLY \
+              --confirm-database=f27_operator_toolkit \
+              --actor=f27-ci \
+            | tee "$F27_PROOF_DIR/operator-terminal.json"
+          grep -q "F27_DRILL_RUNNER_OK" "$F27_PROOF_DIR/operator-terminal.json"
+          sha256sum "$F27_PROOF_DIR/operator-terminal.json" | tee "$F27_PROOF_DIR/operator-terminal.sha256"
+          {
+            echo
+            echo "## F27 packaged operator proof"
+            echo
+            echo "- transport: disposable PostgreSQL 17"
+            echo "- terminal: F27_DRILL_RUNNER_OK"
+            echo "- authority CAS: refused"
+            echo "- operator receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/operator-terminal.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Execute the generated rollback recipe on disposable PostgreSQL 17
+        env:
+          F27_CANDIDATE_RELEASE_SHA: ${{ github.sha }}
+          F27_PRIVATE_ROOT: ${{ runner.temp }}/f27-database-rollback-private
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+          PGDATABASE: f27_rollback_execution
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$F27_PRIVATE_ROOT"
+          expected_post_contract_sha256="$(
+            node -e '
+              const fs = require("node:fs");
+              const receipt = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              if (!/^[0-9a-f]{64}$/.test(String(receipt.f27_post_contract_sha256 || ""))) {
+                process.exit(1);
+              }
+              process.stdout.write(receipt.f27_post_contract_sha256);
+            ' "$F27_PROOF_DIR/post-contract.json"
+          )"
+          node scripts/f27-database-rollback-postgres-proof.js \
+            --private-root="$F27_PRIVATE_ROOT" \
+            --release-sha="$F27_CANDIDATE_RELEASE_SHA" \
+            --confirm-database=f27_rollback_execution \
+            --expected-post-contract-sha256="$expected_post_contract_sha256" \
+            --prepare-retained-drift-clones=F27_DISPOSABLE_RETAINED_DRIFT_ONLY \
+            | tee "$F27_PROOF_DIR/database-rollback-postgres-proof.json"
+          dropdb f27_reinstall_zero_audit
+          test ! -e "$F27_PRIVATE_ROOT"
+          grep -q '"status":"PASS"' "$F27_PROOF_DIR/database-rollback-postgres-proof.json"
+          sha256sum "$F27_PROOF_DIR/database-rollback-postgres-proof.json" \
+            | tee "$F27_PROOF_DIR/database-rollback-postgres-proof.sha256"
+          {
+            echo
+            echo "## F27 generated database rollback"
+            echo
+            echo "- terminal: PASS"
+            echo "- exact post-Section-7 snapshot acceptance: PASS"
+            echo "- post-rollback reinstall: PASS"
+            echo "- pristine normalized post-contract convergence: PASS"
+            echo "- zero-audit production-shaped reinstall: PASS"
+            echo "- witnessed legacy hold-guard ACL adoption: PASS"
+            echo "- alternate reviewed write-authorization line endings (not production source): PASS"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/database-rollback-postgres-proof.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove retained-state drift aborts before any DDL
+        env:
+          F27_PROOF_DIR: ${{ runner.temp }}/f27-proof
+          F27_RETAINED_GATE_PRIVATE_DIR: ${{ runner.temp }}/f27-retained-gate
+          F27_POSTGRES_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$F27_RETAINED_GATE_PRIVATE_DIR"
+          receipt="$F27_PROOF_DIR/post-section7-drift-abort.txt"
+          : > "$receipt"
+
+          schema_hash() {
+            docker exec "$F27_POSTGRES_SERVICE_CONTAINER_ID" \
+              pg_dump --username=postgres --dbname="$1" \
+                --schema-only --no-owner --no-privileges \
+              | sed '/^\\restrict /d;/^\\unrestrict /d' \
+              | sha256sum | cut -d' ' -f1
+          }
+
+          state_hash() {
+            PGDATABASE="$1" psql -X -qAt -v ON_ERROR_STOP=1 --command "
+              SELECT encode(extensions.digest(convert_to(jsonb_build_object(
+                'fences',COALESCE((SELECT jsonb_agg(to_jsonb(f) ORDER BY team)
+                  FROM public.track_b_f27_team_fences f),'[]'::jsonb),
+                'rollbacks',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY id)
+                  FROM public.track_b_team_rollbacks r),'[]'::jsonb),
+                'intents',COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY rollback_id,outbox_id)
+                  FROM public.track_b_team_rollback_intents i),'[]'::jsonb)
+              )::text,'UTF8'),'sha256'),'hex');
+            "
+          }
+
+          raw_catalog_hash() {
+            PGDATABASE="$1" psql -X -qAt -v ON_ERROR_STOP=1 --command "
+              SELECT encode(extensions.digest(convert_to(jsonb_build_object(
+                'attributes',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                  'relation',a.attrelid::regclass::text,'attnum',a.attnum,
+                  'name',a.attname,'type',a.atttypid::regtype::text,
+                  'typmod',a.atttypmod,'not_null',a.attnotnull,
+                  'has_default',a.atthasdef,'has_missing',a.atthasmissing,
+                  'missing_value',a.attmissingval::text,
+                  'statistics_target',a.attstattarget,'storage',a.attstorage,
+                  'compression',a.attcompression,'options',a.attoptions,
+                  'fdw_options',a.attfdwoptions
+                ) ORDER BY a.attrelid::regclass::text,a.attnum)
+                  FROM pg_attribute a
+                  WHERE a.attnum>0 AND NOT a.attisdropped
+                    AND a.attrelid IN (
+                      'public.mirror_outbox'::regclass,
+                      'public.track_b_f27_team_fences'::regclass,
+                      'public.track_b_team_rollbacks'::regclass,
+                      'public.track_b_team_rollback_intents'::regclass
+                    )),'[]'::jsonb),
+                'constraints',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                  'relation',c.conrelid::regclass::text,'name',c.conname,
+                  'type',c.contype,'deferrable',c.condeferrable,
+                  'deferred',c.condeferred,'validated',c.convalidated,
+                  'definition',pg_get_constraintdef(c.oid,true)
+                ) ORDER BY c.conrelid::regclass::text,c.conname)
+                  FROM pg_constraint c
+                  WHERE c.conrelid IN (
+                    'public.mirror_outbox'::regclass,
+                    'public.track_b_f27_team_fences'::regclass,
+                    'public.track_b_team_rollbacks'::regclass,
+                    'public.track_b_team_rollback_intents'::regclass
+                  )),'[]'::jsonb),
+                'functions',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                  'identity',p.oid::regprocedure::text,'cost',p.procost,
+                  'rows',p.prorows,'config',p.proconfig,'acl',p.proacl::text,
+                  'source_sha256',encode(extensions.digest(convert_to(
+                    replace(replace(p.prosrc,E'\\r\\n',E'\\n'),E'\\r',E'\\n'),
+                    'UTF8'),'sha256'),'hex')
+                ) ORDER BY p.oid::regprocedure::text)
+                  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                  WHERE n.nspname='public' AND p.proname LIKE 'track_b_f27_%'),
+                  '[]'::jsonb)
+              )::text,'UTF8'),'sha256'),'hex');
+            "
+          }
+
+          diagnose_retained() {
+            local database="$1"
+            local expected_predicates="$2"
+            PGDATABASE="$database" \
+            F27_DIAG_DATABASE="$database" \
+            F27_DIAG_EXPECTED_PREDICATES="$expected_predicates" \
+              node - <<'NODE'
+          const { diagnose } = require('./scripts/f27-retained-state-diagnose.js');
+          const database = process.env.F27_DIAG_DATABASE;
+          const expected = process.env.F27_DIAG_EXPECTED_PREDICATES;
+          const receipt = diagnose({
+            confirmed: true,
+            database,
+            connectionEnv: {
+              PGHOST: process.env.PGHOST,
+              PGPORT: process.env.PGPORT,
+              PGUSER: process.env.PGUSER,
+              PGPASSWORD: process.env.PGPASSWORD,
+              PGDATABASE: database,
+              PGSSLMODE: 'disable',
+            },
+            skipReleaseProof: true,
+          });
+          const failed = receipt.predicates.filter(predicate => predicate.status === 'FAIL');
+          const failedIds = failed.map(predicate => predicate.id).join(',');
+          const valid = expected === 'PASS'
+            ? receipt.status === 'PASS' && receipt.entry_state === 'exact_post_section7'
+              && failed.length === 0 && receipt.predicates.length === 21
+            : receipt.status === 'FAIL' && receipt.entry_state === 'exact_post_section7'
+              && failedIds === expected
+              && receipt.first_gate_failure === expected.split(',')[0]
+              && receipt.predicates.length === 21;
+          if (!valid) {
+            process.stderr.write('F27_RETAINED_DIAGNOSIS_UNEXPECTED\n');
+            process.exit(1);
+          }
+          process.stdout.write(`${JSON.stringify(receipt)}\n`);
+          NODE
+          }
+
+          diagnose_retained f27_reinstall_retained_object PASS \
+            > "$F27_RETAINED_GATE_PRIVATE_DIR/clean-diagnosis.json"
+
+          cases=(retained_object naked_generation open_work fk_metadata function_cost column_catalog stats_target missing_value)
+          for drift_case in "${cases[@]}"; do
+            expected_predicates=
+            case "$drift_case" in
+              retained_object)
+                database=f27_reinstall_retained_object
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_table_boundaries
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.track_b_team_rollbacks
+            ADD COLUMN proof_retained_shape_drift text;
+          SQL
+                ;;
+              naked_generation)
+                database=f27_reinstall_generation
+                expected=F27_PREINSTALL_GATE_GENERATION_HISTORY_DRIFT
+                expected_predicates=retained_generation_history
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          UPDATE public.track_b_f27_team_fences
+          SET generation=generation+1,updated_by='retained-generation-drift-proof'
+          WHERE team='video';
+          SQL
+                ;;
+              open_work)
+                database=f27_reinstall_open_work
+                expected=F27_PREINSTALL_GATE_RETAINED_LEDGER_OPEN
+                expected_predicates=retained_no_open_work,retained_rollback_history
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.track_b_team_rollbacks(
+            team,is_drill,state,expected_authority,prior_outbound,prior_parity,
+            fence_generation,actor
+          )
+          SELECT
+            'video',false,'open',
+            (SELECT value FROM public.syncview_runtime_flags WHERE key='prod_authority'),
+            (SELECT value FROM public.syncview_runtime_flags WHERE key='linear_outbound_enabled'),
+            (SELECT value FROM public.syncview_runtime_flags WHERE key='linear_legacy_parity_enabled'),
+            (SELECT generation FROM public.track_b_f27_team_fences WHERE team='video'),
+            'retained-open-work-proof';
+          SQL
+                ;;
+              fk_metadata)
+                database=f27_reinstall_fk_metadata
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_constraint_metadata
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.mirror_outbox
+            ALTER CONSTRAINT mirror_outbox_f27_drill_rollback_id_fkey
+            DEFERRABLE INITIALLY DEFERRED;
+          SQL
+                ;;
+              function_cost)
+                database=f27_reinstall_function_cost
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_functions
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER FUNCTION public.track_b_f27_begin(text,jsonb,text) COST 42;
+          SQL
+                ;;
+              column_catalog)
+                database=f27_reinstall_column_catalog
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_columns
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.track_b_team_rollbacks
+            ALTER COLUMN actor SET COMPRESSION pglz;
+          SQL
+                ;;
+              stats_target)
+                database=f27_reinstall_stats_target
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_columns
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.track_b_team_rollbacks
+            ALTER COLUMN actor SET STATISTICS 42;
+          SQL
+                ;;
+              missing_value)
+                database=f27_reinstall_missing_value
+                expected=F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT
+                expected_predicates=retained_columns
+                PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          VACUUM FULL public.mirror_outbox;
+          SQL
+                ;;
+            esac
+
+            diagnostic_log="$F27_RETAINED_GATE_PRIVATE_DIR/${drift_case}-diagnosis.json"
+            diagnose_retained "$database" "$expected_predicates" \
+              > "$diagnostic_log"
+
+            PGDATABASE="$database" psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE FUNCTION public.proof_abort_if_persistent_mutation()
+          RETURNS event_trigger
+          LANGUAGE plpgsql
+          AS $proof$
+          BEGIN
+            RAISE EXCEPTION 'PROOF_PERSISTENT_MUTATION_REACHED';
+          END
+          $proof$;
+          CREATE EVENT TRIGGER proof_abort_if_persistent_mutation
+            ON ddl_command_start
+            EXECUTE FUNCTION public.proof_abort_if_persistent_mutation();
+          SQL
+
+            schema_before="$(schema_hash "$database")"
+            state_before="$(state_hash "$database")"
+            catalog_before="$(raw_catalog_hash "$database")"
+            snapshot_log="$F27_RETAINED_GATE_PRIVATE_DIR/${drift_case}-snapshot.log"
+            migration_log="$F27_RETAINED_GATE_PRIVATE_DIR/${drift_case}-migration.log"
+            snapshot_evidence_dir="$F27_RETAINED_GATE_PRIVATE_DIR/${drift_case}-snapshot-evidence"
+            mkdir -m 700 "$snapshot_evidence_dir"
+
+            if PGDATABASE="$database" \
+              F27_SNAPSHOT_EVIDENCE_DIR="$snapshot_evidence_dir" \
+              F27_CANDIDATE_RELEASE_SHA="${{ github.sha }}" \
+              F27_DRIFT_CASE="$drift_case" \
+              node - > "$snapshot_log" 2>&1 <<'NODE'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const { spawnSync } = require('node:child_process');
+          const {
+            RETAINED_STATE_FAILURE_ARRAY_CATEGORIES,
+            captureSnapshot,
+            psqlCaptureFailure,
+            publicFailure,
+            reviewedPreinstallGateSql,
+          } = require('./scripts/f27-mirror-outbox-snapshot.js');
+          const releaseSha = process.env.F27_CANDIDATE_RELEASE_SHA;
+          const database = process.env.PGDATABASE;
+          const migrationSha256 = crypto.createHash('sha256').update(fs.readFileSync(
+            'migrations/2026-07-20-f27-team-rollback.sql',
+          )).digest('hex');
+          const adapter = {
+            version() {
+              const result = spawnSync('psql', ['--version'], {
+                encoding: 'utf8', env: process.env,
+              });
+              if (result.status !== 0 || result.error || result.signal || result.stderr.trim()) {
+                throw new Error('F27_RETAINED_PSQL_VERSION_FAILED');
+              }
+              return result.stdout.trim();
+            },
+            capture(sql) {
+              const result = spawnSync('psql', [
+                '-X', '--quiet', '--no-align', '--tuples-only',
+                '--set', 'ON_ERROR_STOP=1', '--file', '-',
+              ], { input: sql, encoding: 'utf8', env: process.env });
+              if (result.status !== 0 || result.error || result.signal || result.stderr.trim()) {
+                throw psqlCaptureFailure(result.stderr, result.stdout);
+              }
+              return result.stdout;
+            },
+          };
+          let rejection;
+          try {
+            captureSnapshot({
+              confirmed: true,
+              outputDir: process.env.F27_SNAPSHOT_EVIDENCE_DIR,
+              projectRef: 'abcdefghijklmnopqrst',
+              database,
+              databaseUrl: `postgresql://postgres:postgres@db.abcdefghijklmnopqrst.supabase.co:5432/${database}`,
+              releaseSha,
+              releaseInfo: {
+                headSha: releaseSha,
+                originMainSha: releaseSha,
+                dirty: false,
+                migrationSha256,
+              },
+              repoRoot: process.cwd(),
+              worktreeRoots: [process.cwd()],
+              psqlAdapter: adapter,
+              aclPlatform: 'linux',
+            });
+          } catch (error) {
+            rejection = publicFailure(error);
+          }
+          const evidenceFiles = fs.readdirSync(process.env.F27_SNAPSHOT_EVIDENCE_DIR);
+          const evidencePath = evidenceFiles.length === 1
+            ? `${process.env.F27_SNAPSHOT_EVIDENCE_DIR}/${evidenceFiles[0]}` : '';
+          const evidenceBytes = evidencePath ? fs.readFileSync(evidencePath) : Buffer.alloc(0);
+          let evidence;
+          try { evidence = JSON.parse(evidenceBytes.toString('utf8')); } catch (_) { evidence = null; }
+          const stableValue = value => Array.isArray(value)
+            ? value.map(stableValue)
+            : (value && typeof value === 'object'
+              ? Object.keys(value).sort().reduce((output, key) => {
+                output[key] = stableValue(value[key]);
+                return output;
+              }, {})
+              : value);
+          const stableBytes = value => Buffer.from(
+            `${JSON.stringify(stableValue(value), null, 2)}\n`, 'utf8',
+          );
+          const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+          const categoryKeys = Object.keys((evidence && evidence.category_receipts) || {}).sort();
+          const categoryReceiptsValid = evidence
+            && categoryKeys.join(',') === [...RETAINED_STATE_FAILURE_ARRAY_CATEGORIES].sort().join(',')
+            && RETAINED_STATE_FAILURE_ARRAY_CATEGORIES.every(category => {
+              const records = evidence.inventory[category];
+              const categoryReceipt = evidence.category_receipts[category];
+              const bytes = stableBytes(records);
+              return Array.isArray(records)
+                && categoryReceipt.count === records.length
+                && categoryReceipt.sha256 === digest(bytes);
+            });
+          const inventoryBytes = evidence && evidence.inventory
+            ? stableBytes(evidence.inventory) : Buffer.alloc(0);
+          const inventory = evidence && evidence.inventory;
+          const represented = inventory && ({
+            retained_object: () => inventory.relations.some(record =>
+              record.identity === 'public.track_b_team_rollbacks' && record.column_count === 16),
+            naked_generation: () => inventory.state.fences.some(record =>
+              record.team === 'video' && record.generation === 1),
+            open_work: () => inventory.state.open_rollback_count === 1,
+            fk_metadata: () => inventory.constraints.some(record =>
+              record.identity === 'public.mirror_outbox_f27_drill_rollback_id_fkey'
+                && record.deferrable === true && record.deferred === true),
+            function_cost: () => inventory.functions.some(record =>
+              String(record.identity).replace(/^public\./, '') === 'track_b_f27_begin(text,jsonb,text)'
+                && Number(record.cost) === 42),
+            column_catalog: () => inventory.columns.some(record =>
+              record.identity === 'public.track_b_team_rollbacks.actor'
+                && record.compression === 'p'),
+            stats_target: () => inventory.columns.some(record =>
+              record.identity === 'public.track_b_team_rollbacks.actor'
+                && record.statistics_target === 42),
+            missing_value: () => inventory.columns.some(record =>
+              record.identity === 'public.mirror_outbox.authority_generation'
+                && record.has_missing === false),
+          }[process.env.F27_DRIFT_CASE] || (() => false))();
+          if (!rejection || rejection.code !== 'PRE_F27_BASELINE_REQUIRED'
+              || rejection.private_retained_state_inventory !== 'PASS'
+              || !/^[a-f0-9]{64}$/.test(rejection.retained_state_inventory_sha256 || '')
+              || !Number.isSafeInteger(rejection.retained_state_inventory_byte_length)
+              || rejection.retained_state_inventory_byte_length <= 0
+              || !Number.isSafeInteger(rejection.retained_state_inventory_record_count)
+              || rejection.retained_state_inventory_record_count <= 0
+              || rejection.retained_state_inventory_entry_state !== 'exact_post_section7'
+              || evidenceFiles.length !== 1
+              || evidenceBytes.length !== rejection.retained_state_inventory_byte_length
+              || crypto.createHash('sha256').update(evidenceBytes).digest('hex')
+                !== rejection.retained_state_inventory_sha256
+              || !evidence || evidence.format !== 'syncview-f27-retained-state-failure-evidence-v1'
+              || evidence.provenance.database !== database
+              || evidence.provenance.release_sha !== releaseSha
+              || evidence.provenance.migration_sha256 !== migrationSha256
+              || evidence.provenance.project_ref_sha256
+                !== digest(Buffer.from('abcdefghijklmnopqrst', 'utf8'))
+              || evidence.provenance.reviewed_gate_sha256
+                !== digest(Buffer.from(reviewedPreinstallGateSql(), 'utf8'))
+              || evidence.inventory_sha256 !== digest(inventoryBytes)
+              || evidence.inventory_byte_length !== inventoryBytes.length
+              || !categoryReceiptsValid || !represented) {
+            process.stderr.write('F27_RETAINED_SNAPSHOT_ABORT_UNEXPECTED\n');
+            process.exit(2);
+          }
+          process.stdout.write(`${JSON.stringify(rejection)}\n`);
+          process.stderr.write('F27_RETAINED_SNAPSHOT_ABORT_OK\n');
+          process.exit(1);
+          NODE
+            then
+              echo "read-only snapshot unexpectedly accepted $drift_case" >&2
+              exit 1
+            fi
+            grep -q 'F27_RETAINED_SNAPSHOT_ABORT_OK' "$snapshot_log"
+
+            if PGDATABASE="$database" \
+              psql -X -q -v ON_ERROR_STOP=1 \
+                -f migrations/2026-07-20-f27-team-rollback.sql \
+                > "$migration_log" 2>&1; then
+              echo "candidate migration unexpectedly accepted $drift_case" >&2
+              exit 1
+            fi
+            grep -q "$expected" "$migration_log"
+            if grep -q 'PROOF_PERSISTENT_MUTATION_REACHED' "$migration_log"; then
+              echo "candidate migration reached DDL for $drift_case" >&2
+              exit 1
+            fi
+
+            schema_after="$(schema_hash "$database")"
+            state_after="$(state_hash "$database")"
+            catalog_after="$(raw_catalog_hash "$database")"
+            test "$schema_after" = "$schema_before"
+            test "$state_after" = "$state_before"
+            test "$catalog_after" = "$catalog_before"
+            printf '%s diagnostic=PASS snapshot_gate=PASS migration_gate=PASS no_ddl=PASS exact_state_unchanged=PASS raw_catalog_unchanged=PASS\n' \
+              "$drift_case" >> "$receipt"
+            dropdb "$database"
+          done
+
+          test "$(wc -l < "$receipt")" -eq 8
+          rm -rf "$F27_RETAINED_GATE_PRIVATE_DIR"
+          sha256sum "$receipt" \
+            | tee "$F27_PROOF_DIR/post-section7-drift-abort.sha256"
+          {
+            echo
+            echo "## F27 exact post-Section-7 drift abort"
+            echo
+            echo "- retained-state sabotage cases: 8"
+            echo "- clean retained-state diagnostic predicates: 21/21 PASS"
+            echo "- exact first gate failure per sabotage: PASS"
+            echo "- raw downstream predicate failures retained: PASS"
+            echo "- read-only snapshot gate: PASS"
+            echo "- migration gate before DDL: PASS"
+            echo "- exact sabotaged state unchanged: PASS"
+            echo "- raw PostgreSQL 17 catalogs unchanged: PASS"
+            echo "- public receipt hash: $(cut -d' ' -f1 "$F27_PROOF_DIR/post-section7-drift-abort.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f27-team-rollback-proof
+          path: ${{ runner.temp }}/f27-proof/
+          retention-days: 30

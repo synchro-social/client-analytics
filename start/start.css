@@ -1,0 +1,172 @@
+/* SyncView "start here" page. Standalone: nothing here is shared with the app. */
+@font-face{font-family:"Plus Jakarta Sans";font-style:normal;font-weight:300 800;font-display:swap;src:url(/start/assets/plus-jakarta-sans.woff2) format("woff2")}
+
+:root{
+  --paper:#F3F3F0;      /* the review page's own background, so screenshots melt in */
+  --ink:#191624;
+  --ink-2:#55516A;
+  --ink-3:#8A8698;
+  --violet:#5B3FD6;
+  --violet-deep:#3E2A9E;
+  --lilac:#E6DFFB;
+  --line:#E2E0E8;
+  --white:#FFFFFF;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --gut:clamp(16px,4vw,56px);
+  --max:1240px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%;height:auto}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--violet);outline-offset:3px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:20;background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:600}
+.skip:focus{top:12px}
+
+/* Header */
+.top{position:absolute;inset:0 0 auto 0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px var(--gut)}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:1.12rem;letter-spacing:-.02em}
+.brand img{width:32px;height:32px;border-radius:9px}
+/* "I'm a client or videographer": a quiet way in for people who think of who they are, not what they do. */
+.who{position:absolute;left:50%;transform:translateX(-50%);display:inline-flex;align-items:baseline;gap:7px;font-size:.88rem;color:var(--ink-2);white-space:nowrap}
+.who button{font-weight:700;color:var(--ink-2);padding:2px 1px;border-bottom:1.5px solid transparent;transition:color .2s,border-color .2s}
+.who button:hover{color:var(--ink)}
+.who button[aria-pressed="true"]{color:var(--violet);border-bottom-color:currentColor}
+.cta{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:11px 20px;border-radius:99px;background:var(--violet);color:#fff;font-weight:700;font-size:.95rem;text-decoration:none;box-shadow:0 12px 28px -14px rgba(62,42,158,.6);transition:transform .2s var(--ease),box-shadow .2s}
+.cta:hover{transform:translateY(-1px);box-shadow:0 16px 32px -14px rgba(62,42,158,.7)}
+@media (max-width:640px){.who{position:static;transform:none}}
+
+/* Hero: the switch and the video are the first thing a visitor sees. */
+.hero{position:relative;padding:clamp(88px,12vh,128px) var(--gut) clamp(32px,6vh,72px);overflow-x:clip}
+.haze{position:absolute;inset:0 0 -30% 0;pointer-events:none;filter:blur(80px);-webkit-mask-image:linear-gradient(to bottom,#000 35%,transparent 92%);mask-image:linear-gradient(to bottom,#000 35%,transparent 92%)}
+.haze i{position:absolute;border-radius:50%}
+.haze i:nth-child(1){width:46vw;height:46vw;max-width:720px;max-height:720px;right:-6vw;top:-12vw;background:#D9CCFA}
+.haze i:nth-child(2){width:30vw;height:30vw;max-width:480px;max-height:480px;right:30vw;top:30%;background:#ECE4FF}
+.haze i:nth-child(3){width:26vw;height:26vw;max-width:420px;max-height:420px;left:-10vw;top:10%;background:#E8E0FC}
+.hero-in{position:relative;max-width:var(--max);margin:0 auto;display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.6fr);gap:clamp(28px,4.5vw,72px);align-items:start}
+/* Client or videographer: Start here, the switch and the video keep their place; only what is under them changes. */
+.hero-text{padding-top:clamp(8px,2vh,24px)}
+h1{font-weight:800;font-size:clamp(52px,7.4vw,112px);line-height:.9;letter-spacing:-.06em}
+.switch{margin-top:clamp(24px,4vh,36px);display:inline-flex;padding:4px;border-radius:99px;background:var(--white);box-shadow:0 0 0 1px var(--line),0 10px 30px -18px rgba(40,24,110,.35)}
+.switch button{padding:11px 18px;border-radius:99px;font-weight:700;font-size:.95rem;color:var(--ink-2);white-space:nowrap;transition:background .2s var(--ease),color .2s}
+.switch button:hover{color:var(--ink)}
+.switch button[aria-selected="true"]{background:var(--violet);color:#fff}
+.hero-copy{margin-top:22px;max-width:26em}
+.hero-copy p{color:var(--ink-2)}
+.hero-copy .len{margin-top:10px;font-size:.85rem;font-weight:700;color:var(--violet)}
+.hero[data-path="review"] .only-upload,.hero[data-path="upload"] .only-review{display:none}
+.hero[data-path="review"] #panel-upload,.hero[data-path="upload"] #panel-review{display:none}
+/* Videographers upload; "What you can do in SyncView" is for clients. */
+body[data-path="upload"] .what{display:none}
+.panel{animation:show .25s var(--ease)}
+@keyframes show{from{opacity:0}to{opacity:1}}
+
+/* Player: the review page's player, drawn again for this page. */
+.player{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#141218;box-shadow:0 0 0 1px rgba(91,63,214,.18),0 40px 90px -40px rgba(62,42,158,.55),0 0 0 10px rgba(255,255,255,.55);container-type:inline-size;color:#fff;user-select:none}
+.player video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.player .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.62),rgba(0,0,0,.18) 26%,rgba(0,0,0,0) 46%);pointer-events:none;transition:opacity .3s}
+.big-play{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;background:rgba(0,0,0,.42);border:1.5px solid rgba(255,255,255,.75);display:flex;align-items:center;justify-content:center;color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:transform .2s var(--ease),background .2s,opacity .25s}
+.big-play:hover{background:rgba(0,0,0,.6);transform:scale(1.06)}
+.big-play svg{width:26px;height:26px;margin-left:3px}
+.player.started .big-play{opacity:0;pointer-events:none}
+.player.started:not(.playing):hover .big-play{opacity:1;pointer-events:auto}
+.ctrls{position:absolute;left:0;right:0;bottom:0;padding:0 14px 10px;display:flex;flex-direction:column;gap:4px;transition:opacity .3s}
+.player.playing.idle .ctrls,.player.playing.idle .shade{opacity:0}
+.scrub{position:relative;height:16px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.scrub .track{height:3px;width:100%;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden;transition:height .15s}
+.scrub:hover .track{height:5px}
+.scrub .fill{height:100%;width:0;background:#fff}
+.scrub .knob{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);opacity:0;transition:opacity .15s}
+.scrub:hover .knob,.player.started .scrub .knob{opacity:1}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.bar-l{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-width:0}
+.bar-m{display:inline-flex;align-items:center;gap:6px}
+.bar-r{justify-self:end;display:inline-flex;gap:2px}
+.time{font-size:.78rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.time .dur{opacity:.6}
+.ctl{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
+.ctl:hover{background:rgba(255,255,255,.16)}
+.ctl svg{width:17px;height:17px}
+.ctl.speed{width:auto;min-width:34px;padding:0 6px;font-size:.78rem;font-weight:800}
+.ctl.pp{width:40px;height:40px;border-radius:50%;background:#fff;color:#111}
+.ctl.pp:hover{background:#fff;transform:scale(1.05)}
+.ctl.pp svg{width:15px;height:15px}
+@container (max-width:420px){.time .dur{display:none}.bar-m,.bar-l{gap:2px}.ctl{width:30px;height:30px}.ctl.pp{width:36px;height:36px}.big-play{width:60px;height:60px;margin:-30px 0 0 -30px}}
+.player:fullscreen{border-radius:0}
+
+/* Upload content: the folder rules beside the drawn folder tree. */
+.folders{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(16px,2.5vw,32px);align-items:center}
+.rules{list-style:none;margin:0;padding:0;counter-reset:r}
+.rules li{counter-increment:r;position:relative;padding:12px 12px 12px 50px;border-radius:14px;color:var(--ink-2);cursor:default;transition:background .2s var(--ease)}
+.rules li::before{content:counter(r);position:absolute;left:12px;top:11px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:800;color:var(--violet);background:var(--lilac)}
+.rules li b{color:var(--ink);font-weight:700}
+.rules li.on{background:var(--white);box-shadow:0 0 0 1px var(--line)}
+.rules li.on::before{background:var(--violet);color:#fff}
+/* A future upload video sits above the rules: give #panel-upload the class has-video. */
+#panel-upload.has-video .player{margin-bottom:clamp(20px,3vh,32px)}
+.tree{margin:0;background:var(--white);border-radius:18px;box-shadow:0 0 0 1px var(--line),0 40px 80px -50px rgba(40,24,110,.4);overflow:hidden}
+.tree-bar{display:flex;align-items:center;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:.8rem;font-weight:600;color:var(--ink-3)}
+.tree-bar i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.tree-bar span{margin-left:8px}
+.tree-list{list-style:none;margin:0;padding:12px 10px 16px}
+.tree-list li{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:9px;font-size:.94rem;color:var(--ink);transition:background .25s var(--ease),color .25s,opacity .25s}
+.tree-list li.lv1{margin-left:26px}
+.tree-list li.lv2{margin-left:52px;color:var(--ink-2);font-size:.88rem}
+.tree-list svg{width:18px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.t-dir svg{fill:var(--lilac);stroke:var(--violet)}
+.t-dir.lv0{font-weight:700}
+.t-skip{color:var(--ink-3)!important}
+.t-skip span{text-decoration:line-through;text-decoration-color:var(--ink-3)}
+.t-skip svg{stroke:var(--ink-3);stroke-dasharray:2 2.4}
+.t-skip em{font-style:normal;font-size:.8rem;margin-left:auto}
+.tree.hl li{opacity:.38}
+.tree.hl li.on{opacity:1;background:var(--lilac)}
+.tree.hl li .nm.on{background:var(--violet);color:#fff;border-radius:6px;padding:1px 6px;margin:0 -6px}
+.tree.hl.k-name li.lv0,.tree.hl.k-name li.t-dir{opacity:1}
+
+
+/* What you can do: full screenshots of Review, Sheet and Month with handwritten notes (a phone version under 700px). */
+.what{max-width:calc(var(--max) + 2 * var(--gut));margin:0 auto;padding:clamp(32px,6vh,72px) var(--gut) 0}
+.what h2,.ask h2{font-weight:800;font-size:clamp(30px,3.6vw,52px);line-height:1;letter-spacing:-.045em}
+.what-sub{margin-top:14px;color:var(--ink-2)}
+.shots{margin-top:clamp(28px,4vh,44px);display:flex;flex-direction:column;gap:clamp(44px,7vh,88px)}
+.shot{margin:0}
+.shot figcaption{color:var(--ink-2);max-width:40em;margin-bottom:18px}
+.shot figcaption b{color:var(--ink);font-weight:800;letter-spacing:-.01em}
+.shot .tag{display:inline-block;margin-right:10px;padding:3px 11px;border-radius:99px;background:var(--lilac);color:var(--violet-deep);font-size:.78rem;font-weight:800;letter-spacing:.02em;text-transform:uppercase;vertical-align:2px}
+.shot img{width:100%;border-radius:16px;background:var(--white);box-shadow:0 0 0 1px var(--line),0 30px 60px -40px rgba(40,24,110,.4)}
+
+/* Questions and footer */
+.ask{max-width:calc(var(--max) + 2 * var(--gut));margin:0 auto;padding:clamp(56px,10vh,112px) var(--gut) clamp(40px,7vh,80px)}
+.ask p{margin-top:16px;font-size:clamp(18px,1.8vw,23px);line-height:1.45;color:var(--ink-2);max-width:26em}
+.foot{max-width:calc(var(--max) + 2 * var(--gut));margin:0 auto;padding:28px var(--gut) 44px;display:flex;align-items:center;gap:18px;border-top:1px solid var(--line);font-size:.88rem;color:var(--ink-3)}
+.foot img{width:64px;height:auto}
+
+/* Tablet and phone: one column, the video right under the switch. */
+@media (max-width:960px){
+  .hero-in{grid-template-columns:1fr;gap:0}
+  .hero-text{display:contents}
+  /* The video, then the words, then (for videographers) the folder rules: the open panel's parts join the hero's column. */
+  .stage{display:contents}
+  .hero[data-path="review"] #panel-review,.hero[data-path="upload"] #panel-upload{display:contents}
+  h1{order:1}.switch{order:2}.player{order:3;margin-top:20px}.hero-copy{order:4;margin-top:18px}.folders{order:5;margin-top:28px}
+  #panel-upload.has-video .player{margin-bottom:0}
+  .switch{justify-self:start}
+  .player{box-shadow:0 0 0 1px rgba(91,63,214,.18),0 30px 60px -36px rgba(62,42,158,.55),0 0 0 6px rgba(255,255,255,.55)}
+}
+@media (max-width:700px){
+  .hero{padding-top:84px;padding-bottom:8px}
+  .what{padding-top:40px}
+  .switch{width:100%;justify-self:stretch}.switch button{flex:1;padding:11px 8px}
+  .folders{grid-template-columns:1fr}
+  .shot img{border-radius:14px;max-width:440px;margin:0 auto}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .panel{animation:none}
+  .rules li,.tree-list li,.switch button,.who button,.cta{transition:none}
+}

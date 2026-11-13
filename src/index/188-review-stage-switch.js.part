@@ -1,0 +1,886 @@
+import { _syncviewApplyTheme, clientViewTab, svArea, svAreaApi, svFetchRetryOnce } from './040-shared-briefs.js';
+import { render } from './050-market-briefs.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _calRuntimeFlagRawMembers, _calRuntimeFlagSlug } from './120-calendar-flags-write-repair.js';
+import { _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calRenderBody } from './160-calendar-organize-ui.js';
+import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+import { _kasperPaintReview, _kasperState } from './305-core-kasper-shared.js';
+import { svFrameFlagWait } from './187-frame-viewer.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
+    /* THE NEW REVIEW PAGE (layout C, "Guided stage"), behind two switches. Session Marquee, 2026-10-17.
+
+       This file is the small, always-loaded half: it reads the switches and answers "show the new page here?".
+       The page itself (195-review-stage.js.part) is its own on-demand area, "reviewstage", fetched only when a
+       switch says yes, so nobody else downloads it.
+
+       The switches are rows in syncview_runtime_flags, read once per page with the public key (a bounded read that
+       fails closed, the way frame_viewer_clients is read in 187). Missing, unreadable or the wrong shape all mean the
+       old page, exactly as before this file existed:
+         review_stage_client_pages       { "clients": [...] } or { "all": true }: the client's review link and the SMM's
+                                    Calendar Review tab for those clients.
+         review_stage_kasper_staff  { "staff": [...] }: the Kasper tab's Review Session, only for the signed-in staff
+                                    member whose id or full name is listed.
+         review_help_video_url      { "url": "..." }: whether the "?" shows on the client page. It opens the public
+                                    start page (/start#review) in a new tab; the address itself is no longer played.
+                                    Empty or missing hides the button.
+         review_stage_kasper_layout2 { "staff": [...] }: Kasper's Review Session in its second layout (session Easel,
+                                    2026-10-20): every part of the card on stage at once, one always-visible list of
+                                    waiting cards on the left. Same listing rule as review_stage_kasper_staff (id or full
+                                    name of the signed-in staff member), and it only changes the layout of a page that
+                                    switch already shows: it needs review_stage_kasper_staff to list the same person, and
+                                    it applies on wide screens only (1360 px and up). Missing, unreadable or the wrong shape: today's layout.
+         kasper_fast_boot           { "staff": [...] }: Kasper's tab boots fast (session Quick, 2026-10-20): no "Refreshing"
+                                    pill, the player's switch and the review page's code are fetched at boot instead of when
+                                    the first card paints, and the first card's video is warmed while the list is still
+                                    loading. Same listing rule as the switches above (id or full name). Missing, unreadable
+                                    or the wrong shape: Kasper's tab exactly as it was.
+         workload_calm_staff        { "staff": [...] } and/or { "all": true }: the calm Workload calendar (session Calm,
+                                    2026-10-18). "staff" lists the signed-in staff members (id or full name) who get it;
+                                    { "all": true } gives it to every signed-in staff member, so a new team member needs
+                                    no edit (session Calm Six, 2026-10-20). Only the exact boolean true counts. Never the
+                                    client link. Missing, unreadable or the wrong shape: the Workload calendar exactly
+                                    as it was.
+         Five staff features that once had a switch here are now permanent for every signed-in staff member, never the
+                                    client link (owner, 2026-10-29, session Permafive): the round-5 unread badges with
+                                    Notes and Messages (327), caption history (180), the Production thumbnail title
+                                    buttons (255), the staff phone polish (020) and the Frame.io comments in a card's
+                                    Notes (187/190). Their old rows (unread_badges_v2, caption_history_staff,
+                                    thumbnail_title_buttons_staff, phone_polish_staff, frame_comments_in_notes_staff)
+                                    are no longer read, so whether they exist changes nothing; svStaffSignedIn() below
+                                    is the one answer all five ask.
+         Every { "staff": [...] } switch above also takes { "all": true } (session Allstaff, 2026-10-27; read by one helper,
+                                    _rsStaffSwitch / _rsStaffOn below): every signed-in staff member, never the client
+                                    link, so a person who joins later needs no edit. Only the exact boolean true counts,
+                                    a "*" entry is not a wildcard, and a list keeps working as a list.
+         review_client_polish       { "clients": [...] } or { "all": true }: the client review page's polish (session Porch,
+                                    2026-10-24): Approve morphs into a spinner then a check, a sent change keeps its box
+                                    open and empty for the next one, a spinner instead of any "Sending" text, a cross on
+                                    hover to delete one's own note (with a confirm), and the quieter note design of the
+                                    staff side. Same listing rule as review_stage_client_pages, the client link only.
+                                    Missing, unreadable or the wrong shape: the client page exactly as it was.
+         trial_reels_pages          { "clients": [...] } or { "all": true }: trial reels (session Trials, 2026-10-27;
+                                    docs/features/TRIAL_REELS_PLAN.md, 189): the card's Trial reels switch and its
+                                    versions, on the staff Calendar and on that client's review link. The trial-reels
+                                    function reads the same row and refuses every other client. Missing, unreadable or
+                                    the wrong shape: every card exactly as it was.
+         trial_versions_v2          { "clients": [...] } or { "all": true }: trial versions as copies of the card (plan
+                                    docs/plans/2026-11-trial-and-posting/combined.md, rows V1 and on; 189): first, each
+                                    version row's status picker, the card's own (V1). Staff Calendar only, admin and SMM
+                                    keys. Missing, unreadable or the wrong shape: every version row exactly as it was.
+         post_sources_v1            { "clients": [...] }, { "staff": [...] } and/or { "all": true }: the Post tab's "From a
+                                    card" and the dropped-folder pick list (plan docs/plans/2026-11-trial-and-posting/
+                                    combined.md, rows P1 and P2; 299 and 300): a listed client's card video is copied from
+                                    Frame.io into Post for Me storage on the server (post-source) and posted from there, on
+                                    both sides. "staff" (session Postsrcstaff, 2026-11-09) lists signed-in staff members by
+                                    id or full name (the same helper as every staff switch) who get it for EVERY client, so
+                                    one person can try it on real clients before anyone else sees it; "clients" and "all"
+                                    work exactly as before, and a client listed or a staff member listed is enough. The
+                                    post-source function does not read this row: it refuses a client only by the
+                                    INSTAGRAM_UPLOAD_ALLOWED_CLIENTS setting. Staff only. Missing, unreadable or the wrong
+                                    shape: the Post tab exactly as it was.
+         post_networks_v1           { "clients": [...] } or { "all": true }: YouTube and LinkedIn ticks on the Post tab's
+                                    Instagram side, and Instagram untickable there (plan row P3, page half; 299). The
+                                    server checks every account against the client's profile. Staff only. Missing,
+                                    unreadable or the wrong shape: the Post tab exactly as it was.
+         post_account_pick_v1       { "staff": [...] } (session Fbpage, 2026-11-06, OPEN_REPAIRS 712; 299): every network on the Post tab
+                                    (Instagram, TikTok, Facebook, YouTube, LinkedIn) names WHICH account it posts to (as Post for Me
+                                    reports it), and lets a person pick when more than one is plausibly the client's. "staff" lists staff
+                                    members by id or full name (the same helper as every staff switch; { "all": true }
+                                    would reach every signed-in staff member, never the client link). Missing,
+                                    unreadable or the wrong shape: the step exactly as it was.
+         sheet_fit_v1               { "staff": [...], "clients": [...] } and/or { "all": true }: the Calendar Sheet fits
+                                    the window (session Sheetzoom, 2026-10-31; 160 and 020 under html.sv-sheet-fit): the
+                                    Sheet fills the window under the toolbar with no empty page scroll, tighter spacing,
+                                    and a plain vertical wheel slides the cards sideways when nothing scrolls up or down.
+                                    "staff" lists signed-in staff members (id or full name, same rule as above) for the
+                                    staff Sheet; "clients" lists client slugs for that client's link. { "all": true } is
+                                    every signed-in staff member and every client link. Desktop only (768 px and up).
+                                    Missing, unreadable or the wrong shape: the Sheet exactly as it was.
+         analytics_hidden           { "hidden": false } brings Analytics back for everyone (the staff bar's Analytics
+                                    tab, the client link's Analytics / Content Calendar toggle). Missing, unreadable,
+                                    { "hidden": true } or any other shape: Analytics is hidden (owner, 2026-10-17
+                                    23:20, session Curtain Seven). Read at boot, in the same request as the switches.
+       The lists live only in the database, never in this repository. */
+    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1'];
+    const RS_FLAG_TIMEOUT_MS = 4000;
+    const RS_FLAG_RETRY_MS = 30000;
+    let _rsFlags = _rsFlagsOff();
+    // Nothing read yet, or the read failed: every switch off.
+    function _rsFlagsOff() {
+        const n = _rsStaffNone;
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), fitAll: false, fitStaff: n(), fit: new Set(), help: '', analytics: false };
+    }
+    let _rsFlagPromise = null;
+    let _rsFlagTriedAt = 0;
+    let _rsFlagFailed = false;
+
+    function _rsParse(rows) {
+        const by = {};
+        (Array.isArray(rows) ? rows : []).forEach(r => { if (r && typeof r.key === 'string') by[r.key] = r.value; });
+        const c = by.review_stage_client_pages;
+        const okObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+        const members = okObj(c) ? (_calRuntimeFlagRawMembers(c) || []) : [];
+        // The staff switches, each { "staff": [...] } and/or { "all": true }, read by one helper (_rsStaffSwitch).
+        const staff = _rsStaffSwitch(by.review_stage_kasper_staff);
+        const calm = _rsStaffSwitch(by.workload_calm_staff);
+        const layout2 = _rsStaffSwitch(by.review_stage_kasper_layout2);
+        const fast = _rsStaffSwitch(by.kasper_fast_boot);
+        const cpv = by.review_client_polish;
+        const cpMembers = okObj(cpv) ? (_calRuntimeFlagRawMembers(cpv) || []) : [];
+        const trv = by.trial_reels_pages;
+        const trMembers = okObj(trv) ? (_calRuntimeFlagRawMembers(trv) || []) : [];
+        const tvv = by.trial_versions_v2;
+        const tvMembers = okObj(tvv) ? (_calRuntimeFlagRawMembers(tvv) || []) : [];
+        const psv = by.post_sources_v1;
+        const psMembers = okObj(psv) ? (_calRuntimeFlagRawMembers(psv) || []) : [];
+        const pnv = by.post_networks_v1;
+        const pnMembers = okObj(pnv) ? (_calRuntimeFlagRawMembers(pnv) || []) : [];
+        const apv = by.post_account_pick_v1;
+        const fitv = by.sheet_fit_v1;
+        const fitMembers = okObj(fitv) && Array.isArray(fitv.clients) ? fitv.clients.filter(x => typeof x === 'string' && x.trim() && x.trim() !== '*') : [];
+        const h = by.review_help_video_url;
+        const help = okObj(h) && typeof h.url === 'string' && /^https:\/\//i.test(h.url.trim()) ? h.url.trim() : '';
+        const a = by.analytics_hidden;
+        return {
+            loaded: true,
+            all: okObj(c) && c.all === true,
+            clients: new Set(members.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            staff,
+            calm,
+            layout2,
+            fast,
+            cpAll: okObj(cpv) && cpv.all === true,
+            cp: new Set(cpMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            trAll: okObj(trv) && trv.all === true,
+            tr: new Set(trMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            tvAll: okObj(tvv) && tvv.all === true,
+            tv: new Set(tvMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            psAll: okObj(psv) && psv.all === true,
+            ps: new Set(psMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            psStaff: _rsStaffSwitch(psv),
+            pnAll: okObj(pnv) && pnv.all === true,
+            pn: new Set(pnMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            apk: _rsStaffSwitch(apv),
+            fitAll: okObj(fitv) && fitv.all === true,
+            fitStaff: _rsStaffSwitch(fitv),
+            fit: new Set(fitMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
+            help,
+            // Only the exact { "hidden": false } shows Analytics.
+            analytics: okObj(a) && a.hidden === false,
+        };
+    }
+    async function _rsFetch() {
+        if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return;
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, RS_FLAG_TIMEOUT_MS) : null;
+        try {
+            const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + RS_FLAG_KEYS.join(',') + ')';
+            const resp = await svFetchRetryOnce(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const rows = await resp.json();
+            if (!Array.isArray(rows)) throw new Error('shape');
+            const next = _rsParse(rows);
+            /* The open page always draws again once the switches are in (session Permafive, 2026-10-29). The five staff
+               switches made permanent here were { "all": true } since 27/28 Oct, which made this redraw happen on every
+               read; it stays unconditional so a page painted before the server said who is signed in still catches up. */
+            _rsFlags = next;
+            _rsHintSave(next);
+            _wlCalmHintSave(next);
+            _rsKasperFastHintSave(next);
+            _rsFlagFailed = false;
+            _rsAnalyticsSync();
+            svPhonePolishSync();
+            svSheetFitSync();
+            try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
+        } catch (e) {
+            _rsFlags = _rsFlagsOff();
+            _rsFlagFailed = true;
+            _rsAnalyticsSync();
+            svPhonePolishSync();
+            svSheetFitSync();
+            _rsFlagPromise = null;
+            console.warn('[Review page] switch unreadable; the old page stays', e && e.message);
+        } finally {
+            if (timer) clearTimeout(timer);
+            // The Review tab showed a loader while the answer was on its way (below): draw it again now, whatever the
+            // answer, so a switched-off or unreadable answer brings the old list back.
+            if (_wlCalmPendingShown) {
+                _wlCalmPendingShown = false;
+                if (!svWorkloadCalmOn()) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {} }
+            }
+            if (_rsKasperPendingShown) {
+                _rsKasperPendingShown = false;
+                if (!svRsKasperOn()) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {} }
+            }
+            if (_rsPendingShown) {
+                _rsPendingShown = false;
+                const drawn = _rsFlags.loaded && (_rsFlags.all || _rsFlags.clients.size || _rsStaffAny(_rsFlags.staff));
+                if (!drawn) { try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {} }
+            }
+        }
+    }
+    /* The last answer this browser saw, kept as a hint (owner feedback 2026-10-17 23:00 UTC; review of #2167): the
+       live read takes 1.5 to 3.7 s, so an SMM who clicks Review soon after the Calendar opens would get the old list
+       painted for that long. While the read is still on its way and the hint lists this client, the Review tab shows
+       the Calendar's loader instead of the old list. The hint never shows the new page by itself (only the live answer
+       does), and a client it does not list keeps today's instant old list, so a switched-off client sees no change. */
+    const RS_HINT_KEY = 'sv-rs-on-clients';
+    let _rsPendingShown = false;
+    function _rsHintSave(f) {
+        try { localStorage.setItem(RS_HINT_KEY, JSON.stringify(Object.assign(f.all ? { all: true } : { clients: Array.from(f.clients) }, { help: !!f.help }))); } catch (e) {}
+    }
+    function _rsHintHas(client) {
+        try {
+            const h = JSON.parse(localStorage.getItem(RS_HINT_KEY) || 'null');
+            if (!h || typeof h !== 'object') return false;
+            if (h.all === true) return true;
+            const slug = calClientSlug(String(client || ''));
+            return !!slug && Array.isArray(h.clients) && h.clients.includes(slug);
+        } catch (e) { return false; }
+    }
+    // The Review tab asks this before it draws the old list: true means "show the loader, the answer is coming".
+    function svRsCalPending() {
+        if (_rsFlags.loaded || !_rsFlagPromise) return false;
+        if (!calState || !calState.client || calState.loading || calState.error) return false;
+        if (calState.view !== 'review' && calState.view !== 'smmreview') return false;
+        if (!_rsHintHas(calState.client)) return false;
+        _rsPendingShown = true;
+        return true;
+    }
+    function _rsPrime() {
+        if (_rsFlagPromise) return;
+        if (_rsFlagTriedAt && Date.now() - _rsFlagTriedAt < RS_FLAG_RETRY_MS) return;
+        _rsFlagTriedAt = Date.now();
+        _rsFlagPromise = _rsFetch();
+        _rsAnalyticsSync();
+    }
+    // A bare client link (no v=) asks this beside its link check (260): the answer decides whether the link opens on
+    // Analytics or on the Content Calendar, so the page shows its neutral check screen until it is in. Never rejects;
+    // bounded by RS_FLAG_TIMEOUT_MS, and an unreadable switch reads as off.
+    function svRsFlagsReady() {
+        _rsPrime();
+        return _rsFlagPromise || Promise.resolve();
+    }
+    // Did this visit's switch read come back? (A failed or timed-out read is not an answer: 260 keeps what this
+    // browser remembered about the link instead of forgetting it, so the next visit still paints in its saved theme.)
+    function svRsFlagsLoaded() { return !!_rsFlags.loaded; }
+    function _rsClientOn(client) {
+        _rsPrime();
+        if (!_rsFlags.loaded) return false;
+        if (_rsFlags.all) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.clients.has(slug);
+    }
+    // The Calendar's Review tab (a client link, or the SMM's Review tab) for a switched-on client, once its cards
+    // are loaded. Anything else is the old page.
+    function svRsCalOn() {
+        if (!calState || !calState.client || calState.loading || calState.error) return false;
+        if (calState.view !== 'review' && calState.view !== 'smmreview') return false;
+        if (!document.getElementById('calView')) return false;
+        return _rsClientOn(calState.client);
+    }
+    /* THE CLIENT LINK, WHOLE PAGE (owner feedback, 2026-10-17, session Curtain Two). For a switched-on client the
+       new page's header is the client link's only header on all four tabs (Review, Sheet, Month, Week): the old
+       Analytics / Content Calendar toggle and the old calendar bar step aside, the pill toggle and the sun/moon
+       button stay in one place, and the old bar's own tools (Organize and the card size) move into a fixed slot of
+       that header on Sheet, Month and Week. The page has no frame around it, and there is no Analytics at all. */
+    const RS_CLIENT_TABS = ['review', 'organizer', 'month', 'week'];
+    function svRsClientFull() {
+        // A failed card read keeps the page: the header stays and the calendar's own error and retry show under it.
+        if (!_isClientLink || !calState || !calState.client) return false;
+        if (!RS_CLIENT_TABS.includes(calState.view)) return false;
+        if (!document.getElementById('calView')) return false;
+        return _rsClientOn(calState.client);
+    }
+    // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
+    // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
+    // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
+    /* Is the new review page on for this client link? Not the same question as svRsClientNoAnalytics, which is also
+       true for every link while Analytics is hidden for everyone. */
+    function svRsClientReviewOn(client) {
+        return !!_isClientLink && _rsClientOn(client);
+    }
+    /* The client review page's polish (review_client_polish): the client link only, read once with the other switches.
+       Off until that read is in, and off for an unreadable or wrongly shaped answer. */
+    function svRsClientPolishOn(client) {
+        if (!_isClientLink || !_rsFlags.loaded) return false;
+        if (_rsFlags.cpAll) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.cp.has(slug);
+    }
+    /* Trial reels (trial_reels_pages): the staff Calendar and the client link of a listed client, read once with the
+       other switches. Off until that read is in, and off for an unreadable or wrongly shaped answer. */
+    function svTrialReelsOn(client) {
+        if (!_rsFlags.loaded) return false;
+        if (_rsFlags.trAll) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.tr.has(slug);
+    }
+    /* Trial versions (trial_versions_v2): a listed client's staff Calendar. Off until the read is in, and off for an
+       unreadable or wrongly shaped answer, as trial_reels_pages. */
+    function svTrialVersionsV2On(client) {
+        if (!_rsFlags.loaded) return false;
+        if (_rsFlags.tvAll) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.tv.has(slug);
+    }
+    /* The Post tab's "From a card" (post_sources_v1): a listed client, or any client for a listed staff member; staff
+       only. Asking starts the read; until it is in, and for an unreadable or wrongly shaped answer, off (the tab
+       exactly as it was). */
+    function svPostSourcesOn(client) {
+        if (_isClientLink) return false;
+        _rsPrime();
+        if (!_rsFlags.loaded) return false;
+        if (_rsFlags.psAll || _rsStaffOn(_rsFlags.psStaff)) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.ps.has(slug);
+    }
+    /* YouTube and LinkedIn on the Post tab's Instagram side (post_networks_v1): a listed client, staff only. Off until
+       the read is in, and for an unreadable or wrongly shaped answer (the tab exactly as it was). */
+    function svPostNetworksOn(client) {
+        if (_isClientLink) return false;
+        _rsPrime();
+        if (!_rsFlags.loaded) return false;
+        if (_rsFlags.pnAll) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.pn.has(slug);
+    }
+    /* The account pick on every Post tab network (post_account_pick_v1): a listed staff member only, never the client link. Off until the read is in. */
+    function svPostAccountPickOn() { return _rsStaffOn(_rsFlags.apk); }
+    // Does post_networks_v1 list anyone? The Post tab's YouTube and LinkedIn buttons sit above the client picker, so they
+    // show when the switch lists any client (OPEN_REPAIRS 687); each side then checks the picked client itself. null
+    // until the read is in, so a caller can tell "not yet known" from "no" (Codex on PR 2580).
+    function svPostNetworksAny() {
+        if (_isClientLink) return false;
+        _rsPrime();
+        if (!_rsFlags.loaded) return null;
+        return !!(_rsFlags.pnAll || _rsFlags.pn.size > 0);
+    }
+    /* The Calendar Sheet fits the window (sheet_fit_v1): a listed client's link, or a listed signed-in staff member on
+       the staff Sheet; { "all": true } is both, for everyone. Off until the read is in, and off for an unreadable or
+       wrongly shaped answer. */
+    function svSheetFitOn(client) {
+        _rsPrime();
+        if (!_rsFlags.loaded) return false;
+        if (_isClientLink) {
+            if (_rsFlags.fitAll) return true;
+            let slug = '';
+            try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+            return !!slug && _rsFlags.fit.has(slug);
+        }
+        return _rsStaffOn(_rsFlags.fitStaff);
+    }
+    /* Mark the page (html.sv-sheet-fit) for the Calendar's client. Every rule it switches on is in 020 under that class
+       and a 768 px and up block; the wheel in 160 asks the same class. Called after the switch read, when the Calendar
+       draws, and each second for up to 30 s while the server has not yet said who is signed in. */
+    let _fitRetry = 0;
+    function svSheetFitSync() {
+        let on = false;
+        try { on = svSheetFitOn(typeof calState === 'object' && calState ? calState.client : ''); } catch (e) { on = false; }
+        document.documentElement.classList.toggle('sv-sheet-fit', on);
+        if (!on && !_isClientLink && _rsFlags.loaded && _rsStaffAny(_rsFlags.fitStaff) && _fitRetry < 30) {
+            _fitRetry++;
+            setTimeout(svSheetFitSync, 1000);
+        }
+        return on;
+    }
+    function svRsClientNoAnalytics(client) {
+        return !!_isClientLink && (svAnalyticsHidden() || _rsClientOn(client));
+    }
+    /* ANALYTICS IS GONE FOR EVERYONE (owner, 2026-10-17 23:20, session Curtain Seven), behind one switch so it can
+       come back: hidden unless analytics_hidden reads exactly { "hidden": false }. Hidden, the staff bar's Analytics
+       tab and the client link's Analytics / Content Calendar toggle are not drawn (CSS keyed on html.sv-analytics-on,
+       which only a "shown" answer adds), and a client link's Analytics address opens the Content Calendar. No code
+       is removed. A "shown" answer is remembered in this browser, so until this visit's read is in, a browser that last
+       saw Analytics shown keeps it (as fast as before), and every other browser hides it at once; a failed read keeps
+       what this browser last saw, so nobody is left on Analytics with the toggle hidden. */
+    const RS_ANALYTICS_SEEN_KEY = 'sv-analytics-shown';
+    function _rsAnalyticsShown() {
+        if (_rsFlags.loaded) return !!_rsFlags.analytics;
+        // An unreadable switch keeps what this browser last saw: a client who opened on Analytics (shown before) is
+        // never left there with the toggle hidden (review of #2179, Lighthouse).
+        return svAnalyticsSeenShown();
+    }
+    function svAnalyticsHidden() {
+        _rsPrime();
+        return !_rsAnalyticsShown();
+    }
+    /* Staff are never shown Analytics while it is hidden (session Detour, 2026-10-18): the staff bar has no tab for
+       it, so a page that still opened on it would leave the person with nothing to identify or leave it by. Every
+       staff route that used to end on Analytics asks this and opens the Content Calendar instead. */
+    function svStaffNoAnalytics() {
+        return !_isClientLink && svAnalyticsHidden();
+    }
+    // A staff route moved to the Calendar only because the switch had not been read yet (a browser that never saw
+    // Analytics shown): when the read then says shown, within a few seconds and with the person still there, it goes
+    // back to Analytics as if it had waited. Any later navigation clears the mark.
+    let _rsStaffMove = null;
+    function svStaffMarkMove(client) {
+        _rsStaffMove = (!_rsFlags.loaded && !_rsFlagFailed) ? { client: client ? String(client) : '', at: Date.now() } : null;
+    }
+    function svStaffClearMove() { _rsStaffMove = null; }
+    // A client link moved off Analytics only because the switch had not been read yet (a browser that never saw
+    // Analytics shown): when the read then says shown, within a few seconds of the decision, the link goes back to
+    // Analytics as if it had waited (Codex review on #2179). Later than that, the person is already using the calendar.
+    const RS_ANALYTICS_RESTORE_MS = 10000;
+    let _rsAnalyticsDefaultMove = null;
+    function svAnalyticsMarkDefaultMove(client) {
+        _rsAnalyticsDefaultMove = (!_rsFlags.loaded && !_rsFlagFailed && client) ? { client: String(client), at: Date.now() } : null;
+    }
+    function _rsAnalyticsRestore() {
+        const mv = _rsAnalyticsDefaultMove;
+        _rsAnalyticsDefaultMove = null;
+        if (!mv || !_isClientLink || Date.now() - mv.at > RS_ANALYTICS_RESTORE_MS || svRsClientNoAnalytics(mv.client)) return;
+        const cap = _syncviewClientEntryCapability;
+        if (!cap || !cap.verified || cap.client !== mv.client || (clientViewTab[cap.client] || cap.view) !== 'calendar') return;
+        if (typeof window.setClientViewTab === 'function') window.setClientViewTab(encodeURIComponent(cap.client), 'analytics');
+    }
+    function svAnalyticsSeenShown() {
+        try { return localStorage.getItem(RS_ANALYTICS_SEEN_KEY) === '1'; } catch (e) { return false; }
+    }
+    function _rsAnalyticsSync() {
+        const on = _rsAnalyticsShown();
+        document.documentElement.classList.toggle('sv-analytics-on', on);
+        try { if (on) localStorage.setItem(RS_ANALYTICS_SEEN_KEY, '1'); else if (_rsFlags.loaded) localStorage.removeItem(RS_ANALYTICS_SEEN_KEY); } catch (e) {}
+    }
+    // The old bar's tools ride in the new header through a slot: this holder is a plain child of the page's host,
+    // so the site's own styles and handlers still apply to them. Only the client link with the switch on uses it.
+    let _rsToolsEl = null;
+    function svRsToolsEl() {
+        if (!_rsToolsEl) {
+            _rsToolsEl = document.createElement('div');
+            _rsToolsEl.className = 'sv-rs-tools';
+            _rsToolsEl.setAttribute('slot', 'tools');
+        }
+        return _rsToolsEl;
+    }
+    // A fresh calendar shell is about to be drawn: the old bar in the holder is stale (the shell draws a new one).
+    function svRsToolsDrop() {
+        if (_rsToolsEl) _rsToolsEl.replaceChildren();
+    }
+    // The calendar shell has just been drawn: on a switched-on client link its new bar goes straight to the header.
+    function svRsToolsAdopt() {
+        if (svRsClientFull()) _rsToolsSync(true);
+    }
+    // Takes the calendar's own bar (and, on a phone, its "More" button) into the holder, or gives it back.
+    function _rsToolsSync(full) {
+        const cv = document.getElementById('calView');
+        const el = svRsToolsEl();
+        if (full) {
+            if (!cv) return;
+            const bar = cv.querySelector(':scope > .cal-toolbar');
+            const more = cv.querySelector(':scope > .pocket-client-calendar > .pocket-cal-heading-actions');
+            if (!bar && !more) return;
+            el.replaceChildren();
+            if (bar) el.appendChild(bar);
+            if (more) el.appendChild(more);
+            return;
+        }
+        if (!el.firstChild) return;
+        const bar = el.querySelector(':scope > .cal-toolbar');
+        const more = el.querySelector(':scope > .pocket-cal-heading-actions');
+        if (cv && bar && !cv.querySelector(':scope > .cal-toolbar')) {
+            const pocket = cv.querySelector(':scope > .pocket-client-calendar');
+            if (pocket) pocket.after(bar); else cv.prepend(bar);
+        }
+        if (cv && more) { const pocket = cv.querySelector(':scope > .pocket-client-calendar'); if (pocket) pocket.appendChild(more); }
+        el.replaceChildren();
+    }
+    // Kasper's Review Session, only for the staff member the switch names. Until the server has confirmed who is
+    // signed in the answer is no.
+    function svRsKasperOn() { return _rsStaffOn(_rsFlags.staff); }
+    // Kasper's second layout (all parts at once, a list on the left): only where his Review Session is already on, and
+    // only for the staff member review_stage_kasper_layout2 names. Until both are read the answer is no: today's layout.
+    function svRsKasperLayout2On() {
+        return svRsKasperOn() && _rsStaffOn(_rsFlags.layout2);
+    }
+    /* FAST BOOT FOR KASPER'S TAB (session Quick, 2026-10-20), behind kasper_fast_boot { "staff": [...] }. The last list
+       this browser saw is kept as a hint, so the first second of a visit already knows whether this person is on it
+       (the live answer takes 1.5 to 3.7 s). The hint only ever turns the speed-ups on; it never shows a page by itself,
+       and a read that fails or names nobody clears it. */
+    const RS_KASPER_FAST_KEY = 'sv-kasper-fast';
+    // The hint holds both lists: who gets the fast boot, and who the review page's own switch named (the loader below
+    // only helps where that page will really come).
+    function _rsKasperFastHintSave(f) {
+        // An { "all": true } answer is kept as fastAll / stageAll: a hint for any signed-in staff member, never the client link.
+        try { if (_rsStaffAny(f.fast)) localStorage.setItem(RS_KASPER_FAST_KEY, JSON.stringify({ fast: Array.from(f.fast.list), stage: Array.from(f.staff.list), fastAll: f.fast.all === true, stageAll: f.staff.all === true })); else localStorage.removeItem(RS_KASPER_FAST_KEY); } catch (e) {}
+    }
+    function _rsKasperFastHintHas(key) {
+        try {
+            const h = JSON.parse(localStorage.getItem(RS_KASPER_FAST_KEY) || 'null');
+            if (!h || typeof h !== 'object') return false;
+            const k = key || 'fast';
+            const list = Array.isArray(h[k]) ? h[k].filter(x => typeof x === 'string') : [];
+            const all = h[k + 'All'] === true;
+            return (all || list.length > 0) && _rsStaffWho(new Set(list), all);
+        } catch (e) { return false; }
+    }
+    // Is the fast boot on for the signed-in staff member? The live answer once it is in, the hint until then.
+    function svRsKasperFast() {
+        if (_isClientLink) return false;
+        _rsPrime();
+        if (_rsFlags.loaded) return _rsStaffOn(_rsFlags.fast);
+        // An unreadable switch is an answer of no for this visit; the hint stays for the next one.
+        return !_rsFlagFailed && _rsKasperFastHintHas();
+    }
+    // The caption history icon and pop-up on Calendar cards: every signed-in staff member (permanent since 2026-10-29).
+    function svCaptionHistoryOn() { return svStaffSignedIn(); }
+    // Called once at boot (260), after the server has said who is signed in and the route is read: on Kasper's tab, start the slow parts now (the
+    // review page's code and the player's switch) instead of when the first card paints after the list has loaded.
+    function svRsKasperBoot(hashRaw, stateNav) {
+        try {
+            if (_isClientLink || !svRsKasperFast()) return;
+            // Where this page is about to open: the address's own route, else the tab a reload keeps in the history entry.
+            // Never the saved tab: a bare address opens Today whatever the last visit used.
+            const hash = String(hashRaw || '').toLowerCase();
+            const nav = hash ? hash.split('/')[0] : String(stateNav || '');
+            if (nav !== 'kasper') return;
+            // Only the Review Session needs them: another tool's address (#kasper/hiring-process, #kasper/replies ...), or
+            // a reload that restores another tool, opens without them. Old aliases (#kasper/samples) count as Review.
+            let sub = hash ? (hash.split('/')[1] || '') : '';
+            if (!sub) { try { sub = localStorage.getItem('syncview_kasper_subtab_v1') || ''; } catch (e) { sub = ''; } }
+            if (sub && sub !== 'review' && sub !== 'samples') return;   // 'samples' is the old name of the Review Session (_kasperResolveSubtab)
+            // The review page's code only if the last read named this person for it too (else it can never mount here).
+            if (_rsKasperFastHintHas('stage')) svArea('reviewstage').catch(() => {});
+            svFrameFlagWait(0);
+        } catch (e) {}
+    }
+    // While the switch read is still on its way and the hint says the new page is coming for this person, the list holds
+    // its loader instead of drawing the old page and then swapping (the same idea as svWorkloadCalmPending).
+    let _rsKasperPendingShown = false;
+    function svRsKasperPending() {
+        if (_isClientLink || _rsFlags.loaded || _rsFlagFailed) return false;
+        _rsPrime();
+        if (!_rsFlagPromise || !_rsKasperFastHintHas('fast') || !_rsKasperFastHintHas('stage')) return false;
+        _rsKasperPendingShown = true;
+        return true;
+    }
+    /* THE CALM WORKLOAD CALENDAR (session Calm, 2026-10-18): on only for the staff member workload_calm_staff names, by
+       id or full name, exactly as Kasper's switch above. Until the switch has been read, or the server has said who is
+       signed in, the answer is no: the old calendar shows and nothing else changes. */
+    // The Production thumbnail title buttons (255): every signed-in staff member (permanent since 2026-10-29).
+    function svThumbTitleButtonsOn() { return svStaffSignedIn(); }
+    function _rsListed(set) {
+        let who = null;
+        try { who = _syncviewStaffIdentityForHeaders(); } catch (e) { who = null; }
+        const m = who && who.member;
+        if (!m) return false;
+        const id = String(m.id || '').trim().toLowerCase(), name = String(m.name || '').trim().toLowerCase();
+        return (!!id && set.has(id)) || (!!name && set.has(name));
+    }
+    /* ONE STAFF SWITCH (session Allstaff, 2026-10-27): every { "staff": [...] } switch above also takes { "all": true },
+       the form workload_calm_staff has had since 2026-10-20, so a person who joins later needs no edit. "staff" lists
+       the signed-in staff members by id or full name; only the exact boolean true counts as "all", and "all" means any
+       signed-in staff member (the server has said who), never the client link. A "*" entry is not a wildcard. A missing,
+       unreadable or wrongly shaped row is off: the same answer as before this helper existed. Both forms together: on
+       for everyone. */
+    function _rsStaffNone() { return { all: false, list: new Set() }; }
+    function _rsStaffSwitch(v) {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return _rsStaffNone();
+        const list = Array.isArray(v.staff) ? v.staff.filter(x => typeof x === 'string' && x.trim() && x.trim() !== '*').map(x => x.trim().toLowerCase()) : [];
+        return { all: v.all === true, list: new Set(list) };
+    }
+    // Does the switch reach anybody at all (for the "something switched on" redraw and the hints)?
+    function _rsStaffAny(sw) { return !!sw && (sw.all === true || (sw.list instanceof Set && sw.list.size > 0)); }
+    // all: any signed-in staff member (the server has said who), never the client link; else the list.
+    function _rsStaffWho(set, all) {
+        if (_isClientLink) return false;
+        if (all) {
+            let who = null;
+            try { who = _syncviewStaffIdentityForHeaders(); } catch (e) { who = null; }
+            return !!(who && who.member);
+        }
+        return _rsListed(set);
+    }
+    // Is this staff switch on for the person on this page? Until the switches are read: no.
+    function _rsStaffOn(sw) {
+        _rsPrime();
+        if (!_rsFlags.loaded || _isClientLink || !_rsStaffAny(sw)) return false;
+        return _rsStaffWho(sw.list, sw.all === true);
+    }
+    /* THE FIVE PERMANENT STAFF FEATURES (session Permafive, 2026-10-29): the round-5 unread badges (327), caption history
+       (180), the thumbnail title buttons (255), the phone polish (020) and Frame.io comments in Notes (187/190) are on
+       for every signed-in staff member and never on the client link. No switch row is read for them: a missing,
+       unreadable or switched-off row changes nothing. Until the server has said who is signed in: no, exactly as the
+       { "all": true } switches answered. */
+    function svStaffSignedIn() { return _rsStaffWho(null, true); }
+    function svUnreadBadgesOn() { return svStaffSignedIn(); }
+    function svFrameCommentsInNotesOn() { return svStaffSignedIn(); }
+    /* KASPER'S REVIEW SESSION WITH THE CLIENT PAGE'S POLISH (session Porch, round 3, 2026-10-25): Approve shows its
+       check at the click, a sent change keeps its box open, "Sent" at once, a spinner only after 1.2 s, replies threaded
+       under what they answer. Wherever his Review Session is on (review_stage_kasper_staff), for every signed-in staff
+       member (the unread badges are permanent since 2026-10-29). */
+    function svRsKasperPolishOn() { return svRsKasperOn() && svUnreadBadgesOn(); }
+    /* THE STAFF PAGES' PHONE POLISH (session Grip, 2026-10-25; permanent since 2026-10-29): every signed-in staff member.
+       It marks the page with html.sv-phone-polish, and every rule it switches on sits inside a max-width: 767px block
+       (020), so a desktop page never changes. */
+    function svPhonePolishOn() { return svStaffSignedIn(); }
+    // The page can ask before the server has said who is signed in: ask again each second for up to 30 s.
+    let _ppRetry = 0;
+    function svPhonePolishSync() {
+        let on = false;
+        try { on = svPhonePolishOn(); } catch (e) { on = false; }
+        document.documentElement.classList.toggle('sv-phone-polish', on);
+        if (!on && !_isClientLink && _ppRetry < 30) {
+            _ppRetry++;
+            setTimeout(svPhonePolishSync, 1000);
+        }
+    }
+    function svWorkloadCalmOn() {
+        return _rsStaffOn(_rsFlags.calm);
+    }
+    /* The last list this browser saw, kept only to avoid a flash: while the read is still on its way and the list named
+       this person last time, Workload holds a loader instead of painting the old calendar and then swapping. The hint
+       never turns the calm calendar on by itself; a '*' entry marks an { "all": true } answer (only the live answer does), and a read that fails or names nobody
+       clears it, so an unreadable switch ends on the old calendar. */
+    const WL_CALM_HINT_KEY = 'sv-wl-calm-staff';
+    function _wlCalmHintSave(f) {
+        try { if (_rsStaffAny(f.calm)) localStorage.setItem(WL_CALM_HINT_KEY, JSON.stringify(f.calm.all ? ['*'].concat(Array.from(f.calm.list)) : Array.from(f.calm.list))); else localStorage.removeItem(WL_CALM_HINT_KEY); } catch (e) {}
+    }
+    function _wlCalmHintSet() {
+        try {
+            const h = JSON.parse(localStorage.getItem(WL_CALM_HINT_KEY) || 'null');
+            return Array.isArray(h) ? new Set(h.filter(x => typeof x === 'string')) : null;
+        } catch (e) { return null; }
+    }
+    function _wlCalmHintHas() { const set = _wlCalmHintSet(); return !!set && set.size > 0 && _rsStaffWho(set, set.has('*')); }
+    let _wlCalmPendingShown = false;
+    function svWorkloadCalmPending() {
+        if (_isClientLink || _rsFlags.loaded || _rsFlagFailed) return false;
+        _rsPrime();
+        if (!_rsFlagPromise || !_wlCalmHintHas()) return false;
+        _wlCalmPendingShown = true;
+        return true;
+    }
+    function svRsHelpUrl() { return _rsFlags.help || ''; }
+
+    // The page's own chrome steps aside while the new page shows (it draws its own header).
+    let _rsChromeStyle = null;
+    function _rsChrome(on, full) {
+        const de = document.documentElement;
+        if ((on || full || de.classList.contains('sv-rs-kasper') || de.classList.contains('sv-rs-khead')) && !_rsChromeStyle) {
+            _rsChromeStyle = document.createElement('style');
+            _rsChromeStyle.id = 'svReviewStageChrome';
+            // The client link's Review hides the whole calendar (the new page's header heads it). The staff Review
+            // tab keeps the calendar's own bar (client tabs, the Review | Sheet | Month | Week toggle, Notify client)
+            // exactly where it sits on Sheet, Month and Week, and only the old list under it steps aside, so the
+            // toggle never moves and there is no second header (owner feedback 2026-10-17, session Curtain Four).
+            _rsChromeStyle.textContent = 'html.sv-rs-cal.sv-rs-client #calView{display:none!important}'
+                // Hide the old list only: the Calendar's dialogs (caption prompt, import, preview, lightbox, notes)
+                // also live in #calView and must still open on the Review tab.
+                + 'html.sv-rs-cal:not(.sv-rs-client) #calView>:not(.cal-toolbar):not(.cal-preview-overlay):not(.cal-import-overlay):not(.cal-lightbox):not(.cal-comments-overlay):not(.cal-prompt-overlay){display:none!important}'
+                // On a staff phone the Calendar's box is one screen tall (its thumbnail collection); on Review only its bar
+                // shows, so the box takes the bar's height and the review starts right under it, not a screen lower
+                // (Nightreel, 2026-10-30).
+                + 'html.sv-rs-cal:not(.sv-rs-client) #calView{padding-bottom:0!important;height:auto!important}'
+                // The card size does nothing on Review and was drawn invisible, holding the space between Notify client and
+                // the menu: it goes, so Notify client sits on the right beside the menu (owner feedback 2026-10-17 23:20).
+                + 'html.sv-rs-cal:not(.sv-rs-client) #calView>.cal-toolbar .cal-zoom{display:none!important}'
+                + 'html.sv-rs-cal.sv-rs-client .client-view.cal-tab-view>.view-tab-toggle,html.sv-rs-cal.sv-rs-client #pageTitle,html.sv-rs-cal.sv-rs-client #pageSub{display:none!important}'
+                // Kasper (the approved design): his title and tabs on one row, the page at full width. The same header on
+                // every Kasper section while his switch is on (owner feedback 2026-10-17, Curtain Five), not only Review.
+                + 'html.sv-rs-khead .kasper-wrap{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px;align-items:center}'
+                + 'html.sv-rs-khead .kasper-wrap>.kasper-head{margin:0}html.sv-rs-khead .kasper-wrap .kasper-sub{display:none}'
+                // No "Kasper" title and no "Updated 5:03 PM" line (owner feedback 2026-10-17 23:20, Curtain Seven): the
+                // section tabs head the page on their own.
+                + 'html.sv-rs-khead .kasper-wrap{grid-template-columns:minmax(0,1fr)}html.sv-rs-khead .kasper-wrap>.kasper-head,html.sv-rs-khead #kasperReviewBody [data-kasper-fresh]{display:none}'
+                + 'html.sv-rs-khead .kasper-wrap>.kasper-subtabs{margin:0;border:0;box-shadow:none;background:transparent;padding:0}'
+                + 'html.sv-rs-khead #kasperContent{grid-column:1/-1;margin-top:12px}'
+                // Messages inside the Kasper tab (no Close, the tab bar is the way out): the inbox fills the window.
+                + '@media (min-width:861px){html.sv-rs-khead #kasperContent .msg-embed .msg-inbox{height:calc(100vh - var(--sv-k-top,220px) - 24px);height:calc(100dvh - var(--sv-k-top,220px) - 24px);min-height:420px}'
+                // No page scroll under a review page that fits the window: the page's own bottom padding (80px of
+                // empty band under the SMM and Kasper stage) goes while the stage or the Kasper inbox shows.
+                + '#mainWrap:has(#svReviewStage:not([hidden])),html.sv-rs-khead #mainWrap:has(.msg-embed){padding-bottom:0!important}}'
+                // The client link, whole page: no frame, no second header, no Analytics toggle on any of the four tabs.
+                + 'html.sv-rs-full .client-view.cal-tab-view>.view-tab-toggle,html.sv-rs-full #pageTitle,html.sv-rs-full #pageSub,html.sv-rs-full #calView>.pocket-client-calendar{display:none!important}'
+                + 'html.sv-rs-full #mainWrap{padding:0!important}'
+                + 'html.sv-rs-skel #calView{display:none!important}'
+                + 'html.sv-rs-full #calView{padding:4px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}'
+                // The old bar's tools, in the new header's slot: just the tools, no bar around them.
+                + 'html.sv-rs-full #svReviewStage .cal-toolbar{display:flex;align-items:center;gap:8px;margin:0!important;padding:0!important;min-height:0;background:transparent!important;border:0!important;box-shadow:none!important;position:static;width:auto;flex-wrap:nowrap}'
+                + 'html.sv-rs-full #svReviewStage .cal-toolbar-left,html.sv-rs-full #svReviewStage .cal-view-toggle{display:none!important}'
+                + 'html.sv-rs-full #svReviewStage .cal-toolbar-mid,html.sv-rs-full #svReviewStage .cal-toolbar-right{display:flex;align-items:center;gap:8px;width:auto!important;flex-wrap:nowrap;margin:0;padding:0}'
+                + 'html.sv-rs-full #svReviewStage .cal-toolbar-right:not(:has(>:not([hidden]))){display:none}'
+                + 'html.sv-rs-full #svReviewStage .pocket-cal-heading-actions>:not(:last-child){display:none!important}'
+                + 'html.sv-rs-full #svReviewStage .pocket-cal-heading-actions{display:flex;margin:0}'
+                + 'html.sv-rs-full #svReviewStage .pocket-cal-heading-actions>button{height:38px;min-height:0;width:38px;padding:0;border-radius:99px}'
+                // Organize and the card size wear the header's own pill fill (--fill comes from the header, the same as
+                // the Review | Sheet | Month | Week pill), so they read as buttons in light mode too (session Curtain Three).
+                + 'html.sv-rs-full #svReviewStage .cal-zoom,html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger{background:var(--fill)}'
+                + 'html.sv-rs-full #svReviewStage .cal-organize .dropdown-trigger:hover{background:var(--fill-hover)}'
+                // The Sheet on a desktop (session Curtain Three): the row of cards sits in the middle of the space under the
+                // header, both ways, when it fits; taller than that space (zoomed in) it starts at the top and the page
+                // scrolls, as before. Wider than the window it scrolls sideways with the same margin at both ends. A client
+                // cannot add cards, so the empty runway after the last card (for a new card) is not drawn here.
+                + '@media (min-width:768px){'
+                + 'html.sv-rs-full #calView:has(>#calBody>.cal-organizer-wrap){padding-bottom:4px}'
+                + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap{display:flex;flex-direction:column;justify-content:safe center;box-sizing:border-box;min-height:calc(100vh - var(--sv-rs-head,54px) - 8px);min-height:calc(100dvh - var(--sv-rs-head,54px) - 8px)}'
+                + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip:not(.is-empty){justify-content:safe center;padding:8px 4px;min-height:0;scroll-padding-right:0}'
+                + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip::after{content:none}'
+                + '}'
+                // The "new version of SyncView" bar (350) keeps its place at the bottom centre; while it shows, the review
+                // stage makes room for it (195 reads --rs-bar), so it covers neither the stage's buttons nor the client
+                // page's header (session Curtain Six).
+                + 'html:has(#svUpdateBar) #svReviewStage{--rs-bar:84px}';
+            // An approval's Undo must not sit over Finish on a short phone screen.
+            _rsChromeStyle.textContent += '@media (max-width:860px), (max-width:1023px) and (pointer:coarse){'
+                + 'html.sv-rs-kasper .sv-toast{top:max(12px,env(safe-area-inset-top,0px));bottom:auto}'
+                + 'html.sv-rs-kasper .sv-toast-action{min-width:44px;min-height:44px}'
+                + 'html.sv-rs-kasper body>.header :is(button,a,[role="button"]),html.sv-rs-kasper .kasper-subtab{min-width:44px!important;min-height:44px!important;box-sizing:border-box}'
+                + 'html.sv-rs-kasper body>.header .logo{display:inline-flex;align-items:center}}';
+            document.head.appendChild(_rsChromeStyle);
+        }
+        de.classList.toggle('sv-rs-cal', !!on);
+        de.classList.toggle('sv-rs-client', !!on && !!_isClientLink);
+        de.classList.toggle('sv-rs-full', !!full);
+        // The client page's Review while its cards load: the new page draws its skeleton, the old loader steps aside.
+        de.classList.toggle('sv-rs-skel', !!full && !!_isClientLink && calState && calState.view === 'review' && !!calState.loading && !calState.error);
+    }
+    // The Sheet centres its cards in the space under the header (above), so the page needs the header's height.
+    let _rsHeadRo = null;
+    function _rsHeadWatch() {
+        const h = document.getElementById('svReviewStage');
+        if (!h || (_rsHeadRo && _rsHeadRo.el === h) || typeof ResizeObserver === 'undefined') return;
+        if (_rsHeadRo) _rsHeadRo.disconnect();
+        const set = () => {
+            if (!h.isConnected || h.hidden || !h.offsetHeight) return;
+            const v = h.offsetHeight + 'px', de = document.documentElement;
+            if (de.style.getPropertyValue('--sv-rs-head') !== v) de.style.setProperty('--sv-rs-head', v);
+        };
+        // Written on the next frame, never inside the observation (OPEN_REPAIRS 633).
+        let raf = 0;
+        _rsHeadRo = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; set(); }); });
+        _rsHeadRo.el = h;
+        _rsHeadRo.observe(h);
+        set();
+    }
+    let _rsCalQueued = false;
+    // Called at the start of every Calendar body paint, and by the Review tab's renderer. Draws (or removes) the
+    // new page beside #calView on the next frame, so the Calendar's own paint finishes first.
+    function svRsCalSync() {
+        // Ask for the switch as soon as the Calendar paints any tab for a client, not first on Review: an SMM who
+        // opened on Sheet would otherwise get the old list painted for the first Review click while the answer was
+        // still on its way (owner feedback 2026-10-17 23:00 UTC, session Curtain Six). Read only; nothing is drawn.
+        if (calState && calState.client) _rsPrime();
+        const on = svRsCalOn();
+        const full = svRsClientFull();
+        if ((on || full) && _isClientLink) {
+            // The client page has a sun/moon button (the rest of a client link stays light).
+            if (!window.__svRsThemeOk) {
+                window.__svRsThemeOk = true;
+                try { _syncviewApplyTheme(localStorage.getItem('syncview_theme') === 'dark' ? 'dark' : 'light', false); } catch (e) {}
+            }
+        }
+        _rsChrome(on, full);
+        _rsToolsSync(full);
+        // The client page's Notes view holds the player: read its switch now, not on the first Notes click.
+        if (full) { try { svFrameFlagWait(0); } catch (e) {} }
+        if (_rsCalQueued) return;
+        _rsCalQueued = true;
+        requestAnimationFrame(() => {
+            _rsCalQueued = false;
+            const still = svRsCalOn();
+            const stillFull = svRsClientFull();
+            _rsChrome(still, stillFull);
+            _rsToolsSync(stillFull);
+            if (!still && !stillFull) {
+                const api = svAreaApi('reviewstage');
+                if (api) api.calHide();
+                // A switched-on client on Sheet, Month or Week: fetch the new page's code now, so the first Review
+                // click draws it at once instead of waiting on the download (nothing is drawn here).
+                else if (calState && calState.client && !_isClientLink && _rsClientOn(calState.client)) svArea('reviewstage').catch(() => {});
+                return;
+            }
+            svArea('reviewstage').then(api => { if (svRsCalOn() || svRsClientFull()) { api.cal(); if (svRsClientFull()) _rsHeadWatch(); } }, (e) => {
+                // The page could not be fetched: the old page comes back.
+                console.warn('[Review page] could not load; the old page stays', e && e.message);
+                _rsFlags = Object.assign({}, _rsFlags, { all: false, clients: new Set() });
+                _rsChrome(false, false);
+                _rsToolsSync(false);
+                _calRenderBody();
+            });
+        });
+    }
+    // Kasper's queue, from his own repaint (330). Answers true when the new page took the queue.
+    function svRsKasperPaint(parts) {
+        if (!svRsKasperHeadSync()) { svRsKasperLeave(); return false; }
+        document.documentElement.classList.add('sv-rs-kasper');
+        _rsChrome(document.documentElement.classList.contains('sv-rs-cal'), document.documentElement.classList.contains('sv-rs-full'));
+        svArea('reviewstage').then(api => { if (svRsKasperOn()) api.kasper(parts); }, () => {
+            document.documentElement.classList.remove('sv-rs-kasper', 'sv-rs-khead');
+            _rsFlags = Object.assign({}, _rsFlags, { staff: _rsStaffNone() });
+            _kasperPaintReview();
+        });
+        return true;
+    }
+    /* The Kasper tab's one header (owner feedback 2026-10-17, session Curtain Five): while his switch is on, every
+       Kasper section (Review Session, Messages, Filming Plans and the More menu's) sits under the same title-and-tabs
+       row, in the same place. Called by each section's render (321). Answers whether the switch is on. */
+    function svRsKasperHeadSync() {
+        const de = document.documentElement;
+        const on = svRsKasperOn();
+        de.classList.toggle('sv-rs-khead', on);
+        if (on) _rsChrome(de.classList.contains('sv-rs-cal'), de.classList.contains('sv-rs-full'));
+        return on;
+    }
+    function svRsKasperLeave() {
+        document.documentElement.classList.remove('sv-rs-kasper');
+        const api = svAreaApi('reviewstage');
+        if (api) api.kasperHide();
+    }
+    /* currentNav starts as 'home' and keeps it until the boot router routes, which waits for the staff key check.
+       So a fresh tab that has not routed yet (SyncLinear opened from a card's button, /workload, the bare address)
+       also reads 'home' while that check is out, and a switch answer arriving first moved it to the Calendar: the
+       boot router then stood down and the tab never opened what its address named (session Linkcheck, 2026-10-25;
+       a cold key check is what makes it intermittent). Before the first route nobody is on Analytics, and the boot
+       router asks svStaffNoAnalytics() itself when it lands there, so only a page that has routed is moved. */
+    function _rsHasRouted() { return _syncviewNavEpoch !== 0; }
+    window.addEventListener('sv-review-stage-switch', () => {
+        svPhonePolishSync();
+        if (_rsFlags.loaded) _rsAnalyticsRestore();
+        // A staff browser that last saw Analytics shown kept it until this read came in; the read says hidden, so the
+        // person on Analytics (the overview or a client's page) moves to the Content Calendar, nobody is left there.
+        if (!_isClientLink && _rsFlags.loaded) {
+            const mv = _rsStaffMove;
+            _rsStaffMove = null;
+            if (svAnalyticsHidden()) {
+                // Only Analytics itself (the overview, or a client's Analytics tab): a client's Brief or Calendar tab stays.
+                const c = history.state && history.state.client;
+                if (currentNav === 'home' && _rsHasRouted() && (!c || (clientViewTab[c] || 'analytics') === 'analytics')) {
+                    // The client the person was on rides along, as the immediate redirects in render() do.
+                    if (c) _calSetFocusRequest({ client: c, cardId: null });
+                    navTo('calendar', false);
+                }
+            } else if (mv && Date.now() - mv.at <= RS_ANALYTICS_RESTORE_MS && currentNav === 'calendar') {
+                navTo('home', false);
+                if (mv.client) { clientViewTab[mv.client] = 'analytics'; render(mv.client, false); }
+            }
+        }
+        // A switched-on client link that opened on Analytics: that route is gone, the Content Calendar takes its place.
+        // Never a Samples link: it also has no Calendar and no tab picked, and was moved to the Calendar too, so no
+        // client could reach the samples from 18 Oct (session Reproof, 2026-10-26).
+        if (_isClientLink && !document.getElementById('calView')) {
+            const cap = _syncviewClientEntryCapability;
+            if (cap && cap.verified && cap.client && cap.view !== 'sample-reviews' && cap.view !== 'samples' && (clientViewTab[cap.client] || 'analytics') === 'analytics' && svRsClientNoAnalytics(cap.client)) render(cap.client, true);
+        }
+        if (document.getElementById('calView') && calState && calState.client) _calRenderBody({ preserveScroll: true });
+        if (document.getElementById('kasperContent')) svRsKasperHeadSync();
+        if (document.getElementById('kasperReviewBody')) {
+            // The live answer says fast boot: a pill that showed before it arrived goes.
+            const pill = document.getElementById('kasperReviewRefreshPill');
+            if (pill && !pill.hidden && svRsKasperFast()) pill.hidden = true;
+            // The live answer took fast boot away (a hint said yes, the row says no): a refresh already running shows its pill.
+            else if (pill && pill.hidden && !svRsKasperFast() && _kasperState.loading && (_kasperState.items.length || _kasperState.history.length)) pill.hidden = false;
+            _kasperPaintReview();
+        }
+    });
+export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
+export { svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn };

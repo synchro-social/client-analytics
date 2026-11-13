@@ -1,0 +1,70 @@
+name: Schedule fallback guard
+
+# Called as the first job of every workflow the database timer dispatches
+# (migrations/2026-10-09-github-workflow-dispatch-timer.sql, OPEN_REPAIRS 403).
+#
+# The timer starts those workflows on time through workflow_dispatch. They keep
+# their own `schedule:` block as a fallback, and GitHub still delivers it, hours
+# late, so without this every job ran twice (two pages for one failure, two E2E
+# runs on the test client at once, doubled backups). On a GitHub schedule run
+# this job asks whether the timer already started the same workflow for the
+# newest slot that was due (scripts/schedule-fallback-guard.js). If it did,
+# `run` is 'false' and the caller's other jobs are skipped. If it did not (the
+# timer is down), or the question cannot be answered, `run` is 'true' and the
+# copy runs exactly as before. Callers run this job only for a schedule copy
+# (their own condition, 2026-10-17, session Throttle), so the
+# timer's own runs no longer wait for a runner just to hear 'true'; called for
+# any other event it still answers 'true' without a checkout.
+on:
+  workflow_call:
+    inputs:
+      mirror_timer_failure:
+        description: "Fail a stand-down copy when the timer run it stood down for finished red, so the schedule row is not green over a red night (OPEN_REPAIRS 505)"
+        type: boolean
+        required: false
+        default: false
+    outputs:
+      run:
+        description: "'false' only for a GitHub schedule run whose slot the database timer already started"
+        value: ${{ jobs.decide.outputs.run }}
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    # A copy that arrives within five minutes of its slot waits up to five
+    # minutes for the timer's run, and each API call gives up after 30 seconds.
+    # A guard job that timed out would skip the caller's jobs (fail closed), so
+    # this stays well above that worst case.
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.guard.outputs.run || 'true' }}
+    steps:
+      - name: Fetch the guard script (schedule runs only)
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/schedule-fallback-guard.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Did the database timer already start this workflow?
+        id: guard
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+        run: node scripts/schedule-fallback-guard.js
+      # A run whose jobs were all skipped is a GitHub success. Without this the
+      # Calendar nightly's schedule row stayed green for nine red nights.
+      - name: The timer's run for this slot failed
+        if: inputs.mirror_timer_failure && steps.guard.outputs.run == 'false' && steps.guard.outputs.timer_failed == 'true'
+        env:
+          TIMER_RUN: ${{ steps.guard.outputs.timer_run }}
+          RUN_BASE: ${{ github.server_url }}/${{ github.repository }}/actions/runs
+        run: |
+          echo "::error::This copy did not run (the database timer already did), but the timer's run failed: $RUN_BASE/$TIMER_RUN"
+          exit 1

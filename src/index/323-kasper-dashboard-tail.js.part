@@ -1,0 +1,1111 @@
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _msgInboxLive, _msgMountEmbedded, _msgOnFallback } from './326-core-messages-inbox.js';
+import { svRsKasperOn } from './188-review-stage-switch.js';
+import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
+import {
+  CAL_SUPABASE_URL, _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders,
+  _syncviewStaffIdentitySignature
+} from './100-onboarding-staff-controls.js';
+import { _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
+import { _calComponentsFor } from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, _calMsgAudience, _calMsgIsTweak, _calSetCommentsFor } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _calDeriveThumb } from './160-calendar-organize-ui.js';
+import {
+  _kasperGetSeenAt, _kasperLatestInternalComp, _kasperMarkSeenAt, _kasperOwnedThreadRoots,
+  _kasperRepliesSeenBasis
+} from './180-calendar-native-post-media.js';
+import { _calFmtCommentTime, _calLatestMsgAt, _calLatestMsgCreatedAt, _calMintCommentId, _calNoteAuthorName } from './190-calendar-approval-comments.js';
+import { _sxrKasperLoadQueue, _sxrKasperState } from './290-samples-writes-review.js';
+import { CA_RECENT_KEY, _kasperPersistPost, _kasperSamplesEnabled, _kasperState } from './305-core-kasper-shared.js';
+import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperLoadFilming, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { _cbPurge, _cbSync, _cnRender } from './324-client-onboarding-panel.js';
+import { _svClientHue } from './095-shared-client.js';
+import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-history.js';
+    function _kasperEnsureAllTabCounts() {
+        // The active tab's render path already kicked its own load and set a loading
+        // flag synchronously (before its first await), so the loading/loaded guards
+        // below dedupe it — we never double-fetch the tab that's showing. Each loader
+        // calls _kasperRefreshTabCounts() when it lands.
+        const review = _kasperState.loading ? _kasperReviewInFlight : _kasperLoadReview(true);   // feeds review + replies
+        // On the review tab the other counts are background work: start them
+        // once the queue has painted so they don't contend with its calendar
+        // reads (speed map 2026-09-23 §5). Other tabs keep the eager start.
+        if (_kasperState.tab === 'review' && review) {
+            Promise.resolve(review).then(_kasperEnsureOtherTabCounts, _kasperEnsureOtherTabCounts);
+            return;
+        }
+        _kasperEnsureOtherTabCounts();
+    }
+    function _kasperEnsureOtherTabCounts() {
+        if (typeof _sxrKasperLoadQueue === 'function'
+            && _kasperSamplesEnabled()
+            && !_sxrKasperState.loading && !_sxrKasperState.loaded) {
+            _sxrKasperLoadQueue();
+        }
+        if (!_kasperState.filmingLoading && !_kasperState.filmingData) _kasperLoadFilming(false);
+        if (_ptoEnabled() && _syncviewStaffCan('pto-admin') && !_ptoAdminState.loading && !_ptoAdminState.overview) _ptoLoadAdmin(false);
+        if (_syncviewStaffCan('onboarding')) {
+            const loadOnboarding = tpl => {
+                if (tpl.obvLoading() || Array.isArray(tpl.obvSubs())) return;
+                tpl.obvSetMode('full');
+                tpl.obvEnsureLoaded();
+            };
+            const tpl = svAreaApi('templates');
+            if (tpl) loadOnboarding(tpl);
+            else svArea('templates').then(loadOnboarding, () => {});
+        }
+    }
+    let _kasperRepliesPaintRetry = null;
+    /* Messages tab = the shared Messages inbox (326-core-messages-inbox), or
+       the old replies view while the inbox backend is not deployed yet. */
+    let _kasperRepliesFallbackHooked = false;
+    let _kasperMessagesFromTab = false;
+    function _kasperRenderReplies() {
+        if (!_kasperRepliesFallbackHooked) {
+            _kasperRepliesFallbackHooked = true;
+            _msgOnFallback(() => {
+                _kasperUpdateReplyCount();
+                if (_kasperState.tab === 'replies') _kasperRenderReplies();
+                // Came from this tab and the inbox backend is not there:
+                // back to the Kasper page and its old Messages view.
+                if (_kasperMessagesFromTab) {
+                    _kasperMessagesFromTab = false;
+                    navTo('kasper');
+                    window._kasperGotoTab('replies');
+                }
+            });
+        }
+        if (!_msgInboxLive()) { _kasperRenderRepliesLegacy(); return; }
+        // With the new review page on for this person (188), Messages opens inside the Kasper tab, under its one
+        // header, with no Close button (owner feedback 2026-10-17, Curtain Five). The Messages page stays as it is
+        // for everyone else, and for the header's own Messages button.
+        // Desktop only: the Messages page carries its own phone layout, so a phone keeps opening that page.
+        let wide = true;
+        try { wide = !window.matchMedia || window.matchMedia('(min-width: 861px)').matches; } catch (e) {}
+        if (svRsKasperOn() && wide) {
+            const root = document.getElementById('kasperContent');
+            if (!root) return;
+            _msgMountEmbedded(root);
+            const box = root.querySelector('.msg-embed');
+            if (box) root.style.setProperty('--sv-k-top', Math.max(0, Math.round(box.getBoundingClientRect().top + window.scrollY)) + 'px');
+            return;
+        }
+        // The inbox is its own page now: the Kasper Messages tab opens it, and
+        // the Kasper page itself goes back to Review for the next visit.
+        _kasperFallbackToReviewNow();
+        _kasperMessagesFromTab = true;
+        navTo('messages');
+    }
+    function _kasperRenderRepliesLegacy() {
+        const root = document.getElementById('kasperContent');
+        if (!root) return;
+        // Don't rebuild the inbox out from under a reply being typed — the draft
+        // survives in item._replyDraft, but an innerHTML rebuild drops focus/caret
+        // mid-keystroke. Defer until the compose box blurs (mirrors _kasperPaintReview).
+        const _ae = document.activeElement;
+        if (_ae && _ae.tagName === 'TEXTAREA' && _ae.closest && _ae.closest('#kasperContent')) {
+            if (_kasperRepliesPaintRetry) clearTimeout(_kasperRepliesPaintRetry);
+            _kasperRepliesPaintRetry = setTimeout(_kasperRenderRepliesLegacy, 1200);
+            return;
+        }
+        if (_kasperRepliesPaintRetry) { clearTimeout(_kasperRepliesPaintRetry); _kasperRepliesPaintRetry = null; }
+        _kasperUpdateReplyCount();
+        // Landing straight on Replies (persisted tab) with nothing loaded yet —
+        // kick a fetch; it re-renders this tab when done.
+        if (!_kasperState.lastLoaded && !_kasperState.loading) _kasperLoadReview(true);
+        // Newest conversation first: an inbox reads top-down, most-recent at the
+        // top. Rank by the newest message's created_at (not updated_at) so that
+        // resolving/editing an old thread doesn't bump a stale card to the top.
+        // Sort a copy — _kasperState.replies order is preserved for everything else.
+        const list = (_kasperState.replies || []).slice().sort((a, b) =>
+            String(_calLatestMsgCreatedAt(b.post) || '').localeCompare(String(_calLatestMsgCreatedAt(a.post) || '')));
+        if (!list.length) {
+            const loadingNote = _kasperState.loading && !_kasperState.lastLoaded
+                ? _svLoadingSkeletonHtml('kasper', { label: 'Checking for messages' })
+                : `<div class="kasper-empty">
+                    <div class="kasper-empty-icon"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg></div>
+                    <div class="kasper-empty-title">No new messages</div>
+                    <div class="kasper-empty-sub">When the SMM or client replies to one of your notes or tweaks, it shows up here.</div>
+                </div>`;
+            root.innerHTML = loadingNote;
+            return;
+        }
+        root.innerHTML = `<div class="kasper-replies-list">${list.map(_kasperRepliesCardHtml).join('')}</div>`;
+    }
+    function _kasperRepliesCardHtml(item) {
+        const p = item.post;
+        const pid = p.id;
+        const thumb = _calDeriveThumb(p);
+        const seen = _kasperGetSeenAt(pid);
+        // Group internal messages into threads (root + replies). Only threads
+        // Kasper is part of (he authored or replied on) — a fresh SMM note or
+        // change-request he never touched is not his conversation and stays out
+        // of his Messages inbox, mirroring the inbox gate (_kasperHasUnreadReply).
+        const threads = [];
+        for (const c of _calComponentsFor(p)) {
+            const list = _calCommentsFor(p, c);
+            if (!Array.isArray(list)) continue;
+            const byId = new Map();
+            for (const m of list) if (m && m.id) byId.set(m.id, m);
+            const owned = _kasperOwnedThreadRoots(list, byId);
+            for (const m of list) {
+                if (!m || m.deleted || m.parent_id) continue;           // roots only
+                if (_calMsgAudience(m) !== 'internal') continue;        // internal threads only
+                if (!owned.has(m.id)) continue;                         // only Kasper's own conversations
+                const replies = list.filter(r => r && !r.deleted && r.parent_id === m.id)
+                    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+                threads.push({ root: m, replies, comp: c });
+            }
+        }
+        threads.sort((a, b) => String(a.root.created_at || '').localeCompare(String(b.root.created_at || '')));
+        // A thread is "unread" if it carries a non-Kasper message newer than the
+        // last time he caught up. By default only those show; his own threads
+        // with no new reply are hidden behind a "Show all" toggle.
+        const isUnreadThread = (t) => [t.root, ...t.replies].some(m =>
+            m && m.role !== 'kasper' && String(m.updated_at || m.created_at || '') > seen);
+        const showAll = !!item._showAllReplies;
+        const unreadThreads = threads.filter(isUnreadThread);
+        const shown = showAll ? threads : unreadThreads;
+        const hiddenCount = threads.length - unreadThreads.length;
+        const renderMsg = (m, isReply) => {
+            const author = _calNoteAuthorName(m, m.role === 'client' ? 'Client' : m.role === 'kasper' ? 'Kasper' : 'SMM');
+            const isNew = m.role !== 'kasper' && String(m.updated_at || m.created_at || '') > seen;
+            const typeTag = (!isReply && _calMsgIsTweak(m))
+                ? `<span class="cal-cm-type-tag is-tweak">Tweak${m.round ? ' #' + m.round : ''}</span>`
+                : '';
+            return `<div class="cal-review-comment cal-cm-${m.role || 'smm'}${isReply ? ' is-reply' : ''}${isNew ? ' is-new' : ''}">
+                <div class="cal-review-comment-head"><strong>${_calEsc(author)}</strong>${typeTag}<span class="cal-review-comment-time">${_calEsc(_calFmtCommentTime(m.created_at))}</span></div>
+                <div class="cal-review-comment-body">${_calEsc(m.body || '')}</div>
+            </div>`;
+        };
+        const toggleHtml = showAll
+            ? `<button type="button" class="kasper-replies-showall" onclick="_kasperRepliesToggleAll('${_calEscAttr(pid)}')">Show only new</button>`
+            : (hiddenCount ? `<button type="button" class="kasper-replies-showall" onclick="_kasperRepliesToggleAll('${_calEscAttr(pid)}')">Show all messages</button>` : '');
+        const threadHtml = toggleHtml + shown.map(t =>
+            renderMsg(t.root, false) + t.replies.map(r => renderMsg(r, true)).join('')
+        ).join('');
+        const draft = item._replyDraft || '';
+        const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
+        const calUrl = svRoute.fast(`/#calendar/${encodeURIComponent(item.slug)}/${encodeURIComponent(pid)}`);
+        return `<div class="kasper-replies-card" data-kasper-replies-pid="${_calEscAttr(pid)}">
+            <div class="kasper-replies-head">
+                ${thumb ? `<img class="kasper-replies-thumb" src="${_calEscAttr(thumb)}" alt="" onerror="this.style.display='none'">` : ''}
+                <div class="kasper-replies-meta">
+                    <div class="kasper-replies-client">${_calEsc(item.client)}${(() => {
+                        const roles = new Set();
+                        unreadThreads.forEach(t => [t.root, ...t.replies].forEach(m => {
+                            if (m && m.role !== 'kasper' && String(m.updated_at || m.created_at || '') > seen) roles.add(m.role === 'client' ? 'client' : 'team');
+                        }));
+                        if (!roles.size) return '';
+                        const who = [...roles].map(r => r === 'client' ? 'Client' : 'Team').join(' & ');
+                        return `<span class="kasper-replies-newfrom">New from ${_calEsc(who)}</span>`;
+                    })()}</div>
+                    <div class="kasper-replies-title">${_calEsc(p.name || 'Untitled')}</div>
+                </div>
+                <a class="kasper-replies-open" href="${_calEscAttr(calUrl)}" target="_blank" rel="noopener" title="Open this card in the Calendar">Open<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h6.5V10M12.5 3.5L6.5 9.5M11 9v3.5H3.5V5H7"/></svg></a>
+                <button type="button" class="kasper-replies-read" onclick="_kasperMarkRepliesRead('${_calEscAttr(pid)}')" title="Mark as read and remove from your messages">Mark as read</button>
+            </div>
+            <div class="kasper-replies-thread">${threadHtml || '<div class="cal-review-comment-empty">No messages.</div>'}</div>
+            <div class="cal-review-panel-compose kasper-replies-compose">
+                <textarea class="cal-review-textarea" placeholder="Reply to the team…" oninput="_kasperRepliesDraftInput(this,'${_calEscAttr(pid)}')">${_calEsc(draft)}</textarea>
+                <button type="button" class="cal-review-tweak-btn" ${draft.trim() ? '' : 'disabled'} onclick="_kasperRepliesReply('${_calEscAttr(pid)}')">${sendIco}Reply</button>
+            </div>
+        </div>`;
+    }
+    function _kasperRepliesToggleAll(pid) {
+        const item = (_kasperState.replies || []).find(x => x.post.id === pid);
+        if (!item) return;
+        item._showAllReplies = !item._showAllReplies;
+        _kasperRenderReplies();
+    }
+    function _kasperRepliesDraftInput(ta, pid) {
+        const item = (_kasperState.replies || []).find(x => x.post.id === pid);
+        if (item) item._replyDraft = ta.value;
+        const card = ta.closest('.kasper-replies-card');
+        const btn = card && card.querySelector('.cal-review-tweak-btn');
+        if (btn) btn.disabled = !ta.value.trim();
+    }
+    function _kasperMarkRepliesRead(pid) {
+        const item = (_kasperState.replies || []).find(x => x.post.id === pid);
+        if (item) _kasperMarkSeenAt(pid, _kasperRepliesSeenBasis(item.post) || _calLatestMsgAt(item.post));
+        _kasperState.replies = (_kasperState.replies || []).filter(x => x.post.id !== pid);
+        _kasperRenderReplies();
+    }
+    async function _kasperRepliesReply(pid) {
+        const item = (_kasperState.replies || []).find(x => x.post.id === pid);
+        if (!item) return;
+        const body = String(item._replyDraft || '').trim();
+        if (!body) return;
+        // Continue the conversation on whichever component carries the latest
+        // internal thread, and attach it AS A REPLY under that thread's root so
+        // it stays threaded instead of starting a fresh comment.
+        const comp = _kasperLatestInternalComp(item.post) || 'video';
+        const list = _calCommentsFor(item.post, comp).slice();
+        const byId = new Map();
+        for (const m of list) if (m && m.id) byId.set(m.id, m);
+        const owned = _kasperOwnedThreadRoots(list, byId);
+        let parentRootId = null, latestT = '';
+        for (const m of list) {
+            if (!m || m.deleted) continue;
+            const root = (m.parent_id && byId.has(m.parent_id)) ? byId.get(m.parent_id) : m;
+            if (_calMsgAudience(root) !== 'internal') continue;
+            if (!owned.has(root.id)) continue;   // thread the inbox card to one of Kasper's own conversations
+            const t = String(m.updated_at || m.created_at || '');
+            if (t > latestT) { latestT = t; parentRootId = root.id; }
+        }
+        const now = new Date().toISOString();
+        list.push({
+            id: _calMintCommentId(), parent_id: parentRootId, author: 'Kasper', role: 'kasper',
+            is_tweak: false, audience: 'internal', body: body,
+            created_at: now, updated_at: now, done: false, done_at: '', done_by: '',
+        });
+        _calSetCommentsFor(item.post, comp, list);
+        item.post.updated_at = now;
+        item._replyDraft = '';
+        // Replying means he's caught up — clear it from the inbox.
+        _kasperMarkSeenAt(pid, now);
+        _kasperState.replies = (_kasperState.replies || []).filter(x => x.post.id !== pid);
+        _kasperRenderReplies();
+        try { await _kasperPersistPost(item); } catch (e) { /* surfaced on next load */ }
+    }
+
+    /* ── Review Session ─────────────────────────────────────────── */
+
+    // ── Clients (Kasper › More › Pipeline & Admin) ──────────────────────────
+    // One client's profile at a time, full width (owner's pick, 2026-10-07:
+    // direction A "Dossier" of docs/syncview-design/mockups/clients-redesign).
+    // The default is a search box (the Filming Plans pill, with the shared
+    // client dropdown's arrow keys); "All clients" opens the whole list.
+    // client_profiles grants the browser nothing: the rows come from
+    // analytics-read's admin-only `list_client_profiles`. Edits, the manager
+    // picker and the history go through client-profile-write (admin key AND
+    // an active admin member; the server checks both again).
+    const CA_READ_URL = CAL_SUPABASE_URL + '/functions/v1/analytics-read';
+    const CA_WRITE_URL = CAL_SUPABASE_URL + '/functions/v1/client-profile-write';
+    // The core details, top of the profile, in three colour-coded cards.
+    const CA_GROUPS = [
+        { key: 'team', title: 'Contact and team', tone: 'edit', fields: [['email', 'Email'], ['slack_channel_id', 'Slack channel'], ['creative_channel_id', 'Creative channel'], ['slack_mention_user_id', 'Slack person to tag']] },
+        { key: 'social', title: 'Social accounts', tone: 'asks', fields: [['instagram_handle', 'Instagram'], ['tiktok_handle', 'TikTok'], ['youtube_channel_id', 'YouTube']] },
+        { key: 'publish', title: 'Publishing', tone: 'music', fields: [['postforme_account_id', 'Post for Me'], ['postforme_instagram_account_id', 'Instagram (Post for Me)'], ['postforme_facebook_account_id', 'Facebook Page (Post for Me)'], ['postforme_youtube_account_id', 'YouTube (Post for Me)'], ['postforme_linkedin_account_id', 'LinkedIn (Post for Me)'], ['youtube_made_for_kids', 'YouTube: made for kids'], ['upload_post_profile', 'Upload-Post']] },
+    ];
+    // The client's Post For Me accounts, kept in the profile's `extra`, not in a column (OPEN_REPAIRS 620).
+    // client-profile-write asks Post For Me that each is on the right network before it saves.
+    // YouTube, LinkedIn and "made for kids" added 2026-11-02 (OPEN_REPAIRS 666); the TikTok column is checked too.
+    const CA_EXTRA_FIELDS = ['postforme_instagram_account_id', 'postforme_facebook_account_id', 'postforme_youtube_account_id', 'postforme_linkedin_account_id', 'youtube_made_for_kids'];
+    const CA_ACCOUNT_NETWORK = { postforme_account_id: 'TikTok', postforme_instagram_account_id: 'Instagram', postforme_facebook_account_id: 'Facebook Page', postforme_youtube_account_id: 'YouTube', postforme_linkedin_account_id: 'LinkedIn' };
+    const CA_ACCOUNT_KIND = { TikTok: 'a TikTok account', Instagram: 'an Instagram account', 'Facebook Page': 'a Facebook Page', YouTube: 'a YouTube channel', LinkedIn: 'a LinkedIn account' };
+    // A switch, not a text box: 'true' when on, '' when off (the server removes the key; off when absent).
+    const CA_SWITCH_FIELDS = ['youtube_made_for_kids'];
+    function _caFieldValue(r, k) {
+        if (!r) return '';
+        if (CA_EXTRA_FIELDS.includes(k)) {
+            const ex = r.extra && typeof r.extra === 'object' ? r.extra : {};
+            if (CA_SWITCH_FIELDS.includes(k)) return ex[k] === true || String(ex[k]).toLowerCase() === 'true' ? 'true' : '';
+            return ex[k] == null ? '' : String(ex[k]);
+        }
+        return r[k] == null ? '' : String(r[k]);
+    }
+    // Rarely used (owner, 2026-10-07): folded, low emphasis.
+    const CA_RESEARCH = { title: 'Content research', fields: [['content_description', 'Content description'], ['keywords', 'Keywords'], ['specific_keywords', 'Specific keywords'], ['competitors', 'Competitors']] };
+    // Long free text gets a textarea; everything else is one line.
+    const CA_LONG_FIELDS = ['content_description', 'keywords', 'specific_keywords', 'competitors'];
+    const CA_FIELD_LABELS = Object.fromEntries(CA_GROUPS.concat([CA_RESEARCH]).flatMap(g => g.fields));
+    const CA_SEARCH_SHOWN = 8;
+    const _caFresh = () => ({
+        rows: [], authority: null, loaded: false, loading: false, error: null, search: '', selected: '', showArchived: false, edit: null,
+        searchOpen: false, active: 0, listOpen: false, folds: {},
+        managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false,
+        history: null, historyOpen: false, pfmSync: null,
+    });
+    const _caState = _caFresh();
+    // Bumped by every purge, so a request started under one staff identity
+    // can never repopulate the list after a sign-out or role change.
+    let _caGeneration = 0;
+    function _caPurgeSensitiveState() {
+        _caGeneration++;
+        Object.assign(_caState, _caFresh());
+        _cbPurge();
+        const body = document.getElementById('caBody');
+        if (body) body.innerHTML = '';
+        const pop = document.getElementById('caSearchPop');
+        if (pop) { pop.innerHTML = ''; pop.hidden = true; }
+        const drop = document.getElementById('caDrop');
+        if (drop) { drop.innerHTML = ''; drop.hidden = true; }
+        // The recently opened clients are this staff member's; drop them on sign-out.
+        try { localStorage.removeItem(CA_RECENT_KEY); } catch (e) {}
+    }
+
+    const CA_ICONS = {
+        search: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+        list: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 4h9M5 8h9M5 12h9"/><circle cx="2" cy="4" r=".6" fill="currentColor"/><circle cx="2" cy="8" r=".6" fill="currentColor"/><circle cx="2" cy="12" r=".6" fill="currentColor"/></svg>',
+        mail: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="m2 4 6 5 6-5"/></svg>',
+        slack: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 2v8M10 6v8M2 10h8M6 6h8"/></svg>',
+        brush: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5 13.5 5.5 7 12H4V9z"/><path d="M9 4l3 3"/></svg>',
+        ig: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3.5"/><circle cx="8" cy="8" r="2.8"/><circle cx="11.6" cy="4.4" r=".7" fill="currentColor" stroke="none"/></svg>',
+        tt: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v8.2a2.4 2.4 0 1 1-2.4-2.4"/><path d="M9 2c.4 1.8 1.7 3 3.5 3.1"/></svg>',
+        yt: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2.5"/><path d="M7 6.2v3.6L10 8z" fill="currentColor" stroke="none"/></svg>',
+        pen: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5 13.5 5 5.5 13H3v-2.5z"/></svg>',
+        chev: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>',
+        x: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+        plus: '<svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>',
+    };
+
+    // ---- Links: every value that has a stable address opens it ----
+    // Slack's app_redirect opens a channel by its id in whichever workspace the
+    // person is signed in to, so no workspace id is needed. Post for Me and
+    // Upload-Post have no stable per-account page, so those stay text with a
+    // Copy button.
+    function _caLinkFor(k, raw) {
+        const v = String(raw == null ? '' : raw).trim();
+        if (!v) return null;
+        const url = /^https?:\/\//i.test(v) ? v : '';
+        const handle = v.replace(/^@/, '');
+        switch (k) {
+            case 'email': return /^[^\s@]+@[^\s@]+$/.test(v) ? { href: 'mailto:' + v, text: v, verb: 'Write' } : null;
+            case 'instagram_handle': return { href: url || 'https://www.instagram.com/' + encodeURIComponent(handle) + '/', text: url ? v : '@' + handle };
+            case 'tiktok_handle': return { href: url || 'https://www.tiktok.com/@' + encodeURIComponent(handle), text: url ? v : '@' + handle };
+            case 'youtube_channel_id':
+                if (url) return { href: v, text: v };
+                if (/^@/.test(v)) return { href: 'https://www.youtube.com/' + encodeURIComponent(v).replace('%40', '@'), text: v };
+                return { href: 'https://www.youtube.com/channel/' + encodeURIComponent(v), text: v };
+            case 'slack_channel_id': case 'creative_channel_id':
+                if (url) return { href: v, text: v };
+                return /^[CG][A-Z0-9]{6,}$/.test(v) ? { href: 'https://slack.com/app_redirect?channel=' + encodeURIComponent(v), text: v } : null;
+            default: return url ? { href: v, text: v } : null;
+        }
+    }
+    function _caValueHtml(k, raw) {
+        const v = String(raw == null ? '' : raw).trim();
+        if (CA_SWITCH_FIELDS.includes(k)) return `<span class="ca-val-text" data-ca-switch-value="${k}">${v === 'true' ? 'On' : 'Off'}</span>`;
+        if (!v) return '<span class="ca-empty">Not set</span>';
+        const l = _caLinkFor(k, v);
+        if (l) return `<a class="ca-val-link" href="${_calEscAttr(l.href)}" target="_blank" rel="noopener" data-ca-link="${_calEscAttr(k)}">${_calEsc(l.text)}</a>`;
+        return `<span class="ca-val-text">${_calEsc(v)}</span><button type="button" class="ca-copy" data-ca-copy="${_calEscAttr(v)}" onclick="_caCopy(this)" aria-label="Copy ${_calEscAttr(CA_FIELD_LABELS[k] || 'value')}">Copy</button>`;
+    }
+    function _caCopy(btn) {
+        const v = btn && btn.getAttribute('data-ca-copy');
+        if (!v) return;
+        const done = () => { btn.textContent = 'Copied'; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy'; }, 1400); };
+        try { navigator.clipboard.writeText(v).then(done, () => {}); } catch (e) {}
+    }
+
+    function _caInitials(name) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+    }
+    // Same colour the top-bar client picker gives this client.
+    const _caAvatar = (name, cls) => `<span class="ca-avatar${cls ? ' ' + cls : ''}" style="--ca-h:${_svClientHue(name)}" aria-hidden="true">${_calEsc(_caInitials(name))}</span>`;
+    function _caWhen(iso, withTime) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        return withTime
+            ? d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+            : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    const _caPhone = () => !!(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+
+    // ---- Page frame ----
+    function _caRender() {
+        const el = document.getElementById('kasperContent');
+        if (!el) return;
+        el.innerHTML = `<div class="cc-wrap ca-wrap">
+            <div class="ca-head" id="caHead">
+                <h2 class="cc-title">Clients</h2>
+                <div class="search-bar-wrap ca-search" id="caSearchWrap">
+                    <div class="search-bar-pill">
+                        <input class="search-bar-input ca-search-input" id="caSearch" name="sv-client-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="caSearchPop"
+                            placeholder="${_caPhone() ? (_syncviewStaffCan('clients-admin') ? 'Search' : 'Search clients') : 'Search name or handle'}" value="${_calEscAttr(_caState.search)}" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" aria-label="Search clients by name, handle or email"
+                            oninput="_caSetSearch(this.value)" onfocus="_caSearchFocus()" onkeydown="_caSearchKey(event)">
+                        <button class="search-bar-icon" type="button" tabindex="-1" aria-hidden="true" onclick="document.getElementById('caSearch')?.focus()">${CA_ICONS.search}</button>
+                    </div>
+                    <div class="ca-pop" id="caSearchPop" role="listbox" aria-label="Matching clients" hidden></div>
+                </div>
+                <button type="button" class="ca-allbtn" id="caAllBtn" aria-expanded="${_caState.listOpen}" aria-controls="caDrop" onclick="_caToggleList()" title="All clients">${CA_ICONS.list}<span>All clients</span></button>
+                <div class="ca-drop" id="caDrop" role="dialog" aria-label="All clients" hidden></div>
+                ${_syncviewStaffCan('clients-admin') ? `<button type="button" class="ca-allbtn ca-newbtn" id="caNewBtn" onclick="_cnOpen()" title="New client" aria-label="New client">${CA_ICONS.plus}<span>New client</span></button>` : ''}
+            </div>
+            <div class="ca-create" id="caCreate"></div>
+            <div class="ca-body" id="caBody"></div>
+        </div>`;
+        _caPaint();
+        _cnRender();
+        if (!_caState.loaded && !_caState.loading) _caLoad(false);
+        // A manager list that failed to load is asked for again on the next visit.
+        else if (_caState.loaded && !_caState.managers && !_caState.managersLoading) _caLoadManagers();
+    }
+
+    async function _caLoad(background) {
+        if (_caState.loading) return;
+        const generation = _caGeneration;
+        _caState.loading = true; _caState.error = null;
+        if (!background) _caPaint();
+        let ident = null;
+        const stale = () => generation !== _caGeneration
+            || _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders()) !== _syncviewStaffIdentitySignature(ident);
+        try {
+            ident = await _ccEnsureIdentity();
+            const resp = await fetch(CA_READ_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
+                body: JSON.stringify({ action: 'list_client_profiles' }),
+            });
+            let json = null;
+            try { json = await resp.json(); } catch (e) { json = null; }
+            if (stale()) return;
+            if (resp.status === 401) throw new Error('This needs an Admin sign-in.');
+            if (!resp.ok || !json || !json.ok) throw new Error('Could not load clients (' + ((json && json.error) || ('HTTP ' + resp.status)) + ').');
+            _caState.rows = Array.isArray(json.clients) ? json.clients : [];
+            _caState.authority = json.authority || null;
+            _caState.loaded = true;
+        } catch (e) {
+            if (!stale()) _caState.error = e && e.message ? e.message : String(e);
+        } finally {
+            if (generation === _caGeneration) { _caState.loading = false; _caPaint(); }
+        }
+        if (_caState.loaded && generation === _caGeneration && !_caState.managers) _caLoadManagers();
+    }
+
+    // ---- Talking to client-profile-write (admin key + admin member) ----
+    async function _caEditPost(action, extra, track) {
+        const ident = await _ccEnsureIdentity();
+        const send = () => fetch(CA_WRITE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
+            body: JSON.stringify(Object.assign({ action, member_id: ident.member && ident.member.id }, extra || {})),
+        });
+        const resp = track === false ? await send() : await _writeUiTrackSave('client_profile', ('client_profile_' + action).slice(0, 40), {}, send, { requireOk: true });
+        let json = null;
+        try { json = await resp.json(); } catch (e) { json = null; }
+        return { resp, json: json || {}, ident };
+    }
+
+    // ---- Check Post for Me accounts (admin; L1, OPEN_REPAIRS 666) ----
+    // client-profile-write links each Post for Me account to a client on an exact, unique handle match (the
+    // hourly timer runs the same check) and lists the rest as "needs a person". The answer has safe fields only.
+    const CA_PFM_REASON = {
+        not_connected: 'Not connected in Post for Me.',
+        no_saved_handle_for_network: 'Facebook and LinkedIn have no saved handle to match; paste the ID by hand.',
+        no_client_matches: 'No client has this handle saved.',
+        several_clients_match: 'More than one client has this handle saved.',
+        only_an_archived_client_matches: 'Only an archived client has this handle.',
+        slot_holds_another_account: 'That client already has a different account here.',
+        several_accounts_match: 'Two Post for Me accounts match the same client.',
+        network_not_supported: 'SyncView has no place for this network yet.',
+    };
+    const CA_PFM_NETWORK = { tiktok: 'TikTok', tiktok_business: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
+    const _caPfmReason = r => CA_PFM_REASON[r] || (/^save_refused:/.test(r || '') ? 'The save was refused (' + String(r).slice(13) + '); nothing was changed.' : String(r || ''));
+    const _caClientName = slug => { const r = (_caState.rows || []).find(x => x.slug === slug); return r ? r.display_name : slug; };
+    async function _caPfmSync() {
+        if (!_syncviewStaffCan('clients-admin') || (_caState.pfmSync && _caState.pfmSync.busy)) return;
+        const generation = _caGeneration;
+        _caState.pfmSync = { busy: true };
+        _caPaint();
+        let out;
+        try { out = await _caEditPost('pfm_accounts_sync', {}, false); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
+        if (generation !== _caGeneration) return;
+        const j = out.json || {};
+        _caState.pfmSync = out.resp.status === 200 && j.ok ? { result: j } : { error: j.error || ('HTTP ' + out.resp.status) };
+        if (j.ok && Array.isArray(j.linked) && j.linked.length) _caLoad(true);
+        _caPaint();
+    }
+    function _caPfmSyncHtml() {
+        const st = _caState.pfmSync || {};
+        const btn = `<button type="button" class="cc-btn ca-pfm-btn" id="caPfmBtn" onclick="_caPfmSync()" ${st.busy ? 'disabled' : ''}>${st.busy ? svBusyHtml('Checking…') : 'Check Post for Me accounts'}</button>`;
+        let body = '';
+        if (st.error) {
+            const why = st.error === 'postforme_unreachable' ? 'Post for Me could not be reached. Try again in a minute.'
+                : st.error === 'postforme_not_configured' ? 'The Post for Me key is not set on the server.'
+                : st.error === 'postforme_list_incomplete' ? 'Post for Me has more accounts than SyncView reads at once, so nothing was linked.'
+                : st.error === 'authority_not_syncview' ? 'Accounts can be linked once SyncView is the main copy of client details.'
+                : 'Could not check (' + _calEsc(st.error) + '). Nothing was changed.';
+            body = `<p class="ca-pfm-msg is-error" role="status">${why}</p>`;
+        } else if (st.result) {
+            const r = st.result;
+            // A handle reads @name; a Page or channel name with spaces reads as written.
+            const who = a => { const u = String(a.username || '').replace(/^@/, ''); return `${_calEsc(CA_PFM_NETWORK[a.network] || a.network)} ${u ? (/\s/.test(u) ? _calEsc(u) : '@' + _calEsc(u)) : _calEsc(a.account_id)}`; };
+            const linked = (r.linked || []).map(a => `<li>${who(a)} <span class="ca-pfm-to">to ${_calEsc(_caClientName(a.slug))}</span></li>`).join('');
+            const needs = (r.needs_person || []).map(a => `<li>${who(a)} <span class="ca-pfm-why">${_calEsc(_caPfmReason(a.reason))}</span></li>`).join('');
+            const head = (r.linked || []).length ? `Linked ${r.linked.length} account${r.linked.length === 1 ? '' : 's'}.` : 'Nothing new to link.';
+            body = `<div class="ca-pfm-msg" role="status"><p>${head} ${r.already_linked || 0} already on a client.</p>`
+                + (linked ? `<ul class="ca-pfm-list">${linked}</ul>` : '')
+                + (needs ? `<p>${r.needs_person.length} need${r.needs_person.length === 1 ? 's' : ''} a person:</p><ul class="ca-pfm-list">${needs}</ul>` : '')
+                + '</div>';
+        }
+        return `<div class="ca-pfm" data-ca-pfm>${btn}${body}</div>`;
+    }
+
+    // ---- Search (typing filters at once; ↑ ↓ Enter Esc) ----
+    function _caRecentMap() {
+        try { const m = JSON.parse(localStorage.getItem(CA_RECENT_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; }
+    }
+    function _caRememberOpened(slug) {
+        const m = _caRecentMap();
+        m[slug] = Date.now();
+        const keep = Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 100);
+        const out = {}; for (const k of keep) out[k] = m[k];
+        try { localStorage.setItem(CA_RECENT_KEY, JSON.stringify(out)); } catch (e) {}
+    }
+    const _caName = r => String(r.display_name || r.slug || '');
+    const _caByName = (a, b) => _caName(a).localeCompare(_caName(b), undefined, { sensitivity: 'base' });
+    // Matches on name, handle and email. The clients this person opened most
+    // recently come first; the rest follow alphabetically.
+    function _caFiltered(q) {
+        q = String(q == null ? _caState.search : q).trim().toLowerCase();
+        const rows = (_caState.rows || []).filter(r => {
+            if (r.archived_at && !_caState.showArchived) return false;
+            if (!q) return true;
+            /* The profile shows handles as "@name", and they are stored
+               without the "@" (all 32 Instagram and 18 TikTok handles on
+               2026-10-08), so a handle typed the way it is shown matched
+               nobody. A leading "@" is ignored on both sides for the three
+               handle fields; a bare "@" is not a search. */
+            const bare = q.replace(/^@+/, '');
+            if ([r.display_name, r.slug, r.email, r.instagram_handle, r.tiktok_handle, r.youtube_channel_id]
+                .some(v => String(v || '').toLowerCase().includes(q))) return true;
+            return bare !== q && !!bare && [r.instagram_handle, r.tiktok_handle, r.youtube_channel_id]
+                .some(v => String(v || '').toLowerCase().replace(/^@+/, '').includes(bare));
+        });
+        const recent = _caRecentMap();
+        return rows.slice().sort((a, b) => {
+            const ta = Number(recent[a.slug]) || 0, tb = Number(recent[b.slug]) || 0;
+            if (ta !== tb) return tb - ta;
+            return _caByName(a, b);
+        });
+    }
+    function _caMark(text, q) {
+        const s = String(text || ''); q = String(q || '').trim();
+        const i = q ? s.toLowerCase().indexOf(q.toLowerCase()) : -1;
+        if (i < 0) return _calEsc(s);
+        return _calEsc(s.slice(0, i)) + '<mark>' + _calEsc(s.slice(i, i + q.length)) + '</mark>' + _calEsc(s.slice(i + q.length));
+    }
+    function _caSearchResults() {
+        const q = String(_caState.search || '').trim();
+        if (!q) {
+            const recent = _caRecentMap();
+            const opened = (_caState.rows || []).filter(r => !r.archived_at && recent[r.slug]);
+            return { rows: _caFiltered('').filter(r => opened.includes(r)).slice(0, CA_SEARCH_SHOWN), recent: true };
+        }
+        return { rows: _caFiltered(q).slice(0, CA_SEARCH_SHOWN), recent: false };
+    }
+    /* The Clients tab's three pop-ups (search results, the All clients list and
+       the manager picker) are layers: Escape closes only the top one, a click
+       outside closes it, and focus goes back to what opened it. They are redrawn
+       from state, so this runs after every paint and opens or releases each
+       layer to match. */
+    function _caLayerSync() {
+        const defs = [
+            ['ca-search', () => !!(_caState.searchOpen && document.getElementById('caSearchPop') && !document.getElementById('caSearchPop').hidden), '#caSearchWrap', '#caSearch', reason => { if (reason === 'outside') { _caSearchQuietUntil = Date.now() + 500; document.getElementById('caSearch')?.blur(); } _caState.searchOpen = false; _caPaintSearch(); }],
+            ['ca-list', () => !!_caState.listOpen, '#caDrop', '#caAllBtn', () => _caCloseList()],
+            ['ca-mgr', () => !!_caState.picker, '#caMgrPop', '#caMgrBtn', () => _caMgrClose()],
+        ];
+        for (const [key, isOpen, region, openerSel, close] of defs) {
+            if (isOpen()) svLayerOpen({ key, region, opener: () => document.querySelector(openerSel), isOpen, holdRefresh: false, focusOnClose: key !== 'ca-search', close });   // the search box opens on focus: giving it focus back would only reopen it
+            else svLayerRelease(key);
+        }
+    }
+    function _caPaintSearch() { _caPaintSearchRaw(); _caLayerSync(); }
+    function _caPaintSearchRaw() {
+        const pop = document.getElementById('caSearchPop');
+        const input = document.getElementById('caSearch');
+        if (!pop || !input) return;
+        const { rows, recent } = _caSearchResults();
+        const q = String(_caState.search || '').trim();
+        const open = _caState.searchOpen && _caState.loaded && (rows.length > 0 || !!q);
+        pop.hidden = !open;
+        input.setAttribute('aria-expanded', String(open));
+        if (!open) { pop.innerHTML = ''; input.removeAttribute('aria-activedescendant'); pop._caRows = []; return; }
+        _caState.active = Math.max(0, Math.min(_caState.active, rows.length - 1));
+        pop._caRows = rows;
+        const opts = rows.map((r, i) => `<button type="button" role="option" id="caOpt${i}" class="ca-opt${i === _caState.active ? ' is-active' : ''}" aria-selected="${i === _caState.active}" data-ca-slug="${_calEscAttr(r.slug)}" onmousedown="event.preventDefault()" onclick="_caSelect('${_calEscAttr(r.slug)}')">
+                ${_caAvatar(_caName(r))}<span class="ca-opt-text"><span class="ca-opt-name">${_caMark(_caName(r), q)}</span><span class="ca-opt-sub">${[r.instagram_handle ? _caMark(r.instagram_handle, q) : '', r.email ? _caMark(r.email, q) : ''].filter(Boolean).join(' · ') || 'No handle or email yet'}</span></span>
+            </button>`).join('');
+        pop.innerHTML = (recent ? '<div class="ca-pop-label">Recently opened</div>' : '')
+            + (opts || `<div class="ca-none">No client matches “${_calEsc(q)}”.</div>`)
+            + (rows.length && !_caPhone() ? '<div class="ca-pop-keys"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>' : '');
+        if (rows.length) input.setAttribute('aria-activedescendant', 'caOpt' + _caState.active);
+        else input.removeAttribute('aria-activedescendant');
+    }
+    function _caSetSearch(v) {
+        _caState.search = v || '';
+        _caState.active = 0;
+        _caState.searchOpen = true;
+        if (_caState.listOpen) _caCloseList();
+        _caPaintSearch();
+    }
+    /* Clicking away from the search closes it. The phone bar hands focus back to
+       the box after any redraw, which would open it again at once, so a focus
+       that arrives right after an outside click does not reopen it. */
+    let _caSearchQuietUntil = 0;
+    function _caSearchFocus() { if (Date.now() < _caSearchQuietUntil) return; _caState.searchOpen = true; _caPaintSearch(); }
+    function _caSearchKey(e) {
+        const pop = document.getElementById('caSearchPop');
+        const rows = (pop && pop._caRows) || [];
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            _caState.searchOpen = true;
+            if (rows.length) _caState.active = (_caState.active + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+            _caPaintSearch();
+            document.getElementById('caOpt' + _caState.active)?.scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (rows[_caState.active]) _caSelect(rows[_caState.active].slug);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            _caState.searchOpen = false;
+            _caPaintSearch();
+        }
+    }
+
+    // ---- "All clients" (closed by default; opens under the search) ----
+    function _caToggleList() {
+        _caState.listOpen = !_caState.listOpen;
+        _caState.searchOpen = false;
+        _caPaintSearch();
+        _caPaintList();
+        if (_caState.listOpen) document.querySelector('#caDrop .ca-row')?.focus({ preventScroll: true });
+    }
+    function _caCloseList() { _caState.listOpen = false; _caPaintList(); }
+    function _caToggleArchived() { _caState.showArchived = !_caState.showArchived; _caPaintList(); }
+    function _caPaintList() { _caPaintListRaw(); _caLayerSync(); }
+    function _caPaintListRaw() {
+        const drop = document.getElementById('caDrop');
+        const btn = document.getElementById('caAllBtn');
+        if (btn) btn.setAttribute('aria-expanded', String(_caState.listOpen));
+        if (!drop) return;
+        drop.hidden = !_caState.listOpen;
+        if (!_caState.listOpen) { drop.innerHTML = ''; return; }
+        const all = _caState.rows || [];
+        const archived = all.filter(r => r.archived_at).length;
+        const rows = all.filter(r => _caState.showArchived || !r.archived_at).slice().sort(_caByName);
+        const mgrName = r => { const m = _caManager(r.slug); return m ? m.name : ''; };
+        drop.innerHTML = `<div class="ca-drop-head"><span>${rows.length} client${rows.length === 1 ? '' : 's'}</span>
+                ${archived ? `<button type="button" class="ca-link" onclick="_caToggleArchived()">${_caState.showArchived ? 'Hide' : 'Show'} ${archived} archived</button>` : ''}
+                <button type="button" class="ca-iconbtn" onclick="_caCloseList()" aria-label="Close the list">${CA_ICONS.x}</button></div>
+            <ul class="ca-list">${rows.map(r => `<li><button type="button" class="ca-row${r.slug === _caState.selected ? ' is-active' : ''}${r.archived_at ? ' is-archived' : ''}" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">
+                ${_caAvatar(_caName(r))}<span class="ca-row-text"><span class="ca-row-name">${_calEsc(_caName(r))}</span><span class="ca-row-sub">${_calEsc(mgrName(r) || r.instagram_handle || r.email || 'No handle or email yet')}</span></span>
+            </button></li>`).join('') || '<li class="ca-none">No clients yet.</li>'}</ul>`;
+    }
+    // One listener for the whole tab: a click outside closes the search and the list.
+    let _caOutsideBound = false;
+    function _caBindOutside() {
+        if (_caOutsideBound) return;
+        _caOutsideBound = true;
+        document.addEventListener('click', e => {
+            const t = e.target;
+            // A click that redrew its own panel (Show archived, a manager) has
+            // a detached target: it was inside, so nothing closes.
+            if (!t || !t.closest || !t.isConnected) return;
+            if (_caState.searchOpen && !t.closest('#caSearchWrap')) { _caState.searchOpen = false; _caPaintSearch(); }
+            if (_caState.listOpen && !t.closest('#caDrop') && !t.closest('#caAllBtn')) _caCloseList();
+            if (_caState.picker && !t.closest('#caMgrPop') && !t.closest('#caMgrBtn')) _caMgrClose();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape') return;
+            if (_caState.picker) { _caMgrClose(); document.getElementById('caMgrBtn')?.focus(); }
+            else if (_caState.listOpen) { _caCloseList(); document.getElementById('caAllBtn')?.focus(); }
+        });
+    }
+
+    function _caSelect(slug) {
+        if (_caState.edit && _caState.edit.slug !== slug && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
+        if (_caState.edit && _caState.edit.slug !== slug) _caState.edit = null;
+        if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
+        _caState.selected = slug || '';
+        if (slug) _caRememberOpened(slug);
+        _caState.search = '';
+        _caState.searchOpen = false;
+        _caState.listOpen = false;
+        const input = document.getElementById('caSearch');
+        if (input) { input.value = ''; input.blur(); }
+        _caPaintSearch();
+        _caPaintList();
+        _caPaint();
+        if (slug) { try { document.getElementById('caHead')?.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    }
+
+    // ---- Social media manager (one per client; changed through the picker) ----
+    async function _caLoadManagers() {
+        if (_caState.managersLoading) return;
+        const generation = _caGeneration;
+        _caState.managersLoading = true;
+        _caState.managersError = null;
+        _caPaint();
+        let out;
+        try { out = await _caEditPost('list_managers', {}, false); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
+        if (generation !== _caGeneration) return;
+        _caState.managersLoading = false;
+        if (out.resp.status === 200 && out.json.ok) {
+            _caState.managers = (Array.isArray(out.json.managers) ? out.json.managers : []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+            _caState.assignments = out.json.assignments && typeof out.json.assignments === 'object' ? out.json.assignments : {};
+            _caState.managersError = null;
+        } else {
+            _caState.managersError = out.json.error || ('HTTP ' + out.resp.status);
+        }
+        _caPaint();
+    }
+    function _caManager(slug) {
+        const m = _caState.assignments && _caState.assignments[slug];
+        return m ? ((_caState.managers || []).find(x => x.slug === m) || { slug: m, name: m }) : null;
+    }
+    function _caMgrToggle() {
+        if (!_caState.managers || _caState.pickerBusy) return;
+        _caState.picker = !_caState.picker;
+        _caPaint();
+        if (_caState.picker) document.querySelector('#caMgrPop .ca-mgr-opt.is-current, #caMgrPop .ca-mgr-opt')?.focus({ preventScroll: true });
+    }
+    function _caMgrClose() { if (!_caState.picker) return; _caState.picker = false; _caPaint(); }
+    function _caMgrPickerHtml(r) {
+        if (!_caState.picker) return '';
+        const cur = (_caState.assignments || {})[r.slug] || '';
+        const counts = {};
+        for (const m of Object.values(_caState.assignments || {})) counts[m] = (counts[m] || 0) + 1;
+        const opts = (_caState.managers || []).map(m => `<button type="button" role="menuitemradio" aria-checked="${m.slug === cur}" class="ca-mgr-opt${m.slug === cur ? ' is-current' : ''}" data-ca-mgr="${_calEscAttr(m.slug)}" onclick="_caMgrPick('${_calEscAttr(m.slug)}')" ${_caState.pickerBusy ? 'disabled' : ''}>
+                <span class="ca-mgr-check" aria-hidden="true">${m.slug === cur ? '✓' : ''}</span>${_caAvatar(m.name, 'is-sm')}<span class="ca-mgr-name">${_calEsc(m.name)}</span><span class="ca-mgr-count">${counts[m.slug] || 0} client${counts[m.slug] === 1 ? '' : 's'}</span>
+            </button>`).join('');
+        return `${_caPhone() ? '<div class="ca-scrim" onclick="_caMgrClose()"></div>' : ''}<div class="ca-mgr-pop" id="caMgrPop" role="menu" aria-label="Social media manager for ${_calEscAttr(_caName(r))}">
+                <div class="ca-mgr-title">Social media manager${_caPhone() ? ' for ' + _calEsc(_caName(r)) : ''}</div>
+                ${opts || '<div class="ca-none">No managers yet.</div>'}
+                <div class="ca-mgr-foot">One manager per client. The change is kept in the history, and the Sheet copy follows.</div>
+            </div>`;
+    }
+    async function _caMgrPick(managerSlug) {
+        const r = (_caState.rows || []).find(x => x.slug === _caState.selected);
+        if (!r || _caState.pickerBusy) return;
+        const cur = (_caState.assignments || {})[r.slug] || '';
+        if (managerSlug === cur) { _caMgrClose(); return; }
+        const generation = _caGeneration;
+        _caState.pickerBusy = true; _caPaint();
+        let out;
+        try { out = await _caEditPost('assign_manager', { slug: r.slug, manager_slug: managerSlug, expected_manager_slug: cur }); }
+        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
+        if (generation !== _caGeneration) return;
+        _caState.pickerBusy = false;
+        const j = out.json;
+        if (out.resp.status === 200 && j.ok) {
+            _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || managerSlug });
+            _caState.picker = false;
+            _caState.history = null;
+            _caLoadHistory();
+            const m = _caManager(r.slug);
+            if (typeof showToast === 'function') showToast(`${m ? m.name : 'The new manager'} now manages ${_caName(r)}`);
+        } else if (j.error === 'manager_changed') {
+            _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || '' });
+            if (!j.manager_slug) delete _caState.assignments[r.slug];
+            if (typeof showToast === 'function') showToast('Someone changed this manager a moment ago. Check it and pick again.');
+        } else {
+            const why = j.error === 'authority_not_syncview' ? 'SyncView is not the main copy of the client list yet.'
+                : out.resp.status === 401 || out.resp.status === 403 ? 'Changing the manager needs an Admin sign-in.'
+                : 'Could not change the manager (' + (j.error || ('HTTP ' + out.resp.status)) + '). Nothing was changed.';
+            if (typeof showToast === 'function') showToast(why);
+        }
+        _caPaint();
+    }
+
+    // ---- History (newest first; details and manager moves) ----
+    async function _caToggleHistory() {
+        _caState.historyOpen = !_caState.historyOpen;
+        _caPaint();
+        return _caLoadHistory();
+    }
+    /* Reads the history when it is open and not loaded. A save or a manager
+       change clears the loaded history so the new entry shows; with the panel
+       open that used to leave "Loading the history…" on screen for good,
+       because only the toggle ever fetched. Both now call this. */
+    async function _caLoadHistory() {
+        if (!_caState.historyOpen || _caState.history) return;
+        const slug = _caState.selected, generation = _caGeneration;
+        let out;
+        try { out = await _caEditPost('history', { slug }, false); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
+        if (generation !== _caGeneration || _caState.selected !== slug) return;
+        _caState.history = out.resp.status === 200 && out.json.ok ? { edits: out.json.edits || [], moves: out.json.manager_moves || [] } : { error: out.json.error || ('HTTP ' + out.resp.status) };
+        _caPaint();
+    }
+    function _caHistoryHtml() {
+        if (!_caState.historyOpen) return '';
+        const h = _caState.history;
+        if (!h) return '<div class="ca-hist"><div class="ca-hist-row">Loading the history…</div></div>';
+        if (h.error) return `<div class="ca-hist"><div class="ca-hist-row is-error">Could not load the history (${_calEsc(h.error)}).</div></div>`;
+        const mgr = s => { if (!s) return 'nobody'; const m = (_caState.managers || []).find(x => x.slug === s); return m ? m.name : s; };
+        const val = v => (String(v == null ? '' : v).trim() ? `“${_calEsc(String(v).trim().slice(0, 80))}”` : '<i>empty</i>');
+        const items = [
+            ...h.edits.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} changed ${_calEsc(CA_FIELD_LABELS[e.field] || CA_FIELD_LABELS[String(e.field).replace(/^extra\./, '')] || e.field)} from ${val(e.old_value)} to ${val(e.new_value)}` })),
+            ...h.moves.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} moved the client from ${_calEsc(mgr(e.old_manager_slug))} to ${_calEsc(mgr(e.new_manager_slug))}` })),
+        ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        return `<div class="ca-hist">${items.length ? items.map(i => `<div class="ca-hist-row"><span class="ca-hist-when">${_calEsc(_caWhen(i.at, true))}</span><span>${i.text}</span></div>`).join('') : '<div class="ca-hist-row">No edits recorded yet.</div>'}</div>`;
+    }
+
+    // ---- Editing (admin only; the server re-checks the admin key and member) ----
+    function _caEditRow() {
+        const ed = _caState.edit;
+        return ed ? (_caState.rows || []).find(r => r.slug === ed.slug) || null : null;
+    }
+    function _caEditChanges() {
+        const ed = _caState.edit, r = _caEditRow();
+        if (!ed || !r) return {};
+        const out = {};
+        for (const [k, v] of Object.entries(ed.draft)) {
+            if (String(v).trim() !== _caFieldValue(r, k).trim()) out[k] = String(v);
+        }
+        return out;
+    }
+    function _caEditDirty() { return Object.keys(_caEditChanges()).length > 0; }
+    function _caEditStart(slug) {
+        if (!_syncviewStaffCan('clients-admin')) return;
+        _caState.edit = { slug, draft: {}, saving: false, message: '', messageKind: '', conflictFields: null };
+        _caState.picker = false;
+        _caPaint();
+        const first = document.querySelector('#caDetail .ca-input');
+        if (first && !_caPhone()) { try { first.focus(); } catch (e) {} }
+    }
+    function _caEditInput(el) {
+        const ed = _caState.edit;
+        if (!ed || !el) return;
+        ed.draft[el.getAttribute('data-ca-field')] = el.value;
+    }
+    function _caEditSwitch(el) {
+        const ed = _caState.edit;
+        if (!ed || !el || ed.saving) return;
+        const on = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', String(on));
+        const lbl = el.querySelector('.ca-switch-label');
+        if (lbl) lbl.textContent = on ? 'On' : 'Off';
+        ed.draft[el.getAttribute('data-ca-field')] = on ? 'true' : '';
+    }
+    function _caEditCancel() {
+        if (_caEditDirty() && !confirm('Discard your unsaved changes?')) return;
+        _caState.edit = null;
+        _caPaint();
+    }
+    function _caEditSay(message, kind) {
+        if (!_caState.edit) return;
+        _caState.edit.message = message;
+        _caState.edit.messageKind = kind || '';
+    }
+    function _caReplaceRow(row) {
+        if (!row || !row.slug) return;
+        const i = (_caState.rows || []).findIndex(r => r.slug === row.slug);
+        if (i >= 0) _caState.rows[i] = Object.assign({}, _caState.rows[i], row);
+    }
+    const _caNative = () => !!(_caState.authority && _caState.authority.source === 'syncview');
+    async function _caEditSave() {
+        const ed = _caState.edit, r = _caEditRow();
+        if (!ed || !r || ed.saving) return;
+        const changes = _caEditChanges();
+        if (!Object.keys(changes).length) { _caEditSay('Nothing changed yet.', ''); _caPaint(); return; }
+        const generation = _caGeneration;
+        ed.saving = true; ed.conflictFields = null; _caEditSay('', ''); _caPaint();
+        let out = null;
+        try {
+            out = await _caEditPost('update_client_profile', { slug: r.slug, expected_updated_at: r.updated_at, changes });
+        } catch (e) {
+            out = { resp: { status: 0 }, json: { error: e && e.message ? e.message : 'network_error' } };
+        }
+        /* The save landed even if the person has moved on. Opening another
+           client while "Saving…" was showing discarded the edit form, and this
+           then returned before taking the saved row: no "Saved", the old
+           values and old version stayed in the list for the rest of the
+           session, and the next edit of that client was refused with "Someone
+           else saved this client a moment ago" (it was them). Adopt the saved
+           row first; only the form handling below needs the form to be there. */
+        if (generation === _caGeneration && _caState.edit !== ed
+            && out.resp.status === 200 && out.json && out.json.ok && out.json.row) {
+            _caReplaceRow(out.json.row);
+            _caPaint();
+            if (typeof showToast === 'function') showToast('Saved');
+            return;
+        }
+        if (generation !== _caGeneration || _caState.edit !== ed) return;
+        ed.saving = false;
+        const { resp, json } = out;
+        const names = list => (list || []).map(k => CA_FIELD_LABELS[k] || k).join(', ');
+        if (resp.status === 200 && json.ok) {
+            _caReplaceRow(json.row);
+            _caState.edit = null;
+            _caState.history = null;
+            _caPaint();
+            _caLoadHistory();
+            if (typeof showToast === 'function') showToast(json.native ? 'Saved' : 'Saved to the sheet and SyncView');
+            return;
+        }
+        const err = json.error || ('HTTP ' + resp.status);
+        if (err === 'sheet_changed') {
+            ed.conflictFields = json.fields || [];
+            _caEditSay(`Someone changed this client in the sheet since you opened it (${_calEsc(names(json.fields))}). Nothing was saved. <button type="button" class="cc-btn" onclick="_caEditRefresh()">Load the sheet's values</button>`, 'error');
+        } else if (err === 'client_profile_version_conflict') {
+            _caReplaceRow(json.row);
+            _caEditSay('Someone else saved this client a moment ago. Your changes are still here; check them and save again.', 'error');
+        } else if (err === 'sheet_not_configured') {
+            _caEditSay(`Saving is not switched on yet: the sheet has not been connected${json.service_account ? ` (share it with ${_calEsc(json.service_account)})` : ''}. Nothing was saved.`, 'error');
+        } else if (err === 'sheet_not_shared' || err === 'sheet_not_editable') {
+            _caEditSay('SyncView cannot edit the Clients Info sheet yet (it needs Editor access). Nothing was saved.', 'error');
+            // Ask the server which Google account to share with (admin-only
+            // status action) and add it to the message.
+            _caEditPost('status').then(({ resp: sr, json: st }) => {
+                if (generation !== _caGeneration || _caState.edit !== ed || !sr.ok || !st.ok || !st.service_account) return;
+                _caEditSay(`SyncView cannot edit the Clients Info sheet yet. Share the sheet as <b>Editor</b> with <code class="ca-sa">${_calEsc(st.service_account)}</code>, then save again. Nothing was saved.`, 'error');
+                _caPaint();
+            }).catch(() => {});
+        } else if (err === 'bad_value' && json.field === 'slack_mention_user_id') {
+            // "Notify client" at-mentions this person, so only a real Slack member id is kept.
+            ed.conflictFields = ['slack_mention_user_id'];
+            _caEditSay('"Slack person to tag" needs a Slack member ID, which starts with U (for example U0123ABCD). In Slack, open the client\'s profile, click the three dots and choose "Copy member ID". Nothing was saved.', 'error');
+        } else if (err === 'bad_value' && CA_ACCOUNT_NETWORK[json.field]) {
+            ed.conflictFields = [json.field];
+            _caEditSay(`"${_calEsc(CA_FIELD_LABELS[json.field])}" needs the Post for Me connection ID, which starts with spc_. Copy it from the ${CA_ACCOUNT_NETWORK[json.field]}'s row in Post for Me. Nothing was saved.`, 'error');
+        } else if (/^postforme_/.test(err) && CA_ACCOUNT_NETWORK[json.field]) {
+            ed.conflictFields = [json.field];
+            const net = CA_ACCOUNT_NETWORK[json.field];
+            const why = {
+                postforme_account_unknown: 'Post for Me does not know that connection ID. Check it was copied whole.',
+                postforme_wrong_platform: `That Post for Me connection is not ${CA_ACCOUNT_KIND[net]}. Copy the ID from the ${net} row.`,
+                postforme_account_taken: 'That Post for Me account is already on another client. Each account can be on one client only.',
+                postforme_platform_unknown: 'Post for Me did not say which network that connection is on.',
+                postforme_unreachable: 'Post for Me could not be reached to check it. Try again in a minute.',
+                postforme_not_configured: 'The Post for Me key is not set on the server, so the account cannot be checked.',
+            }[err] || 'Post for Me could not confirm which network that connection is on.';
+            _caEditSay(_calEsc(why) + ' Nothing was saved.', 'error');
+        } else if (err === 'authority_not_syncview') {
+            _caEditSay('The Post for Me accounts can be saved here once SyncView is the main copy of client details. Nothing was saved.', 'error');
+        } else if (err === 'field_not_editable') {
+            const what = CA_ACCOUNT_NETWORK[json.field] ? `"${_calEsc(CA_FIELD_LABELS[json.field])}"` : json.field === 'slack_mention_user_id' || !json.field ? '"Slack person to tag"' : 'That field';
+            _caEditSay(what + ' cannot be saved until its database update is applied. Nothing was saved.', 'error');
+        } else if (err === 'saved_to_sheet_only') {
+            _caEditSay('Saved to the sheet, but SyncView\'s copy did not update. The daily copy will bring it in; open the tab again later.', 'error');
+        } else if (resp.status === 401 || resp.status === 403) {
+            _caEditSay('Saving needs an Admin sign-in.', 'error');
+        } else {
+            _caEditSay('Could not save (' + _calEsc(err) + '). Nothing was changed.', 'error');
+        }
+        _caPaint();
+    }
+    async function _caEditRefresh() {
+        const ed = _caState.edit, r = _caEditRow();
+        if (!ed || !r || ed.saving) return;
+        const generation = _caGeneration;
+        ed.saving = true; _caPaint();
+        let out = null;
+        try { out = await _caEditPost('refresh_from_sheet', { slug: r.slug }); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
+        if (generation !== _caGeneration || _caState.edit !== ed) return;
+        ed.saving = false;
+        if (out.resp.status === 200 && out.json.ok) {
+            _caReplaceRow(out.json.row);
+            // Keep what the editor typed, except in the fields the sheet changed.
+            for (const k of ed.conflictFields || []) delete ed.draft[k];
+            ed.conflictFields = null;
+            _caEditSay('Loaded the latest values from the sheet. Your other changes are kept; save when ready.', '');
+        } else {
+            _caEditSay('Could not load the sheet (' + _calEsc(out.json.error || ('HTTP ' + out.resp.status)) + ').', 'error');
+        }
+        _caPaint();
+    }
+
+    // ---- The profile ----
+    // Remember which folded sections are open across repaints (not while editing, which opens them all).
+    function _caFold(key, open) { if (!_caState.edit) _caState.folds[key] = !!open; }
+    function _caDetailHtml(r) {
+        const ed = _caState.edit && _caState.edit.slug === r.slug ? _caState.edit : null;
+        const input = (k, label) => {
+            const v = k in ed.draft ? ed.draft[k] : _caFieldValue(r, k);
+            const flag = ed.conflictFields && ed.conflictFields.includes(k) ? ' is-conflict' : '';
+            if (CA_SWITCH_FIELDS.includes(k)) {
+                const on = String(v) === 'true';
+                return `<button type="button" class="ca-switch${flag}" role="switch" id="caIn_${k}" data-ca-field="${k}" aria-checked="${on}" aria-label="${_calEscAttr(label)}" onclick="_caEditSwitch(this)" ${ed.saving ? 'disabled' : ''}><span class="ca-switch-track" aria-hidden="true"><span class="ca-switch-knob"></span></span><span class="ca-switch-label">${on ? 'On' : 'Off'}</span></button>`;
+            }
+            const attrs = `id="caIn_${k}" data-ca-field="${k}" oninput="_caEditInput(this)" ${ed.saving ? 'disabled' : ''} aria-label="${_calEscAttr(label)}"`;
+            return CA_LONG_FIELDS.includes(k)
+                ? `<textarea class="ca-input${flag}" rows="3" ${attrs}>${_calEsc(v)}</textarea>`
+                : `<input class="ca-input${flag}" type="text" autocomplete="off" spellcheck="false" value="${_calEscAttr(v)}" ${attrs}>`;
+        };
+        const field = ([k, label]) => ed
+            ? `<div class="ca-field${CA_LONG_FIELDS.includes(k) ? ' is-wide' : ''}"><dt><label for="caIn_${k}">${_calEsc(label)}</label></dt><dd>${input(k, label)}</dd></div>`
+            : `<div class="ca-field"><dt>${_calEsc(label)}</dt><dd>${_caValueHtml(k, _caFieldValue(r, k))}</dd></div>`;
+        const pfmCheck = !ed && !r.archived_at && _syncviewStaffCan('clients-admin') ? _caPfmSyncHtml() : '';
+        const cards = CA_GROUPS.map(g => `<section class="ca-card ca-group is-${g.tone}" data-ca-group="${g.key}"><h4>${_calEsc(g.title)}</h4><dl>${g.fields.map(field).join('')}</dl>${g.key === 'publish' ? pfmCheck : ''}</section>`).join('');
+        // One row of the most-used jumps, under the name.
+        const reach = [['email', 'Email', CA_ICONS.mail], ['slack_channel_id', 'Slack', CA_ICONS.slack], ['creative_channel_id', 'Creative', CA_ICONS.brush],
+            ['instagram_handle', 'Instagram', CA_ICONS.ig], ['tiktok_handle', 'TikTok', CA_ICONS.tt], ['youtube_channel_id', 'YouTube', CA_ICONS.yt]]
+            .map(([k, label, icon]) => { const l = _caLinkFor(k, r[k]); return l ? `<a class="ca-reach-btn" href="${_calEscAttr(l.href)}" target="_blank" rel="noopener" data-ca-reach="${k}">${icon}<span>${label}</span></a>` : ''; }).join('');
+        const m = _caManager(r.slug);
+        const canEdit = !r.archived_at && _syncviewStaffCan('clients-admin');
+        const mgrLabel = _caState.managers ? (m ? _calEsc(m.name) : 'Nobody yet') : 'Loading…';
+        // A failed manager load offers to try again instead of a dead chip.
+        const mgrRetry = !_caState.managers && _caState.managersError && !_caState.managersLoading
+            ? `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" onclick="_caLoadManagers()"><span class="ca-mgr-lbl">Manager not loaded.</span><span class="ca-mgr-cur">Try again</span></button></div>` : '';
+        const mgrBtn = mgrRetry || `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" aria-haspopup="menu" aria-expanded="${_caState.picker}" onclick="_caMgrToggle()" ${!_caState.managers || !canEdit || ed || _caState.pickerBusy ? 'disabled' : ''}>
+                ${m ? _caAvatar(m.name, 'is-sm') : ''}<span class="ca-mgr-lbl">Managed by</span><span class="ca-mgr-cur">${_caState.pickerBusy ? svBusyHtml('Saving…') : mgrLabel}</span>${_caState.managers && canEdit && !ed ? CA_ICONS.chev : ''}
+            </button>${_caMgrPickerHtml(r)}</div>`;
+        const research = `<details class="ca-fold ca-group" data-ca-fold="research"${ed || _caState.folds.research ? ' open' : ''} ontoggle="_caFold('research', this.open)"><summary><h4>${_calEsc(CA_RESEARCH.title)}</h4><span class="ca-fold-tag">Rarely needed</span></summary><dl>${CA_RESEARCH.fields.map(field).join('')}</dl></details>`;
+        const extra = r.extra && typeof r.extra === 'object' ? Object.entries(r.extra).filter(([k, v]) => !CA_EXTRA_FIELDS.includes(k) && String(v == null ? '' : v).trim()) : [];
+        const extraHtml = extra.length && !ed ? `<details class="ca-fold ca-group" data-ca-fold="extra"${_caState.folds.extra ? ' open' : ''} ontoggle="_caFold('extra', this.open)"><summary><h4>Other sheet columns</h4></summary><dl>${extra.map(([k, v]) => `<div class="ca-field"><dt>${_calEsc(k)}</dt><dd>${_calEsc(String(v))}</dd></div>`).join('')}</dl></details>` : '';
+        const onboarding = `<details class="ca-fold ca-group ca-onb" data-ca-fold="onboarding"${_caState.folds.onboarding ? ' open' : ''} ontoggle="_caFold('onboarding', this.open)"><summary><h4>Onboarding</h4><span class="ca-admin-pill">Admin</span><span class="ca-fold-tag" id="caOnbSummary"></span></summary><div class="cb-mount" id="caOnboarding"></div></details>`;
+        return `<header class="ca-hero ca-detail-head" style="--ca-h:${_svClientHue(_caName(r))}">
+                <div class="ca-hero-top">
+                    ${_caAvatar(_caName(r), 'is-lg')}
+                    <div class="ca-hero-id">
+                        <h3>${_calEsc(_caName(r))}</h3>
+                        <div class="ca-meta"><span class="ca-slug">${_calEsc(r.slug)}</span>${r.archived_at ? `<span class="ca-pill is-archived">Archived ${_calEsc(_caWhen(r.archived_at))}</span>` : ''}</div>
+                        ${mgrBtn}
+                    </div>
+                    ${!ed && canEdit ? `<button type="button" class="cc-btn ca-edit-btn" onclick="_caEditStart('${_calEscAttr(r.slug)}')">${CA_ICONS.pen}Edit</button>` : ''}
+                </div>
+                ${!ed && reach ? `<div class="ca-reach">${reach}</div>` : ''}
+            </header>
+            ${ed && ed.message ? `<div class="ca-msg${ed.messageKind ? ' is-' + ed.messageKind : ''}" role="${ed.messageKind === 'error' ? 'alert' : 'status'}">${ed.message}</div>` : ''}
+            <div class="ca-cards">${cards}</div>
+            <div class="cb-mount ca-hs" id="caHubspot"></div>
+            <div class="ca-lower">${research}${extraHtml}${onboarding}</div>
+            ${ed ? `<div class="ca-editbar">
+                <span class="ca-editnote">${_caNative() ? 'Saves only if nobody changed this client since you opened it. Every change is kept in the history.' : 'Saves to the Clients Info sheet first, then SyncView.'}</span>
+                <button type="button" class="cc-btn" onclick="_caEditCancel()" ${ed.saving ? 'disabled' : ''}>Cancel</button>
+                <button type="button" class="cc-btn primary ca-save" onclick="_caEditSave()" ${ed.saving ? 'disabled' : ''}>${ed.saving ? svBusyHtml('Saving…') : 'Save changes'}</button>
+            </div>` : ''}
+            <footer class="ca-prov">Last saved ${_calEsc(_caWhen(r.updated_at) || 'unknown')} by ${_calEsc(r.updated_by || 'unknown')} · <button type="button" class="ca-link" id="caHistBtn" aria-expanded="${_caState.historyOpen}" onclick="_caToggleHistory()">${_caState.historyOpen ? 'Hide history' : 'See history'}</button>${_caHistoryHtml()}</footer>`;
+    }
+
+    function _caLandingHtml() {
+        const recent = _caRecentMap();
+        const opened = (_caState.rows || []).filter(r => !r.archived_at && recent[r.slug]).sort((a, b) => recent[b.slug] - recent[a.slug]).slice(0, 6);
+        const active = (_caState.rows || []).filter(r => !r.archived_at).length;
+        const archived = (_caState.rows || []).length - active;
+        return `<div class="ca-land">
+                <p class="ca-land-lead" data-ca-active="${active}" data-ca-archived="${archived}">${active} client${active === 1 ? '' : 's'}. Search above, or open All clients.</p>
+                ${opened.length ? `<div class="ca-land-label">Recently opened</div><div class="ca-recent">${opened.map(r => `<button type="button" class="ca-chip" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">${_caAvatar(_caName(r), 'is-sm')}${_calEsc(_caName(r))}</button>`).join('')}</div>` : ''}
+            </div>`;
+    }
+
+    function _caPaint() { _caPaintRaw(); _caLayerSync(); }
+    function _caPaintRaw() {
+        _caBindOutside();
+        const body = document.getElementById('caBody');
+        if (!body) return;
+        if (_caState.loading && !_caState.loaded) { body.innerHTML = `<div class="ca-status">Loading clients…</div>`; return; }
+        if (_caState.error && !_caState.loaded) { body.innerHTML = `<div class="ca-status is-error">${_calEsc(_caState.error)} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>`; return; }
+        const selected = (_caState.rows || []).find(r => r.slug === _caState.selected) || null;
+        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded. <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
+        // Keep the typed text and focus if a repaint lands while someone is editing.
+        const activeEl = document.activeElement;
+        const focusId = activeEl && body.contains(activeEl) && activeEl.id ? activeEl.id : '';
+        body.innerHTML = staleNote + (selected ? `<div class="ca-detail" id="caDetail">${_caDetailHtml(selected)}</div>` : _caLandingHtml());
+        if (focusId) { const el = document.getElementById(focusId); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
+        _cbSync(selected);
+        _caPaintSearch();
+        _caPaintList();
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _caCloseList, _caCopy, _caEditCancel, _caEditInput, _caEditRefresh, _caEditSave, _caEditStart,
+        _caEditSwitch, _caFold, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick, _caMgrToggle, _caPfmSync,
+        _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived, _caToggleHistory,
+        _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput, _kasperRepliesReply,
+        _kasperRepliesToggleAll
+    });
+export {
+  _caPurgeSensitiveState, _caRender, _kasperEnsureAllTabCounts, _kasperMarkRepliesRead,
+  _kasperRenderReplies, _kasperRepliesDraftInput, _kasperRepliesReply, _kasperRepliesToggleAll
+};

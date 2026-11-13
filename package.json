@@ -1,0 +1,35 @@
+{
+  "name": "client-analytics",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SyncView — single-file calendar app (index.html) plus its automated test suites.",
+  "scripts": {
+    "test": "node test/run-all.js",
+    "test:unit": "node test/run-all.js",
+    "test:e2e": "node qa/run-probes.js",
+    "test:prod-pixel": "node docs/syncview-design/tests/pixel-wired.js",
+    "test:prod-polish": "node docs/syncview-design/tests/prod-polish-gate.js",
+    "test:prod-a11y": "node docs/syncview-design/tests/prod-a11y-focus.js",
+    "test:prod-boot": "node docs/syncview-design/tests/prod-boot-budget.js",
+    "test:b4-login": "node docs/syncview-design/tests/b4-staff-login.js",
+    "test:pto-ui": "node docs/syncview-design/tests/pto-ui-polish.js",
+    "test:pto-lifecycle": "node qa/pto-lifecycle/run.js",
+    "test:pto-live-drill": "node qa/pto-lifecycle/live-drill.js",
+    "test:boot": "node qa/boot/client-entry-sequence.js",
+    "test:prod-layout": "node docs/syncview-design/tests/prod-layout-polish.js",
+    "test:prod-scroll": "node docs/syncview-design/tests/prod-list-scroll-containment.js",
+    "test:prod-review": "node docs/syncview-design/tests/prod-review-packet.js",
+    "test:prod-review:validate": "node docs/syncview-design/tests/prod-review-packet-validate.js",
+    "test:prod-argos:prepare": "node docs/syncview-design/tests/prod-argos-export.js",
+    "test:master": "node qa/master.js",
+    "test:master:full": "node qa/master.js --profile=full",
+    "test:f42-rehearsal": "node scripts/f42-apply-rehearsal.js",
+    "build:index": "node scripts/build-index.js",
+    "check:index": "node scripts/check-index.js"
+  },
+  "devDependencies": {
+    "@argos-ci/cli": "6.1.4",
+    "@axe-core/playwright": "4.12.1",
+    "playwright": "1.56.1"
+  }
+}

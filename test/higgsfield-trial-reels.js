@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// studio_action "trial_reels" (trialreels.mjs). Offline: the table is an array. The test client is spelled
+// with an underscore here; any other client is made up.
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp');
+
+(async () => {
+  const sa = await import(path.join(dir, 'studioaction.mjs'));
+  const T = 'Sidney_Laruel';
+  let table = [];
+  let n = 0;
+  const key = (r) => [r.client, r.batch, r.video, r.letter].join('|');
+  const deps = (missing) => () => ({
+    author: 'Ana',
+    insert: async (rows) => {
+      if (missing) return { missing: true };
+      if (rows.some((r) => table.some((t) => key(t) === key(r)))) return { duplicate: true };
+      rows.forEach((r) => table.push({ ...r, id: `00000000-0000-0000-0000-${String(++n).padStart(12, '0')}`, created_at: 'now' }));
+      return {};
+    },
+    list: async (q) => (missing ? { missing: true } : table.filter((r) => r.client.toLowerCase() === q.client.toLowerCase() && (!q.video || r.video === q.video))),
+    get: async (id) => (missing ? { missing: true } : table.find((t) => t.id === id) || null),
+    find: async (q) => (missing ? { missing: true } : table.find((t) => key(t) === key(q)) || null),
+    findByPost: async (q) => (missing ? { missing: true } : table.find((t) => t.post_id === q.post_id && t.letter === q.letter) || null),
+    update: async (id, patch) => { const r = table.find((t) => t.id === id); if (!r) return null; Object.assign(r, patch); return r; },
+  });
+  const run = (args, missing) => sa.studioAction({ trials: deps(missing) }, 'trial reels', args);
+
+  assert.ok(sa.ACTION_NAMES.includes('trial_reels'), 'listed as an action');
+  assert.ok(!/name: "trial_reels"/.test(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8')), 'no new top-level tool');
+  const guide = await run({});
+  assert.ok(/SAMPLES FIRST/.test(guide), 'guide by default');
+  assert.ok(!/views|no clear winner|watch_time/.test(guide), 'guide asks for no numbers (Sidney: the SMM just picks)');
+
+  const rows = [
+    { client: T, batch: 'B1', video: '1', letter: 'A', hook: null, hook_type: 'original' },
+    { client: T, batch: 'B1', video: '1', letter: 'b', hook: 'A made-up hook', hook_type: 'Situation call-out', other_change: 'music: x.mp3' },
+  ];
+  assert.ok(/not switched on/.test(await run({ step: 'log', rows }, true)), 'copes without the table');
+  assert.ok(/test client/.test(await run({ step: 'log', rows: [{ client: 'Other Co', batch: 'B1', video: '1', letter: 'A' }] })), 'any other client refused');
+  assert.ok(/test client/.test(await run({ step: 'list', client: 'Other Co' })));
+  assert.ok(/^Logged 2 versions/.test(await run({ step: 'log', rows })));
+  assert.strictEqual(table[1].letter, 'B');
+  assert.strictEqual(table[1].member, 'Ana');
+  assert.ok(/already logged/.test(await run({ step: 'log', rows })), 'no double log');
+  assert.ok(/needs its hook/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B1', video: '2', letter: 'C' }] })));
+  assert.ok(/A to G/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B1', video: '2', letter: 'Z', hook: 'x' }] })));
+  assert.ok(/same letter twice/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B1', video: '3', letter: 'A' }, { client: T, batch: 'B1', video: '3', letter: 'A' }] })));
+  assert.ok(/needs batch/.test(await run({ step: 'log', rows: [{ client: T, video: '3', letter: 'A' }] })));
+  assert.ok(/not an id/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B1', video: '3', letter: 'A', deliverable_id: 'x' }] })));
+  assert.strictEqual(table.length, 2, 'refusals write nothing');
+  assert.ok(/^Logged 1 version/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B2', video: '1', letter: 'A', post_id: 'p_1', deliverable_id: '11111111-1111-4111-8111-111111111111' }] })), 'same video number in a later batch is a new version');
+  assert.strictEqual(table[2].post_id, 'p_1', 'post_id kept');
+  assert.strictEqual(table[2].deliverable_id, '11111111-1111-4111-8111-111111111111');
+
+  // Replace a cut only after a change was asked.
+  const swap = [{ ...rows[1], hook: 'A second made-up hook', replace: true }];
+  assert.ok(/only after a change was asked/.test(await run({ step: 'log', rows: swap })));
+  table[1].status = 'change asked';
+  assert.ok(/^Replaced 1 version/.test(await run({ step: 'log', rows: swap })));
+  assert.strictEqual(table[1].hook, 'A second made-up hook');
+  assert.ok(/not logged yet/.test(await run({ step: 'log', rows: [{ ...swap[0], video: '9' }] })));
+
+  const listed = await run({ step: 'list', client: T.toLowerCase() });
+  assert.ok(listed.includes('B1 1B [change asked] "A second made-up hook" + music: x.mp3'));
+  const id = table[1].id;
+  assert.ok(/on trial/.test(await run({ step: 'update', id, status: 'on trial' })));
+  assert.ok(table[1].posted_at, 'posted time set');
+  // The winner is picked only on the SyncView card (Sidney, 2026-10-27).
+  for (const s of ['winner', 'lost', 'no clear winner']) {
+    assert.ok(/SyncView card, never by the studio/.test(await run({ step: 'update', id, status: s })), s + ' refused');
+  }
+  assert.strictEqual(table[1].status, 'on trial', 'status unchanged by a refused winner');
+  assert.ok(/cannot be logged/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B9', video: '1', letter: 'A', status: 'winner' }] })));
+  assert.ok(!/"winner" for one/.test(guide), 'guide no longer tells the SMM to pick the winner here');
+  assert.ok(/must be one of/.test(await run({ step: 'update', id, status: 'great' })));
+  assert.ok(/Give id/.test(await run({ step: 'update', id: 'x', status: 'lost' })));
+  assert.ok(/No trial version/.test(await run({ step: 'update', id: '00000000-0000-0000-0000-000000000099', status: 'lost' })));
+
+  // On a card, approvals and change requests belong to SyncView.
+  const carded = table[2].id;
+  for (const s of ['approved', 'change asked', 'dropped', 'waiting']) {
+    assert.ok(/on a SyncView card/.test(await run({ step: 'update', id: carded, status: s })), s + ' refused on a card');
+  }
+  assert.ok(/on trial/.test(await run({ step: 'update', id: carded, status: 'on trial' })));
+  table.push({ id: '00000000-0000-0000-0000-000000000077', client: 'Other Co', letter: 'A', status: 'waiting' });
+  assert.ok(/test client/.test(await run({ step: 'update', id: '00000000-0000-0000-0000-000000000077', status: 'lost' })), 'update refuses other clients');
+  assert.ok(/Unknown step/.test(await run({ step: 'post' })), 'never posts');
+
+  // SyncView seeds Video A on a card (batch = post_id, video "card"): the studio fills it in, never adds a second A.
+  table.push({ id: '00000000-0000-0000-0000-000000000088', client: T, batch: 'P42', video: 'card', letter: 'A', post_id: 'P42', status: 'approved', hook: null });
+  const before = table.length;
+  const seeded = await run({ step: 'log', rows: [
+    { client: T, batch: 'B7', video: '3', letter: 'A', post_id: 'P42', hook_type: 'original' },
+    { client: T, batch: 'B7', video: '3', letter: 'B', post_id: 'P42', hook: 'A third made-up hook', hook_type: 'question' },
+  ] });
+  assert.ok(/filled in A already on the card/.test(seeded), seeded);
+  assert.strictEqual(table.length, before + 1, 'only B is added');
+  const a = table.find((t) => t.id === '00000000-0000-0000-0000-000000000088');
+  assert.strictEqual(a.status, 'approved', 'the card keeps its status');
+  assert.strictEqual(a.hook_type, 'original');
+  assert.ok(/already logged/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B7', video: '3', letter: 'A', post_id: 'P42', hook_type: 'other' }] })), 'a filled row is never overwritten');
+  assert.strictEqual(a.hook_type, 'original');
+
+  // Step 2 (plan 2026-11-trial-version-card, round 7 H4, round 8 L3, round 20 L1): the log is closed around the card's
+  // gates. cardRules answers the card's switch row; v2On the client's trial_versions_v2.
+  const cards = { PV2: { rules: 'v2', enabled: true, scheduled_at: null }, PNULL: { rules: null, enabled: true, scheduled_at: null },
+    PV1: { rules: 'v1', enabled: true, scheduled_at: null }, PV2OFF: { rules: 'v2', enabled: false, scheduled_at: null },
+    PV2DATE: { rules: 'v2', enabled: false, scheduled_at: '2026-11-20T09:00:00Z' } };
+  let flag = true;
+  const gated = () => ({ ...deps(false)(), cardRules: async (pid) => cards[pid] || null, v2On: async () => flag });
+  const runG = (args) => sa.studioAction({ trials: gated }, 'trial reels', args);
+  const addRow = (pid, letter, extra) => ({ id: `00000000-0000-0000-0000-0000000001${String(table.length).padStart(2, '0')}`, client: T, batch: pid, video: 'card', letter, post_id: pid, status: 'waiting', ...extra });
+  for (const pid of ['PV2', 'PNULL', 'PV1', 'PV2OFF', 'PV2DATE']) table.push(addRow(pid, 'A', { hook: 'x' }));
+  const rowOf = (pid) => table.find((t) => t.post_id === pid && t.letter === 'A');
+  // update: "on trial" is refused on a v2 card, and on a card not decided yet while the switch is on; the row is unchanged.
+  for (const pid of ['PV2', 'PNULL']) {
+    const r = rowOf(pid);
+    const said = await runG({ step: 'update', id: r.id, status: 'on trial' });
+    assert.ok(/The trial starts on the card: Start trial, or the morning of the scheduled date/.test(said), pid + ': ' + said);
+    assert.strictEqual(r.status, 'waiting', pid + ': row unchanged');
+    assert.ok(!r.posted_at, pid + ': no posted time');
+  }
+  // A card on the old rules, and an undecided card while the switch is off, keep today's "on trial".
+  assert.ok(/^Updated: .*\[on trial\]/.test(await runG({ step: 'update', id: rowOf('PV1').id, status: 'on trial' })), 'v1 card keeps on trial');
+  flag = false;
+  const nullOff = table.find((t) => t.post_id === 'PNULL' && t.letter === 'A');
+  assert.ok(/^Updated: .*\[on trial\]/.test(await runG({ step: 'update', id: nullOff.id, status: 'on trial' })), 'undecided card with the switch off keeps on trial');
+  flag = true;
+  // Numbers still go in on a v2 card (only the status is gated).
+  assert.ok(/^Updated: /.test(await runG({ step: 'update', id: rowOf('PV2').id, views: 10 })), 'numbers allowed on a v2 card');
+  // log: a new letter on a v2 card that is enabled or has a date is refused; on a switched-off undated v2 card, a v1 card
+  // or an undecided card it is added as before.
+  for (const pid of ['PV2', 'PV2DATE']) {
+    const n0 = table.length;
+    const said = await runG({ step: 'log', rows: [{ client: T, batch: 'B8', video: pid, letter: 'B', post_id: pid, hook: 'A made-up hook' }] });
+    assert.ok(/added on the SyncView card, not here/.test(said), pid + ': ' + said);
+    assert.strictEqual(table.length, n0, pid + ': nothing logged');
+  }
+  for (const pid of ['PV2OFF', 'PV1', 'PNULL']) {
+    assert.ok(/^Logged 1 version/.test(await runG({ step: 'log', rows: [{ client: T, batch: 'B8', video: pid, letter: 'B', post_id: pid, hook: 'A made-up hook' }] })), pid + ' adds B');
+  }
+  // Filling in a version SyncView seeded on a v2 card is still allowed (it adds no letter).
+  table.push(addRow('PV2', 'C', { hook: null }));
+  assert.ok(/filled in C already on the card/.test(await runG({ step: 'log', rows: [{ client: T, batch: 'B8', video: 'x', letter: 'C', post_id: 'PV2', hook: 'A filled hook' }] })), 'seeded row filled');
+  // A to E for adding: F and G are refused as new versions, on any card and with no card; nothing is written.
+  for (const letter of ['F', 'G']) {
+    const n0 = table.length;
+    const said = await run({ step: 'log', rows: [{ client: T, batch: 'B10', video: '1', letter, hook: 'A made-up hook' }] });
+    assert.ok(/a new version is A to E; [FG] is past E/.test(said), letter + ': ' + said);
+    assert.strictEqual(table.length, n0, letter + ': nothing logged');
+  }
+  // An F already logged can still be replaced after a change was asked.
+  table.push({ id: '00000000-0000-0000-0000-000000000199', client: T, batch: 'B11', video: '1', letter: 'F', status: 'change asked', hook: 'old' });
+  assert.ok(/^Replaced 1 version/.test(await run({ step: 'log', rows: [{ client: T, batch: 'B11', video: '1', letter: 'F', hook: 'new', replace: true }] })), 'existing F replaceable');
+  // The guide's last lines (round 7 H4) and the A to E hooks.
+  assert.ok(/The trial starts on the SyncView card \(Start trial, or the morning of the date\); the winner is picked there, with no 24 hours\./.test(guide), 'guide: trial starts on the card');
+  assert.ok(/Write 4 hooks \(B to E\)/.test(guide) && !/B to G|After 24 hours/.test(guide), 'guide: B to E, no 24 hours');
+  // index.ts gives the two deps, reading the switch row and trial_versions_v2.
+  const idx = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
+  assert.ok(/cardRules: async[\s\S]{0,200}from\("trial_reel_cards"\)\.select\("rules,enabled,scheduled_at"\)/.test(idx), 'cardRules reads the switch row');
+  assert.ok(/v2On: async[\s\S]{0,200}eq\("key", "trial_versions_v2"\)/.test(idx), 'v2On reads trial_versions_v2');
+
+  // index.ts drops post_id and deliverable_id when SyncView's columns are not there yet.
+  const index = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
+  assert.ok(/post_id: _p, deliverable_id: _d, \.\.\.r/.test(index), 'insert retries without the card ids');
+  console.log('higgsfield-trial-reels: ok');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,1085 @@
+import { showNotify, svBusyHtml } from './040-shared-briefs.js';
+import { calClientSlug } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calDeriveThumb } from './160-calendar-organize-ui.js';
+import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svTrialAttachBack, svTrialCall, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-comments.js';
+    /* TRIAL REELS ON THE REVIEW PAGE (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md section 5, approved
+       in PR 2352).
+
+       On a card whose Trial reels switch is on (behind trial_reels_pages), the video step of the review page (195:
+       the client link, the SMM's Review tab and Kasper's Review Session) shows one version at a time: a bar over the
+       player reads "Video B of 5" with a dot per version carrying this reviewer's answer and an arrow on each side
+       (no hook text, decision 1), and the player plays that version's link.
+         - Approve answers the version on screen (trial-reels "answer"). Only when every version that is not dropped has
+           this reviewer's OK does the page call today's approve on the video part, so the card moves as it does today
+           (SMM to Kasper or the client, Kasper to the client, the client to Approved).
+         - "Approve all" answers every open version at once, then today's approve.
+         - Ask for a change answers that version (change asked, with the note) and sends today's change request on the
+           video part, starting "Video C:", so the card goes to Tweaks Needed and the editor works as today (Q3).
+         - Once a winner is picked the client sees only it: "Video C: the one we are posting" (Q8).
+       A card with one live version, or any read that fails, is today's page. Read once per client, kept 30 s. */
+    const TRV_TTL_MS = 30000;
+    const _trv = {};          // client slug -> { at, cards, promise }
+    const _trvCur = {};       // post id -> letter on screen
+    const _trvBusy = new Set();
+    let _trvRepaint = () => {};
+    // The Calendar's Review badge counts v2 trial cards by their versions (190): it is drawn again once they are read.
+    const _trvBadge = () => { try { _calUpdateReviewBadge(); } catch (e) {} };
+
+    function svTrialReviewOnChange(fn) { _trvRepaint = typeof fn === 'function' ? fn : () => {}; }
+    function _trvSlug(client) { try { return calClientSlug(String(client || '')); } catch (e) { return ''; } }
+    /* The review pages (a second client tab, Kasper's and the SMM's) hear trial-reels' broadcast too and read their
+       client's cards again at once, not on their 30 s refresh (Trialtest, 2026-10-29). */
+    const _trvHeard = {};
+    async function _trvOnChange(h) {
+        for (const slug of Object.keys(_trv)) {
+            const ids = Object.keys(_trv[slug].cards || {});
+            for (const id of ids) {
+                if (await svTrialHash(id) !== h) continue;
+                clearTimeout(_trvHeard[slug]);
+                _trvHeard[slug] = setTimeout(() => _trvLoad(slug, true), 120);
+                break;
+            }
+        }
+    }
+    /* Who may ask trial-reels: a client link (its review token) or a verified staff key. Anyone else (signed out, the
+       key not yet checked, Production's own boot before verification) gets a 401 and a red console error, so they read
+       nothing and see no versions, as with Trial reels off (session Trialchange, OPEN_REPAIRS 630; Production's
+       plp_console_errors went red after PR 2486). */
+    function _trvMayRead() {
+        if (_isClientLink) return true;
+        try { return !!_syncviewStaffIdentityForHeaders(); } catch (e) { return false; }
+    }
+    function _trvLoad(slug, force) {
+        if (!_trvMayRead()) return Promise.resolve(_trv[slug] || null);
+        const e = _trv[slug] || (_trv[slug] = { at: 0, cards: {}, promise: null });
+        svTrialOnChange(_trvOnChange);
+        if (e.promise || (!force && e.at && Date.now() - e.at < TRV_TTL_MS)) return e.promise || Promise.resolve(e);
+        // After a read the platform refused (429) or that never arrived, wait a little before asking again (631).
+        if (!force && e.failedAt && Date.now() - e.failedAt < TRV_FAIL_COOL_MS) return Promise.resolve(e);
+        // A staff page's first read is the Calendar's list of this client (189), which Kasper's queue starts as it
+        // arrives; every later one is this page's own, so it never takes back an answer given here since. Its own reads
+        // are retried with backoff on a 429 or a lost connection (svTrialRead, OPEN_REPAIRS 631).
+        const read = !_isClientLink && !e.at ? svTrialListShared(slug, false) : svTrialRead({ action: 'list', client: slug, post_id: '' });
+        if (!e.at && !e.started) { e.started = Date.now(); setTimeout(_trvRepaint, TRV_HOLD_MS + 20); }
+        let lost = false;
+        e.promise = read
+            .then(json => { e.cards = (json && json.cards) || {}; e.failedAt = 0; _trvFlush(slug); })
+            // Keep what was read; a page never hides versions on a read it could not make. A refused or lost read does
+            // not count as read either: the client is asked again after TRV_FAIL_COOL_MS (OPEN_REPAIRS 631).
+            .catch(err => { if (err && err.transient) { lost = true; e.failedAt = Date.now(); } })
+            .finally(() => { if (!lost) e.at = Date.now(); e.promise = null; _trvRepaint(); _trvBadge(); });
+        return e.promise;
+    }
+    const _trvLive = v => v.status !== 'dropped';
+    /* THE FIRST TRIAL READ, AND THE VIDEO'S ANSWER BEFORE IT (session Trialchange, live on the test client, 2026-11-01).
+       The read started only when the review first drew, so a trial card read as an ordinary card for about a second
+       (0.87 to 0.99 s, four runs): the client's Approve then answered the whole video, not a version. A client link now
+       starts it with the switch read, beside the card read; and until it is in (TRV_HOLD_MS at most), the video's answer
+       waits on any card of a client trial reels is on for (svTrialReviewPending). After that the page is today's, as on
+       a read that failed. */
+    const TRV_HOLD_MS = 2000;
+    const TRV_FAIL_COOL_MS = 10000;
+    // After every module has loaded (_isClientLink is declared in 260, which loads after this one).
+    setTimeout(() => {
+        try {
+            if (!_isClientLink) return;
+            const c = new URLSearchParams(location.search).get('c') || '';
+            if (c) svRsFlagsReady().then(() => { const slug = _trvSlug(c); if (slug && svTrialReelsOn(slug)) _trvLoad(slug); }, () => {});
+        } catch (e) {}
+    }, 0);
+
+    /* The trial shape of one card for the review page, or null for today's page. Samples have no trial. */
+    function svTrialReviewShape(post, mode, item) {
+        if (!post || !post.id || (item && item._sxr)) return null;
+        const slug = _trvSlug(post.client || (item && item.client) || '');
+        if (!slug || !svTrialReelsOn(slug)) return null;
+        const e = _trv[slug];
+        if (!e || !e.at) { _trvLoad(slug); return null; }
+        if (Date.now() - e.at > TRV_TTL_MS) _trvLoad(slug);
+        const shape = e.cards[post.id];
+        if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
+        const winner = shape.versions.find(v => v.status === 'winner');
+        if (winner) return mode === 'client' ? { slug, winner, versions: [winner], shape } : null;
+        // One live version still goes through its own answer, so the trial can start once it is approved. The client link
+        // shows only versions that have come through the team (per-version routing: never one still with the SMM or Kasper).
+        const live = shape.versions.filter(_trvLive).filter(v => mode !== 'client' || v.ready !== false);
+        return live.length ? { slug, versions: live, shape } : null;
+    }
+    /* The card's trial read is not in yet for a client the switch lists: the page draws a row of tile placeholders in
+       the tiles' place (Kasper's second layout), never a late pop-in. */
+    function svTrialReviewPending(post, item) {
+        if (!post || !post.id || (item && item._sxr)) return false;
+        const slug = _trvSlug(post.client || (item && item.client) || '');
+        if (!slug || !svTrialReelsOn(slug) || !_trvMayRead()) return false;
+        if (!_trv[slug]) _trvLoad(slug);
+        const e = _trv[slug];
+        if (!e) return false;
+        return !e.at && (!e.started || Date.now() - e.started < TRV_HOLD_MS);
+    }
+    const _trvStage = mode => mode === 'client' ? 'client' : mode === 'smm' ? 'smm' : 'kasper';
+    /* This reviewer's answer on one version: ok, chg or wait. */
+    /* This reviewer's answer on one version: ok, chg, wait, or team: Kasper and the client answer a version only after
+       the SMM has looked at it (the function's stage order), so until then it is "with the team": no Approve, a muted
+       dot, not counted in Approve all (Probe rule-miss 13). A read without `ready` (older) counts as ready. */
+    /* Trial version card, step 1b: a version of a v2 card carries its part words and where it waits (trial-reels,
+       readShapeV2); its own stamps live in its parts, so the version-level ones above say nothing. Read from those. */
+    const _TRV_V2_RANK = { 'In Progress': 0, 'For SMM Approval': 1, 'Kasper Approval': 2, 'Client Approval': 3, 'Approved': 4 };
+    const _TRV_V2_STAGE = { smm: 1, kasper: 2, client: 3 };
+    function _trvAnswerV2(v, stage) {
+        if (v.client_pass_at && v.status === 'waiting') return stage === 'client' ? 'pass' : 'cpass';
+        if (v.waits[stage]) return 'wait';
+        const words = Object.values(v.parts || {});
+        if (words.includes('Tweaks Needed')) return 'chg';
+        const least = Math.min(...words.map(w => (w in _TRV_V2_RANK ? _TRV_V2_RANK[w] : 4)));
+        return least > _TRV_V2_STAGE[stage] ? 'ok' : 'team';
+    }
+    function _trvAnswer(v, stage) {
+        if (v && v.waits && v.parts) return _trvAnswerV2(v, stage);
+        if (v.status === 'change asked') return 'chg';
+        // The client's "Not this one": answered, for the client; for the team (the SMM's Review tab, Kasper's standard
+        // layout) it is "Client dropped", never another Approve, and the team drops it (Trialtest, 2026-10-28).
+        if (v.client_pass_at && v.status === 'waiting') return stage === 'client' ? 'pass' : 'cpass';
+        const ok = stage === 'client' ? ['approved', 'on trial', 'winner', 'lost'].includes(v.status) : !!v[stage + '_ok_at'];
+        if (ok) return 'ok';
+        const ready = stage === 'smm' || (v.ready !== undefined ? v.ready !== false : stage === 'client' || !!v.smm_ok_at);
+        return ready ? 'wait' : 'team';
+    }
+    /* The client approved a version this staff reviewer has not answered yet (a card sent straight to Client Approval):
+       the team sees that, and its own Approve still works (owner, 2026-10-28: approved things show as approved). */
+    const _trvClientOk = (v, stage) => stage !== 'client' && !!v.client_ok_at && !v.client_pass_at && ['wait', 'team'].includes(_trvAnswer(v, stage));
+    /* PER-VERSION ROUTING (Sidney, 2026-10-29: "Other videos should go to Kasper while one of them is out for a change";
+       plan section 5). Each live version has its own place (the function's `place`: smm, kasper, client, approved,
+       new_cut, client_dropped), so a reviewer works the versions waiting for them whatever the card's status says, and
+       the card moves on once nothing waits for a reviewer and one version has passed them. */
+    const TRV_RANK = { 'For SMM Approval': 1, 'Kasper Approval': 2, 'Client Approval': 3, 'Approved': 4, 'Scheduled': 4, 'Posted': 4 };
+    const TRV_STAGE_RANK = { smm: 1, kasper: 2, client: 3 };
+    function _trvPlace(v) {
+        if (v.place) return v.place;
+        // An older read (or a client read) carries no place: the same rules from what it has.
+        if (v.status === 'dropped') return 'dropped';
+        if (v.status === 'change asked') return 'new_cut';
+        if (v.client_pass_at) return 'client_dropped';
+        if (['approved', 'on trial', 'winner', 'lost'].includes(v.status)) return v.status;
+        if (v.ready !== undefined && v.smm_ok_at === undefined) return v.ready ? 'client' : 'team';
+        return !v.smm_ok_at ? 'smm' : !v.kasper_ok_at ? 'kasper' : 'client';
+    }
+    // The card's status is past this reviewer's own (the work went on): their answers move versions, never the card.
+    function _trvCardAhead(post, stage) {
+        const s = String((post && post.video_status) || '').trim();
+        return (TRV_RANK[s] || 0) > (TRV_STAGE_RANK[stage] || 0);
+    }
+    /* Does a version of this card wait for this reviewer? null while the versions are not read yet (the page then goes
+       by the card's status alone, as before). */
+    function svTrialStageWaits(post, mode) {
+        if (!post || !post.id) return null;
+        const slug = _trvSlug(post.client || '');
+        if (!slug || !svTrialReelsOn(slug)) return null;
+        const e = _trv[slug];
+        if (!e || !e.at) { _trvLoad(slug); return null; }
+        const shape = e.cards[post.id];
+        if (!shape || !shape.enabled || !Array.isArray(shape.versions)) return null;
+        if (shape.versions.some(v => v.status === 'winner')) return false;
+        const stage = _trvStage(mode), live = shape.versions.filter(_trvLive);
+        if (live.some(v => _trvPlace(v) === stage)) return true;
+        // The client: nothing for them while the only open version is still with the team; with nothing open anywhere the
+        // card's status decides (today's approve moves it on).
+        if (stage === 'client') return live.some(v => ['smm', 'kasper', 'team'].includes(_trvPlace(v))) ? false : null;
+        return false;
+    }
+    /* Trial version card, step 1b (plan 2.2): on a card trial-reels reads as rules 'v2', does one part of the post wait on
+       this reviewer? Read only from the versions' own parts (each row's `waits`, filled by trial-reels from its parts, an
+       inherited part waiting on Version A), never from the card's status, so a version that waits is listed whatever the
+       card says, Scheduled included. comp is the card's component: video, graphic (the thumbnail parts) or caption.
+       true or false on a v2 card; null on any other card (the caller keeps today's reading, 21.5), or while unread. */
+    const _TRV_V2_PART = { video: 'video', graphic: 'thumbnail', caption: 'caption' };
+    function svTrialV2PartWaits(post, comp, mode, noLoad) {
+        if (!post || !post.id || !_TRV_V2_PART[comp]) return null;
+        const slug = _trvSlug(post.client || '');
+        if (!slug || !svTrialReelsOn(slug)) return null;
+        const e = _trv[slug];
+        // A count (the Review badge, noLoad) only reads what is already here: counting never starts a network read, so
+        // a page that only draws a badge sends nothing (Production structure subset: page_error_pending_read).
+        if (!e || !e.at) { if (!noLoad) _trvLoad(slug); return null; }
+        const shape = e.cards[post.id];
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions)) return null;
+        if (shape.winner_letter) return false;
+        const stage = _trvStage(mode), part = _TRV_V2_PART[comp];
+        /* The video row carries the version's one Approve ("Approve Version B", which approves every part of it that
+           waits on this reviewer), so it waits whenever any part of a version does: a caption or thumbnail restarted on
+           its own still has an Approve to press (Codex on PR 2638). The thumbnail and caption rows wait on their own part. */
+        return shape.versions.some(v => _trvLive(v) && !v.client_pass_at && v.waits && v.waits[stage]
+            && (comp === 'video' || (v.parts && v.parts[part] === { smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval' }[stage])));
+    }
+    // The Calendar's Review badge (190) is in the core bundle, which loads before this one: hand it the helper.
+    calSetV2Waits((post, comp, mode) => svTrialV2PartWaits(post, comp, mode, true));
+    /* After a change on `letter` at this reviewer's stage, what the card does:
+         'ahead'  the card is already further on: it stays (the version waits for its new cut by itself);
+         'keep'   another version still waits for this reviewer, or one is still on its way: it stays (option (a));
+         'move'   nothing waits for this reviewer and another version passed them: it goes on now (SMM and Kasper);
+         'tweaks' nothing waits anywhere: Tweaks Needed, as today. */
+    function svTrialReviewAfterChange(m, mode, letter) {
+        if (!m || !m.trial || m.trial.winner) return 'tweaks';
+        const stage = _trvStage(mode);
+        if (_trvCardAhead(m.post, stage)) return 'ahead';
+        // From every version, not only the ones on screen: the client's list leaves out the versions still with the team,
+        // and those keep the card where it is (Codex on PR 2452).
+        const all = (m.trial.shape && Array.isArray(m.trial.shape.versions)) ? m.trial.shape.versions : m.trial.versions;
+        const rest = all.filter(v => v.letter !== letter && _trvLive(v) && !v.client_pass_at && v.status !== 'change asked');
+        if (rest.some(v => _trvAnswer(v, stage) === 'wait')) return 'keep';
+        if (stage !== 'client' && rest.some(v => !!v[stage + '_ok_at'])) return 'move';
+        if (rest.some(v => ['smm', 'kasper', 'client', 'team'].includes(_trvPlace(v)))) return 'keep';
+        return 'tweaks';
+    }
+    /* The page kept the card where it is after a change ('keep': another version still waited for this reviewer, by the
+       versions it had read), and the function's answer to that change says otherwise: nothing waits for this reviewer any
+       more, nothing is on its way to one, and a change is open. The card then goes to Tweaks Needed after all (session
+       Trialchange, live on the test client, 2026-11-01: the client approved A, the page reloaded before A's answer was
+       read, and the change then asked on B kept the card at Client Approval with nothing left for the client). */
+    function svTrialReviewSettles(m, mode, versions) {
+        if (!m || !m.trial || m.trial.winner || !Array.isArray(versions)) return false;
+        const stage = _trvStage(mode);
+        return !_trvCardAhead(m.post, stage) && _trvSettlesToTweaks(versions, stage);
+    }
+    /* The versions still waiting for their new cut: forwarding the card answers the other versions' change requests,
+       never theirs (Codex on PR 2452: the SMM's approve marked B's open request done while B waited for its cut). */
+    function svTrialReviewOpenChanges(m) {
+        if (!m || !m.trial || m.trial.winner) return [];
+        const all = (m.trial.shape && Array.isArray(m.trial.shape.versions)) ? m.trial.shape.versions : m.trial.versions;
+        return all.filter(v => _trvLive(v) && v.status === 'change asked').map(v => v.letter);
+    }
+    function _trvCurOf(m, mode) {
+        const vs = m.trial.versions;
+        const had = vs.find(v => v.letter === _trvCur[m.id]);
+        if (had) return had;
+        const stage = _trvStage(mode);
+        const v = vs.find(x => _trvAnswer(x, stage) === 'wait') || vs[0];
+        _trvCur[m.id] = v.letter;
+        return v;
+    }
+    /* The post the player plays: today's post with the version's link in place of the card's. On a client link the
+       player asks for the card's video by the card's id (frameio-view); a version that is not the card's link also
+       names its link (`_trvAskLink`), and frameio-view plays it only when it is one of this card's versions the client
+       may see (plan section 10 item 1). Staff pages play every version by its link as before. */
+    function svTrialReviewPost(m, mode) {
+        if (!m || !m.trial) return m && m.post;
+        const v = _trvCurOf(m, mode);
+        if (!v) return m.post;
+        // A version with no link yet shows today's "No video yet", never another version's video.
+        if (!v.frame_url) return Object.assign({}, m.post, { asset_url: '', _trvNoPlayer: true });
+        return Object.assign({}, m.post, { asset_url: v.frame_url, _fvPortrait: true }, mode === 'client' && !v.on_card ? { _trvAskLink: true } : {});
+    }
+    // The version on screen is still with the team (the SMM has not looked at it): the page shows that, not Approve.
+    function svTrialReviewWithTeam(m, mode) {
+        return !!(m && m.trial && !m.trial.winner && _trvAnswer(_trvCurOf(m, mode), _trvStage(mode)) === 'team');
+    }
+    /* The card's video part has a change asked (one version's change sends the card to Tweaks Needed, plan section 5):
+       the version on screen says its own state, never another version's change note (Trialeyes, 2026-10-29). Returns
+       '' when the version on screen is the one with the change, so today's "Change asked" line (with its note) stays. */
+    function svTrialReviewChangeHtml(m, mode, partSt) {
+        if (!m || !m.trial || m.trial.winner) return '';
+        const cur = _trvCurOf(m, mode), stage = _trvStage(mode), a = _trvAnswer(cur, stage), L = _calEsc(cur.letter);
+        /* A version the client said "Not this one" to keeps saying so on its own screen, never the card's "Approved"
+           (Trialeyes E10, 2026-10-29) and never "waits: the card is with the editor" when the card went to Tweaks Needed
+           for another version's new cut (Nightreel, 2026-10-30). */
+        if (a === 'pass') return '<span class="dst">Not this one: the team will take ' + _trvW(m) + L + ' out</span>';
+        if (a === 'cpass') return '<span class="dst">Client dropped ' + _trvW(m) + L + ': take it off the card</span>';
+        /* The part reads as answered (the client's: nothing waits for them while a version is still with the team; the
+           team's: the card is further on), but this version waits for its new cut: its own "Change asked", never
+           "Approved · Change my mind" over a change just sent (Nightreel, 2026-10-30). */
+        if (partSt === 'ok' && cur.status === 'change asked') {
+            const re = _trvNoteRe(cur.letter);
+            const last = (m.thread || []).filter(t => t.part === 'video' && t.change && re.test(t.text)).slice(-1)[0];
+            const q = String(cur.change_note || '') || (last ? last.text.replace(re, '') : '');
+            return '<span class="dst chg"><span class="ck chg">' + TRV_BACK + '</span>Change asked on ' + _trvW(m) + L + _trvPartWord(cur) + '</span>' + (q ? '<span class="dq" title="' + _calEscAttr(q) + '">' + _calEsc(q) + '</span>' : '');
+        }
+        if (partSt === 'ok') return '';
+        if (cur.status === 'change asked') return '';
+        const asked = m.trial.versions.filter(v => v.status === 'change asked').map(v => _trvW(m) + _calEsc(v.letter));
+        const who = asked.length ? asked.join(' and ') + (asked.length > 1 ? "'s changes are" : "'s change is") + ' with the editor' : 'the card is with the editor';
+        if (_trvAnswer(cur, stage) === 'ok') return '<span class="dst ok"><span class="ck">' + TRV_CHECK + '</span>' + _trvW(m) + _calEsc(cur.letter) + ' approved</span>' + svTrialReviewMindHtml(m, mode);
+        return '<span class="dst">' + _trvW(m) + _calEsc(cur.letter) + ' waits: ' + who + '</span>';
+    }
+    /* The version on screen has a change open while the card stays where it is (the owner's choice (a), OPEN_REPAIRS
+       587): its own "Change asked" and note, never Approve again over a change just sent. Null otherwise. */
+    // V4: "'s thumbnail" or "'s caption" after the version's name, for a change asked on that part ('' for the video).
+    function _trvPartWord(v) { return v && (v.change_part === 'thumbnail' || v.change_part === 'caption') ? "'s " + v.change_part : ''; }
+    function svTrialReviewAsked(m, mode) {
+        if (!m || !m.trial || m.trial.winner) return null;
+        const cur = _trvCurOf(m, mode);
+        return cur && cur.status === 'change asked' ? { letter: cur.letter, note: String(cur.change_note || ''), part: cur.change_part || '' } : null;
+    }
+    /* THE CLIENT'S "CHANGE MY MIND" ON A VERSION THEY APPROVED (Sidney, 2026-10-31: "if a client says change my mind, that
+       means they actually want to put a comment, like a better comment, like a tweak needed"). On a trial card it reopens
+       that version as a change, the same as "Ask for a change" on it: the version reads "change asked" with the client's
+       words, today's change request names it ("Video B: ...") and goes to the editor, and the card follows per-version
+       routing (Tweaks Needed once nothing else waits for the client). The other versions keep their own state.
+       Only while the card's video is at Client Approval or Tweaks Needed: those are the statuses a client link may ask a
+       change from (the client gate in 190 and production-write's client policy); on a card already further on the words
+       still go to the team as a note naming the version, as on a card without trial reels. */
+    const TRV_REOPEN_FROM = ['client approval', 'tweaks needed'];
+    function svTrialReviewCanReopen(m, mode, letter) {
+        if (mode !== 'client' || !m || !m.trial || m.trial.winner || !m.post) return false;
+        if (!TRV_REOPEN_FROM.includes(String(m.post.video_status || '').trim().toLowerCase())) return false;
+        const v = letter ? m.trial.versions.find(x => x.letter === letter) : _trvCurOf(m, mode);
+        return !!v && _trvLive(v) && !v.client_pass_at && v.status === 'approved';
+    }
+    // The "Change my mind" link beside "Video B approved" on the client link ('' elsewhere).
+    function svTrialReviewMindHtml(m, mode) {
+        return svTrialReviewCanReopen(m, mode, '') ? '<button class="qlink o" type="button" data-again="video">Change my mind</button>' : '';
+    }
+    // The version on screen already has this reviewer's OK: the page shows that, not Approve again (Probe rule-miss 14).
+    function svTrialReviewAnswered(m, mode) {
+        return !!(m && m.trial && !m.trial.winner && _trvAnswer(_trvCurOf(m, mode), _trvStage(mode)) === 'ok');
+    }
+    /* The client's "Not this one" on the version on screen (owner, 2026-10-28: "when it's a trial, shouldn't the client
+       have the option to reject it, like to drop it?"). The client link only; never on the last version the client has
+       not passed (or approved, or asked to change); the team drops it. */
+    /* S1 (3.6, plan step 1b): on the client link, a v2 trial card that is Scheduled or Posted takes notes only. No "Ask
+       for a change" and no "Not this one"; Approve stays, and shows only on a part the team sent back to the client
+       ("Needs the client's OK again"), the one answer the server still takes (trial-reels scheduledClientRefusal). */
+    function svTrialReviewNotesOnly(m, mode) {
+        if (mode !== 'client' || !m || !m.post || !m.trial || m.trial.winner) return false;
+        const e = _trv[_trvSlug(m.post.client || '')];
+        const shape = e && e.cards && e.cards[m.post.id];
+        if (!shape || shape.rules !== 'v2') return false;
+        const s = String(m.post.video_status || '').trim();
+        return s === 'Scheduled' || s === 'Posted';
+    }
+    function svTrialReviewCanPass(m, mode) {
+        if (mode !== 'client' || !m || !m.trial || m.trial.winner) return false;
+        if (svTrialReviewNotesOnly(m, mode)) return false;
+        const cur = _trvCurOf(m, mode);
+        if (_trvAnswer(cur, 'client') !== 'wait') return false;
+        return m.trial.versions.some(v => v.letter !== cur.letter && _trvLive(v) && !v.client_pass_at);
+    }
+    function svTrialReviewClientOk(m, mode) {
+        return !!(m && m.trial && !m.trial.winner && _trvClientOk(_trvCurOf(m, mode), _trvStage(mode)));
+    }
+    function svTrialReviewPassed(m, mode) {
+        if (!m || !m.trial || m.trial.winner) return false;
+        const a = _trvAnswer(_trvCurOf(m, mode), _trvStage(mode));
+        return a === 'pass' || a === 'cpass';
+    }
+    /* Every live version already has this reviewer's answer, yet the card is still at their status: the version answer
+       landed and today's stage approve after it did not (the tab closed or reloaded in between, or the second save was
+       lost). The plan's risk 1: the stage offers that save again, or the card would sit there with nothing to press
+       (Nightreel, 2026-10-30: a reload 150 ms after the SMM's last approve). The caller checks the card's status. */
+    function svTrialReviewBehind(m, mode) {
+        // Never while this page's own answer is on its way: the stage approve follows it by itself.
+        if (!m || !m.trial || m.trial.winner || _trvBusy.has(m.id) || _trvChain[m.id]) return false;
+        const stage = _trvStage(mode);
+        const all = (m.trial.shape && Array.isArray(m.trial.shape.versions)) ? m.trial.shape.versions : m.trial.versions;
+        const live = (all || []).filter(v => _trvLive(v) && !v.client_pass_at);
+        if (!live.length || live.some(v => _trvAnswer(v, stage) === 'wait')) return false;
+        if (stage === 'client') return live.every(v => _trvAnswer(v, 'client') === 'ok');
+        // As the function's stageDone: nothing waits here, and one version not out for a change has this reviewer's OK.
+        return live.some(v => v.status !== 'change asked' && _trvAnswer(v, stage) === 'ok');
+    }
+    function svTrialReviewApproveWord(m, mode) {
+        return m && m.trial && !m.trial.winner ? 'Approve ' + _trvW(m) + _trvCurOf(m, mode).letter : '';
+    }
+
+    /* The page around the player, as the approved mock (mock-c1440, mock-c390; Probe E1 to E5):
+         - above the player, only once a winner is picked: "Video C: the one we are posting" (Q8);
+         - an arrow on each side of the player (desktop; on a phone the video is swiped left or right instead);
+         - under the player, "Video A of 5" and a row of letter dots carrying this reviewer's answer on each version,
+           with "Swipe for the next version" on a phone;
+         - "Approve all (4 waiting)" at the bottom left, beside Finish reviewing, which counts versions.
+       Each answers '' for today's page. */
+    // One quiet word over the version's name, on every page that reviews a trial card's video (Sidney, 2026-10-27: "it
+    // should say that it's a trial video"; no visual noise, so a small muted word and no pill). Not on the player's
+    // badge: a 9:16 player on a wide page is too narrow for it, so the page hides the badge there.
+    const TRV_TAG = '<span class="trv-tag">Trial</span>';
+    // The client is told once, in plain words, why there are several versions (Trialeyes E11, 2026-10-29).
+    const TRV_WHY = '<span class="trv-why">We\'ll test each version for 24 h and keep the best one.</span>';
+    function svTrialReviewBarHtml(m, mode) {
+        if (!m || !m.trial || !m.trial.winner) return '';
+        return TRV_TAG + '<div class="trv"><span class="trv-n">' + _trvW(m) + _calEsc(m.trial.winner.letter) + ': the one we are posting</span></div>';
+    }
+    /* V4 (plan docs/plans/2026-11-trial-and-posting/combined.md row V4; switch trial_versions_v2): each version shows its
+       own thumbnail and caption under its player (the read's `effective` set: its own, else the card's), one Approve on
+       it covers its parts (195 approves the card's thumbnail and caption parts with the video, once the function says the
+       stage is done), and Ask for a change picks the part: Video, Thumbnail or Caption. Off, or a read without
+       `effective`, is today's page. */
+    function svTrialReviewFieldsOn(m) {
+        try { return !!(m && m.trial && !m.trial.winner && svTrialVersionsV2On(m.trial.slug)); } catch (e) { return false; }
+    }
+    /* VERSION TABS (plan row 688, option B, Sidney's pick 3 Nov; switch trial_versions_v2). With the switch on:
+         - a version is named "Version A" ("Video" stays the name of the video part);
+         - the review boards draw a trial card's versions as one segmented control, each segment coloured by where that
+           version stands for this reviewer, in place of the dots and of Kasper's tiles;
+         - the stage's own three parts show the selected version's Video, Thumbnail and Caption (its own, else the
+           card's), each once: V4's separate thumbnail-and-caption block goes (Sidney: "why should he see 2 times a
+           caption?");
+         - a trial card carries a small "Trial" chip on the boards.
+       Off, today's page word for word. */
+    function _trvW(m) {
+        try { return m && m.trial && svTrialVersionsV2On(m.trial.slug) ? 'Version ' : 'Video '; } catch (e) { return 'Video '; }
+    }
+    function _trvTabs(m) { return svTrialReviewFieldsOn(m) && m.trial.versions.length > 1; }
+    // A change note names its version: "Video C: …" before the switch, "Version C: …" with it, either with a part.
+    const _trvNoteRe = l => new RegExp('^(?:Video|Version) ' + l + '(?:, (?:thumbnail|caption))?:\\s*');
+    const TRV_NAMED = /^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:/;
+    const TRV_SAY = { ok: 'approved', chg: 'change asked', wait: 'waiting for you', team: 'with the team', pass: 'not this one', cpass: 'client dropped' };
+    // The segmented control: one segment per live version, the selected one raised, each coloured by its answer here.
+    function _trvTabsHtml(m, mode, attr) {
+        const stage = _trvStage(mode), cur = _trvCurOf(m, mode);
+        return '<div class="trs" role="group" aria-label="Versions of this video">' + m.trial.versions.map(v => {
+            const a = _trvAnswer(v, stage), l = _calEscAttr(v.letter), on = v === cur;
+            return '<button type="button" class="trs-s' + (on ? ' on' : '') + '" data-a="' + a + '" data-stage="' + stage + '" ' + attr + '="' + l + '" aria-pressed="' + on + '"'
+                + ' aria-label="Version ' + l + ', ' + TRV_SAY[a] + '"><i class="trs-d"></i><span class="trs-t"><span class="trs-w">Version&nbsp;</span>' + _calEsc(v.letter) + '</span></button>';
+        }).join('') + '</div>';
+    }
+    function svTrialReviewWord(m) { return _trvW(m); }
+    function svTrialReviewNoteRe(letter) { return _trvNoteRe(letter); }
+    function svTrialReviewNamed(text) { return TRV_NAMED.test(String(text || '')); }
+    /* What the stage's parts show for the selected version (null for today's page): its own thumbnail and caption, else
+       the card's, whether it is the version on the card (whose caption the stage may edit as today), and its state. */
+    function svTrialReviewPartView(m, mode) {
+        if (!_trvTabs(m)) return null;
+        const cur = _trvCurOf(m, mode), eff = (cur && cur.effective) || {};
+        return { letter: cur.letter, onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || ''),
+            answer: _trvAnswer(cur, _trvStage(mode)), status: cur.status, part: cur.status === 'change asked' ? (cur.change_part || 'video') : '', note: String(cur.change_note || '') };
+    }
+    // The quiet "Trial" chip a trial card carries on the review boards ('' for any other card, or with the switch off).
+    function svTrialReviewChipHtml(m) { return _trvTabs(m) ? '<span class="trv-chip">Trial</span>' : ''; }
+    // A Frame.io page is not a picture: the version's thumbnail then shows the card's derived poster, or nothing.
+    const _trvIsPic = u => /^https:\/\//i.test(u) && !/^https:\/\/([^/]*\.)?(f\.io|frame\.io)(\/|$)/i.test(u);
+    /* A version's own thumbnail is shown the way the card shows its own (_calDeriveThumb): a Google Drive file page, the
+       team's usual thumbnail link, becomes its image address (V4 live walk, 3 Nov: a Drive link drew a broken image). */
+    function _trvPicOf(m, v) {
+        const eff = v && v.effective, th = String((eff && eff.thumbnail_url) || '').trim();
+        if (!th) return '';
+        if (th === String((m.post && m.post.thumbnail_url) || '').trim()) return String(m.thumb || '');
+        let d = '';
+        try { d = _calDeriveThumb({ thumbnail_url: th }) || ''; } catch (e) { d = ''; }
+        return d || (_trvIsPic(th) ? th : '');
+    }
+    // A picture that does not load shows the quiet video mark under it, never a broken image or its alt text.
+    const _trvImg = (src, alt) => '<img alt="' + _calEscAttr(alt) + '" src="' + _calEscAttr(src) + '" loading="lazy" onerror="this.hidden=true">';
+    function svTrialReviewFieldsHtml(m, mode) {
+        if (!svTrialReviewFieldsOn(m) || _trvTabs(m)) return '';
+        const cur = _trvCurOf(m, mode), eff = cur && cur.effective;
+        if (!eff || typeof eff !== 'object') return '';
+        const pic = _trvPicOf(m, cur), cap = String(eff.caption || '').trim(), L = _calEsc(cur.letter);
+        return '<div class="trv-fx" data-trv-fx="' + _calEscAttr(cur.letter) + '">'
+            + '<span class="trv-fx-pic">' + TRV_PLAY + (pic ? _trvImg(pic, 'Thumbnail of ' + _trvW(m) + cur.letter) : '') + '</span>'
+            + '<span class="trv-fx-t"><span class="trv-fx-l">' + _trvW(m) + L + '\'s thumbnail and caption</span>'
+            + '<span class="trv-fx-cap' + (cap ? '' : ' none') + '">' + (cap ? _calEsc(cap) : 'No caption') + '</span></span></div>';
+    }
+    const TRV_PARTS = [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']];
+    const _trvPart = p => (TRV_PARTS.some(x => x[0] === p) ? p : 'video');
+    // The parts a change on a version can be about, above the change box ('' with the switch off).
+    function svTrialReviewPartPickHtml(m, mode, letter, picked) {
+        if (!svTrialReviewFieldsOn(m)) return '';
+        const v = (letter && m.trial.versions.find(x => x.letter === letter)) || _trvCurOf(m, mode), p = _trvPart(picked);
+        return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?"><span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>'
+            + TRV_PARTS.map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
+    }
+    // The card's part a version's change goes on as today's change request: the thumbnail's is the graphic part.
+    function svTrialReviewPartComp(part) { return part === 'thumbnail' ? 'graphic' : part === 'caption' ? 'caption' : 'video'; }
+    function svTrialReviewUnderHtml(m, mode) {
+        if (!m || !m.trial || m.trial.winner) return '';
+        const vs = m.trial.versions, stage = _trvStage(mode), cur = _trvCurOf(m, mode);
+        const busy = _trvBusy.has(m.id) ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '';
+        const cok = _trvClientOk(cur, stage) ? '<span class="trv-cok" title="The client approved ' + _trvW(m) + _calEscAttr(cur.letter) + '">Client approved</span>' : '';
+        if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + svTrialReviewFieldsHtml(m, mode);
+        if (_trvTabs(m)) return '<div class="trv trv-under trs-under">' + _trvTabsHtml(m, mode, 'data-trv-go') + cok + busy + '</div>';
+        const dots = vs.map(v => {
+            const a = _trvAnswer(v, stage);
+            return '<button type="button" class="trv-dot' + (v === cur ? ' on' : '') + (a === 'ok' ? ' ok' : a === 'chg' ? ' chg' : a === 'team' ? ' team' : a === 'pass' || a === 'cpass' ? ' pass' : '') + '" data-trv-go="' + _calEscAttr(v.letter) + '" aria-label="Video ' + _calEscAttr(v.letter)
+                + (a === 'ok' ? ', approved' : a === 'chg' ? ', change asked' : a === 'team' ? ', with the team' : a === 'pass' ? ', not this one' : a === 'cpass' ? ', client dropped' : ', waiting') + (_trvClientOk(v, stage) ? ', client approved' : '') + '"' + (v === cur ? ' aria-current="true"' : '') + '><i>' + _calEsc(v.letter) + '</i></button>';
+        }).join('');
+        return TRV_TAG + (mode === 'client' ? TRV_WHY : '') + '<div class="trv trv-under" role="group" aria-label="Versions of this video">'
+            + '<span class="trv-swipe" aria-hidden="true">Swipe for the next version</span>'
+            + '<span class="trv-n" aria-live="polite">Video ' + _calEsc(cur.letter) + ' <span class="trv-of">of ' + vs.length + '</span></span>'
+            + cok
+            + '<span class="trv-dots">' + dots + '</span>' + busy + '</div>' + svTrialReviewFieldsHtml(m, mode);
+    }
+    // The two arrows beside the player ('' with one version). They hide on a phone (CSS): there the video is swiped.
+    function svTrialReviewArrowsHtml(m, mode) {
+        if (!m || !m.trial || m.trial.winner || m.trial.versions.length < 2) return '';
+        const vs = m.trial.versions, i = vs.indexOf(_trvCurOf(m, mode));
+        const arrow = (d, on, label, side, path) => '<button type="button" class="trv-arr trv-side ' + side + '" data-trv-step="' + d + '" aria-label="' + label + '"' + (on ? '' : ' disabled') + '><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg></button>';
+        return arrow(-1, i > 0, 'The version before', 'prev', 'M10 3 5 8l5 5') + arrow(1, i < vs.length - 1, 'The next version', 'next', 'M6 3l5 5-5 5');
+    }
+    function svTrialReviewAllHtml(m, mode) {
+        if (!m || !m.trial || m.trial.winner) return '';
+        const stage = _trvStage(mode), open = m.trial.versions.filter(v => _trvAnswer(v, stage) === 'wait');
+        if (open.length < 2) return '';
+        return '<button type="button" class="btn-quiet trv-all" data-trv-all="1"' + (_trvBusy.has(m.id) ? ' disabled' : '') + '>'
+            + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>'
+            + 'Approve all (' + open.length + ' waiting)</button>';
+    }
+    // Finish reviewing counts versions in place of the video (plan section 5): null for today's count.
+    function svTrialReviewCount(m, mode) {
+        if (!m || !m.trial || m.trial.winner || m.trial.versions.length < 2) return null;
+        const stage = _trvStage(mode), vs = m.trial.versions;
+        return { done: vs.filter(v => _trvAnswer(v, stage) !== 'wait').length, total: vs.length };
+    }
+    // One step to the version before (-1) or after (1). False at either end, so the arrow keys can move on to the next part.
+    function svTrialReviewStep(m, mode, d) {
+        if (!m || !m.trial || m.trial.winner) return false;
+        const vs = m.trial.versions, next = vs[vs.indexOf(_trvCurOf(m, mode)) + d];
+        if (!next) return false;
+        _trvCur[m.id] = next.letter; _trvMovedAt[m.id] = 0; _trvRepaint();
+        return true;
+    }
+    function svTrialReviewBind(el, m, mode, onAll) {
+        if (!el || !m || !m.trial || m.trial.winner) return;
+        el.querySelectorAll('[data-trv-go]').forEach(b => b.addEventListener('click', () => { _trvCur[m.id] = b.dataset.trvGo; _trvMovedAt[m.id] = 0; _trvRepaint(); }));
+        el.querySelectorAll('[data-trv-step]').forEach(b => b.addEventListener('click', () => svTrialReviewStep(m, mode, Number(b.dataset.trvStep))));
+        el.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => onAll()));
+    }
+    /* A phone swipes the video left (the next version) or right (the one before). Bound once on the stage; `model()`
+       is the post on stage now. A swipe that starts on the player's own controls (its scrubber) is the player's. */
+    function svTrialReviewSwipe(el, model, mode) {
+        if (!el || el.__trvSwipe) return;
+        el.__trvSwipe = true;
+        let x0 = 0, y0 = 0, on = false;
+        el.addEventListener('touchstart', e => {
+            const t = e.touches && e.touches[0];
+            on = !!t && e.touches.length === 1 && !(e.target.closest && e.target.closest('.fv-controls, input, button, a'));
+            if (on) { x0 = t.clientX; y0 = t.clientY; }
+        }, { passive: true });
+        el.addEventListener('touchend', e => {
+            if (!on) return;
+            on = false;
+            const t = e.changedTouches && e.changedTouches[0];
+            if (!t) return;
+            const dx = t.clientX - x0, dy = t.clientY - y0;
+            if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            svTrialReviewStep(model(), mode(), dx < 0 ? 1 : -1);
+        }, { passive: true });
+    }
+
+    /* Approve answers AT ONCE (Sidney, 2026-10-27: "everything should feel fast"): the version reads approved here and
+       the page moves on before the server answers. The answers of one card go to the server one at a time, in order,
+       and only the last one's answer is drawn, so a second Approve right after is never undone by the first's answer.
+       A refused answer puts the card back as the server has it and says so. Today's approve on the card still runs
+       only once the server says the stage is done. */
+    const _trvChain = {};     // post id -> the answer in flight (the next waits for it)
+    const _trvSeq = {};       // post id -> how many answers were asked; only the latest one's reply is drawn
+    function _trvLocal(m, mode, body) {
+        const e = _trv[m.trial.slug], card = e && e.cards[m.id];
+        if (!card || !Array.isArray(card.versions)) return null;
+        const stage = _trvStage(mode), now = new Date().toISOString();
+        const versions = card.versions.map(v => {
+            const hit = body.kind === 'approve_all' ? _trvLive(v) && _trvAnswer(v, stage) === 'wait' : v.letter === body.letter && _trvAnswer(v, stage) === 'wait';
+            if (!hit) return v;
+            return Object.assign({}, v, stage === 'client' ? { status: 'approved', client_ok_at: now } : { [stage + '_ok_at']: now });
+        });
+        const before = card;
+        e.cards[m.id] = Object.assign({}, card, { versions });
+        return { before, versions };
+    }
+    function _trvAnswerCall(m, mode, body) {
+        const seq = _trvSeq[m.id] = (_trvSeq[m.id] || 0) + 1;
+        const run = async () => {
+            _trvBusy.add(m.id); _trvRepaint();
+            try {
+                const json = await svTrialCall(Object.assign({ action: 'answer', client: m.trial.slug, post_id: m.id, stage: _trvStage(mode) }, body));
+                const e = _trv[m.trial.slug];
+                if (e && json.versions && seq === _trvSeq[m.id]) e.cards[m.id] = Object.assign({}, e.cards[m.id] || {}, json, { enabled: true });
+                return json;
+            } finally {
+                if (seq === _trvSeq[m.id]) _trvBusy.delete(m.id);
+                _trvRepaint();
+            }
+        };
+        const p = (_trvChain[m.id] || Promise.resolve()).catch(() => {}).then(run);
+        _trvChain[m.id] = p;
+        p.catch(() => {}).finally(() => { if (_trvChain[m.id] === p) delete _trvChain[m.id]; });
+        return p;
+    }
+    /* The owner's choice (a), 2026-10-29 (OPEN_REPAIRS 587): a change on one version keeps the card where it is while
+       another live version still waits for this reviewer; only that version waits for its new cut. Once nothing waits
+       for this reviewer and a change is open, the card goes to Tweaks Needed as today (the note already went). */
+    function _trvOthersWait(versions, stage, except) {
+        return (versions || []).some(v => v.letter !== except && _trvLive(v) && !v.client_pass_at && v.status !== 'change asked' && _trvAnswer(v, stage) === 'wait');
+    }
+    // After an answer that did not finish the stage: does the card now go to Tweaks Needed?
+    function _trvSettlesToTweaks(versions, stage) {
+        const vs = (versions || []).filter(v => _trvLive(v) && !v.client_pass_at);
+        // Per-version routing: a version still on its way to a reviewer holds the card where it is.
+        if (vs.some(v => ['smm', 'kasper', 'client', 'team'].includes(_trvPlace(v)))) return false;
+        return !_trvOthersWait(versions, stage) && vs.some(v => v.status === 'change asked');
+    }
+    function _trvDone(json, mode) {
+        const stage = _trvStage(mode);
+        return stage === 'client' ? !!json.card_approvable : !!(json.stages_done && json.stages_done[stage]);
+    }
+    /* Approve the version on screen. `proceed` is today's approve on the video part; it runs only once the stage is done. */
+    /* A second press right after the page moved on (a double click) lands on the next version's button: it is ignored
+       for a moment, so one press answers one version (Allactions, 2026-10-28: a double click approved A and B; the
+       likely reason Sidney's approve landed on Video B). */
+    const TRV_SETTLE_MS = 700;
+    const _trvMovedAt = {};   // post id -> when an answer last moved the page to the next version
+    const _trvJustMoved = m => Date.now() - (_trvMovedAt[m.id] || 0) < TRV_SETTLE_MS;
+    // `onAhead(letters)`: the card is already further on, so this answer moved versions only (the SMM's Review tab
+    // then marks their own change requests done).
+    async function svTrialReviewApprove(m, mode, proceed, all, toTweaks, onAhead) {
+        if (!all && _trvJustMoved(m)) return;
+        const letter = _trvCurOf(m, mode).letter, stage = _trvStage(mode), slug = m.trial.slug;
+        const body = all ? { kind: 'approve_all' } : { kind: 'approve', letter };
+        const local = _trvLocal(m, mode, body);
+        if (local) {
+            // On to the next version still waiting for this reviewer, now.
+            const next = local.versions.filter(_trvLive).find(v => _trvAnswer(v, stage) === 'wait');
+            if (next) { _trvCur[m.id] = next.letter; _trvMovedAt[m.id] = Date.now(); }
+            _trvRepaint();
+        }
+        // The rest of today's approve once the answer is in (also when a kept one lands later, while the page is open).
+        const after = json => {
+            // A card already further on stays: this answer moved a version, not the card (per-version routing).
+            const ahead = _trvCardAhead(m.post, stage);
+            if (ahead && typeof onAhead === 'function') onAhead(all ? (json.versions || []).filter(v => _trvLive(v) && v.status !== 'change asked').map(v => v.letter) : [letter]);
+            if (!ahead && _trvDone(json, mode)) { proceed(); return; }
+            if (!ahead && typeof toTweaks === 'function' && _trvSettlesToTweaks(json.versions, stage)) toTweaks();
+            if (!local) {
+                const next = (json.versions || []).filter(_trvLive).find(v => _trvAnswer(v, stage) === 'wait');
+                if (next) _trvCur[m.id] = next.letter;
+            }
+            _trvRepaint();
+        };
+        // The version as the server last gave it (step 1c part 2: a kept approve is re-checked against it).
+        const asRead = local && local.before && (local.before.versions || []).find(v => v.letter === letter);
+        let json;
+        try { json = await _trvAnswerCall(m, mode, body); }
+        catch (e) {
+            // STEP 1c, part 2: on the client link, one version's Approve that the connection lost is kept, as 185 keeps
+            // the card's: the version stays approved on screen and the approve is sent again (online, a timer, the next
+            // read), but only while the version is as it was when it was pressed. A refusal is not kept. Two limits
+            // (Codex on #2655):
+            // - It is kept in this page only, never in storage: once it lands it must run the rest of today's approve
+            //   (`after`: the card moves on when the stage is done), and after a reload that cannot be rebuilt, so a
+            //   reload shows the version as the server has it, waiting, with its Approve, never a card stuck with every
+            //   version approved and no Approve to press.
+            // - Not on a v2 card: an approve there covers every part of the version, and expected_revision holds one
+            //   part, so a late one could approve a caption or thumbnail the client never saw. It is put back as before.
+            if (!all && _isClientLink && e && e.transient && asRead && !(asRead.waits && asRead.parts)) {
+                const job = { kind: 'approve', slug, pid: m.id, stage, letter, note: '', at: Date.now(), who: _trvWho(), w: _trvW(m), was: asRead.status, onLanded: after };
+                const expect = _trvExpectOf(asRead, '');
+                if (expect !== undefined) { job.expect = expect; job.vat = asRead.updated_at || null; }
+                _trvPending().push(job); _trvPendingSave();
+                _trvRetryLater(job);
+                showNotify(_trvW(m) + letter + "'s approval is not saved yet", navigator.onLine === false
+                    ? 'You are offline. It is kept, and goes once your connection is back.'
+                    : 'It is kept, and will be tried again in a moment.');
+                return;
+            }
+            // Back as it was: this version on screen, the card as the server has it.
+            const ent = _trv[slug];
+            if (local && ent && ent.cards[m.id] && ent.cards[m.id].versions === local.versions) ent.cards[m.id] = local.before;
+            _trvCur[m.id] = letter;
+            _trvRepaint();
+            showNotify(_trvW(m) + letter + ' was not approved', svTrialErrorText(e));
+            _trvLoad(slug, true);
+            return;
+        }
+        after(json);
+    }
+    /* "Not this one" on the version on screen: at once, as Approve is; the page moves on to the next version still
+       waiting. A refused pass puts the version back and says so. Once every other version is approved, `proceed` is
+       today's approve on the video part (a passed version does not hold the card back). */
+    async function svTrialReviewPass(m, mode, proceed, toTweaks) {
+        if (_trvJustMoved(m) || !svTrialReviewCanPass(m, mode)) return;
+        const letter = _trvCurOf(m, mode).letter, slug = m.trial.slug;
+        const e = _trv[slug], card = e && e.cards[m.id];
+        let before = null;
+        if (card && Array.isArray(card.versions)) {
+            before = card;
+            const now = new Date().toISOString();
+            const versions = card.versions.map(v => v.letter === letter ? Object.assign({}, v, { client_pass_at: now }) : v);
+            e.cards[m.id] = Object.assign({}, card, { versions });
+            const next = versions.filter(_trvLive).find(v => _trvAnswer(v, 'client') === 'wait');
+            if (next) { _trvCur[m.id] = next.letter; _trvMovedAt[m.id] = Date.now(); }
+            _trvRepaint();
+        }
+        let json;
+        try { json = await _trvAnswerCall(m, mode, { kind: 'pass', letter }); }
+        catch (err) {
+            const ent = _trv[slug];
+            if (before && ent) ent.cards[m.id] = before;
+            _trvCur[m.id] = letter;
+            _trvRepaint();
+            const code = String((err && err.code) || '');
+            showNotify(_trvW(m) + letter + ' was not saved', code === 'last_live_version' ? 'This is the last version left. Approve it or ask for a change.'
+                : code === 'pass_unavailable' ? 'This is not ready yet. Tell your manager which version you do not want.' : svTrialErrorText(err));
+            _trvLoad(slug, true);
+            return;
+        }
+        if (_trvCardAhead(m.post, 'client')) return;
+        if (_trvDone(json, mode)) proceed();
+        else if (typeof toTweaks === 'function' && _trvSettlesToTweaks(json.versions, 'client')) toTweaks();
+    }
+    /* A change on the version on screen: today's change request goes at once, naming it, and the version's own change
+       is written too. That write is kept in this browser until the function takes it, and sent again after every
+       versions read, so a refused or lost one is never dropped (it is what restarts the version when its new cut lands). */
+    const TRV_PENDING_KEY = 'syncview_trv_pending_v1';
+    // A kept approve lives in the page only (step 1c part 2), so one found in storage is not sent.
+    function _trvPendingRead() { try { const v = JSON.parse(localStorage.getItem(TRV_PENDING_KEY) || '[]'); return Array.isArray(v) ? v.filter(j => j && j.kind !== 'approve') : []; } catch (e) { return []; } }
+    function _trvPendingWrite(all) { const list = all.filter(j => j.kind !== 'approve'); try { if (list.length) localStorage.setItem(TRV_PENDING_KEY, JSON.stringify(list.map(j => Object.assign({ slug: j.slug, pid: j.pid, stage: j.stage, letter: j.letter, note: j.note, at: j.at }, j.part ? { part: j.part } : {}, j.who ? { who: j.who } : {}, j.expect !== undefined ? { expect: j.expect, vat: j.vat || null, w: j.w || '' } : {})))); else localStorage.removeItem(TRV_PENDING_KEY); } catch (e) {} }
+    /* CLIENT LINK SAFETY (trial version card, step 1c; plan 16.6, round 10 M4). A kept change carries who asked it and
+       the version as it was then, so a late one can never undo what happened since:
+       - `who`: the client link ('client') or the signed-in staff member ('staff:' + member id). A browser sends only its
+         own person's kept changes; another person's wait in storage, untouched. A change kept before this step has no
+         `who` and goes as before.
+       - `expect`: the version's revision when the change was asked (a number), or on a v2 card with a part named, that
+         part's `{part, rev}`. It goes as `expected_revision`, so the function refuses a change made against an older
+         cut (version_moved for a client link, conflict for staff), and before a kept change is sent again it is checked
+         against the last read: a version that moved since is not sent at all.
+       A change dropped because the version moved, or because the post is scheduled (card_scheduled: the client link is
+       notes only), says so in one line; the words themselves went with today's change request when they were asked. */
+    function _trvWho() {
+        try { if (_isClientLink) return 'client'; } catch (e) {}
+        try { const id = _syncviewStaffIdentityForHeaders(); return id && id.member && id.member.id ? 'staff:' + id.member.id : ''; } catch (e) { return ''; }
+    }
+    const _trvMine = j => !j.who || j.who === _trvWho();
+    function _trvExpectOf(v, part) {
+        if (!v) return undefined;
+        if (part && v.revs && Number.isInteger(v.revs[part])) return { part, rev: v.revs[part] };
+        return Number.isInteger(v.revision) ? v.revision : undefined;
+    }
+    // The kept change's version moved since it was asked (by the last read): a new cut, or the part restarted.
+    function _trvMovedSince(job) {
+        if (job.expect === undefined) return false;
+        const e = _trv[job.slug], card = e && e.cards[job.pid];
+        const v = card && (card.versions || []).find(x => x.letter === job.letter);
+        if (!v) return false;
+        const now = _trvExpectOf(v, job.expect && typeof job.expect === 'object' ? job.expect.part : '');
+        if (now !== undefined && JSON.stringify(now) !== JSON.stringify(job.expect)) return true;
+        // A kept approve: the version must still read as when it was pressed (or as this page's own approve shows it).
+        return job.kind === 'approve' && v.status !== job.was && v.status !== 'approved';
+    }
+    function _trvDropKept(job, why) {
+        const list = _trvPending(), i = list.indexOf(job);
+        if (i >= 0) { list.splice(i, 1); _trvPendingSave(); }
+        const name = (job.w || 'Video ') + job.letter;
+        // The page marked the version changed when it was asked (svTrialReviewChangeText): read it again, so the page
+        // shows the version as the server has it, never the refused change (Codex on #2654).
+        if (why === 'version_moved' || why === 'card_scheduled') _trvLoad(job.slug, true);
+        if (job.kind === 'approve') {
+            _trvLoad(job.slug, true);
+            if (why === 'expired') showNotify(name + ' was not approved', 'Your approval could not be sent in time. Please look at ' + name + ' and approve it again.');
+            else if (why) showNotify(name + ' was not approved', why === 'version_moved' ? name + ' has changed since you approved it. Please look at it again.' : svTrialErrorText({ code: why, message: why }));
+            return;
+        }
+        if (why === 'version_moved') showNotify(name + ' was not marked as changed', name + ' has changed since you asked. Your words reached the team; look at it again.');
+        else if (why === 'card_scheduled') showNotify(name + ' was not marked as changed', 'This post is scheduled, so it takes notes only. Your words reached the team.');
+    }
+    let _trvPendingMem = null;   // the same list when storage is blocked
+    const _trvPending = () => _trvPendingMem || (_trvPendingMem = _trvPendingRead());
+    function _trvPendingSave() { _trvPendingWrite(_trvPending()); }
+    async function _trvSendChange(job) {
+        try {
+            // V4: the part, only when the page named one (switch on); a write kept from before carries none.
+            const json = await svTrialCall(Object.assign({ action: 'answer', client: job.slug, post_id: job.pid, stage: job.stage, kind: job.kind === 'approve' ? 'approve' : 'change', letter: job.letter },
+                job.kind === 'approve' ? {} : { note: job.note }, job.part ? { part: job.part } : {}, job.expect !== undefined ? { expected_revision: job.expect } : {}));
+            const list = _trvPending(), i = list.indexOf(job);
+            if (i >= 0) { list.splice(i, 1); _trvPendingSave(); }
+            const e = _trv[job.slug];
+            if (e && json.versions) e.cards[job.pid] = Object.assign({}, e.cards[job.pid] || {}, json, { enabled: true });
+            _trvRepaint();
+            if (typeof job.onLanded === 'function') { const f = job.onLanded; job.onLanded = null; try { f(json); } catch (err2) {} }
+            return true;
+        } catch (err) {
+            const code = String(err && err.code || '');
+            // A kept approve is sent again only after a lost connection: any refusal ends it, and the page reads again.
+            if (job.kind === 'approve' && !(err && err.transient)) { _trvDropKept(job, code || 'write_failed'); return 'dropped'; }
+            // The version is gone, dropped or already decided, or it moved since, or the post is scheduled (step 1c):
+            // nothing left to record.
+            if (['version_not_found', 'version_dropped', 'version_on_trial', 'trial_reels_off', 'not_enabled', 'card_scheduled', 'version_moved'].includes(code)) {
+                _trvDropKept(job, code);
+                return 'dropped';
+            }
+            // A staff write against an older version, or a swap in the middle: read again, then decide (the read's
+            // flush sends it only if the version did not move).
+            if (code === 'conflict' || code === 'swap_in_progress') _trvLoad(job.slug, true);
+            _trvRetryLater(job);
+            return false;
+        }
+    }
+    /* A refused or lost write is tried again on its own, sooner first, while the page stays open (Trialtest, live on
+       PR 2444: the retry waited for a versions read, and a client page left open never read again). A read that comes
+       first sends it too (_trvFlush); one try at a time. */
+    const TRV_RETRY_MS = [3000, 10000, 30000, 60000];
+    // A kept approve goes no later than 185's queue lets the card's go (CLIENT_REVIEW_QUEUE_MAX_AGE_MS).
+    const TRV_APPROVE_MAX_AGE_MS = 30 * 60 * 1000;
+    function _trvRetryLater(job) {
+        if (job.retryT || !_trvPending().includes(job)) return;
+        const ms = TRV_RETRY_MS[Math.min(job.tries || 0, TRV_RETRY_MS.length - 1)];
+        job.tries = (job.tries || 0) + 1;
+        job.retryT = setTimeout(() => {
+            job.retryT = 0;
+            if (job.inFlight || !_trvPending().includes(job)) return;
+            _trvResend(job);
+        }, ms);
+    }
+    // The connection is back: every kept write goes at once, not on its next timer.
+    window.addEventListener('online', () => {
+        _trvPending().filter(j => !j.inFlight && _trvMine(j)).forEach(j => { clearTimeout(j.retryT); j.retryT = 0; _trvResend(j); });
+    });
+    // Sent again only by the person who asked it, and only if the version has not moved since (step 1c).
+    function _trvResend(job) {
+        if (!_trvMine(job)) return;
+        // A kept approve is decided on a fresh read from the server, never this page's own approved copy (as 185
+        // reads the row back first): a change asked meanwhile on another device always wins over it.
+        if (job.kind === 'approve' && !job.readFresh) { _trvLoad(job.slug, true); _trvRetryLater(job); return; }
+        job.readFresh = false;
+        if (_trvMovedSince(job)) { _trvDropKept(job, 'version_moved'); return; }
+        if (job.kind === 'approve' && !(Date.now() - Number(job.at || 0) < TRV_APPROVE_MAX_AGE_MS)) { _trvDropKept(job, 'expired'); return; }
+        job.inFlight = true;
+        _trvSendChange(job).finally(() => { job.inFlight = false; });
+    }
+    function _trvFlush(slug) {
+        // Called with the read that just arrived, so a kept approve may be decided on it.
+        _trvPending().filter(j => j.slug === slug && !j.inFlight).forEach(j => { j.readFresh = true; _trvResend(j); });
+    }
+    // The version on screen now ('' when the card has no open trial): a change box remembers it when it opens.
+    function svTrialReviewLetter(m, mode) {
+        return m && m.trial && !m.trial.winner ? _trvCurOf(m, mode).letter : '';
+    }
+    /* `asked` is the version the change was asked on (the box remembers it when it opens, and the client's queue keeps
+       it with each change): a change sent after a look at another version is still about the one it was asked on
+       (Probe bugs 10 and 10b). Without it, the version on screen. */
+    function svTrialReviewChangeText(m, mode, text, frameNote, asked, onLanded, part) {
+        const had = asked && m.trial.versions.find(v => v.letter === asked);
+        const letter = had ? had.letter : _trvCurOf(m, mode).letter;
+        // V4: with the switch on, the change names its part (Kasper's "Tweaks are on Frame" is always the video's).
+        const pt = svTrialReviewFieldsOn(m) ? (frameNote ? 'video' : _trvPart(part)) : '';
+        const job = { slug: m.trial.slug, pid: m.id, stage: _trvStage(mode), letter, note: text, at: Date.now(), onLanded, who: _trvWho(), w: _trvW(m) };
+        if (pt) job.part = pt;
+        // The version as the server last gave it (the read, before this page's own marks): step 1c's revision check.
+        const read = _trv[m.trial.slug] && _trv[m.trial.slug].cards[m.id];
+        const asRead = read && (read.versions || []).find(v => v.letter === letter);
+        const expect = _trvExpectOf(asRead, pt);
+        if (expect !== undefined) { job.expect = expect; job.vat = (asRead && asRead.updated_at) || null; }
+        _trvPending().push(job); _trvPendingSave();
+        // The version reads "change asked" at once, as Approve does (Trialtest, 2026-10-28: the client's own dot stayed
+        // waiting); the server's answer, or the next read, replaces it.
+        const ent = _trv[m.trial.slug], card = ent && ent.cards[m.id];
+        if (card && Array.isArray(card.versions)) {
+            ent.cards[m.id] = Object.assign({}, card, { versions: card.versions.map(v => v.letter === letter && _trvLive(v) && ['waiting', 'approved'].includes(v.status) ? Object.assign({}, v, { status: 'change asked', change_by: job.stage }, pt ? { change_part: pt === 'video' ? null : pt } : {}) : v) });
+            _trvRepaint();
+        }
+        job.inFlight = true;
+        _trvSendChange(job).then(ok => {
+            job.inFlight = false;
+            if (ok === false && _trvPending().includes(job)) showNotify(_trvW(m) + letter + "'s change is not on the version yet", navigator.onLine === false
+                ? 'You are offline. Marking ' + _trvW(m) + letter + ' as changed goes once your connection is back.'
+                : 'Your words are kept. Marking ' + _trvW(m) + letter + ' as changed will be tried again in a moment.');
+        });
+        // Kasper's "Tweaks are on Frame" stays word for word: every page reads that exact note.
+        return frameNote ? text : _trvW(m) + letter + (pt && pt !== 'video' ? ', ' + pt : '') + ': ' + text;
+    }
+
+    /* KASPER'S SECOND LAYOUT (decision 4): every version side by side, each named "Video A"… with its own Approve, change
+       and drop, like today's per-part buttons, and "Approve all" at the top. Only the version on stage loads its video
+       (the player beside the tiles); the tiles show the card's poster. A press on a tile puts that version on stage. */
+    function svTrialReviewTilesHtml(m, mode) {
+        if (!m || !m.trial || m.trial.winner || m.trial.versions.length < 2) return '';
+        const vs = m.trial.versions, stage = _trvStage(mode), cur = _trvCurOf(m, mode), busy = _trvBusy.has(m.id);
+        const open = vs.filter(v => _trvAnswer(v, stage) === 'wait');
+        // The card's poster; a card whose thumbnail is a Frame.io page has no picture, so each tile shows a quiet video
+        // mark there instead of a black square (owner, 2026-10-28).
+        const poster = m.thumb ? '<img alt="" src="' + _calEscAttr(m.thumb) + '">' : TRV_PLAY;
+        const own = svTrialReviewFieldsOn(m);
+        const actsOf = {};
+        const tiles = vs.map(v => {
+            const a = _trvAnswer(v, stage), l = _calEscAttr(v.letter);
+            // V4: each tile shows its version's own thumbnail (else the card's poster, as before).
+            const vp = own ? _trvPicOf(m, v) : '';
+            const vposter = vp ? TRV_PLAY + _trvImg(vp, '') : poster;
+            const dropBtn = v.on_card && !_trvNextLive(vs, v.letter) ? '' : '<button type="button" class="trk-ic" data-trk-drop="' + l + '" title="Drop this version" aria-label="Drop ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_DROP + '</button>';
+            // The client said "Not this one": the team sees it and drops the version (owner, 2026-10-28).
+            const acts = v.client_pass_at && v.status === 'waiting'
+                ? '<span class="trk-lab" data-l="passed" title="The client dropped this version">Client dropped</span>' + dropBtn
+                : a === 'wait'
+                ? '<button type="button" class="trk-ok" data-trk-ok="' + l + '" aria-label="Approve ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>Approve</button>'
+                    + '<button type="button" class="trk-ic" data-trk-chg="' + l + '" title="Ask for a change" aria-label="Ask for a change to ' + _trvW(m) + l + '"' + (busy ? ' disabled' : '') + '>' + TRV_BACK + '</button>'
+                    + dropBtn
+                // A version the SMM has not looked at is with the team, never "change asked" (follow-up, 2026-10-28).
+                : '<span class="trk-lab" data-l="' + (a === 'ok' ? 'approved' : a === 'team' ? 'team' : 'change') + '">' + (a === 'ok' ? 'approved' : a === 'team' ? 'with the team' : 'change asked') + '</span>';
+            actsOf[v.letter] = acts;
+            return '<div class="trk-v' + (v === cur ? ' cur' : '') + '"><button type="button" class="trk-go" data-trk-go="' + l + '" aria-label="Put ' + _trvW(m) + l + ' on stage"' + (v === cur ? ' aria-current="true"' : '') + '>'
+                + '<span class="trk-pic">' + vposter + '</span><span class="trk-nm"><span class="trk-n">' + _trvW(m) + l + '</span>'
+                + (_trvClientOk(v, stage) ? '<span class="trv-cok" title="The client approved ' + _trvW(m) + l + '">Client approved</span>' : '') + '</span></button><div class="trk-acts">' + acts + '</div></div>';
+        }).join('');
+        // Version tabs: the segmented control, then the selected version's own Approve, change and drop beside it.
+        if (_trvTabs(m)) return '<div class="trk trs-k"><div class="trs-row">' + _trvTabsHtml(m, mode, 'data-trk-go')
+            + '<div class="trk-acts trs-acts">' + (actsOf[cur.letter] || '') + '</div>'
+            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" title="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
+            + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div></div>';
+        return '<div class="trk" role="group" aria-label="Versions of this video"><div class="trk-h"><span class="trk-t"><span class="trv-tag trk-tag">Trial</span> ' + vs.length + ' versions</span>'
+            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" title="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
+            + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div><div class="trk-g">' + tiles + '</div>' + svTrialReviewFieldsHtml(m, mode) + '</div>';
+    }
+    // The tiles' placeholders, drawn at once in their place while the card's trial read is not in (one line, three tiles).
+    function svTrialReviewSkeletonHtml() {
+        const B = (w, h, r) => '<i class="sk-b" style="width:' + w + ';height:' + h + (r ? ';border-radius:' + r : '') + '"></i>';
+        const tile = '<div class="trk-v"><span class="trk-go"><span class="trk-pic"></span>' + B('52px', '.8em', '5px') + '</span><div class="trk-acts">' + B('100%', '26px', '8px') + '</div></div>';
+        return '<div class="trk trk-skel" aria-hidden="true"><div class="trk-h"><span class="trk-t">' + B('104px', '.8em', '5px') + '</span></div><div class="trk-g">' + tile + tile + tile + '</div></div>';
+    }
+    function svTrialReviewBindTiles(el, m, mode, on) {
+        if (!el || !m || !m.trial) return;
+        // A press on a tile names its own version, so it is never held back as a double click.
+        const pick = letter => { _trvCur[m.id] = letter; _trvMovedAt[m.id] = 0; };
+        el.querySelectorAll('[data-trk-go]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkGo); _trvRepaint(); }));
+        el.querySelectorAll('[data-trk-ok]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkOk); on.approve(); }));
+        el.querySelectorAll('[data-trk-chg]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkChg); _trvRepaint(); on.change(); }));
+        el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => svTrialReviewDrop(m, b.dataset.trkDrop, mode, on.proceed, on.toTweaks)));
+        el.querySelectorAll('[data-trk-all]').forEach(b => b.addEventListener('click', () => on.all()));
+    }
+    const _trvNextLive = (vs, letter) => (vs || []).find(x => x.letter !== letter && x.status !== 'dropped' && x.frame_url) || null;
+    /* Only the team drops a version (Q2): Kasper's tile, through the function. The version on the card (default (c)):
+       today's attach first puts the next live version on the card, then the old one drops. */
+    /* A drop can finish this reviewer's stage: the version dropped was the last one waiting for them, and the others
+       already have their OK (session Trialchange, live on the test client, 2026-11-01: Kasper approved A and B and
+       dropped C, and the card stayed at Kasper Approval with "Every version is approved" and the approve again). The drop
+       then goes on as that last approve would: `proceed` (today's approve on the video part) once the function says the
+       stage is done, or `toTweaks` when only changes are left. A card already further on stays where it is. */
+    async function svTrialReviewDrop(m, letter, mode, proceed, toTweaks) {
+        if (_trvBusy.has(m.id)) return;
+        _trvBusy.add(m.id); _trvRepaint();
+        const v = m.trial.versions.find(x => x.letter === letter), next = v && v.on_card ? _trvNextLive(m.trial.versions, letter) : null;
+        const before = String((m.post && m.post.asset_url) || '');
+        let mine = null, after = null;
+        try {
+            if (next) mine = await svTrialMoveCard(m.post, next.frame_url);
+            const json = await svTrialCall({ action: 'version_drop', client: m.trial.slug, post_id: m.id, letter });
+            const e = _trv[m.trial.slug];
+            if (e && json.versions) e.cards[m.id] = Object.assign({}, e.cards[m.id] || {}, json, { enabled: true });
+            if (_trvCur[m.id] === letter) delete _trvCur[m.id];
+            const stage = _trvStage(mode);
+            if (mode && json.versions && !_trvCardAhead(m.post, stage)) {
+                if (_trvDone(json, mode) && json.versions.some(v => _trvLive(v) && _trvAnswer(v, stage) === 'ok')) after = proceed;
+                else if (_trvSettlesToTweaks(json.versions, stage)) after = toTweaks;
+            }
+        } catch (err) {
+            showNotify(_trvW(m) + letter + ' was not dropped', svTrialErrorText(err));
+            // The card's link moves only once the function says yes (Probe bug 12b): a refused drop puts it back.
+            if (mine !== null) { try { await svTrialAttachBack(m.post, before, mine, next.frame_url); } catch (e2) {} _trvLoad(m.trial.slug, true); }
+        } finally {
+            _trvBusy.delete(m.id); _trvRepaint();
+        }
+        if (typeof after === 'function') after();
+    }
+    const TRV_PLAY = '<svg class="trk-mark" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 3.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L6.4 3.3a.6.6 0 0 0-.9.5z"/></svg>';
+    const TRV_CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+    const TRV_BACK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6H11a2.5 2.5 0 0 1 0 5H8"/><path d="M7 4 5 6l2 2"/></svg>';
+    const TRV_DROP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+
+    const TRV_CSS = `
+.trk{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.trk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.trk-t{font-size:.78rem;font-weight:700;color:var(--text-secondary)}
+.trk-t .trk-tag{display:inline;padding:0 4px 0 0}
+.trk-all{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hair);border-radius:10px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.8rem;font-weight:600;padding:7px 13px;cursor:pointer}
+.trk-all:hover:not([disabled]){background:var(--fill-hover)}
+.ql-r .trv-vn{color:var(--pd-video);font-weight:600;white-space:nowrap}
+.trk-all svg{width:13px;height:13px}
+.trk-all[disabled]{opacity:.6;cursor:default}
+/* 136 px holds "Client dropped" beside its Drop button on one line (Nightreel, 2026-10-30: it read "Client dropp…"). */
+.trk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px}
+.trk-v{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:10px;padding:5px;background:var(--surface-raised)}
+.trk-v.cur{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
+.trk-go{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:left}
+.trk-pic{display:block;flex:none;width:28px;height:40px;border-radius:5px;background:var(--media-bg);overflow:hidden}
+.trk-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.trk-pic:has(>.trk-mark){display:grid;place-items:center;background:var(--fill);color:var(--pd-video)}
+.trk-mark{width:13px;height:13px}
+.trk-skel .trk-pic{background:var(--fill)}
+.trk-skel .trk-acts .sk-b{display:block}
+.trk-n{font-size:.8rem;font-weight:700;color:var(--text-primary)}
+.trk-acts{display:flex;align-items:center;gap:4px;min-height:28px}
+.trk-ok{flex:1 1 auto;border:0;border-radius:8px;background:var(--ok-solid-bg);color:var(--ok-solid-fg);font:inherit;font-size:.75rem;font-weight:700;padding:5px 8px;cursor:pointer}
+.trk-ic{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:var(--fill);color:var(--text-primary);cursor:pointer;padding:0}
+.trk-ic svg{width:13px;height:13px}
+.trk-ok[disabled],.trk-ic[disabled]{opacity:.6;cursor:default}
+.trk-lab{border-radius:4px;padding:2px 8px;font-size:.7rem;font-weight:700;background:var(--fill);color:var(--text-secondary)}
+.trk-lab[data-l="approved"]{background:var(--ok-soft-2);color:var(--ok-ink)}
+.trv-cok{border-radius:4px;padding:1px 6px;font-size:.68rem;font-weight:700;white-space:nowrap;background:var(--ok-soft-2);color:var(--ok-ink)}
+.trk-nm{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.trk-nm .trv-cok{font-size:.6rem;padding:1px 4px}
+.trk-go:has(.trv-cok){gap:5px}
+.trk-lab[data-l="change"]{background:var(--warn-soft);color:var(--warn-ink)}
+.trk-lab[data-l="passed"]{background:var(--fill);color:var(--text-secondary);white-space:nowrap;font-size:.66rem;padding:2px 6px}
+.trk-acts:has(>.trk-lab[data-l="passed"]){justify-content:space-between}
+.trv{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;min-height:32px;padding:2px 0 6px;font-size:.78rem}
+.trv-under{flex-direction:column;gap:6px;padding:10px 0 2px;min-height:0}
+.trv-n{font-weight:700;color:var(--text-primary);text-align:center;font-size:.86rem}
+.trv-tag{display:block;padding-top:10px;text-align:center;font-size:.66rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary)}
+.trv-tag + .trv-under{padding-top:2px}
+.trv-why{display:block;padding:2px 16px 0;text-align:center;font-size:.74rem;line-height:1.35;color:var(--text-secondary)}
+.trv-why + .trv-under{padding-top:4px}
+.trv-of{font-weight:500;color:var(--text-secondary)}
+.trv-dots{display:inline-flex;align-items:center;gap:2px}
+.trv-dot{display:grid;place-items:center;width:26px;height:26px;border:0;background:none;font:inherit;cursor:pointer;padding:0}
+.trv-dot i{display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border:1px solid var(--hair);border-radius:50%;color:var(--text-secondary);font-style:normal;font-size:.62rem;font-weight:700}
+.trv-dot.ok i{background:var(--ok-soft-2);border-color:var(--ok-line);color:var(--ok-ink)}
+.trv-dot.chg i{background:var(--chgb);border-color:var(--chgrow-line);color:var(--chg-fg)}
+.trv-dot.team i{opacity:.45;border-style:dashed}
+.trv-dot.pass i{position:relative;background:var(--fill);color:var(--text-secondary);text-decoration:line-through}
+.trv-dot.pass i::after{content:'×';position:absolute;top:-5px;right:-5px;width:12px;height:12px;border-radius:50%;display:grid;place-items:center;background:var(--text-secondary);color:var(--surface-raised);font-size:10px;line-height:1;text-decoration:none}
+.trv-dot.on i{border-color:var(--pd-video);color:var(--pd-video);box-shadow:0 0 0 1px var(--pd-video)}
+.trv-swipe{display:none;color:var(--text-secondary);font-size:.72rem}
+.trv-arr{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--hair);border-radius:50%;background:var(--deck);color:var(--text-primary);cursor:pointer;padding:0}
+.trv-arr:hover:not([disabled]){background:var(--fill-hover)}
+.trv-arr[disabled]{opacity:.35;cursor:default}
+.trv-arr svg{width:14px;height:14px}
+.trv-side{position:absolute;top:50%;transform:translateY(-50%);z-index:5}
+.trv-side.prev{left:calc(50% - var(--trv-half,140px) - 58px)}
+.trv-side.next{left:calc(50% + var(--trv-half,140px) + 14px)}
+.trv-all{display:inline-flex;align-items:center;gap:6px}
+.trv-all svg{width:14px;height:14px}
+.trv-busy{color:var(--text-secondary)}
+.dfin:has(.trv-all){flex:1 1 auto;justify-content:space-between;align-items:center;gap:12px}
+/* V4: the version's own thumbnail and caption, under its player; the parts a change on it can be about. */
+.trv-fx{display:flex;align-items:flex-start;gap:10px;margin:8px auto 0;max-width:420px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);text-align:left}
+.trv-fx-pic{position:relative;display:grid;place-items:center;flex:none;width:45px;height:80px;border-radius:6px;overflow:hidden;background:var(--fill);color:var(--pd-video)}
+.trv-fx-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.trv-fx-pic img[hidden],.trk-pic img[hidden]{display:none}
+.trk-pic:has(>.trk-mark+img){position:relative;display:grid;place-items:center;background:var(--fill);color:var(--pd-video)}
+.trk-pic:has(>.trk-mark+img) img{position:absolute;inset:0}
+.trv-fx-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
+.trv-fx-l{font-size:.68rem;font-weight:600;color:var(--text-secondary)}
+.trv-fx-cap{font-size:.8rem;line-height:1.35;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.2em;overflow:auto}
+.trv-fx-cap.none{color:var(--text-secondary)}
+.trk .trv-fx{max-width:none;margin:0}
+.trv-parts{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.trv-parts .lbl{font-size:.72rem;font-weight:700;color:var(--text-secondary)}
+.trv-pt{border:1px solid var(--hair);border-radius:999px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.76rem;font-weight:600;padding:4px 11px;cursor:pointer}
+.trv-pt:hover{background:var(--fill-hover)}
+.trv-pt[aria-pressed="true"]{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
+@media (max-width:600px){.trv-side{display:none}.trv-swipe{display:block;order:3}.trv-under{padding-top:6px}.dfin:has(.trv-all) .finish{width:100%;white-space:nowrap;height:44px}.trv-dots{gap:0}.dfin:has(.trv-all) .trv-all{width:100%;justify-content:center;white-space:nowrap}}
+
+/* Version tabs (688, option B): the segmented control and the board chip. Segment colours are the card status colours. */
+.trs{display:flex;gap:22px;justify-content:center;border-bottom:1px solid var(--hair);width:100%;max-width:440px;margin:0 auto}
+.trs-s{flex:0 0 auto;min-width:0;height:38px;border:0;border-radius:0;padding:0 2px;display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:.86rem;font-weight:600;color:var(--text-secondary);background:none;cursor:pointer;position:relative;white-space:nowrap;--trs:var(--text-muted)}
+.trs-s::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:transparent}
+.trs-d{width:7px;height:7px;border-radius:50%;background:var(--trs);flex:none}
+.trs-s[data-a="ok"]{--trs:var(--cal-status-approved-bg)}
+.trs-s[data-a="chg"]{--trs:var(--cal-status-tweaks-needed-bg)}
+.trs-s[data-a="wait"][data-stage="client"]{--trs:var(--cal-status-client-approval-bg)}
+.trs-s[data-a="wait"][data-stage="kasper"]{--trs:var(--cal-status-kasper-approval-bg)}
+.trs-s[data-a="wait"][data-stage="smm"]{--trs:var(--cal-status-for-smm-approval-bg)}
+.trs-s:hover{color:var(--text-primary)}
+.trs-s.on{color:var(--text-primary)}
+.trs-s.on::after{background:var(--text-primary)}
+.trs-s:focus-visible{outline:2px solid var(--text-primary);outline-offset:2px}
+.trs-under{padding-top:12px}
+.trs-k .trs-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trs-k .trs{margin:0;flex:1 1 260px;max-width:none;justify-content:flex-start}
+.trs-acts{display:flex;gap:6px;align-items:center}
+.trv-chip{display:inline-flex;align-items:center;flex:none;font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);white-space:nowrap;vertical-align:middle}
+@media (max-width:600px){.trs-w{display:none}}
+`;
+export {
+  TRV_CSS, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
+};

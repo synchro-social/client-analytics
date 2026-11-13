@@ -1,0 +1,286 @@
+# Supabase CLI config for project uzltbbrjidmjwwfakwve (SyncView).
+# Only used for Edge Function deploys — the database schema is managed by the
+# *.sql files in migrations/, run by hand in the SQL editor.
+project_id = "uzltbbrjidmjwwfakwve"
+
+# Public capture endpoint: transport remains anonymous, but F81 requires server-minted submission
+# ownership, abuse/rate/size/schema/kind controls, conditional updates, immutable creation time,
+# and sanitized alerts. JWT-off plus service role is not itself a safe public-write contract.
+[functions.onboarding-capture]
+verify_jwt = false
+
+# Staff credentials gateway. F84 blocks current shared/legacy-key + bulk-plaintext design: replace
+# it with individually revocable active-member sessions, metadata-only list, one-secret fail-closed
+# audited reveal, and no old plaintext history. JWT-off plus a shared custom key is not sufficient.
+[functions.client-credentials]
+verify_jwt = false
+
+# Admin-only Hiring Process browser API. JWT stays off because SyncView is a
+# static app, but the function separately requires the admin staff role key.
+# Its database flag starts disabled, so deployment alone cannot queue/send an
+# applicant invitation.
+[functions.hiring-applications]
+verify_jwt = false
+
+# Private n8n-to-database bridge for the hiring capture, interview invitation,
+# and booking receipt workflows. Transport JWT stays off because n8n is not a
+# Supabase browser client; the function requires HIRING_AUTOMATION_KEY instead.
+[functions.hiring-automation]
+verify_jwt = false
+
+# A1 calendar write port. Browser/reconciler/n8n callers route here only through
+# the runtime canary flag; old n8n calendar-upsert-post stays live as fallback.
+[functions.calendar-upsert]
+verify_jwt = false
+
+# Native Calendar card writer that replaces calendar-upsert (retirement plan,
+# step 1): staff role key and its own roster switch checked in code.
+[functions.calendar-card-write]
+verify_jwt = false
+
+# A2 calendar reorder port. Shares calendar_upsert_ef_clients with calendar saves.
+[functions.calendar-reorder]
+verify_jwt = false
+
+# A2 samples writer ports. Browser/reconciler/n8n callers route here only through
+# sample_review_ef_clients; old sample-review n8n webhooks stay live as fallback.
+[functions.sample-review-upsert]
+verify_jwt = false
+
+[functions.sample-review-reorder]
+verify_jwt = false
+
+# A4 settings writer ports. Browser callers route here only through
+# settings_ef_clients; old n8n Sheets writers stay live as fallback.
+[functions.templates-save]
+verify_jwt = false
+
+[functions.brain]
+verify_jwt = false
+
+# Generate caption off n8n: staff role key checked in code (same as caption-jobs).
+[functions.caption-generate]
+verify_jwt = false
+
+[functions.caption-prompts-save]
+verify_jwt = false
+
+# Calendar auto-posted (OPEN_REPAIRS 402). Called only by the pg_cron timer with the
+# x-calendar-auto-posted-key header (Vault calendar_auto_posted_key), checked by the database.
+[functions.calendar-auto-posted]
+verify_jwt = false
+
+# Thumbnail title prompt read + save for the Calendar editor. Staff role key
+# required (client tokens refused); the table is closed to the browser.
+[functions.thumbnail-title-prompts]
+verify_jwt = false
+
+# Background thumbnail titles. Called only by the pg_cron timer with the
+# x-thumbnail-titles-key header (Vault thumbnail_titles_key = THUMBNAIL_TITLES_KEY).
+[functions.thumbnail-titles]
+verify_jwt = false
+
+# Filming plan source of truth. The deployed EF now authenticates every request; missing/wrong
+# credentials return 401. Candidate Pages source routes its direct read here, so anon table SELECT
+# remains temporarily open until that caller merges and is proved, then the F88 revoke can land.
+[functions.filming-plans]
+verify_jwt = false
+
+# Tab list of a client's filming-plan Google Doc for Kasper > Filming (replaces the
+# n8n filming-plan-tabs webhook). Staff role key required; reads Docs with the Google
+# service account and caches in filming_plan_tabs_cache.
+[functions.filming-plan-tabs]
+verify_jwt = false
+
+# Browser-callable transport for the SMM report form/viewer. Every action now
+# requires the shared staff role key: admin/SMM may submit, while report-text
+# reads and manager synchronization are admin-only (plus the transition legacy
+# service key). The underlying tables must not grant anon SELECT.
+[functions.smm-weekly-reports]
+verify_jwt = false
+
+# Browser-triggered resolver for Google Drive thumbnail parent folders. F79/F80 block current
+# deployment: require principal/client scope and make the final write an exact URL/version CAS.
+[functions.thumbnail-folder-resolve]
+verify_jwt = false
+
+# Scheduled scanner for pending thumbnail revision baselines. F78 is closed: the deployed function
+# requires a dedicated scheduler signature, fails closed when its server secret is absent or the
+# caller signature is wrong, bounds work server-side, and returns aggregate counts only. The
+# independent operational kill is repository variable THUMBNAIL_REVISION_SCAN_ENABLED.
+[functions.thumbnail-revision-scan]
+verify_jwt = false
+
+# Browser comparison reader. Transport JWT stays off because the static SPA
+# authenticates with either a staff role key + exact active roster actor or a
+# client review token scoped to the requested client. The private bucket and raw
+# revision table are never exposed directly.
+[functions.thumbnail-revision-read]
+verify_jwt = false
+
+# Track B B0 auth verifiers. Both are callable from the static browser app and
+# enforce/log with the service role internally; JWT verification stays off.
+[functions.client-token-verify]
+verify_jwt = false
+
+[functions.client-review-link]
+verify_jwt = false
+
+[functions.key-verify]
+verify_jwt = false
+
+# Staff-only writer for images pasted into a SyncLinear description. The
+# static browser supplies its publishable key for routing; the function
+# separately verifies the stored staff role key (admin/SMM) plus one exact
+# active roster actor, checks the image bytes against their declared type,
+# and only then writes the public description-images bucket under the
+# service role. JWT verification stays off for the same reason as the rest.
+[functions.description-image-upload]
+verify_jwt = false
+
+# Staff-only paginated Production comment reader. The static browser supplies
+# its publishable key for routing; the function separately verifies the stored
+# staff role key and active roster member before any service-role read.
+[functions.production-comments]
+verify_jwt = false
+
+# Staff-only paginated Production archive reader. The static browser supplies
+# its publishable key for routing; the function separately verifies the stored
+# staff role key, active roster member, active client, and exact team/audience
+# scope before any service-role read.
+[functions.production-archive]
+verify_jwt = false
+
+# Browser-callable native Production write gateway. Supabase JWT verification
+# stays off because the static SPA authenticates each request with either a
+# staff role key plus exact roster actor or a scoped client review token.
+[functions.production-write]
+verify_jwt = false
+
+# Track B B3 inbound Linear webhook receiver. It verifies Linear HMAC itself and
+# follows the existing linear_inbound_enabled gate.
+[functions.linear-inbound]
+verify_jwt = false
+
+# Public capture endpoint for the synchrosocial.com Growth Bottleneck Quiz
+# (/quiz). Same posture as the 2026-08-24 public_intake_log pattern: a
+# fail-closed runtime flag (quiz_intake_enabled) plus a durable DB-backed
+# rate limit gate every insert. JWT-off plus service role is not itself a
+# safe public-write contract — the flag + rate limit are what make it one.
+[functions.quiz-capture]
+verify_jwt = false
+
+# Staff-only read for the Kasper "Quiz Leads" tab. The static browser
+# supplies its publishable key for routing; the function separately
+# verifies the stored staff role key (admin-only) before any service-role
+# read.
+[functions.quiz-leads-list]
+verify_jwt = false
+
+# Leads CRM (/leads). Staff role key checked in the function (admin by
+# default, per-person grants in _shared/crm-leads-core.mjs) before any
+# service-role read or write. docs/features/CRM_LEADS.md.
+[functions.crm-leads]
+verify_jwt = false
+
+# Leads CRM Gmail reader: read-only, server key only (docs/features/CRM_LEADS.md).
+[functions.crm-gmail]
+verify_jwt = false
+
+# Manual-only Slack notification sender. SQL writes durable intents first; this
+# endpoint requires NOTIFY_RUNNER_KEY and has no schedule or browser caller.
+[functions.notify]
+verify_jwt = false
+
+# Sheets -> Supabase mirror, Phase 1 (docs/plans/2026-09-24-sheets-to-supabase.md).
+# Browser reader: JWT off because SyncView is a static app; the function itself
+# requires a staff role key or the client's own link token and returns one
+# client's rows. Not used by the page until Phase 2.
+[functions.analytics-read]
+verify_jwt = false
+
+# Private n8n / backfill writer: JWT off because n8n is not a Supabase browser
+# client; the function requires ANALYTICS_MIRROR_WRITE_KEY and a default-off flag.
+[functions.analytics-write]
+verify_jwt = false
+
+# Kasper > Clients edits (admin only). JWT off because SyncView is a static app;
+# the function requires the admin role key and an active admin team member,
+# writes the Clients Info Sheet first, then Supabase.
+[functions.client-profile-write]
+verify_jwt = false
+
+# Kasper > Clients onboarding checklist and resources (admin only, reads and
+# writes). JWT off because SyncView is a static app; the function requires the
+# admin role key and an active admin team member before it reads the body.
+[functions.client-onboarding]
+verify_jwt = false
+
+# SyncView v2 login pass. The gateway check is off because the function checks
+# the caller's guest login itself (auth.getUser) and refuses anything that is
+# not a guest; it then requires a staff key or client token as well.
+[functions.syncview-session]
+verify_jwt = false
+
+# Higgsfield team connector (MCP) added to teammates' own Claude/ChatGPT. JWT
+# stays off because chat apps are not Supabase clients; each request carries a
+# personal hf_team_members token instead, and spend is held under a monthly cap.
+[functions.higgsfield-mcp]
+verify_jwt = false
+
+# The filming-plan pipeline's door to Google Docs, Sheets and Drive (moved here from
+# synchro-pipelines 2026-10-16). JWT off: the pipeline is not a Supabase client;
+# every request carries the pipeline password (PIPELINE_GOOGLE_KEY).
+[functions.pipeline-google]
+verify_jwt = false
+
+# pipeline-social: ScrapeCreators for the filming plan pipeline. JWT off because
+# the request carries a filming pipeline pass (x-pipeline-pass) instead.
+[functions.pipeline-social]
+verify_jwt = false
+
+# Server-to-server roster doors (n8n): JWT off because n8n is not a Supabase
+# browser client; both require ROSTER_SERVICE_KEY (32+ characters) in
+# X-Roster-Key. roster-write only writes natively once the owner flips
+# client_profiles_authority to "syncview".
+[functions.roster-read]
+verify_jwt = false
+
+[functions.roster-write]
+verify_jwt = false
+
+# Kasper > Clients: HubSpot deal, contract and payment state per client (read only
+# toward HubSpot). JWT off: it is called with an admin staff key or the daily
+# timer's own key (HUBSPOT_SYNC_KEY), both checked before the body is read.
+[functions.client-hubspot-sync]
+verify_jwt = false
+
+# Frame.io key keeper: server-to-server POST checks FRAMEIO_BROKER_KEY in code; the
+# one-time login and callback are opened in a browser without a Supabase JWT.
+[functions.frameio-token]
+verify_jwt = false
+
+# Frame.io viewer ("Watch here"): staff role key checked in code, read-only against Frame.io.
+[functions.frameio-view]
+verify_jwt = false
+
+# Copy from Frame to Post for Me (plan row F4): staff role key checked in code; reads only, writes no table.
+[functions.post-source]
+verify_jwt = false
+
+# Trial reels (docs/features/TRIAL_REELS_PLAN.md): staff role key, or a client review link for read and answer,
+# checked in code, behind the trial_reels_pages switch.
+[functions.trial-reels]
+verify_jwt = false
+
+# Weekly followers snapshot (step 1): x-analytics-collect-key checked in code (same key as the daily collectors); pg_cron on Mondays.
+[functions.analytics-weekly-followers]
+verify_jwt = false
+
+# Weekly analytics snapshot (step 2): top posts and the client message; x-analytics-collect-key checked in code (same key as step 1); pg_cron on Mondays after the followers window.
+[functions.analytics-weekly-posts]
+verify_jwt = false
+
+# Weekly analytics snapshot (step 3): posts each built message in the client's private Slack channel; OFF by default (runtime flag analytics_weekly_slack_post); x-analytics-collect-key checked in code; pg_cron on Mondays.
+[functions.analytics-weekly-slack-post]
+verify_jwt = false

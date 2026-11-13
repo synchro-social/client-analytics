@@ -1,0 +1,107 @@
+# Probes run by the nightly E2E workflow (qa/run-probes.js).
+# One filename per line; '#' starts a comment. These are the verified, stable
+# end-to-end interaction probes (the 2026-06 QA pass). The older exploratory
+# probes p00–p27 stay in qa/probes/ for reference but are not part of the gate
+# until re-verified. Each probe is retried up to PROBE_ATTEMPTS times.
+
+# --- status sync: Linear push (SMM / Kasper / client) ---
+p28_linear_sync.js
+p29_linear_kasper.js
+p30_linear_client.js
+# --- caption generation ---
+p31_caption_gen.js
+p32_caption_races.js
+p38_bulk_caption.js
+# --- selection / status / placement ---
+p33_shift_range.js
+p34_set_all.js
+p35_month_grid.js
+p36_full_sync.js
+# --- notes / comments / inbox / unread ---
+p39_kasper_inbox.js
+p40_unread_dot.js
+p41_tweak_rounds.js
+# --- concurrency ---
+p42_concurrent_components.js
+p43_smm_client_concurrent.js
+p43b_stale_overall_heal.js
+p44_kasper_clobber_blastradius.js
+p65_concurrent_same_thread.js
+# --- lifecycles ---
+p45_aat_flow.js
+p47_title_review.js
+p48_schedule_post_archive.js
+p53_kasper_finish_handoff.js
+p54_kasper_undo_close.js
+p55_kasper_comment.js
+# stale auto-refresh must not un-finish a card (browser-driven, hermetic — scripts the read)
+p87_kasper_finish_stale_refresh.js
+p71_full_pipeline_capstone.js
+# --- pagination / isolation / reconcile / realtime ---
+p46_pagination_fix.js
+p49_realtime_propagation.js
+p56_cross_client_isolation.js
+p59_reconcile_live.js
+p70_rapid_realtime_converge.js
+# --- per-surface review + mixed state ---
+p50_mixed_state_card.js
+p51_client_tweak_roundtrip.js
+p57_smm_review_sheet.js
+# --- comments modal (deep) ---
+p60_modal_smm.js
+p61_modal_client.js
+p62_modal_resolve_delete.js
+p63_client_privacy_filter.js
+p64_modal_feed_badge.js
+# --- editing / misc ---
+p52_alt_caption.js
+p58_bulk_archive_color.js
+p66_stale_approval_clear.js
+p67_thumb_rev_cachebust.js
+p68_linear_link_clear.js
+p69_date_reschedule.js
+# --- comments & notes, driven through the real handlers (2026-06-20 pass) ---
+p72_cross_surface_thread.js
+p73_resolve_unresolve.js
+p74_delete_cascade.js
+p75_unread_notes_lifecycle.js
+p76_component_comment_isolation.js
+# --- Linear sub-issue link validation (the "weird text in the link slot" guard) ---
+# --- approve/request lifecycle cycles (2026-06-20) ---
+p78_approve_undo_reapprove.js
+p79_request_approve_pingpong.js
+# --- concurrency + Linear-link integration (2026-06-20) ---
+p80_concurrent_comment_status.js
+p82_archive_resolves_collision.js
+p83_reply_to_resolved.js
+# --- authorization + approval races (2026-06-20) ---
+p84_concurrent_double_approve.js
+p85_review_gate_enforcement.js
+# --- duplicate Linear-issue surfacing (never hide an active card) ---
+p87_resolve_on_route.js
+# --- RETIRED 2026-10-09 (session Gatekeeper, OPEN_REPAIRS 392): p89, p90, p91 ---
+# All three click the staff "+" and type into the blank card it used to make,
+# the blank-card-then-save funnel. For a client on the native lane that funnel no
+# longer exists: "+" opens Create Post, which makes the work items first
+# (addCalBlankCard / addSxrBlankCard -> _calOpenNativePost). Every active client
+# and the test client are on that lane, and an unreadable roster fails toward it
+# too, so production cannot reach the funnel these probes drive (each failed at
+# "no-blank-card" every night since). The files stay for reference. Create Post
+# is covered by docs/syncview-design/tests/prod-write-gateway-browser.js.
+# p89_cal_create_via_ui.js
+# p90_merge_midsave_keep.js
+# p91_ui_realtime_multitab.js
+# --- SAMPLES sheet pill updates in place on resolve->route (stale-pill regression) ---
+p92_sxr_resolve_pill_inplace.js
+# --- SAMPLES cache self-heal: archived phantom can't flash on every refresh ---
+p93_sxr_stale_cache_heal.js
+# --- navigation survives a FULL localStorage (QuotaExceededError in navTo) ---
+p94_nav_full_quota.js
+# --- #850 dark lane: TEST-client card without a Linear link fails CLOSED (native_link_required) ---
+p95_write_ui_test_guard.js
+
+# --- app update nudge / version floor (2026-08-27, Codex review on #1163) ---
+p66_update_floor_wall.js
+
+# --- description-image-upload: the deployed writer's live contract (2026-09-05, Codex on #1310) ---
+p96_description_image_upload.js

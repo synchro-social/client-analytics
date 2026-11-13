@@ -1,0 +1,72 @@
+# Higgsfield connector: mistakes made and the rule each one taught
+
+Read this before changing `supabase/functions/higgsfield-mcp`. Append a row
+every time a bug reaches the team; never rewrite old rows.
+
+## The rules
+
+1. **After changing any model, provider or request setting, make one real,
+   cheap call on the live connector before handing it over** (a low quality
+   image costs about one cent). Unit tests and CI never talk to OpenAI or
+   Higgsfield, so a green PR proves nothing about whether the provider
+   accepts the request.
+2. **Check the provider's current docs, not memory.** Model names, sizes and
+   supported settings change monthly. Memory has been wrong twice here.
+3. **Test every tool shape the change touches**: a plain create, an edit with
+   input images, and every recipe that uses the model. A fix to one path has
+   broken another more than once.
+4. **Claude caches tool definitions.** Any change to tool names, descriptions
+   or viewer metadata needs "Refresh tool list" in the connector's settings
+   (then a new chat) before testing; removing and re-adding also works but is
+   never needed (2026-10-17). The `start` guide tells the team the same.
+5. **When a price estimate comes back as text instead of a number, treat it
+   as unsupported until measured**; never show a guessed price.
+6. **For anything the connector picks on its own (a Canva file, a model),
+   write the rule down in the connector text with the real naming patterns,
+   and exclude test files explicitly.**
+
+7. **After any pricing change, run `node scripts/higgsfield-price-sweep.js`** (free; it
+   asks the live connector to price every model and lists any it cannot read).
+   When a new price shape appears, Claude can still quote a worked-out price
+   (`quoted_usd`) instead of refusing or switching models.
+8. **Never cut a reply silently.** When a tool's answer must be shortened,
+   name what was left out and say how to ask for it (as `client_brain` does
+   with its `topic`). A bare "[cut here]" reads to Claude as "that is all".
+9. **When a save must say who made it, refuse without the name instead of
+   falling back to the link's name.** An optional argument is one Claude
+   often leaves out; a plain refusal that asks for the name gets it every time.
+10. **Match what people type, not only the exact key.** Topic names are typed
+    from memory ("broll", "b roll"), so lookups ignore case, spaces and dashes.
+
+11. **A number that reads cleanly can still be wrong, so a price has a ceiling.**
+    A described price above $2.50 per second of video is refused with
+    Higgsfield's sentence shown (the dearest real tier, Seedance 2.0 4K, is about
+    $1.7). And `.github/workflows/higgsfield-catalog-watch.yml` compares the model
+    list and settings with Higgsfield's live docs when run (by hand or by the daily
+    learning check) and goes red on any difference; fix with `node scripts/higgsfield-catalog.js`. The connector also
+    re-reads those docs itself every few hours (`catalogparse.mjs`), so a new model
+    or setting reaches the team without a deploy; the watch then only says the
+    starting copy in `catalog.ts` is behind. Prices were never stored: every quote
+    asks Higgsfield live.
+
+## Log
+
+| Date | What broke | Why | Rule |
+|---|---|---|---|
+| 2026-09 | Seedance video edit had no price | Higgsfield returned a per second rate as text | 5 |
+| 2026-09 | GPT Image limited to a few fixed sizes | Worked from out of date memory of the API | 2 |
+| 2026-09 | B-roll photo step took about 10 minutes | Used a Higgsfield queued model for a step a direct model does in seconds | 1 |
+| 2026-09 | In-chat viewer did not appear | Claude had cached the old tool definitions | 4 |
+| 2026-09 | Recipe plan card showed up blank | Claude shows the model only the structured result, which lacked the text | 3 |
+| 2026-09 | A test Canva design was picked instead of the client's real file | Selection rule did not know the naming patterns or exclude tests | 6 |
+| 2026-09-30 | Every GPT Image edit (expression fix recipe) failed | Kept sending `input_fidelity`, which the 2.5 models refuse; no live edit was made after the model switch | 1, 3 |
+| 2026-10-01 | Seedance 2.0 (and 9 other models) could not be priced, so Claude suggested switching models | Higgsfield describes their prices in new sentence shapes (per generated second, video tokens, image tokens); the connector read only one shape | 7 |
+| 2026-10-10 | `client_style` said the one client whose short name has "&" had no Synchro Brain folder, so its voice never reached thumbnail titles (or the caption writer) | Brain folders spell "&" as "and"; the folder match dropped the "&" instead, so the two names never met (found in a site check, OPEN_REPAIRS 400) | 6 |
+| 2026-10-16 | Every Nano Banana (Google) image ever asked for failed: 7 calls from 2026-10-09 to 2026-10-16, and the team saw Google's raw English error "You exceeded your current quota" | The `GOOGLE_AI_KEY` account never had quota, so the model never worked once, and no live call was made after it was added. Owner's decision: the team uses GPT Image instead. Both Google models are switched off behind `GOOGLE_IMAGE_ENABLED` in `direct.ts` (not offered anywhere, never called); an ask by name gets a plain English "switched off" line and a GPT Image price card, never a silent switch | 1 |
+| 2026-10-17 | `client_brain` hid the end of 11 of 32 clients' brains behind a bare "[cut here]": 188 facts whole and 11 in part, the audience facts always first to go | One 60,000 character cut on the whole text, with no list of what fell off. Now it sends the whole brain when it fits in 60,000 characters, otherwise the brief plus each fact's first paragraph (largest client about 40,000), any fact in full by `topic`, and names anything left out | 8 |
+| 2026-10-17 | 4 brain saves from the shared Team link were signed only "Team", with no person | `who` was optional, and Claude often left it out. Now `brain_change` and `studio_profile_save` on the Team link refuse without `who` ("Tell me your first name first...") and nothing is written; the Team link's copy of those two descriptions says so (remove and re-add the connector to see it, rule 4) | 9, 4 |
+| 2026-10-16 | `guide("broll")` answered "No guide called" | The live topic is `b-roll`; the lookup only folded case and spaces. Now a topic that matches with the dashes left out (exactly one) is found too | 10 |
+| 2026-10-17 | Found in review, not reached by the team: a compressed audio stream (MP3, format 0x55) inside a RIFF/WAVE file, with a PCM-looking byte rate written in the header, was measured by `parseWavHeader` as whatever length the header claimed, so `voice_cleanup` (and the coming `studio_transcribe`) would price it far shorter than the provider bills | The parser took the header's byte rate on trust and never read the format code. Now only PCM (1) or float (3), directly or in WAVE_FORMAT_EXTENSIBLE, with a byte rate and block size that match rate x channels x bits, is measured; anything else is refused in plain words | 1 |
+| 2026-10-17 | A GPT Image result was charged ($0.01) but not saved: the person got "made and charged but could not be saved" | OpenAI returned the image, then the upload to the file host got a one-off Cloudflare 5xx and the job went straight to delivery_failed. Now the store step is tried three times, 0, 2 and 6 seconds apart (#2163). The charge stays, since OpenAI bills on generation | 1 |
+| 2026-10-22 | Seedance 2.5 was quoted at $54.91 for a 5 second clip (about 30 times its sibling), and 1080p was missing from its options; the AI editor lane refused a good model because of the price | The catalog is generated from Higgsfield's docs; the docs changed shape (schema inside a quoted block), the generator then read no models, and the catalog went stale unnoticed, so settings and 1080p were behind. The price sentence was read with no sanity limit | 11 |
+| 2026-10-22 | After the ceiling shipped, the first live read of Seedance 2.5's price sentence showed why it was $54.91: the sentence has a per second summary naming 480p, 720p and 1080p, then the token rates; the connector took the highest dollar figure in the clause and used it as the per 1,000 tokens rate | The token rate is now read only from the "Each 1,000 video tokens costs" sentence, by resolution; 5 s at 720p is now about $2.54 with our 10% margin (Higgsfield's own rate: $0.4622 a second) | 11 |

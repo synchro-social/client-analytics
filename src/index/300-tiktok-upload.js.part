@@ -1,0 +1,2748 @@
+import { _syncviewEfHeaders, _writeUiRecordFailure, _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import {
+  TIKTOK_FORM_KEY, TIKTOK_HIDDEN_KEY, TIKTOK_LEGACY_MAX_BYTES, TIKTOK_MAX_BYTES, TIKTOK_MAX_PHOTOS,
+  TIKTOK_OPTIMISTIC_TTL_MS, TIKTOK_PENDING_KEY, TIKTOK_PHOTO_MAX_BYTES, TIKTOK_QUEUE_CACHE_KEY,
+  TIKTOK_UPLOADS_LIST_URL, TIKTOK_UPLOAD_CANCEL_URL, TIKTOK_UPLOAD_DIRECT_WEBHOOK, TIKTOK_UPLOAD_FN_URL,
+  TIKTOK_UPLOAD_SOURCE_FLAG_KEY, TIKTOK_UPLOAD_STATUS_URL, TIKTOK_UPLOAD_URL_WEBHOOK, TIKTOK_UPLOAD_WEBHOOK, clientMap,
+  showConfirm, showNotify, svAreaRegister
+} from './040-shared-briefs.js';
+import { clientSearchGhostHtml, clientSearchMatches, clientSearchResultsHtml, getRecent } from './050-market-briefs.js';
+import { WL_CLIENT_NAMES } from './070-core-client-names.js';
+import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { svPostNetworksAny } from './188-review-stage-switch.js';
+import {
+  instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  svCaptionFillHtml, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
+  svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
+  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
+} from './299-instagram-upload.js';
+    /* ============================================================
+       TIKTOK UPLOAD MODULE
+       Posts videos to Post For Me (api.postforme.dev) through a
+       server-side n8n proxy so the API key never reaches the browser.
+       n8n runs the 3-step flow: create-upload-url → PUT the binary →
+       POST /v1/social-posts targeting the client's connected account.
+
+       n8n workflows used (separate repo / instance):
+         POST /webhook/tiktok-upload         multipart: media + JSON metadata
+         GET  /webhook/tiktok-uploads-list   → recent uploads from TikTokUploads sheet
+         GET  /webhook/tiktok-upload-status  ?id=…  → poll a single upload
+
+       Since OPEN_REPAIRS 362 the whole tab can run without n8n or the
+       Sheet: while syncview_runtime_flags.tiktok_upload_source reads
+       {"source":"supabase"}, mint, create, list, status and retry go to the
+       Supabase function tiktok-upload (queue in the table tiktok_uploads),
+       and every video takes the direct-to-storage path. Any other value
+       keeps the n8n webhooks listed above.
+
+       Cancel is NOT n8n: POST { id } to the Supabase function
+       tiktok-upload-cancel, which deletes the post in Post For Me, checks
+       it is gone, and only then marks the queue row cancelled.
+
+       Client → Post For Me account mapping comes from the
+       "Clients Info" sheet column `postforme_account_id` (the
+       connected account's `spc_…` id). If it's missing the form shows
+       a ⚠ badge and blocks submit — there's no safe fallback, since
+       posting to the wrong/every account would mis-post a client.
+       ============================================================ */
+    // Post For Me's TikTok privacy_status only accepts `public` or `private`
+    // (n8n maps PUBLIC_TO_EVERYONE → public, anything else → private), so we
+    // expose just those two rather than TikTok's full four-level enum.
+    const TK_PRIVACY_LEVELS = [
+        { v: 'PUBLIC_TO_EVERYONE', label: 'Public' },
+        { v: 'SELF_ONLY', label: 'Private (only me)' },
+    ];
+    const TK_POST_MODES = [
+        { v: 'DIRECT_POST', label: 'Direct post' },
+        { v: 'MEDIA_UPLOAD', label: 'Send to TikTok drafts' },
+    ];
+    const TK_TIMEZONES = [
+        'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+        'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu',
+        'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid',
+        'Asia/Dubai', 'Asia/Singapore', 'Asia/Tokyo',
+        'Australia/Sydney', 'UTC',
+    ];
+
+    const TK_QUEUE_PAGE = 5;
+
+    const TK_PLATFORM_KEY = 'syncview_uploadPlatform_v1';   // which side of the tab this browser last used
+    const tkState = {
+        platform: 'tiktok',         // 'tiktok' | 'instagram' — which side of the tab is showing
+        client: null,
+        profile: null,
+        profileSource: null,        // 'sheet' | 'missing'  (profile holds the Post For Me spc_… account id)
+        mediaType: 'video',         // 'video' | 'photo' — which TikTok post type this draft is
+        file: null,
+        fileMeta: null,             // {name,size,type} — persisted so we can warn after reload
+        objectUrl: null,
+        photos: [],                 // photo mode only: [{file, objectUrl}], carousel order = array order
+        photosMeta: null,           // [{name,size,type}] — persisted so we can warn after reload (mirrors fileMeta)
+        title: '',
+        captionFill: null,          // { name, text, from? }: the caption a file name (the Calendar) or a folder's text filled, while it can be undone
+        // A dropped folder (post_sources_v1): its pick list while several videos need a person ({ sorted, seq }), and its line.
+        drop: null,
+        dropNote: '',
+        options: {
+            privacy_level: 'PUBLIC_TO_EVERYONE',
+            post_mode: 'DIRECT_POST',
+            cover_timestamp_ms: 1000,
+            disable_duet: false,
+            disable_comment: false,
+            disable_stitch: false,
+            brand_content_toggle: false,
+            brand_organic_toggle: false,
+            is_aigc: false,
+            auto_add_music: true,   // photo mode only — Post For Me's own default for TikTok photo posts
+        },
+        schedule: { postNow: true, at: '', tz: 'America/New_York' },
+        uploads: [],
+        queueReadState: 'loading', // only a successful server read proves an empty queue
+        queueFailures: 0,
+        queueTab: 'upcoming',       // 'upcoming' | 'failed' | 'done'
+        queueLimit: TK_QUEUE_PAGE,  // rows shown in the open tab; "Show more" adds a page
+        submitting: false,
+        error: null,
+        progress: 0,
+        source: null,               // "From a card" (post_sources_v1): the card whose video post-source copied (299)
+    };
+    const _tkSrc = () => (tkState.source || (tkState.source = svPostSourceNew()));
+    // `active` is kept on the source itself, so the functions the tests lift alone (_tkValidate, _tkDraftSig) read
+    // only tkState.
+    const _tkFromCard = () => { const s = _tkSrc(); s.active = svPostSourceActive(s, tkState.client, tkState.mediaType === 'video'); return s.active; };
+
+    let _tkPollTimer = null;
+    let _tkSaveTimer = null;
+    let _tkActiveXhr = null;
+    let _tkActivePhotoAbort = null; // AbortController for the photo-carousel mint+PUT loop
+    let _tkMounted = false;   // true while the TikTok Upload view is on screen
+    // The post_sources_v1 answer may arrive after the form is drawn: draw it again then (registered once, at load).
+    // The switch read is in (it fires once loaded): redraw, and show or hide the YouTube and LinkedIn buttons.
+    try { window.addEventListener('sv-review-stage-switch', () => { if (_tkMounted && !tkState.submitting) svRedrawKeepingFocus('tkFormCol', _tkRenderForm); if (_tkMounted) _tkSyncNetworkButtons(); }); } catch (e) { /* no window: nothing to redraw */ }
+    // A client's cards read on the Post tab (no Calendar open, OPEN_REPAIRS 719) came in: draw the picker again, keeping focus.
+    try { window.addEventListener('sv-post-cards', () => { if (_tkMounted && !tkState.submitting) svRedrawKeepingFocus('tkFormCol', _tkRenderForm); }); } catch (e) { /* no window: nothing to redraw */ }
+    let _tkVisHooked = false; // one-time guard for the visibilitychange listener
+
+    /* ---- Which backend: n8n + the Sheet, or the tiktok-upload function --
+       Read from syncview_runtime_flags (publicly readable, like the other
+       switches). A read that fails keeps the last answer this browser saw,
+       so a blip can never send one upload to the Sheet and the next to the
+       table; a browser that never read it takes the functions, the live path
+       since 2026-10-07 (OPEN_REPAIRS 404). A read that answers with no row
+       still means 'n8n': the switch was never set, the world before the
+       cut-over (the row exists live).
+       Three answers: 'supabase' (everything through the function),
+       'n8n' (everything through n8n and the Sheet) and 'n8n+table', the
+       rollback: new uploads go to n8n, but the queue still shows the table's
+       rows (read, status and retry through the function), so posts made
+       while the function was on never vanish from the page. */
+    const TK_SOURCE_TTL_MS = 60000;
+    const TK_SOURCE_LAST_KEY = 'syncview_tiktok_upload_source_last';
+    let _tkSourceCache = null;   // { at, value }
+    async function _tkSource(fresh) {
+        if (!fresh && _tkSourceCache && Date.now() - _tkSourceCache.at < TK_SOURCE_TTL_MS) return _tkSourceCache.value;
+        let value = null;
+        try {
+            const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(TIKTOK_UPLOAD_SOURCE_FLAG_KEY) + '&limit=1';
+            const resp = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, cache: 'no-store', signal: (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined) });
+            if (resp.ok) {
+                const rows = await resp.json();
+                const v = Array.isArray(rows) && rows[0] ? rows[0].value : null;
+                value = v && typeof v === 'object' && v.source === 'supabase' ? 'supabase'
+                    : (v && typeof v === 'object' && v.read_table === true ? 'n8n+table' : 'n8n');
+            }
+        } catch {}
+        if (!value) {
+            let last = _tkSourceCache ? _tkSourceCache.value : null;
+            if (!last) { try { last = localStorage.getItem(TK_SOURCE_LAST_KEY); } catch {} }
+            // Nothing read and nothing saved: the functions, the live path since
+            // 2026-10-07. The n8n TikTok workflows were switched off on 2026-10-08,
+            // so guessing 'n8n' sent a new device's upload to a dead webhook
+            // (OPEN_REPAIRS 404). A browser that saw a rollback keeps it.
+            value = last === 'supabase' || last === 'n8n+table' || last === 'n8n' ? last : 'supabase';
+        } else {
+            try { localStorage.setItem(TK_SOURCE_LAST_KEY, value); } catch {}
+        }
+        _tkSourceCache = { at: Date.now(), value };
+        return value;
+    }
+    // One call to the tiktok-upload function with the staff key. A bad answer never throws; a network failure does.
+    async function _tkFn(payload, signal) {
+        const resp = await fetch(TIKTOK_UPLOAD_FN_URL, {
+            method: 'POST',
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_FN_URL),
+            body: JSON.stringify(payload),
+            cache: 'no-store',
+            signal,
+        });
+        let json = null;
+        try { json = await resp.json(); } catch { json = null; }
+        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json };
+    }
+
+    // ---- TikTok Pilot state (isolated from tkState above) ----
+    // Declared here, alongside the _tk* runtime state, so the same early-init
+    // microtask guard (see the comment near init()'s skipAwait branch) protects
+    // _ttpTeardown from a TDZ on a direct refresh into the pilot tab.
+    const ttpState = {
+        client: null,
+        account: null,            // resolved { open_id, display_name, avatar_url } for the selected client
+        accounts: {},             // client_name -> { open_id, display_name, avatar_url, revoked_at }
+        accountsLoaded: false,
+        accountsError: null,
+        creatorInfo: null,        // creator_info snapshot driving the compliant compose UI
+        creatorInfoLoading: false,
+        creatorInfoError: null,
+        file: null,
+        fileMeta: null,           // {name,size,type} — persisted so we can warn after reload
+        objectUrl: null,
+        durationSec: null,        // probed from the <video>, checked vs max_video_post_duration_sec
+        title: '',
+        options: {
+            privacy_level: '',    // NO default — operator must explicitly pick (TikTok UX rule)
+            // Interaction toggles default OFF (unchecked) and must be turned on
+            // manually — TikTok's rule is "none should be checked by default".
+            // Sent to TikTok inverted: disable_comment = !allow_comment, etc.
+            allow_comment: false,
+            allow_duet: false,
+            allow_stitch: false,
+            commercial: false,    // commercial-content disclosure master toggle (off by default)
+            your_brand: false,
+            branded_content: false,
+            cover_timestamp_ms: 1000,
+        },
+        uploads: [],
+        submitting: false,
+        error: null,
+        progress: 0,
+    };
+    let _ttpPollTimer = null;
+    let _ttpSaveTimer = null;
+    let _ttpActiveXhr = null;
+    let _ttpMounted = false;
+    let _ttpVisHooked = false;
+
+    function _tkInjectCSSOnce() {
+        if (document.getElementById('tkUploadStyles')) return;
+        const style = document.createElement('style');
+        style.id = 'tkUploadStyles';
+        style.textContent = `
+        .tk-page { max-width: 1240px; margin: 0 auto; padding: 24px 32px 80px; display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; gap: 24px; align-items: start; }
+        .tk-header { grid-column: 1; grid-row: 1; display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+        .tk-form-col { grid-column: 1; grid-row: 2; }
+        .tk-col[hidden] { display: none; }
+        .tk-platform-switch { width: 220px; flex-shrink: 0; margin-bottom: 0; }
+        /* Four sides (YouTube and LinkedIn behind post_networks_v1, OPEN_REPAIRS 687): the switch takes the width its four
+           buttons need, and the header wraps it under the title on a narrower window instead of letting it run under
+           the right column. Two sides stay exactly as before. */
+        /* :where() adds no weight, so the phone's own switch rules (html.fph-on, sv-staff-phone) still win on a phone. */
+        .tk-header:where(:has(#tkPlatYoutube:not([hidden]))) { flex-wrap: wrap; gap: 10px; }
+        .tk-platform-switch:where(:has(#tkPlatYoutube:not([hidden]))) { width: auto; min-width: 0; max-width: 100%; }
+        .tk-platform-switch:where(:has(#tkPlatYoutube:not([hidden]))) .tk-q-tab { flex: 0 0 auto; padding: 0 10px; }
+        /* A side the switch does not list stays hidden: .tk-q-tab (and the staff phone's switch rule) set display, which
+           would otherwise beat the hidden attribute. */
+        .tk-platform-switch > .tk-q-tab[hidden] { display: none !important; }
+        .tk-right-col { grid-column: 2; grid-row: 1 / span 2; }
+        /* Collapse to a single stacked column on narrow screens. This block must
+           come AFTER the base column-placement rules above: it has the same
+           selector specificity, so it only wins on source order. When it lived
+           before them, the unconditional right-column rule (grid-column 2)
+           always overrode the override — the layout never collapsed, the right
+           column forced an implicit 2nd track, and the form column (with the
+           upload drop zone) got squeezed to a ~85px sliver on phones. */
+        @media (max-width: 1024px) {
+            .tk-page { grid-template-columns: 1fr; grid-template-rows: auto; }
+            .tk-header { grid-column: 1; grid-row: 1; }
+            .tk-form-col { grid-column: 1; grid-row: 2; }
+            .tk-right-col { grid-column: 1; grid-row: 3; }
+        }
+        .tk-title { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; color: var(--text-primary); }
+        /* Which platform is showing, at a glance (owner, 2026-10-16: nobody posts a TikTok to Instagram by
+           mistake). The whole panel takes a faint wash of the platform's colour, TikTok blue or Instagram
+           orange to pink, and its name and logo sit beside the title, in the switch and on the post button. */
+        .tk-page { border-radius: 18px; background: var(--tk-plat-wash, none); box-shadow: inset 0 0 0 1px var(--tk-plat-edge, transparent); }
+        .tk-page[data-platform="tiktok"] { --tk-plat-wash: linear-gradient(160deg, var(--sv-post-tiktok-wash-a), var(--sv-post-tiktok-wash-b) 60%); --tk-plat-edge: var(--sv-post-tiktok-edge); --tk-plat-chip: var(--sv-post-tiktok-chip); --tk-plat-ink: var(--sv-post-tiktok-ink); }
+        .tk-page[data-platform="instagram"] { --tk-plat-wash: linear-gradient(160deg, var(--sv-post-instagram-wash-a), var(--sv-post-instagram-wash-b) 60%); --tk-plat-edge: var(--sv-post-instagram-edge); --tk-plat-chip: var(--sv-post-instagram-chip); --tk-plat-ink: var(--sv-post-instagram-ink); }
+        .tk-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .tk-plat-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 9px; border-radius: 999px; background: var(--tk-plat-chip); color: var(--tk-plat-ink); font-size: 0.8rem; font-weight: 700; }
+        .tk-plat-logo { display: inline-flex; width: 14px; height: 14px; flex-shrink: 0; }
+        .tk-plat-logo svg { width: 100%; height: 100%; }
+        .tk-platform-switch .tk-q-tab.on { color: var(--tk-plat-ink, var(--text-primary)); }
+        .tk-submit-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+        .tk-cap-fill { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+        .tk-cap-fill strong { color: var(--text-primary); font-weight: 650; }
+        .tk-cap-undo { border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 700; color: var(--tk-plat-ink, var(--text-primary)); text-decoration: underline; cursor: pointer; }
+        .tk-cap-undo:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+        .tk-sub { font-size: 0.86rem; color: var(--text-secondary); margin-top: 2px; }
+        .tk-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+        .tk-card { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; }
+        /* Form column: numbered steps on a thin rail instead of boxed cards. */
+        #tkFormCol, #igFormCol { counter-reset: tkstep; }
+        #tkFormCol > .tk-card, #igFormCol > .tk-card { background: none; border: 0; border-radius: 0; padding: 0 0 26px 40px; position: relative; counter-increment: tkstep; }
+        #tkFormCol > .tk-card::before, #igFormCol > .tk-card::before { content: counter(tkstep); position: absolute; left: 0; top: -3px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--border); display: grid; place-items: center; font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); background: var(--bg); }
+        #tkFormCol > .tk-card::after, #igFormCol > .tk-card::after { content: ""; position: absolute; left: 11px; top: 26px; bottom: 6px; width: 1.5px; background: var(--border); }
+        #tkFormCol > .tk-opts-card::after { display: none; }
+        .tk-step-note { display: block; font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px; }
+        .tk-radio-row.tk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: var(--field-bg); border-radius: 12px; padding: 4px; }
+        .tk-seg .tk-radio { justify-content: center; border: 0; border-radius: 9px; padding: 10px; background: none; }
+        .tk-seg .tk-radio:hover { color: var(--text-primary); }
+        .tk-seg .tk-radio.active { background: var(--text-primary); color: var(--white); }
+        .tk-sched-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        #tkFormCol .tk-sched-head h3 { margin: 0; }
+        #tkScheduleFields { margin-top: 14px; }
+        .tk-opts-head { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+        .tk-opts-head:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 4px; border-radius: 6px; }
+        #tkFormCol .tk-opts-head h3 { margin: 0; }
+        .tk-opts-more { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
+        .tk-opts-more svg { transition: transform 0.15s; }
+        .tk-opts-head[aria-expanded="true"] .tk-opts-more svg { transform: rotate(180deg); }
+        .tk-opts-body { margin-top: 16px; }
+        .tk-card h3 { margin: 0 0 14px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+        .tk-card h3 .tk-card-hint { float: right; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text-secondary); font-size: 0.74rem; }
+        .tk-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+        .tk-row:last-child { margin-bottom: 0; }
+        .tk-row label { font-size: 0.74rem; font-weight: 700; color: var(--text-secondary); }
+        .tk-row .tk-help { font-size: 0.72rem; color: var(--text-muted); }
+        .tk-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 640px) { .tk-grid-2 { grid-template-columns: 1fr; } }
+        .tk-select { width: 100%; border: 1.5px solid transparent; background: var(--bg); border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 0.88rem; color: var(--text-primary); outline: none; cursor: pointer; transition: border-color 0.13s, background 0.13s; appearance: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23999' stroke-width='1.5' fill='none' stroke-linecap='round'/></svg>"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+        .tk-select:hover { background-color: var(--sv-bg-ededea); }
+        .tk-select:focus { border-color: var(--text-primary); background-color: var(--white); }
+        .tk-profile-line { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px; }
+        .tk-profile-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; background: var(--bg); border-radius: 99px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.74rem; }
+        .tk-pfm-link { flex: none; color: var(--text-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+        .tk-pfm-link:hover { text-decoration-thickness: 2px; }
+        .tk-warn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; background: var(--sv-bg-fef3c7); color: var(--sv-fg-92400e); border-radius: 99px; font-weight: 700; font-size: 0.72rem; }
+        .tk-drop { position: relative; border: 1.8px dashed var(--border); border-radius: 12px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--bg); }
+        .tk-drop:hover, .tk-drop.tk-drag { border-color: var(--text-primary); background: var(--white); }
+        .tk-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .tk-drop-icon { width: 36px; height: 36px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 50%; background: var(--white); border: 1px solid var(--border); }
+        .tk-drop-title { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
+        .tk-drop-sub { font-size: 0.78rem; color: var(--text-secondary); margin-top: 4px; }
+        /* A dropped folder's pick list and its one quiet line (plan row P2). A long file name ends in an ellipsis. */
+        .tk-drop-pick, .tk-drop-note { margin-top: 10px; }
+        .tk-drop-pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .tk-drop-pick-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-file-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+        .tk-file-card video { width: 100%; max-width: 320px; aspect-ratio: 9 / 16; border-radius: 10px; background: var(--sv-bg-000); object-fit: contain; }
+        .tk-file-meta { width: 100%; min-width: 0; display: flex; align-items: center; gap: 12px; }
+        .tk-file-meta-text { flex: 1; min-width: 0; }
+        .tk-file-name { font-size: 0.9rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-file-size { font-size: 0.76rem; color: var(--text-secondary); margin-top: 4px; }
+        .tk-file-actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .tk-mini-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; background: var(--white); border: 1px solid var(--border); border-radius: 7px; font-family: inherit; font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; transition: all 0.13s; }
+        .tk-mini-btn:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
+        .tk-counter { font-size: 0.7rem; color: var(--text-muted); text-align: right; margin-top: 4px; }
+        /* "Video from": the house's small two-option row (cal-cm-audience, as in the Notes composer), above the media box.
+           The radio stays for the keyboard and screen readers, hidden inside its label. */
+        .tk-src-switch { padding: 0 0 12px; }
+        .tk-src-switch .cal-cm-aud-btn { position: relative; }
+        .tk-src-switch .cal-cm-aud-btn input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+        .tk-src-switch .cal-cm-aud-btn:focus-within { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        /* A trial card's versions on the Instagram side (plan row P4): one row per approved version, ticked by default,
+           with its thumbnail, its caption's first line and, once pressed, its own state. Hover lights only the row. */
+        .ig-trv { display: grid; gap: 6px; margin-top: 10px; }
+        .ig-trv-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--white); cursor: pointer; min-width: 0; }
+        .ig-trv-row:hover { border-color: var(--sv-border-aaa); }
+        .ig-trv-thumb { width: 27px; height: 48px; flex: 0 0 27px; border-radius: 5px; object-fit: cover; background: var(--bg); border: 1px solid var(--border); }
+        .ig-trv-text { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: 0.82rem; color: var(--text-primary); }
+        .ig-trv-cap { color: var(--text-secondary); font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ig-trv-state { flex-shrink: 0; font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
+        .ig-trv-state.is-failed { color: var(--sv-fg-b91c1c); }
+        .ig-trv-why { margin: -2px 0 2px 8px; }
+        /* The Instagram side's "Post to" card (post_networks_v1, plan row P3): one toggle row per network, YouTube's
+           fields under its row. */
+        .ig-net-row + .ig-net-row, .ig-yt + .ig-net-row { margin-top: 12px; }
+        .ig-net-row .tk-step-note { margin-top: 4px; }
+        .ig-yt { margin: 10px 0 0; display: grid; gap: 8px; }
+        .ig-yt-label { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); display: flex; justify-content: space-between; gap: 8px; }
+        .tk-counter.over { color: var(--sv-fg-dc2626); font-weight: 700; }
+        .tk-toggles { display: flex; flex-wrap: wrap; gap: 18px 24px; }
+        .tk-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 0.82rem; color: var(--text-primary); font-weight: 600; position: relative; }
+        .tk-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+        .tk-toggle-track { position: relative; width: 30px; height: 16px; border-radius: 8px; background: var(--border); transition: background 0.15s; flex-shrink: 0; }
+        .tk-toggle-thumb { position: absolute; top: 1px; left: 1px; width: 14px; height: 14px; border-radius: 50%; background: var(--white); transition: left 0.15s; box-shadow: 0 1px 2px var(--sv-shadow-rgba-0-0-0-0_18); }
+        .tk-toggle input:checked ~ .tk-toggle-track { background: var(--text-primary); }
+        .tk-toggle input:checked ~ .tk-toggle-track .tk-toggle-thumb { left: 15px; }
+        .tk-radio-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tk-radio { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border: 1.5px solid var(--border); border-radius: 99px; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); background: var(--white); transition: all 0.13s; }
+        /* Visually hidden, not display:none — a display:none input drops out of the tab
+           order entirely, which made every .tk-radio group (including the new Video /
+           Photo carousel toggle) unreachable by keyboard. This keeps it focusable and
+           announced by screen readers while looking identical for mouse/touch. */
+        .tk-radio input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+        .tk-radio:hover { border-color: var(--sv-border-aaa); color: var(--text-primary); }
+        .tk-radio:focus-within { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        .tk-radio.active { background: var(--text-primary); color: var(--white); border-color: var(--text-primary); }
+        .tk-submit-bar { display: flex; align-items: center; gap: 14px; padding: 14px 22px; background: var(--white); border: 1px solid var(--border); border-radius: 14px; position: sticky; bottom: 16px; box-shadow: 0 6px 24px var(--sv-shadow-rgba-0-0-0-0_06); }
+        .tk-submit-btn { flex-shrink: 0; padding: 12px 28px; background: var(--text-primary); color: var(--white); border: none; border-radius: 10px; font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: opacity 0.15s; }
+        .tk-submit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .tk-submit-btn:not(:disabled):hover { opacity: 0.88; }
+        .tk-progress { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+        .tk-progress-bar { height: 100%; background: var(--text-primary); width: 0%; transition: width 0.2s; }
+        .tk-error { color: var(--sv-fg-dc2626); font-size: 0.82rem; font-weight: 600; }
+        .tk-client-search .search-bar-pill { width: 100%; box-sizing: border-box; }
+        .tk-client-search .search-suggestion.active { background: var(--bg); color: var(--text-primary); }
+        .tk-q-tabs { display: flex; gap: 4px; padding: 3px; background: var(--bg); border-radius: 10px; margin-bottom: 6px; }
+        .tk-q-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; font-size: 0.74rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
+        .tk-q-tab:hover { color: var(--text-primary); }
+        .tk-q-tab.on { background: var(--white); color: var(--text-primary); box-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_1); }
+        .tk-q-tab b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--border); font-size: 0.64rem; }
+        .tk-q-tab.alert b { background: var(--sv-bg-fee2e2); color: var(--sv-fg-991b1b); }
+        .tk-q-tab:focus-visible, .tk-q-btn:focus-visible, .tk-q-more:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        .tk-queue-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 12px 2px; border-top: 1px solid var(--border); }
+        .tk-q-tabs + .tk-queue-item { border-top: 0; }
+        .tk-q-when { text-align: center; line-height: 1.15; }
+        .tk-q-day { font-size: 0.62rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+        .tk-q-time { font-size: 0.88rem; font-weight: 800; color: var(--text-primary); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tk-q-main { min-width: 0; }
+        .tk-queue-client { font-size: 0.84rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-queue-title { font-size: 0.76rem; color: var(--text-secondary); margin: 2px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-q-meta { display: flex; gap: 10px; align-items: center; font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+        .tk-st { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; flex-shrink: 0; }
+        .tk-st::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+        .tk-st.scheduled { color: var(--sv-fg-92400e); }
+        .tk-st.queued, .tk-st.cancelled, .tk-st.canceled { color: var(--text-secondary); }
+        .tk-st.uploading, .tk-st.processing { color: var(--sv-fg-1e40af); }
+        .tk-st.posted { color: var(--sv-fg-065f46); }
+        .tk-st.failed { color: var(--sv-fg-dc2626); }
+        .tk-st.noresult { color: var(--sv-fg-92400e); }
+        .tk-queue-actions { grid-column: 2; display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+        .tk-q-when { padding-top: 2px; }
+        .tk-q-day { white-space: nowrap; }
+        .tk-q-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-secondary); font-family: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+        .tk-q-btn:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
+        .tk-q-danger { color: var(--sv-fg-dc2626); }
+        /* Row actions: plain text, no box, shown on hover (always on touch screens). */
+        .tk-queue-item { position: relative; }
+        .tk-queue-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; gap: 14px; opacity: 0; transition: opacity 0.15s; }
+        .tk-queue-item:hover .tk-queue-actions, .tk-queue-item:focus-within .tk-queue-actions { opacity: 1; }
+        .tk-queue-actions .tk-q-btn { border: 0; background: none; min-height: 0; padding: 4px; width: auto; color: var(--text-secondary); font-weight: 500; }
+        .tk-queue-actions .tk-q-btn:hover { color: var(--text-primary); text-decoration: underline; border: 0; }
+        .tk-queue-actions .tk-q-primary { color: var(--text-primary); font-weight: 600; }
+        @media (hover: none), (max-width: 640px) {
+            .tk-queue-actions { opacity: 1; position: static; transform: none; grid-column: 2; margin-top: 4px; }
+            .tk-queue-actions .tk-q-btn { min-height: 40px; padding: 0 6px; }
+        }
+        .tk-submit-bar .tk-mini-btn { border: 0; background: none; padding: 4px; }
+        .tk-q-primary { background: var(--text-primary); color: var(--white); border-color: var(--text-primary); }
+        .tk-q-primary:hover { color: var(--white); opacity: 0.88; }
+        .tk-q-x { width: 32px; padding: 0; font-size: 1rem; color: var(--text-muted); }
+        .tk-q-more { display: block; width: 100%; margin-top: 8px; min-height: 36px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; font-family: inherit; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
+        .tk-q-more:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
+        .tk-q-more span { font-weight: 600; color: var(--text-muted); }
+        .tk-queue-empty { padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 0.82rem; }
+        .tk-queue-error { font-size: 0.72rem; color: var(--sv-fg-991b1b); margin-top: 6px; padding: 6px 8px; background: var(--sv-bg-fee2e2); border-radius: 6px; white-space: normal; }
+        /* Instagram + Facebook in one post: each network's own status, one line each (OPEN_REPAIRS 620). */
+        .tk-q-nets { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+        .tk-q-net { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.72rem; color: var(--text-muted); }
+        .tk-q-net-name { font-weight: 600; color: var(--text-secondary); min-width: 64px; }
+        .tk-q-net .tk-queue-error { margin-top: 0; flex-basis: 100%; }
+        .tk-toggle.is-off { cursor: not-allowed; color: var(--text-muted); }
+        @media (max-width: 640px) {
+            .tk-q-btn, .tk-q-tab { min-height: 40px; }
+            .tk-q-x { width: 40px; }
+        }
+        .tk-time-row { display: flex; align-items: center; gap: 8px; }
+        .tk-time-select { width: auto; min-width: 64px; padding-right: 26px; flex-shrink: 0; }
+        .tk-time-sep { font-weight: 700; color: var(--text-secondary); font-size: 1rem; }
+        .tk-ampm { display: inline-flex; border: 1.5px solid var(--border); border-radius: 99px; padding: 2px; gap: 2px; background: var(--white); margin-left: 4px; }
+        .tk-ampm-btn { padding: 5px 12px; border: none; background: transparent; border-radius: 99px; font-family: inherit; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; transition: all 0.13s; }
+        .tk-ampm-btn:hover { color: var(--text-primary); }
+        .tk-ampm-btn.active { background: var(--text-primary); color: var(--white); }
+        .tk-schedule-preview { margin-top: 14px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; font-size: 0.84rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 10px; }
+        .tk-schedule-preview::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--sv-bg-f59e0b); flex-shrink: 0; }
+        .tk-preview-card { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 16px 16px 18px; }
+        .tk-preview-card h3 { margin: 0 0 12px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+        .tk-preview-frame { position: relative; aspect-ratio: 9 / 16; background: var(--sv-bg-000); border-radius: 18px; overflow: hidden; max-width: 260px; margin: 0 auto; box-shadow: 0 8px 24px var(--sv-shadow-rgba-0-0-0-0_18); }
+        .tk-preview-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .tk-preview-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sv-fg-aaa); font-size: 0.78rem; padding: 24px 56px; text-align: center; background: linear-gradient(135deg, var(--sv-bg-222), var(--sv-bg-000)); }
+        /* 56px on both sides: the action rail (avatar "?", like, comment, share) sits at right: 8px and is ~34px wide, so 24px let it cover the end of the placeholder line. Symmetric so the text stays centred. */
+        .tk-preview-gradient { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, var(--sv-bg-rgba-0-0-0-0_55) 0%, var(--sv-bg-rgba-0-0-0-0) 35%, var(--sv-bg-rgba-0-0-0-0) 78%, var(--sv-misc-rgba-0-0-0-0_35) 100%); }
+        .tk-preview-topbar { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 18px; font-size: 0.72rem; font-weight: 700; color: var(--sv-fg-rgba-255-255-255-0_7); }
+        .tk-preview-topbar .active { color: var(--sv-fg-fff); border-bottom: 2px solid var(--sv-border-fff); padding-bottom: 2px; }
+        .tk-preview-icons { position: absolute; right: 8px; bottom: 76px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--sv-fg-fff); }
+        .tk-preview-icon { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.66rem; font-weight: 700; text-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_55); }
+        .tk-preview-icon svg { filter: drop-shadow(0 1px 2px var(--sv-shadow-rgba-0-0-0-0_5)); }
+        .tk-preview-pic { width: 34px; height: 34px; border-radius: 50%; background: var(--sv-bg-fff); color: var(--sv-fg-000); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; border: 1.5px solid var(--sv-border-fff); box-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_3); }
+        .tk-preview-pic-plus { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); width: 14px; height: 14px; border-radius: 50%; background: var(--sv-bg-fe2c55); color: var(--sv-fg-fff); font-size: 0.65rem; font-weight: 800; display: grid; place-items: center; }
+        .tk-preview-text { position: absolute; left: 12px; right: 56px; bottom: 30px; color: var(--sv-fg-fff); }
+        .tk-preview-handle { font-size: 0.84rem; font-weight: 800; margin-bottom: 4px; text-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_55); }
+        .tk-preview-caption { font-size: 0.74rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_55); white-space: pre-wrap; word-break: break-word; }
+        .tk-preview-caption-empty { font-style: italic; opacity: 0.55; }
+        .tk-preview-music { position: absolute; left: 12px; right: 56px; bottom: 10px; font-size: 0.66rem; color: var(--sv-fg-rgba-255-255-255-0_92); display: flex; align-items: center; gap: 5px; text-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tk-preview-meta { margin-top: 12px; padding: 10px 12px; background: var(--bg); border-radius: 8px; font-size: 0.72rem; color: var(--text-secondary); display: flex; justify-content: space-between; gap: 8px; }
+        .tk-preview-meta-private { color: var(--sv-fg-92400e); font-weight: 700; }
+        html[data-theme="dark"] .tk-select,
+        html[data-theme="dark"] .tk-drop,
+        html[data-theme="dark"] .tk-file-card,
+        html[data-theme="dark"] .tk-profile-chip,
+        html[data-theme="dark"] .tk-schedule-preview,
+        html[data-theme="dark"] .tk-preview-meta { background: var(--field-bg); }
+        html[data-theme="dark"] .tk-select:hover,
+        html[data-theme="dark"] .tk-drop:hover,
+        html[data-theme="dark"] .tk-drop.tk-drag { background: var(--field-bg-hover); }
+        html[data-theme="dark"] .tk-select:focus { border-color: var(--field-border-focus); background-color: var(--field-bg-focus); }
+        html[data-theme="dark"] .tk-toggle-thumb { background: var(--text-secondary); }
+        html[data-theme="dark"] .tk-toggle input:checked ~ .tk-toggle-track .tk-toggle-thumb { background: var(--white); }
+        html[data-theme="dark"] .tk-progress { background: var(--upload-progress-track); }
+        html[data-theme="dark"] .tk-progress-bar { background: var(--upload-progress-fill); box-shadow: 0 0 14px var(--upload-progress-glow); }
+        .tk-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .tk-photo-item { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--bg); }
+        .tk-photo-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .tk-photo-badge { position: absolute; top: 6px; left: 6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); font-size: 0.64rem; font-weight: 800; display: grid; place-items: center; }
+        .tk-photo-actions { position: absolute; inset-inline: 0; bottom: 0; display: flex; gap: 4px; padding: 6px; background: linear-gradient(to top, var(--sv-bg-rgba-0-0-0-0_55), transparent); opacity: 0; transition: opacity 0.13s; }
+        .tk-photo-item:hover .tk-photo-actions, .tk-photo-item:focus-within .tk-photo-actions { opacity: 1; }
+        /* Hover-to-reveal has no equivalent on touch — a tap would focus and activate an
+           unseen button in one gesture — so keep the strip visible whenever the device has
+           no real hover capability, per UI_DESIGN_STANDARDS.md's keyboard/mobile-states rule. */
+        @media (hover: none) { .tk-photo-actions { opacity: 1; } }
+        /* Full 44px per UI_DESIGN_STANDARDS.md: width is what three controls must share in one
+           thumbnail, but height has no such constraint — making the strip taller only covers
+           more of the image vertically, so there's no reason to fall short of the target here. */
+        .tk-photo-btn { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border: none; border-radius: 5px; background: var(--white); color: var(--text-primary); font-size: 0.76rem; font-weight: 700; padding: 3px 0; cursor: pointer; }
+        .tk-photo-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .tk-photo-btn-remove { color: var(--sv-fg-dc2626); }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // Resolves the client's Post For Me connected-account id (spc_…) from the
+    // Clients Info sheet. `profile` here holds that account id. There is NO
+    // fallback: without an explicit mapping we return source 'missing' so the
+    // form blocks submit — guessing an account could mis-post to another client.
+    function _tkResolveProfile(client) {
+        if (!client) return { profile: null, source: null };
+        const fromSheet = (clientMap[client]?.postforme_account_id || '').trim();
+        if (fromSheet) return { profile: fromSheet, source: 'sheet' };
+        return { profile: null, source: 'missing' };
+    }
+
+    function _tkFormatBytes(n) {
+        if (!Number.isFinite(n) || n <= 0) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB'];
+        let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+        // One decimal, but never a bare ".0": a limit reads "287 MB", a file "12.4 MB".
+        return `${n.toFixed(i === 0 ? 0 : 1).replace(/\.0$/, '')} ${u[i]}`;
+    }
+
+    function _tkEscape(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    // Schedule helpers — the form holds "YYYY-MM-DDTHH:MM" wall-clock in tkState.schedule.at,
+    // but we expose it to the user as separate date / hour / minute / AM-PM controls.
+    function _tkParseAt(at) {
+        const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(at || '');
+        if (!m) return { date: '', hour12: '', minute: '', ampm: 'AM' };
+        let h = parseInt(m[2], 10);
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return { date: m[1], hour12: String(h), minute: m[3], ampm };
+    }
+    function _tkComposeAt(parts) {
+        if (!parts.date || parts.hour12 === '' || parts.hour12 == null || parts.minute === '' || parts.minute == null) return '';
+        let h = parseInt(parts.hour12, 10);
+        if (!Number.isFinite(h)) return '';
+        if (parts.ampm === 'PM' && h < 12) h += 12;
+        if (parts.ampm === 'AM' && h === 12) h = 0;
+        return `${parts.date}T${String(h).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+    }
+    function _tkFormatScheduledLong(at, tz) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(at || '');
+        if (!m) return '';
+        const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+        if (Number.isNaN(dt.getTime())) return '';
+        const human = dt.toLocaleString(undefined, {
+            weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+        });
+        return tz ? `${human} · ${tz}` : human;
+    }
+    function _tkFormatQueueWhen(scheduledFor, tz) {
+        if (!scheduledFor) return '';
+        const opts = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+        // If the backend gave us an ISO instant (Z or ±HH:MM), format it in the upload's timezone
+        // so the displayed time matches the timezone label. Otherwise treat it as a wall-clock string.
+        if (/Z$|[+\-]\d{2}:?\d{2}$/.test(scheduledFor)) {
+            try { return new Date(scheduledFor).toLocaleString(undefined, { ...opts, timeZone: tz || undefined }); }
+            catch { return new Date(scheduledFor).toLocaleString(undefined, opts); }
+        }
+        const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(scheduledFor);
+        if (!m) return scheduledFor;
+        const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+        return dt.toLocaleString(undefined, opts);
+    }
+    function _tkUpdateSchedulePreview() {
+        const el = document.getElementById('tkSchedulePreview');
+        if (!el) return;
+        const txt = _tkFormatScheduledLong(tkState.schedule.at, tkState.schedule.tz);
+        if (txt) { el.textContent = txt; el.style.display = ''; }
+        else { el.textContent = ''; el.style.display = 'none'; }
+    }
+
+    // Convert a wall-clock "YYYY-MM-DDTHH:MM" in an IANA timezone to a proper UTC ISO instant.
+    // Standard one-pass approximation: build a "naive UTC" date with the same numbers,
+    // ask Intl what those numbers look like in the target timezone, and use the delta as the offset.
+    function _tkWallClockToUTC(wallClock, tz) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wallClock || '');
+        if (!m || !tz) return null;
+        const y = +m[1], mo = +m[2], d = +m[3], h = +m[4], mi = +m[5];
+        const naiveUTC = Date.UTC(y, mo - 1, d, h, mi);
+        try {
+            const dtf = new Intl.DateTimeFormat('en-US', {
+                timeZone: tz, hourCycle: 'h23',
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+            const parts = Object.fromEntries(dtf.formatToParts(new Date(naiveUTC)).map(p => [p.type, p.value]));
+            const asTz = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+            return new Date(naiveUTC - (asTz - naiveUTC)).toISOString();
+        } catch { return null; }
+    }
+
+    // Post For Me only distinguishes public vs private, so the preview label
+    // mirrors that: PUBLIC_TO_EVERYONE → Public, everything else → Private.
+    const TK_PRIVACY_LABELS = {
+        PUBLIC_TO_EVERYONE: 'Public',
+        SELF_ONLY: 'Private',
+    };
+
+    function _tkRenderPreview() {
+        const wrap = document.getElementById('tkPreviewWrap');
+        if (!wrap) return;
+        // Preview handle is cosmetic — show the client's TikTok handle if the
+        // sheet has one, else the client name. (tkState.profile is now an opaque
+        // Post For Me account id, so it's no longer suitable to display.)
+        const ttHandle = (clientMap[tkState.client]?.tiktok_handle || '').trim().replace(/^@+/, '');
+        const handle = ttHandle ? '@' + ttHandle : (tkState.client || '@your_account');
+        const caption = (tkState.title || '').trim();
+        const captionHasOver = caption.length > 2200;
+        const isPhoto = tkState.mediaType === 'photo';
+        // From a card, the preview plays Frame's small copy of the card's video (the file itself never comes here).
+        const videoSrc = _tkFromCard() ? (_tkSrc().previewUrl || '') : (tkState.objectUrl || '');
+        const firstPhotoUrl = isPhoto && tkState.photos[0] ? tkState.photos[0].objectUrl : '';
+        const initial = (tkState.client || '?').charAt(0).toUpperCase();
+        const privacy = TK_PRIVACY_LABELS[tkState.options.privacy_level] || 'Public';
+        const isPrivate = tkState.options.privacy_level === 'SELF_ONLY';
+        const postMode = tkState.options.post_mode === 'MEDIA_UPLOAD' ? 'Drafts (no auto-post)' : 'Direct post';
+        const heartSvg   = `<svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M12 21s-7-4.5-9.5-9C.5 8 3 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 4 0 6.5 4 4.5 8C19 16.5 12 21 12 21z"/></svg>`;
+        const commentSvg = `<svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>`;
+        const shareSvg   = `<svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M2 12l20-9-7 20-3-9-10-2z"/></svg>`;
+        const musicSvg   = `<svg width="11" height="11" viewBox="0 0 24 24" fill="white"><path d="M9 17V5l12-2v12"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="15" r="3"/></svg>`;
+
+        wrap.innerHTML = `
+            <div class="tk-preview-card">
+                <h3>Preview <span style="float:right;text-transform:none;letter-spacing:0;font-weight:600;color:var(--text-secondary);font-size:0.72rem">live</span></h3>
+                <div class="tk-preview-frame">
+                    ${isPhoto
+                        ? (firstPhotoUrl
+                            ? `<img class="tk-preview-video" id="tkPreviewVideo" src="${_tkEscape(firstPhotoUrl)}" alt="">`
+                            : `<div class="tk-preview-empty">Attach images to see how this post will look on TikTok.</div>`)
+                        : (videoSrc
+                            ? `<video class="tk-preview-video" id="tkPreviewVideo" src="${_tkEscape(videoSrc)}" autoplay muted loop playsinline></video>`
+                            : `<div class="tk-preview-empty">Attach a video to see how this post will look on TikTok.</div>`)}
+                    <div class="tk-preview-gradient"></div>
+                    <div class="tk-preview-topbar">
+                        <span>Following</span>
+                        <span class="active">For You</span>
+                    </div>
+                    <div class="tk-preview-icons">
+                        <div class="tk-preview-icon" style="position:relative">
+                            <div class="tk-preview-pic">${_tkEscape(initial)}</div>
+                            <div class="tk-preview-pic-plus">+</div>
+                        </div>
+                        <div class="tk-preview-icon">${heartSvg}<span>—</span></div>
+                        <div class="tk-preview-icon">${commentSvg}<span>—</span></div>
+                        <div class="tk-preview-icon">${shareSvg}<span>Share</span></div>
+                    </div>
+                    <div class="tk-preview-text">
+                        <div class="tk-preview-handle" id="tkPreviewHandle">${_tkEscape(handle)}</div>
+                        <div class="tk-preview-caption ${caption ? '' : 'tk-preview-caption-empty'}" id="tkPreviewCaption">${caption ? _tkEscape(caption) : 'Caption will appear here…'}</div>
+                    </div>
+                    ${isPhoto
+                        ? (tkState.options.auto_add_music !== false ? `<div class="tk-preview-music">${musicSvg}<span>Music added automatically</span></div>` : '')
+                        : `<div class="tk-preview-music">${musicSvg}<span>Original sound · ${_tkEscape(handle)}</span></div>`}
+                </div>
+                <div class="tk-preview-meta">
+                    <span>${_tkEscape(privacy)}${isPrivate ? ' <span class="tk-preview-meta-private">(only you)</span>' : ''}</span>
+                    <span>${isPhoto && tkState.photos.length ? _tkEscape(`${tkState.photos.length} photo${tkState.photos.length === 1 ? '' : 's'}`) : _tkEscape(postMode)}</span>
+                </div>
+                ${captionHasOver ? `<div class="tk-error" style="margin-top:10px">Caption is over the 2200-character limit.</div>` : ''}
+            </div>
+        `;
+    }
+
+    function _tkLoadDraft() {
+        try {
+            const raw = localStorage.getItem(TIKTOK_FORM_KEY);
+            if (!raw) return;
+            const d = JSON.parse(raw);
+            if (d.client && WL_CLIENT_NAMES.includes(d.client)) tkState.client = d.client;
+            if (typeof d.title === 'string') tkState.title = d.title;
+            if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
+            if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule);
+            if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
+            if (d.mediaType === 'photo' || d.mediaType === 'video') tkState.mediaType = d.mediaType;
+            if (Array.isArray(d.photosMeta)) tkState.photosMeta = d.photosMeta;
+        } catch (e) { console.warn('[SyncView] TikTok draft load error:', e); }
+        _tkLoadRetryCreate();
+    }
+
+    // A create whose answer was lost is kept in this browser as well as in memory, so a reload does not lose its
+    // key: the same draft pressed again after a reload sends the same key, and the function adopts the first post
+    // instead of making a second (plan row P0, OPEN_REPAIRS 647). The key is kept until the attempt is resolved (a
+    // success, a clear no, or a changed form), however old it is, because only the key lets the function find the
+    // first post. Only the video in storage ages: Post for Me deletes an upload no post uses after 24 hours, so
+    // after TK_RETRY_MEDIA_MAX_AGE_MS the file is uploaded again, under the same key.
+    const TK_RETRY_KEY = 'syncview_tiktokRetryCreate_v1';
+    const TK_RETRY_MEDIA_MAX_AGE_MS = 20 * 60 * 60 * 1000;
+    function _tkRetryUsable(r) {
+        return !!(r && r.key && r.sig && r.media);
+    }
+    function _tkRetryMediaFresh(r) {
+        return Date.now() - (Number(r && r.savedAt) || 0) < TK_RETRY_MEDIA_MAX_AGE_MS;
+    }
+    function _tkSetRetryCreate(next) {
+        const prev = tkState.retryCreate;
+        // savedAt is when this media reached storage: a retry with the same media keeps it, a new upload resets it.
+        if (next) next.savedAt = (prev && prev.key === next.key && JSON.stringify(prev.media) === JSON.stringify(next.media) && prev.savedAt) || Date.now();
+        tkState.retryCreate = next;
+        try {
+            if (next) localStorage.setItem(TK_RETRY_KEY, JSON.stringify(next));
+            else localStorage.removeItem(TK_RETRY_KEY);
+        } catch (e) {
+            // quota or private mode: the in-memory copy still works for this page
+        }
+    }
+    function _tkLoadRetryCreate() {
+        try {
+            const r = JSON.parse(localStorage.getItem(TK_RETRY_KEY) || 'null');
+            if (_tkRetryUsable(r)) tkState.retryCreate = r;
+            else localStorage.removeItem(TK_RETRY_KEY);
+        } catch (e) {
+            // unreadable: nothing kept
+        }
+    }
+
+    function _tkSaveDraft() {
+        try {
+            const payload = {
+                client: tkState.client, title: tkState.title,
+                options: tkState.options, schedule: tkState.schedule,
+                fileMeta: tkState.file ? { name: tkState.file.name, size: tkState.file.size, type: tkState.file.type } : tkState.fileMeta,
+                mediaType: tkState.mediaType,
+                photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
+            };
+            localStorage.setItem(TIKTOK_FORM_KEY, JSON.stringify(payload));
+        } catch (e) { /* quota or private mode — ignore */ }
+    }
+
+    function _tkSaveDraftSoon() {
+        clearTimeout(_tkSaveTimer);
+        _tkSaveTimer = setTimeout(() => { _tkSaveTimer = null; _tkSaveDraft(); }, 400);
+    }
+    // An edit still waiting for its debounced save is written now (OPEN_REPAIRS 700). The mount reads the draft back
+    // into the form, so a remount inside those 400 ms read the draft as it was BEFORE the edit and wiped a caption
+    // just typed (photos, kept in memory, stayed: CI's "photos 3/3, caption 0, Submit disabled"). Only an unsaved edit
+    // from this tab is written, and it is the newest one there is; with nothing pending the mount reads storage as
+    // before, so a draft another tab saved still loads.
+    function _tkFlushDraftSave() {
+        if (!_tkSaveTimer) return;
+        clearTimeout(_tkSaveTimer);
+        _tkSaveTimer = null;
+        _tkSaveDraft();
+    }
+
+    function _tkClearDraft() {
+        try { localStorage.removeItem(TIKTOK_FORM_KEY); } catch {}
+        tkState.fileMeta = null;
+        tkState.photosMeta = null;
+    }
+
+    function _tkLoadPending() {
+        try { return JSON.parse(localStorage.getItem(TIKTOK_PENDING_KEY) || '[]'); } catch { return []; }
+    }
+    function _tkSavePending(list) {
+        try { localStorage.setItem(TIKTOK_PENDING_KEY, JSON.stringify(list.slice(0, 50))); } catch {}
+    }
+    function _tkLoadHidden() {
+        try { return new Set(JSON.parse(localStorage.getItem(TIKTOK_HIDDEN_KEY) || '[]')); } catch { return new Set(); }
+    }
+    function _tkSaveHidden(set) {
+        // Keep the NEWEST 200: a Set lists oldest first, so slice(0, 200) threw
+        // away the id just dismissed once the list was full and the row came back.
+        try { localStorage.setItem(TIKTOK_HIDDEN_KEY, JSON.stringify([...set].slice(-200))); } catch {}
+    }
+    function _tkPrunePending(rows) {
+        // Drop optimistic rows that the server still hasn't acknowledged after the TTL —
+        // they're almost always failed uploads where the n8n workflow errored before writing to Sheets.
+        const cutoff = Date.now() - TIKTOK_OPTIMISTIC_TTL_MS;
+        return rows.filter(r => {
+            if (!r.optimistic) return true;
+            const t = Date.parse(r.created_at || '');
+            return !Number.isFinite(t) || t > cutoff;
+        });
+    }
+    function _tkEffectiveStatus(r) {
+        // Trust the server status. An accepted upload is 'processing' until the
+        // Post For Me result webhook flips the row to 'posted'/'failed' with the
+        // real TikTok outcome — we no longer optimistically claim 'posted'.
+        // When that webhook never arrives, the row would sit in Upcoming for
+        // ever, so an overdue row takes the answer from a direct Post For Me
+        // lookup, or says plainly that no result came back.
+        const s = String(r.status || '').toLowerCase() || 'queued';
+        if (!_tkIsOverdue(r)) return s;
+        const looked = (tkState.pfm || {})[r.id];
+        if (looked && looked.state === 'posted') return 'posted';
+        if (looked && looked.state === 'failed') return 'failed';
+        return 'noresult';
+    }
+    // An upload still marked pending well after it was due (or, for "post
+    // now", well after it was sent) has lost its result.
+    const TK_OVERDUE_MS = 3 * 3600000;
+    function _tkIsOverdue(r) {
+        if (r.optimistic) return false;
+        const s = String(r.status || '').toLowerCase() || 'queued';
+        if (!TK_UPCOMING.includes(s)) return false;
+        const at = Date.parse(r.scheduled_for || r.created_at || '');
+        return Number.isFinite(at) && Date.now() - at > TK_OVERDUE_MS;
+    }
+
+    /* The tab's sides (OPEN_REPAIRS 687): TikTok, Instagram and, behind post_networks_v1, YouTube and LinkedIn. YouTube and
+       LinkedIn are the Instagram panel (299) with that network as the only target. Their buttons show once the switch
+       lists any client; each side then says when the picked client is not on it. */
+    const TK_PLATFORMS = ['tiktok', 'instagram', 'youtube', 'linkedin'];
+    const TK_PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' };
+    const _tkPlatformOk = (p) => TK_PLATFORMS.includes(p) ? p : 'tiktok';
+    // The side is the Instagram panel (Instagram, YouTube or LinkedIn), not TikTok's own form.
+    const _tkPanelSide = () => tkState.platform !== 'tiktok';
+    function _tkPlatformSub(platform) {
+        return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + ' — uploads through Post For Me.';
+    }
+    function _tkLoadPlatform() {
+        try { return _tkPlatformOk(localStorage.getItem(TK_PLATFORM_KEY)); } catch { return 'tiktok'; }
+    }
+    // Shows the YouTube and LinkedIn buttons once the switch lists any client; a side left showing without it goes back
+    // to Instagram.
+    function _tkSyncNetworkButtons() {
+        const on = svPostNetworksAny();
+        ['youtube', 'linkedin'].forEach(p => { const b = document.getElementById(p === 'youtube' ? 'tkPlatYoutube' : 'tkPlatLinkedin'); if (b) b.hidden = !on; });
+        if (on === false && _tkMounted && (tkState.platform === 'youtube' || tkState.platform === 'linkedin')) _tkApplyPlatform('instagram', true);
+    }
+    // The side remembered from last time, unless the switch is already known to list nobody: then the Instagram side,
+    // whichever order the page and the switch read came in (Codex on PR 2580). Not yet known: the side as remembered,
+    // and _tkSyncNetworkButtons moves it once the read is in.
+    function _tkStartPlatform() {
+        const p = _tkLoadPlatform();
+        return (p === 'youtube' || p === 'linkedin') && svPostNetworksAny() === false ? 'instagram' : p;
+    }
+    // Shows one side of the tab and hides the other. Nothing is torn down on the TikTok side: its form, draft and
+    // queue stay exactly as they were, so switching back loses nothing.
+    function _tkApplyPlatform(platform, persist) {
+        tkState.platform = _tkPlatformOk(platform);
+        if (persist) { try { localStorage.setItem(TK_PLATFORM_KEY, tkState.platform); } catch {} }
+        const ig = _tkPanelSide();
+        const $ = (id) => document.getElementById(id);
+        if ($('tkFormCol')) $('tkFormCol').hidden = ig;
+        if ($('tkRightCol')) $('tkRightCol').hidden = ig;
+        [['tiktok', 'tkPlatTiktok'], ['instagram', 'tkPlatInstagram'], ['youtube', 'tkPlatYoutube'], ['linkedin', 'tkPlatLinkedin']].forEach(([p, id]) => {
+            const b = $(id); if (!b) return;
+            b.classList.toggle('on', tkState.platform === p); b.setAttribute('aria-selected', String(tkState.platform === p));
+        });
+        if ($('tkPlatformSub')) $('tkPlatformSub').textContent = _tkPlatformSub(tkState.platform);
+        if ($('tkPlatBadge')) $('tkPlatBadge').innerHTML = _tkPlatBadgeInner(tkState.platform);
+        document.querySelector('.tk-page')?.setAttribute('data-platform', tkState.platform);
+        if (ig) {
+            _tkStopPolling();
+            mountInstagramPanel({
+                maxBytes: TIKTOK_MAX_BYTES, formatBytes: _tkFormatBytes, timezones: TK_TIMEZONES, wallClockToUTC: _tkWallClockToUTC,
+                network: tkState.platform,
+            });
+        } else {
+            teardownInstagramPanel();
+            if (_tkMounted) Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+        }
+    }
+    function _tkSetPlatform(platform) {
+        if (_tkPlatformOk(platform) === tkState.platform) return;
+        _tkApplyPlatform(platform, true);
+    }
+
+    function _tkPlatBadgeInner(platform) {
+        return svPlatformLogo(platform) + '<span>' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + '</span>';
+    }
+    function renderTiktokUploadView() {
+        _tkInjectCSSOnce();
+        return `
+            <div class="tk-page" data-platform="${tkState.platform}">
+                <div class="tk-header">
+                    <div>
+                        <div class="tk-title-row"><div class="tk-title">Post</div><span class="tk-plat-badge" id="tkPlatBadge">${_tkPlatBadgeInner(tkState.platform)}</span></div>
+                        <div class="tk-sub" id="tkPlatformSub">${_tkPlatformSub(tkState.platform)}</div>
+                    </div>
+                    <div class="tk-q-tabs tk-platform-switch" role="tablist" aria-label="Platform">
+                        <button type="button" class="tk-q-tab${tkState.platform === 'tiktok' ? ' on' : ''}" id="tkPlatTiktok" role="tab" aria-selected="${tkState.platform === 'tiktok'}" onclick="_tkSetPlatform('tiktok')">${svPlatformLogo('tiktok')}TikTok</button>
+                        <button type="button" class="tk-q-tab${tkState.platform === 'instagram' ? ' on' : ''}" id="tkPlatInstagram" role="tab" aria-selected="${tkState.platform === 'instagram'}" onclick="_tkSetPlatform('instagram')">${svPlatformLogo('instagram')}Instagram</button>
+                        <button type="button" class="tk-q-tab${tkState.platform === 'youtube' ? ' on' : ''}" id="tkPlatYoutube" role="tab" aria-selected="${tkState.platform === 'youtube'}" onclick="_tkSetPlatform('youtube')" ${svPostNetworksAny() ? '' : 'hidden'}>${svPlatformLogo('youtube')}YouTube</button>
+                        <button type="button" class="tk-q-tab${tkState.platform === 'linkedin' ? ' on' : ''}" id="tkPlatLinkedin" role="tab" aria-selected="${tkState.platform === 'linkedin'}" onclick="_tkSetPlatform('linkedin')" ${svPostNetworksAny() ? '' : 'hidden'}>${svPlatformLogo('linkedin')}LinkedIn</button>
+                    </div>
+                </div>
+                <div class="tk-col tk-form-col" id="tkFormCol"${_tkPanelSide() ? ' hidden' : ''}></div>
+                <div class="tk-col tk-right-col" id="tkRightCol"${_tkPanelSide() ? ' hidden' : ''}>
+                    <div class="tk-preview-wrap" id="tkPreviewWrap"></div>
+                    <div id="tkQueueCol"></div>
+                </div>
+                ${renderInstagramPanel()}
+            </div>
+        `;
+    }
+
+    // One line under the collapsed TikTok options, naming what will be sent.
+    function _tkOptionsSummary(opts) {
+        const bits = [
+            (TK_PRIVACY_LEVELS.find(p => p.v === opts.privacy_level) || TK_PRIVACY_LEVELS[0]).label,
+            (TK_POST_MODES.find(p => p.v === opts.post_mode) || TK_POST_MODES[0]).label,
+        ];
+        if (tkState.mediaType === 'video') bits.push(`Cover at ${Math.round((Number(opts.cover_timestamp_ms) || 0) / 100) / 10} s`);
+        else bits.push(opts.auto_add_music !== false ? 'Auto music on' : 'Auto music off');
+        const off = [opts.disable_comment && 'comments', opts.disable_duet && 'duet', opts.disable_stitch && 'stitch'].filter(Boolean);
+        bits.push(off.length === 0 ? 'Comments, duet, stitch on' : off.length === 3 ? 'Comments, duet, stitch off' : `${off.join(', ')} off`);
+        if (opts.brand_content_toggle) bits.push('Branded content');
+        if (opts.brand_organic_toggle) bits.push('Your brand');
+        if (opts.is_aigc) bits.push('AI-generated');
+        return bits.join(' · ');
+    }
+
+    function _tkRenderForm() {
+        const col = document.getElementById('tkFormCol');
+        if (!col) return;
+        // Keep the resolved profile in sync with the latest client map on every
+        // render, so the "@profile" chip self-heals once the Clients Info sheet
+        // loads — otherwise a profile resolved before the data arrived would keep
+        // showing the "⚠ No mapping" fallback warning even after the mapping is in.
+        if (tkState.client) {
+            const r = _tkResolveProfile(tkState.client);
+            tkState.profile = r.profile;
+            tkState.profileSource = r.source;
+        }
+        const clientNames = _tkClientNames();
+        const titleCount = (tkState.title || '').length;
+        const titleOver = titleCount > 2200;
+        const fromCard = _tkFromCard();
+        const hasMedia = tkState.mediaType === 'photo' ? tkState.photos.length > 0 : fromCard ? svPostSourceReady(_tkSrc()) : !!tkState.file;
+        const submittable = !!(tkState.client && tkState.profile && hasMedia && tkState.title.trim() && !titleOver && !tkState.submitting);
+
+        let profileLine = '';
+        if (tkState.client) {
+            const av = svAcctView('tiktok', tkState.client, 'tkAcct', _tkRenderForm, tkState.submitting);
+            if (tkState.profileSource === 'sheet') {
+                profileLine = `<div class="tk-profile-line" data-tk-picked-client="${_tkEscape(tkState.client || '')}">${av.line || `Posts to Post For Me account <span class="tk-profile-chip">${_tkEscape(tkState.profile)}</span>`}</div>${av.picker}`;
+            } else if (tkState.profileSource === 'missing') {
+                profileLine = `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No account</span> <span>No TikTok account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn't here after that, ask Sidney.</span>${av.hasOthers ? '' : svPostForMeLinkHtml()}</div>${av.picker}`;
+            }
+        }
+
+        let mediaCard;
+        if (tkState.file) {
+            mediaCard = `
+                <div class="tk-file-card">
+                    <video id="tkFilePreview" src="${_tkEscape(tkState.objectUrl)}" playsinline controls preload="metadata"></video>
+                    <div class="tk-file-meta">
+                        <div class="tk-file-meta-text">
+                            <div class="tk-file-name">${_tkEscape(tkState.file.name)}</div>
+                            <div class="tk-file-size">${_tkFormatBytes(tkState.file.size)} · ${_tkEscape(tkState.file.type || 'video')}</div>
+                        </div>
+                        <div class="tk-file-actions">
+                            <button class="tk-mini-btn" onclick="_tkReplaceFile()" ${tkState.submitting ? 'disabled' : ''}>Replace</button>
+                            <button class="tk-mini-btn" onclick="_tkClearFile()" ${tkState.submitting ? 'disabled' : ''}>Remove</button>
+                        </div>
+                    </div>
+                </div>`;
+        } else {
+            const reattachHint = tkState.fileMeta
+                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored — please re-attach <strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
+                : `<div class="tk-drop-sub">MP4, MOV or WebM · up to ${_tkFormatBytes(TIKTOK_MAX_BYTES)}</div>`;
+            mediaCard = `
+                <div class="tk-drop" id="tkDrop">
+                    <input type="file" id="tkFile" accept="video/mp4,video/quicktime,video/webm,video/*" ${tkState.submitting ? 'disabled' : ''}>
+                    <div class="tk-drop-icon">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 11V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 5.5L8 2L11.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 11v2.5h12V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="tk-drop-title">Drop a video here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse</div>
+                    ${reattachHint}
+                </div>`;
+        }
+
+        const photoDropZone = `
+            <div class="tk-drop" id="tkPhotoDrop">
+                <input type="file" id="tkPhotoFile" accept="image/jpeg,image/png,image/webp" multiple ${tkState.submitting ? 'disabled' : ''}>
+                <div class="tk-drop-icon">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 11V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 5.5L8 2L11.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 11v2.5h12V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+                <div class="tk-drop-title">${tkState.photos.length ? 'Drop more images, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to add' : 'Drop images here, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to browse'}</div>
+                <div class="tk-drop-sub">JPEG, PNG or WEBP · 1 to ${TIKTOK_MAX_PHOTOS} images, up to ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)} each</div>
+            </div>`;
+        const photoReattachHint = (!tkState.photos.length && tkState.photosMeta && tkState.photosMeta.length)
+            ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored — please re-attach ${tkState.photosMeta.length} image${tkState.photosMeta.length === 1 ? '' : 's'}.</div>`
+            : '';
+        const photoGrid = tkState.photos.length ? `
+            <div class="tk-photo-grid">
+                ${tkState.photos.map((p, i) => `
+                <div class="tk-photo-item">
+                    <img src="${_tkEscape(p.objectUrl)}" alt="Image ${i + 1}">
+                    <div class="tk-photo-badge">${i + 1}</div>
+                    <div class="tk-photo-actions">
+                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-earlier" onclick="_tkMovePhoto(${i},-1)" ${(i === 0 || tkState.submitting) ? 'disabled' : ''} title="Move earlier">&larr;</button>
+                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-later" onclick="_tkMovePhoto(${i},1)" ${(i === tkState.photos.length - 1 || tkState.submitting) ? 'disabled' : ''} title="Move later">&rarr;</button>
+                        <button type="button" class="tk-photo-btn tk-photo-btn-remove" data-photo-idx="${i}" data-action="remove" onclick="_tkRemovePhoto(${i})" ${tkState.submitting ? 'disabled' : ''} title="Remove">&times;</button>
+                    </div>
+                </div>`).join('')}
+            </div>` : '';
+        const photoCard = `${photoGrid}${photoDropZone}${photoReattachHint}`;
+
+        const opts = tkState.options;
+        const errorBlock = tkState.error ? `<div class="tk-error" style="margin-bottom:12px">${_tkEscape(tkState.error)}${tkState.client && !tkState.profile ? svPostForMeLinkHtml() : ''}</div>` : '';
+
+        // Scheduling: parse stored "YYYY-MM-DDTHH:MM" into date / 12-hr / minute / AM-PM pieces.
+        // If the current minute isn't on the 5-min grid we add it as its own option so picking it
+        // doesn't silently round.
+        const schedParts = _tkParseAt(tkState.schedule.at);
+        const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+        if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
+        const _td = new Date();
+        const schedTodayISO = `${_td.getFullYear()}-${String(_td.getMonth() + 1).padStart(2, '0')}-${String(_td.getDate()).padStart(2, '0')}`;
+        const schedPreview = _tkFormatScheduledLong(tkState.schedule.at, tkState.schedule.tz);
+
+        col.innerHTML = `
+            <div class="tk-card">
+                <h3>Client <span class="tk-card-hint">${clientNames.length} clients</span></h3>
+                <div class="tk-row">
+                    <div class="tk-client-search search-bar-wrap" id="tkClientWrap">
+                        <div class="search-bar-pill">
+                            <input class="search-bar-input" id="tkClientInput" type="text" placeholder="Search clients…" value="${_tkEscape(tkState.client || '')}" autocomplete="off" aria-label="Client" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tkClientResults" ${tkState.submitting ? 'disabled' : ''}>
+                            <div class="search-ghost-overlay" id="tkClientGhost"></div>
+                            <button type="button" class="search-bar-icon" id="tkClientIcon" title="Search" aria-label="Search clients" ${tkState.submitting ? 'disabled' : ''}>
+                                <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                            </button>
+                        </div>
+                        <div class="search-dropdown" id="tkClientBox"><div id="tkClientResults" role="listbox"></div></div>
+                    </div>
+                    ${profileLine}
+                </div>
+            </div>
+
+            <div class="tk-card">
+                <h3>Media</h3>
+                <div class="tk-row">
+                    <div class="tk-radio-row tk-seg" role="radiogroup" aria-label="Media type">
+                        <label class="tk-radio ${tkState.mediaType === 'video' ? 'active' : ''}">
+                            <input type="radio" name="tkMediaType" value="video" ${tkState.mediaType === 'video' ? 'checked' : ''} ${tkState.submitting ? 'disabled' : ''}>
+                            <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Video
+                        </label>
+                        <label class="tk-radio ${tkState.mediaType === 'photo' ? 'active' : ''}">
+                            <input type="radio" name="tkMediaType" value="photo" ${tkState.mediaType === 'photo' ? 'checked' : ''} ${tkState.submitting ? 'disabled' : ''}>
+                            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1.5" fill="currentColor"/></svg>Photo carousel
+                        </label>
+                    </div>
+                </div>
+                ${tkState.mediaType === 'photo' ? photoCard : (svPostSourceOffered(tkState.client, true) ? svPostSourceModeHtml('tk', _tkSrc(), tkState.submitting) : '') + (fromCard ? svPostSourceCardHtml('tk', _tkSrc(), tkState.client, tkState.submitting) : mediaCard)}
+                ${fromCard && tkState.mediaType !== 'photo' ? '' : svDropPickHtml('tk', tkState.drop, tkState.submitting) + svDropNoteHtml('tk', tkState.dropNote)}
+            </div>
+
+            <div class="tk-card">
+                <h3>Caption</h3>
+                <div class="tk-row">
+                    <label for="tkTitle">Title / caption</label>
+                    <textarea class="tpl-textarea" id="tkTitle" placeholder="What this post is about — include hashtags here." rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
+                    <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
+                    ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
+                </div>
+            </div>
+
+            <div class="tk-card">
+                <div class="tk-sched-head">
+                    <h3>Scheduling</h3>
+                    <label class="tk-toggle">
+                        <input type="checkbox" id="tkPostNow" ${tkState.schedule.postNow ? 'checked' : ''}>
+                        <span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>
+                        Post immediately
+                    </label>
+                </div>
+                ${tkState.schedule.postNow ? '<div class="tk-step-note">Posts to TikTok as soon as you press Post to TikTok. Switch off to pick a date and time.</div>' : ''}
+                <div id="tkScheduleFields" ${tkState.schedule.postNow ? 'hidden' : ''}>
+                    <div class="tk-grid-2">
+                        <div class="tk-row">
+                            <label for="tkScheduleDate">Date</label>
+                            <input class="tpl-input" id="tkScheduleDate" type="date" value="${_tkEscape(schedParts.date)}" min="${_tkEscape(schedTodayISO)}">
+                        </div>
+                        <div class="tk-row">
+                            <label>Time</label>
+                            <div class="tk-time-row">
+                                <select class="tk-select tk-time-select" id="tkScheduleHour">
+                                    ${schedHours.map(h => `<option value="${h}" ${String(h) === schedParts.hour12 ? 'selected' : ''}>${h}</option>`).join('')}
+                                </select>
+                                <span class="tk-time-sep">:</span>
+                                <select class="tk-select tk-time-select" id="tkScheduleMin">
+                                    ${schedMinutes.map(mm => `<option value="${mm}" ${mm === schedParts.minute ? 'selected' : ''}>${mm}</option>`).join('')}
+                                </select>
+                                <div class="tk-ampm" id="tkAmpm">
+                                    <button type="button" class="tk-ampm-btn ${schedParts.ampm === 'AM' ? 'active' : ''}" data-ampm="AM">AM</button>
+                                    <button type="button" class="tk-ampm-btn ${schedParts.ampm === 'PM' ? 'active' : ''}" data-ampm="PM">PM</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tk-row" style="margin-top:6px">
+                        <label for="tkScheduleTz">Timezone</label>
+                        <select class="tk-select" id="tkScheduleTz">
+                            ${TK_TIMEZONES.map(tz => `<option value="${tz}" ${tz === tkState.schedule.tz ? 'selected' : ''}>${tz}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="tk-schedule-preview" id="tkSchedulePreview" style="${schedPreview ? '' : 'display:none'}">${_tkEscape(schedPreview)}</div>
+                </div>
+            </div>
+
+            <div class="tk-card tk-opts-card">
+                <button type="button" class="tk-opts-head" id="tkOptsToggle" aria-expanded="${tkState.optsOpen ? 'true' : 'false'}" aria-controls="tkOptsBody">
+                    <span class="tk-opts-text"><h3>TikTok options</h3><span class="tk-step-note">${_tkEscape(_tkOptionsSummary(opts))}</span></span>
+                    <span class="tk-opts-more"><span id="tkOptsLabel">${tkState.optsOpen ? 'Hide options' : 'Show options'}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+                </button>
+                <div class="tk-opts-body" id="tkOptsBody" ${tkState.optsOpen ? '' : 'hidden'}>
+                <div class="tk-grid-2">
+                    <div class="tk-row">
+                        <label>Privacy level</label>
+                        <div class="tk-radio-row">
+                            ${TK_PRIVACY_LEVELS.map(p => `
+                                <label class="tk-radio ${opts.privacy_level === p.v ? 'active' : ''}">
+                                    <input type="radio" name="tkPrivacy" value="${p.v}" ${opts.privacy_level === p.v ? 'checked' : ''}>
+                                    ${p.label}
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                    <div class="tk-row">
+                        <label>Post mode</label>
+                        <div class="tk-radio-row">
+                            ${TK_POST_MODES.map(p => `
+                                <label class="tk-radio ${opts.post_mode === p.v ? 'active' : ''}">
+                                    <input type="radio" name="tkPostMode" value="${p.v}" ${opts.post_mode === p.v ? 'checked' : ''}>
+                                    ${p.label}
+                                </label>`).join('')}
+                        </div>
+                    </div>
+                </div>
+                ${tkState.mediaType === 'video' ? `
+                <div class="tk-row">
+                    <label for="tkCover">Cover timestamp (ms) <span class="tk-help">— which frame TikTok grabs as the thumbnail.</span></label>
+                    <input class="tpl-input" id="tkCover" type="number" min="0" step="100" value="${Number(opts.cover_timestamp_ms) || 0}">
+                </div>` : `
+                <div class="tk-row">
+                    <label>Music</label>
+                    <div class="tk-toggles">
+                        <label class="tk-toggle"><input type="checkbox" id="tkAutoMusic" ${opts.auto_add_music !== false ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Auto-add trending music</label>
+                    </div>
+                </div>`}
+                <div class="tk-row">
+                    <label>Interaction</label>
+                    <div class="tk-toggles">
+                        <label class="tk-toggle"><input type="checkbox" id="tkDuet"    ${opts.disable_duet ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Disable duet</label>
+                        <label class="tk-toggle"><input type="checkbox" id="tkDisableComment" ${opts.disable_comment ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Disable comments</label>
+                        <label class="tk-toggle"><input type="checkbox" id="tkStitch"  ${opts.disable_stitch ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Disable stitch</label>
+                    </div>
+                </div>
+                <div class="tk-row">
+                    <label>Commercial content disclosure</label>
+                    <div class="tk-toggles">
+                        <label class="tk-toggle"><input type="checkbox" id="tkBrandContent" ${opts.brand_content_toggle ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Branded content</label>
+                        <label class="tk-toggle"><input type="checkbox" id="tkBrandOrganic" ${opts.brand_organic_toggle ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>Your brand</label>
+                        <label class="tk-toggle"><input type="checkbox" id="tkAigc"          ${opts.is_aigc ? 'checked' : ''}><span class="tk-toggle-track"><span class="tk-toggle-thumb"></span></span>AI-generated</label>
+                    </div>
+                </div>
+                </div>
+            </div>
+
+            ${errorBlock}
+
+            <div class="tk-submit-bar">
+                <button class="tk-submit-btn" id="tkSubmit" ${submittable ? '' : 'disabled'}>
+                    ${tkState.submitting ? 'Uploading…' : svPostButtonLabel('tiktok', tkState.schedule.postNow)}
+                </button>
+                <div class="tk-progress"><div class="tk-progress-bar" id="tkProgress" style="width:${tkState.progress}%"></div></div>
+                ${tkState.submitting
+                    ? `<button class="tk-mini-btn" onclick="_tkCancelUpload()">Cancel</button>`
+                    : ''}
+            </div>
+        `;
+
+        _tkWireFormEvents();
+        _tkLockWhileSending();
+        _tkRenderPreview();
+    }
+    /* What is being sent was frozen when Post was pressed. The client, caption
+       and media boxes were locked for the upload, but privacy, post mode, the
+       toggles, the cover and the schedule stayed live: changing one moved the
+       form and the preview ("Private") while the frozen value (public) was the
+       one posted. Every field in the form is locked until the upload ends;
+       Cancel is a button and stays. */
+    function _tkLockWhileSending() {
+        if (!tkState.submitting) return;
+        const col = document.getElementById('tkFormCol');
+        if (!col) return;
+        col.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
+    }
+
+    // Client search: the Analytics client picker's own search (same markup,
+    // ranking, ghost preview and result list), picking into this form.
+    function _tkClientNames() {
+        return [...WL_CLIENT_NAMES].sort((a, b) => a.localeCompare(b));
+    }
+    function _tkPickClient(name) {
+        if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); svPostSourceClear(_tkSrc()); }
+        tkState.client = name || null;
+        if (tkState.client) svSharedClientNote(tkState.client);
+        const r = _tkResolveProfile(tkState.client);
+        tkState.profile = r.profile;
+        tkState.profileSource = r.source;
+        _tkSaveDraft();
+        _tkRenderForm();
+        if (tkState.file && tkState.mediaType === 'video') _tkTryCaptionFill(tkState.file);
+    }
+    function _tkWireClientSearch() {
+        const wrap = document.getElementById('tkClientWrap');
+        const input = document.getElementById('tkClientInput');
+        const ghost = document.getElementById('tkClientGhost');
+        const box = document.getElementById('tkClientBox');
+        const results = document.getElementById('tkClientResults');
+        const icon = document.getElementById('tkClientIcon');
+        if (!wrap || !input || !box || !results) return;
+        const names = _tkClientNames();
+        let optSeq = 0;
+        const pickAttr = (name) => `data-tk-client-pick="${_tkEscape(name)}" role="option" id="tkClientOpt${optSeq++}" aria-selected="false"`;
+        let active = -1;
+        const options = () => [...results.querySelectorAll('[data-tk-client-pick]')];
+        const setActive = (i) => {
+            const opts = options();
+            active = opts.length ? (i + opts.length) % opts.length : -1;
+            opts.forEach((o, k) => { o.classList.toggle('active', k === active); o.setAttribute('aria-selected', String(k === active)); });
+            if (active >= 0) { input.setAttribute('aria-activedescendant', opts[active].id); opts[active].scrollIntoView({ block: 'nearest' }); }
+            else input.removeAttribute('aria-activedescendant');
+        };
+        const render = () => {
+            const q = input.value === (tkState.client || '') ? '' : input.value;
+            optSeq = 0;
+            results.innerHTML = clientSearchResultsHtml(q, names, getRecent().filter(n => names.includes(n)), pickAttr);
+            setActive(-1);
+            if (ghost) ghost.innerHTML = clientSearchGhostHtml(q, names);
+        };
+        const close = () => {
+            box.classList.remove('open');
+            input.setAttribute('aria-expanded', 'false');
+            setActive(-1);
+            if (ghost) ghost.innerHTML = '';
+            input.value = tkState.client || '';
+            document.removeEventListener('click', onOutside);
+        };
+        const onOutside = (e) => { if (!wrap.contains(e.target)) close(); };
+        const openBox = () => {
+            if (box.classList.contains('open')) return;
+            box.classList.add('open');
+            input.setAttribute('aria-expanded', 'true');
+            setTimeout(() => document.addEventListener('click', onOutside), 0);
+        };
+        const pickFirst = () => {
+            const first = clientSearchMatches(input.value, names)[0];
+            if (first) { close(); _tkPickClient(first); return true; }
+            return false;
+        };
+        input.addEventListener('focus', () => { input.select(); render(); openBox(); });
+        input.addEventListener('input', () => { render(); openBox(); });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { close(); input.blur(); return; }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!box.classList.contains('open')) { render(); openBox(); }
+                setActive(active + (e.key === 'ArrowDown' ? 1 : -1));
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const opt = options()[active];
+                if (opt) { close(); _tkPickClient(opt.getAttribute('data-tk-client-pick')); return; }
+                pickFirst();
+            }
+        });
+        icon?.addEventListener('click', () => { if (!pickFirst()) { input.focus(); openBox(); } });
+        results.addEventListener('click', (e) => {
+            const row = e.target.closest('[data-tk-client-pick]');
+            if (!row) return;
+            close();
+            _tkPickClient(row.getAttribute('data-tk-client-pick'));
+        });
+    }
+
+    function _tkWireFormEvents() {
+        const $ = (id) => document.getElementById(id);
+
+        _tkWireClientSearch();
+        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied });
+
+        if (tkState.client) svAcctBind('tiktok', tkState.client, 'tkAcct', _tkRenderForm);
+        document.querySelectorAll('input[name=tkMediaType]').forEach(el => el.addEventListener('change', (e) => {
+            tkState.mediaType = e.target.value;
+            tkState.error = null;
+            _tkSaveDraft(); _tkRenderForm();
+        }));
+
+        const drop = $('tkDrop');
+        const fileInput = $('tkFile');
+        if (fileInput) {
+            fileInput.addEventListener('change', (e) => { _tkDropForget(); _tkHandleFile(e.target.files?.[0]); });
+        }
+        if (drop) {
+            ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('tk-drag'); }));
+            ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('tk-drag'); }));
+            drop.addEventListener('drop', (e) => {
+                const folder = svDroppedFolder(e.dataTransfer, tkState.client);
+                if (folder) { _tkDropFolder(folder); return; }
+                _tkDropForget(); _tkHandleFile(e.dataTransfer?.files?.[0]);
+            });
+        }
+
+        const photoDrop = $('tkPhotoDrop');
+        const photoInput = $('tkPhotoFile');
+        if (photoInput) {
+            photoInput.addEventListener('change', (e) => { _tkHandlePhotoFiles(e.target.files); e.target.value = ''; });
+        }
+        if (photoDrop) {
+            ['dragenter', 'dragover'].forEach(ev => photoDrop.addEventListener(ev, (e) => { e.preventDefault(); photoDrop.classList.add('tk-drag'); }));
+            ['dragleave', 'drop'].forEach(ev => photoDrop.addEventListener(ev, (e) => { e.preventDefault(); photoDrop.classList.remove('tk-drag'); }));
+            photoDrop.addEventListener('drop', (e) => { const folder = svDroppedFolder(e.dataTransfer, tkState.client); if (folder) _tkDropFolder(folder); else _tkHandlePhotoFiles(e.dataTransfer?.files); });
+        }
+        document.querySelectorAll('[data-tk-drop-pick]').forEach(b => b.addEventListener('click', () => _tkDropPick(Number(b.getAttribute('data-tk-drop-pick')))));
+
+        $('tkTitle')?.addEventListener('input', (e) => {
+            tkState.title = e.target.value;
+            if (tkState.captionFill && tkState.title !== tkState.captionFill.text) { tkState.captionFill = null; $('tkCapFill')?.remove(); }
+            const c = document.querySelector('.tk-counter');
+            if (c) { c.textContent = `${tkState.title.length} / 2200`; c.classList.toggle('over', tkState.title.length > 2200); }
+            const btn = $('tkSubmit');
+            if (btn) btn.disabled = !_tkCanSubmit();
+            // Real-time caption update on the preview — patch text directly to avoid re-rendering the video.
+            const cap = document.getElementById('tkPreviewCaption');
+            if (cap) {
+                const t = tkState.title.trim();
+                cap.textContent = t || 'Caption will appear here…';
+                cap.classList.toggle('tk-preview-caption-empty', !t);
+            }
+            _tkSaveDraftSoon();
+        });
+
+        document.querySelectorAll('input[name=tkPrivacy]').forEach(el => el.addEventListener('change', (e) => {
+            tkState.options.privacy_level = e.target.value;
+            _tkSaveDraft(); _tkRenderForm();
+        }));
+        document.querySelectorAll('input[name=tkPostMode]').forEach(el => el.addEventListener('change', (e) => {
+            tkState.options.post_mode = e.target.value;
+            _tkSaveDraft(); _tkRenderForm();
+        }));
+
+        $('tkCover')?.addEventListener('input', (e) => { tkState.options.cover_timestamp_ms = Math.max(0, Number(e.target.value) || 0); _tkSaveDraftSoon(); });
+        const tog = (id, key) => $(id)?.addEventListener('change', (e) => { tkState.options[key] = e.target.checked; _tkSaveDraft(); });
+        tog('tkDuet', 'disable_duet');
+        tog('tkDisableComment', 'disable_comment');
+        tog('tkStitch', 'disable_stitch');
+        tog('tkBrandContent', 'brand_content_toggle');
+        tog('tkBrandOrganic', 'brand_organic_toggle');
+        tog('tkAigc', 'is_aigc');
+        tog('tkAutoMusic', 'auto_add_music');
+
+        $('tkOptsToggle')?.addEventListener('click', () => {
+            tkState.optsOpen = !tkState.optsOpen;
+            const body = $('tkOptsBody');
+            if (body) body.hidden = !tkState.optsOpen;
+            $('tkOptsToggle').setAttribute('aria-expanded', tkState.optsOpen ? 'true' : 'false');
+            $('tkOptsLabel').textContent = tkState.optsOpen ? 'Hide options' : 'Show options';
+        });
+        $('tkPostNow')?.addEventListener('change', (e) => {
+            tkState.schedule.postNow = e.target.checked;
+            _tkSaveDraft(); _tkRenderForm();
+        });
+        const _tkSyncSchedAt = () => {
+            const date = $('tkScheduleDate')?.value || '';
+            const hour12 = $('tkScheduleHour')?.value || '';
+            const minute = $('tkScheduleMin')?.value || '';
+            const ampm = document.querySelector('#tkAmpm .tk-ampm-btn.active')?.dataset.ampm || 'AM';
+            tkState.schedule.at = _tkComposeAt({ date, hour12, minute, ampm });
+            _tkUpdateSchedulePreview();
+            _tkSaveDraftSoon();
+        };
+        $('tkScheduleDate')?.addEventListener('change', _tkSyncSchedAt);
+        $('tkScheduleHour')?.addEventListener('change', _tkSyncSchedAt);
+        $('tkScheduleMin')?.addEventListener('change', _tkSyncSchedAt);
+        document.querySelectorAll('#tkAmpm .tk-ampm-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#tkAmpm .tk-ampm-btn').forEach(b => b.classList.toggle('active', b === btn));
+                _tkSyncSchedAt();
+            });
+        });
+        $('tkScheduleTz')?.addEventListener('change', (e) => {
+            tkState.schedule.tz = e.target.value;
+            _tkUpdateSchedulePreview();
+            _tkSaveDraft();
+        });
+
+        $('tkSubmit')?.addEventListener('click', _tkSubmit);
+        $('tkCapFillUndo')?.addEventListener('click', () => { _tkDropCaptionFill(); _tkSaveDraft(); _tkRenderForm(); $('tkTitle')?.focus(); });
+    }
+
+    /* A video whose file name names exactly one of the client's Calendar cards fills an empty caption with
+       that card's caption (svCalendarCaptionFor, in the Instagram module, does the matching for both sides).
+       Typed text is never replaced: the box must still be empty when the answer arrives. */
+    async function _tkTryCaptionFill(file) {
+        if (!file || !tkState.client || tkState.title.trim()) return;
+        const client = tkState.client;
+        const hit = await svCalendarCaptionFor(client, file.name, 'tiktok');
+        if (!hit || tkState.file !== file || tkState.client !== client || tkState.mediaType !== 'video' || tkState.title.trim() || tkState.submitting) return;
+        tkState.title = hit.caption;
+        tkState.captionFill = { name: hit.name, text: hit.caption };
+        _tkSaveDraft();
+        if (_tkMounted) _tkRenderForm();
+    }
+    // A caption the file name filled, still as it was filled, leaves with the video (or the client) it came from.
+    // A card's copy is in: its caption fills an EMPTY caption box, with Undo, as a file name's match does.
+    function _tkCardCopied(card) {
+        const text = svPostSourceCaption(card, 'tiktok');
+        if (!text || tkState.title.trim()) return;
+        tkState.title = text.slice(0, 2200);
+        tkState.captionFill = { name: card.name, text: tkState.title };
+        _tkSaveDraftSoon();
+    }
+    function _tkDropCaptionFill() {
+        const f = tkState.captionFill;
+        if (f && tkState.title === f.text) tkState.title = '';
+        tkState.captionFill = null;
+    }
+
+    /* A dropped folder (plan row P2), as on the Instagram side: one video and its caption, or images as a photo
+       post. TikTok takes its cover from the video, so an image beside a video is named as not used. */
+    let _tkDropSeq = 0;
+    function _tkDropForget() { _tkDropSeq++; tkState.drop = null; tkState.dropNote = ''; }
+    async function _tkDropFolder(reading) {
+        if (tkState.submitting) return;
+        _tkDropForget();
+        const seq = _tkDropSeq, client = tkState.client;
+        const entries = await reading;
+        if (seq !== _tkDropSeq || client !== tkState.client || tkState.submitting) return;
+        const sorted = svDropSorted(entries, 'tiktok');
+        tkState.error = sorted.error || null;
+        if (sorted.error) { _tkRenderForm(); return; }
+        if (sorted.ask === 'video') { tkState.drop = { sorted, seq }; _tkRenderForm(); return; }
+        await _tkDropApply(sorted, seq);
+    }
+    function _tkDropPick(i) {
+        const pick = tkState.drop;
+        if (!pick || tkState.submitting) return;
+        _tkDropApply(svDropPicked(pick.sorted, i, 'tiktok'), pick.seq);
+    }
+    async function _tkDropApply(sorted, seq) {
+        const client = tkState.client;
+        const text = sorted.caption ? await svDropText(sorted.caption.file) : '';
+        if (seq !== _tkDropSeq || client !== tkState.client || tkState.submitting) return;
+        if (sorted.video) {
+            tkState.mediaType = 'video';
+            // The dropped video is the source now, not a card chosen earlier (Codex on #2566).
+            const src = _tkSrc();
+            if (src.mode === 'card') { src.mode = 'files'; if (src.state === 'copying') svPostSourceClear(src); }
+            _tkHandleFile(sorted.video.file);
+        } else if (sorted.images.length) {
+            tkState.mediaType = 'photo';
+            // A caption an earlier drop filled, still unedited, leaves with the photos it came with (Codex on #2566).
+            _tkDropCaptionFill();
+            _tkClearAllPhotos();
+            _tkHandlePhotoFiles(sorted.images.map(e => e.file));
+        } else {
+            tkState.error = 'This folder has no video or image to post.';
+            _tkRenderForm(); return;
+        }
+        if (text && !tkState.title.trim()) {
+            tkState.title = text.slice(0, 2200);
+            tkState.captionFill = { name: sorted.caption.path.split('/').pop(), text: tkState.title, from: 'the folder' };
+        }
+        tkState.drop = null;
+        tkState.dropNote = svDropFoundLine(sorted, 'tiktok');
+        _tkSaveDraft(); _tkRenderForm(); _tkRenderPreview();
+    }
+
+    function _tkHandleFile(file) {
+        if (!file) return;
+        if (tkState.submitting) return;   // a drop during an upload is not part of what is being sent
+        if (!/^video\//.test(file.type) && !/\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
+            tkState.error = 'That file does not look like a video.';
+            _tkRenderForm();
+            return;
+        }
+        if (file.size > TIKTOK_MAX_BYTES) {
+            tkState.error = `Video is ${_tkFormatBytes(file.size)} — TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
+            _tkRenderForm();
+            return;
+        }
+        if (tkState.objectUrl) URL.revokeObjectURL(tkState.objectUrl);
+        _tkDropCaptionFill();
+        tkState.file = file;
+        tkState.objectUrl = URL.createObjectURL(file);
+        tkState.fileMeta = { name: file.name, size: file.size, type: file.type };
+        tkState.error = null;
+        _tkSaveDraft();
+        _tkRenderForm();
+        _tkTryCaptionFill(file);
+    }
+
+    function _tkReplaceFile() {
+        const existing = document.getElementById('tkFile');
+        if (existing) { existing.click(); return; }
+        const tmp = document.createElement('input');
+        tmp.type = 'file';
+        tmp.accept = 'video/mp4,video/quicktime,video/webm,video/*';
+        tmp.addEventListener('change', () => _tkHandleFile(tmp.files?.[0]));
+        tmp.click();
+    }
+    function _tkClearFile() {
+        if (tkState.objectUrl) URL.revokeObjectURL(tkState.objectUrl);
+        _tkDropCaptionFill();
+        _tkDropForget();
+        tkState.file = null;
+        tkState.objectUrl = null;
+        tkState.fileMeta = null;
+        _tkSaveDraft();
+        _tkRenderForm();
+    }
+
+    // Some browsers/OSes leave File.type empty for a file _tkHandlePhotoFiles
+    // still accepted by extension — falling back to a hardcoded 'image/jpeg'
+    // Content-Type in that case would mislabel an actual PNG/WEBP's bytes when
+    // PUTting to storage. Infer from the (already-validated) extension instead.
+    function _tkImageMimeFor(file) {
+        if (/^image\/(jpeg|png|webp)$/.test(file.type)) return file.type;
+        const ext = (/\.([a-z0-9]+)$/i.exec(file.name) || [])[1]?.toLowerCase();
+        if (ext === 'png') return 'image/png';
+        if (ext === 'webp') return 'image/webp';
+        return 'image/jpeg';
+    }
+
+    // ---- Photo carousel mode: multi-image state, mirrors the single-file
+    // helpers above but keyed by index since order defines the carousel. ----
+    function _tkHandlePhotoFiles(fileList) {
+        if (!fileList || !fileList.length) return;
+        // An image dropped during an upload showed in the strip, was never sent, and vanished on success.
+        if (tkState.submitting) return;
+        const room = TIKTOK_MAX_PHOTOS - tkState.photos.length;
+        const incoming = Array.from(fileList);
+        const overflow = incoming.length > room;
+        const files = incoming.slice(0, Math.max(room, 0));
+        let err = null;
+        let added = 0;
+        for (const file of files) {
+            const looksLikeImage = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+            if (!looksLikeImage) { err = `"${file.name}" does not look like a JPEG, PNG or WEBP image.`; continue; }
+            if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)} — the per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
+            tkState.photos.push({ file, objectUrl: URL.createObjectURL(file) });
+            added++;
+        }
+        if (overflow) err = `Only added ${room} image${room === 1 ? '' : 's'} — the ${TIKTOK_MAX_PHOTOS}-image limit was reached.`;
+        tkState.error = err;
+        if (added) tkState.photosMeta = null;
+        _tkSaveDraft();
+        _tkRenderForm();
+    }
+    // _tkRenderForm() replaces the whole form's DOM, which drops keyboard
+    // focus to <body> after every reorder/remove click — forcing a re-tab
+    // through the entire form to keep working the grid. Called right after
+    // that render with the button a keyboard user would expect to land on.
+    function _tkFocusPhotoControl(idx, action) {
+        const el = document.querySelector(`.tk-photo-btn[data-photo-idx="${idx}"][data-action="${action}"]`);
+        if (el && !el.disabled) { el.focus(); return true; }
+        return false;
+    }
+    function _tkRemovePhoto(i) {
+        const p = tkState.photos[i];
+        if (!p) return;
+        if (p.objectUrl) URL.revokeObjectURL(p.objectUrl);
+        tkState.photos.splice(i, 1);
+        _tkSaveDraft();
+        _tkRenderForm();
+        // Land on the item that slid into this slot, or the new last item;
+        // once the grid is empty, fall back to the file input.
+        if (!_tkFocusPhotoControl(Math.min(i, tkState.photos.length - 1), 'remove')) {
+            document.getElementById('tkPhotoFile')?.focus();
+        }
+    }
+    function _tkMovePhoto(i, dir) {
+        const j = i + dir;
+        if (j < 0 || j >= tkState.photos.length) return;
+        const arr = tkState.photos;
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+        _tkSaveDraft();
+        _tkRenderForm();
+        // Follow the moved image to its new slot so repeated presses keep
+        // moving the same one. At a boundary (index 0 or the last index)
+        // that direction's own button is now disabled -- there's nowhere
+        // further to go -- so fall back to the opposite direction, then
+        // Remove (always enabled here), rather than dropping focus to
+        // <body> when the primary target can't be focused.
+        const primaryAction = dir < 0 ? 'move-earlier' : 'move-later';
+        const fallbackAction = dir < 0 ? 'move-later' : 'move-earlier';
+        _tkFocusPhotoControl(j, primaryAction) || _tkFocusPhotoControl(j, fallbackAction) || _tkFocusPhotoControl(j, 'remove');
+    }
+    function _tkClearAllPhotos() {
+        tkState.photos.forEach(p => { if (p.objectUrl) URL.revokeObjectURL(p.objectUrl); });
+        tkState.photos = [];
+        tkState.photosMeta = null;
+    }
+
+    function _tkCanSubmit() {
+        const hasMedia = tkState.mediaType === 'photo' ? tkState.photos.length > 0 : !!tkState.file;
+        return !!(tkState.client && tkState.profile && hasMedia && tkState.title.trim() && tkState.title.length <= 2200 && !tkState.submitting);
+    }
+
+    function _tkValidate() {
+        if (!tkState.client) return 'Pick a client first.';
+        if (!tkState.profile) return 'No TikTok account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn\'t here after that, ask Sidney.';
+        if (tkState.mediaType === 'photo') {
+            if (!tkState.photos.length) return 'Attach at least one image.';
+        } else if (tkState.source && tkState.source.active) {
+            const src = tkState.source;
+            if (src.state === 'copying') return 'Wait for the video to finish copying from Frame.';
+            if (!(src.state === 'ready' && src.data && src.data.media_url)) return 'Pick a card for the video.';
+        } else if (!tkState.file) return 'Attach a video.';
+        if (!tkState.title.trim()) return 'Add a caption.';
+        if (tkState.title.length > 2200) return 'Caption is over the 2200-character limit.';
+        if (!tkState.schedule.postNow) {
+            if (!tkState.schedule.at) return 'Pick a schedule time, or switch on "Post immediately".';
+            // The time is a wall clock in the picked timezone, so the past check
+            // must read it there. Reading it in the browser's own zone let a
+            // time already gone in the picked zone through (or blocked a good
+            // one) by the gap between the two zones.
+            const t = Date.parse(_tkWallClockToUTC(tkState.schedule.at, tkState.schedule.tz) || '');
+            if (!Number.isFinite(t)) return 'That schedule time is not valid.';
+            if (t < Date.now() - 60_000) return 'The schedule time is in the past.';
+        }
+        return null;
+    }
+
+    async function _tkSubmit() {
+        if (tkState.submitting) return;
+        // Re-resolve the account id from the freshest client map right before
+        // sending. It's derived purely from the selected client but gets
+        // resolved-and-cached early (on draft restore / client select); if that
+        // happened before the Clients Info sheet finished loading (e.g. a cold
+        // load landing straight on this tab), tkState.profile would still be
+        // null. Resolving again here picks up the postforme_account_id now that
+        // the sheet data is in, so a valid mapping isn't missed.
+        if (tkState.client) {
+            const r = _tkResolveProfile(tkState.client);
+            tkState.profile = r.profile;
+            tkState.profileSource = r.source;
+        }
+        _tkFromCard();
+        const err = _tkValidate();
+        if (err) { tkState.error = err; _tkRenderForm(); return; }
+
+        let idempotencyKey = (crypto.randomUUID && crypto.randomUUID()) || `tk-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const scheduledAtWall = tkState.schedule.postNow ? '' : tkState.schedule.at;
+        const scheduledAtUTC  = scheduledAtWall ? (_tkWallClockToUTC(scheduledAtWall, tkState.schedule.tz) || '') : '';
+
+        // Which backend takes this upload, read fresh. The form is locked while it is read.
+        tkState.submitting = true;
+        tkState.error = null;
+        _tkRenderForm();
+        const source = await _tkSource(true);
+        tkState.submitting = false;
+
+        // A create whose answer was lost may have reached Post For Me. The same draft is sent again with the
+        // SAME key and the media already in storage, so the server finds the first attempt instead of posting twice.
+        const again = tkState.retryCreate;
+        const sameDraft = source === 'supabase' && _tkRetryUsable(again) && again.sig === _tkDraftSig();
+        // From a card, the copy's own age counts too (Codex P2 on #2555): a copy made 19 hours before a lost answer is
+        // copied again on a later press, under the same key, never sent stale.
+        const cardStale = _tkFromCard() && !svPostSourceYoung(_tkSrc());
+        if (sameDraft && _tkRetryMediaFresh(again) && !cardStale) {
+            const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source };
+            tkState.submitting = true;
+            tkState.error = null;
+            tkState.progress = 90;
+            _tkRenderForm();
+            _tkCreateViaFunction(again.media, again.key, again.scheduledAtWall, again.scheduledAtUTC, target, again.what);
+            return;
+        }
+        // The same draft, but its video may be gone from storage: upload it again under the SAME key.
+        if (sameDraft) idempotencyKey = again.key;
+        else _tkSetRetryCreate(null);
+
+        if (tkState.mediaType === 'photo') {
+            _tkSubmitPhotoCarousel(idempotencyKey, scheduledAtWall, scheduledAtUTC, source);
+            return;
+        }
+        if (_tkFromCard()) {
+            _tkSubmitFromCard(idempotencyKey, scheduledAtWall, scheduledAtUTC, source);
+            return;
+        }
+
+        // Without n8n there is no in-band upload: every video goes straight to Post For Me's storage.
+        if (source === 'supabase') {
+            _tkSubmitDirect(idempotencyKey, scheduledAtWall, scheduledAtUTC, source);
+            return;
+        }
+
+        // n8n Cloud sits behind Cloudflare, which hard-rejects request bodies over
+        // 100 MB before the request ever reaches the workflow (the browser only
+        // sees a generic network failure — see TIKTOK_LEGACY_MAX_BYTES). Anything
+        // over that goes through the direct-to-storage path instead: the browser
+        // uploads the raw video straight to Post For Me's storage (uncapped) and
+        // only sends n8n a small JSON message with the resulting media URL.
+        if (tkState.file && tkState.file.size > TIKTOK_LEGACY_MAX_BYTES) {
+            _tkSubmitDirect(idempotencyKey, scheduledAtWall, scheduledAtUTC);
+            return;
+        }
+
+        // Snapshotted for the same reason _tkSubmitDirect/_tkSubmitPhotoCarousel
+        // snapshot it: the client/title/media controls are now disabled while
+        // tkState.submitting is true, but this XHR can still take a few seconds
+        // on a slow connection, and _tkOnSubmitSuccess below builds the
+        // optimistic queue row from this snapshot rather than live tkState.
+        const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at } };
+        const fd = new FormData();
+        fd.append('clientName', target.client);
+        fd.append('socialAccountId', target.profile);          // Post For Me connected-account id (spc_…)
+        fd.append('title', target.title);
+        fd.append('options', JSON.stringify(target.options));
+        fd.append('scheduledAt', scheduledAtWall);              // wall-clock "YYYY-MM-DDTHH:MM"
+        fd.append('scheduledAtUTC', scheduledAtUTC);            // unambiguous UTC ISO instant — use this in n8n
+        fd.append('scheduledAtUnix', scheduledAtUTC ? String(Math.floor(Date.parse(scheduledAtUTC) / 1000)) : '');
+        fd.append('timezone', target.tz);
+        fd.append('idempotencyKey', idempotencyKey);
+        fd.append('media', tkState.file, tkState.file.name);
+
+        tkState.submitting = true;
+        tkState.error = null;
+        tkState.progress = 0;
+        _tkRenderForm();
+
+        const xhr = new XMLHttpRequest();
+        _tkActiveXhr = xhr;
+        xhr.open('POST', TIKTOK_UPLOAD_WEBHOOK);
+        xhr.upload.onprogress = (e) => {
+            if (!e.lengthComputable) return;
+            tkState.progress = Math.min(99, Math.round((e.loaded / e.total) * 100));
+            const bar = document.getElementById('tkProgress');
+            if (bar) bar.style.width = tkState.progress + '%';
+        };
+        xhr.onload = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            if (xhr.status >= 200 && xhr.status < 300) {
+                let resp = {};
+                try { resp = JSON.parse(xhr.responseText || '{}'); } catch {}
+                // n8n's Wrap Response node sets ok:false (status:'failed') on a 200
+                // response when Post For Me itself rejected the post — an HTTP
+                // success carrying a logical failure. Treat that as a failure too,
+                // rather than clearing the draft and telling the operator it queued.
+                if (resp.ok === false) {
+                    tkState.progress = 0;
+                    _tkRecordFailure('tiktok_upload', 0);
+                    tkState.error = resp.error ? `Upload failed: ${resp.error}` : 'Post For Me rejected this post. Try again.';
+                    _tkRenderForm();
+                    return;
+                }
+                tkState.progress = 100;
+                _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, resp, target);
+            } else {
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_upload', xhr.status);
+                tkState.error = _tkExplainError(xhr);
+                _tkRenderForm();
+            }
+        };
+        xhr.onerror = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_upload', 0, true);
+            tkState.error = 'Network error — the upload could not reach n8n. Try again.';
+            _tkRenderForm();
+        };
+        xhr.onabort = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+        };
+        xhr.send(fd);
+    }
+
+    // Shared "upload accepted" handler for all three submit paths (legacy
+    // in-band video, direct-to-storage video, photo carousel) — same optimistic
+    // row, same queue refresh, same notification, regardless of which transport
+    // got it there. Takes the same frozen `target` each path snapshotted before
+    // its async work, rather than tkState live, so an edit that lands between
+    // the final response and this handler running can't mislabel the queue row.
+    function _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, resp, target) {
+        tkState.progress = 100;
+        const row = {
+            id: resp.id || idempotencyKey,
+            client: target.client,
+            profile: target.profile,
+            title: target.title,
+            status: resp.status || (target.schedule.postNow ? 'uploading' : 'scheduled'),
+            scheduled_for: target.schedule.postNow ? null : (scheduledAtUTC || target.schedule.at),
+            timezone: target.tz,
+            created_at: new Date().toISOString(),
+            optimistic: true,
+        };
+        const pending = _tkLoadPending().filter(r => r.id !== row.id);
+        pending.unshift(row);
+        _tkSavePending(pending);
+        tkState.uploads = _tkMergeUploads(tkState.uploads, [row]);
+
+        if (tkState.objectUrl) URL.revokeObjectURL(tkState.objectUrl);
+        tkState.file = null;
+        tkState.objectUrl = null;
+        tkState.fileMeta = null;
+        if (_tkFromCard()) svPostSourceClear(_tkSrc());
+        _tkClearAllPhotos();
+        tkState.title = '';
+        tkState.captionFill = null;
+        _tkDropForget();
+        tkState.progress = 0;
+        _tkClearDraft();
+        _tkRenderForm();
+        _tkRenderQueue();
+        showNotify('Upload queued', scheduledAtWall ? `Scheduled for ${_tkFormatScheduledLong(scheduledAtWall, target.tz)}.` : 'The post is uploading to TikTok now.');
+        Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);   // pick up the server-side row + (re)start polling
+    }
+
+    // Direct-to-storage submit for videos over TIKTOK_LEGACY_MAX_BYTES: (1) ask
+    // n8n for a one-time Post For Me upload URL, (2) PUT the raw video straight
+    // to Post For Me's storage from the browser (never touches n8n, so
+    // Cloudflare's 100 MB cap never applies), (3) POST just the metadata + the
+    // resulting media URL to n8n to actually create the post. Same UI, same
+    // drop zone — the SMM never sees which path ran.
+    // From a card: the video is already in Post for Me storage (post-source, 299), copied again first when it is old.
+    // Only through the Supabase function; the old n8n path never sees a card.
+    async function _tkSubmitFromCard(idempotencyKey, scheduledAtWall, scheduledAtUTC, source) {
+        if (source !== 'supabase') {
+            tkState.error = 'Posting from a card needs the server path, which is off right now. Download the video from Frame and drop it here instead.';
+            _tkRenderForm();
+            return;
+        }
+        const src = _tkSrc();
+        const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source };
+        // Cancel works while an old copy is made again (Codex P1 on #2555): nothing has been sent to create yet.
+        const controller = new AbortController();
+        _tkActivePhotoAbort = controller;
+        tkState.submitting = true;
+        tkState.error = null;
+        tkState.progress = 50;
+        _tkRenderForm();
+        let copied;
+        try { copied = await svPostSourceFresh(src, 'tiktok'); } catch (e) {
+            _tkActivePhotoAbort = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = controller.signal.aborted ? 'Upload cancelled.' : ((e && e.message) || 'The copy from Frame did not finish. Try again.');
+            _tkRenderForm();
+            return;
+        }
+        if (controller.signal.aborted) {
+            _tkActivePhotoAbort = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+            return;
+        }
+        _tkActivePhotoAbort = null;
+        tkState.progress = 90;
+        _tkCreateViaFunction({ mediaUrl: copied.media_url }, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, 'video');
+    }
+
+    function _tkSubmitDirect(idempotencyKey, scheduledAtWall, scheduledAtUTC, source) {
+        const file = tkState.file;
+        // Snapshot the submission target now, synchronously, before any async gap.
+        // The mint + PUT round trip below can take a while for a large video, and
+        // the client/caption/option controls are not disabled while it runs — so
+        // reading tkState.* lazily in _tkFinishDirectSubmit would let an edit made
+        // mid-upload (e.g. switching clients) redirect an already-uploading video
+        // to the wrong Post For Me account. Read once here, thread the snapshot
+        // through instead.
+        const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source: source || 'n8n' };
+        tkState.submitting = true;
+        tkState.error = null;
+        tkState.progress = 0;
+        _tkRenderForm();
+
+        if (target.source === 'supabase') {
+            const controller = new AbortController();
+            _tkActivePhotoAbort = controller;
+            _tkFn({ action: 'mint' }, controller.signal).then(mint => {
+                _tkActivePhotoAbort = null;
+                if (!mint.ok || !mint.json.upload_url || !mint.json.media_url) {
+                    tkState.submitting = false;
+                    tkState.progress = 0;
+                    _tkRecordFailure('tiktok_upload_prepare', mint.status);
+                    tkState.error = 'Could not prepare the upload — ' + ((mint.json && mint.json.error) || 'no upload url returned') + '.';
+                    _tkRenderForm();
+                    return;
+                }
+                _tkPutDirect(file, mint.json.upload_url, mint.json.media_url, idempotencyKey, scheduledAtWall, scheduledAtUTC, target);
+            }, e => {
+                _tkActivePhotoAbort = null;
+                tkState.submitting = false;
+                tkState.progress = 0;
+                if (e && e.name === 'AbortError') { tkState.error = 'Upload cancelled.'; _tkRenderForm(); return; }
+                _tkRecordFailure('tiktok_upload_prepare', 0, true);
+                tkState.error = 'Network error — could not reach the server to prepare the upload. Try again.';
+                _tkRenderForm();
+            });
+            return;
+        }
+
+        const urlXhr = new XMLHttpRequest();
+        _tkActiveXhr = urlXhr;
+        urlXhr.open('GET', TIKTOK_UPLOAD_URL_WEBHOOK);
+        urlXhr.onload = () => {
+            if (urlXhr.status < 200 || urlXhr.status >= 300) {
+                _tkActiveXhr = null;
+                tkState.submitting = false;
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_upload_prepare', urlXhr.status);
+                tkState.error = _tkExplainError(urlXhr);
+                _tkRenderForm();
+                return;
+            }
+            let mint = {};
+            try { mint = JSON.parse(urlXhr.responseText || '{}'); } catch {}
+            if (!mint.ok || !mint.upload_url || !mint.media_url) {
+                _tkActiveXhr = null;
+                tkState.submitting = false;
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_upload_prepare', 0);
+                tkState.error = 'Could not prepare the upload — ' + (mint.error || 'no upload url returned') + '.';
+                _tkRenderForm();
+                return;
+            }
+            _tkPutDirect(file, mint.upload_url, mint.media_url, idempotencyKey, scheduledAtWall, scheduledAtUTC, target);
+        };
+        urlXhr.onerror = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_upload_prepare', 0, true);
+            tkState.error = 'Network error — could not reach n8n to prepare the upload. Try again.';
+            _tkRenderForm();
+        };
+        urlXhr.onabort = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+        };
+        urlXhr.send();
+    }
+
+    function _tkPutDirect(file, uploadUrl, mediaUrl, idempotencyKey, scheduledAtWall, scheduledAtUTC, target) {
+        const putXhr = new XMLHttpRequest();
+        _tkActiveXhr = putXhr;
+        putXhr.open('PUT', uploadUrl);
+        putXhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        putXhr.upload.onprogress = (e) => {
+            if (!e.lengthComputable) return;
+            // Reserve the last 10% of the bar for the metadata/post-creation step.
+            tkState.progress = Math.min(90, Math.round((e.loaded / e.total) * 90));
+            const bar = document.getElementById('tkProgress');
+            if (bar) bar.style.width = tkState.progress + '%';
+        };
+        putXhr.onload = () => {
+            if (putXhr.status < 200 || putXhr.status >= 300) {
+                _tkActiveXhr = null;
+                tkState.submitting = false;
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_storage_put', putXhr.status);
+                tkState.error = `Video upload to storage failed (HTTP ${putXhr.status}). Try again.`;
+                _tkRenderForm();
+                return;
+            }
+            _tkFinishDirectSubmit(mediaUrl, idempotencyKey, scheduledAtWall, scheduledAtUTC, target);
+        };
+        putXhr.onerror = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_storage_put', 0, true);
+            tkState.error = 'Network error while uploading the video to storage. Try again.';
+            _tkRenderForm();
+        };
+        putXhr.onabort = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+        };
+        putXhr.send(file);
+    }
+
+    function _tkFinishDirectSubmit(mediaUrl, idempotencyKey, scheduledAtWall, scheduledAtUTC, target) {
+        if (target.source === 'supabase') { _tkCreateViaFunction({ mediaUrl }, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, 'video'); return; }
+        // FormData (not JSON) deliberately: a JSON content-type forces the browser
+        // to send a CORS preflight (OPTIONS) first, and n8n's webhook node here is
+        // bound to POST only — it 500s on OPTIONS instead of answering it, which
+        // would silently reproduce the exact "could not reach n8n" bug this whole
+        // path exists to fix. multipart/form-data is CORS-simple (no preflight),
+        // same as the legacy path above, which is why that one never hit this.
+        const fd = new FormData();
+        fd.append('clientName', target.client);
+        fd.append('socialAccountId', target.profile);
+        fd.append('title', target.title);
+        fd.append('options', JSON.stringify(target.options));
+        fd.append('scheduledAt', scheduledAtWall);
+        fd.append('scheduledAtUTC', scheduledAtUTC);
+        fd.append('scheduledAtUnix', scheduledAtUTC ? String(Math.floor(Date.parse(scheduledAtUTC) / 1000)) : '');
+        fd.append('timezone', target.tz);
+        fd.append('idempotencyKey', idempotencyKey);
+        fd.append('mediaUrl', mediaUrl);
+        const xhr = new XMLHttpRequest();
+        _tkActiveXhr = xhr;
+        xhr.open('POST', TIKTOK_UPLOAD_DIRECT_WEBHOOK);
+        xhr.onload = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            if (xhr.status >= 200 && xhr.status < 300) {
+                let resp = {};
+                try { resp = JSON.parse(xhr.responseText || '{}'); } catch {}
+                // See the identical check in _tkFinishPhotoSubmit: a 200 response
+                // can still carry ok:false when Post For Me rejected the post.
+                if (resp.ok === false) {
+                    tkState.progress = 0;
+                    _tkRecordFailure('tiktok_upload', 0);
+                    tkState.error = resp.error ? `Upload failed: ${resp.error}` : 'Post For Me rejected this post. Try again.';
+                    _tkRenderForm();
+                    return;
+                }
+                tkState.progress = 100;
+                _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, resp, target);
+            } else {
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_upload', xhr.status);
+                tkState.error = _tkExplainError(xhr);
+                _tkRenderForm();
+            }
+        };
+        xhr.onerror = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_upload', 0, true);
+            tkState.error = 'The video finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the video (that part is not saved between attempts).';
+            _tkRenderForm();
+        };
+        xhr.onabort = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+        };
+        xhr.send(fd);
+    }
+
+    // Photo carousel submit: mint one Post For Me upload URL per image (reusing
+    // the same tiktok-upload-url mint endpoint the video direct-path already
+    // uses — it's stateless and media-type agnostic), PUT each image straight
+    // to storage in carousel order, then hand the resulting media URLs to
+    // tiktok-upload-direct as JSON array `mediaUrls`. Always goes through this
+    // direct-to-storage transport regardless of size, so this never touches the
+    // in-band single-video tiktok-upload workflow.
+    async function _tkSubmitPhotoCarousel(idempotencyKey, scheduledAtWall, scheduledAtUTC, source) {
+        const photos = tkState.photos.slice();
+        // Snapshot the submission target now, synchronously, before the sequential
+        // mint+PUT loop below (which can take a while for several images). Client,
+        // caption and option controls are not disabled while it runs, so reading
+        // tkState.* lazily in _tkFinishPhotoSubmit would let an edit made mid-upload
+        // (e.g. switching clients) hand these photos to the wrong Post For Me
+        // account. Read once here, thread the snapshot through instead.
+        const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source: source || 'n8n' };
+        tkState.submitting = true;
+        tkState.error = null;
+        tkState.progress = 0;
+        _tkRenderForm();
+
+        const controller = new AbortController();
+        _tkActivePhotoAbort = controller;
+        const mediaUrls = [];
+        try {
+            for (let i = 0; i < photos.length; i++) {
+                const { file } = photos[i];
+                let mint = {};
+                if (target.source === 'supabase') {
+                    const m = await _tkFn({ action: 'mint' }, controller.signal);
+                    if (!m.ok) throw new Error(`Could not prepare image ${i + 1} (HTTP ${m.status}).`);
+                    mint = m.json || {};
+                } else {
+                    const mintResp = await fetch(TIKTOK_UPLOAD_URL_WEBHOOK, { signal: controller.signal });
+                    if (!mintResp.ok) throw new Error(`Could not prepare image ${i + 1} (HTTP ${mintResp.status}).`);
+                    try { mint = await mintResp.json(); } catch {}
+                }
+                if (!mint.ok || !mint.upload_url || !mint.media_url) throw new Error(`Could not prepare image ${i + 1} — ${mint.error || 'no upload url returned'}.`);
+                const putResp = await fetch(mint.upload_url, { method: 'PUT', headers: { 'Content-Type': _tkImageMimeFor(file) }, body: file, signal: controller.signal });
+                if (!putResp.ok) throw new Error(`Image ${i + 1} upload to storage failed (HTTP ${putResp.status}).`);
+                mediaUrls.push(mint.media_url);
+                // Reserve the last 10% of the bar for the metadata/post-creation step, same convention as _tkPutDirect.
+                tkState.progress = Math.round(((i + 1) / photos.length) * 90);
+                const bar = document.getElementById('tkProgress');
+                if (bar) bar.style.width = tkState.progress + '%';
+            }
+        } catch (e) {
+            _tkActivePhotoAbort = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            // A Cancel that lands while an answer is being read can surface as
+            // "no upload url returned" (the read fails, mint stays {}), so the
+            // signal decides, not only the error's name (OPEN_REPAIRS 677).
+            const cancelled = controller.signal.aborted || e.name === 'AbortError';
+            if (!cancelled) _writeUiRecordSaveFailure('tiktok', 'tiktok_photo_upload', e, null, {});
+            tkState.error = cancelled ? 'Upload cancelled.' : (e.message || 'Image upload failed. Try again.');
+            _tkRenderForm();
+            return;
+        }
+        _tkActivePhotoAbort = null;
+        _tkFinishPhotoSubmit(mediaUrls, idempotencyKey, scheduledAtWall, scheduledAtUTC, target);
+    }
+
+    function _tkFinishPhotoSubmit(mediaUrls, idempotencyKey, scheduledAtWall, scheduledAtUTC, target) {
+        if (target.source === 'supabase') { _tkCreateViaFunction({ mediaUrls }, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, 'images'); return; }
+        // FormData (not JSON) for the same CORS-simple reason as _tkFinishDirectSubmit above.
+        const fd = new FormData();
+        fd.append('clientName', target.client);
+        fd.append('socialAccountId', target.profile);
+        fd.append('title', target.title);
+        fd.append('options', JSON.stringify(target.options));
+        fd.append('scheduledAt', scheduledAtWall);
+        fd.append('scheduledAtUTC', scheduledAtUTC);
+        fd.append('scheduledAtUnix', scheduledAtUTC ? String(Math.floor(Date.parse(scheduledAtUTC) / 1000)) : '');
+        fd.append('timezone', target.tz);
+        fd.append('idempotencyKey', idempotencyKey);
+        fd.append('mediaUrls', JSON.stringify(mediaUrls));
+        const xhr = new XMLHttpRequest();
+        _tkActiveXhr = xhr;
+        xhr.open('POST', TIKTOK_UPLOAD_DIRECT_WEBHOOK);
+        xhr.onload = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            if (xhr.status >= 200 && xhr.status < 300) {
+                let resp = {};
+                try { resp = JSON.parse(xhr.responseText || '{}'); } catch {}
+                // n8n's Wrap Response node sets ok:false (status:'failed') on a 200
+                // response when Post For Me itself rejected the post — an HTTP
+                // success carrying a logical failure. Treat that as a failure too,
+                // rather than clearing the draft and telling the operator it queued.
+                if (resp.ok === false) {
+                    tkState.progress = 0;
+                    _tkRecordFailure('tiktok_upload', 0);
+                    tkState.error = resp.error ? `Upload failed: ${resp.error}` : 'Post For Me rejected this post. Try again.';
+                    _tkRenderForm();
+                    return;
+                }
+                tkState.progress = 100;
+                _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, resp, target);
+            } else {
+                tkState.progress = 0;
+                _tkRecordFailure('tiktok_upload', xhr.status);
+                tkState.error = _tkExplainError(xhr);
+                _tkRenderForm();
+            }
+        };
+        xhr.onerror = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_upload', 0, true);
+            tkState.error = 'The images finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the images (that part is not saved between attempts).';
+            _tkRenderForm();
+        };
+        xhr.onabort = () => {
+            _tkActiveXhr = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            tkState.error = 'Upload cancelled.';
+            _tkRenderForm();
+        };
+        xhr.send(fd);
+    }
+
+    // Creates the post through the tiktok-upload function (the Supabase backend): same success and failure
+    // handling as the n8n paths above, same optimistic queue row.
+    // What makes two submits "the same draft": client, account, caption, options, schedule and the same files.
+    function _tkDraftSig() {
+        const f = tkState.file;
+        // A card is named by its id, not by its copy's address: a copy made again (after 20 h) is the same draft.
+        const files = tkState.mediaType === 'photo'
+            ? (tkState.photos || []).map(p => p.file ? [p.file.name, p.file.size, p.file.lastModified].join(':') : '').join('|')
+            : (tkState.source && tkState.source.active) ? 'card:' + tkState.source.cardId
+            : (f ? [f.name, f.size, f.lastModified].join(':') : '');
+        return JSON.stringify([tkState.client, tkState.profile, tkState.title, tkState.options, tkState.schedule.postNow, tkState.schedule.at, tkState.schedule.tz, tkState.mediaType, files]);
+    }
+
+    // Whether a create answer leaves the post possibly made, so the next Submit
+    // must reuse the same key (the function then adopts the post it finds
+    // instead of making a second one). Only a success or a 4xx is a clear
+    // answer. A 5xx, no JSON, and also HTTP 200 with a failed row: the
+    // function stores a Post For Me timeout or 5xx as a failed row and answers
+    // 200, though Post For Me may have taken the post. Before 2026-10-10 that
+    // answer dropped the key, so pressing Submit again could post twice; the
+    // Instagram twin was corrected for the same answer on 2026-10-08
+    // (OPEN_REPAIRS 384 item 2; this one is 404). Line comments on purpose:
+    // test/comment-strip-is-honest.js measures a region of this file.
+    function _tkCreateAnswerKeepsKey(out) {
+        if (!out || out.ok) return false;
+        return !(out.status >= 400 && out.status < 500);
+    }
+    async function _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what) {
+        // Until a clear answer comes back, this create may have reached Post For Me: keep its key and media.
+        const ambiguous = { key: idempotencyKey, media, scheduledAtWall, scheduledAtUTC, what, sig: _tkDraftSig() };
+        const controller = new AbortController();
+        _tkActivePhotoAbort = controller;
+        let out;
+        try {
+            out = await _tkFn({
+                action: 'create',
+                clientName: target.client,
+                socialAccountId: target.profile,
+                title: target.title,
+                options: target.options,
+                scheduledAt: scheduledAtWall,
+                scheduledAtUTC,
+                timezone: target.tz,
+                idempotencyKey,
+                ...media,
+            }, controller.signal);
+        } catch (e) {
+            _tkActivePhotoAbort = null;
+            tkState.submitting = false;
+            tkState.progress = 0;
+            _tkSetRetryCreate(ambiguous);
+            if (e && e.name === 'AbortError') {
+                // Cancel at this point only stops the browser waiting. The
+                // request to create the post may already be with the server,
+                // so "Upload cancelled." was not something this page could
+                // know, and a changed re-submit then made a second post.
+                // (Line comments on purpose: test/comment-strip-is-honest.js
+                // measures a region of this file that a block comment here would end early.)
+                tkState.error = 'Cancelled while the post was being created, so it may already exist. Check the queue on the right before posting again. To finish this same post, press Submit again without changing anything: it cannot post twice.';
+                _tkRenderForm();
+                try { Promise.resolve(_tkFetchQueue()).catch(() => {}); } catch (err) {}
+                return;
+            }
+            _tkRecordFailure('tiktok_upload', 0, true);
+            tkState.error = `The ${what} finished uploading to storage, but the server could not be reached to finish creating the post. Press Submit again without changing anything: it finishes this same post and cannot post it twice.`;
+            _tkRenderForm();
+            return;
+        }
+        _tkActivePhotoAbort = null;
+        tkState.submitting = false;
+        _tkSetRetryCreate(_tkCreateAnswerKeepsKey(out) ? ambiguous : null);
+        if (!out.ok) {
+            tkState.progress = 0;
+            _tkRecordFailure('tiktok_upload', out.json && out.json.ok === false && out.status < 300 ? 0 : out.status);
+            const err = out.json && (out.json.error || (out.json.row && out.json.row.error));
+            const answered = out.status >= 200 && out.status < 300;
+            tkState.error = err ? `Upload failed: ${err}` : (answered ? 'Post For Me rejected this post. Try again.' : `Upload failed (HTTP ${out.status || 'no response'}). Try again.`);
+            if (tkState.retryCreate && answered) {
+                // Post For Me answered "failed": a real refusal (fix what it
+                // names), or a timeout the function stored the same way (the
+                // post may exist). The page cannot tell which, so say both.
+                tkState.error = (err ? `Upload failed: ${String(err).replace(/[\s.]+$/, '')}.` : 'Post For Me did not take this post.')
+                    + ' If that names something to change, change it and submit again. If not, press Submit again without changing anything: that finishes this same post and cannot post it twice.';
+            } else if (tkState.retryCreate) {
+                tkState.error += ' Press Submit again without changing anything: it finishes this same post and cannot post it twice.';
+            }
+            _tkRenderForm();
+            return;
+        }
+        tkState.progress = 100;
+        _tkOnSubmitSuccess(idempotencyKey, scheduledAtWall, scheduledAtUTC, out.json, target);
+    }
+
+    // Failed-saves log (Priority 4): every way a TikTok upload can fail is
+    // recorded once, next to the message the person sees. Status only; the
+    // file, title and links never leave the page.
+    function _tkRecordFailure(operation, status, network) {
+        const shape = { message: status ? 'HTTP ' + status : (network ? 'network error' : 'upload rejected') };
+        if (status) shape.status = status;
+        else if (network) shape.network = true;
+        _writeUiRecordFailure('tiktok', operation, shape, {});
+    }
+    function _tkExplainError(xhr) {
+        try {
+            const j = JSON.parse(xhr.responseText || '{}');
+            if (j.message) return `Upload failed: ${j.message}`;
+            if (j.error)   return `Upload failed: ${j.error}`;
+        } catch {}
+        return `Upload failed (HTTP ${xhr.status || 'no response'}). Check the n8n workflow.`;
+    }
+
+    function _tkCancelUpload() {
+        if (_tkActiveXhr) _tkActiveXhr.abort();
+        if (_tkActivePhotoAbort) _tkActivePhotoAbort.abort();
+    }
+
+    function _tkMergeUploads(existing, incoming) {
+        const map = new Map();
+        for (const r of existing) map.set(r.id, r);
+        for (const r of incoming) {
+            const prev = map.get(r.id);
+            // Server rows always win over optimistic local rows, except they can't
+            // unset fields the local copy already filled in.
+            map.set(r.id, prev ? { ...prev, ...r, optimistic: r.optimistic && prev.optimistic } : r);
+        }
+        return [...map.values()].sort((a, b) => {
+            const da = a.scheduled_for || a.created_at || '';
+            const db = b.scheduled_for || b.created_at || '';
+            return db.localeCompare(da);
+        });
+    }
+
+    /* Cached-first queue: the list webhook takes seconds, so the last good
+       server rows are kept locally and painted on mount; the live fetch then
+       replaces them behind the scenes. */
+    function _tkLoadQueueCache() {
+        try {
+            const c = JSON.parse(localStorage.getItem(TIKTOK_QUEUE_CACHE_KEY) || 'null');
+            return (c && Array.isArray(c.rows)) ? c.rows : [];
+        } catch { return []; }
+    }
+    function _tkSaveQueueCache(rows) {
+        try { localStorage.setItem(TIKTOK_QUEUE_CACHE_KEY, JSON.stringify({ at: Date.now(), rows: rows.slice(0, 100) })); } catch {}
+    }
+
+    async function _tkFetchQueue() {
+        try {
+            // Timeout so a hung request can't stall the poll chain forever —
+            // the next poll is only armed in the .finally() of this fetch.
+            const source = await _tkSource();
+            const readTable = async () => {
+                const out = await _tkFn({ action: 'list' }, (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined));
+                if (!out.ok) throw new Error('HTTP ' + out.status);
+                return (out.json.rows || []).map(r => ({ ...r, _store: 'table' }));
+            };
+            const readSheet = async () => {
+                const r = await fetch(TIKTOK_UPLOADS_LIST_URL + '?_t=' + Date.now(), { method: 'GET', signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined) });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const json = await r.json();
+                return Array.isArray(json) ? json : (json.rows || json.items || []);
+            };
+            let rows;
+            if (source === 'supabase') rows = await readTable();
+            else if (source === 'n8n+table') {
+                // Rollback: both queues, and a row in both (the one-time copy) shows the table's newer copy.
+                const [table, sheet] = await Promise.all([readTable(), readSheet()]);
+                const inTable = new Set(table.map(r => r.id));
+                rows = table.concat(sheet.filter(r => !inTable.has(r.id)));
+            } else rows = await readSheet();
+            _tkSaveQueueCache(rows);
+            const prunedPending = _tkPrunePending(_tkLoadPending());
+            const shownBefore = tkState.queueFromCache ? null : JSON.stringify(tkState.uploads);
+            const wasUnverified = tkState.queueReadState !== 'ready';
+            tkState.uploads = _tkMergeUploads(prunedPending, rows);
+            // Trim local pending list of rows the server now knows about, plus stale optimistic ones.
+            const knownIds = new Set(rows.map(r => r.id));
+            _tkSavePending(prunedPending.filter(r => !knownIds.has(r.id)));
+            tkState.queueFromCache = false;
+            tkState.queueReadState = 'ready';
+            tkState.queueFailures = 0;
+            // Count consecutive reads that changed nothing, so the poll can back off.
+            const readSig = JSON.stringify(tkState.uploads);
+            tkState.unchangedPolls = (readSig === tkState.lastReadSig) ? (tkState.unchangedPolls || 0) + 1 : 0;
+            tkState.lastReadSig = readSig;
+            // The live list is usually the same; repaint only on a change
+            // (or to turn the cached, read-only rows into live ones).
+            if (wasUnverified || JSON.stringify(tkState.uploads) !== shownBefore) _tkRenderQueue();
+            await _tkLookupOverdue();
+        } catch (e) {
+            tkState.queueReadState = 'error';
+            tkState.queueFailures++;
+            // Rows kept from an earlier read are unverified now: show them
+            // read-only (no Cancel, Retry or Dismiss) until a read succeeds.
+            tkState.queueFromCache = true;
+            _tkRenderQueue();
+        }
+    }
+
+    const TK_UPCOMING = ['queued', 'uploading', 'processing', 'scheduled'];
+    const TK_STATUS_LABELS = { noresult: 'No result from Post For Me', queued: 'Queued', uploading: 'Uploading', processing: 'Uploading', scheduled: 'Scheduled', posted: 'Posted', failed: 'Failed', cancelled: 'Cancelled', canceled: 'Cancelled' };
+
+    // The moment a row is about: its scheduled time while it waits, otherwise
+    // when it posted (or was last touched).
+    function _tkRowTime(r) {
+        const at = r.scheduled_for || r.posted_at || r.updated_at || r.created_at;
+        if (!at) return null;
+        if (/Z$|[+\-]\d{2}:?\d{2}$/.test(at)) { const d = new Date(at); return Number.isNaN(d.getTime()) ? null : d; }
+        const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(at);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+        const d = new Date(at); return Number.isNaN(d.getTime()) ? null : d;
+    }
+    function _tkRelative(ms) {
+        const abs = Math.abs(ms), min = Math.round(abs / 60000);
+        const txt = min < 1 ? 'less than a minute' : min < 60 ? `${min} min` : min < 60 * 36 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`;
+        return ms >= 0 ? `in ${txt}` : `${txt} ago`;
+    }
+    // { day: 'Today' | 'Tomorrow' | 'Yesterday' | 'Sat, Sep 26', time: '7:07 PM', rel: 'in 5 h' }
+    function _tkWhenParts(r, status) {
+        const d = _tkRowTime(r);
+        if (TK_UPCOMING.includes(status) && !r.scheduled_for) return { day: 'Today', time: 'Now', rel: status === 'queued' ? 'waiting its turn' : '' };
+        if (!d) return { day: '', time: '—', rel: '' };
+        const tz = r.scheduled_for && r.timezone ? r.timezone : undefined;
+        let dayKey, todayKey, time;
+        try {
+            dayKey = d.toLocaleDateString('en-CA', { timeZone: tz });
+            todayKey = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+            time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz });
+        } catch {
+            dayKey = d.toLocaleDateString('en-CA'); todayKey = new Date().toLocaleDateString('en-CA');
+            time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        }
+        const diffDays = Math.round((Date.parse(dayKey) - Date.parse(todayKey)) / 86400000);
+        const day = diffDays === 0 ? 'Today' : diffDays === 1 ? 'Tomorrow' : diffDays === -1 ? 'Yesterday'
+            : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz });
+        return { day, time, rel: _tkRelative(d.getTime() - Date.now()) };
+    }
+
+    function _tkSetQueueTab(tab) {
+        tkState.queueTab = tab;
+        tkState.queueLimit = TK_QUEUE_PAGE;
+        _tkRenderQueue();
+        // The render replaces the tab strip; keep keyboard focus on the chosen tab.
+        document.querySelector('#tkQueueCol .tk-q-tab.on')?.focus();
+    }
+    function _tkQueueShowMore() {
+        const firstNew = tkState.queueLimit;
+        tkState.queueLimit += TK_QUEUE_PAGE;
+        _tkRenderQueue();
+        // Focus the first row the button revealed, so Tab carries on from there.
+        const row = document.querySelectorAll('#tkQueueCol .tk-queue-item')[firstNew];
+        (row?.querySelector('button, a') || document.querySelector('#tkQueueCol .tk-q-more') || document.querySelector('#tkQueueCol .tk-q-tab.on'))?.focus();
+    }
+
+    function _tkRenderQueue() {
+        const col = document.getElementById('tkQueueCol');
+        if (!col) return;
+
+        const hidden = _tkLoadHidden();
+        const visible = tkState.uploads.filter(r => !hidden.has(r.id));
+        const t = (r) => { const d = _tkRowTime(r); return d ? d.getTime() : 0; };
+        // Soonest first; an upload with no time yet is happening now, so it leads.
+        const groups = {
+            upcoming: visible.filter(r => TK_UPCOMING.includes(_tkEffectiveStatus(r)))
+                .sort((x, y) => (x.scheduled_for ? t(x) : -Infinity) - (y.scheduled_for ? t(y) : -Infinity)),
+            failed: visible.filter(r => ['failed', 'noresult'].includes(_tkEffectiveStatus(r))).sort((x, y) => t(y) - t(x)),
+            done: visible.filter(r => !TK_UPCOMING.includes(_tkEffectiveStatus(r)) && !['failed', 'noresult'].includes(_tkEffectiveStatus(r))).sort((x, y) => t(y) - t(x)),
+        };
+        const tab = groups[tkState.queueTab] ? tkState.queueTab : 'upcoming';
+        const rows = groups[tab];
+        const shown = rows.slice(0, tkState.queueLimit);
+        const remaining = rows.length - shown.length;
+
+        const itemHTML = (r) => {
+            const status = _tkEffectiveStatus(r);
+            const looked = (tkState.pfm || {})[r.id] || {};
+            if (!r.tiktok_url && looked.url) r = { ...r, tiktok_url: looked.url };
+            if (!r.error && status === 'failed' && looked.error) r = { ...r, error: looked.error };
+            const when = _tkWhenParts(r, status);
+            const actions = [];
+            // Rows painted from the local cache are read-only until the live
+            // list confirms them: the state may have moved on elsewhere.
+            const readOnly = tkState.queueFromCache && !r.optimistic;
+            const id = _tkEscape(r.id);
+            if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(`<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
+            if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
+            if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
+            if (!readOnly) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" title="Dismiss" aria-label="Dismiss">&times;</button>`);
+            const tz = r.scheduled_for && r.timezone ? ` · ${_tkEscape(r.timezone.split('/').pop().replace(/_/g, ' '))}` : '';
+            return `
+                <div class="tk-queue-item${readOnly ? ' tk-queue-item-cached' : ''}">
+                    <div class="tk-q-when"><div class="tk-q-day">${_tkEscape(when.day)}</div><div class="tk-q-time">${_tkEscape(when.time)}</div></div>
+                    <div class="tk-q-main">
+                        <div class="tk-queue-client">${_tkEscape(r.client || '—')}</div>
+                        ${r.title ? `<div class="tk-queue-title">${_tkEscape(r.title)}</div>` : ''}
+                        <div class="tk-q-meta"><span class="tk-st ${_tkEscape(status)}">${_tkEscape(TK_STATUS_LABELS[status] || status)}</span><span>${_tkEscape(when.rel)}${tz}</span></div>
+                        ${r.error ? `<div class="tk-queue-error">${_tkEscape(r.error)}</div>` : ''}
+                    </div>
+                    ${actions.length ? `<div class="tk-queue-actions">${actions.join('')}</div>` : ''}
+                </div>`;
+        };
+        const tabBtn = (key, label) => `<button type="button" class="tk-q-tab${tab === key ? ' on' : ''}${key === 'failed' && groups.failed.length ? ' alert' : ''}" role="tab" aria-selected="${tab === key}" onclick="_tkSetQueueTab('${key}')">${label}<b>${tkState.queueReadState === 'ready' ? groups[key].length : '—'}</b></button>`;
+        const empty = { upcoming: 'Nothing scheduled yet.', failed: 'No failed uploads.', done: 'No posts yet.' }[tab];
+        const readNotice = tkState.queueReadState === 'loading'
+            ? '<div class="tk-queue-empty" role="status">Loading uploads…</div>'
+            : tkState.queueReadState === 'error'
+                ? `<div class="tk-queue-empty" role="alert">Couldn't load your uploads. ${visible.length ? 'Showing available rows. ' : ''}Trying again shortly.</div>`
+                : '';
+
+        col.innerHTML = `
+            <div class="tk-card">
+                <h3>Uploads</h3>
+                <div class="tk-q-tabs" role="tablist">${tabBtn('upcoming', 'Upcoming')}${tabBtn('failed', 'Failed')}${tabBtn('done', 'Done')}</div>
+                ${readNotice}
+                ${shown.length ? shown.map(itemHTML).join('') : tkState.queueReadState === 'ready' ? `<div class="tk-queue-empty">${empty}</div>` : ''}
+                ${remaining > 0 ? `<button type="button" class="tk-q-more" onclick="_tkQueueShowMore()">Show ${Math.min(remaining, TK_QUEUE_PAGE)} more <span>· ${remaining} left</span></button>` : ''}
+            </div>
+        `;
+    }
+
+    async function _tkCancelRow(id) {
+        showConfirm('Cancel upload?', 'This stops the post in Post For Me, so it will not go out, and marks it cancelled in your queue. The video file stays on your computer.', async () => {
+            let r, j = null;
+            try {
+                r = await _writeUiTrackSave('tiktok', 'tiktok_cancel', {}, () => fetch(TIKTOK_UPLOAD_CANCEL_URL, {
+                    method: 'POST',
+                    headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_CANCEL_URL),
+                    body: JSON.stringify({ id }),
+                    cache: 'no-store',
+                }));
+                try { j = await r.json(); } catch { j = null; }
+            } catch (e) {
+                showNotify('Cancel failed, try again', 'Could not reach the server. The upload is still scheduled.');
+                return;
+            }
+            // The row only says Cancelled when the server proved Post For Me no longer has the post.
+            if (r.ok && j && j.ok) {
+                _tkSavePending(_tkLoadPending().filter(p => p.id !== id));
+            } else if (j && j.code === 'already_posted') {
+                showNotify('Already posted, could not cancel', 'Post For Me has already published this upload, or is publishing it now.');
+            } else {
+                showNotify('Cancel failed, try again', (j && j.message && j.code !== 'cancel_failed') ? j.message : 'Post For Me did not confirm the cancel. The upload is still scheduled.');
+            }
+            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+        }, 'Cancel upload');
+    }
+
+    function _tkDismissRow(id) {
+        // Remove from local optimistic list and from the rendered queue. Server rows are
+        // hidden via a localStorage "hidden ids" set — they stay on the sheet for audit.
+        _tkSavePending(_tkLoadPending().filter(p => p.id !== id));
+        const hidden = _tkLoadHidden();
+        hidden.add(id);
+        _tkSaveHidden(hidden);
+        tkState.uploads = tkState.uploads.filter(r => r.id !== id);
+        _tkRenderQueue();
+    }
+
+    // One retry per row at a time. The button stays on screen while the request
+    // is out, and a second click used to send a second retry for the same row
+    // (two posts from one upload when both reached the sender).
+    const _tkRetrying = new Set();
+    async function _tkRetryRow(id) {
+        if (_tkRetrying.has(id)) return;
+        _tkRetrying.add(id);
+        try {
+            const viaTable = (await _tkSource()) === 'supabase' || ((tkState.uploads || []).find(r => r.id === id) || {})._store === 'table';
+            if (viaTable) {
+                const r = await _writeUiTrackSave('tiktok', 'tiktok_retry', {}, () => fetch(TIKTOK_UPLOAD_FN_URL, {
+                    method: 'POST',
+                    headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, TIKTOK_UPLOAD_FN_URL),
+                    body: JSON.stringify({ action: 'retry', id }),
+                    cache: 'no-store',
+                }));
+                let j = null;
+                try { j = await r.json(); } catch {}
+                if (!r.ok || !j || j.ok === false) throw new Error((j && (j.error || (j.row && j.row.error))) || ('HTTP ' + r.status));
+            } else {
+                const r = await _writeUiTrackSave('tiktok', 'tiktok_retry', {}, () => fetch(TIKTOK_UPLOAD_STATUS_URL + '?id=' + encodeURIComponent(id) + '&retry=1', { method: 'POST' }));
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+            }
+            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+        } catch (e) {
+            showNotify('Retry failed', e.message || 'The n8n status webhook did not accept the retry.');
+        } finally {
+            _tkRetrying.delete(id);
+        }
+    }
+
+    /* ---- Adaptive queue polling --------------------------------------
+       The queue used to poll /tiktok-uploads-list every 30s for as long as
+       the TikTok tab was mounted — even with an empty queue, and even while
+       the browser tab sat in the background. That single fixed interval was
+       ~2,500 mostly-empty n8n executions/week. Now we poll only while the
+       tab is visible AND there's something worth watching, and back off hard
+       (or stop entirely) when the queue is idle. New activity — a submit, a
+       retry, or simply returning to the tab — restarts the loop. */
+    function _tkActiveUploadCount() {
+        return (tkState.uploads || []).filter(r => {
+            const s = _tkEffectiveStatus(r);
+            return s === 'queued' || s === 'uploading' || s === 'processing';
+        }).length;
+    }
+    function _tkHasScheduled() {
+        return (tkState.uploads || []).some(r => _tkEffectiveStatus(r) === 'scheduled');
+    }
+    // Overdue rows still waiting on an answer from the Post For Me lookup.
+    function _tkUnresolvedOverdue() {
+        const pfm = tkState.pfm || {};
+        return (tkState.uploads || []).filter(r => _tkIsOverdue(r) && !['posted', 'failed'].includes((pfm[r.id] || {}).state));
+    }
+    // Ask Post For Me (through the read-only status webhook) what happened
+    // to overdue rows. At most a few per pass, each at most every 10 min.
+    const TK_LOOKUP_EVERY_MS = 10 * 60000;
+    // A row that keeps coming back without a result is asked less and less often.
+    function _tkLookupGap(n) { return TK_LOOKUP_EVERY_MS * ((n || 0) < 3 ? 1 : (n || 0) < 5 ? 3 : 6); }
+    async function _tkLookupOverdue() {
+        tkState.pfm = tkState.pfm || {};
+        const due = _tkUnresolvedOverdue().filter(r => r.upload_post_id && !(Date.now() - ((tkState.pfm[r.id] || {}).at || 0) < _tkLookupGap((tkState.pfm[r.id] || {}).n)))
+            .sort((x, y) => ((tkState.pfm[x.id] || {}).at || 0) - ((tkState.pfm[y.id] || {}).at || 0))   // longest-unasked first, so no row starves
+            .slice(0, 5);
+        let changed = false;
+        for (const r of due) {
+            try {
+                let json = null;
+                if ((await _tkSource()) === 'supabase' || r._store === 'table') {
+                    const out = await _tkFn({ action: 'status', id: r.id }, (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined));
+                    json = out.ok ? out.json : null;
+                } else {
+                    const resp = await fetch(TIKTOK_UPLOAD_STATUS_URL + '?id=' + encodeURIComponent(r.id) + '&_t=' + Date.now(), { method: 'GET', signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined) });
+                    json = resp.ok ? await resp.json() : null;
+                }
+                const pfm = (json && json.pfm) || null;
+                const prev = tkState.pfm[r.id] || {};
+                // Only an answer from Post For Me counts toward the slower pace; a failed request is retried at the same gap.
+                tkState.pfm[r.id] = { ...(pfm || { state: 'unknown' }), at: Date.now(), n: json ? (prev.n || 0) + 1 : (prev.n || 0) };
+                if (prev.state !== tkState.pfm[r.id].state) changed = true;
+            } catch { tkState.pfm[r.id] = { ...(tkState.pfm[r.id] || {}), state: (tkState.pfm[r.id] || {}).state || 'unknown', at: Date.now(), n: (tkState.pfm[r.id] || {}).n || 0 }; }
+        }
+        if (changed) _tkRenderQueue();
+    }
+    function _tkNextPollDelay() {
+        if (tkState.queueReadState === 'error') return Math.min(300_000, 30_000 * 2 ** Math.min(tkState.queueFailures - 1, 4));
+        // Each base delay stretches after reads that changed nothing; any change,
+        // submit, return to the tab or remount starts it again from the base.
+        const quiet = tkState.unchangedPolls || 0;
+        if (_tkActiveUploadCount() > 0) return quiet <= 6 ? 30_000 : quiet <= 12 ? 60_000 : 120_000;   // something in-flight — watch closely
+        if (_tkHasScheduled()) return quiet <= 3 ? 120_000 : quiet <= 9 ? 300_000 : 600_000;           // only future posts — check lazily
+        if (_tkUnresolvedOverdue().length) return quiet <= 2 ? 300_000 : quiet <= 6 ? 600_000 : 900_000; // overdue, no result yet — keep asking
+        return 0;                                        // nothing pending — stop until activity resumes
+    }
+    function _tkStopPolling() {
+        if (_tkPollTimer) { clearTimeout(_tkPollTimer); _tkPollTimer = null; }
+    }
+    function _tkScheduleNextPoll() {
+        _tkStopPolling();
+        if (!_tkMounted) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!document.getElementById('tkQueueCol')) return;   // view not on screen
+        const delay = _tkNextPollDelay();
+        if (delay <= 0) return;                               // idle — no further polling
+        _tkPollTimer = setTimeout(() => {
+            _tkPollTimer = null;
+            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+        }, delay);
+    }
+
+    function _tkTeardown() {
+        _tkMounted = false;
+        _tkStopPolling();
+        teardownInstagramPanel();
+        if (tkState.objectUrl) { URL.revokeObjectURL(tkState.objectUrl); tkState.objectUrl = null; }
+        // Keep tkState.file around so navigating away and back doesn't lose the
+        // user's selection — but the object URL needs to be recreated.
+        if (tkState.file) {
+            tkState.objectUrl = URL.createObjectURL(tkState.file);
+        }
+        // Same treatment for photo carousel mode, per-image.
+        tkState.photos.forEach(p => { if (p.objectUrl) URL.revokeObjectURL(p.objectUrl); });
+        tkState.photos.forEach(p => { p.objectUrl = URL.createObjectURL(p.file); });
+    }
+
+    function mountTiktokUploadView() {
+        _tkFlushDraftSave();
+        _tkLoadDraft();
+        // Follow the shared top-bar client, unless a half-filled upload for
+        // another client is in the draft: never move a file to a different
+        // client's TikTok account behind the person's back.
+        const shared = svSharedClientFor('tiktok-upload');
+        const draftInProgress = !!(tkState.title || tkState.fileMeta || (tkState.photosMeta && tkState.photosMeta.length));
+        if (shared && shared !== tkState.client && WL_CLIENT_NAMES.includes(shared) && !draftInProgress) { tkState.client = shared; _tkSaveDraft(); }
+        if (tkState.client) {
+            const r = _tkResolveProfile(tkState.client);
+            tkState.profile = r.profile;
+            tkState.profileSource = r.source;
+        }
+        // Optimistic rows plus the last server list show instantly; the fetch
+        // below refreshes them.
+        const cachedRows = _tkLoadQueueCache();
+        tkState.uploads = _tkMergeUploads(_tkPrunePending(_tkLoadPending()), cachedRows);
+        tkState.queueFromCache = cachedRows.length > 0;
+        tkState.queueReadState = 'loading';
+        tkState.queueFailures = 0;
+        tkState.unchangedPolls = 0;
+        _tkRenderForm();
+        _tkRenderPreview();
+        _tkRenderQueue();
+        _tkMounted = true;
+        tkState.platform = _tkStartPlatform();
+        if (_tkPanelSide()) {
+            // The Instagram panel has its own queue and its own polling; TikTok's stays quiet until the switch is flipped back.
+            _tkApplyPlatform(tkState.platform, false);
+        } else {
+            // Fetch once on mount, then let the adaptive scheduler decide whether
+            // (and how often) to keep polling based on what's in the queue.
+            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+        }
+        // Pause polling whenever the tab is hidden; resume + refetch on return.
+        // Registered once — the listener is a no-op unless the view is mounted.
+        if (!_tkVisHooked) {
+            _tkVisHooked = true;
+            document.addEventListener('visibilitychange', () => {
+                if (!_tkMounted) return;
+                if (_tkPanelSide()) {
+                    if (document.visibilityState === 'visible') instagramResumePolling();
+                } else if (document.visibilityState === 'visible') {
+                    tkState.unchangedPolls = 0;
+                    Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+                } else {
+                    _tkStopPolling();
+                }
+            });
+        }
+    }
+
+    // Expose handlers used by inline onclick="" so they survive page rerenders.
+    window._tkReplaceFile = _tkReplaceFile;
+    window._tkClearFile = _tkClearFile;
+    window._tkRemovePhoto = _tkRemovePhoto;
+    window._tkMovePhoto = _tkMovePhoto;
+    window._tkCancelUpload = _tkCancelUpload;
+    window._tkCancelRow = _tkCancelRow;
+    window._tkRetryRow = _tkRetryRow;
+    window._tkDismissRow = _tkDismissRow;
+    window._tkSetQueueTab = _tkSetQueueTab;
+    window._tkQueueShowMore = _tkQueueShowMore;
+    window._tkSetPlatform = _tkSetPlatform;
+    // What the rest of the page may use, through 040's svAreaApi / svArea:
+    // this area can arrive after the page has started (on-demand loading).
+    svAreaRegister('tiktok', {
+        render: renderTiktokUploadView,
+        mount: mountTiktokUploadView,
+        teardown: _tkTeardown,
+        isMounted: () => _tkMounted,
+        // A roster arriving late redraws the form; the Instagram side needs the same refresh when it is the one showing.
+        renderForm: () => { _tkRenderForm(); if (_tkPanelSide()) refreshInstagramForm(); }
+    });
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _tkCancelRow, _tkCancelUpload, _tkClearFile, _tkDismissRow, _tkMovePhoto, _tkQueueShowMore,
+        _tkRemovePhoto, _tkReplaceFile, _tkRetryRow, _tkSetPlatform, _tkSetQueueTab
+    });

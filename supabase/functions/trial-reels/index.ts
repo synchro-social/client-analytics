@@ -1,0 +1,852 @@
+// Supabase Edge Function: trial-reels
+//
+// One video, several versions (A to G) that differ in the text hook, each posted as an Instagram trial reel, the
+// winner kept after 24 h. This is the SyncView half: the card's switch, each version's Frame.io link, each
+// reviewer's answer, the trial timer and the winner. Plan: docs/features/TRIAL_REELS_PLAN.md (approved as #2352).
+// The rules are in logic.mjs.
+//
+// What it never does:
+//   * write the card's status: the page calls today's saves (Approve to Kasper, Kasper's approve, the client's
+//     approve) when a stage is finished, so every existing rule, notification and sync runs unchanged;
+//   * write the card's one link (deliverables.file_url and, through the existing projection, calendar_posts.asset_url):
+//     that stays today's Production attach (production-write "attachment"). For the version that is on the card it
+//     only checks that the card already carries the same link, then copies it;
+//   * touch any Section 4 function, the drift robot or the projection triggers.
+//
+// Who may call: a staff key for everything; a client review link for read and answer only, with its review token
+// when the page has one and without one when it has none (owner, Q5: the client link works like today), and only for
+// a client that the page switch trial_reels_pages lists (today: the test client only).
+//
+// Production's Assets ask read with probe: true (staff only) for each version link's sharing state, the same check
+// and the same words as its Deliverable file row (see probeLink).
+//
+// Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and the staff role key secrets the shared write auth reads.
+
+import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
+import * as V2mod from "./v2.mjs";
+/* The v2 rules (trial version card plan) are plain JavaScript; this is their one typed boundary in this file. */
+type V2Result = { error?: string; patch?: JsonMap | null; patches?: Change[]; restarted?: unknown; updates?: Change[];
+  rules?: string; card_letter?: string | null; parts?: JsonMap; [k: string]: unknown };
+const V2 = V2mod as unknown as Record<string, (...args: unknown[]) => V2Result>;
+const V2_LETTERS = (V2mod as unknown as { V2_LETTERS: string[] }).V2_LETTERS;
+import {
+  authorizeBrowserWrite,
+  BrowserWriteAuthError,
+  browserWriteAuthResponse,
+  normalizeBrowserWriteClient,
+} from "../_shared/browser-write-auth.ts";
+import {
+  ACTIONS,
+  addVersion,
+  answerPatches,
+  changePart,
+  clean,
+  cleanLink,
+  deliverableUuid,
+  CLIENT_ACTIONS,
+  dropPatch,
+  newCutPatch,
+  FLAG_KEY,
+  flagAllows,
+  healMainPatch,
+  LETTERS,
+  ledgerRows,
+  oneRowPerLetter,
+  staffAllows,
+  LIST_MANY_ACTION,
+  listManyPlan,
+  likeExact,
+  linkPatch,
+  probeHostAllowed,
+  probeUrl,
+  probeVerdict,
+  readShape,
+  settleWinner,
+  trialPatches,
+  undoWinnerPatches,
+  winnerPatches,
+  autoTrialPatches,
+  fieldsAvailable,
+  versionFieldsPatch,
+  statusLedgerRows,
+  versionStatusPatches,
+  importPlan,
+} from "./logic.mjs";
+
+const FN = "trial-reels";
+
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-syncview-key, x-syncview-actor, x-syncview-role, x-syncview-source, x-syncview-client-token",
+  "Access-Control-Max-Age": "7200",
+  "Cache-Control": "no-store",
+};
+
+type JsonMap = Record<string, unknown>;
+type Version = Record<string, unknown> & { id: string; letter: string; status: string };
+type Change = { id: string; letter: string; from: string; patch: JsonMap; from_word?: string | null; to_word?: string | null };
+type Principal = { kind: "staff" | "client"; actor: string; role: string; source: string };
+
+class Refusal extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
+
+// One client for the life of the worker, so its connections to the database are reused between requests.
+let sbClient: SupabaseClient | null = null;
+function db(): SupabaseClient {
+  return sbClient || (sbClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  }));
+}
+// Work that should finish after the answer has gone (the platform keeps the worker for it where it can).
+function keepRunning(p: Promise<unknown>): void {
+  const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  try { rt?.waitUntil?.(p); } catch (_e) { /* the answer is already correct without it */ }
+}
+
+/* Every change is said at once to the staff pages that have the card open (owner, 2026-10-28: "if a client does
+   something on the trial, like approves, it shows immediately on the calendar"). One Realtime broadcast on the fixed
+   channel trial-reels whose only field is the first 12 hex of sha256(post_id): anyone with the publishable key can
+   join a public channel, so it names no client and no card; a staff page hashes the cards it holds and reads only a
+   match through this function. Best effort, after the answer: a page that misses it catches up on its 30 s read. */
+async function cardHash(postId: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(postId));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
+function announce(_client: string, postId: string): void {
+  const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key || !postId) return;
+  const sent = cardHash(postId).then((h) => fetch(url.replace(/\/$/, "") + "/realtime/v1/api/broadcast", {
+    method: "POST",
+    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ topic: "trial-reels", event: "changed", payload: { h } }] }),
+  })).then((r) => { if (!r.ok) console.warn(JSON.stringify({ fn: FN, announce: "http_" + r.status })); })
+    .catch(() => console.warn(JSON.stringify({ fn: FN, announce: "failed" })));
+  keepRunning(sent);
+}
+
+function json(obj: unknown, status = 200): Response {
+  return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+}
+
+async function readFlag(supabase: SupabaseClient): Promise<unknown> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", FLAG_KEY).maybeSingle();
+  if (error) throw new Refusal(503, "switch_unreadable");
+  return data && (data as JsonMap).value;
+}
+
+/* V3's switch (trial_versions_v2): the new field writes go only to a listed client, so a page from before cannot write
+   fields a newer page would then show differently. Read only by the actions that need it. */
+const FIELDS_FLAG_KEY = "trial_versions_v2";
+async function assertFieldsOn(supabase: SupabaseClient, client: string): Promise<void> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", FIELDS_FLAG_KEY).maybeSingle();
+  if (error) throw new Refusal(503, "switch_unreadable");
+  if (!flagAllows(data && (data as JsonMap).value, client)) throw new Refusal(403, "fields_off");
+}
+
+async function assertSwitchOn(supabase: SupabaseClient, client: string): Promise<void> {
+  if (!flagAllows(await readFlag(supabase), client)) throw new Refusal(403, "not_enabled");
+}
+
+/* Every card of one client whose switch is on (rows: its trial_reel_cards rows with enabled = true), as the list
+   answers it. The cards are read side by side; a card that cannot be read is left out, as before. */
+async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap[], who: Principal, readonly = false): Promise<JsonMap> {
+  const flagOn = begun(v2FlagOn(supabase, client));
+  const listed = await Promise.all(rows.map(async (sw) => {
+    const id = clean(sw.post_id, 120);
+    const versionsP = begun(readVersions(supabase, client, id, sw.winner_letter));
+    const card = await readCard(supabase, client, id).catch(() => null);
+    if (!card) return null;
+    const [first, link] = await Promise.all([versionsP, mainLink(supabase, card)]);
+    // A readonly list (Production's, plan 3.5, round 9 M5) writes nothing at all: no decision, heal or start.
+    const read = readonly ? first : await decideIfDue(supabase, client, id, sw, first, card, link, flagOn);
+    if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(read, { client: who.kind === "client", link, card, sw }) }] as const;
+    if (who.kind === "staff") await healMain(supabase, client, id, read, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
+    // The Posted auto-start is the v1 rule (3.4): a v2 trial starts only by Start trial or the morning rule (step 4).
+    const { versions, winner } = isV2(sw) ? { versions: read, winner: sw.winner_letter }
+      : await startIfPosted(supabase, client, id, read, card, who, sw.winner_letter, link);
+    return [id, { enabled: true, winner_letter: winner || null,
+      ...shapeFor(versions, { client: who.kind === "client", link, card, sw }) }] as const;
+  }));
+  const cards: JsonMap = {};
+  for (const entry of listed) if (entry) cards[entry[0]] = entry[1];
+  return cards;
+}
+
+/* list_many (OPEN_REPAIRS 631): the lists of many clients in one request, for Kasper's queue and the staff pages that
+   read every client. Staff key only (the same shared auth; a staff key is not tied to one client). The page switch is
+   read once and checked per client exactly as a single list does: a client it leaves out is not read and not in the
+   answer. One query for the switch rows of every client asked, then each client as a single list answers it. A
+   function from before this answers 400 unknown_action, and the page then asks one client at a time. */
+async function listMany(supabase: SupabaseClient, req: Request, body: JsonMap): Promise<Response> {
+  const requested = Array.isArray(body.clients) ? (body.clients as unknown[]).map((c) => normalizeBrowserWriteClient(c)) : null;
+  const first = requested && requested.find(Boolean);
+  if (!first) throw new Refusal(400, "invalid_clients");
+  const flagP = begun(readFlag(supabase));
+  const principal = await principalFor(supabase, req, first, LIST_MANY_ACTION);
+  if (principal.kind !== "staff") throw new Refusal(403, "staff_only");
+  if (!staffAllows(principal.role, LIST_MANY_ACTION)) throw new Refusal(403, "role_not_allowed");
+  const plan = listManyPlan(requested, await flagP);
+  if (plan.error) throw new Refusal(400, plan.error);
+  const allowed = plan.clients as string[];
+  const clients: JsonMap = {};
+  if (!allowed.length) return json({ ok: true, clients });
+  const { data: rows, error } = await supabase.from("trial_reel_cards").select("*").in("client", allowed).eq("enabled", true);
+  if (error) throw new Refusal(503, "switch_row_unreadable");
+  const byClient: Record<string, JsonMap[]> = {};
+  for (const slug of allowed) byClient[slug] = [];
+  for (const row of (rows || []) as JsonMap[]) {
+    const slug = clean(row.client, 80).toLowerCase();
+    if (byClient[slug]) byClient[slug].push(row);
+  }
+  const readonly = body.readonly === true;
+  const answers = await Promise.all(allowed.map(async (slug) => [slug, await listCards(supabase, slug, byClient[slug], principal, readonly)] as const));
+  for (const [slug, cards] of answers) clients[slug] = { cards };
+  return json({ ok: true, clients });
+}
+
+/* Staff key, or a client review token, through the shared auth. A client link with no token at all is let through
+   for read and answer only (owner, Q5), and only because the switch check below names its client. */
+const REVISION_CHECKED = ["answer", "version_status_set", "version_fields_set", "version_link_set"];
+async function principalFor(supabase: SupabaseClient, req: Request, client: string, action: string): Promise<Principal> {
+  try {
+    return await authorizeBrowserWrite(supabase, req, client, FN) as Principal;
+  } catch (e) {
+    if (e instanceof BrowserWriteAuthError && e.code === "credentials_required" && CLIENT_ACTIONS.includes(action)) {
+      return { kind: "client", actor: "client:" + client, role: "client", source: FN };
+    }
+    throw e;
+  }
+}
+
+async function readCard(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap> {
+  const { data, error } = await supabase.from("calendar_posts")
+    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,thumbnail_url,caption,cta")
+    .eq("client", client).eq("id", postId).maybeSingle();
+  if (error) throw new Refusal(503, "card_unreadable");
+  if (!data) throw new Refusal(404, "card_not_found");
+  return data as JsonMap;
+}
+
+/* The card's one link, as Production shows it today: the video sub-issue's file_url, or the card's own link when the
+   sub-issue has none or there is no sub-issue. */
+async function mainLink(supabase: SupabaseClient, card: JsonMap): Promise<string> {
+  const deliverableId = clean(card.video_deliverable_id, 80);
+  if (deliverableId) {
+    const { data, error } = await supabase.from("deliverables").select("file_url").eq("id", deliverableId).maybeSingle();
+    if (error) throw new Refusal(503, "deliverable_unreadable");
+    const fileUrl = clean(data && (data as JsonMap).file_url, 2048);
+    if (fileUrl) return fileUrl;
+  }
+  return clean(card.asset_url, 2048);
+}
+
+// The card's version rows as stored, one per letter (readVersions settles them against the card's winner).
+async function readVersionRows(supabase: SupabaseClient, client: string, postId: string): Promise<Version[]> {
+  const { data, error } = await supabase.from("studio_trial_versions").select("*").eq("post_id", postId).ilike("client", likeExact(client));
+  if (error) throw new Refusal(503, "versions_unreadable");
+  return oneRowPerLetter(((data || []) as Version[]).filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
+}
+// Seen through the card's own winner letter (settleWinner): a winner the studio writes on a row is never read.
+async function readVersions(supabase: SupabaseClient, client: string, postId: string, winnerLetter: unknown): Promise<Version[]> {
+  return settleWinner(await readVersionRows(supabase, client, postId), winnerLetter) as Version[];
+}
+
+/* Posted starts the trial (logic.mjs autoTrialPatches): on any request that reads a card whose video is Posted and
+   whose approved versions are not on trial yet, they go on trial here, with a trial_start ledger row and the broadcast.
+   Answers the versions as they now are. A refused write leaves them as read (the next request tries again). */
+// Answers the versions as they now are, and the card's winner (one picked at Posted when only one version was left).
+async function startIfPosted(supabase: SupabaseClient, client: string, postId: string, versions: Version[], card: JsonMap,
+  who: Principal, winnerLetter: unknown, link?: string): Promise<{ versions: Version[]; winner: unknown }> {
+  const r = autoTrialPatches(versions, { cardStatus: card.video_status, postedAt: card.video_status_at, nowMs: Date.now(), mainLink: link });
+  if (!r.patches.length) return { versions, winner: winnerLetter };
+  const now = new Date().toISOString();
+  /* The card's winner first: it is the only truth (settleWinner), so a refused write leaves nothing done and the next
+     read tries again. The other order left a version row saying winner with no card winner: read as on trial with no
+     24 h, nothing retried and no pick showed (Codex on #2444). If the version's own write is then refused (it changed
+     since the read, or the database refused it), the card's winner is taken back, so it never names a cut nobody
+     approved (Codex on #2445); the next read starts again from the version as it now is. */
+  let wroteWinner = false;
+  try {
+    if (r.winner) {
+      const { error } = await supabase.from("trial_reel_cards").update({ winner_letter: r.winner, updated_at: now, updated_by: "posted" })
+        .eq("client", client).eq("post_id", postId);
+      if (error) throw new Error("winner_write_failed");
+      wroteWinner = true;
+    }
+    await applyChanges(supabase, versions, r.patches as Change[], now);
+  } catch (_e) {
+    if (wroteWinner) {
+      const { error } = await supabase.from("trial_reel_cards").update({ winner_letter: winnerLetter ?? null, updated_at: now, updated_by: "posted" })
+        .eq("client", client).eq("post_id", postId).eq("winner_letter", r.winner as string);
+      if (error) console.warn(JSON.stringify({ fn: FN, auto_trial: "winner_not_taken_back", post_id: postId }));
+    }
+    console.warn(JSON.stringify({ fn: FN, auto_trial: "not_started", post_id: postId }));
+    return { versions, winner: winnerLetter };
+  }
+  const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, r.patches as Change[], who, now, r.winner ? "winner_set" : "trial_start"));
+  if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+  announce(client, postId);
+  const winner = r.winner || winnerLetter;
+  return { versions: await readVersions(supabase, client, postId, winner), winner };
+}
+
+/* SPEED (session Swift, 2026-10-27, OPEN_REPAIRS 554): every read a request may need starts at once and each answer
+   is looked at in the old order, so a request is refused for exactly the same reason as before; only the waiting
+   overlaps. A read started and never looked at (a refused request) must not surface as an unhandled rejection. */
+function begun<T>(p: Promise<T>): Promise<T> {
+  p.catch(() => null);
+  return p;
+}
+
+/* What a reader gets back (step 1b of the trial version card plan). A card whose switch row says rules = 'v2' is read
+   from its version rows and their parts, never from the card's status (v2.mjs readShapeV2); every other card (rules
+   v1 or null, 21.5) reads exactly as before. Nothing writes rules = 'v2' until step 2 decides it. */
+const isV2 = (sw: JsonMap | null | undefined) => !!sw && sw.rules === "v2";
+function shapeFor(versions: Version[], o: { client: boolean; link: string; card: JsonMap; sw: JsonMap | null | undefined }): JsonMap {
+  if (!isV2(o.sw)) return readShape(versions, { client: o.client, mainLink: o.link, cardStatus: o.card.video_status, card: o.card }) as JsonMap;
+  const base = readShape(versions, { client: o.client, mainLink: o.link, cardStatus: null, card: o.card });
+  return V2.readShapeV2(base, versions, { client: o.client, cardLetter: clean(o.sw!.card_letter, 1) || null, card: v2Card(o.card), mainLink: o.link }) as JsonMap;
+}
+/* Step 2: is the v2 switch (trial_versions_v2) on for this client? Read once per request. */
+async function v2FlagOn(supabase: SupabaseClient, client: string): Promise<boolean> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", FIELDS_FLAG_KEY).maybeSingle();
+  return !error && flagAllows(data && (data as JsonMap).value, client);
+}
+/*
+ * Step 2 (plan 2.2, Q-P): a card's rules are decided once, on its first read under the v2 switch, from its state at that
+ * moment (v2.mjs decideRules), and written with the conversion's parts in one transaction (trial_rules_decide, only if
+ * null, nothing if a version moved since this read). Skipped while a swap is pending (16.3), before the migration is
+ * applied (the switch row has no rules column yet: the card stays as today), and on a readonly read. Answers the
+ * versions as they now are. A failure leaves the card undecided; the next read tries again.
+ */
+async function decideIfDue(supabase: SupabaseClient, client: string, postId: string, sw: JsonMap, versions: Version[], card: JsonMap,
+  link: string, flagOn: Promise<boolean>): Promise<Version[]> {
+  if (!sw || sw.enabled !== true || !Object.prototype.hasOwnProperty.call(sw, "rules") || sw.rules != null) return versions;
+  const rec = sw.swap_record as JsonMap | null;
+  if (rec && rec.state === "pending") return versions;
+  if (!(await flagOn)) return versions;
+  const d = V2.decideRules(versions, { cardStatus: card.video_status, mainLink: link, now: new Date().toISOString() });
+  const seen = Object.fromEntries(versions.map((v) => [v.id, v.updated_at]));
+  const { data, error } = await supabase.rpc("trial_rules_decide", { p_client: client, p_post_id: postId, p_rules: d.rules,
+    p_card_letter: d.card_letter, p_parts: d.parts || {}, p_seen: seen });
+  if (error) { console.warn(JSON.stringify({ fn: FN, rules: "not_decided", post_id: postId, code: (error as { code?: string }).code || null })); return versions; }
+  if (!data) return versions;
+  if (data === d.rules) { sw.rules = d.rules; sw.card_letter = d.card_letter; }
+  else { const fresh = await readSwitch(supabase, client, postId); if (fresh) Object.assign(sw, { rules: fresh.rules, card_letter: fresh.card_letter }); }
+  return Object.keys(d.parts || {}).length ? await readVersions(supabase, client, postId, sw.winner_letter) : versions;
+}
+/* The card's own four fields, which the card's version reads (v2.mjs effectiveField). */
+const v2Card = (card: JsonMap) => ({ thumbnail_url: card.thumbnail_url ?? null, caption: card.caption ?? null, cta: card.cta ?? null });
+/* Drop and Bring back on a v2 card (step 2): dropping the card's version waits for step 5's swap (version_is_card,
+   round 10 M7); a version on trial may be dropped (16.1); Bring back restarts every part. */
+function dropPatchV2(versions: Version[], letter: string, restore: boolean, cardLetter: string): { error?: string; patch?: JsonMap | null } {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (restore) return V2.restorePatchV2(versions, letter, { cardLetter }) as { error?: string; patch?: JsonMap | null };
+  if (["winner", "lost"].includes(String(v.status))) return { error: "version_on_trial" };
+  if (v.status === "dropped") return { patch: null };
+  if (letter === cardLetter) return { error: "version_is_card" };
+  if (!versions.some((x) => x.letter !== letter && x.status !== "dropped")) return { error: "last_live_version" };
+  return { patch: { status: "dropped" } };
+}
+/* The card's status, for the v1 rules only: on v2 no rule reads it (plan 2.2, round 8 H1). */
+const statusFor = (card: JsonMap, sw: JsonMap | null | undefined) => (isV2(sw) ? null : card.video_status);
+
+/* A version row SyncView adds itself (addVersion). The studio's table keys a row by (client, batch, video, letter), so a
+   row made here takes the card's id as its batch and "card" as its video; post_id is what every read goes by. */
+// Answers once the row is in, with the ledger line still on its way: the caller waits for it alongside its read-back.
+async function insertVersion(supabase: SupabaseClient, client: string, card: JsonMap, postId: string, letter: string, link: string, principal: Principal, now: string): Promise<{ ledger: Promise<void> }> {
+  if (postId.length > 80) throw new Refusal(400, "post_id_too_long");
+  const { error } = await supabase.from("studio_trial_versions").insert({
+    id: crypto.randomUUID(), client, batch: postId, video: "card", letter, post_id: postId,
+    deliverable_id: deliverableUuid(card.video_deliverable_id), frame_url: link, status: "waiting", revision: 0,
+    member: clean(principal.actor, 80) || "syncview", created_at: now, updated_at: now,
+  });
+  // Two staff adding at once reach the same letter: the table's unique key refuses the second.
+  if (error) throw (error as { code?: string }).code === "23505" ? new Refusal(409, "conflict") : new Refusal(500, "write_failed");
+  const ledger = (async () => {
+    const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, [{ id: "", letter, from: "", patch: { status: "waiting" } }], principal, now, "version_add"));
+    if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+  })();
+  return { ledger };
+}
+
+/* A staff read catches the main version's copy up with the card's one link (logic.mjs healMainPatch). Best effort: a
+   row that moved meanwhile is left for the next read, and the read answers as if nothing was copied. */
+async function healMain(supabase: SupabaseClient, client: string, postId: string, versions: Version[], link: string, principal: Principal, v2CardLetter: string | null = null): Promise<void> {
+  let c = healMainPatch(versions, link) as Change | null;
+  if (!c) return;
+  // v2: the copy restarts only the video part (linkUpdatesV2), never the v1 version-level reset.
+  if (v2CardLetter) {
+    const u2 = V2.linkUpdatesV2(versions, [c], v2CardLetter);
+    const ups = (u2.updates || []) as Change[];
+    if (u2.error || !ups.length) return;
+    c = ups[0];
+  }
+  const now = new Date().toISOString();
+  try {
+    await applyChanges(supabase, versions, [c], now);
+  } catch (_e) {
+    return;
+  }
+  Object.assign(versions.find((v) => v.id === c.id)!, c.patch, { updated_at: now });
+  const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, [c], principal, now, "version_link_set"));
+  if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+}
+
+async function readSwitch(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap | null> {
+  const { data, error } = await supabase.from("trial_reel_cards").select("*").eq("client", client).eq("post_id", postId).maybeSingle();
+  if (error) throw new Refusal(503, "switch_row_unreadable");
+  return (data || null) as JsonMap | null;
+}
+
+/* EACH VERSION LINK'S SHARING STATE, for Production's "Deliverable file · Video X" rows (plan section 0b). The rule is
+   the Production gateway's (logic.mjs probeVerdict); this copy exists because that probe lives inside a Section 4 function.
+   It is a REPORT, never a gate: no write here depends on it. Only the providers' own hosts are ever opened, redirects
+   included, and a verdict is kept for a few minutes so a page reopened at once does not ask the providers again. */
+const PROBE_TIMEOUT_MS = 6_000;
+const PROBE_MAX_REDIRECTS = 3;
+const PROBE_KEEP_MS = 5 * 60_000;
+const probeKept = new Map<string, { at: number; out: JsonMap }>();
+
+async function probeSample(res: Response, max = 8_192): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < max) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      parts.push(value.slice(0, max - size));
+      size += Math.min(value.length, max - size);
+    }
+  } finally {
+    await reader.cancel().catch(() => null);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { bytes.set(p, at); at += p.length; }
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+}
+
+/* A link already being checked is waited on, not checked a second time (a read that stopped waiting leaves its
+   checks running, and the page's next read joins them). */
+const probeInflight = new Map<string, Promise<JsonMap>>();
+function probeLink(raw: string): Promise<JsonMap> {
+  const link = clean(raw, 2048);
+  const checkedAt = new Date().toISOString();
+  if (!link) return Promise.resolve({ state: "missing", checked_at: checkedAt });
+  if (!probeHostAllowed(link)) return Promise.resolve({ state: "invalid", checked_at: checkedAt });
+  const kept = probeKept.get(link);
+  if (kept && Date.now() - kept.at < PROBE_KEEP_MS) return Promise.resolve(kept.out);
+  const running = probeInflight.get(link);
+  if (running) return running;
+  const p = probeLinkNow(link, checkedAt).finally(() => probeInflight.delete(link));
+  probeInflight.set(link, p);
+  return p;
+}
+async function probeLinkNow(link: string, checkedAt: string): Promise<JsonMap> {
+  let out: JsonMap;
+  try {
+    let current = probeUrl(link);
+    out = { state: "unavailable", checked_at: checkedAt };
+    for (let hop = 0; hop <= PROBE_MAX_REDIRECTS; hop++) {
+      if (!probeHostAllowed(current)) throw new Error("redirect_unapproved");
+      const res = await fetch(current, {
+        method: "GET", redirect: "manual", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        headers: { accept: "*/*", range: "bytes=0-8191" },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const next = clean(res.headers.get("location"), 4096);
+        await res.body?.cancel().catch(() => null);
+        if (!next || hop === PROBE_MAX_REDIRECTS) throw new Error("redirect_unverified");
+        current = new URL(next, current).toString();
+        continue;
+      }
+      const sample = res.ok ? await probeSample(res) : (await res.body?.cancel().catch(() => null), "");
+      out = {
+        state: probeVerdict({ status: res.status, contentType: res.headers.get("content-type"), disposition: res.headers.get("content-disposition"), sample }),
+        http_status: res.status, checked_at: checkedAt,
+      };
+      break;
+    }
+  } catch (_e) {
+    // No http_status: the check could not look (a private Frame.io project redirects to its sign-in host, which is not
+    // opened). Production paints that "Not checked", not "Unavailable".
+    out = { state: "unavailable", checked_at: checkedAt };
+  }
+  probeKept.set(link, { at: Date.now(), out });
+  return out;
+}
+
+/* Each patch is written only if the row has not changed since it was read (updated_at), so the studio's writes and
+   ours can never silently undo each other. A set of patches (Approve all, the trial, the winner) is all or nothing:
+   when a row has moved, the rows already written by this request are put back as they were read (each only if still
+   as written), and the request answers conflict, so no half-made winner or half-started trial is ever left. */
+async function applyChanges(supabase: SupabaseClient, versions: Version[], changes: Change[], now: string): Promise<void> {
+  // The rows are different rows, so their writes go out together; the first one (in order) that did not land decides
+  // the answer, as when they went one by one.
+  const results = await Promise.all(changes.map(async (c) => {
+    const before = versions.find((v) => v.id === c.id);
+    let q = supabase.from("studio_trial_versions").update({ ...c.patch, updated_at: now }).eq("id", c.id);
+    if (before && before.updated_at) q = q.eq("updated_at", before.updated_at as string);
+    const { data, error } = await q.select("id");
+    return { error: !!error, landed: !error && Array.isArray(data) && data.length === 1 };
+  }));
+  const failed = results.find((r) => !r.landed);
+  if (!failed) return;
+  await undoWritten(supabase, versions, changes.filter((_c, i) => results[i].landed), now);
+  throw failed.error ? new Refusal(500, "write_failed") : new Refusal(409, "conflict");
+}
+
+async function undoWritten(supabase: SupabaseClient, versions: Version[], written: Change[], now: string): Promise<void> {
+  for (const c of written.reverse()) {
+    const before = versions.find((v) => v.id === c.id);
+    if (!before) continue;
+    const back: JsonMap = { updated_at: before.updated_at || null };
+    for (const k of Object.keys(c.patch)) back[k] = (before as JsonMap)[k] ?? null;
+    const { error } = await supabase.from("studio_trial_versions").update(back).eq("id", c.id).eq("updated_at", now);
+    if (error) console.warn(JSON.stringify({ fn: FN, undo: "failed", id: c.id }));
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  const started = Date.now();
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+
+  let body: JsonMap;
+  try { body = JSON.parse(await req.text()) as JsonMap; }
+  catch (_e) { return json({ ok: false, error: "invalid body" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid body" }, 400);
+
+  const action = clean(body.action, 40).toLowerCase();
+  const client = normalizeBrowserWriteClient(body.client);
+  const postId = clean(body.post_id, 120);
+  let outcome = "error";
+  let principal: Principal | null = null;
+  const supabase = db();
+
+  try {
+    if (action === LIST_MANY_ACTION) {
+      const res = await listMany(supabase, req, body);
+      outcome = "ok";
+      return res;
+    }
+    if (!ACTIONS.includes(action)) throw new Refusal(400, "unknown_action");
+    if (!client) throw new Refusal(400, "invalid_client");
+    if (!postId && action !== "list") throw new Refusal(400, "post_id_required");
+    // Started together, looked at in this order (begun): the key, the page switch, the card, its switch row, its
+    // versions, then the card's one link (which waits only on the card).
+    const principalP = begun(principalFor(supabase, req, client, action));
+    const switchOnP = begun(assertSwitchOn(supabase, client));
+    const one = action !== "list";
+    const cardP = one ? begun(readCard(supabase, client, postId)) : null;
+    const swP = one ? begun(readSwitch(supabase, client, postId)) : null;
+    const rowsP = one ? begun(readVersionRows(supabase, client, postId)) : null;
+    const linkP = cardP ? begun(cardP.then((c) => mainLink(supabase, c))) : null;
+    const listP = one ? null : begun(Promise.resolve(supabase.from("trial_reel_cards").select("*").eq("client", client).eq("enabled", true)));
+    principal = await principalP;
+    if (principal.kind === "client" && !CLIENT_ACTIONS.includes(action)) throw new Refusal(403, "staff_only");
+    if (principal.kind === "staff" && !staffAllows(principal.role, action)) throw new Refusal(403, "role_not_allowed");
+    await switchOnP;
+
+    // Every card of this client whose switch is on, in one answer (the Calendar draws them all at once). The cards
+    // are read side by side; a card that cannot be read is left out, as before.
+    if (action === "list") {
+      const { data: rows, error } = await listP!;
+      if (error) throw new Refusal(503, "switch_row_unreadable");
+      const cards = await listCards(supabase, client, (rows || []) as JsonMap[], principal);
+      outcome = "ok";
+      return json({ ok: true, cards });
+    }
+
+    const card = await cardP!;
+    const sw = await swP!;
+    const now = new Date().toISOString();
+
+    if (action === "switch_set") {
+      const enabled = body.enabled === true;
+      const row = { client, post_id: postId, enabled, updated_at: now, updated_by: principal.actor };
+      const { error } = sw
+        ? await supabase.from("trial_reel_cards").update(row).eq("client", client).eq("post_id", postId)
+        : await supabase.from("trial_reel_cards").insert({ ...row, created_at: now });
+      if (error) throw new Refusal(500, "write_failed");
+      const event = supabase.from("calendar_post_events").insert({
+        client, post_id: postId, ts: now, actor: principal.actor, role: principal.role, action: enabled ? "trial_on" : "trial_off",
+        component: "video", source: FN, payload: null,
+      });
+      // A card switched on with no version yet starts with Video A: the video it already carries (best effort; the
+      // list then offers "Add Video B"). The versions and the link were read with the card.
+      const who = principal;
+      const seed = async () => {
+        if (!enabled) return;
+        try {
+          const had = await rowsP!;
+          const first = cleanLink(await linkP!).link;
+          if (!had.length && first) await (await insertVersion(supabase, client, card, postId, "A", first, who, now)).ledger;
+        } catch (_e) {
+          console.warn(JSON.stringify({ fn: FN, seed: "skipped", post_id: postId }));
+        }
+      };
+      await Promise.all([event, seed()]);
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, enabled });
+    }
+
+    // A read of a card whose switch is off is an answer, not a refusal: Production asks on every video sub-issue of a
+    // listed client, and a 409 there was a red console error for every ordinary card (session Packet, OPEN_REPAIRS
+    // 557). No versions key, so a page from before this reads it as no versions here, today's single row.
+    if (action === "read" && (!sw || sw.enabled !== true)) {
+      outcome = "ok";
+      return json({ ok: true, enabled: false });
+    }
+    // Everything else is about the versions of a card whose switch is on.
+    if (!sw || sw.enabled !== true) throw new Refusal(409, "trial_reels_off");
+    const link = await linkP!;
+    const read = await decideIfDue(supabase, client, postId, sw, settleWinner(await rowsP!, sw.winner_letter) as Version[], card, link,
+      begun(v2FlagOn(supabase, client)));
+    if (principal.kind === "staff") await healMain(supabase, client, postId, read, link, principal, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
+    const auto = isV2(sw) ? { versions: read, winner: sw.winner_letter }
+      : await startIfPosted(supabase, client, postId, read, card, principal, sw.winner_letter, link);
+    const versions = auto.versions;
+    if (auto.winner !== sw.winner_letter) sw.winner_letter = auto.winner;
+    const shape = () => shapeFor(versions, { client: principal!.kind === "client", link, card, sw });
+
+    if (action === "version_add") {
+      const r = addVersion(versions, body.link, link);
+      if (r.error || !r.letter || !r.link) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error || "version_has_no_link");
+      // Adding stops at E on a v2 card (Q17); old F and G rows stay valid and readable.
+      if (isV2(sw) && !V2_LETTERS.includes(r.letter)) throw new Refusal(400, "no_letter_left_v2");
+      const { ledger } = await insertVersion(supabase, client, card, postId, r.letter, r.link, principal, now);
+      const [after] = await Promise.all([readVersions(supabase, client, postId, sw.winner_letter), ledger]);
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, changed: [r.letter], winner_letter: sw.winner_letter || null,
+        ...shapeFor(after, { client: principal.kind === "client", link, card, sw }) });
+    }
+
+    if (action === "versions_import") {
+      // V2: several letters' links from a Frame folder, all or nothing (logic.mjs importPlan). The updates go first
+      // (they can be put back); then every new row in one insert. If that insert is refused, the updates are put back.
+      if (isV2(sw) && Array.isArray(body.items) && (body.items as JsonMap[]).some((it) => !V2_LETTERS.includes(String(it && it.letter)))) throw new Refusal(400, "letter_invalid");
+      const plan = importPlan(versions, body.items, link);
+      if (plan.error) throw new Refusal(plan.error === "attach_first" || plan.error === "version_is_card" ? 409 : 400, plan.error);
+      if (postId.length > 80) throw new Refusal(400, "post_id_too_long");
+      let updates = (plan.updates || []) as Change[];
+      if (isV2(sw)) {
+        const u2 = V2.linkUpdatesV2(versions, updates, clean(sw.card_letter, 1) || "A");
+        if (u2.error) throw new Refusal(400, u2.error);
+        updates = (u2.updates || []) as Change[];
+      }
+      const inserts = (plan.inserts || []) as { letter: string; link: string }[];
+      await applyChanges(supabase, versions, updates, now);
+      if (inserts.length) {
+        const rows = inserts.map((x) => ({
+          id: crypto.randomUUID(), client, batch: postId, video: "card", letter: x.letter, post_id: postId,
+          deliverable_id: deliverableUuid(card.video_deliverable_id), frame_url: x.link, status: "waiting", revision: 0,
+          member: clean(principal!.actor, 80) || "syncview", created_at: now, updated_at: now,
+        }));
+        const { error } = await supabase.from("studio_trial_versions").insert(rows);
+        if (error) {
+          await undoWritten(supabase, versions, [...updates], now);
+          // Two staff adding the same letter at once: the table's unique key refuses the second.
+          throw (error as { code?: string }).code === "23505" ? new Refusal(409, "conflict") : new Refusal(500, "write_failed");
+        }
+      }
+      const added = inserts.map((x) => ({ id: "", letter: x.letter, from: "", patch: { status: "waiting" } }));
+      const ledger = async () => {
+        if (!updates.length && !added.length) return;
+        const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, [...updates, ...added], principal!, now, "versions_import"));
+        if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      };
+      const [after] = await Promise.all([readVersions(supabase, client, postId, sw.winner_letter), ledger()]);
+      outcome = "ok";
+      if (updates.length || added.length) announce(client, postId);
+      return json({ ok: true, changed: [...updates, ...added].map((c) => c.letter), restarted: plan.replacesAnswered || [], winner_letter: sw.winner_letter || null,
+        ...shapeFor(after, { client: principal.kind === "client", link, card, sw }) });
+    }
+
+    if (action === "read") {
+      const out: JsonMap = { ok: true, enabled: true, winner_letter: sw.winner_letter || null, ...shape() };
+      if (principal.kind === "staff") {
+        // Production draws the versions only on the card's own video sub-issue.
+        out.video_deliverable_id = card.video_deliverable_id || null;
+        if (body.probe === true) {
+          const rows = out.versions as JsonMap[];
+          const checks = rows.map((r) => probeLink(clean(r.frame_url, 2048)));
+          // probe_budget_ms (Production's first read): wait that long at most. A link still being checked answers
+          // "checking", its check runs on, and probe_pending tells the page to ask once more without a budget; that
+          // read joins the running checks or finds their verdicts kept. Without it, the read waits for every check.
+          const budget = Math.min(Math.max(Number(body.probe_budget_ms) || 0, 0), PROBE_TIMEOUT_MS);
+          let states: (JsonMap | null)[];
+          if (budget > 0) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<null>((res) => { timer = setTimeout(() => res(null), budget); });
+            states = await Promise.all(checks.map((c) => Promise.race([c, late])));
+            clearTimeout(timer);
+            if (states.some((x) => !x)) {
+              out.probe_pending = true;
+              keepRunning(Promise.allSettled(checks));
+            }
+          } else states = await Promise.all(checks);
+          out.link_states = Object.fromEntries(rows.map((r, i) => [r.letter, states[i] || { state: "checking" }]));
+        }
+      }
+      outcome = "ok";
+      return json(out);
+    }
+
+    const letter = clean(body.letter, 1).toUpperCase();
+    let changes: Change[] = [];
+    let extra: JsonMap = {};
+
+    // 16.6 (round 9 M3): a write made against an older revision of this version, or of this part, is refused, never
+    // applied over what moved. A client link's held change reads it as version_moved (step 1c drops or re-asks it).
+    if (REVISION_CHECKED.includes(action) && body.expected_revision !== undefined) {
+      const at = versions.find((x) => x.letter === letter);
+      const bad = at ? (V2.revisionCheck(at, body.expected_revision, { v2: isV2(sw) }) as unknown as string | null) : null;
+      if (bad) throw new Refusal(bad === "conflict" ? 409 : 400, bad === "conflict" && principal.kind === "client" ? "version_moved" : bad);
+    }
+
+    if (action === "answer") {
+      // A client link answers only as the client; staff say which stage they answer for.
+      const stage = principal.kind === "client" ? "client" : clean(body.stage, 10).toLowerCase();
+      const kind = clean(body.kind, 20).toLowerCase();
+      // The client's "Not this one" needs the client_pass_at column (migration 20261028150000). Until it is applied the
+      // rows read back without it, and only a pass is refused; every other answer and action works as before.
+      if (kind === "pass" && versions.length && !Object.prototype.hasOwnProperty.call(versions[0], "client_pass_at")) throw new Refusal(503, "pass_unavailable");
+      // V4: a change on a version's thumbnail or caption needs the V3 switch and F2's columns, as the fields do.
+      const cp = changePart(body.part);
+      if (cp.part && cp.part !== "video") {
+        await assertFieldsOn(supabase, client);
+        if (!fieldsAvailable(versions)) throw new Refusal(503, "fields_unavailable");
+      }
+      // S1 and Q1 (3.6, plan step 1b): once a v2 card is Scheduled or Posted the client leaves notes only. A change or a
+      // pass is refused here, on the server, not only by the page, and an Approve only goes on for a version the team
+      // sent back to the client ("Needs the client's OK again"; v2.mjs scheduledClientRefusal).
+      if (isV2(sw) && principal.kind === "client" && (sw.scheduled_at || ["Scheduled", "Posted"].includes(clean(card.video_status, 40)))) {
+        const no = V2.scheduledClientRefusal(versions, { kind, letter, part: cp.part || null, cardLetter: clean(sw.card_letter, 1) || "A" }) as unknown as string | null;
+        if (no) throw new Refusal(409, no);
+      }
+      const r = isV2(sw)
+        ? V2.answerPatchesV2(versions, { stage, kind, letter, note: body.note, part: cp.part || null, toClient: body.to_client === true,
+          needsClient: body.needs_client !== false, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link }, now)
+        : answerPatches(versions, { stage, kind, letter, note: body.note, cardStatus: statusFor(card, sw), part: body.part }, now);
+      if (r.error) throw new Refusal(400, r.error);
+      changes = r.patches as Change[];
+    } else if (action === "version_status_set") {
+      // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
+      if (isV2(sw)) {
+        const r = V2.statusPatchV2(versions, { letter, status: body.status, part: changePart(body.part).part || null, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link }, now);
+        if (r.error) throw new Refusal(400, r.error);
+        const v = versions.find((x) => x.letter === letter)!;
+        changes = [{ id: v.id, letter, from: v.status, patch: r.patch, from_word: null, to_word: clean(body.status, 40) } as Change];
+      } else {
+        const r = versionStatusPatches(versions, { letter, status: body.status, cardStatus: statusFor(card, sw) }, now);
+        if (r.error) throw new Refusal(r.error === "status_follows_card" ? 409 : 400, r.error);
+        changes = r.patches as Change[];
+      }
+    } else if (action === "version_fields_set") {
+      // V3: a version's own thumbnail and caption. Needs F2's columns (migration 20261102200000) and the V3 switch.
+      await assertFieldsOn(supabase, client);
+      if (!fieldsAvailable(versions)) throw new Refusal(503, "fields_unavailable");
+      const r = isV2(sw)
+        ? V2.fieldsPatchV2(versions, { letter, thumbnail_url: body.thumbnail_url, caption: body.caption, cta: body.cta, cardLetter: clean(sw.card_letter, 1) || "A" })
+        : versionFieldsPatch(versions, { letter, thumbnail_url: body.thumbnail_url, caption: body.caption, mainLink: link });
+      if (r.error) throw new Refusal(r.error === "version_is_card" ? 409 : 400, r.error);
+      const v = versions.find((x) => x.letter === letter)!;
+      if (r.patch) changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+      extra = { restarted: !!r.restarted };
+    } else if (action === "version_link_set") {
+      let r = linkPatch(versions, letter, body.link, link) as V2Result;
+      // v2: the same checks (the link, attach first), then only the video part restarts, and an On-trial version stays
+      // editable (16.1).
+      if (isV2(sw) && (!r.error || (r.error === "version_on_trial" && versions.find((x) => x.letter === letter)?.status === "on trial"))) {
+        const c = cleanLink(body.link);
+        if (c.error) throw new Refusal(400, c.error);
+        r = V2.linkPatchV2(versions, letter, c.link || "", { cardLetter: clean(sw.card_letter, 1) || "A" });
+      }
+      if (r.error) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error);
+      const v = versions.find((x) => x.letter === letter)!;
+      if (r.patch) changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+      extra = { restarted: !!r.restarted };
+    } else if (action === "version_drop" || action === "version_restore") {
+      const r = isV2(sw) ? dropPatchV2(versions, letter, action === "version_restore", clean(sw.card_letter, 1) || "A")
+        : dropPatch(versions, letter, action === "version_restore", link);
+      if (r.error) throw new Refusal(r.error === "attach_first" || r.error === "version_is_card" ? 409 : 400, r.error);
+      const v = versions.find((x) => x.letter === letter)!;
+      if (r.patch) changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+    } else if (action === "version_new_cut") {
+      const r = isV2(sw) ? V2.newCutPatchV2(versions, letter, clean(body.part, 12).toLowerCase() || "video", { cardLetter: clean(sw.card_letter, 1) || "A" })
+        : newCutPatch(versions, letter);
+      if (r.error || !r.patch) throw new Refusal(400, r.error || "version_not_change_asked");
+      const v = versions.find((x) => x.letter === letter)!;
+      changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+    } else if (isV2(sw) && ["trial_start", "winner_set", "winner_undo"].includes(action)) {
+      // Start trial, the pick and Clear on a v2 card arrive with steps 4 and 5 (the gate, Schedule, the swap).
+      throw new Refusal(409, "not_available_yet");
+    } else if (action === "trial_start") {
+      // The trial starts by itself once the card is Posted (above); asked for before that, it is refused.
+      if (clean(card.video_status, 40) !== "Posted") throw new Refusal(409, "trial_starts_when_posted");
+      if (!versions.some((v) => v.status === "on trial")) throw new Refusal(400, trialPatches(versions, Date.now()).error || "nothing_approved");
+    } else if (action === "winner_set") {
+      const r = winnerPatches(versions, letter, link, { nowMs: Date.now(), cardStatus: card.video_status });
+      if (r.error) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error);
+      changes = r.patches as Change[];
+    } else if (action === "winner_undo") {
+      const r = undoWinnerPatches(versions, link, { cardStatus: card.video_status });
+      if (r.error) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error);
+      changes = r.patches as Change[];
+    }
+
+    await applyChanges(supabase, versions, changes, now);
+    // Read back what the page should now show, while the card's winner and the ledger are written. The ledger still
+    // waits for the card's winner, so a refused winner write leaves no ledger line, as before.
+    const afterP = begun(readVersions(supabase, client, postId,
+      action === "winner_set" ? letter : action === "winner_undo" ? null : sw.winner_letter));
+    if (action === "winner_set" || action === "winner_undo") {
+      const { error } = await supabase.from("trial_reel_cards").update({ winner_letter: action === "winner_set" ? letter : null, updated_at: now, updated_by: principal.actor })
+        .eq("client", client).eq("post_id", postId);
+      if (error) throw new Refusal(500, "write_failed");
+    }
+    const ledger = async () => {
+      if (!changes.length) return;
+      let rows = action === "version_status_set" ? statusLedgerRows(client, postId, changes, principal!, now)
+        : ledgerRows(client, postId, changes, principal!, now, action === "answer" ? clean(body.kind, 20).toLowerCase() : action);
+      // v2: each row names its part, and a move past Kasper by anyone else says so (Kasper's history, plan step 1b).
+      if (isV2(sw) && (action === "answer" || action === "version_status_set")) {
+        const part = changePart(body.part).part || null;
+        rows = (rows as JsonMap[]).map((row, i) => ({ ...row, payload: { ...((row.payload as JsonMap) || {}),
+          ...(V2.ledgerPayloadV2(versions.find((x) => x.id === changes[i]?.id), changes[i], { part, role: principal!.role }) as unknown as JsonMap) } }));
+      }
+      const { error } = await supabase.from("calendar_post_events").insert(rows);
+      if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+    };
+    const [after] = await Promise.all([afterP, ledger()]);
+    const fresh = shapeFor(after, { client: principal.kind === "client", link, card, sw });
+    outcome = "ok";
+    if (changes.length || action === "winner_set" || action === "winner_undo") announce(client, postId);
+    return json({ ok: true, changed: changes.map((c) => c.letter), ...extra, ...fresh });
+  } catch (e) {
+    if (e instanceof Refusal) {
+      outcome = "refused:" + e.code;
+      return json({ ok: false, error: e.code }, e.status);
+    }
+    const auth = browserWriteAuthResponse(e);
+    if (auth) {
+      outcome = "denied:" + auth.code;
+      return json({ ok: false, error: auth.code }, auth.status);
+    }
+    outcome = "error";
+    return json({ ok: false, error: "request_failed" }, 500);
+  } finally {
+    console.log(JSON.stringify({ fn: FN, action, client, post_id: postId, who: principal ? principal.role : null, outcome, ms: Date.now() - started }));
+  }
+});

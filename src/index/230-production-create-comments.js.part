@@ -1,0 +1,2844 @@
+import { showConfirm, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
+import {
+  CAL_SUPABASE_ANON_KEY, _syncviewOpenStaffIdentity, _syncviewStaffIdentityForHeaders,
+  _syncviewStaffIdentitySignature, _syncviewStaffVerificationEpoch
+} from './100-onboarding-staff-controls.js';
+import {
+  _calComponentsFor, _clientCommentGatewayOn, _prodCanonicalCoversLegacy, _prodCardBindingToken,
+  _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _prodCrosswalkVerdict, _prodLegacyReadIncomplete, _prodLegacyUnrepresentableState,
+  _prodResolveCardCrosswalk, _syncviewClientWriteToken, _syncviewEfHeaders, _writeUiCommentRound, _writeUiFailureText,
+  _writeUiNativeId, _writeUiPrimeRerouteFlag, _writeUiRecordFailure
+} from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { _calOpenCommentsPid, _calRenderCommentsModal } from './190-calendar-approval-comments.js';
+import {
+  PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
+  PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
+  _prodAssetDefaultEvidence, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
+  _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodNextLabelRequestToken,
+  _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, _prodSmmArtifactGate,
+  _prodState
+} from './210-production-state-writes.js';
+import {
+  _prodAttributionResolved, _prodAvatar, _prodBatch, _prodCanWrite, _prodClearLayer, _prodClient,
+  _prodCreateGateText, _prodCreateRecoveryGateText, _prodCreateValidDate,
+  _prodIdentityRepairGateText, _prodIssue, _prodNormalizeCreateAssignees, _prodPersistCreateDraft,
+  _prodPickerEmptyState, _prodReadonlyGuard, _prodRenderCreateAssignees, _prodRenderCreateCatalog,
+  _prodRenderCreateModal, _prodRenewCreateIntent, _prodTeamLabel, _prodToast, _prodWriteGateText,
+  _prodWriteRequestId, _prodWriteTeam
+} from './220-production-attribution-views.js';
+import {
+  _prodAssetStateLabel, _prodFileLinkLabel, _prodInvalidateBatchDescriptionReads,
+  _prodNextBatchDescriptionToken, _prodPlacePop
+} from './240-production-description.js';
+import {
+  _prodIsoFromDate, _prodLayerPop, _prodLoadData, _prodOpenDeliverable, _prodParseDue
+} from './250-production-controls-data.js';
+import {
+  _isClientLink, _prodRender, _syncviewClientEntryCapability, _syncviewClientEntryDataRun,
+  _syncviewClientEntryRunCurrent
+} from './260-production-refresh-boot.js';
+import { SXR_COMPONENTS, sxrClientSlug, sxrState } from './270-samples-model.js';
+import {
+  _sxrClientVisibleLegacyRows, _sxrCommentsFor, _sxrOpenCommentsPid, _sxrRenderCommentsModal,
+  _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor
+} from './280-samples-cards-notes.js';
+        function _prodCreateParentChange(value) {
+            const draft = _prodState.createDraft;
+            const parent = _prodIssue(value);
+            if (!draft || draft.ambiguous || draft.mode !== 'subissue') return;
+            if (!value) {
+                draft.parentId = '';
+                _prodRenewCreateIntent();
+                _prodRenderCreateModal();
+                return;
+            }
+            if (!parent || parent.parent || !_prodAttributionResolved(parent)) {
+                _prodState.createError = 'Choose a resolved top-level parent issue.';
+                _prodRenderCreateModal();
+                return;
+            }
+            draft.parentId = parent.id;
+            draft.clientSlug = parent.project;
+            draft.team = _prodWriteTeam(parent.team);
+            draft.assigneeId = '';
+            draft.labelIds = [];
+            _prodRenewCreateIntent();
+            _prodState.createCatalog = [];
+            _prodState.createAssignees = [];
+            _prodState.createCatalogStatus = 'loading';
+            _prodRenderCreateModal();
+            _prodLoadCreateOptions(false);
+        }
+        function _prodToggleCreateLabel(labelId, checked) {
+            const draft = _prodState.createDraft;
+            labelId = String(labelId || '').trim();
+            if (!draft || draft.ambiguous || !labelId) return;
+            const next = new Set(draft.labelIds || []);
+            if (checked) next.add(labelId);
+            else next.delete(labelId);
+            draft.labelIds = [...next].sort();
+            _prodRenewCreateIntent();
+            const count = document.querySelector('[data-prod-create-modal] .prod-create-field input[disabled][value$=" selected"]');
+            if (count) count.value = String(draft.labelIds.length) + ' selected';
+        }
+        function _prodFilterCreateLabels(value) {
+            const query = String(value || '').trim().toLowerCase();
+            document.querySelectorAll('[data-prod-create-label-option]').forEach(row => {
+                row.style.display = !query || String(row.getAttribute('data-prod-create-label-search') || '').includes(query) ? '' : 'none';
+            });
+        }
+        async function _prodLoadCreateOptions(force) {
+            const draft = _prodState.createDraft;
+            if (!draft || _prodState.createSubmitting) return;
+            const token = ++_prodState.createCatalogToken;
+            _prodState.createCatalogStatus = 'loading';
+            _prodState.createCatalogError = '';
+            _prodState.createAssignees = [];
+            if (force) {
+                _prodRenderCreateCatalog();
+                _prodRenderCreateAssignees();
+            }
+            try {
+                const response = await fetch(PROD_WRITE_EF_URL, {
+                    method: 'POST',
+                    cache: 'no-store',
+                    headers: _syncviewEfHeaders({
+                        apikey: CAL_SUPABASE_ANON_KEY,
+                        Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json'
+                    }, PROD_WRITE_EF_URL),
+                    body: JSON.stringify({
+                        action: 'create_options',
+                        surface: 'production',
+                        client_slug: draft.clientSlug,
+                        team: draft.team
+                    })
+                });
+                const json = await response.json().catch(() => ({}));
+                if (!response.ok || !json || json.ok !== true || json.complete !== true) {
+                    const error = new Error(String(json && json.error || 'create_options_failed'));
+                    error.code = String(json && json.error || 'create_options_failed');
+                    error.status = response.status;
+                    throw error;
+                }
+                const catalog = _prodNormalizeLabelList(json.catalog);
+                const assignees = _prodNormalizeCreateAssignees(json.assignees);
+                if (!catalog) throw new Error('label_catalog_incomplete');
+                if (!assignees) throw new Error('assignee_options_incomplete');
+                if (token !== _prodState.createCatalogToken || !_prodState.createDraft
+                    || draft.clientSlug !== _prodState.createDraft.clientSlug
+                    || draft.team !== _prodState.createDraft.team) return;
+                const allowed = new Set(catalog.map(label => label.id));
+                const allowedAssignees = new Set(assignees.map(member => member.id));
+                if (!draft.ambiguous) {
+                    draft.labelIds = (draft.labelIds || []).filter(labelId => allowed.has(labelId));
+                    if (draft.assigneeId && !allowedAssignees.has(draft.assigneeId)) {
+                        draft.assigneeId = '';
+                        _prodRenewCreateIntent();
+                    }
+                }
+                _prodState.createCatalog = catalog;
+                _prodState.createAssignees = assignees;
+                _prodState.createCatalogStatus = 'ready';
+                _prodPersistCreateDraft();
+            } catch (error) {
+                if (token !== _prodState.createCatalogToken) return;
+                const code = String(error && (error.code || error.message) || '');
+                _prodState.createCatalogStatus = 'error';
+                _prodState.createCatalogError = code === 'team_is_linear_authoritative'
+                    ? _prodTeamLabel(draft.team) + ' stays read-only while Linear is authoritative.'
+                    : code === 'project_mapping_missing' || code === 'project_mapping_ambiguous'
+                        ? 'This roster client needs an exact team project mapping before creation.'
+                        : error && error.status === 401
+                            ? 'Staff sign-in expired. Sign in again to create.'
+                            : 'The complete Linear label catalog could not be loaded.';
+            }
+            _prodRenderCreateCatalog();
+            _prodRenderCreateAssignees();
+        }
+        function _prodCreateErrorText(error) {
+            const code = String(error && error.code || '');
+            if (code === 'write_conflict' || code === 'parent_changed') return 'The parent changed elsewhere. Refresh and try again.';
+            if (code === 'create_mirror_pending') return 'The issue is saved in Production. Its exact fields stay locked while Linear catches up; Retry checks the same attempt and cannot create a duplicate.';
+            if (code === 'idempotency_conflict' && error && error.nativeCommitted) return 'The issue is saved in Production, but its Linear create ID conflicts with another issue. The saved issue will open for explicit repair; no second issue was created.';
+            if (code === 'idempotency_conflict') return 'This request conflicts with durable create state. Its exact fields stay locked to prevent a duplicate; retry only checks the same attempt.';
+            if (code === 'identity_repair_required') return 'This saved issue needs Linear identity repair and stays read-only. No second issue was created.';
+            if (code === 'team_is_linear_authoritative') return 'This team is read-only while Linear is authoritative.';
+            if (code === 'test_scope_service_only' || code === 'invalid_test_override') return 'TEST creation is reserved for the service-authenticated write drill.';
+            if (code === 'project_mapping_missing' || code === 'project_mapping_ambiguous') return 'This roster client needs an exact team project mapping before creation.';
+            if (code === 'label_selection_out_of_catalog' || code === 'label_catalog_incomplete' || code === 'label_not_applicable') return 'The complete label catalog changed. Reload labels and try again.';
+            if (code === 'assignee_out_of_scope' || code === 'assignee_mapping_unavailable' || code === 'assignee_mapping_missing') return 'Choose an active, Linear-mapped assignee from this team.';
+            if (code === 'create_parent_not_found' || code === 'production_create_parent_scope'
+                || code === 'production_create_parent_nested' || code === 'production_create_batch_scope'
+                || code === 'production_create_parent_route' || code === 'parent_not_root'
+                || code === 'parent_scope_mismatch' || code === 'parent_linear_issue_unavailable') {
+                return 'Choose a current top-level parent from the same client and team.';
+            }
+            if (code === 'production_create_closed') return PROD_CREATE_CLOSED_TEXT;
+            if (code === 'operation_forbidden') return 'Only Admin and SMM staff can create Production issues.';
+            if (error && error.status === 401) return 'Staff sign-in expired. Sign in again to create.';
+            return 'The issue was not created. Your draft is still here; retry when the connection is ready.';
+        }
+        function _prodCreatePayload(draft) {
+            return {
+                operation: 'create',
+                surface: 'production',
+                client_slug: draft.clientSlug,
+                team: draft.team,
+                parent_id: draft.mode === 'subissue' ? draft.parentId : null,
+                title: String(draft.title).trim(),
+                description: String(draft.description || ''),
+                status: draft.status,
+                due_date: draft.dueDate || null,
+                assignee_id: draft.assigneeId || null,
+                label_ids: [...(draft.labelIds || [])],
+                request_id: draft.requestId,
+                source_edited_at: draft.sourceEditedAt
+            };
+        }
+        async function _prodPostCreatePayload(payload) {
+            const response = await fetch(PROD_WRITE_EF_URL, {
+                method: 'POST',
+                cache: 'no-store',
+                headers: _syncviewEfHeaders({
+                    apikey: CAL_SUPABASE_ANON_KEY,
+                    Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json'
+                }, PROD_WRITE_EF_URL),
+                body: JSON.stringify(payload)
+            });
+            const json = await response.json().catch(() => ({}));
+            if (!response.ok || !json || json.ok !== true || json.native_committed !== true
+                || !json.row || !json.row.id) {
+                const error = new Error(String(json && json.error || 'create_failed'));
+                error.code = String(json && json.error || 'create_failed');
+                error.status = response.status;
+                error.nativeCommitted = !!(json && json.native_committed === true);
+                error.row = json && json.row && json.row.id ? json.row : null;
+                throw error;
+            }
+            return json;
+        }
+        async function _prodPollCreatePayload(payload, firstResult) {
+            let result = firstResult;
+            for (const delay of [250, 500, 1000]) {
+                if (!result.mirror_pending) break;
+                await new Promise(resolve => setTimeout(resolve, delay));
+                result = await _prodPostCreatePayload(payload);
+            }
+            return result;
+        }
+        async function _prodSubmitCreate(event) {
+            if (event) event.preventDefault();
+            const draft = _prodState.createDraft;
+            if (!draft || _prodState.createSubmitting) return false;
+            const parent = draft.mode === 'subissue' ? _prodIssue(draft.parentId) : null;
+            const gate = draft.ambiguous
+                ? _prodCreateRecoveryGateText(draft)
+                : _prodCreateGateText(draft.clientSlug, draft.team, parent);
+            let errorText = gate;
+            if (!String(draft.title || '').trim()) errorText = 'Add an issue title.';
+            else if (String(draft.title).trim().length > 500) errorText = 'Keep the issue title at 500 characters or fewer.';
+            else if (String(draft.description || '').length > 100000 || String(draft.description || '').includes('\0')) errorText = 'The Markdown description is too long or contains an unsupported character.';
+            else if (!_prodCreateValidDate(draft.dueDate)) errorText = 'Choose a valid due date with its full year.';
+            else if (!draft.ambiguous && draft.mode === 'subissue' && (!parent || parent.parent)) errorText = 'Choose a current top-level parent issue.';
+            else if (!draft.ambiguous && _prodState.createCatalogStatus !== 'ready') errorText = 'Wait for the complete label catalog before creating.';
+            const catalogIds = new Set((_prodState.createCatalog || []).map(label => label.id));
+            if (!errorText && !draft.ambiguous && (draft.labelIds || []).some(labelId => !catalogIds.has(labelId))) {
+                errorText = 'Reload the label catalog before creating.';
+            }
+            const assigneeIds = new Set((_prodState.createAssignees || []).map(member => member.id));
+            if (!errorText && !draft.ambiguous && draft.assigneeId && !assigneeIds.has(draft.assigneeId)) {
+                errorText = 'Choose an active, Linear-mapped assignee from this team.';
+            }
+            if (errorText) {
+                _prodState.createError = errorText;
+                _prodRenderCreateModal();
+                return false;
+            }
+            _prodState.createSubmitting = true;
+            _prodState.createError = '';
+            _prodRenderCreateModal();
+            try {
+                const payload = _prodCreatePayload(draft);
+                const firstResult = await _prodPostCreatePayload(payload);
+                const json = await _prodPollCreatePayload(payload, firstResult);
+                if (json.mirror_pending) {
+                    draft.ambiguous = true;
+                    _prodState.createError = _prodCreateErrorText({ code: 'create_mirror_pending' });
+                    _prodState.createSubmitting = false;
+                    _prodPersistCreateDraft();
+                    _prodRenderCreateModal();
+                    return false;
+                }
+                const createdId = String(json.row.id);
+                _prodState.createDraft = null;
+                _prodPersistCreateDraft();
+                _prodClearLayer();
+                _prodToast(json.mirror_pending ? 'Issue created · Linear is catching up' : 'Issue created');
+                await _prodLoadData({ silent: true });
+                if (_prodIssue(createdId)) _prodOpenDeliverable(createdId);
+                return false;
+            } catch (error) {
+                _writeUiRecordFailure('production', 'create', error);
+                const code = String(error && error.code || '');
+                /*
+                 * `production_create_closed` is a DEFINITIVE no-replay verdict,
+                 * and it is the only refusal here that retiring a draft is safe
+                 * on. The gateway throws it AFTER productionCreateReplay: if a
+                 * row had committed, the replay would have returned that row and
+                 * this line would never be reached. So a 403 here proves nothing
+                 * landed, and the draft describes work that can never be sent.
+                 *
+                 * Retiring it is not optional. An `ambiguous` draft survives a
+                 * 4xx by design -- the two branches below only ever SET the flag
+                 * -- so without this the toolbar would keep offering "Recover
+                 * issue" and the modal "Retry saved attempt", each retry earning
+                 * the same 403, for seven days or until the tab closed. A button
+                 * whose only outcome is the same refusal is the dead end this
+                 * closure exists to remove, not one to add.
+                 */
+                if (code === 'production_create_closed') {
+                    _prodState.createDraft = null;
+                    _prodPersistCreateDraft();
+                    _prodClearLayer();
+                    _prodToast(PROD_CREATE_CLOSED_TEXT);
+                    return false;
+                }
+                if (!error || !Number(error.status) || Number(error.status) >= 500) {
+                    draft.ambiguous = true;
+                } else if (code === 'idempotency_conflict') {
+                    // A deterministic Linear conflict can arrive only after
+                    // the native row exists. Never mint a second create from
+                    // that receipt: open the exact saved row for explicit
+                    // repair. An unclassified conflict remains exact-retry
+                    // locked until the gateway can prove its native receipt.
+                    draft.ambiguous = true;
+                    if (error.nativeCommitted && error.row && error.row.id) {
+                        const createdId = String(error.row.id);
+                        _prodState.createDraft = null;
+                        _prodPersistCreateDraft();
+                        _prodClearLayer();
+                        await _prodLoadData({ silent: true });
+                        if (_prodIssue(createdId)) _prodOpenDeliverable(createdId);
+                        _prodToast('Issue saved in Production · Linear ID conflict opened for repair');
+                        return false;
+                    }
+                }
+                _prodState.createError = _prodCreateErrorText(error);
+                _prodState.createSubmitting = false;
+                _prodPersistCreateDraft();
+                _prodRenderCreateModal();
+                return false;
+            }
+        }
+        function _prodWritePending(id, operation) {
+            return _prodState.writes.has(String(id || '') + ':' + String(operation || ''));
+        }
+        function _prodApplyGatewayRow(row) {
+            if (!row || !row.id) return;
+            const target = (_prodState.deliverables || []).find(item => String(item && item.id || '') === String(row.id));
+            if (target) {
+                ['status', 'status_at', 'due_date', 'title', 'assignee_id', 'brief', 'file_url', 'sync_state', 'updated_at',
+                    'linear_raw', 'identity_repair_state', 'identity_repair_reason'].forEach(field => {
+                    if (Object.prototype.hasOwnProperty.call(row, field)) target[field] = row[field];
+                });
+                _prodState.adapter = null;
+            }
+            // A native gateway receipt is also the authoritative local Workload
+            // projection for any currently-visible issue. Its deliverable cursor
+            // stays separate from workload_issues.synced_at and the authority
+            // fingerprint, so no inactive fast bridge is required to converge.
+            // (Only a loaded Workload has a projection to update.)
+            const wlArea = svAreaApi('workload');
+            if (wlArea) wlArea.adoptNativeDueGatewayRow(row);
+        }
+        /* The gateway's asset guidance is public-safe and provider-neutral,
+           which makes it vague at exactly the moment a designer needs a next
+           step. Translate the machine state into the action instead -- the
+           same pattern _syncviewShareLinkErrorMessage already uses for share
+           links.
+
+           The case that matters is `expired`. Google returns the SAME 404 for
+           a Drive file that was deleted and for one that exists but was never
+           shared, so the literal reading ("replace the expired asset") sends
+           someone hunting for a replacement when the fix is usually one
+           sharing toggle. Name both, cheapest check first.
+
+           Reported 2026-08-19: a designer pasted a real, finished thumbnail
+           and got only "could not be verified", with nothing to act on. */
+        function _prodAssetStateText(state, guidance) {
+            switch (String(state || '')) {
+                /* PROVIDER-NEUTRAL FIRST, with the specifics kept.
+                   These three sentences named Drive and only Drive, on a probe
+                   that is entirely host-agnostic: probeAssetUrl classifies by
+                   HTTP status and body, and the allowlist has carried frame.io,
+                   next.frame.io, f.io, dropbox.com and Linear uploads alongside
+                   Drive since long before this copy was written. Now that
+                   attach is open to video, the readers most likely to see these
+                   are editors shipping Frame.io review links, being told to
+                   open a Drive menu that does not exist for them.
+                   The Drive steps are NOT deleted. The 2026-08-19 report that
+                   created this function was a designer who got "could not be
+                   verified" with nothing to act on, and the concrete Drive path
+                   is what fixed that for her -- it just stops being the only
+                   path named. */
+                case 'permission_denied':
+                    return 'That link is not shared with the review team. Open its sharing settings and give the team access — on Drive that is Share → General access → "Anyone with the link"; on Frame.io or Dropbox, a public review/share link. Then use Refresh access.';
+                case 'expired':
+                    return 'That link does not open. Most providers report the same "not found" whether the file was deleted OR simply never shared — so check sharing first (on Drive, Share → "Anyone with the link"), then Refresh access. If the file really was removed, attach the current one.';
+                case 'unavailable':
+                    return 'We could not open that link from the server. The usual cause is sharing: make it viewable by anyone with the link — Share → "Anyone with the link" on Drive, a public review link on Frame.io — then Refresh access. If it is already shared, retry: the access check gives up after 8 seconds.';
+            }
+            // `missing` and `invalid` already carry specific, actionable
+            // gateway copy; anything unknown keeps whatever the gateway said.
+            return String(guidance || 'The canonical deliverable could not be verified. Check access or attach a different link.');
+        }
+        function _prodWriteErrorText(error, issue, operation) {
+            const code = String(error && error.code || '');
+            if (code === 'write_conflict') return 'This issue changed elsewhere. Current values were reloaded; try again.';
+            if (code === 'identity_repair_required') {
+                return _prodIdentityRepairGateText(issue)
+                    || 'Linear identity repair is required. This saved issue stays read-only.';
+            }
+            if (code === 'team_is_linear_authoritative' || code === 'legacy_parity_not_allowed') return _prodWriteGateText(issue, operation) || 'This team is read-only right now.';
+            if (code === 'artifact_not_resolvable') {
+                return _prodAssetStateText(error && error.assetState, error && error.guidance);
+            }
+            /* This sentence used to refuse folders and never mention Frame.io,
+               which is backwards on both counts and is the shape the team
+               actually ships. The owner ruling of 2026-08-16 widened the slot
+               to accept a folder as well as a file, and the policy has said so
+               ever since (assetTypeAllowed, deliverable_file -> file OR
+               folder); Frame.io links resolve as folders and pass. What is
+               genuinely refused is a Google DOC, which is a brief rather than
+               the artwork, and an unsigned Linear upload, which is private to
+               Linear. Copy that names the wrong rule sends people to fix a link
+               that was already fine. */
+            if (code === 'invalid_artifact_url') return 'Use an HTTPS link to a Drive, Dropbox or Frame.io file or folder. A Google Doc is a brief, not a deliverable, and Linear uploads are private to Linear.';
+            if (code === 'artifact_card_projection_failed' || code === 'artifact_card_projection_scope_invalid') {
+                return 'The deliverable was not changed because its linked card could not be updated safely.';
+            }
+            if (code === 'operation_forbidden' || code === 'assignee_out_of_scope') return 'Your staff role cannot perform this action.';
+            if (error && (error.status === 401 || code === 'credentials_required')) return 'Your staff sign-in expired. Sign in again to write.';
+            if (error && error.status === 403) return 'This write is not allowed for the selected issue.';
+            /* Reported 2026-08-31 by an SMM and a video editor, an hour apart,
+               both trying to set a batch folder and both getting the sentence
+               below with nothing else. It was not one bug: EVERY refusal the
+               batch-asset path can raise landed here, because none of them had
+               a case above. So the one message the estate shows most often was
+               also the one carrying the least, and no reader -- staff or the
+               person they escalate to -- could tell an expired scope from a
+               dead RPC from a gate that had already refused client-side. */
+            if (code === 'write_gate_closed') {
+                /* Client-side, so it is deliberately NOT in the shared failure
+                   taxonomy below -- the gateway never sees this one. The gate
+                   has already computed the real sentence for this row, and it
+                   was being thrown away and replaced with "try again", which is
+                   the one instruction guaranteed not to work. */
+                return _prodWriteGateText(issue, operation)
+                    || 'This change is not allowed on this issue.';
+            }
+            /* Everything else defers to the estate's OWN failure taxonomy
+               (_writeUiFailureText) rather than a second table beside it.
+
+               The first version of this fix hand-wrote sentences for
+               entity_scope_unavailable, entity_lookup_unavailable and
+               native_response_refresh_failed, and told the reader that
+               retrying was unlikely to help for every code it did not name.
+               Codex caught both halves as P2s on PR 1192 and was right twice:
+
+                 * All three are ALREADY classified. entity_lookup_unavailable
+                   and native_response_refresh_failed sit in `wait` --
+                   "Transient: a dependency was unreachable and nothing was
+                   committed" -- where retrying IS the recovery, so blanket
+                   "retrying is unlikely to help" would have pushed staff to
+                   escalate recoverable outages. entity_scope_unavailable sits
+                   in `reload`, a stale-tab problem, and is raised by ordinary
+                   status/comment/due writes too -- so my batch-specific "the
+                   post needs its team set" would have been actively wrong for
+                   a deliverable that was merely missing a client slug, sending
+                   someone to repair a field that was never the cause.
+                 * A second copy of a rule that can disagree with the first is
+                   the exact drift this file keeps being bitten by.
+
+               _writeUiFailureText already does the whole job: specific text,
+               else class text, else it NAMES the unknown code and lets the
+               HTTP status decide whether waiting is worth suggesting. Which is
+               what this fix was for -- it just already existed. */
+            const shared = _writeUiFailureText(operation || 'write', code, error && error.status);
+            if (shared && shared.text) return shared.text;
+            return 'The change was not saved. Please try again.';
+        }
+        async function _prodGatewayWrite(issue, operation, fields, requestId, sourceEditedAt) {
+            if (!issue || !_prodCanWrite(issue, operation)) {
+                const blocked = new Error('write_gate_closed');
+                blocked.code = 'write_gate_closed';
+                throw blocked;
+            }
+            const pendingKey = issue.id + ':' + operation;
+            if (_prodState.writes.has(pendingKey)) return null;
+            const payload = Object.assign({
+                operation,
+                surface: 'production',
+                entity: 'deliverable',
+                id: issue.id,
+                client_slug: issue.authorityProject || issue.storedClientSlug || issue.project || '',
+                request_id: requestId || _prodWriteRequestId(operation),
+                source_edited_at: sourceEditedAt || new Date().toISOString()
+            }, fields || {});
+            if (operation === 'batch_asset' || operation === 'batch_description') {
+                /* The target is the BATCH, not the deliverable whose panel is
+                   open. Every sub-issue of a post shows the same two folder
+                   links because they are one row, so the write names that row
+                   and its clock -- reusing the updated_at of the deliverable
+                   here would compare a value against a timestamp from a
+                   different table and fail its CAS forever.
+                   batch_description rides the same retarget for the same
+                   reason: the text is on the batch row, so the CAS has to be
+                   against the batch clock. */
+                payload.entity = 'batch';
+                payload.id = String(issue.batchId || '');
+                let batchClock = '';
+                if (operation === 'batch_asset') {
+                    const writeSlot = String(fields && fields.slot || '');
+                    /* THE ROW THIS SLOT LIVES ON, NOT THIS DELIVERABLE'S
+                       (2026-09-05). The two folder links belong to the post,
+                       and 44 of 1,138 measured posts spread their rows over
+                       more than one batch row -- so writing the open row's own
+                       batch is how a link typed on the parent stayed invisible
+                       to all 32 sub-issues. The read names a target PER SLOT,
+                       because a post's slots can sit on different rows: aiming
+                       a whole panel at one row would point the Frame folder
+                       editor at a row whose column is empty, so clearing the
+                       link on screen would write a blank over a blank and the
+                       value would reappear. Editing a value where it already
+                       is means the edit lands where every seat reads it,
+                       instead of forking a second copy onto whichever row the
+                       editor happened to open.
+                       The CAS clock moves with the target: comparing this row's
+                       updated_at against another row's fails its CAS forever,
+                       the same trap batch_description was retargeted to avoid.
+                       Both come from the same read, so they cannot disagree.
+                       No target means an older gateway, an unread panel, or a
+                       gateway that could not establish which bucket belongs to
+                       this post alone -- all three fall back to the open row's
+                       own batch, exactly what shipped before 2026-09-05.
+                       THAT FALLBACK IS NOT A SAFE DEFAULT, it is the status quo
+                       one: if the reader is sitting on a bucket shared with
+                       another post, the write reaches that post too. It is left
+                       permissive deliberately. AGENTS.md's standing owner
+                       directive (2026-08-27, "I prefer things to be not strict
+                       than strict") says the browser must not encode a guess
+                       about state it cannot see as a refusal -- and a refusal
+                       here would be a dead end on a save that has always
+                       worked, to avert a case the gateway's own measurements
+                       put out of reach. Raised by Codex on #1294; the finding
+                       is right about the mechanism and the remedy belongs to
+                       the owner, not to this line. */
+                    const assetState = _prodState.assets.get(String(issue.id));
+                    const evidence = assetState && assetState.assets
+                        && assetState.assets[writeSlot] || null;
+                    const target = String(evidence && evidence.writeBatchId || '').trim();
+                    if (target) {
+                        payload.id = target;
+                        batchClock = String(evidence.writeBatchUpdatedAt || '').trim();
+                    }
+                }
+                const batch = _prodBatch(payload.id);
+                payload.expected_updated_at = batchClock
+                    || (batch ? String(batch.updated_at || '') : '');
+            } else if (operation !== 'comment') {
+                payload.expected_updated_at = issue.updatedRaw;
+                if (operation === 'status') payload.expected_status = issue.sourceStatus;
+            }
+            const previousDueDate = issue.dueRaw ? String(issue.dueRaw).slice(0, 10) : null;
+            _prodState.writes.set(pendingKey, payload.request_id);
+            _prodRender();
+            try {
+                const response = await fetch(PROD_WRITE_EF_URL, {
+                    method: 'POST',
+                    cache: 'no-store',
+                    headers: _syncviewEfHeaders({
+                        apikey: CAL_SUPABASE_ANON_KEY,
+                        Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json'
+                    }, PROD_WRITE_EF_URL),
+                    body: JSON.stringify(payload)
+                });
+                const json = await response.json().catch(() => ({}));
+                if (json && json.row) _prodApplyGatewayRow(json.row);
+                if (!response.ok || !json || json.ok !== true || json.native_committed !== true) {
+                    const error = new Error(String(json && json.error || 'write_failed'));
+                    error.status = response.status;
+                    error.code = String(json && json.error || 'write_failed');
+                    error.row = json && json.row || null;
+                    /* A batch write answers with `batch`, never `row`. A
+                       write_conflict on one therefore carried nothing the
+                       caller could adopt, so the loser restored its own stale
+                       text AND stale clock and every retry conflicted again
+                       against the same obsolete timestamp. Raised by review on
+                       #1203. */
+                    error.batch = json && json.batch || null;
+                    error.batchDescription = json && typeof json.description === 'string'
+                        ? json.description
+                        : null;
+                    error.assetState = String(json && json.asset_state || '');
+                    error.guidance = String(json && json.guidance || '');
+                    if (error.code === 'team_is_linear_authoritative' || error.code === 'legacy_parity_not_allowed') {
+                        _prodRefreshAuthority({ silent: true });
+                    }
+                    throw error;
+                }
+                const rowHasDueDate = !!json.row
+                    && Object.prototype.hasOwnProperty.call(json.row, 'due_date');
+                const committedDueDate = rowHasDueDate && json.row.due_date
+                    ? String(json.row.due_date).slice(0, 10)
+                    : null;
+                if (rowHasDueDate && (operation === 'due' || committedDueDate !== previousDueDate)) {
+                    // The receipt tells Workload boards in OTHER tabs to refetch,
+                    // so it goes out even when this tab has not loaded Workload.
+                    const receiptRow = json.row;
+                    svArea('workload').then(wl => wl.publishNativeDueReceipt(receiptRow), () => {});
+                }
+                return json;
+            } finally {
+                _prodState.writes.delete(pendingKey);
+                if (document.getElementById('prodRoot')) _prodRender();
+            }
+        }
+        /* Does this row still hold exactly what we optimistically wrote?
+         *
+         * A 409 write_conflict carries the authoritative row and
+         * _prodGatewayWrite applies it through _prodApplyGatewayRow BEFORE it
+         * throws, so on a conflict the row already holds the SERVER's values.
+         * Rolling back then discards the reload the toast is simultaneously
+         * telling the reader about, and leaves the OLD local status attached to
+         * the SERVER's updated_at -- a pair that fails its own CAS forever, so
+         * the retry the toast asks for can never succeed. Anything that no
+         * longer matches our patch is owned by something newer than us.
+         */
+        function _prodOptimisticStillOurs(entry) {
+            if (!entry || !entry.row || !entry.patch) return false;
+            /* Comparing the PATCHED FIELDS alone is not enough, and the case it
+             * misses is not exotic: another tab (or the same person on their
+             * phone) sets the SAME status, our write conflicts, and the 409
+             * carries an authoritative row whose status equals what we
+             * optimistically painted. Field-only, that reads as "untouched, roll
+             * it back" -- so the old value goes back on while the row keeps the
+             * SERVER's updated_at, and that pair fails its own CAS on every
+             * retry. The toast says "try again" and trying again can never work.
+             *
+             * `updated_at` is the discriminator that cannot coincide.
+             * `_prodApplyGatewayRow` mutates THIS row object and copies
+             * updated_at across, and a conflict exists precisely because the
+             * server's version differed from ours -- so if the server spoke, the
+             * version moved, whatever it said about the field. */
+            if (String(entry.row.updated_at == null ? '' : entry.row.updated_at)
+                !== String(entry.beforeUpdatedAt == null ? '' : entry.beforeUpdatedAt)) return false;
+            return Object.keys(entry.patch).every(field =>
+                String(entry.row[field] == null ? '' : entry.row[field])
+                    === String(entry.patch[field] == null ? '' : entry.patch[field]));
+        }
+        async function _prodRunPickerWrite(kind, ids, value) {
+            const operation = kind === 'assign' ? 'assignee' : kind;
+            const issues = (ids || []).map(_prodIssue).filter(Boolean);
+            if (!issues.length) return;
+            if (kind === 'status' && value === 'smm') {
+                const blockedArtifact = issues.map(_prodSmmArtifactGate).find(gate => !gate.ok);
+                if (blockedArtifact) {
+                    _prodToast(blockedArtifact.guidance);
+                    _prodEnsureAssets(blockedArtifact.issue.id, true);
+                    return;
+                }
+            }
+            if (kind === 'assign' && new Set(issues.map(issue => _prodWriteTeam(issue.team))).size > 1) {
+                _prodToast('Choose issues from one team before assigning.');
+                return;
+            }
+            const blocked = issues.find(issue => !_prodCanWrite(issue, operation));
+            if (blocked) {
+                _prodToast(_prodWriteGateText(blocked, operation));
+                return;
+            }
+            let completed = 0;
+            const fieldsFor = () => (kind === 'status'
+                ? { status: PROD_STATUS_FROM_ARTIFACT[value] || value }
+                : kind === 'assign'
+                    ? { assignee_id: value === '_' ? '' : value }
+                    : { due_date: value || '' });
+            /* Paint first, then persist.
+             *
+             * This loop is deliberately SEQUENTIAL -- the catch below names the
+             * failing issue by how many completed, which is the difference
+             * between "3 of 15 failed, here they are" and one vague toast. But
+             * nothing used to move on screen until a write came back, so even a
+             * single sub-issue sat unchanged for a full gateway round-trip, and
+             * fifteen sat for fifteen of them in series. Owner report
+             * 2026-08-25: "it takes quite a lot of time to change. It should be,
+             * like, immediate."
+             *
+             * So the rows take the new value locally up front and the writes
+             * confirm it. `_prodGatewayWrite` still applies the authoritative
+             * row on success (_prodApplyGatewayRow), so a server value that
+             * differs from the optimistic one still wins. Only rows that were
+             * never written are rolled back -- rolling back a completed one
+             * would discard a receipt that already landed.
+             */
+            const optimistic = issues.map(issue => {
+                const row = (_prodState.deliverables || [])
+                    .find(item => String(item && item.id || '') === String(issue.id));
+                if (!row) return null;
+                const patch = fieldsFor();
+                const before = {};
+                Object.keys(patch).forEach(field => { before[field] = row[field]; });
+                // The row's version BEFORE the optimistic paint. `patch` never
+                // contains updated_at (see fieldsFor), so this is untouched by
+                // the Object.assign below and only the server can move it.
+                const beforeUpdatedAt = row.updated_at;
+                Object.assign(row, patch);
+                return { row, before, patch, beforeUpdatedAt };
+            });
+            if (optimistic.some(Boolean)) {
+                _prodState.adapter = null;
+                _prodRender();
+            }
+            try {
+                for (const issue of issues) {
+                    /* null means an earlier change to this same field on this
+                       issue is still saving, so nothing was sent. Counting it
+                       as written toasted "Status updated" for a value the
+                       server never saw, and the first change's receipt then
+                       put the old value back. Same answer as the rename path
+                       (_prodCommitTitle): say so, and let the catch below put
+                       the row back to what is actually being saved. */
+                    const receipt = await _prodGatewayWrite(issue, operation, fieldsFor());
+                    if (!receipt) throw Object.assign(new Error('write_pending'), { code: 'write_pending' });
+                    completed++;
+                }
+                _prodToast(completed > 1 ? completed + ' issues updated' : (kind === 'status' ? 'Status updated' : kind === 'assign' ? 'Assignee updated' : 'Due date updated'));
+            } catch (error) {
+                const pendingOnly = !!error && error.code === 'write_pending';
+                // OPEN_REPAIRS 101: leave a server record of the refusal (no UI).
+                // A change held back by this tab's own in-flight write was never sent, so it is not one.
+                if (!pendingOnly) _writeUiRecordFailure('production', kind, error, { id: String(issues[completed] && issues[completed].id || '') });
+                let rolledBack = false;
+                optimistic.slice(completed).forEach(entry => {
+                    if (!entry) return;
+                    /* Only roll back a row that still holds exactly what we
+                     * optimistically wrote.
+                     *
+                     * A 409 write_conflict carries the authoritative row, and
+                     * _prodGatewayWrite applies it through _prodApplyGatewayRow
+                     * BEFORE it throws. Rolling that back would discard the
+                     * reload the toast is simultaneously telling the reader
+                     * about, and leave the OLD local status sitting on the
+                     * SERVER's updated_at -- a pair that then fails its own CAS
+                     * forever, so the retry the toast asks for can never
+                     * succeed. If the field no longer matches our patch,
+                     * something newer than us owns it; leave it alone. */
+                    if (!_prodOptimisticStillOurs(entry)) return;
+                    Object.assign(entry.row, entry.before);
+                    rolledBack = true;
+                });
+                if (rolledBack) {
+                    _prodState.adapter = null;
+                    _prodRender();
+                }
+                const current = issues[Math.min(completed, issues.length - 1)];
+                _prodToast(pendingOnly
+                    ? 'Another change to this sub-issue is still saving. Try again in a moment.'
+                    : _prodWriteErrorText(error, current, operation));
+            }
+        }
+        function _prodLabelColorStyle(label) {
+            return label && /^#[0-9a-f]{6}$/i.test(String(label.color || ''))
+                ? ' style="--prod-label-color:' + _calEscAttr(label.color) + '"'
+                : '';
+        }
+        function _prodLabelChipHTML(label) {
+            if (!label) return '';
+            const tip = label.description || label.name;
+            return '<span class="prod-label-chip"' + _prodLabelColorStyle(label)
+                + ' title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
+                + '<span class="prod-label-dot"></span><span>' + _calEsc(label.name) + '</span></span>';
+        }
+        function _prodLabelsButtonHTML(issue) {
+            const state = _prodLabelState(issue && issue.id);
+            let content = '<span class="prod-label-muted">Loading labels…</span>';
+            let info = 'Loading labels';
+            if (state && state.status === 'error') {
+                content = '<span class="prod-label-muted">Labels unavailable</span>';
+                info = state.error || 'Labels unavailable';
+            } else if (state && state.structural === true) {
+                /* Ready, empty, and NOT an invitation. "Add labels" on a batch
+                   parent would be the third promise this panel made that the
+                   gateway cannot keep. */
+                content = '<span class="prod-label-muted">No labels</span>';
+                info = "This is the post's batch parent — open its sub-issues to work on it.";
+            } else if (state && state.status === 'ready') {
+                content = state.selected.length
+                    ? state.selected.map(_prodLabelChipHTML).join('')
+                    : '<span class="prod-label-muted">Add labels</span>';
+                info = state.selected.length ? 'Labels: ' + state.selected.map(label => label.name).join(', ') : 'No labels selected';
+            }
+            if (state && state.saving) {
+                content += '<span class="prod-write-state">' + svBusyHtml('Saving…') + '</span>';
+                info += '|Saving labels';
+            } else if (state && state.writeError) {
+                info += '|' + state.writeError;
+            } else if (!_prodCanWrite(issue, 'labels')) {
+                const gate = _prodWriteGateText(issue, 'labels');
+                if (gate) info += '|' + gate;
+            } else {
+                info += '|Change labels';
+            }
+            return '<button type="button" class="prod-prop-btn prod-labels-btn" data-prod-prop="labels" data-prod-labels="'
+                + _calEscAttr(issue && issue.id || '') + '" data-prod-write="' + (_prodCanWrite(issue, 'labels') ? 'on' : 'off')
+                + '" aria-label="Labels" title="' + _calEscAttr(info.replace('|', ' · ')) + '" data-prod-tip="' + _calEscAttr(info)
+                + '" onclick="return _prodOpenLabels(event,' + _jsAttrArg(issue && issue.id || '') + ')">' + content + '</button>';
+        }
+        function _prodLabelsPopHTML(id) {
+            const issue = _prodIssue(id);
+            const state = _prodLabelState(id);
+            if (!state || state.status === 'loading') {
+                return '<div class="prod-label-state" data-prod-label-state="loading">Loading the Linear label catalog…</div>';
+            }
+            if (state.structural === true) {
+                /* No Retry here. A Retry is an offer to try again, and this one
+                   could never have succeeded: the parent has no deliverable row
+                   and no Linear issue, so the read is 404 by construction and
+                   not by circumstance. */
+                return '<div class="prod-label-state" data-prod-label-state="structural">'
+                    + _calEsc("A batch parent has no Linear issue of its own, so it carries no labels. Open a sub-issue to label the work.")
+                    + '</div>';
+            }
+            if (state.status === 'error') {
+                return '<div class="prod-label-state is-error" data-prod-label-state="error">' + _calEsc(state.error)
+                    + '<br><button class="prod-label-retry" type="button" data-prod-label-retry>Retry</button></div>';
+            }
+            const writable = !!(issue && _prodCanWrite(issue, 'labels'));
+            const selected = new Set(state.selectedIds || []);
+            const rows = (state.catalog || []).map((label, index) => {
+                const checked = selected.has(label.id);
+                const tip = label.description || label.name;
+                return '<button type="button" class="prod-label-option" data-prod-label-option="' + index + '" data-prod-label-search="'
+                    + _calEscAttr((label.name + ' ' + label.description).toLowerCase()) + '" aria-disabled="' + (writable && !state.saving ? 'false' : 'true')
+                    + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">'
+                    + '<span class="prod-label-check" role="checkbox" aria-checked="' + (checked ? 'true' : 'false') + '"></span>'
+                    + '<span class="prod-label-dot"' + _prodLabelColorStyle(label) + '></span>'
+                    + '<span class="prod-label-option-copy"><span class="prod-label-option-name">' + _calEsc(label.name) + '</span>'
+                    + (label.description ? '<span class="prod-label-option-desc">' + _calEsc(label.description) + '</span>' : '')
+                    + '</span></button>';
+            }).join('');
+            const empty = '<div class="prod-label-state" data-prod-label-state="empty">No labels are available in the Linear catalog.</div>';
+            const gate = writable ? '' : _prodWriteGateText(issue, 'labels');
+            return '<div class="prod-pop-search"><input data-prod-label-search-input placeholder="Search labels…" aria-label="Search labels"></div>'
+                + '<div class="prod-pop-list" data-prod-label-list>' + (rows || empty) + '</div>'
+                + (state.saving ? '<div class="prod-label-lock">Saving the complete selected label set…</div>'
+                    : gate ? '<div class="prod-label-lock">' + _calEsc(gate) + '</div>' : '');
+        }
+        function _prodWireLabelsPop(pop, id) {
+            if (!pop) return;
+            const retry = pop.querySelector('[data-prod-label-retry]');
+            if (retry) retry.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                _prodEnsureLabels(id, true);
+            });
+            const input = pop.querySelector('[data-prod-label-search-input]');
+            if (input) {
+                input.addEventListener('input', () => {
+                    const query = String(input.value || '').trim().toLowerCase();
+                    let shown = 0;
+                    pop.querySelectorAll('[data-prod-label-option]').forEach(row => {
+                        const match = !query || String(row.getAttribute('data-prod-label-search') || '').includes(query);
+                        row.style.display = match ? '' : 'none';
+                        if (match) shown++;
+                    });
+                    _prodPickerEmptyState(pop, shown);
+                });
+                input.addEventListener('keydown', event => {
+                    event.stopPropagation();
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        _prodClearLayer();
+                    }
+                });
+                setTimeout(() => { try { input.focus(); } catch (e) {} }, 0);
+            }
+            pop.querySelectorAll('[data-prod-label-option]').forEach(row => row.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                const state = _prodLabelState(id);
+                const issue = _prodIssue(id);
+                if (!state || state.status !== 'ready' || state.saving || !issue || !_prodCanWrite(issue, 'labels')) {
+                    if (issue && !_prodCanWrite(issue, 'labels')) _prodToast(_prodWriteGateText(issue, 'labels'));
+                    return;
+                }
+                const label = state.catalog[Number(row.getAttribute('data-prod-label-option'))];
+                if (!label) return;
+                const next = new Set(state.selectedIds || []);
+                if (next.has(label.id)) next.delete(label.id);
+                else next.add(label.id);
+                _prodRunLabelsWrite(id, [...next]);
+            }));
+        }
+        async function _prodRunLabelsWrite(id, labelIds) {
+            const issue = _prodIssue(id);
+            const state = _prodLabelState(id);
+            if (!issue || !state || state.status !== 'ready' || state.saving) return;
+            if (_prodState.writes.has(String(id || '') + ':labels')) return;
+            if (!_prodCanWrite(issue, 'labels')) {
+                _prodToast(_prodWriteGateText(issue, 'labels'));
+                return;
+            }
+            const staffIdentity = _syncviewStaffIdentityForHeaders();
+            if (!staffIdentity) return;
+            const verificationEpoch = _syncviewStaffVerificationEpoch;
+            const identitySignature = _syncviewStaffIdentitySignature(staffIdentity);
+            const requestToken = _prodNextLabelRequestToken(id);
+            const identityStillCurrent = () => verificationEpoch === _syncviewStaffVerificationEpoch
+                && identitySignature === _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders());
+            const requestStillCurrent = () => identityStillCurrent()
+                && requestToken === _prodState.labelRequestTokens.get(String(id || ''));
+            state.saving = true;
+            state.writeError = '';
+            _prodRefreshLabelSurfaces(id);
+            try {
+                const json = await _prodGatewayWrite(issue, 'labels', { label_ids: labelIds,
+                    ...(state.catalogVersion ? { catalog_version: state.catalogVersion } : {}) });
+                if (!json) {
+                    if (!identityStillCurrent()) return;
+                    const current = _prodLabelState(id) || state;
+                    current.saving = false;
+                    _prodState.labels.set(String(id), current);
+                    _prodRefreshLabelSurfaces(id);
+                    _prodEnsureLabels(id, true);
+                    return;
+                }
+                if (!requestStillCurrent()) {
+                    // A newer read may have observed the pre-commit selection.
+                    // Re-read only after this guarded write has completed so
+                    // the latest request converges on the committed labels.
+                    if (identityStillCurrent()) _prodEnsureLabels(id, true);
+                    return;
+                }
+                _prodAdoptLabelPayload(id, json, state.catalog);
+                _prodToast('Labels updated');
+                _prodRefreshLabelSurfaces(id);
+            } catch (error) {
+                _writeUiRecordFailure('production', 'labels', error, { id: String(id) });
+                if (!requestStillCurrent()) {
+                    if (identityStillCurrent()) _prodEnsureLabels(id, true);
+                    return;
+                }
+                const current = _prodLabelState(id) || state;
+                current.saving = false;
+                current.writeError = _prodWriteErrorText(error, issue, 'labels');
+                _prodState.labels.set(String(id), current);
+                _prodToast(current.writeError);
+                _prodRefreshLabelSurfaces(id);
+                _prodEnsureLabels(id, true);
+            }
+        }
+        function _prodOpenLabels(event, id) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const x = event ? event.clientX : innerWidth / 2;
+            const y = event ? event.clientY : 160;
+            const pop = _prodLayerPop('', x, y);
+            pop.classList.add('prod-label-pop');
+            pop.setAttribute('data-prod-label-pop', String(id || ''));
+            pop.innerHTML = _prodLabelsPopHTML(id);
+            _prodPlacePop(pop, x, y);
+            _prodWireLabelsPop(pop, id);
+            _prodEnsureLabels(id, false);
+            return false;
+        }
+        function _prodDueIso(value) {
+            if (!value) return '';
+            if (value instanceof Date) return _prodIsoFromDate(value);
+            return _prodParseDue(value) || '';
+        }
+        function _prodCommentDraftAudience(id, audience) {
+            const draft = _prodCommentDraftFor(id);
+            audience = audience === 'client' ? 'client' : 'internal';
+            if (draft.audience !== audience) draft.requestId = '';
+            draft.audience = audience;
+        }
+        function _prodComposerKeydown(event, id) {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                event.preventDefault();
+                const form = event.currentTarget && event.currentTarget.form;
+                if (form && form.requestSubmit) form.requestSubmit();
+                else _prodSubmitComment(event, id);
+            }
+        }
+        // F43 canonical-thread composer. The Phase-2 top-level-only copies of
+        // these four functions were removed (C3 step 1): a later declaration
+        // already replaced them everywhere, and an ES module refuses duplicates.
+        /* The comment and reply composer keeps its unsaved text in the shared
+           draft store (131), keyed by the deliverable: it survives a reload and a
+           new tab, is dropped when the comment is acknowledged, and an edit of an
+           existing comment is never stored (the server already holds that text). */
+        function _prodCommentDraftClient(id) {
+            const issue = _prodIssue(id);
+            return String((issue && (issue.project || issue.clientSlug)) || '');
+        }
+        function _prodCommentDraftFor(id) {
+            id = String(id || '');
+            if (!_prodState.commentDrafts.has(id)) {
+                const fresh = {
+                    body: '', audience: 'internal', requestId: '', action: 'add',
+                    commentId: '', parentId: '', expectedVersion: null,
+                    expectedUpdatedAt: '', error: '', lifecycleKey: '',
+                    lifecycleRequestId: '', currentBody: '', rebased: false, restored: false
+                };
+                const kept = _svDraftRead('prod', _prodCommentDraftClient(id), id, 'comment');
+                if (kept) {
+                    fresh.body = kept.text;
+                    fresh.parentId = String(kept.meta.parentId || '');
+                    fresh.audience = kept.meta.audience === 'client' ? 'client' : 'internal';
+                    fresh.restored = true;
+                    /* Text that was already sent once (the tab closed or reloaded
+                       before the answer) keeps that send's request id, so a second
+                       press replays the same comment instead of posting a second
+                       one; the server derives the comment id from it. Only for the
+                       exact text it was minted for (OPEN_REPAIRS 404). */
+                    if (kept.meta.requestId && String(kept.meta.sentBody || '') === kept.text) fresh.requestId = String(kept.meta.requestId);
+                }
+                _prodState.commentDrafts.set(id, fresh);
+            }
+            return _prodState.commentDrafts.get(id);
+        }
+        function _prodCommentDraftKeep(id, draft) {
+            if (!draft || draft.action !== 'add') return;
+            _svDraftSave('prod', _prodCommentDraftClient(id), String(id), 'comment', draft.body,
+                { parentId: draft.parentId || '', audience: draft.audience || 'internal',
+                    requestId: draft.requestId || '', sentBody: draft.requestId ? draft.body : '' });
+        }
+        function _prodDraftDiscard(id) {
+            id = String(id || '');
+            _svDraftClear('prod', _prodCommentDraftClient(id), id, 'comment');
+            const draft = _prodCommentDraftFor(id);
+            draft.body = ''; draft.parentId = ''; draft.restored = false; draft.requestId = ''; draft.error = '';
+            _prodRender();
+            return false;
+        }
+        function _prodCommentDraftInput(id, body) {
+            const draft = _prodCommentDraftFor(id);
+            body = String(body || '');
+            if (draft.body !== body) draft.requestId = '';
+            draft.body = body;
+            draft.error = '';
+            _prodCommentDraftKeep(id, draft);
+        }
+        function _prodCommentBegin(id, action, commentId, discardUnsent) {
+            const draft = _prodCommentDraftFor(id);
+            const comment = _prodComments.find(id, commentId);
+            action = action === 'edit' ? 'edit' : 'add';
+            /* There is one composer per card. A comment typed and not yet sent
+               used to be wiped the moment Reply or Edit was clicked on another
+               comment, with no warning. Reply now carries the typed text into
+               the reply; Edit has to put the old comment's text in the box, so
+               it asks first. */
+            let unsent = draft.action === 'add' && String(draft.body || '').trim() ? draft.body : '';
+            /* NEVER ACROSS AUDIENCES. A reply takes its thread's audience and
+               the composer shows no audience switch for a reply. Carrying an
+               unsent INTERNAL comment into a reply on a client-visible thread
+               would post staff-only words where the client reads them (found by
+               an independent review of the first version of this change, before
+               it shipped). Text is carried only into a thread of the audience it
+               was typed for; otherwise the person is asked, as for Edit. */
+            const crossesAudience = action === 'add' && comment && unsent
+                && String(comment.audience || 'internal') !== String(draft.audience || 'internal');
+            if (crossesAudience && !discardUnsent) {
+                showConfirm('Discard your unsent comment?',
+                    'You typed a comment marked ' + (draft.audience === 'client' ? 'client-visible' : 'internal') + ', and this thread is '
+                    + (comment.audience === 'client' ? 'client-visible' : 'internal') + '. It will not be moved into the reply. Send it first, or discard it and reply.',
+                    () => { _prodCommentBegin(id, 'add', commentId, true); }, 'Discard and reply');
+                return false;
+            }
+            if (crossesAudience) unsent = '';
+            if (action === 'edit' && comment && unsent && !discardUnsent) {
+                showConfirm('Discard your unsent comment?',
+                    'You typed a comment that is not sent yet. Editing another comment replaces it in the box.',
+                    () => { _prodCommentBegin(id, 'edit', commentId, true); }, 'Discard and edit');
+                return false;
+            }
+            draft.action = action;
+            draft.commentId = action === 'edit' && comment ? comment.id : '';
+            draft.parentId = action === 'add' && comment ? (comment.parent_id || comment.id) : '';
+            draft.body = action === 'edit' && comment ? comment.body : unsent;
+            draft.audience = comment ? comment.audience : 'internal';
+            draft.expectedVersion = comment ? comment.version : null;
+            draft.expectedUpdatedAt = comment ? comment.row_updated_at : '';
+            draft.currentBody = comment ? comment.body : '';
+            draft.restored = false;
+            draft.rebased = false;
+            draft.requestId = '';
+            draft.error = '';
+            // The stored copy follows the carried text to its new thread.
+            if (unsent && action === 'add') _prodCommentDraftKeep(id, draft);
+            _prodRender();
+            setTimeout(() => {
+                const form = document.querySelector('[data-prod-comment-form="' + CSS.escape(String(id || '')) + '"]');
+                const input = form && form.querySelector('[data-prod-comment-input]');
+                if (input) input.focus();
+            }, 0);
+            return false;
+        }
+        function _prodCommentCancel(id) {
+            _svDraftClear('prod', _prodCommentDraftClient(id), String(id || ''), 'comment');
+            _prodState.commentDrafts.delete(String(id || ''));
+            _prodRender();
+            return false;
+        }
+        async function _prodRebaseCommentEditDraft(id, draft, error) {
+            if (!draft || draft.action !== 'edit' || Number(error && error.status) !== 409) return false;
+            const commentId = String(draft.commentId || '');
+            await _prodComments.readCanonical(id);
+            if (_prodState.commentDrafts.get(String(id || '')) !== draft
+                || draft.action !== 'edit'
+                || String(draft.commentId || '') !== commentId) return false;
+            const refreshed = _prodComments.find(id, commentId);
+            if (!refreshed
+                || !Number.isInteger(Number(refreshed.version))
+                || !String(refreshed.row_updated_at || '').trim()) {
+                draft.error = 'The current comment could not be reloaded. Your draft is preserved; refresh before retrying.';
+                return false;
+            }
+            draft.expectedVersion = Number(refreshed.version);
+            draft.expectedUpdatedAt = String(refreshed.row_updated_at).trim();
+            draft.currentBody = String(refreshed.body || '');
+            draft.rebased = true;
+            // The retained draft now targets a different canonical CAS
+            // snapshot, so it must own a fresh idempotency identity.
+            draft.requestId = '';
+            draft.lifecycleRequestId = '';
+            draft.error = 'A newer version was loaded. Your draft is preserved; retry applies it to the current comment.';
+            return true;
+        }
+        function _prodComposerHTML(issue) {
+            const writable = _prodCanWrite(issue, 'comment');
+            const gate = _prodWriteGateText(issue, 'comment');
+            if (!writable) {
+                return '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><button class="prod-composer-box" type="button" data-prod-disabled="composer" onclick="_prodToast(' + _jsAttrArg(gate) + ');return false" title="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '">' + _calEsc(gate) + '</button></div>';
+            }
+            const draft = _prodCommentDraftFor(issue.id);
+            const pending = _prodWritePending(issue.id, 'comment');
+            const context = draft.action === 'edit' ? 'Editing comment' : draft.parentId ? 'Replying to thread' : '';
+            const canOfferClient = _prodIssueClientCommentSurfaceKnown(issue);
+            if (!canOfferClient && draft.audience === 'client') draft.audience = 'internal';
+            const visibility = canOfferClient
+                ? '<button class="prod-comment-action" type="button" onclick="_prodCommentDraftAudience(' + _jsAttrArg(issue.id) + ',' + _jsAttrArg(draft.audience === 'client' ? 'internal' : 'client') + ');_prodRender()">' + (draft.audience === 'client' ? 'Client-visible' : 'Internal') + '</button>'
+                : '<span class="prod-write-state" data-prod-client-visible-disabled="1" title="Only works when a matching Samples card is linked to this deliverable.">Internal</span>';
+            const restoredNote = (draft.restored && draft.action === 'add' && String(draft.body || '').trim())
+                ? _svDraftNoteHtml('onclick="_prodDraftDiscard(' + _jsAttrArg(issue.id) + ')"') : '';
+            return restoredNote + '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><form class="prod-composer-form" data-prod-comment-form="' + _calEscAttr(issue.id) + '" onsubmit="return _prodSubmitComment(event,' + _jsAttrArg(issue.id) + ')">'
+                + (context ? '<div class="prod-composer-actions"><b class="prod-write-state">' + _calEsc(context) + '</b><span class="prod-spacer"></span><button class="prod-comment-action" type="button" onclick="_prodCommentCancel(' + _jsAttrArg(issue.id) + ')">Cancel</button></div>' : '')
+                + '<textarea class="prod-composer-input" data-prod-comment-input="1" maxlength="20000" placeholder="' + (draft.parentId ? 'Write a reply...' : draft.action === 'edit' ? 'Edit comment...' : 'Write a comment...') + '" oninput="_prodCommentDraftInput(' + _jsAttrArg(issue.id) + ',this.value)" onkeydown="_prodComposerKeydown(event,' + _jsAttrArg(issue.id) + ')"' + (pending ? ' disabled' : '') + '>' + _calEsc(draft.body) + '</textarea>'
+                + '<div class="prod-composer-actions">' + (draft.action === 'add' && !draft.parentId ? visibility : '') + '<span class="prod-spacer"></span>'
+                + (draft.error ? '<span class="prod-write-state is-error" role="alert">' + _calEsc(draft.error) + '</span>' : pending ? '<span class="prod-write-state" role="status">' + svBusyHtml('Saving...') + '</span>' : '<span class="prod-write-state" data-prod-keyboard-hint>Ctrl/Cmd Enter</span>')
+                + '<button class="prod-composer-submit" type="submit"' + (pending ? ' disabled' : '') + '>' + (pending ? svBusyHtml('Saving...') : draft.action === 'edit' ? 'Save edit' : draft.parentId ? 'Reply' : 'Comment') + '</button></div></form></div>';
+        }
+        function _prodSubmitComment(event, id) {
+            if (event) event.preventDefault();
+            const issue = _prodIssue(id);
+            const form = event && event.currentTarget && event.currentTarget.tagName === 'FORM'
+                ? event.currentTarget
+                : document.querySelector('[data-prod-comment-form="' + CSS.escape(String(id || '')) + '"]');
+            const input = form && form.querySelector('[data-prod-comment-input]');
+            const draft = _prodCommentDraftFor(id);
+            if (input) _prodCommentDraftInput(id, input.value);
+            if (!String(draft.body || '').trim()) {
+                draft.error = 'Write a comment first.';
+                _prodRender();
+                return false;
+            }
+            if (!draft.requestId) draft.requestId = _prodWriteRequestId('comment');
+            _prodCommentDraftKeep(id, draft);   // the stored copy carries the request id before the write leaves
+            const comment = {
+                action: draft.action || 'add',
+                body: String(draft.body).trim(),
+                audience: draft.audience
+            };
+            if (draft.parentId) comment.parent_id = draft.parentId;
+            if (draft.action === 'edit') {
+                comment.id = draft.commentId;
+                comment.expected_version = draft.expectedVersion;
+                comment.expected_updated_at = draft.expectedUpdatedAt;
+            }
+            draft.error = '';
+            _prodGatewayWrite(issue, 'comment', { comment }, draft.requestId).then(result => {
+                if (!result) return;
+                const finishedAction = draft.action;
+                const wasReply = !!draft.parentId;
+                // The server acknowledged it: drop the stored copy of exactly this text.
+                _svDraftClearIf('prod', _prodCommentDraftClient(id), String(id), 'comment', comment.body);
+                _prodState.commentDrafts.delete(String(id));
+                _prodComments.adopt(id, result.comment);
+                _prodComments.refresh(id);
+                _prodToast(finishedAction === 'edit' ? 'Comment updated' : wasReply ? 'Reply added' : 'Comment added');
+            }).catch(async error => {
+                _writeUiRecordFailure('production', 'comment', error, { id: String(id) });
+                draft.error = _prodWriteErrorText(error, issue, 'comment');
+                if (error && error.status === 409) {
+                    if (draft.action === 'edit') {
+                        try {
+                            await _prodRebaseCommentEditDraft(id, draft, error);
+                        } catch (refreshError) {
+                            draft.error = 'A newer version exists, but it could not be loaded. Your draft is preserved; refresh before retrying.';
+                        }
+                    } else {
+                        _prodComments.refresh(id);
+                    }
+                }
+                _prodRender();
+            });
+            return false;
+        }
+        function _prodCommentLifecycle(id, commentId, action) {
+            const issue = _prodIssue(id);
+            const comment = _prodComments.find(id, commentId);
+            if (!issue || !comment) return false;
+            const state = _prodCommentDraftFor(id);
+            const key = [action, comment.id, comment.version, comment.row_updated_at].join(':');
+            // A second click on the same button while its own write is out is not
+            // a second request, and must not earn the "was not sent" message below.
+            if (state.lifecyclePendingKey === key) return false;
+            state.lifecyclePendingKey = key;
+            if (state.lifecycleKey !== key) {
+                state.lifecycleKey = key;
+                state.lifecycleRequestId = _prodWriteRequestId('comment-' + action);
+            }
+            state.error = '';
+            _prodGatewayWrite(issue, 'comment', {
+                comment: {
+                    action,
+                    id: comment.id,
+                    expected_version: comment.version,
+                    expected_updated_at: comment.row_updated_at
+                }
+            }, state.lifecycleRequestId).then(result => {
+                state.lifecyclePendingKey = '';
+                state.lifecycleKey = '';
+                state.lifecycleRequestId = '';
+                /* Nothing came back: another comment write on this card was
+                   still saving, so this Resolve, Reopen or Delete was never
+                   sent (every comment write on a card shares one slot). It
+                   used to end here with no message and the thread unchanged. */
+                if (!result) {
+                    state.error = 'Another change to this card’s comments was still saving, so that one was not sent. Try it again.';
+                    _prodRender();
+                    return;
+                }
+                _prodComments.adopt(id, result && result.comment);
+                _prodComments.refresh(id);
+            }).catch(error => {
+                state.lifecyclePendingKey = '';
+                _writeUiRecordFailure('production', 'comment_lifecycle', error, { id: String(id) });
+                state.error = _prodWriteErrorText(error, issue, 'comment');
+                _prodComments.refresh(id);
+                _prodRender();
+            });
+            return false;
+        }
+        function _prodClearBoardDropFx() {
+            document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
+            document.querySelectorAll('.prod-card-dragging, .pcard-dragging').forEach(el => el.classList.remove('prod-card-dragging', 'pcard-dragging'));
+            _prodState.dragProject = '';
+        }
+        function _prodBoardDragStart(e) {
+            if (!_prodEnabled() || !document.getElementById('prodRoot')) return;
+            const card = e.target && e.target.closest ? e.target.closest('.prod-card[data-prod-client-card]') : null;
+            if (!card) return;
+            const id = card.getAttribute('data-prod-client-card') || '';
+            if (!_prodClient(id)) return;
+            _prodState.dragProject = id;
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                try { e.dataTransfer.setData('text/plain', id); } catch (err) {}
+            }
+            card.classList.add('prod-card-dragging', 'pcard-dragging');
+        }
+        function _prodBoardDragOver(e) {
+            if (!_prodEnabled() || !_prodState.dragProject) return;
+            const col = e.target && e.target.closest ? e.target.closest('[data-prod-col]') : null;
+            if (!col) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            const client = _prodClient(_prodState.dragProject);
+            if (client && _prodBoardStatus(client.status) === col.getAttribute('data-prod-col')) {
+                document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
+                return;
+            }
+            if (!col.classList.contains('prod-col-drop')) {
+                document.querySelectorAll('.prod-col-drop').forEach(el => el.classList.remove('prod-col-drop'));
+                col.classList.add('prod-col-drop');
+            }
+        }
+        function _prodBoardDrop(e) {
+            if (!_prodEnabled() || !_prodState.dragProject) return;
+            const col = e.target && e.target.closest ? e.target.closest('[data-prod-col]') : null;
+            if (!col) return;
+            e.preventDefault();
+            _prodReadonlyGuard();
+            _prodClearBoardDropFx();
+        }
+        /* `allowImages` is OFF by default, and the default is the security
+           property rather than a convenience.
+
+           This renderer is SHARED. _prodLinkify draws descriptions, live
+           comment bodies (_prodCommentHTML) and archived comment bodies -- and
+           comments are the one surface CLIENTS write on, through their review
+           links. Rendering an image unconditionally would let a comment author
+           post `![x](https://their-host/track)` and have every staff browser
+           that opens the thread fetch it: a tracking pixel that reports the
+           reader's IP address and the exact moment they read it.
+           `referrerpolicy=no-referrer` hides which page, not who or when.
+
+           A description is staff-authored -- the write is admin/SMM only on
+           both a deliverable and a batch parent -- so it opts in. Everything
+           else keeps link-only behaviour by omission, which is the direction a
+           mistake should fail in. Raised by review on PR 1204. */
+        function _prodLinkifyInline(s, allowImages) {
+            s = _calEsc(s || '');
+            const st = [];
+            const keep = h => {
+                st.push(h);
+                return 'XMDTOK' + (st.length - 1) + 'ENDMDTOK';
+            };
+            const linkLabel = l => String(l || '')
+                .replace(/^\*\*([^*]+)\*\*$/, '<strong>$1</strong>')
+                .replace(/^__([^_]+)__$/, '<strong>$1</strong>')
+                .replace(/^`([^`]+)`$/, '<code>$1</code>');
+            const anchor = u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
+            const namedAnchor = (l, u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + linkLabel(l) + '</a>';
+            const trimLinkTail = u => {
+                let suffix = '';
+                while (u) {
+                    if (u.endsWith('**')) {
+                        suffix = '**' + suffix;
+                        u = u.slice(0, -2);
+                    } else if (u.endsWith('*')) {
+                        suffix = '*' + suffix;
+                        u = u.slice(0, -1);
+                    } else if (u.endsWith('&gt;')) {
+                        suffix = '&gt;' + suffix;
+                        u = u.slice(0, -4);
+                    } else if (/[)\].,!?;]$/.test(u)) {
+                        suffix = u.slice(-1) + suffix;
+                        u = u.slice(0, -1);
+                    } else {
+                        break;
+                    }
+                }
+                return { url: u, suffix };
+            };
+            s = s.replace(/`([^`]+)`/g, (m, c) => keep('<code>' + c + '</code>'));
+            /* IMAGES, and they must be matched BEFORE links.
+               `![alt](url)` contains `[alt](url)`, so the link rules below would
+               eat the inner half and leave a stray `!` in front of an anchor --
+               which is exactly what a description carrying a pasted screenshot
+               rendered as, because nothing here treated it as image syntax.
+
+               HTTPS ONLY, deliberately. Not a style rule: `javascript:` and
+               `data:` in an img src are an XSS surface, and plain http would be
+               blocked as mixed content anyway, so admitting either would only
+               produce a broken image with a worse failure mode. Anything that
+               is not https falls through to the link rules and renders as an
+               ordinary link, which is the honest outcome for a URL this cannot
+               display.
+
+               `referrerpolicy=no-referrer` because the SyncView URL carries the
+               client slug in its query string, and a remote image host must not
+               be told which client's board is open. `loading=lazy` because a
+               description with several screenshots is otherwise several
+               full-size fetches on a panel the reader may never scroll. */
+            /* `tabindex` and `role=link`: the image opens full size on click
+               (delegated, see _prodDescriptionImageOpen), and a keyboard user
+               has to be able to reach it and press Enter. No handler
+               attribute on the element itself -- that is the shape the alt
+               text must never be able to forge. */
+            const imageTag = (alt, u) => '<img class="prod-desc-image" src="' + u + '"'
+                + ' alt="' + (String(alt || '').trim() || 'Pasted image') + '"'
+                + ' tabindex="0" role="link" title="Open full size"'
+                + ' loading="lazy" decoding="async" referrerpolicy="no-referrer">';
+            /* B2: a brief whose Linear links were rewritten carries
+               `syncview-media:<occurrence id>` -- an internal reference, never
+               a URL. The server projection (description_read) signs it into a
+               fresh https URL before this sees it; anything still in the
+               reference form here was NOT resolved (projection unavailable,
+               older deploy, stale render), so it is drawn as an honest
+               placeholder, never an <img> and never a link. Runs in every
+               mode so comments cannot print it as a bare token either. */
+            const mediaPending = (alt) => '<span class="prod-desc-media-pending" data-syncview-media-pending="1" role="img"'
+                + ' aria-label="Image not loaded">Image not loaded' + (String(alt || '').trim() ? ': ' + String(alt).trim() : '') + '</span>';
+            s = s.replace(/!?\[([^\]]*)\]\((?:&lt;)?syncview-media:[0-9a-f-]{36}(?:&gt;)?\)/g, (m, l) => keep(mediaPending(l)));
+            s = s.replace(/syncview-media:[0-9a-f-]{36}/g, () => keep(mediaPending('')));
+            if (allowImages) {
+                s = s.replace(/!\[([^\]]*)\]\(&lt;(https:\/\/.*?)&gt;\)/g, (m, l, u) => keep(imageTag(l, u)));
+                s = s.replace(/!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/g, (m, l, u) => keep(imageTag(l, u)));
+            }
+            s = s.replace(/\[([^\]]+)\]\(&lt;(https?:\/\/.*?)&gt;\)/g, (m, l, u) => keep(namedAnchor(l, u)));
+            s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, l, u) => keep(namedAnchor(l, u)));
+            s = s.replace(/(https?:\/\/[^\s<]+)/g, (m, u) => {
+                const out = trimLinkTail(u);
+                return keep(anchor(out.url)) + out.suffix;
+            });
+            s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+            s = s.replace(/(^|\s)__([^_]+)__(?=\s|$|[.,!?])/g, '$1<strong>$2</strong>');
+            s = s.replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<em>$2</em>');
+            return s.replace(/XMDTOK(\d+)ENDMDTOK/g, (m, i) => st[+i]);
+        }
+        function _prodNormalizeMarkdownLine(line) {
+            return String(line || '')
+                .replace(/^\*{4}(?=\S)/, '**')
+                .replace(/(\*\*[^*]+:\*\*)\s+\*\*(?=\[[^\]]+\]\(<https?:\/\/)/g, '$1 ')
+                .replace(/:\s+\*\*(?=\[[^\]]+\]\(<https?:\/\/)/g, ': ');
+        }
+        function _prodMarkdownBlockish(line) {
+            const trimmed = String(line || '').trim();
+            return /^---+$/.test(trimmed) || /^#{1,4}\s+/.test(trimmed);
+        }
+        // PORT-DELTA: artifact linkify is namespaced and uses host escape helpers.
+        function _prodLinkify(s, options) {
+            const allowImages = !!(options && options.images);
+            const lines = String(s || '').replace(/\r\n?/g, '\n').split('\n');
+            const parts = lines.map((line, ix) => {
+                line = _prodNormalizeMarkdownLine(line);
+                const trimmed = line.trim();
+                if (!trimmed) {
+                    const prev = _prodNormalizeMarkdownLine(lines[ix - 1] || '');
+                    const next = _prodNormalizeMarkdownLine(lines[ix + 1] || '');
+                    if (_prodMarkdownBlockish(prev) || _prodMarkdownBlockish(next)) return null;
+                    return '';
+                }
+                if (/^#{1,4}\s+/.test(trimmed)) {
+                    return '<span class="prod-md-heading">' + _prodLinkifyInline(trimmed.replace(/^#{1,4}\s+/, ''), allowImages) + '</span>';
+                }
+                if (/^---+$/.test(trimmed)) return '<hr class="prod-md-rule">';
+                if (/^[-*]\s+/.test(trimmed)) {
+                    return '<span class="prod-md-bullet"><span class="prod-md-bullet-mark">•</span><span>' + _prodLinkifyInline(trimmed.replace(/^[-*]\s+/, ''), allowImages) + '</span></span>';
+                }
+                return _prodLinkifyInline(line, allowImages);
+            }).filter(part => part !== null);
+            /* A heading, rule or bullet is a block and already ends its line.
+               Joining every part with <br> put a spare empty line after each
+               of them (2026-09-06, found by laying the in-place editor over
+               the read view: a bullet list was followed by two blank lines
+               where the source had one). Only an inline line takes the
+               break; a blank source line still yields its own. */
+            const blockPart = part => /^<(span class="prod-md-(heading|bullet)"|hr class="prod-md-rule")/.test(part) || /<img [^>]*>\s*$/.test(part);
+            return parts.map((part, ix) => part + (ix < parts.length - 1 && !blockPart(part) ? '<br>' : '')).join('');
+        }
+        function _prodCommentTruthy(value) {
+            if (value === true || value === 1) return true;
+            return ['true', '1', 'yes'].includes(String(value == null ? '' : value).trim().toLowerCase());
+        }
+        function _prodCommentNormalize(row, index) {
+            row = row && typeof row === 'object' ? row : {};
+            const explicitId = String(row.stable_id || row.id || row.comment_id || row.linear_comment_id || '').trim();
+            const hidden = _prodCommentTruthy(row.hidden);
+            const deleted = _prodCommentTruthy(row.deleted) || _prodCommentTruthy(row.is_deleted) || !!String(row.deleted_at || '').trim();
+            const sourceCreatedAt = String(row.source_created_at || '').trim();
+            const sourceUpdatedAt = String(row.source_updated_at || '').trim();
+            const createdAt = sourceCreatedAt || String(row.created_at || row.createdAt || row.ts || '').trim();
+            // production_comments.updated_at is the database ingestion clock,
+            // not proof that the source comment was edited. Only fall back to
+            // legacy updated_at when the endpoint supplied no source clocks.
+            const legacyUpdatedAt = !sourceCreatedAt && !sourceUpdatedAt
+                ? String(row.updated_at || row.updatedAt || '').trim()
+                : '';
+            const updatedAt = sourceUpdatedAt || legacyUpdatedAt || createdAt;
+            const author = hidden ? '' : String(row.author || row.author_name || row.user_name || row.actor || row.role || 'Unknown author').trim();
+            const body = hidden || deleted ? '' : String(row.body == null ? '' : row.body);
+            const fallbackSeed = [row.source || '', row.parent_id || row.parentId || '', createdAt, author, body, index == null ? '' : index].join('\u0000');
+            const id = explicitId || ('legacy-' + _prodHashText(fallbackSeed));
+            const role = String(row.role || '').trim().toLowerCase();
+            const audienceValue = String(row.audience || '').trim().toLowerCase();
+            const audience = audienceValue === 'client' || audienceValue === 'internal'
+                ? audienceValue
+                : role === 'client' ? 'client' : 'internal';
+            const attachments = (Array.isArray(row.attachments) ? row.attachments : []).map((asset, assetIndex) => {
+                asset = asset && typeof asset === 'object' ? asset : {};
+                const url = String(asset.url || asset.rescued_url || '').trim();
+                let valid = false;
+                try {
+                    const parsed = new URL(url);
+                    valid = parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+                } catch (e) {}
+                const rawState = String(asset.state || '').trim().toLowerCase();
+                const state = ['missing','invalid','checking','available','expired','permission_denied','unavailable'].includes(rawState)
+                    ? rawState
+                    : valid ? 'unavailable' : 'invalid';
+                return {
+                    id: String(asset.id || asset.attachment_id || assetIndex),
+                    title: String(asset.title || asset.name || 'Comment attachment').trim(),
+                    url: valid ? url : '',
+                    state
+                };
+            });
+            const createdMs = Date.parse(createdAt);
+            const updatedMs = Date.parse(updatedAt);
+            return {
+                id,
+                parent_id: String(row.parent_id || row.parentId || '').trim(),
+                author: author || 'Unknown author',
+                role,
+                audience,
+                body,
+                created_at: createdAt,
+                updated_at: updatedAt,
+                row_updated_at: String(row.row_updated_at || row.updated_at || '').trim(),
+                version: Number.isInteger(Number(row.version)) ? Number(row.version) : 1,
+                attachments,
+                component: String(row.component || '').trim(),
+                is_tweak: _prodCommentTruthy(row.is_tweak),
+                // Number(null) is 0, which made every canonical comment with no
+                // round read back as round 0 (OPEN_REPAIRS 382).
+                round: _writeUiCommentRound(row.round),
+                can_edit: _prodCommentTruthy(row.can_edit),
+                can_delete: _prodCommentTruthy(row.can_delete),
+                can_resolve: _prodCommentTruthy(row.can_resolve),
+                source_only: row.source_only === true,
+                source_surface: ['calendar', 'sxr'].includes(row.source_surface) ? row.source_surface : '',
+                source_audience: ['client', 'internal'].includes(row.source_audience) ? row.source_audience : '',
+                parent_unavailable: row.parent_unavailable === true,
+                feedback_origin: ['native', 'linear', 'legacy', 'bridge'].includes(row.feedback_origin) ? row.feedback_origin : '',
+                tweak_known: typeof row.is_tweak === 'boolean' && row.tweak_known !== false,
+                edited: !deleted && (!!String(row.edited_at || '').trim() || _prodCommentTruthy(row.edited)
+                    || (Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs > createdMs + 1000)),
+                deleted,
+                hidden,
+                done: !!String(row.resolved_at || '').trim() || _prodCommentTruthy(row.done) || _prodCommentTruthy(row.resolved),
+                // Resolve PROVENANCE, surfaced so a canonical row can carry it.
+                // The importer already preserves both into production_comments
+                // (scripts/f42-card-comment-import.js), but normalize used
+                // resolved_at only as a boolean and dropped the name entirely —
+                // so adoption replaced a resolved legacy comment with a row
+                // that had lost who marked it done and showed the INGESTION
+                // time instead of when it was actually resolved.
+                resolved_at: String(row.resolved_at || '').trim(),
+                resolved_by_name: String(row.resolved_by_name || row.done_by || '').trim(),
+                attachments,
+            };
+        }
+        function _prodCommentMerge(existing, incoming) {
+            const byId = new Map();
+            const absorb = list => (Array.isArray(list) ? list : []).forEach((row, index) => {
+                const normalized = _prodCommentNormalize(row, index);
+                if (normalized.id) byId.set(normalized.id, normalized);
+            });
+            absorb(existing);
+            absorb(incoming);
+            return Array.from(byId.values()).filter(row => !row.hidden).sort((a, b) => {
+                const aa = Date.parse(a.created_at || a.updated_at || '');
+                const bb = Date.parse(b.created_at || b.updated_at || '');
+                if (Number.isFinite(aa) && Number.isFinite(bb) && aa !== bb) return aa - bb;
+                if (Number.isFinite(aa) !== Number.isFinite(bb)) return Number.isFinite(aa) ? -1 : 1;
+                return String(a.id).localeCompare(String(b.id));
+            });
+        }
+        function _prodCommentTime(comment) {
+            const raw = String(comment && (comment.created_at || comment.updated_at) || '').trim();
+            const ms = Date.parse(raw);
+            if (!raw || !Number.isFinite(ms)) return { text: 'Time unavailable', raw: '' };
+            const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+            if (mins < 1) return { text: 'just now', raw };
+            if (mins < 60) return { text: mins + 'm ago', raw };
+            const hrs = Math.round(mins / 60);
+            if (hrs < 24) return { text: hrs + 'h ago', raw };
+            const days = Math.round(hrs / 24);
+            if (days < 7) return { text: days + 'd ago', raw };
+            return { text: new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), raw };
+        }
+        /* "Resolved 2h ago", in the reader's own time like every other comment
+           stamp. The line used to print the stored value as it came, a raw UTC
+           timestamp. A value that is not a date is shown as it is. */
+        function _prodCommentResolvedWhen(resolvedAt) {
+            const when = _prodCommentTime({ created_at: resolvedAt });
+            return when.raw ? when.text : String(resolvedAt || '');
+        }
+        function _prodCommentHTML(comment) {
+            const c = _prodCommentNormalize(comment);
+            if (c.hidden) return '';
+            const time = _prodCommentTime(c);
+            const sourceLabel = c.source_only ? (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' source'
+                : ({ native: 'Native comment', linear: 'Linear import', legacy: 'Imported feedback', bridge: 'Linked feedback' }[c.feedback_origin] || 'Origin unverified');
+            const audienceLabel = c.source_only ? (c.source_audience === 'client' ? 'Card: client-visible' : c.source_audience === 'internal' ? 'Card: internal' : 'Visibility not recorded')
+                : c.audience === 'client' ? 'Client-visible' : 'Internal';
+            const pills = '<span class="prod-comment-pill">' + _calEsc(audienceLabel) + '</span>'
+                + '<span class="prod-comment-pill">' + _calEsc(sourceLabel) + '</span>'
+                + (['video', 'graphic'].includes(c.component) ? '<span class="prod-comment-pill">' + (c.component === 'video' ? 'Video' : 'Graphics') + '</span>' : '')
+                + (c.tweak_known && c.is_tweak ? '<span class="prod-comment-pill">Tweak' + (c.round > 0 ? ' · Round ' + _calEsc(String(c.round)) : '') + '</span>' : '')
+                + (c.done ? '<span class="prod-comment-pill">Resolved</span>' : c.tweak_known && c.is_tweak ? '<span class="prod-comment-pill">Open</span>' : '');
+            const edited = c.edited ? '<span class="prod-comment-edited">(edited)</span>' : '';
+            const body = c.deleted ? 'Comment deleted.' : _prodLinkify(c.body);
+            const attachments = c.deleted || !c.attachments.length ? '' : '<div class="prod-comment-assets">'
+                + c.attachments.map(asset => '<div class="prod-comment-asset"><span class="prod-asset-label">' + _calEsc(asset.title) + '</span>'
+                    + (asset.url ? '<a href="' + _calEscAttr(asset.url) + '" target="_blank" rel="noopener noreferrer">' + _calEsc(_prodFileLinkLabel(asset.url)) + '</a>' : '<span class="prod-asset-value">No usable link</span>')
+                    + '<span class="prod-asset-state" data-state="' + _calEscAttr(asset.state) + '">' + _calEsc(_prodAssetStateLabel(asset.state)) + '</span></div>').join('') + '</div>';
+            const issueId = String(_prodState.openId || '');
+            const actions = c.deleted || c.source_only ? '' : '<div class="prod-comment-actions">'
+                + (!c.done ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'add\',' + _jsAttrArg(c.id) + ')">Reply</button>' : '')
+                + (c.can_edit ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'edit\',' + _jsAttrArg(c.id) + ')">Edit</button>' : '')
+                + (c.can_resolve && !c.parent_id ? '<button class="prod-comment-action" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',' + _jsAttrArg(c.done ? 'unresolve' : 'resolve') + ')">' + (c.done ? 'Reopen' : 'Resolve') + '</button>' : '')
+                + (c.can_delete ? '<button class="prod-comment-action is-danger" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',\'delete\')">Delete</button>' : '')
+                + '</div>';
+            return '<div class="prod-comment' + (c.parent_id ? ' is-reply' : '') + (c.deleted ? ' is-deleted' : '') + '" data-prod-comment-id="' + _calEscAttr(c.id) + '">'
+                + _prodAvatar(null, 18)
+                + '<div class="prod-comment-main"><div class="prod-comment-meta"><span class="prod-comment-author">' + _calEsc(c.author) + '</span>'
+                + '<span aria-hidden="true">·</span><time' + (time.raw ? ' datetime="' + _calEscAttr(time.raw) + '" title="' + _calEscAttr(time.raw) + '"' : '') + '>' + _calEsc(time.text) + '</time>'
+                + edited + pills + '</div><div class="prod-comment-body">' + body + '</div>' + attachments
+                + (c.done && c.resolved_at ? '<div class="prod-feedback-context" title="' + _calEscAttr(c.resolved_at) + '">Resolved ' + _calEsc(_prodCommentResolvedWhen(c.resolved_at)) + (c.resolved_by_name ? ' by ' + _calEsc(c.resolved_by_name) : '') + '</div>' : '')
+                + (c.source_only ? '<div class="prod-feedback-context">Read-only here; manage on the original ' + (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' card.'
+                    + (c.parent_unavailable ? ' Original reply parent is unavailable.' : '') + '</div>' : '')
+                + actions + '</div></div>';
+        }
+        function _prodCommentLoadingHTML() {
+            return Array.from({ length: 2 }, () => '<div class="prod-comment-loading" role="status" aria-label="Loading comments"><span class="prod-skeleton" style="width:18px;height:18px;border-radius:50%;"></span><span class="prod-comment-loading-copy"><span class="prod-skeleton" style="height:11px;width:110px;"></span><span class="prod-skeleton" style="height:12px;width:min(360px,82%);"></span></span></div>').join('');
+        }
+        function _prodIssueClientCommentSurfaceKnown(issue) {
+            const row = issue && issue.raw && typeof issue.raw === 'object' ? issue.raw : {};
+            const team = String(issue && issue.team || row.team || '').trim().toLowerCase();
+            return String(row.origin || '').trim().toLowerCase() === 'samples'
+                && !!String(row.card_id || '').trim()
+                && (team === 'video' || team === 'graphics');
+        }
+        function _prodCardClientCommentSurfaceKnown(surface, post, component) {
+            if (surface !== 'sxr' || !post || !String(post.id || '').trim()) return false;
+            if (component !== 'video' && component !== 'graphic') return false;
+            return !!_writeUiNativeId(post, component);
+        }
+        function _prodVerifiedClientCommentSurfaceContext(surface, post, component, deliverableId) {
+            if (!_prodCardClientCommentSurfaceKnown(surface, post, component)) return null;
+            let cap = null;
+            let current = false;
+            try {
+                cap = _syncviewClientEntryCapability;
+                current = !!(_isClientLink
+                    && _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun));
+            } catch (e) {}
+            if (!current || !cap || !cap.verified || cap.view !== 'sample-reviews') return null;
+            let mountedSlug = '';
+            try { mountedSlug = sxrClientSlug(sxrState && sxrState.client); } catch (e) {}
+            const rowSlug = String(post.client_slug || post.client || '').trim();
+            if (!mountedSlug || mountedSlug !== String(cap.slug || '').trim()) return null;
+            if (rowSlug && rowSlug !== mountedSlug) return null;
+            if (String(_writeUiNativeId(post, component)) !== String(deliverableId || '')) return null;
+            return Object.freeze({
+                source_surface: 'sxr',
+                card_id: String(post.id),
+                component
+            });
+        }
+        function _prodVerifiedClientCommentMutationContext(surface, post, component, deliverableId) {
+            if (!_isClientLink) return null;
+            const expected = _prodVerifiedClientCommentSurfaceContext(
+                surface, post, component, deliverableId
+            );
+            const read = post
+                && post._canonicalCommentReads
+                && post._canonicalCommentReads[String(deliverableId || '')];
+            const verified = read && read.clientSurface;
+            return expected
+                && read.status === 'ready'
+                && read.client === true
+                && _prodClientCommentSurfaceKey(verified)
+                    === _prodClientCommentSurfaceKey(expected)
+                ? verified
+                : null;
+        }
+        function _prodClientCommentSurfaceKey(value) {
+            const source = value && typeof value === 'object' ? value : {};
+            const sourceSurface = String(source.source_surface || '').trim().toLowerCase();
+            const cardId = String(source.card_id || '').trim();
+            const component = String(source.component || '').trim().toLowerCase();
+            return sourceSurface === 'sxr'
+                && !!cardId
+                && (component === 'video' || component === 'graphic')
+                ? [sourceSurface, cardId, component].join('|')
+                : '';
+        }
+        /* FRONT-DOOR mutation context (2026-08-14) - the client-side half of the
+           gateway comment repair for the two populations PR 1064 routed legacy:
+           every CALENDAR-surface client comment, and the UNLINKED samples
+           thread. Returns the binding fields the widened server contract
+           verifies, or null, and null always means fail-legacy - never
+           fail-open, never a raw gateway refusal at the client.
+
+           A non-null context requires ALL of:
+           - the client_comment_gateway_enabled runtime flag is ON (primed by
+             the same fetch as write_ui_reroute_clients; absent/malformed =
+             off), so the owner controls rollout and deploy order can never
+             route a client at a server that does not yet hold the widened
+             contract;
+           - a verified, current client-entry capability whose slug matches the
+             mounted surface state AND the card row (the same binding discipline
+             _prodVerifiedClientCommentSurfaceContext applies to linked sxr);
+           - a card that names a deliverable id (the gateway address - a card
+             with no native id cannot make a native write), whose crosswalk row
+             proves the server will accept it: either crosswalk VALID (the row
+             is card-bound to THIS card - the strict exact-card predicate
+             governs and the presented card_id will match), or a mismatch on
+             card_id ALONE with the deliverable side UNBOUND (origin, team and
+             client_slug all match - exactly what clientCommentFrontDoorTargetAllowed
+             verifies server-side). A row bound to a DIFFERENT card, a wrong
+             team, wrong slug, wrong origin, an unresolved or errored crosswalk
+             all return null and stay legacy. */
+        async function _prodClientCommentGatewayContext(surface, post, component) {
+            if (!_isClientLink) return null;
+            if (surface !== 'calendar' && surface !== 'sxr') return null;
+            if (component !== 'video' && component !== 'graphic') return null;
+            if (!post || !String(post.id || '').trim()) return null;
+            const deliverableId = _writeUiNativeId(post, component);
+            if (!deliverableId) return null;
+            try { await _writeUiPrimeRerouteFlag(); } catch (e) { return null; }
+            if (!_clientCommentGatewayOn()) return null;
+            const capabilityBound = () => {
+                let cap = null;
+                let current = false;
+                try {
+                    cap = _syncviewClientEntryCapability;
+                    current = !!(_isClientLink
+                        && _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun));
+                } catch (e) { return false; }
+                if (!current || !cap || !cap.verified) return false;
+                if (surface === 'sxr' && cap.view !== 'sample-reviews') return false;
+                if (surface === 'calendar'
+                    && (cap.view === 'sample-reviews' || cap.view === 'samples')) return false;
+                let mountedSlug = '';
+                try {
+                    mountedSlug = surface === 'sxr'
+                        ? sxrClientSlug(sxrState && sxrState.client)
+                        : calClientSlug(calState && calState.client);
+                } catch (e) { return false; }
+                if (!mountedSlug || mountedSlug !== String(cap.slug || '').trim()) return false;
+                const rowSlug = String(post.client_slug || post.client || '').trim();
+                if (rowSlug && rowSlug !== mountedSlug) return false;
+                return true;
+            };
+            if (!capabilityBound()) return null;
+            if (!_prodCrosswalkVerdict(post, deliverableId, component)) {
+                try { await _prodResolveCardCrosswalk(surface, post, [component]); } catch (e) { return null; }
+                // The resolve awaited the network; the card binding, the flag
+                // and the client-entry capability must all still hold.
+                if (deliverableId !== _writeUiNativeId(post, component)) return null;
+                if (!_clientCommentGatewayOn() || !capabilityBound()) return null;
+            }
+            const verdict = _prodCrosswalkVerdict(post, deliverableId, component);
+            if (!verdict) return null;
+            const cardBound = verdict.state === 'valid';
+            const cardUnbound = verdict.state === 'mismatch'
+                && Array.isArray(verdict.fields)
+                && verdict.fields.length === 1
+                && verdict.fields[0] === 'card_id'
+                && verdict.card_unbound === true;
+            if (!cardBound && !cardUnbound) return null;
+            return Object.freeze({
+                source_surface: surface,
+                card_id: String(post.id),
+                component
+            });
+        }
+        function _prodFeedbackState(value, previous) {
+            const statuses = ['complete', 'unmapped', 'source_unavailable', 'source_incomplete', 'source_limit', 'source_changed', 'link_changed'];
+            if (!value || value.version !== 1 || !statuses.includes(value.status) || !Array.isArray(value.rows)) {
+                return { status: 'unavailable', complete: false, rows: previous && previous.rows || [], retained: !!(previous && previous.rows && previous.rows.length), scope: previous && previous.scope || null };
+            }
+            const sameScope = !!(previous && previous.scope && value.scope)
+                && JSON.stringify(previous.scope) === JSON.stringify(value.scope);
+            const retained = (value.status === 'source_unavailable' || value.retain_previous === true && ['source_incomplete', 'source_limit'].includes(value.status))
+                && sameScope && previous.rows && previous.rows.length;
+            const incoming = value.rows.filter(row => row && row.source_only === true);
+            return { ...value, complete: value.status === 'complete' && value.complete === true,
+                rows: retained ? [...new Map([...previous.rows, ...incoming].map(row => [String(row.id), row])).values()] : incoming, retained: !!retained };
+        }
+        function _prodFeedbackHTML(feedback, canonicalRows, id, incompleteCanonical) {
+            if (!feedback) return '';
+            const labels = {
+                complete: 'Feedback from the linked card was checked. Earlier versions and resolution history are not included.',
+                unmapped: 'This issue has no verified Calendar or Samples card link. Other feedback may be missing.',
+                source_unavailable: 'Feedback from the linked card could not load. SyncLinear comments remain available.',
+                source_incomplete: 'Some feedback could not be read. The visible notes are not a complete record.',
+                source_limit: 'Some feedback could not be loaded because this record is too large. The view is incomplete.',
+                source_changed: 'Feedback changed while it was loading. Refresh to check it again.',
+                link_changed: 'The original card link has changed. Its notes are withheld until the link is verified.',
+                unavailable: 'Feedback from the original card is unavailable. The view is incomplete.'
+            };
+            const visibleCanonical = new Map((canonicalRows || []).map(row => [String(row.id), row]));
+            const sourceRows = (feedback.rows || []).filter(row => {
+                const canonical = row.covered_by && visibleCanonical.get(String(row.covered_by));
+                return !canonical || !Number.isInteger(row.covered_version) || !row.covered_updated_at
+                    || Number(canonical.version) !== row.covered_version
+                    || String(canonical.row_updated_at || canonical.updated_at || '') !== String(row.covered_updated_at);
+            });
+            const incomplete = !feedback.complete || incompleteCanonical;
+            const message = (labels[feedback.status] || labels.unavailable)
+                + (feedback.retained ? ' Previously loaded card notes are shown and may be out of date.' : '')
+                + (incompleteCanonical ? ' Some SyncLinear comments may still be missing.' : '');
+            return '<div class="prod-feedback-status' + (incomplete ? ' is-error' : '') + '" role="status" data-prod-feedback-state="' + _calEscAttr(incomplete ? 'incomplete' : 'complete') + '">'
+                + _calEsc(message) + (incomplete ? ' <button class="prod-comment-state-action" data-prod-feedback-refresh="' + _calEscAttr(id) + '" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Refresh feedback</button>' : '') + '</div>'
+                + (sourceRows.length ? '<div class="prod-feedback-source"><div class="prod-feedback-heading">From the original card</div>' + sourceRows.map(_prodCommentHTML).join('') + '</div>' : '');
+        }
+        const _prodComments = (() => {
+            const states = new Map();
+            let generation = 0;
+            const stateFor = id => states.get(String(id || '')) || null;
+            const repaint = id => { if (id && _prodState.quietIds.has(String(id))) return; try { _prodRender(); } catch (e) {} };
+            const clientSurfaceFor = value => {
+                const source = value && typeof value === 'object' ? value : {};
+                const sourceSurface = String(source.source_surface || '').trim().toLowerCase();
+                const cardId = String(source.card_id || '').trim();
+                const component = String(source.component || '').trim().toLowerCase();
+                return sourceSurface === 'sxr'
+                    && !!cardId
+                    && (component === 'video' || component === 'graphic')
+                    ? { source_surface: 'sxr', card_id: cardId, component }
+                    : null;
+            };
+            const authHeaders = () => _syncviewEfHeaders({
+                apikey: CAL_SUPABASE_ANON_KEY,
+                Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                Accept: 'application/json',
+                'Content-Type': 'application/json'
+            }, PROD_COMMENTS_EF_URL);
+            async function load(id, options) {
+                id = String(id || '').trim();
+                options = options || {};
+                if (!id) return;
+                const loadIssue = typeof _prodIssue === 'function' ? _prodIssue(id) : null;
+                // A batch id (`bat_`, `b1_b_`, or a two-team `bat_...::uuid`)
+                // is never a deliverable, so it is a batch parent even before
+                // the rows that mint it have loaded. A cold `?d=bat_...` link
+                // asked the reader during boot, got its 403, and kept "not
+                // available to your team" on the post (OPEN_REPAIRS 543).
+                if ((loadIssue && loadIssue.syntheticBatchParent === true) || /^(?:bat|b1_b)_/i.test(id)) {
+                    // A batch parent has no comment thread of its own; the
+                    // reader would answer with the scope error. Show the calm
+                    // empty state instead — the composer already explains that
+                    // work happens on the sub-issues.
+                    states.set(id, {
+                        status: 'ready', items: [], cursor: null, hasMore: false,
+                        loadingMore: false, moreError: '', clientSurface: null,
+                        clientSurfaceVerified: false
+                    });
+                    repaint(id);
+                    return stateFor(id);
+                }
+                const append = !!options.append;
+                const previous = stateFor(id);
+                const requestedClientSurface = clientSurfaceFor(options.clientSurface);
+                const previousClientSurface = clientSurfaceFor(previous && previous.clientSurface);
+                const bindingChanged = !!requestedClientSurface
+                    && _prodClientCommentSurfaceKey(requestedClientSurface)
+                        !== _prodClientCommentSurfaceKey(previousClientSurface);
+                // A lifecycle prewrite read must replace every cached page.
+                // Newest-page refresh normally preserves already-loaded older
+                // rows for display, but that would let an old-page lifecycle
+                // cursor survive without being fetched from canonical truth.
+                const replace = !append && options.replace === true;
+                // One deliverable may be opened from more than one card over its
+                // lifetime. A new exact SXR binding is a new authorization
+                // context, never a refresh of the prior card's verified state.
+                const current = bindingChanged || replace ? null : previous;
+                const clientSurface = requestedClientSurface || previousClientSurface;
+                if (append && (!current || current.status !== 'ready' || current.loadingMore || !current.cursor)) return;
+                if (!append && current && !options.force) return;
+                if (_isClientLink && !clientSurface) {
+                    states.set(id, {
+                        status: 'forbidden', items: [], cursor: null, hasMore: false,
+                        loadingMore: false, moreError: '', clientSurface: null,
+                        clientSurfaceVerified: false
+                    });
+                    repaint(id);
+                    return stateFor(id);
+                }
+                let hasClientCredential = false;
+                try { hasClientCredential = !!(_isClientLink && _syncviewClientWriteToken()); } catch (e) {}
+                if (!_syncviewStaffIdentityForHeaders() && !hasClientCredential) {
+                    states.set(id, {
+                        status: 'signin', items: [], cursor: null, hasMore: false,
+                        loadingMore: false, moreError: '', clientSurface,
+                        clientSurfaceVerified: false
+                    });
+                    repaint(id);
+                    return stateFor(id);
+                }
+                const requestGeneration = generation;
+                const requestIdentity = JSON.stringify(_syncviewStaffIdentityForHeaders() || null);
+                const token = (previous && previous.token || 0) + 1;
+                const refreshing = !append && !!options.refresh && !!current && current.status === 'ready';
+                if (append) states.set(id, { ...current, token, loadingMore: true, moreError: '' });
+                else if (refreshing) states.set(id, { ...current, token, refreshing: true, loadingMore: false, refreshError: '' });
+                else states.set(id, {
+                    status: 'loading', items: [], cursor: null, hasMore: false,
+                    loadingMore: false, refreshing: false, moreError: '',
+                    refreshError: '', pagesLoaded: 0, clientSurface,
+                    clientSurfaceVerified: false, token
+                });
+                repaint(id);
+                const cursor = append && current ? current.cursor : null;
+                /* A read that never answers used to sit on the skeleton for the
+                   life of the page. The error branch below and its Retry button
+                   already existed -- they were simply unreachable, because a
+                   stalled fetch never rejects, so nothing ever left 'loading'.
+                   Reported 2026-08-31: every issue opened on a slow connection
+                   showed the placeholder rows for ever, and the only way back
+                   was to POST a comment (which starts a fresh read, by then
+                   racing nothing). The Frame.io link arrives AS a comment, so a
+                   thread that never loads is also a link the editor cannot see.
+                   The abort turns that dead end into the Retry the UI already
+                   draws. */
+                const timeoutCtl = typeof AbortController === 'function' ? new AbortController() : null;
+                let timedOut = false;
+                const timeoutTimer = timeoutCtl ? setTimeout(() => {
+                    timedOut = true;
+                    try { timeoutCtl.abort(); } catch (e) {}
+                }, PROD_COMMENTS_READ_TIMEOUT_MS) : 0;
+                try {
+                    const requestBody = {
+                        deliverable_id: id,
+                        limit: PROD_COMMENTS_PAGE_SIZE,
+                        before: cursor || null
+                    };
+                    if (clientSurface) Object.assign(requestBody, clientSurface);
+                    const includeFeedback = !_isClientLink && !clientSurface && options.canonicalOnly !== true;
+                    if (includeFeedback) requestBody.include_feedback = true;
+                    const response = await fetch(PROD_COMMENTS_EF_URL, {
+                        method: 'POST',
+                        headers: authHeaders(),
+                        cache: 'no-store',
+                        signal: timeoutCtl ? timeoutCtl.signal : undefined,
+                        body: JSON.stringify(requestBody)
+                    });
+                    const json = await response.json().catch(() => ({}));
+                    if (generation !== requestGeneration || !stateFor(id) || stateFor(id).token !== token) return;
+                    if (requestIdentity !== JSON.stringify(_syncviewStaffIdentityForHeaders() || null)) { clear(id); return; }
+                    if (response.status === 401 || response.status === 403) {
+                        states.set(id, {
+                            status: response.status === 401 ? 'signin' : 'forbidden',
+                            items: [], cursor: null, hasMore: false,
+                            loadingMore: false, refreshing: false, moreError: '',
+                            refreshError: '', pagesLoaded: 0, clientSurface,
+                            clientSurfaceVerified: false, token
+                        });
+                        repaint(id);
+                        return stateFor(id);
+                    }
+                    if (!response.ok) throw new Error('Comments read failed: HTTP ' + response.status);
+                    const rawPage = Array.isArray(json.comments) ? json.comments : Array.isArray(json.items) ? json.items : [];
+                    // The reader enforces this server-side. Keep the real client
+                    // surface fail-closed if a stale/misconfigured deployment
+                    // ever returns an internal row anyway.
+                    const page = clientSurface
+                        ? rawPage.filter(row => row && String(row.audience || '').trim().toLowerCase() === 'client')
+                        : rawPage;
+                    const candidateCursor = json.next_cursor || json.nextCursor || null;
+                    const nextCursor = candidateCursor && typeof candidateCursor === 'object'
+                        && String(candidateCursor.created_at || '').trim()
+                        && String(candidateCursor.id || '').trim()
+                        ? { created_at: String(candidateCursor.created_at), id: String(candidateCursor.id) }
+                        : null;
+                    // Revalidating the newest page must not discard pages the user
+                    // already loaded. Stable-id merge applies edits/tombstones while
+                    // the deepest cursor remains authoritative after page 2+.
+                    const priorItems = (append || refreshing) && current ? current.items : [];
+                    const priorPages = current ? Math.max(1, Number(current.pagesLoaded || 1)) : 0;
+                    const preserveDeepCursor = refreshing && priorPages > 1;
+                    states.set(id, {
+                        status: 'ready',
+                        items: _prodCommentMerge(priorItems, page),
+                        feedback: includeFeedback ? _prodFeedbackState(json.feedback, current && current.feedback)
+                            : !clientSurface && !_isClientLink ? previous && previous.feedback || _prodFeedbackState(null, null) : null,
+                        pageIncomplete: !Array.isArray(json.comments) && !Array.isArray(json.items)
+                            || (json.has_more === true || json.hasMore === true) && !nextCursor,
+                        cursor: preserveDeepCursor ? current.cursor : nextCursor,
+                        hasMore: preserveDeepCursor ? current.hasMore : !!nextCursor && (json.has_more !== false && json.hasMore !== false),
+                        loadingMore: false,
+                        refreshing: false,
+                        moreError: '',
+                        refreshError: '',
+                        pagesLoaded: append ? priorPages + 1 : refreshing ? priorPages : 1,
+                        clientSurface,
+                        clientSurfaceVerified: !!(clientSurface
+                            && hasClientCredential
+                            && json.canonical_thread === true
+                            && String(json.audience_scope || '').trim().toLowerCase() === 'client'),
+                        token,
+                    });
+                } catch (e) {
+                    if (generation !== requestGeneration || !stateFor(id) || stateFor(id).token !== token) return;
+                    if (requestIdentity !== JSON.stringify(_syncviewStaffIdentityForHeaders() || null)) { clear(id); return; }
+                    // A timeout is not the same event as a refusal, and saying so
+                    // is the difference between "try again" and "something is
+                    // broken". Both land on the same Retry control.
+                    const slow = timedOut || (e && e.name === 'AbortError');
+                    if (append && current) states.set(id, { ...current, token, loadingMore: false, moreError: slow ? 'Older comments took too long to load.' : 'Older comments could not load.' });
+                    else if (refreshing && current) states.set(id, { ...current, token, refreshing: false, loadingMore: false, refreshError: slow ? 'Comments took too long to refresh.' : 'Comments could not refresh.' });
+                    else states.set(id, {
+                        status: 'error', items: [], cursor: null, hasMore: false,
+                        loadingMore: false, refreshing: false, moreError: '',
+                        refreshError: '', pagesLoaded: 0, clientSurface,
+                        clientSurfaceVerified: false, token, timedOut: slow
+                    });
+                } finally {
+                    if (timeoutTimer) clearTimeout(timeoutTimer);
+                }
+                repaint(id);
+                return stateFor(id);
+            }
+            function ensure(id) {
+                if (!stateFor(id)) load(id);
+            }
+            function refresh(id) {
+                const current = stateFor(id);
+                // _prodRender() may call ensure() immediately before an explicit
+                // reopen/refresh. Reuse that in-flight request instead of racing it.
+                if (current && (current.status === 'loading' || current.refreshing)) return;
+                load(id, { force: true, refresh: true });
+            }
+            function retry(id) {
+                states.delete(String(id || ''));
+                load(id, { force: true });
+            }
+            function loadOlder(id) {
+                load(id, { append: true });
+            }
+            function find(id, commentId) {
+                const state = stateFor(id);
+                return state && Array.isArray(state.items)
+                    ? state.items.find(row => String(row.id) === String(commentId)) || null
+                    : null;
+            }
+            function adopt(id, row) {
+                if (!row) return;
+                const state = stateFor(id);
+                if (!state || state.status !== 'ready') return;
+                states.set(String(id), { ...state, items: _prodCommentMerge(state.items, [row]) });
+                repaint(id);
+            }
+            async function readCanonical(id, options) {
+                options = options || {};
+                await load(id, {
+                    force: true,
+                    refresh: true,
+                    replace: options.replace === true,
+                    canonicalOnly: true,
+                    clientSurface: options.clientSurface || null
+                });
+                for (let page = 1; page < 20; page++) {
+                    const state = stateFor(id);
+                    if (!state || state.status !== 'ready' || !state.hasMore || !state.cursor) break;
+                    await load(id, {
+                        append: true,
+                        canonicalOnly: true,
+                        clientSurface: state.clientSurface || options.clientSurface || null
+                    });
+                }
+                return stateFor(id);
+            }
+            async function signIn(id) {
+                await _syncviewOpenStaffIdentity({ reason: 'required' });
+                if (_syncviewStaffIdentityForHeaders()) retry(id);
+            }
+            function clear(id) {
+                generation++;
+                if (id == null) states.clear();
+                else states.delete(String(id || ''));
+                repaint(id);
+            }
+            function render(id) {
+                const state = stateFor(id);
+                if (!state || state.status === 'loading') return _prodCommentLoadingHTML();
+                if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>';
+                if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>';
+                if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>';
+                const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
+                if (!state.items.length && !feedback) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
+                const rows = state.items.map(_prodCommentHTML).join('');
+                const refreshError = state.refreshError ? '<div class="prod-comment-state is-error">' + _calEsc(state.refreshError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
+                const more = state.hasMore
+                    ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled' : '') + '>' + (state.loadingMore ? 'Loading older comments…' : 'Load older comments') + '</button>'
+                    : '';
+                const moreError = state.moreError ? '<div class="prod-comment-state is-error">' + _calEsc(state.moreError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
+                return refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + '</div>' + moreError + more + feedback;
+            }
+            function rows(id) {
+                const state = stateFor(id);
+                return state && Array.isArray(state.items) ? state.items : [];
+            }
+            return { clear, ensure, refresh, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
+        })();
+        function _prodCanonicalCardComment(row) {
+            const c = _prodCommentNormalize(row);
+            return {
+                id: c.id,
+                parent_id: c.parent_id || null,
+                author: c.author,
+                role: c.role,
+                body: c.body,
+                audience: c.audience,
+                component: c.component,
+                is_tweak: c.is_tweak,
+                round: c.round,
+                attachments: c.attachments,
+                created_at: c.created_at,
+                updated_at: c.row_updated_at || c.updated_at,
+                done: c.done,
+                // Prefer the real resolve timestamp over the ingestion clock,
+                // and carry who resolved it. Both come from canonical storage,
+                // so this is preservation, not invention, and it survives the
+                // next canonical read.
+                done_at: c.done ? (c.resolved_at || c.row_updated_at || c.updated_at) : '',
+                done_by: c.resolved_by_name || '',
+                deleted: c.deleted,
+                edited: c.edited,
+                version: c.version,
+                row_updated_at: c.row_updated_at,
+                canonical_updated_at: c.row_updated_at,
+                can_edit: c.can_edit,
+                can_delete: c.can_delete,
+                can_resolve: c.can_resolve,
+                canonical: true
+            };
+        }
+        async function _prodProjectCanonicalCardComments(surface, pid) {
+            const calendar = surface === 'calendar';
+            const state = calendar ? calState : sxrState;
+            const post = state && Array.isArray(state.posts) ? state.posts.find(row => String(row.id) === String(pid)) : null;
+            if (!post) return false;
+            const allComponents = calendar ? _calComponentsFor(post) : SXR_COMPONENTS;
+            post._canonicalCommentReads = post._canonicalCommentReads || {};
+            // Resolve the F42 crosswalk BEFORE projecting anything. A component
+            // whose link does not validate is left entirely alone: no read, no
+            // projection, no setter call — so its legacy card comments (and, on
+            // calendar, its *_tweaks wire string) survive untouched.
+            // Generation token for the whole projection. Every await below
+            // re-checks it, so a card re-pointed — or a client link switched to
+            // another card — mid-flight aborts instead of writing verdicts and
+            // rows derived from the binding that no longer applies.
+            const bindingToken = _prodCardBindingToken(surface, post, allComponents);
+            try {
+            // Send also waits on this lookup specifically: a kept 'ready' verdict
+            // may only be reused once the CURRENT crosswalk confirms the card is
+            // still bound to the same deliverable.
+            /* Staff: the thread read starts beside the link check instead of after it (Encore, 2026-10-16). It
+               is only a read, with the same options the read below would use, and its answer is used only for a
+               deliverable the check then finds valid (and only when those options still match); a deliverable an
+               earlier check already found not valid is not asked for at all. A client link keeps the old order:
+               its read depends on a verified client surface. */
+            const earlyReads = new Map();
+            if (!_isClientLink) {
+                allComponents.forEach(component => {
+                    const deliverableId = _writeUiNativeId(post, component);
+                    if (!deliverableId || earlyReads.has(deliverableId)) return;
+                    const known = _prodCrosswalkVerdict(post, deliverableId, component);
+                    if (known && known.state && known.state !== 'valid') return;
+                    const clientSurface = _prodVerifiedClientCommentSurfaceContext(surface, post, component, deliverableId);
+                    const read = _prodComments.readCanonical(deliverableId, { clientSurface });
+                    read.catch(() => null);
+                    earlyReads.set(deliverableId, { read, key: JSON.stringify(clientSurface || null) });
+                });
+            }
+            _prodCrosswalkRunStart(post);
+            const validComponents = await _prodResolveCardCrosswalk(surface, post, allComponents)
+                .finally(() => { _prodCrosswalkRunEnd(post); });
+            if (validComponents === null) return false;
+            if (_prodCardBindingToken(surface, post, allComponents) !== bindingToken) return false;
+            const components = allComponents.filter(component => validComponents.has(component));
+            // Snapshot what the client can SEE today, per component, BEFORE the
+            // read is stamped 'loading' and before the canonical slot is
+            // cleared. Both of those change what the gate and the view would
+            // answer, so a check made afterwards can only ever observe the
+            // state this projection already imposed. Computed gate-independently
+            // for the same reason.
+            const clientVisibleBefore = new Map();
+            if (!calendar && _isClientLink) {
+                components.forEach(component => {
+                    clientVisibleBefore.set(component, _sxrClientVisibleLegacyRows(post, component));
+                });
+            }
+            if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+            if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
+            const groups = new Map();
+            components.forEach(component => {
+                const deliverableId = _writeUiNativeId(post, component);
+                if (!deliverableId) return;
+                if (!groups.has(deliverableId)) groups.set(deliverableId, []);
+                groups.get(deliverableId).push(component);
+                const clientSurface = _prodVerifiedClientCommentSurfaceContext(
+                    surface, post, component, deliverableId
+                );
+                // Reuse an authorization this page already holds: a staff read
+                // that already came back ready for this exact deliverable keeps
+                // its 'ready' verdict instead of being reset to 'loading', so
+                // reopening Notes does not lock Send again once the crosswalk
+                // above has re-confirmed this card's binding. The deliverable is
+                // already in `groups` above, so the canonical re-read below
+                // still runs and its rows repaint the open modal when they land.
+                // Client links always re-verify from 'loading'.
+                const priorRead = post._canonicalCommentReads[deliverableId];
+                const keepPriorReady = !_isClientLink && priorRead && priorRead.status === 'ready';
+                if (!keepPriorReady) {
+                    post._canonicalCommentReads[deliverableId] = {
+                        status: 'loading',
+                        client: false,
+                        clientSurface
+                    };
+                }
+                // A client projection belongs to this exact card/component.
+                // Clear it before authorization so a failed binding switch can
+                // never retain rows from the previously verified card.
+                if (!calendar && _isClientLink) {
+                    _sxrSetCanonicalCommentsFor(post, component, []);
+                }
+            });
+            if (!groups.size) return false;
+            if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+            if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
+            await Promise.all([...groups.entries()].map(async ([deliverableId, linkedComponents]) => {
+                const component = linkedComponents[0];
+                const clientSurface = _prodVerifiedClientCommentSurfaceContext(
+                    surface, post, component, deliverableId
+                );
+                const early = earlyReads.get(deliverableId);
+                const thread = (early && early.key === JSON.stringify(clientSurface || null))
+                    ? await early.read.catch(() => null)
+                    : await _prodComments.readCanonical(deliverableId, {
+                        clientSurface
+                    });
+                if (!thread || thread.status !== 'ready') {
+                    post._canonicalCommentReads[deliverableId] = {
+                        status: 'error',
+                        client: false,
+                        clientSurface
+                    };
+                    return;
+                }
+                const clientBindingVerified = !_isClientLink || !!(
+                    clientSurface
+                    && thread.clientSurfaceVerified
+                    && _prodClientCommentSurfaceKey(thread.clientSurface)
+                        === _prodClientCommentSurfaceKey(clientSurface)
+                );
+                if (!clientBindingVerified) {
+                    linkedComponents.forEach(linkedComponent => {
+                        if (!calendar) _sxrSetCanonicalCommentsFor(post, linkedComponent, []);
+                    });
+                    post._canonicalCommentReads[deliverableId] = {
+                        status: 'error',
+                        client: false,
+                        clientSurface
+                    };
+                    return;
+                }
+                // The read is another await: if the binding moved while it was
+                // in flight, these rows belong to a card that is no longer the
+                // one being projected. Drop them rather than write them.
+                if (_prodCardBindingToken(surface, post, allComponents) !== bindingToken) return;
+                const rows = (thread.items || []).map(_prodCanonicalCardComment);
+                let clientLegacyHeld = false;
+                linkedComponents.forEach(component => {
+                    const projected = rows.filter(row => {
+                        const tagged = String(row.component || '').trim();
+                        return tagged ? tagged === component : component === linkedComponents[0];
+                    });
+                    // A valid link still fans one deliverable id out across
+                    // several components: `video_deliverable_id` governs video,
+                    // caption AND title.
+                    //
+                    // The rule is provenance, not emptiness. A canonical
+                    // projection may replace non-empty legacy content ONLY when
+                    // it demonstrably contains that content — otherwise a single
+                    // canonical row (a fresh reply on a never-imported card)
+                    // would pass an is-it-empty test and wholesale-replace the
+                    // stored array and its wire string. When the invariant
+                    // fails we leave legacy storage exactly as it is; the reader
+                    // keeps rendering the legacy thread, so nothing is hidden
+                    // and nothing is destroyed.
+                    //
+                    // Scoped to the two paths that write LEGACY storage. The
+                    // client SXR path writes `_canonicalCommentsByComponent`,
+                    // a separate slot whose deliberate pre-authorization clear
+                    // must not be blocked.
+                    const writesLegacy = calendar || !_isClientLink;
+                    const legacyRows = calendar
+                        ? _calCommentsFor(post, component)
+                        : _sxrCommentsFor(post, component);
+                    // A column the loader could not fully read is UNKNOWN, not
+                    // empty. Its stored text is still recoverable by a human or
+                    // a migration right up until a projection overwrites it, so
+                    // refuse on either path — there is no coverage argument to
+                    // make about content we never managed to load.
+                    if (_prodLegacyReadIncomplete(post, component, legacyRows, surface)
+                        || _prodLegacyUnrepresentableState(legacyRows).length) {
+                        // Held on EVERY path, including staff. Falling through
+                        // to `ready` here would report linked+ready for a card
+                        // whose legacy thread is what actually renders, and the
+                        // lifecycle writes then address a canonical row that
+                        // does not exist.
+                        clientLegacyHeld = true;
+                        return;
+                    }
+                    if (writesLegacy) {
+                        // HOLD, exactly as the incomplete-read guard above and the
+                        // client-SXR guard below already do. Returning bare here
+                        // left `clientLegacyHeld` false, so the deliverable was
+                        // still stamped `ready` — and the gate then answered
+                        // linked+ready for a card whose LEGACY rows are what
+                        // actually renders, because the setter below was skipped.
+                        //
+                        // That combination is not merely untidy, it is the whole
+                        // failure: `Mark done` routes on `linked`, the lifecycle
+                        // requires `ready`, and the legacy row it is handed
+                        // carries no `version`/`row_updated_at` — so the write
+                        // dies at the CAS guard before a request is ever sent, and
+                        // the user is told the comment could not be committed.
+                        // Holding sends the card back to the legacy resolve path,
+                        // which is the one that still works on an uncovered card.
+                        if (!_prodCanonicalCoversLegacy(projected, legacyRows)) {
+                            clientLegacyHeld = true;
+                            return;
+                        }
+                    } else {
+                        // Client SXR: the client must never end up seeing LESS
+                        // than they see today. The test is coverage, not
+                        // emptiness — a PARTIAL canonical thread hides whatever
+                        // it fails to carry just as surely as an empty one, and
+                        // an is-it-empty check skips that case entirely.
+                        //
+                        // Compared against the snapshot taken before this
+                        // projection stamped 'loading' and cleared the canonical
+                        // slot, because both of those change what a live read
+                        // would report.
+                        //
+                        // The two sides answer two different questions, and each
+                        // must be computed the way its own reader computes it:
+                        //
+                        //   clientLegacy    — what the client sees TODAY, which
+                        //                     the unlinked branch renders with
+                        //                     ROOT-audience inheritance.
+                        //   clientCanonical — what the client will see AFTER
+                        //                     adoption, which the linked branch
+                        //                     renders with a PER-ROW audience
+                        //                     filter.
+                        //
+                        // Building the canonical side with root inheritance
+                        // instead would certify rows the reader then drops: a
+                        // staff reply carries no audience of its own, inherits
+                        // `client` from the root today, and is filtered out as
+                        // `internal` once canonical. Coverage would pass, the
+                        // card would adopt, and the client would lose a message
+                        // they can read right now.
+                        //
+                        // So this comparison is deliberately "what they will
+                        // actually see" against "what they actually see", and a
+                        // hold caused by the two render rules disagreeing is a
+                        // CORRECT refusal, not a false positive.
+                        const clientLegacy = clientVisibleBefore.get(component) || [];
+                        const clientCanonical = projected.filter(row => row
+                            && row.canonical === true
+                            && row.audience === 'client'
+                            && (!row.deleted || row.canonical)
+                            && !row.hidden);
+                        if (!_prodCanonicalCoversLegacy(clientCanonical, clientLegacy)) {
+                            clientLegacyHeld = true;
+                            return;
+                        }
+                    }
+                    if (calendar) {
+                        _calSetCommentsFor(post, component, projected);
+                        if (component === 'video') post.comments = projected;
+                    } else if (_isClientLink) {
+                        _sxrSetCanonicalCommentsFor(post, component, projected);
+                    } else {
+                        _sxrSetCommentsFor(post, component, projected);
+                        if (component === 'video') post.comments = projected;
+                    }
+                });
+                if (clientLegacyHeld) {
+                    post._canonicalCommentReads[deliverableId] = {
+                        status: 'legacy_retained',
+                        client: false,
+                        clientSurface
+                    };
+                    return;
+                }
+                post._canonicalCommentReads[deliverableId] = {
+                    status: 'ready',
+                    client: _isClientLink
+                        ? clientBindingVerified
+                        : _prodCardClientCommentSurfaceKnown(surface, post, component),
+                    clientSurface
+                };
+            }));
+            return true;
+            } finally {
+                if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+                if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
+            }
+        }
+        /* The Notes dialog must not say "All clear" or "No notes yet" while the
+           thread is still on its way (2026-10-01). A card's notes are pending
+           from the moment the crosswalk lookup starts until every component's
+           read has answered; an empty feed in that window is a skeleton, not a
+           statement. Rows that are already held are shown as they are. */
+        function _prodCardCommentsPending(post, surface) {
+            if (!post) return false;
+            if (_prodCrosswalkInFlight(post)) return true;
+            const reads = post._canonicalCommentReads;
+            if (!reads) return false;
+            /* Only the deliverables bound to the card NOW count. A projection that
+               aborts because the card was re-pointed mid-flight leaves the old
+               deliverable's entry at 'loading' for good, and that must not hold the
+               dialog on a skeleton. */
+            const components = surface === 'sxr' ? SXR_COMPONENTS : _calComponentsFor(post);
+            const bound = new Set(components.map(component => String(_writeUiNativeId(post, component) || '')).filter(Boolean));
+            return Object.keys(reads).some(key => bound.has(String(key)) && reads[key] && reads[key].status === 'loading');
+        }
+        function _prodCommentsSkeletonHtml() {
+            const row = (long) => '<div class="cal-cm-skel-row"><span class="cal-cm-skel cal-cm-skel-avatar"></span><span class="cal-cm-skel-col"><span class="cal-cm-skel cal-cm-skel-line is-short"></span><span class="cal-cm-skel cal-cm-skel-line' + (long ? ' is-long' : '') + '"></span></span></div>';
+            return '<div class="cal-cm-skeleton" role="status" aria-busy="true" aria-label="Loading notes">' + row(true) + row(false) + row(true) + '</div>';
+        }
+        /* Round 9 (owner, staff only): the skeleton is for a card nothing is known about yet.
+           A board refresh replaces the card's row and its read state with it, so every reopen used to start on the
+           skeleton, which then turned into the same "No notes yet" (or "All clear"). A card whose feed was last seen
+           settled and empty, for the same links and within the last few minutes, now shows that at once while the
+           background read runs; anything new is added when it arrives. Cards with rows never showed the skeleton. */
+        const PROD_NOTES_KNOWN_MS = 10 * 60 * 1000;
+        const _prodNotesKnownEmpty = new Map();
+        function _prodNotesFeedKey(post, surface) {
+            return _prodCardBindingToken(surface, post, surface === 'sxr' ? SXR_COMPONENTS : _calComponentsFor(post));
+        }
+        // The empty feed: the skeleton only while a read is running for a card not known to be empty.
+        function _prodCommentsEmptyFeedHtml(post, surface, emptyMsg) {
+            const quick = !_isClientLink && svUnreadBadgesOn();
+            if (!_prodCardCommentsPending(post, surface)) {
+                if (quick && post) _prodNotesKnownEmpty.set(String(post.id), { key: _prodNotesFeedKey(post, surface), at: Date.now() });
+                return emptyMsg;
+            }
+            const known = quick && post && _prodNotesKnownEmpty.get(String(post.id));
+            if (known && known.key === _prodNotesFeedKey(post, surface) && Date.now() - known.at < PROD_NOTES_KNOWN_MS) return emptyMsg;
+            return _prodCommentsSkeletonHtml();
+        }
+        // A feed with rows: it is no longer known to be empty.
+        function _prodCommentsFeedHasRows(post) { if (post) _prodNotesKnownEmpty.delete(String(post.id)); }
+        function _prodCanonicalCommentGate(post, component) {
+            const deliverableId = _writeUiNativeId(post, component);
+            if (!deliverableId) return { linked: false, ready: false, client: false, status: 'unlinked' };
+            // Canonical-where-VALIDLY-linked. A deliverable id alone is not a
+            // link: unless the deliverable's origin/team/client_slug/card_id
+            // describe this exact card, the F42 import can never write a
+            // canonical thread for it, and claiming `linked` here would project
+            // an empty thread over the card's real legacy comments. Unresolved
+            // and failed lookups fall back to legacy for the same reason.
+            const crosswalk = _prodCrosswalkVerdict(post, deliverableId, component);
+            if (!crosswalk || crosswalk.state !== 'valid') {
+                return {
+                    linked: false,
+                    ready: false,
+                    client: false,
+                    status: crosswalk && crosswalk.state
+                        ? 'crosswalk_' + crosswalk.state
+                        : 'crosswalk_unresolved'
+                };
+            }
+            const state = post && post._canonicalCommentReads && post._canonicalCommentReads[deliverableId];
+            // The projection held this thread back because the canonical side
+            // was empty while client-visible legacy comments still exist.
+            // Reporting `linked` here would render the client an empty thread
+            // and hide comments they can see today, so the card is reported
+            // NOT linked and the reader keeps the legacy view. Existing
+            // client-visible comments are never hidden by a link.
+            if (state && state.status === 'legacy_retained') {
+                return { linked: false, ready: false, client: false, status: 'legacy_retained' };
+            }
+            const expectedClientSurface = _isClientLink
+                ? _prodVerifiedClientCommentSurfaceContext('sxr', post, component, deliverableId)
+                : null;
+            /* A CLIENT whose exact surface binding cannot be verified is sent
+               to the legacy card store, not held.
+
+               `_prodVerifiedClientCommentSurfaceContext` answers null for every
+               client on the CALENDAR: it requires `surface === 'sxr'` and a
+               capability whose view is `sample-reviews`. That is not an
+               oversight to widen here -- the protected reader agrees, and it is
+               the authority. `clientSurfaceTargetAllowed`
+               (production-comments/policy.mjs) admits a client read only when
+               `source_surface === 'sxr'` AND the deliverable's own
+               `origin === 'samples'`. A calendar card's deliverable is
+               `origin === 'calendar'` by construction, so a calendar client can
+               never be authorized for a canonical read. Claiming `linked` for
+               them promised a thread the server will always refuse.
+
+               Held, that promise cost the client their composer outright:
+               `_calComposerHtml` replaces the entire text box with "Notes could
+               not load" whenever `linked && !ready`, so on a card whose
+               crosswalk is CORRECT the client had nothing to type into, while
+               the same client could still comment on a card whose crosswalk was
+               BROKEN (that answers `linked:false` earlier and falls to legacy).
+               The better-configured card was the unusable one.
+
+               So an unverifiable client surface reports NOT linked, which is
+               the same answer this function already gives for an unresolved
+               crosswalk and for `legacy_retained`, and for the same reason:
+               where canonical cannot be served, the legacy store is the one
+               that still works. Staff are untouched (`_isClientLink` guards
+               it), the SXR client is untouched (their context resolves), and
+               nothing here widens what the server will authorize. */
+            if (_isClientLink && !expectedClientSurface) {
+                return {
+                    linked: false,
+                    ready: false,
+                    client: false,
+                    status: 'client_surface_unverifiable'
+                };
+            }
+            const exactClientBinding = !_isClientLink || !!(
+                expectedClientSurface
+                && state
+                && _prodClientCommentSurfaceKey(state.clientSurface)
+                    === _prodClientCommentSurfaceKey(expectedClientSurface)
+            );
+            return {
+                linked: true,
+                ready: !!(state && state.status === 'ready' && exactClientBinding),
+                client: !!(state && state.client && exactClientBinding),
+                status: state && state.status || 'loading'
+            };
+        }
+        function _prodDescriptionHTML(value, loaded, emptyText, rich) {
+            // The one caller that opts into images: a description is
+            // staff-authored. Comments are not, and keep link-only behaviour.
+            if (value) return rich ? _prodLinkify(value, { images: true }) : _calEsc(value);
+            if (!loaded) return '<span class="prod-skeleton prod-desc-loading" data-prod-desc-loading="1" role="status" aria-label="Loading description"></span>';
+            return '<span class="prod-desc-empty">' + _calEsc(emptyText) + '</span>';
+        }
+        function _prodDescriptionText(value) {
+            return value == null ? '' : String(value);
+        }
+        function _prodDescriptionState(id) {
+            id = String(id || '');
+            if (!id) return null;
+            let state = _prodState.descriptions.get(id);
+            /* Same use-time scope gate the asset cache has, for the same reason
+               -- and here it closes a hole that was already open.
+
+               The invalidation below has preserved description VALUES across a
+               projection swap since the tab-return flash was fixed, on the
+               reasoning that the request-token bump quarantines held responses.
+               It does: it stops a late response LANDING. It does nothing about
+               a value that landed cleanly and is then re-rendered on a row the
+               swap moved to another client -- exactly the case review raised
+               against the asset cache on 2026-08-31. Descriptions had the same
+               exposure, without the same discussion.
+
+               So a completed description read is stamped with the scope it was
+               answered under, and refused here if the row has moved. */
+            if (state && state.scopeSignature) {
+                const liveIssue = _prodIssue(id);
+                if (liveIssue && _prodIssueScopeSignature(liveIssue) !== state.scopeSignature) {
+                    if (state.editing || state.saving) {
+                        // The draft is the user's own text and is never another
+                        // client's; only the server baseline is dropped.
+                        state.value = '';
+                        state.baseline = '';
+                        state.hasValue = false;
+                        state.status = 'idle';
+                        state.sourceUpdatedAt = '';
+                        state.remoteChanged = true;
+                        state.scopeSignature = '';
+                        state.renderValue = '';
+                        state.renderExpiresAt = 0;
+                    } else {
+                        _prodState.descriptions.delete(id);
+                        state = null;
+                    }
+                }
+            }
+            /* The native media projection's image URLs are signed for 5
+               minutes (native-brief-media.mjs: expires_at ~285s out). An open
+               but unchanged brief has no other trigger to re-read on, so a
+               stale renderValue is dropped here -- at the moment of use, the
+               same rule the scope gate above already follows -- and the
+               state is marked stale so the next ensure (every detail render
+               already calls it with force=false) re-fetches instead of
+               silently keeping a cached response with expired signed URLs.
+               Falling back to state.value (the untouched row.brief, always
+               kept current by the fix above) means the worst case is the
+               pre-existing behaviour: direct uploads.linear.app URLs. */
+            if (state && state.renderValue && state.renderExpiresAt && Date.now() >= state.renderExpiresAt) {
+                state.renderValue = '';
+                state.renderExpiresAt = 0;
+                if (state.status === 'ready' && !state.editing && !state.saving) {
+                    state.status = 'stale';
+                    state.refreshSilent = true;
+                }
+            }
+            if (state) return state;
+            const issue = _prodIssue(id);
+            const hasValue = !!(issue && issue.descLoaded);
+            const value = hasValue ? _prodDescriptionText(issue.desc) : '';
+            state = {
+                status: hasValue ? (_prodState.briefsLoaded ? 'ready' : 'stale') : 'idle',
+                hasValue,
+                value,
+                baseline: value,
+                draft: value,
+                editing: false,
+                preview: false,
+                saving: false,
+                refreshing: false,
+                // Background revalidation is silent by default: the cached text
+                // stays visible with no "Refreshing…" banner. Only the explicit
+                // Refresh button (force=true) announces itself. Failures are
+                // always loud via refreshError regardless of this flag.
+                refreshSilent: true,
+                refreshError: '',
+                error: '',
+                remoteChanged: false,
+                requestId: '',
+                uploading: 0,
+                selectionStart: value.length,
+                selectionEnd: value.length,
+                /* The in-place editor (2026-09-06). `source` is the Markdown
+                   textarea, offered as a toggle and taken automatically when
+                   the visual editor cannot reproduce the text exactly;
+                   `sourceReason` is the one-line explanation shown then. The
+                   caret in the visual editor is (block, offset), which
+                   survives the rebuild every render performs. */
+                source: false,
+                sourceReason: '',
+                caretBlock: 0,
+                caretOffset: 0,
+                sourceUpdatedAt: issue ? issue.updatedRaw : '',
+                /* Set only when a READ completes. A value seeded from the
+                   projection above carries no stamp, because it did not come
+                   from a scoped read -- it came from the row itself, and moves
+                   with it. */
+                scopeSignature: '',
+                /* Native brief-media (2026-09-20): the read-only rendered
+                   projection and when its signed image URLs expire. Never
+                   the source for draft/baseline/save -- see the read path's
+                   comment. */
+                renderValue: '',
+                renderExpiresAt: 0
+            };
+            _prodState.descriptions.set(id, state);
+            return state;
+        }
+        function _prodNextDescriptionRequestToken(id) {
+            id = String(id || '');
+            const token = Number(_prodState.descriptionRequestTokens.get(id) || 0) + 1;
+            _prodState.descriptionRequestTokens.set(id, token);
+            return token;
+        }
+        function _prodInvalidateScopedReads() {
+            /* THE PILLS STAY UP WHILE THEY RE-ASK (2026-09-05).
+               The file-pill cache used to be cleared here outright, so every
+               refresh -- and a tab return runs one -- took every sub-issue pill
+               off the parent's list and put it back a second later when
+               _prodEnsureBatchFiles answered again. Owner: "the open link
+               button disappears and reappears ... two or three times". Only
+               the per-generation STATUS is dropped now, which is what makes
+               the next render of a parent re-ask; the entries themselves stay,
+               each stamped with the batch row and the scope it was answered
+               for, and _prodBatchFileFor refuses one whose row has since
+               moved. Same shape as the asset states below: keep what is on
+               screen, revalidate underneath, refuse at the moment of use. */
+            _prodState.batchFilesStatus.clear();
+            _prodState.assetRequestTokens.forEach((token, id) => {
+                _prodState.assetRequestTokens.set(id, Number(token || 0) + 1);
+            });
+            _prodState.descriptionRequestTokens.forEach((token, id) => {
+                _prodState.descriptionRequestTokens.set(id, Number(token || 0) + 1);
+            });
+            /* THIS NO LONGER DELETES, and that is the second half of the
+               owner's 2026-08-31 report.
+
+               Deleting meant the next render re-seeded from nothing, so every
+               refresh -- and a tab return runs one -- walked the panel back
+               through the skeleton before showing links that had not moved.
+               "Almost always what's there is there," and it was.
+
+               Keeping the last answer was tried once before and reverted,
+               because `test/production-attachments.js` constructs a refresh
+               across which a row changes client AND team. The held response is
+               refused either way by the token bump above; what preserving
+               values would have leaked is the previously DISPLAYED link, drawn
+               on a row that now belongs to someone else. And no scope check
+               HERE can prevent it -- this runs before the replacement
+               projection is installed, so the old scope is the only one
+               visible at this moment.
+
+               The fix is to check at the moment the answer is knowable instead.
+               Each completed read is stamped with the scope it was answered
+               under, and _prodAssetState refuses a stamped value whose scope no
+               longer matches the row. So the values survive a refresh that
+               changes nothing -- the overwhelmingly common case, and the whole
+               complaint -- and are dropped on sight for the row that actually
+               moved. The description cache below has preserved values for
+               longer than this one; it is now stamped and gated too, which it
+               was not.
+
+               Status goes to `idle` rather than staying `ready`, so
+               _prodEnsureAssets still re-reads. The difference is only what is
+               on screen while it does. */
+            _prodState.assets.forEach((state, id) => {
+                if (!state) {
+                    _prodState.assets.delete(id);
+                    return;
+                }
+                /* Preserve ONLY what the use-time gate can later refuse.
+                   A completed state with no scope stamp is the dangerous
+                   shape: the gate reads an absent stamp as "never read, so
+                   nothing to refuse" and would draw it under whatever client
+                   the row now belongs to. Every read path stamps, so this
+                   should not arise -- but the rule is written as fail-safe
+                   rather than as an assumption, because it was already wrong
+                   once (the synthetic batch-parent branch, #1201 review).
+                   An unstamped state is simply dropped, exactly as before.
+
+                   A pending attachment write is preserved on its own terms:
+                   _prodRefresh used to filter for those separately, one line
+                   after calling this, which is what silently undid the whole
+                   preservation on the real refresh path.
+
+                   STAMPED, not COMPLETE (2026-09-05). The rule used to require
+                   both, and that was the flicker the owner still saw after
+                   the 2026-08-31 change. A tab return runs this TWICE -- once
+                   from _prodRefresh to quarantine held responses, once from
+                   _prodLoadData after the projection swap -- and any render
+                   between the two starts a re-read, which sets `complete`
+                   false while it is in flight. The second pass then met a
+                   stamped, incomplete state, dropped it, and the next render
+                   reseeded from nothing: skeleton, read, link, for a link that
+                   had not moved. The stamp alone is what the use-time gate
+                   needs; `complete` only says whether the LATEST read landed,
+                   which has nothing to do with whether the values already on
+                   screen are safe to keep showing. */
+                const preservable = !!state.scopeSignature
+                    || state.editing
+                    || state.saving
+                    || _prodState.writes.has(String(id || '') + ':attachment');
+                if (!preservable) {
+                    _prodState.assets.delete(id);
+                    return;
+                }
+                state.status = 'idle';
+                state.complete = false;
+                state.error = '';
+                state.remoteChanged = true;
+                if (state.editing || state.saving) {
+                    // An open editor's own row is being re-read under it; the
+                    // server values go, the draft stays. Unchanged behaviour.
+                    state.assets = _prodAssetDefaultEvidence(null);
+                    state.scopeSignature = '';
+                }
+            });
+            _prodState.descriptions.forEach((state, id) => {
+                if (!state) {
+                    _prodState.descriptions.delete(id);
+                    return;
+                }
+                if (!state.editing && !state.saving) {
+                    // Keep an already-loaded value visible across a projection
+                    // swap instead of deleting it back to a skeleton: every tab
+                    // return runs _prodLoadData -> this invalidation, and the
+                    // deletion made the open issue description flash empty and
+                    // refetch loudly on each visit. The request-token bump above
+                    // still quarantines held old-scope responses, and the state
+                    // is stale so the next render revalidates (silently) and
+                    // adopts the server value. Valueless states have nothing to
+                    // show and are dropped as before.
+                    if (!state.hasValue) {
+                        _prodState.descriptions.delete(id);
+                        return;
+                    }
+                    state.refreshing = false;
+                    state.status = 'stale';
+                    state.refreshError = '';
+                    state.refreshSilent = true;
+                    state.requestId = '';
+                    return;
+                }
+                state.refreshing = false;
+                state.status = state.hasValue ? 'stale' : 'idle';
+                state.refreshError = '';
+                state.remoteChanged = true;
+                state.requestId = '';
+            });
+            _prodState.linearRaw.clear();
+        }
+        function _prodMarkDescriptionsStale() {
+            /* Including the batch-detail read states: a manual refresh is the
+               retry for a batch description that failed to load, and leaving
+               'error' behind would make that failure permanent for the session. */
+            _prodInvalidateBatchDescriptionReads(null);
+            _prodState.descriptions.forEach((state, id) => {
+                if (!state || state.saving) return;
+                _prodState.descriptionRequestTokens.set(id, Number(_prodState.descriptionRequestTokens.get(id) || 0) + 1);
+                state.refreshing = false;
+                state.refreshError = '';
+                state.refreshSilent = true;
+                state.status = state.hasValue ? 'stale' : 'idle';
+            });
+        }
+        /* The batch twin of _prodSyncDescriptionRow.
+           A synthetic parent has no deliverable row to write back into: its
+           `desc` is derived from the BATCH each time _prodAdapter runs, so the
+           optimistic value has to land on the batch or the next render paints
+           the pre-save text over the one just typed. Resolved through the
+           issue's own batchId rather than its node id, because a two-team batch
+           mints a suffixed parent per team and only one of those strings is a
+           real batch id. */
+        function _prodSyncBatchDescriptionRow(id, value, updatedAt) {
+            const issue = _prodIssue(id);
+            const batchId = String(issue && issue.batchId || '');
+            if (!batchId) return;
+            const row = (_prodState.batches || []).find(item => String(item && item.id || '') === batchId);
+            if (!row) return;
+            row.description = value == null ? '' : String(value);
+            if (updatedAt) row.updated_at = updatedAt;
+            /* Every write to a batch row's description funnels through here --
+               the optimistic pre-save value, the committed save, and both
+               conflict restores -- so this is where an in-flight direct
+               `?batch=` read is retired. Without it a read that started before
+               a save lands after it and silently reverts the text the user just
+               committed. The token only; the read state belongs to whoever is
+               reading, and the row now carries a description anyway. */
+            _prodNextBatchDescriptionToken(batchId);
+            _prodState.adapter = null;
+        }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _prodCommentBegin, _prodCommentCancel, _prodCommentDraftAudience, _prodCommentDraftInput,
+        _prodCommentLifecycle, _prodComments, _prodComposerKeydown, _prodCreateParentChange,
+        _prodDraftDiscard, _prodFilterCreateLabels, _prodLoadCreateOptions, _prodOpenLabels,
+        _prodProjectCanonicalCardComments, _prodSubmitComment, _prodSubmitCreate, _prodToggleCreateLabel
+    });
+export {
+  _prodApplyGatewayRow, _prodBoardDragOver, _prodBoardDragStart, _prodBoardDrop,
+  _prodCanonicalCommentGate, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClearBoardDropFx, _prodClientCommentGatewayContext,
+  _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionState,
+  _prodDescriptionText, _prodDueIso, _prodGatewayWrite, _prodInvalidateScopedReads,
+  _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLinkify,
+  _prodLoadCreateOptions, _prodMarkDescriptionsStale, _prodNextDescriptionRequestToken,
+  _prodProjectCanonicalCardComments, _prodRunPickerWrite, _prodSyncBatchDescriptionRow,
+  _prodVerifiedClientCommentMutationContext, _prodWireLabelsPop, _prodWriteErrorText,
+  _prodWritePending
+};

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synchro Social</title>
+  <!--
+    GitHub Pages serves this file for any path that doesn't map to a real file.
+    We use it as a tiny router so the standalone onboarding forms can live at clean
+    paths (GitHub Pages can't do server rewrites): the standard funnel at
+    /onboarding_form -> ?onboarding=1, and the AI funnel at /ai_onboarding_form ->
+    ?onboarding=ai. index.html then rewrites the address bar back to the clean path.
+    Any other path is handed to the app as /?sv_path=<path>; the app shows its
+    clean page or, for a path it does not know, the home screen. Top-level pages
+    have their own stub files (scripts/build-route-stubs.js) and never land here.
+  -->
+  <script>
+    (function () {
+      var p = location.pathname.replace(/\/+$/, '').toLowerCase();
+      if (p === '/ai_onboarding_form' || p === '/ai-onboarding-form') {
+        location.replace('/?onboarding=ai' + location.search.replace(/^\?/, '&') + location.hash);
+      } else if (p === '/onboarding_form' || p === '/onboarding-form') {
+        location.replace('/?onboarding=1' + location.search.replace(/^\?/, '&') + location.hash);
+      } else if (p) {
+        // Deep links (/calendar/<client>/<card>, /synclinear/<id>, ...) hand off
+        // to the app, which shows the clean path again or goes home if the
+        // path is not one of its pages (src/index/003-sv-route.html.part).
+        location.replace('/?sv_path=' + encodeURIComponent(location.pathname) + location.search.replace(/^\?/, '&') + location.hash);
+      } else {
+        location.replace('/');
+      }
+    })();
+  </script>
+</head>
+<!-- bg matches the onboarding form's dark theme (#101216, see _obInjectStyles
+     in index.html) so the redirect hop into the form doesn't shift color. -->
+<body style="background:#101216;color:#a9b1bd;font-family:'Plus Jakarta Sans',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+  <a href="/" style="color:#8a8fff;text-decoration:none">Go to Synchro Social</a>
+</body>
+</html>

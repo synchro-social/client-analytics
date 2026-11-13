@@ -1,0 +1,1056 @@
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
+import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { svCarouselFolderOf } from './191-carousel-preview.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* WATCH HERE: a card's Frame.io video, inside SyncView, behind the frame_viewer_clients switch.
+
+       ONE view for the video and its notes (owner, 2026-10-16): the card's Notes dialog, with the player on the
+       left and the notes on the right (on a phone the video on top and the notes below). It opens the same way
+       from every door: the Notes button, the Sheet thumbnail's play icon, the Review tab's video preview and
+       Kasper's "Watch here". Staff, Kasper and the client link get the same view; a client link never sees the
+       Frame.io comments (the frameio-view function only gives it the playable address of its own card).
+
+       Opening it never plays anything: the video plays only when the person presses play, the button at the
+       bottom centre of the player. Until the address arrives the poster shows with a quiet loading line, and the
+       Frame.io comments (staff) arrive as rows in the notes list, in time order with the notes, each marked
+       "Frame.io"; a comment's video time jumps the player there.
+
+       This file owns the player and the Frame.io comments; the Notes dialog (190) owns the notes and asks this
+       file for the stage (svFrameStageMount) and for the Frame.io rows (svFrameFeed). Read only: replying to a
+       Frame.io comment stays in Frame.io, and nothing the function returns is saved by the page.
+
+       If anything fails, the player says so in a sentence, with Try again, and the Frame.io link keeps working. */
+    const FRAMEIO_VIEW_EF_URL = CAL_SUPABASE_URL + '/functions/v1/frameio-view';
+    const FV_FETCH_MS = 45000;
+    // The three link shapes the function understands. Anything else gets no player.
+    const FV_LINK_RE = /https?:\/\/(?:f\.io\/[A-Za-z0-9_-]{3,40}|next\.frame\.io\/(?:share|project)\/[0-9a-f-]{36}[^\s<>"']*)/i;
+    function _fvLinkOf(raw) {
+        const m = String(raw || '').match(FV_LINK_RE);
+        return m ? m[0].replace(/[),.;]+$/, '') : '';
+    }
+    const FV_PLAY_ICO = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7v10.6a.5.5 0 0 0 .76.43l8.6-5.3a.5.5 0 0 0 0-.86l-8.6-5.3a.5.5 0 0 0-.76.43z"/></svg>';
+
+    /* WHO SEES IT: one runtime flag row, read the way the per-client flags are read (a bounded read with the
+       public key, then a realtime channel). Key frame_viewer_clients, value { "all": false, "clients": [...] }.
+       It fails closed: a missing row, a value of the wrong shape, a failed read or a deleted row all mean hidden.
+       The list lives only in the database, never in this repo. A client link never reads it at all.
+
+       The buttons are always drawn (so a later flip needs no repaint of the cards) but carry the hidden
+       attribute unless the flag allows their card's client; hidden is display none, so with the flag off the
+       page looks exactly as it did before the viewer existed. */
+    const FRAME_VIEWER_FLAG_KEY = 'frame_viewer_clients';
+    const FV_FLAG_TIMEOUT_MS = 4000;
+    const FV_FLAG_RETRY_MS = 30000;
+    let _fvFlag = { all: false, clients: new Set() };
+    let _fvFlagPromise = null;
+    let _fvFlagChannel = null;
+    let _fvFlagTriedAt = 0;
+    let _fvFlagRead = false;   // the switch has been read once (on or off); until then nobody knows whether a card gets the player
+
+    // The flag row's value to the answer. Only exact shapes open anything: all must be literally true, and the
+    // clients must be a list of strings.
+    function _fvFlagParse(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return { all: false, clients: new Set() };
+        const members = _calRuntimeFlagRawMembers(value) || [];
+        return { all: value.all === true, clients: new Set(members.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)) };
+    }
+    function _fvFlagSlugOf(clientOrSlug) {
+        let slug = '';
+        try { slug = calClientSlug(String(clientOrSlug == null ? '' : clientOrSlug)); } catch (e) { slug = ''; }
+        return slug || '';
+    }
+    function _fvEnabledFor(clientOrSlug) {
+        if (_fvFlag.all === true) return true;
+        const slug = _fvFlagSlugOf(clientOrSlug);
+        return !!slug && _fvFlag.clients.has(slug);
+    }
+    function _fvSyncButtons() {
+        document.querySelectorAll('.fv-gated').forEach((b) => {
+            if (_fvEnabledFor(b.getAttribute('data-fv-client'))) b.removeAttribute('hidden');
+            else b.setAttribute('hidden', '');
+        });
+        document.querySelectorAll('[data-fv-tile]').forEach((t) => {
+            const on = _fvEnabledFor(t.getAttribute('data-fv-client'));
+            if (on) { t.setAttribute('data-fv-on', ''); t.setAttribute('aria-label', 'Watch the video with its notes'); }
+            else { t.removeAttribute('data-fv-on'); t.setAttribute('aria-label', 'Open video'); }
+        });
+    }
+    function _fvFlagSet(value) {
+        _fvFlagRead = true;
+        _fvFlag = _fvFlagParse(value);
+        _fvSyncButtons();
+        // The Notes view re-checks its player: the switch turning on or off for its card shows or removes it.
+        try { window.dispatchEvent(new Event('sv-frame-switch')); } catch (e) {}
+    }
+    async function _fvFlagFetch() {
+        if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) { _fvFlagSet(null); return; }
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, FV_FLAG_TIMEOUT_MS) : null;
+        try {
+            const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(FRAME_VIEWER_FLAG_KEY) + '&limit=1';
+            const resp = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const rows = await resp.json();
+            if (!Array.isArray(rows)) throw new Error('shape');
+            _fvFlagSet(rows[0] && rows[0].value ? rows[0].value : null);
+        } catch (e) {
+            _fvFlagSet(null);
+            _fvFlagPromise = null;   // a later render may try again (not sooner than FV_FLAG_RETRY_MS)
+            console.warn('[Frame viewer] switch unreadable; the viewer stays hidden', e && e.message);
+        } finally { if (timer) clearTimeout(timer); }
+    }
+    async function _fvFlagSubscribe() {
+        if (_fvFlagChannel) return;
+        const client = await _calRuntimeFlagClient();
+        if (!client || _fvFlagChannel) return;
+        try {
+            _fvFlagChannel = client
+                .channel('syncview-frame-viewer-flag')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'syncview_runtime_flags', filter: 'key=eq.' + FRAME_VIEWER_FLAG_KEY }, (payload) => {
+                    // A delete arrives with no new row: that is off.
+                    const row = payload && payload.new ? payload.new : null;
+                    _fvFlagSet(row && row.value ? row.value : null);
+                })
+                .subscribe();
+        } catch (e) {
+            console.warn('[Frame viewer] realtime subscribe failed', e);
+            _fvFlagChannel = null;
+        }
+    }
+    // Once per page (again after a failed read, at most every 30 seconds). Client link pages read it too, because
+    // the Review tab's video preview opens the same view for them; the server checks the same switch before it answers.
+    /* Before a view that may hold the player paints (session Curtain Nine, owner feedback 2026-10-17): starts reading
+       the switch, and answers null when it is already read, or a promise that settles when it is (or after `ms`).
+       The Notes view on a switched-on client link waits on it, so it never paints the old dialog first. */
+    function svFrameFlagWait(ms) {
+        _fvPrimeFlag();
+        if (_fvFlagRead || !_fvFlagPromise) return null;
+        return Promise.race([_fvFlagPromise.catch(() => null), new Promise(r => setTimeout(r, Math.max(0, ms || 0)))]);
+    }
+    function _fvPrimeFlag() {
+        if (_fvFlagPromise) return;
+        if (Date.now() - _fvFlagTriedAt < FV_FLAG_RETRY_MS && _fvFlagTriedAt) return;
+        _fvFlagTriedAt = Date.now();
+        _fvFlagPromise = _fvFlagFetch();
+        _fvFlagPromise.then(() => _fvFlagSubscribe()).catch(() => null);
+    }
+    /* THE DOORS. The Sheet thumbnail's play icon and Kasper's "Watch here" (staff only), and the Review tab's video
+       preview (staff and client link). They are always drawn (so a later flip of the switch needs no repaint) but do
+       nothing new unless the switch allows their card's client: the icon and the button carry the hidden attribute,
+       and the preview stays a plain link to the video, exactly as before the viewer existed. With the switch on, each
+       one opens the card's Notes view with the player (svOpenCardNotes, 326). Pointing at one (hover, focus, press,
+       touch) starts the slow part at once: the function's answer and the first bytes of the video are fetched while
+       the click is still on its way (svFrameIntent). */
+    // No hover tooltip on a door (owner, 2026-10-17: no "Watch the video with its notes" over the player); the play
+    // icon keeps that sentence as its spoken name, and "Watch here" says what it does on its face.
+    function _fvOpenerHtml(rawLink, title, cls, client, inner, label, cardId) {
+        if (_isClientLink) return '';
+        const link = _fvLinkOf(rawLink);
+        if (!link || !cardId) return '';
+        _fvPrimeFlag();
+        const who = _fvFlagSlugOf(client || (calState && calState.client) || '');
+        const hidden = _fvEnabledFor(who) ? '' : ' hidden';
+        return `<button type="button" class="${_calEscAttr(cls)} fv-gated" data-fv-client="${_calEscAttr(who)}" data-fv-link="${_calEscAttr(link)}" data-fv-title="${_calEscAttr(title || '')}" data-fv-card="${_calEscAttr(cardId || '')}"${hidden}${label ? ` aria-label="${_calEscAttr(label)}"` : ''} onpointerenter="svFrameIntent(this,120)" onfocus="svFrameIntent(this,0)" onpointerdown="svFrameIntent(this,0)" ontouchstart="svFrameIntent(this,0)" onclick="event.stopPropagation();svFrameOpen(this)">${inner}</button>`;
+    }
+    function svFrameWatchBtnHtml(rawLink, title, cls, client, cardId) {
+        return _fvOpenerHtml(rawLink, title, cls || 'fv-watch-btn', client, `${FV_PLAY_ICO}<span>Watch here</span>`, '', cardId);
+    }
+    // The Sheet's thumbnail: a small play icon, top centre, shown on hover (always on a phone).
+    function svFramePlayIconHtml(rawLink, title, client, cardId) {
+        return _fvOpenerHtml(rawLink, title, 'cal-thumb-play', client, FV_PLAY_ICO, 'Watch the video with its notes', cardId);
+    }
+    // A card's link can change while its thumbnail stays on screen: keep the icon pointing at the card's current video.
+    function svFrameSyncPlayIcon(thumbDiv, post) {
+        if (_isClientLink || !thumbDiv) return;
+        const want = _fvLinkOf(post && post.asset_url);
+        const cur = thumbDiv.querySelector('.cal-thumb-play');
+        if (cur && want && cur.getAttribute('data-fv-link') === want) { cur.setAttribute('data-fv-title', (post && post.name) || ''); return; }
+        if (cur) cur.remove();
+        if (want) thumbDiv.insertAdjacentHTML('beforeend', svFramePlayIconHtml(post.asset_url, post.name, post.client, post.id));
+    }
+    /* AUTOPLAY FROM A PLAY BUTTON (owner, 2026-10-17 23:20, session Curtain Seven). A video opened from a play button
+       (a card's play icon on Sheet, Month and Week, the Review tab's preview, Kasper's "Watch here") starts playing
+       at once; one opened from the notes (the Notes button, a note's link, Messages) waits for its play button, as
+       before. The door leaves this mark for the card; the Notes view's player takes it when it mounts for that card
+       (svFrameStageMount), and any other mount clears it. */
+    let _fvAutoIntent = null;
+    const FV_AUTO_MS = 20000;
+    function _fvMarkAutoplay(pid) { _fvAutoIntent = pid ? { pid, at: Date.now() } : null; }
+    async function svFrameOpen(btn) {
+        if (_isClientLink || !btn || !btn.getAttribute) return;
+        const pid = btn.getAttribute('data-fv-card') || '';
+        if (!pid || !_fvLinkOf(btn.getAttribute('data-fv-link'))) return;
+        _fvMarkAutoplay(pid);
+        // A click can land before the switch has been read: wait for that one read (bounded), then decide.
+        _fvPrimeFlag();
+        if (_fvFlagPromise) { try { await _fvFlagPromise; } catch (e) {} }
+        if (!_fvEnabledFor(btn.getAttribute('data-fv-client'))) return;
+        if (typeof window.svOpenCardNotes !== 'function') return;
+        btn.setAttribute('aria-busy', 'true');
+        try { await window.svOpenCardNotes(btn.getAttribute('data-fv-client') || '', pid); }
+        finally { btn.removeAttribute('aria-busy'); }
+    }
+
+    /* THE REVIEW TAB: the video preview stays a normal link to the video; with the switch on it is marked data-fv-on
+       and a click opens the Notes view with the player instead (a modified click still opens the link). */
+    function svFrameTileAttrs(rawLink, client, cardId, poster) {
+        const link = _fvLinkOf(rawLink);
+        if (!link) return '';
+        _fvPrimeFlag();
+        const who = _fvFlagSlugOf(client || (calState && calState.client) || '');
+        const on = _fvEnabledFor(who);
+        return ` data-fv-tile${on ? ' data-fv-on' : ''} data-fv-client="${_calEscAttr(who)}" data-fv-link="${_calEscAttr(link)}" data-fv-card="${_calEscAttr(cardId || '')}" data-fv-poster="${_calEscAttr(poster || '')}" onpointerenter="svFrameIntent(this,120)" onpointerdown="svFrameIntent(this,0)" ontouchstart="svFrameIntent(this,0)" onclick="return svFrameTileOpen(event,this)"`;
+    }
+    function svFrameTileLabelHtml(rawLink) {
+        if (!_fvLinkOf(rawLink)) return '<span class="cal-review-video-label">Open video ↗</span>';
+        return '<span class="cal-review-video-label fv-lbl-off">Open video ↗</span><span class="cal-review-video-label fv-lbl-on">Watch video</span>';
+    }
+    function svFrameTileOpen(ev, tile) {
+        if (!tile) return true;
+        if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button === 1)) return true;
+        // A click before the switch has been read must not be lost to the old link: hold it for the one bounded read,
+        // then open the viewer or the link, whichever the switch says (the Sheet's door on a client link can be
+        // clicked straight after the page paints).
+        if (!tile.hasAttribute('data-fv-on') && !_fvFlagRead && _fvFlagPromise && tile.hasAttribute('data-fv-tile')) {
+            if (ev && ev.preventDefault) ev.preventDefault();
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            const href = tile.getAttribute('href') || '';
+            /* Wait at most 0.7 s: a link opened later than that, from a network callback, can be blocked as a popup
+               (Safari keeps a click's permission for about 1 s). If the switch has not answered by then, the click
+               opens the link, as it did before the viewer existed (Codex review of PR 2209). */
+            let done = false;
+            const decide = () => {
+                if (done) return; done = true;
+                if (_fvFlagRead && _fvEnabledFor(tile.getAttribute('data-fv-client'))) { tile.setAttribute('data-fv-on', ''); svFrameTileOpen(null, tile); }
+                else if (href) window.open(href, '_blank', 'noopener');
+                else { const host = tile.closest && tile.closest('button'); if (host) host.click(); }   // a Month or Week thumbnail with the viewer off: the click was held, so it opens the small preview now
+            };
+            _fvFlagPromise.catch(() => null).then(decide);
+            setTimeout(decide, 700);
+            return false;
+        }
+        if (!tile.hasAttribute('data-fv-on')) return true;
+        const pid = tile.getAttribute('data-fv-card') || '';
+        if (!pid || !_fvLinkOf(tile.getAttribute('data-fv-link')) || typeof window.svOpenCardNotes !== 'function') return true;
+        if (ev && ev.preventDefault) ev.preventDefault();
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        _fvMarkAutoplay(pid);
+        window.svOpenCardNotes(tile.getAttribute('data-fv-client') || '', pid);
+        return false;
+    }
+    /* THE CLIENT'S MONTH AND WEEK THUMBNAILS (owner decision, 2026-10-18): a click on a post's thumbnail opens the same
+       view the Sheet's video button opens (video left, notes right). A post with no video opens nothing, and says
+       nothing: the click is swallowed so it does not fall through to the small preview behind it. With the switch off
+       the click behaves as before. Client link only; the staff Calendar draws its own play icon. */
+    function svFrameThumbAttrs(rawLink, client, cardId) {
+        if (!_isClientLink) return '';
+        if (!cardId || !_fvLinkOf(rawLink)) {
+            _fvPrimeFlag();
+            return ` data-fv-none data-fv-card="${_calEscAttr(cardId || '')}" data-fv-client="${_calEscAttr(_fvFlagSlugOf(client || (calState && calState.client) || ''))}" onclick="return svFrameThumbOpen(event,this)"`;
+        }
+        return svFrameTileAttrs(rawLink, client, cardId, '').replace('onclick="return svFrameTileOpen(event,this)"', 'onclick="return svFrameThumbOpen(event,this)"');
+    }
+    function svFrameThumbOpen(ev, el) {
+        if (!el) return true;
+        if (!el.hasAttribute('data-fv-tile')) {
+            // A client the carousel switch lists (191): a post with no video opens the card view, whose stage draws the
+            // carousel's first image (or the post's picture) instead of a player.
+            if (_fvCarouselDoor(ev, el)) return false;
+            // No video: with the viewer on for this client the click opens nothing and does not fall through to the
+            // small preview. With the switch off (or not read yet) the thumbnail behaves as before.
+            if (!_fvFlagRead || !_fvEnabledFor(el.getAttribute('data-fv-client'))) return true;
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            return false;
+        }
+        return svFrameTileOpen(ev, el);
+    }
+    // The keyboard's way to the same door: Enter or Space on a client's Month or Week post (a click with no pointer,
+    // detail 0) opens the viewer when the post has a video and the switch allows it. True when it did.
+    function svFrameKeyDoor(ev, post) {
+        if (!_isClientLink || !ev || ev.detail !== 0 || !post || !post.querySelector) return false;
+        const tile = post.querySelector('[data-fv-tile]');
+        if (!tile) { const none = post.querySelector('[data-fv-none]'); return !!none && _fvCarouselDoor(ev, none); }
+        return svFrameTileOpen(ev, tile) === false;
+    }
+    // The carousel switch's door (191): true when it opened the card view for this no-video thumbnail.
+    function _fvCarouselDoor(ev, el) {
+        const pid = el.getAttribute('data-fv-card') || '';
+        const who = el.getAttribute('data-fv-client') || '';
+        // Only a carousel (a Google Drive folder of images) opens the card view; any other post with no video keeps
+        // opening nothing (owner, 2026-10-18).
+        const post = pid && calState && Array.isArray(calState.posts) ? calState.posts.find(p => p.id === pid) : null;
+        if (!pid || !svCarouselFolderOf(post) || typeof window.svOpenCardNotes !== 'function') return false;
+        if (ev && ev.preventDefault) ev.preventDefault();
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        window.svOpenCardNotes(who, pid);
+        return true;
+    }
+    // The small link under the preview (hidden unless the switch is on for this card's client).
+    function svFrameIoLinkHtml(rawLink, client) {
+        const link = _fvLinkOf(rawLink);
+        if (!link) return '';
+        _fvPrimeFlag();
+        const who = _fvFlagSlugOf(client || (calState && calState.client) || '');
+        const hidden = _fvEnabledFor(who) ? '' : ' hidden';
+        return `<a class="fv-frameio-link fv-gated" data-fv-client="${_calEscAttr(who)}" href="${_calEscAttr(link)}" target="_blank" rel="noopener noreferrer"${hidden}>Watch in Frame.io ↗</a>`;
+    }
+
+    /* THE PLAYER, inside the Notes view.
+         start    the full-size file (the best one the link allows), or the small proxy on a slow connection;
+         wait     no first frame within 4 seconds, or playback stalling for 2.5 seconds: carry on from the same
+                  second with the small proxy (and say so quietly);
+         warm     pointing at the opener already fetched the address and the first bytes into a video element that
+                  is handed over on open, so the first frame is mostly there before the click. It is only
+                  loaded, never played: nothing plays until the person presses play. */
+    const FV_START_MS = 4000;
+    const FV_STALL_MS = 2500;
+    const FV_PRE_TTL_MS = 45000;
+    const FV_PRE = new Map();
+    let _fvIntentTimer = 0;
+
+    function _fvSlowLine() {
+        try {
+            const c = navigator.connection;
+            if (!c) return false;
+            if (c.saveData) return true;
+            if (/^(slow-2g|2g|3g)$/.test(c.effectiveType || '')) return true;
+            return typeof c.downlink === 'number' && c.downlink > 0 && c.downlink < 3;
+        } catch (e) { return false; }
+    }
+    /* WHICH FILE (Encore, 2026-10-16). Frame.io gives up to three: "high_quality" (its full-size H.264 copy),
+       "efficient" (a small H.264 copy) and "original" (the upload itself). A phone's upload is often HEVC (H.265),
+       which Chrome on Windows usually plays as sound only, so the original is used only when Frame.io has no H.264
+       copy at all. The order is decided here as well as on the server, so a card never starts on the original while a
+       copy exists. */
+    function svFramePickRendition(vdata) {
+        const r = (vdata && vdata.renditions) || {};
+        const hq = r.high_quality || '', small = r.efficient || '', orig = r.original || '';
+        const full = hq || (vdata && vdata.url && vdata.url !== orig && vdata.url !== small ? vdata.url : '') || small || (vdata && vdata.url) || orig;
+        const name = full === hq && hq ? 'high_quality' : (full === small && small ? 'efficient' : (full === orig && orig ? 'original' : 'address'));
+        return { full, small: small && small !== full ? small : '', original: orig && orig !== full ? orig : '', name };
+    }
+    function _fvDowngrade(video) {
+        const ctl = video._fvCtl;
+        if (!ctl || !ctl.small || ctl.level === 'small') return;
+        const at = video.currentTime || 0, was = !video.paused;
+        ctl.level = 'small'; ctl.gen++; ctl.pictureOk = false;
+        clearTimeout(video._fvStartT); clearTimeout(video._fvStallT); clearTimeout(video._fvPicT); video._fvPicT = 0;
+        video.addEventListener('loadedmetadata', () => { try { if (at > 0) video.currentTime = at; } catch (e) {} if (was) { const p = video.play(); if (p && p.catch) p.catch(() => {}); } }, { once: true });
+        video.src = ctl.small;
+        video.setAttribute('data-fv-file', 'efficient');
+        video.dispatchEvent(new Event('fv-smaller'));
+    }
+    /* SOUND BUT NO PICTURE. A file whose video the browser cannot decode (HEVC on most Windows Chrome) still plays its
+       sound: no error is raised, the time moves, and not one frame is drawn. While playing, once the time has moved a
+       second and no frame has been decoded, the next file is used from the same second: the small H.264 copy, or, when
+       the original was all there was, nothing better exists and the player says so. */
+    function _fvDecodedFrames(video) {
+        try {
+            if (typeof video.getVideoPlaybackQuality === 'function') return video.getVideoPlaybackQuality().totalVideoFrames;
+            if (typeof video.webkitDecodedFrameCount === 'number') return video.webkitDecodedFrameCount;
+        } catch (e) {}
+        return -1;
+    }
+    function _fvNoPicture(video) {
+        if (!video || video.paused || video.currentTime < 1) return false;
+        if (video.readyState >= 1 && video.videoWidth === 0) return true;
+        if (_fvDecodedFrames(video) !== 0) return false;
+        // Some WebKit builds leave both frame counters at zero even while drawing a picture. A readable current
+        // frame is stronger evidence. An audio-only file has no dimensions; a missing image leaves the pixel clear.
+        // Cross-origin media may forbid this read: keep the existing counter-based fallback in that case.
+        try {
+            const c = document.createElement('canvas'); c.width = c.height = 1;
+            const ctx = c.getContext('2d'); ctx.drawImage(video, 0, 0, 1, 1);
+            if (ctx.getImageData(0, 0, 1, 1).data[3] > 0) return false;
+        } catch (e) {}
+        return true;
+    }
+    function _fvWatchPicture(video) {
+        clearTimeout(video._fvPicT);
+        const ctl = video._fvCtl;
+        if (!ctl || ctl.pictureOk) return;
+        const gen = ctl.gen;
+        video._fvPicT = setTimeout(() => {
+            const c = video._fvCtl;
+            if (!c || c.gen !== gen || c.pictureOk || video.paused) return;
+            if (!_fvNoPicture(video)) { if (video.currentTime >= 1) c.pictureOk = true; else _fvWatchPicture(video); return; }
+            if (c.small && c.level !== 'small') { _fvDowngrade(video); return; }
+            video.dispatchEvent(new Event('fv-nopicture'));
+        }, 1200);
+    }
+    // A media error on the full-size file (an encoding the browser cannot play, or a failure of that file alone): the small
+    // proxy is tried before the address is refreshed or the video given up on. True when it took over.
+    function _fvTryEfficient(video) {
+        const ctl = video && video._fvCtl;
+        if (!ctl || !ctl.small || ctl.level === 'small') return false;
+        _fvDowngrade(video);
+        return true;
+    }
+    function _fvWire(video) {
+        if (video._fvWired) return video;
+        video._fvWired = true;
+        video.addEventListener('loadeddata', () => { if (video._fvCtl) video._fvCtl.got = true; clearTimeout(video._fvStartT); });
+        video.addEventListener('waiting', () => {
+            const ctl = video._fvCtl;
+            if (!ctl || !ctl.got || ctl.level !== 'full' || !ctl.small) return;
+            clearTimeout(video._fvStallT);
+            video._fvStallT = setTimeout(() => { if (video.readyState < 3) _fvDowngrade(video); }, FV_STALL_MS);
+        });
+        ['playing', 'canplay', 'pause', 'seeked'].forEach((ev) => video.addEventListener(ev, () => clearTimeout(video._fvStallT)));
+        video.addEventListener('playing', () => _fvWatchPicture(video));
+        video.addEventListener('timeupdate', () => { if (!video._fvPicT && video._fvCtl && !video._fvCtl.pictureOk) _fvWatchPicture(video); });
+        return video;
+    }
+    function _fvNewVideo() {
+        const v = document.createElement('video');
+        v.setAttribute('playsinline', ''); v.playsInline = true; v.preload = 'auto';
+        return _fvWire(v);
+    }
+    // Start (or restart after a new address) a video element: the small file first only on a slow connection.
+    function _fvStart(video, vdata, resumeAt) {
+        const pick = svFramePickRendition(vdata);
+        const small = pick.small;
+        const first = (_fvSlowLine() && small) ? small : pick.full;
+        const prev = video._fvCtl;
+        const ctl = video._fvCtl = { small, level: first === small && small ? 'small' : 'full', got: false, gen: prev ? prev.gen + 1 : 1, pictureOk: false };
+        clearTimeout(video._fvStartT); clearTimeout(video._fvStallT); clearTimeout(video._fvPicT); video._fvPicT = 0;
+        if (resumeAt > 0) video.addEventListener('loadedmetadata', () => { try { video.currentTime = resumeAt; } catch (e) {} }, { once: true });
+        video.src = first;
+        // Which file is playing, readable in the page (data-fv-file): high_quality, efficient or original.
+        video.setAttribute('data-fv-file', first === small && small ? 'efficient' : pick.name);
+        if (ctl.level === 'full' && small) {
+            const gen = ctl.gen;
+            video._fvStartT = setTimeout(() => { if (video._fvCtl && video._fvCtl.gen === gen && !video._fvCtl.got) _fvDowngrade(video); }, FV_START_MS);
+        }
+        return video;
+    }
+    function _fvStop(video) {
+        if (!video) return;
+        clearTimeout(video._fvStartT); clearTimeout(video._fvStallT); clearTimeout(video._fvPicT); clearTimeout(video._fvTroubleT); video._fvPicT = 0;
+        try { video.pause(); } catch (e) {}
+        video.removeAttribute('src');
+        try { video.load(); } catch (e) {}
+    }
+    // ---- asking the function. The address and the comments are two requests, sent side by side, so the video
+    // never waits for the comments (and a client link never asks for comments at all).
+    async function _fvRequest(body) {
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, FV_FETCH_MS) : null;
+        try {
+            const resp = await fetch(FRAMEIO_VIEW_EF_URL, {
+                method: 'POST',
+                headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, FRAMEIO_VIEW_EF_URL),
+                body: JSON.stringify(body),
+                signal: ctrl ? ctrl.signal : undefined
+            });
+            const json = await resp.json().catch(() => null);
+            return { status: resp.status, json };
+        } catch (e) {
+            return { status: 0, json: null, aborted: !!(ctrl && e && e.name === 'AbortError') };
+        } finally { if (timer) clearTimeout(timer); }
+    }
+    function _fvFailText(res) {
+        if (res.json && res.json.message) return res.json.message;
+        if (res.status === 401 || res.status === 403) return _isClientLink ? 'This video could not be loaded here.' : 'Your staff sign-in was not accepted for this. Sign in again and retry.';
+        if (res.aborted) return 'Frame.io took too long to answer.';
+        if (!res.status) return 'The video could not be loaded. Check your connection.';
+        return 'The video could not be loaded from Frame.io.';
+    }
+    async function _fvFetchVideo(link, cardId, ask) {
+        // A client link sends only the card's id (and its own token, added by _syncviewEfHeaders): the server decides
+        // from the card which video this client may play, and never answers with comments. A trial reels version
+        // (`ask`, 194) also names its link; the server plays it only when it is one of this card's own versions.
+        const res = await _fvRequest(_isClientLink ? (ask ? { card_id: cardId, link } : { card_id: cardId }) : { link, part: 'video' });
+        const j = res.json;
+        if (res.status === 200 && j && j.ok && j.video && j.video.url) return { ok: true, video: j.video, open_url: j.open_url || '' };
+        return { ok: false, message: _fvFailText(res), status: res.status };
+    }
+    async function _fvFetchComments(link) {
+        const res = await _fvRequest({ link, part: 'comments' });
+        const j = res.json;
+        if (res.status === 200 && j && j.ok && Array.isArray(j.comments)) return { ok: true, data: j };
+        return { ok: false };
+    }
+    /* FRAME COMMENTS IN NOTES (session Framenotes, 2026-10-26; permanent since 2026-10-29). For every signed-in staff
+       member, a card's Frame.io comments reach its Notes even when the Notes view has no player (the player
+       switch off for its client, or not read yet), and every read of a link's comments, from a door, the player or
+       Notes, is kept for five minutes, so opening the same card again shows them at once and asks Frame.io nothing.
+       A failed read is kept for a minute only. 190 says whether it is on (svFrameNotesUse); off, every read
+       below is exactly the one it always was. Read only, through frameio-view as before: no Frame.io token here. */
+    const FV_NOTES_TTL_MS = 5 * 60 * 1000;
+    const FV_NOTES_FAIL_TTL_MS = 60 * 1000;
+    const FV_NOTES = new Map();   // link -> { at, p (the read's promise), res (its answer, once in) }
+    let _fvNotesOn = false;
+    function svFrameNotesUse(on) { _fvNotesOn = !!on && !_isClientLink; }
+    function _fvNotesFresh(e) { return !!e && Date.now() - e.at < (e.res && !e.res.ok ? FV_NOTES_FAIL_TTL_MS : FV_NOTES_TTL_MS); }
+    // A link's comments: the kept read while the switch is on and it is fresh, else a new one (kept for next time).
+    function _fvCommentsFor(link, fresh) {
+        const hit = FV_NOTES.get(link);
+        // A Notes placeholder whose read has not started yet (p null) is never handed out: a new read takes its place.
+        if (_fvNotesOn && !fresh && _fvNotesFresh(hit) && hit.p) return hit.p;
+        const e = { at: Date.now(), p: null, res: null };
+        e.p = _fvFetchComments(link).then((res) => {
+            e.res = res;
+            // A Notes view without the player waiting on this link draws again (190 checks the link is its card's).
+            if (_fvNotesOn) { try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { link } })); } catch (err) {} }
+            return res;
+        });
+        FV_NOTES.set(link, e);
+        if (FV_NOTES.size > 60) FV_NOTES.delete(FV_NOTES.keys().next().value);
+        return e.p;
+    }
+    function _fvDispose(rec) {
+        if (rec && rec.warm) { _fvStop(rec.warm); rec.warm = null; }
+    }
+    // The address (and its warmed video element) for a link. Reused for 45 seconds, so the hover before a click
+    // does the work; a retry asks again (fresh).
+    function _fvGetVideo(link, cardId, fresh, ask) {
+        const key = link + '|' + (_isClientLink ? cardId : '');
+        const hit = FV_PRE.get(key);
+        if (!fresh && hit && Date.now() - hit.at < FV_PRE_TTL_MS) return hit;
+        if (hit) _fvDispose(hit);
+        FV_PRE.forEach((r, k) => { if (Date.now() - r.at >= FV_PRE_TTL_MS && !r.adopted) { _fvDispose(r); FV_PRE.delete(k); } });
+        const rec = { at: Date.now(), video: null, comments: null, warm: null, adopted: false };
+        rec.video = _fvFetchVideo(link, cardId, ask).then((res) => {
+            if (!res.ok) { if (FV_PRE.get(key) === rec) FV_PRE.delete(key); return res; }
+            rec.open = res.open_url;
+            if (!rec.adopted && FV_PRE.get(key) === rec) {
+                const v = _fvNewVideo();
+                v.muted = true;
+                _fvStart(v, res.video, 0);
+                rec.warm = v;
+                setTimeout(() => { if (!rec.adopted) _fvDispose(rec); }, FV_PRE_TTL_MS);
+            }
+            return res;
+        });
+        FV_PRE.set(key, rec);
+        return rec;
+    }
+    // Pointing at a door. Hover waits 120 ms so a mouse passing over does not fetch; focus, press and touch start at once.
+    function svFrameIntent(el, delay) {
+        if (!el || !el.getAttribute) return;
+        const tile = el.hasAttribute('data-fv-tile');
+        if (tile ? !el.hasAttribute('data-fv-on') : (el.hidden || _isClientLink)) return;
+        if (!tile && !_fvEnabledFor(el.getAttribute('data-fv-client'))) return;
+        const link = _fvLinkOf(el.getAttribute('data-fv-link'));
+        if (!link) return;
+        const cardId = el.getAttribute('data-fv-card') || '';
+        const go = () => {
+            const rec = _fvGetVideo(link, cardId, false);
+            if (!_isClientLink && !rec.comments) rec.comments = _fvCommentsFor(link);
+            if (!_isClientLink && cardId && typeof window.svCardNotesWarm === 'function') window.svCardNotesWarm(cardId);
+        };
+        clearTimeout(_fvIntentTimer);
+        if (delay > 0) _fvIntentTimer = setTimeout(go, delay); else go();
+    }
+
+    // The Notes button of a card whose Notes will hold the player: warm the video and its comments like the play doors.
+    function svFrameWarm(post) {
+        if (_isClientLink) return false;
+        const link = svFrameStageFor(post);
+        if (!link) return false;
+        const rec = _fvGetVideo(link, post.id, false);
+        if (!rec.comments) rec.comments = _fvCommentsFor(link);
+        return true;   // a warm-up started (false: the switch does not enable this card's client)
+    }
+    function svFrameTime(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+        return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(r).padStart(2, '0');
+    }
+    const FV_EXT_ICO = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5h3.5V6M11.5 2.5 6.5 7.5"/><path d="M10 8.5v2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2"/></svg>';
+    const FV_PAUSE_ICO = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1"/></svg>';
+    const FV_SOUND_ICO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z" fill="currentColor"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>';
+    const FV_MUTED_ICO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z" fill="currentColor"/><path d="M11 6l3.5 4M14.5 6 11 10"/></svg>';
+    const FV_BACK_ICO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5v3h3"/><path d="M3.3 6.5A5 5 0 1 1 3.4 10"/></svg>';
+    const FV_FWD_ICO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3.5v3h-3"/><path d="M12.7 6.5A5 5 0 1 0 12.6 10"/></svg>';
+    const FV_RATES = [1, 1.5, 2];
+    const FV_SKIP_S = 5;
+    /* TROUBLE (owner, 2026-10-17, point 6). Whenever the video cannot play properly, the player says so over the
+       picture: "Having trouble playing this? Open it in Frame.io", with a button to the same Frame.io link as the
+       "Open in Frame.io" link. A failure that ends playback (load error, unsupported format, sound with no picture and
+       no other file) shows it in the error panel; a stall that does not recover within FV_TROUBLE_MS while playing
+       shows it in the middle of the video, drawn in place (nothing moves), and it goes as soon as the video plays
+       again. */
+    const FV_TROUBLE_MS = 7000;
+    const FV_TROUBLE_TEXT = 'Having trouble playing this? Open it in Frame.io';
+    const FV_FULL_ICO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
+
+    /* THE STAGE: the player on the left of the Notes view (on top on a phone). The Notes view (190) gives it a host
+       element and the card; one stage at a time. Before the address arrives the poster shows with a thin moving line
+       along the bottom, no spinner and no empty box; the controls are drawn from the first frame so nothing moves when
+       the video is ready. The play button sits at the bottom centre; it never presses itself, except that a view opened
+       from a play button starts playing at once (_fvAutoIntent, session Curtain Seven). */
+    // rate: the playback speed, kept for as long as the dialog is open (across a smaller file or a fresh address).
+    const FV_STAGE = { host: null, pid: '', link: '', ask: false, client: '', seq: 0, rec: null, frio: null, video: null, retried: false, wantPlay: false, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 };
+    /* The page is going away (a reload, a link, the tab closing): the browser aborts every media load as it unloads,
+       which a <video> reports as an error. That is not a failed video, and a re-ask for a new address then is cancelled
+       with the page; WebKit reports such a cancelled cross-origin fetch as "cannot load ... due to access control
+       checks" (the phone review lane's red, session Trialchange 2026-11-02). Cleared again if the page stays after all,
+       or is restored from the back/forward cache. */
+    let _fvPageLeaving = false;
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('pagehide', () => { _fvPageLeaving = true; });
+        // beforeunload can be answered "stay" (a leave-page prompt): then the page is still here a moment later.
+        window.addEventListener('beforeunload', () => { _fvPageLeaving = true; setTimeout(() => { if (!document.hidden) _fvPageLeaving = false; }, 1500); });
+        window.addEventListener('pageshow', () => { _fvPageLeaving = false; });
+    }
+
+    // The Frame.io link the card's player would play, or '' when this card gets no player (no Frame.io link, or the
+    // switch is off for its client).
+    function svFrameStageFor(post) {
+        if (!post) return '';
+        const link = _fvLinkOf(post.asset_url);
+        if (!link) return '';
+        _fvPrimeFlag();
+        return _fvEnabledFor(post.client || (calState && calState.client) || '') ? link : '';
+    }
+    // A card with a Frame.io link whose player switch has not been read yet: nobody knows yet whether it plays here,
+    // so the stage shows only the poster until it does (never the "opens in a new tab" fallback for a second).
+    function svFrameStagePending(post) {
+        if (_fvFlagRead || !post || !_fvLinkOf(post.asset_url)) return false;
+        _fvPrimeFlag();
+        return !_fvFlagRead;
+    }
+    function _fvSp(sel) { return FV_STAGE.host ? FV_STAGE.host.querySelector(sel) : null; }
+
+    function svFrameStageMount(host, post, poster) {
+        if (!host) return false;
+        const link = svFrameStageFor(post);
+        const intent = _fvAutoIntent;
+        _fvAutoIntent = null;
+        const auto = !!intent && intent.pid === (post && post.id) && Date.now() - intent.at < FV_AUTO_MS;
+        if (!link) { if (FV_STAGE.host === host) svFrameStageUnmount(); return false; }
+        if (FV_STAGE.host === host && FV_STAGE.pid === post.id && FV_STAGE.link === link && host.firstElementChild) {
+            if (auto && !(FV_STAGE.video && !FV_STAGE.video.paused)) { FV_STAGE.autoplay = true; svFrameTogglePlay(); }
+            return true;
+        }
+        svFrameStageUnmount();
+        Object.assign(FV_STAGE, { host, pid: post.id, link, ask: !!post._trvAskLink, client: post.client || (calState && calState.client) || '', rec: null, frio: null, video: null, retried: false, wantPlay: auto, autoplay: auto, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 });
+        const posterSafe = String(poster || '');
+        host.hidden = false;
+        host.setAttribute('data-orient', 'landscape');
+        host.style.removeProperty('--fv-ar');
+        // The shape on the first frame: the same picture is usually already decoded on the page (the card's
+        // thumbnail) or was seen before; a new <img> only knows its size a frame later, and the view jumped.
+        // The card's own video shape wins once seen: another version of a trial card (Sidney, 2026-10-28: switching
+        // A, B, C "shows a landscape video for like a second" while the next one loads) or the same video again.
+        // A trial card's first look, with no picture to go by, is a reel's 9:16.
+        const seen = post && post.id ? _fvCardShapes.get(post.id) : null;
+        const known = seen || _fvPosterSize(posterSafe) || (post && post._fvPortrait ? [9, 16] : null);
+        if (known) { FV_STAGE.host = host; _fvOrient(known[0], known[1]); }
+        host.innerHTML = `<div class="fv-player" data-state="loading">
+                ${posterSafe ? `<img class="fv-poster" src="${_calEscAttr(posterSafe)}" alt="" onerror="this.remove()">` : ''}
+                <div class="fv-state" role="status" aria-live="polite"></div>
+                <div class="fv-controls">
+                    <div class="fv-track"><input type="range" class="fv-scrub" min="0" max="1000" step="1" value="0" aria-label="Video position" disabled><div class="fv-markers" aria-hidden="true"></div></div>
+                    <div class="fv-bar">
+                        <span class="fv-bar-left">
+                            <span class="fv-clock"><span class="fv-now">0:00</span><span class="fv-dur"></span></span>
+                            <button type="button" class="fv-icon-btn fv-rate" aria-label="Playback speed 1x" title="Playback speed">1x</button>
+                        </span>
+                        <span class="fv-bar-mid">
+                            <button type="button" class="fv-icon-btn fv-skip fv-back" aria-label="Back ${FV_SKIP_S} seconds" title="Back ${FV_SKIP_S} seconds (J or ←)">${FV_BACK_ICO}<span class="fv-skip-n">${FV_SKIP_S}</span></button>
+                            <button type="button" class="fv-play" aria-label="Play">${FV_PLAY_ICO}</button>
+                            <button type="button" class="fv-icon-btn fv-skip fv-fwd" aria-label="Forward ${FV_SKIP_S} seconds" title="Forward ${FV_SKIP_S} seconds (L or →)">${FV_FWD_ICO}<span class="fv-skip-n">${FV_SKIP_S}</span></button>
+                        </span>
+                        <span class="fv-bar-right">
+                            <button type="button" class="fv-icon-btn fv-mute" aria-label="Mute">${FV_SOUND_ICO}</button>
+                            <button type="button" class="fv-icon-btn fv-full" aria-label="Full screen">${FV_FULL_ICO}</button>
+                        </span>
+                    </div>
+                </div>
+                <div class="fv-loadline" aria-hidden="true"></div>
+                <button type="button" class="fv-unmute" aria-label="Turn the sound on">${FV_MUTED_ICO}<span>Sound is off. Click for sound</span></button>
+                <div class="fv-trouble" role="status" aria-live="polite"><span class="fv-trouble-text">${FV_TROUBLE_TEXT}</span><a class="fv-btn fv-trouble-open" href="${_calEscAttr(link)}" target="_blank" rel="noopener noreferrer">Open in Frame.io</a></div>
+            </div>
+            <div class="fv-stage-foot"><span class="fv-small-note" hidden>Smaller version for your connection</span><a class="fv-open-link" href="${_calEscAttr(link)}" target="_blank" rel="noopener noreferrer"><span>Open in Frame.io</span>${FV_EXT_ICO}</a></div>`;
+        const img = _fvSp('.fv-poster');
+        if (img) {
+            const fit = () => { if (img.naturalWidth) _fvPosterSizes.set(posterSafe, [img.naturalWidth, img.naturalHeight]); if (img.naturalWidth && !seen && FV_STAGE.host === host && !(FV_STAGE.video && FV_STAGE.video.videoWidth)) _fvOrient(img.naturalWidth, img.naturalHeight); };
+            if (img.complete) fit(); else img.addEventListener('load', fit, { once: true });
+        }
+        _fvSp('.fv-play').addEventListener('click', svFrameTogglePlay);
+        _fvSp('.fv-mute').addEventListener('click', () => { const v = FV_STAGE.video; if (v) v.muted = !v.muted; else _fvMuteIcon(); });
+        _fvSp('.fv-unmute').addEventListener('click', (e) => { e.stopPropagation(); const v = FV_STAGE.video; if (v) v.muted = false; _fvAutoMuted(false); });
+        if (auto) { const b = _fvSp('.fv-play'); if (b) b.setAttribute('data-pending', ''); }
+        _fvSp('.fv-full').addEventListener('click', _fvFullscreen);
+        _fvSp('.fv-back').addEventListener('click', () => svFrameSkip(-FV_SKIP_S));
+        _fvSp('.fv-fwd').addEventListener('click', () => svFrameSkip(FV_SKIP_S));
+        _fvSp('.fv-rate').addEventListener('click', svFrameNextRate);
+        // Keys while the player has focus: space or K plays and pauses, J or ← goes back, L or → forward.
+        _fvSp('.fv-player').addEventListener('keydown', (e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const t = e.target;
+            if (t && t.classList && t.classList.contains('fv-scrub') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+            const k = e.key;
+            if (k === 'j' || k === 'J' || k === 'ArrowLeft') { e.preventDefault(); svFrameSkip(-FV_SKIP_S); }
+            else if (k === 'l' || k === 'L' || k === 'ArrowRight') { e.preventDefault(); svFrameSkip(FV_SKIP_S); }
+            else if ((k === 'k' || k === 'K' || (k === ' ' && !(t && t.tagName === 'BUTTON')))) { e.preventDefault(); svFrameTogglePlay(); }
+        });
+        const scrub = _fvSp('.fv-scrub');
+        scrub.addEventListener('pointerdown', () => { FV_STAGE.scrubbing = true; });
+        ['pointerup', 'pointercancel', 'change'].forEach(ev => scrub.addEventListener(ev, () => { FV_STAGE.scrubbing = false; }));
+        scrub.addEventListener('input', () => {
+            const v = FV_STAGE.video, d = _fvDuration();
+            if (v && d) { v.currentTime = (Number(scrub.value) / 1000) * d; _fvClock(); }
+        });
+        _fvStageLoad(false);
+        return true;
+    }
+    const _fvPosterSizes = new Map();
+    const _fvCardShapes = new Map();   // card id -> the [width, height] its video last played at
+    function _fvVideoShape(w, h) {
+        if (FV_STAGE.pid && w > 0 && h > 0) _fvCardShapes.set(FV_STAGE.pid, [w, h]);
+        _fvOrient(w, h);
+    }
+    function _fvPosterSize(src) {
+        if (!src) return null;
+        if (_fvPosterSizes.has(src)) return _fvPosterSizes.get(src);
+        try {
+            for (const i of document.images) if (i.naturalWidth && i.getAttribute('src') === src) { const d = [i.naturalWidth, i.naturalHeight]; _fvPosterSizes.set(src, d); return d; }
+        } catch (e) {}
+        return null;
+    }
+    function svFrameStageUnmount() {
+        FV_STAGE.seq++;
+        if (FV_STAGE.video) _fvStop(FV_STAGE.video);
+        const host = FV_STAGE.host;
+        if (host) { host.innerHTML = ''; host.hidden = true; host.removeAttribute('data-orient'); host.style.removeProperty('--fv-ar'); }
+        Object.assign(FV_STAGE, { host: null, pid: '', link: '', client: '', rec: null, frio: null, video: null, wantPlay: false, autoplay: false, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 });
+        if (document.fullscreenElement && host && host.contains(document.fullscreenElement)) { try { document.exitFullscreen(); } catch (e) {} }
+    }
+
+    function _fvStageState(kind, text, withRetry) {
+        const player = _fvSp('.fv-player'), box = _fvSp('.fv-state');
+        if (!player || !box) return;
+        player.setAttribute('data-state', kind);
+        if (kind !== 'error') { box.innerHTML = ''; return; }
+        _fvTrouble(false);
+        const open = _fvSp('.fv-open-link');
+        const href = (open && open.getAttribute('href')) || FV_STAGE.link;
+        box.innerHTML = `<div class="fv-state-title">${FV_TROUBLE_TEXT}</div>
+            <div class="fv-state-text">${_calEsc(text || 'The video could not be loaded.')}</div>
+            <div class="fv-state-actions"><a class="fv-btn" href="${_calEscAttr(href)}" target="_blank" rel="noopener noreferrer">Open in Frame.io</a>${withRetry ? '<button type="button" class="fv-btn fv-btn-ghost" onclick="svFrameStageRetry()">Try again</button>' : ''}</div>`;
+    }
+    // The message over the video for a stall that does not recover. Shown in place; gone when the video plays again.
+    function _fvTrouble(on) {
+        const p = _fvSp('.fv-player');
+        if (!p) return;
+        p.toggleAttribute('data-trouble', !!on);
+    }
+    function _fvWatchStall(v) {
+        clearTimeout(v._fvTroubleT);
+        v._fvTroubleT = setTimeout(() => {
+            if (FV_STAGE.video !== v || v.paused || v.readyState >= 3) return;
+            _fvTrouble(true);
+        }, FV_TROUBLE_MS);
+    }
+    // Vertical videos are drawn tall and narrow, wide ones wide; the player takes the video's own shape, so there are
+    // no black bars. The poster gives the shape before the video does.
+    function _fvOrient(w, h) {
+        const host = FV_STAGE.host;
+        if (!host || !(w > 0) || !(h > 0)) return;
+        host.setAttribute('data-orient', h > w * 1.05 ? 'portrait' : 'landscape');
+        host.style.setProperty('--fv-ar', (w / h).toFixed(4));
+    }
+    function _fvDuration() {
+        const v = FV_STAGE.video;
+        if (v && isFinite(v.duration) && v.duration > 0) return v.duration;
+        return 0;
+    }
+    function _fvClock() {
+        const v = FV_STAGE.video, d = _fvDuration();
+        const now = _fvSp('.fv-now'), dur = _fvSp('.fv-dur'), scrub = _fvSp('.fv-scrub');
+        if (now) now.textContent = svFrameTime(v ? v.currentTime : 0);
+        if (dur) dur.textContent = d ? ' / ' + svFrameTime(d) : '';
+        if (scrub && d && !FV_STAGE.scrubbing) {
+            scrub.value = String(Math.round(((v ? v.currentTime : 0) / d) * 1000));
+            scrub.style.setProperty('--fv-pos', ((v ? v.currentTime : 0) / d * 100).toFixed(2) + '%');
+        }
+        _fvNowRow();
+    }
+    function _fvPlayIcon() {
+        const v = FV_STAGE.video, b = _fvSp('.fv-play'), player = _fvSp('.fv-player');
+        if (!b) return;
+        const playing = !!(v && !v.paused && !v.ended);
+        b.innerHTML = playing ? FV_PAUSE_ICO : FV_PLAY_ICO;
+        b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+        if (player) player.toggleAttribute('data-playing', playing);
+    }
+    // The browser refused to start the video with sound (its autoplay rules): it plays muted, with a clear button to
+    // turn the sound on over the picture. Turning the sound on any way (that button or the player's own) clears it.
+    function _fvAutoMuted(on) {
+        const p = _fvSp('.fv-player');
+        if (p) p.toggleAttribute('data-automuted', !!on);
+    }
+    function _fvAutoStart(v) {
+        const p = v.play();
+        if (!p || !p.catch) return;
+        p.catch((err) => {
+            if (FV_STAGE.video !== v) return;
+            if (FV_STAGE.autoplay && err && err.name === 'NotAllowedError' && !v.muted) {
+                v.muted = true;
+                const q = v.play();
+                if (q && q.then) q.then(() => { if (FV_STAGE.video === v) _fvAutoMuted(true); }, () => { v.muted = false; _fvPlayIcon(); });
+                return;
+            }
+            _fvPlayIcon();
+        });
+    }
+    function _fvMuteIcon() {
+        const v = FV_STAGE.video, b = _fvSp('.fv-mute');
+        if (!b) return;
+        const muted = !!(v && v.muted);
+        if (!muted) _fvAutoMuted(false);
+        b.innerHTML = muted ? FV_MUTED_ICO : FV_SOUND_ICO;
+        b.setAttribute('aria-label', muted ? 'Sound on' : 'Mute');
+    }
+    function _fvFullscreen() {
+        const player = _fvSp('.fv-player'), v = FV_STAGE.video;
+        try {
+            if (document.fullscreenElement) { document.exitFullscreen(); return; }
+            if (player && player.requestFullscreen) { player.requestFullscreen(); return; }
+            if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+        } catch (e) {}
+    }
+    // The one way the video starts: the person pressed play (or the video itself, or the play button that opened the
+    // view). Before the address has arrived the press is remembered and the video starts as soon as it can.
+    function svFrameTogglePlay() {
+        const v = FV_STAGE.video;
+        if (!v) { FV_STAGE.wantPlay = true; const b = _fvSp('.fv-play'); if (b) b.setAttribute('data-pending', ''); return; }
+        if (v.paused || v.ended) _fvAutoStart(v);
+        else v.pause();
+    }
+    // A comment's video time: the player goes there and stays paused or playing as it was.
+    function svFrameSeek(sec) {
+        const t = Number(sec);
+        if (!isFinite(t) || t < 0 || !FV_STAGE.host) return;
+        const v = FV_STAGE.video;
+        if (v && v.readyState >= 1) { v.currentTime = t; _fvClock(); }
+        else FV_STAGE.seekTo = t;
+    }
+    // Back or forward a few seconds, paused or playing as it was. Before the video is there, it waits like a seek.
+    function svFrameSkip(delta) {
+        const v = FV_STAGE.video;
+        if (!FV_STAGE.host) return;
+        if (!v || v.readyState < 1) { FV_STAGE.seekTo = Math.max(0, (FV_STAGE.seekTo || 0) + delta); return; }
+        const d = _fvDuration();
+        v.currentTime = Math.max(0, Math.min(d ? d - 0.05 : v.currentTime + delta, v.currentTime + delta));
+        _fvClock();
+    }
+    // 1x, 1.5x, 2x, then 1x again. Kept while the dialog is open.
+    function svFrameNextRate() {
+        const i = FV_RATES.indexOf(FV_STAGE.rate);
+        FV_STAGE.rate = FV_RATES[(i + 1) % FV_RATES.length];
+        _fvApplyRate();
+    }
+    function _fvApplyRate() {
+        const v = FV_STAGE.video, r = FV_STAGE.rate || 1;
+        if (v) { try { v.defaultPlaybackRate = r; v.playbackRate = r; } catch (e) {} }
+        const b = _fvSp('.fv-rate');
+        if (b) { b.textContent = r + 'x'; b.setAttribute('aria-label', 'Playback speed ' + r + 'x'); b.toggleAttribute('data-on', r !== 1); }
+    }
+    function _fvNowRow() {
+        const v = FV_STAGE.video;
+        const rows = document.querySelectorAll('.cal-cm-row[data-fio-t]');
+        if (!rows.length) return;
+        let now = null;
+        const at = v ? v.currentTime : -1;
+        if (v && (v.currentTime > 0 || !v.paused)) rows.forEach((r) => { if (Number(r.getAttribute('data-fio-t')) <= at + 0.25) now = r; });
+        rows.forEach((r) => r.classList.toggle('is-now', r === now));
+    }
+    function _fvStageMarkers() {
+        const track = _fvSp('.fv-markers');
+        if (!track) return;
+        const d = _fvDuration();
+        const f = FV_STAGE.frio;
+        const list = (f && f.ok && f.data.comments) || [];
+        if (!d || !list.length) { track.innerHTML = ''; return; }
+        track.innerHTML = list.filter((c) => c.time_seconds != null && c.time_seconds <= d)
+            .map((c) => `<span class="fv-mark" style="left:${Math.min(100, (c.time_seconds / d) * 100).toFixed(2)}%"></span>`).join('');
+    }
+
+    async function _fvStageLoad(fresh) {
+        const seq = ++FV_STAGE.seq;
+        const host = FV_STAGE.host, link = FV_STAGE.link, pid = FV_STAGE.pid;
+        _fvStageState('loading');
+        if (!_isClientLink) { try { await _syncviewRequireStaffIdentity('frame-view'); } catch (e) { if (seq === FV_STAGE.seq) _fvStageState('error', 'Your staff sign-in was not accepted for this. Sign in again and retry.', true); return; } }
+        if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
+        const rec = _fvGetVideo(link, pid, !!fresh, FV_STAGE.ask);
+        FV_STAGE.rec = rec;
+        if (!_isClientLink) {
+            // The comments are asked for beside the video (or already were, when the pointer reached the door first).
+            // A fresh address (the old one expired, or Try again) asks for the comments again too, unless they are kept
+            // (Notes, staff): the comments did not expire with the address.
+            if (!rec.comments || fresh) rec.comments = _fvCommentsFor(link, !!fresh && !_fvNotesOn);
+            if (fresh || !FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
+            rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+        }
+        const res = await rec.video;
+        if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
+        if (!res.ok) { _fvStageState('error', res.message, true); return; }
+        if (res.open_url) ['.fv-open-link', '.fv-trouble-open'].forEach((sel) => { const a = _fvSp(sel); if (a) a.setAttribute('href', res.open_url); });
+        _fvStageAttach(res, rec);
+    }
+    function _fvStageAttach(res, rec) {
+        const player = _fvSp('.fv-player');
+        if (!player) return;
+        let v = null;
+        if (rec && rec.warm && !rec.adopted) { v = rec.warm; rec.adopted = true; rec.warm = null; }
+        const fresh = !v;
+        if (!v) v = _fvNewVideo();
+        // The warmed copy was loaded silently; here it gets its sound back. It is still paused.
+        v.muted = false;
+        v.className = 'fv-video'; v.controls = false;
+        const img = _fvSp('.fv-poster');
+        if (img && img.getAttribute('src')) v.poster = img.getAttribute('src');
+        const old = FV_STAGE.video;
+        if (old && old !== v) { _fvStop(old); old.remove(); }
+        if (v.parentNode !== player) player.insertBefore(v, player.firstChild);
+        FV_STAGE.video = v;
+        v._fvPid = FV_STAGE.pid;   // the card this video plays for; _fvStageFailed never re-asks for another card's
+        if (!v._fvStageWired) {
+            v._fvStageWired = true;
+            const mine = () => FV_STAGE.video === v;
+            v.addEventListener('click', () => { if (mine()) svFrameTogglePlay(); });
+            v.addEventListener('timeupdate', () => { if (mine()) _fvClock(); });
+            v.addEventListener('loadedmetadata', () => {
+                if (!mine()) return;
+                _fvVideoShape(v.videoWidth, v.videoHeight);
+                if (FV_STAGE.seekTo != null) { try { v.currentTime = FV_STAGE.seekTo; } catch (e) {} FV_STAGE.seekTo = null; }
+                const s = _fvSp('.fv-scrub'); if (s) s.disabled = false;
+                _fvClock(); _fvStageMarkers();
+            });
+            v.addEventListener('loadeddata', () => { if (mine()) _fvStageState('ready'); });
+            ['play', 'pause', 'ended', 'playing'].forEach(ev => v.addEventListener(ev, () => { if (mine()) _fvPlayIcon(); }));
+            v.addEventListener('waiting', () => { const p = mine() && _fvSp('.fv-player'); if (p) p.setAttribute('data-buffering', ''); if (mine() && !v.paused) _fvWatchStall(v); });
+            // Playing again (or paused by the person): the stall strip goes.
+            ['playing', 'pause', 'ended'].forEach(ev => v.addEventListener(ev, () => { clearTimeout(v._fvTroubleT); if (mine()) _fvTrouble(false); }));
+            v.addEventListener('timeupdate', () => { if (mine() && !v.paused && v.readyState >= 3) { clearTimeout(v._fvTroubleT); _fvTrouble(false); } });
+            ['playing', 'pause', 'seeked', 'canplay'].forEach(ev => v.addEventListener(ev, () => { const p = mine() && _fvSp('.fv-player'); if (p) p.removeAttribute('data-buffering'); }));
+            v.addEventListener('volumechange', () => { if (mine()) _fvMuteIcon(); });
+            v.addEventListener('fv-smaller', () => { const n = mine() && _fvSp('.fv-small-note'); if (n) n.hidden = false; });
+            v.addEventListener('error', () => { if (mine()) _fvStageFailed(); });
+            // A new file (smaller copy, fresh address) starts at the default speed: give it the chosen one back.
+            v.addEventListener('loadedmetadata', () => { if (mine()) _fvApplyRate(); });
+            v.addEventListener('fv-nopicture', () => { if (mine()) { try { v.pause(); } catch (e) {} _fvStageState('error', 'This video plays sound but no picture in this browser (its format is not supported here).', false); } });
+        }
+        if (fresh) _fvStart(v, res.video, FV_STAGE.resumeAt);
+        else if (FV_STAGE.resumeAt > 0) FV_STAGE.seekTo = FV_STAGE.resumeAt;
+        FV_STAGE.resumeAt = 0;
+        if (v.readyState >= 1 && v.videoWidth) {
+            _fvVideoShape(v.videoWidth, v.videoHeight);
+            if (FV_STAGE.seekTo != null) { try { v.currentTime = FV_STAGE.seekTo; } catch (e) {} FV_STAGE.seekTo = null; }
+            const s = _fvSp('.fv-scrub'); if (s) s.disabled = false;
+        }
+        if (v.readyState >= 2) _fvStageState('ready');
+        _fvClock(); _fvPlayIcon(); _fvMuteIcon(); _fvStageMarkers(); _fvApplyRate();
+        // A warmed video can have failed before it was handed over: treat that as the error it is.
+        if (v.error) setTimeout(() => { if (FV_STAGE.video === v && v.error) _fvStageFailed(); }, 0);
+        if (FV_STAGE.wantPlay) {
+            FV_STAGE.wantPlay = false;
+            const b = _fvSp('.fv-play'); if (b) b.removeAttribute('data-pending');
+            _fvAutoStart(v);
+        }
+    }
+    /* The video address is signed and expires. If the player stops with an error, the small file is tried, then a
+       new address is asked for once and the video carries on from the same second; a second failure is shown. */
+    function _fvStageFailed() {
+        const v = FV_STAGE.video;
+        if (!FV_STAGE.host || !v || !v.getAttribute('src')) return;
+        // A video the stage is leaving (taken out of the page with its player, or no longer the stage card's video)
+        // has nobody watching it: never re-ask frameio-view for it. Such a wasted re-ask, as the review page moved on
+        // after the last approval, is the request WebKit reported as "cannot load ... due to access control checks"
+        // in the phone review lane (session Trialchange, 2026-11-02; expected, not yet proven, to stop that red).
+        if (!v.isConnected || !FV_STAGE.host.isConnected || !FV_STAGE.host.contains(v) || (v._fvPid && v._fvPid !== FV_STAGE.pid)) return;
+        // An aborted load (MEDIA_ERR_ABORTED, code 1: the page or the browser stopped it) and any error while the page is
+        // leaving are not a failed video: never re-ask for them.
+        if (_fvPageLeaving || (v.error && v.error.code === 1)) return;
+        if (_fvTryEfficient(v)) return;
+        if (!FV_STAGE.retried) {
+            FV_STAGE.retried = true;
+            FV_STAGE.resumeAt = v.currentTime || 0;
+            _fvStop(v); v.remove(); FV_STAGE.video = null;
+            _fvStageLoad(true);
+            return;
+        }
+        _fvStageState('error', 'This video could not be played here. It may be in a format this browser does not play.', true);
+    }
+    function svFrameStageRetry() {
+        if (!FV_STAGE.host) return;
+        FV_STAGE.retried = false;
+        const v = FV_STAGE.video;
+        FV_STAGE.resumeAt = (v && v.currentTime) || 0;
+        if (v) { _fvStop(v); v.remove(); FV_STAGE.video = null; }
+        _fvStageLoad(true);
+    }
+
+    /* THE FRAME.IO COMMENTS, for the Notes view's list (staff only; a client link never asks for them). null when the
+       open card has no player. The Notes view draws them as rows like its own notes and re-draws on 'sv-frame-feed'. */
+    function svFrameFeed(pid) {
+        if (_isClientLink || !FV_STAGE.host || FV_STAGE.pid !== pid) return null;
+        return _fvFeedOf(FV_STAGE.frio);
+    }
+    function _fvFeedOf(f) {
+        if (!f) return { state: 'loading', comments: [] };
+        if (!f.ok) return { state: 'error', comments: [] };
+        const d = f.data;
+        return {
+            state: 'ok',
+            comments: (d.comments || []).map((c) => ({
+                id: String(c.id || ''), author: String(c.author || ''), text: String(c.text || ''), created_at: String(c.created_at || ''),
+                time: c.time_seconds == null ? null : Number(c.time_seconds), done: !!c.done,
+                replies: (c.replies || []).map((r) => ({ id: String(r.id || ''), author: String(r.author || ''), text: String(r.text || ''), created_at: String(r.created_at || '') })),
+            })),
+            partial: !!d.comments_error, truncated: !!d.comments_truncated, namesPartial: !!d.reply_names_partial,
+        };
+    }
+    /* The same rows for a Notes view WITHOUT the player (staff, 190 decides). null when
+       the card has no Frame.io link the function understands, or for a client link. Nothing is asked for while Notes
+       draws: the read starts once the dialog has painted (two frames later), and its answer redraws the open card
+       through 'sv-frame-feed'. The rows carry seekable: false, since there is no player to move. */
+    function svFrameNotesLink(post) { return (_isClientLink || !_fvNotesOn || !post) ? '' : _fvLinkOf(post.asset_url); }
+    function svFrameNotesFeed(post) {
+        if (_isClientLink || !_fvNotesOn || !post) return null;
+        const link = _fvLinkOf(post.asset_url);
+        if (!link) return null;
+        const hit = FV_NOTES.get(link);
+        if (!_fvNotesFresh(hit)) {
+            if (!hit || hit.res) {
+                // A placeholder so a redraw before the read starts does not schedule a second one.
+                const wait = { at: Date.now(), p: null, res: null, waiting: true };
+                FV_NOTES.set(link, wait);
+                const go = () => {
+                    if (FV_NOTES.get(link) !== wait) return;
+                    _fvCommentsFor(link, true);
+                };
+                const raf = window.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+                raf(() => raf(() => setTimeout(go, 0)));
+            }
+            return Object.assign(_fvFeedOf(null), { seekable: false });
+        }
+        return Object.assign(_fvFeedOf(hit.res), { seekable: false });
+    }
+    function svFrameFeedRetry() {
+        const rec = FV_STAGE.rec;
+        if (!FV_STAGE.host || _isClientLink || !rec) return;
+        const seq = FV_STAGE.seq;
+        rec.comments = _fvCommentsFor(FV_STAGE.link, true);
+        FV_STAGE.frio = null; _fvFeedChanged();
+        rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+    }
+    function _fvFeedChanged() {
+        try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { pid: FV_STAGE.pid } })); } catch (e) {}
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svFrameFeedRetry, svFrameIntent, svFrameKeyDoor, svFrameOpen, svFrameSeek, svFrameStageRetry,
+        svFrameThumbOpen, svFrameTileOpen
+    });
+export {
+  svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
+};

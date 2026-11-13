@@ -1,0 +1,201 @@
+/* STAFF-PHONE-RULES:BEGIN */
+@media (max-width: 767px) {
+    html.sv-staff-phone body { --sv-phone-active-surface:var(--surface-raised); }
+    html.sv-staff-phone body:where([data-theme="dark"] body) { --sv-phone-active-surface:var(--border); }
+    html.sv-staff-phone.sv-phone-locked { overflow: hidden; overscroll-behavior: none; }
+    html.sv-staff-phone [hidden] { display: none !important; }
+    html.sv-staff-phone body { padding-bottom: env(safe-area-inset-bottom); }
+    html.sv-staff-phone .main { padding-top: max(16px, env(safe-area-inset-top)); }
+    html.sv-staff-phone button, html.sv-staff-phone [role=button] { min-width: 44px; min-height: 44px; }
+    html.sv-staff-phone .prod-cmd-item { min-height: 44px; box-sizing: border-box; }
+    html.sv-staff-phone .sv-client-row { min-height: 44px; box-sizing: border-box; }
+    html.sv-staff-phone input:not([type=hidden]):not([type=checkbox]):not([type=radio]), html.sv-staff-phone textarea, html.sv-staff-phone select { font-size: 16px; scroll-margin-block: 24px; }
+    html.sv-staff-phone textarea:focus { max-height: calc(var(--sv-phone-vh, 100dvh) - 64px); overflow-y: auto !important; }
+    html.sv-staff-phone dialog { max-height: calc(var(--sv-phone-vh, 100dvh) - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+    html.sv-staff-phone dialog.sv-phone-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
+    html.sv-staff-phone .sv-phone-sheet > [class$="-head"] { position: static !important; flex-shrink: 0; }
+    html.sv-staff-phone .sv-phone-sheet > [class$="-body"] { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    html.sv-staff-phone .cal-fld-status-menu, html.sv-staff-phone .dp-popup, html.sv-staff-phone .sv-select-popup, html.sv-staff-phone .cal-card-color-picker { max-width: calc(100vw - 24px); max-height: calc(var(--sv-phone-vh, 100dvh) - 32px); box-sizing: border-box; overflow: auto; overscroll-behavior: contain; }
+    html.sv-staff-phone .sv-stepper { grid-template-columns: 44px minmax(44px, 1fr) 44px; min-width: 134px; }
+    html.sv-staff-phone .sv-stepper .sv-stepper-input { min-height: 44px; }
+    html.sv-staff-phone .global-tip:not([data-label-explainer="true"]) { display: none; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools) { display: flex; flex-direction: column; height: auto !important; aspect-ratio: auto; padding: 0 !important; overflow: visible; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools) > * { flex-shrink: 0; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools) > img { position:static; width:auto !important; height:auto !important; max-width:100% !important; max-height:min(62dvh,560px) !important; object-fit:contain; aspect-ratio:auto; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools) > .cal-card-thumb-fallback { min-height: 104px; display: grid; place-items: center; }
+    /* A thumbnail that is a link (a Frame.io page, an image folder) has no picture to give the strip its height, so its
+       placeholder was drawn over the 56 px tool bar ("Open thumbnail" under the play button and the icons; 139 live
+       cards). It takes its own room above the tools, as the fallback does; with a video, the play button sits in its
+       middle and the words under it (session Trialpolish, 2026-10-27). */
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools) > .cal-thumb-frame { position: relative; inset: auto; align-self: stretch; width: 100%; min-height: 176px !important; box-sizing: border-box; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools):has(> .cal-thumb-play) > .cal-thumb-frame { justify-content: flex-end; padding-bottom: 18px; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools):has(> .cal-thumb-play) > .cal-thumb-frame .cal-thumb-frame-badge { display: none; }
+    html.sv-staff-phone .cal-card-thumb:has(.sv-phone-card-tools):has(> .cal-thumb-frame) > .cal-thumb-play { top: 76px; }
+    html.sv-staff-phone .sv-phone-card-tools { width: 100%; box-sizing: border-box; padding: 6px 10px; background: var(--white); }
+    html.sv-staff-phone .sv-phone-card-primary, html.sv-staff-phone .sv-phone-card-secondary { display: flex; align-items: center; gap: 4px; min-width: 0; justify-content: flex-end; }
+    html.sv-staff-phone .sv-phone-card-primary > .cal-linear-pile { margin-left: 0; order: 0; }
+    html.sv-staff-phone .sv-phone-card-primary > .sv-phone-card-more { order: 3; }
+    html.sv-staff-phone .sv-phone-card-secondary:empty { display: none; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platforms, html.sv-staff-phone .sv-phone-card-tools .cal-card-color-tag, html.sv-staff-phone .sv-phone-card-tools .cal-card-link, html.sv-staff-phone .sv-phone-card-tools .cal-card-del, html.sv-staff-phone .sv-phone-card-tools .cal-linear-pile, html.sv-staff-phone .sv-phone-card-tools .cal-smm-warn-overlay { position: static !important; inset: auto !important; transform: none; opacity: 1; margin: 0; flex-shrink: 0; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platforms { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0; flex: 1; min-width: 0; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; box-shadow: none; background: transparent !important; color: var(--text-secondary) !important; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn.is-active { color: var(--text-primary) !important; box-shadow: none; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn.is-active::before { content: ''; position: absolute; inset: 9px; border-radius: 7px; background: var(--field-bg); }
+    html.sv-staff-phone .sv-phone-card-tools .cal-card-platform-btn svg { position: relative; width: 16px; height: 16px; }
+    html.sv-staff-phone #calView .sv-phone-card-tools .cal-card-color-tag, html.sv-staff-phone #sxrView .sv-phone-card-tools .cal-card-color-tag, html.sv-staff-phone .sv-phone-card-more { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--text-secondary); border: 0; border-radius: 10px; box-shadow: none; flex-shrink: 0; }
+    html.sv-staff-phone .sv-phone-card-more svg { width: 20px; height: 20px; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-linear-pile { display: flex; flex-direction: row; flex-wrap: wrap; gap: 0; margin-left: auto; order: 2; }
+    html.sv-staff-phone #calView .sv-phone-card-tools .cal-linear-btn, html.sv-staff-phone #sxrView .sv-phone-card-tools .cal-linear-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 0 !important; border-radius: 10px; box-shadow: none; background: transparent !important; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-linear-btn svg { width: 18px; height: 18px; }
+    html.sv-staff-phone .sv-phone-card-tools .cal-smm-warn-overlay { flex: 1; min-width: 0; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; padding: 8px; border: 0; box-shadow: none; border-radius: 10px; font-size: 12px; line-height: 1.5; }
+    html.sv-staff-phone .sv-phone-card-menu { position: fixed; inset: auto 12px max(12px, env(safe-area-inset-bottom)); margin: 0 auto; width: auto; max-width: 430px; padding: 0; border: 1px solid var(--border); border-radius: 20px; background: var(--white); color: var(--text-primary); }
+    html.sv-staff-phone .sv-phone-card-menu[open] { display: flex; flex-direction: column; overflow: hidden; }
+    html.sv-staff-phone .sv-phone-card-menu::backdrop { background: var(--sv-bg-rgba-0-0-0-0_35); }
+    html.sv-staff-phone .sv-phone-card-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    html.sv-staff-phone .sv-phone-card-head button { background: transparent; border: 0; border-radius: 10px; color: var(--text-secondary); padding: 0 12px; }
+    html.sv-staff-phone .sv-phone-card-body { padding: 8px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    html.sv-staff-phone .sv-phone-card-body .cal-card-link, html.sv-staff-phone .sv-phone-card-body .cal-card-del { display: flex; gap: 12px; justify-content: flex-start; width: 100%; height: 48px; padding: 0 12px; background: transparent; border: 0; border-radius: 10px; box-shadow: none; color: var(--text-primary); font: inherit; font-size: 14px; }
+    html.sv-staff-phone .sv-phone-card-body svg { width: 18px; height: 18px; flex-shrink: 0; }
+    html.sv-staff-phone .cal-cap-wrap { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+    html.sv-staff-phone .cal-cap-wrap .cal-fld-cap { flex: 1 1 100%; }
+    html.sv-staff-phone .cal-cap-wrap .cal-cap-toggle, html.sv-staff-phone .cal-cap-wrap .cal-cap-gen, html.sv-staff-phone .cal-cap-wrap .cal-cap-gen-x { position: static !important; inset: auto; margin: 0; margin-block: 0 !important; opacity: 1 !important; pointer-events: auto !important; padding: 0 12px; width: auto; min-height: 44px; align-self: center !important; display: inline-flex; background: transparent; border: 0; border-radius: 10px; box-shadow: none; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+    html.sv-staff-phone .cal-cap-wrap .cal-cap-gen { order: 1; }
+    html.sv-staff-phone .cal-cap-wrap .cal-cap-gen-x { order: 2; }
+    html.sv-staff-phone .cal-cap-wrap .cal-cap-toggle { order: 3; margin-left: auto; }
+    html.sv-staff-phone .cal-cap-fade { bottom: 52px; }
+    html.sv-staff-phone .tk-submit-bar { position: static; inset: auto; margin: 16px 0; }
+    html.sv-staff-phone .ca-editbar { position: static; }
+    html.sv-staff-phone .sxr-cd-wrap { display: flex; align-items: flex-start; gap: 8px; }
+    html.sv-staff-phone .sxr-cd-input { flex: 1; min-width: 0; width: 0; padding: 12px; }
+    html.sv-staff-phone .sxr-cd-eye { position: static; flex-shrink: 0; margin: 0; }
+    html.sv-staff-phone .cc-password-wrap { display: flex; align-items: center; gap: 8px; }
+    html.sv-staff-phone .cc-password-wrap input { flex: 1; min-width: 0; width: 0; padding-right: 12px; }
+    html.sv-staff-phone .cc-password-wrap .cc-pass-toggle { position: static; transform: none; flex-shrink: 0; }
+    /* One reviewer-style segmented control across staff phone screens. */
+    html.sv-staff-phone #mainWrap .tdy-vw,
+    html.sv-staff-phone #mainWrap .cal-view-toggle,
+    html.sv-staff-phone #mainWrap .workload-pills,
+    html.sv-staff-phone #mainWrap .prod-tabs,
+    html.sv-staff-phone #mainWrap .tk-platform-switch,
+    html.sv-staff-phone #mainWrap .tk-q-tabs,
+    html.sv-staff-phone #mainWrap .view-tab-toggle,
+    html.sv-staff-phone #mainWrap .kasper-wrap[data-pocket-reviewer] > .kasper-subtabs,
+    html.sv-staff-phone #mainWrap .tpl-brain-tabs { display:flex; flex-wrap:nowrap; align-items:center; width:100%; box-sizing:border-box; gap:3px !important; padding:4px; border:0 !important; border-radius:15px !important; background:var(--surface-subtle) !important; }
+    html.sv-staff-phone #mainWrap .tdy-vw > button,
+    html.sv-staff-phone #mainWrap .cal-view-toggle > button,
+    html.sv-staff-phone #mainWrap .workload-pills > button,
+    html.sv-staff-phone #mainWrap .prod-tabs > button,
+    html.sv-staff-phone #mainWrap .tk-platform-switch > button,
+    html.sv-staff-phone #mainWrap .tk-q-tabs > button,
+    html.sv-staff-phone #mainWrap .view-tab-toggle > button,
+    html.sv-staff-phone #mainWrap .kasper-wrap[data-pocket-reviewer] > .kasper-subtabs > button,
+    html.sv-staff-phone #mainWrap .tpl-brain-tabs > button { display:inline-flex; align-items:center; justify-content:center; flex:1 1 0; min-width:44px; min-height:44px; padding:0 6px; border:0; border-radius:11px !important; font-size:13px !important; font-weight:600 !important; white-space:nowrap; color:var(--text-secondary); background:transparent; box-shadow:none; }
+    html.sv-staff-phone #mainWrap .tdy-vw > button.active,
+    html.sv-staff-phone #mainWrap .cal-view-toggle > button.active,
+    html.sv-staff-phone #mainWrap .workload-pills > button.active,
+    html.sv-staff-phone #mainWrap .prod-tabs > button.active,
+    html.sv-staff-phone #mainWrap .tk-platform-switch > button.active,
+    html.sv-staff-phone #mainWrap .tk-q-tabs > button.active,
+    html.sv-staff-phone #mainWrap .view-tab-toggle > button.active,
+    html.sv-staff-phone #mainWrap .kasper-wrap[data-pocket-reviewer] > .kasper-subtabs > button.active,
+    html.sv-staff-phone #mainWrap .tpl-brain-tabs > button.active,
+    html.sv-staff-phone #mainWrap .tdy-vw > button.on,
+    html.sv-staff-phone #mainWrap .cal-view-toggle > button.on,
+    html.sv-staff-phone #mainWrap .workload-pills > button.on,
+    html.sv-staff-phone #mainWrap .prod-tabs > button.on,
+    html.sv-staff-phone #mainWrap .tk-platform-switch > button.on,
+    html.sv-staff-phone #mainWrap .tk-q-tabs > button.on,
+    html.sv-staff-phone #mainWrap .view-tab-toggle > button.on,
+    html.sv-staff-phone #mainWrap .kasper-wrap[data-pocket-reviewer] > .kasper-subtabs > button.on,
+    html.sv-staff-phone #mainWrap .tpl-brain-tabs > button.on,
+    html.sv-staff-phone #mainWrap .tdy-vw > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .cal-view-toggle > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .workload-pills > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .prod-tabs > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .tk-platform-switch > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .tk-q-tabs > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .view-tab-toggle > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .kasper-wrap[data-pocket-reviewer] > .kasper-subtabs > button[aria-pressed="true"],
+    html.sv-staff-phone #mainWrap .tpl-brain-tabs > button[aria-pressed="true"] { color:var(--text-primary) !important; background:var(--sv-phone-active-surface) !important; box-shadow:var(--shadow-sm); }
+    html.sv-staff-phone .workload-day-card-total.over-capacity,
+    html.sv-staff-phone .workload-timeline-day-total.over-capacity { width:auto !important; max-width:100%; min-width:44px; height:44px; padding:0 10px; white-space:nowrap; flex-shrink:0; font-size:13px; line-height:1.2; font-variant-numeric:tabular-nums; }
+
+    html.sv-staff-phone .sv-phone-legacy-head { position:sticky; top:-12px; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-12px -12px 12px; padding:16px 24px 12px; background:var(--white); font-size:21px; }
+    html.sv-staff-phone .sv-phone-legacy-head button { min-width:44px; min-height:44px; padding:0 12px; border:1px solid var(--border); border-radius:14px; background:var(--white); color:var(--text-primary); font-size:13px; font-weight:600; font-family:inherit; }
+
+    html.sv-staff-phone .kasper-more-heading { font-size:12px; color:var(--text-secondary); opacity:1; }
+    html.sv-staff-phone .kasper-more-item:not(:disabled):not([aria-disabled="true"]) { color:var(--text-primary); font-size:15px; }
+
+    html.sv-staff-phone .cal-stale-notice:not([hidden]) { position:fixed; z-index:950; bottom:calc(12px + env(safe-area-inset-bottom)); left:16px; right:16px; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:44px; min-height:44px; padding:10px 16px; border-radius:14px; font-size:13px; color:var(--text-primary); background:var(--surface-raised); border:1px solid var(--border); box-shadow:var(--shadow-sm); }
+
+    html.sv-staff-phone body:has(#calView) .main,
+    html.sv-staff-phone body:has(#sxrView) .main { padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+
+
+    /* One native-icon Tabs grid and labelled Close on every staff phone. */
+    html.sv-staff-phone dialog.sv-phone-tabs { position:fixed !important; inset:auto 12px max(12px,env(safe-area-inset-bottom)) !important; width:calc(100% - 24px) !important; max-width:none !important; max-height:calc(var(--sv-phone-vh,100dvh) - 80px) !important; margin:0 !important; padding:18px !important; border:1px solid var(--border); border-radius:24px !important; box-sizing:border-box; background:var(--white); color:var(--text-primary); font-family:inherit; }
+    html.sv-staff-phone dialog.sv-phone-tabs::before { content:none !important; display:none !important; }
+    html.sv-staff-phone dialog.sv-phone-tabs::backdrop { background:var(--sv-bg-rgba-0-0-0-0_35) !important; }
+    html.sv-staff-phone dialog.sv-phone-tabs .sv-phone-tabs-head { display:flex !important; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px !important; padding:0 !important; border:0 !important; background:transparent; }
+    html.sv-staff-phone dialog.sv-phone-tabs .sv-phone-tabs-head h2,
+    html.sv-staff-phone dialog.sv-phone-tabs .sv-phone-tabs-head strong { margin:0; font-size:21px !important; font-weight:700; line-height:1.3; }
+    html.sv-staff-phone dialog.sv-phone-tabs .sv-phone-tabs-head button { width:auto !important; height:44px; min-width:44px; min-height:44px; margin:0; padding:0 12px !important; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid var(--border); border-radius:12px !important; color:var(--text-primary) !important; background:var(--field-bg) !important; box-shadow:none; font-family:inherit !important; font-size:13px !important; font-weight:500; }
+    html.sv-staff-phone dialog.sv-phone-tabs .sv-phone-tabs-body { display:block !important; width:100%; min-height:0; margin:0 !important; padding:0 !important; overflow-y:auto; }
+    html.sv-staff-phone .sv-phone-tabs-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; gap:8px; padding:0; }
+    html.sv-staff-phone .sv-phone-tabs-grid .sv-phone-tabs-link { display:flex; align-items:center; justify-content:flex-start; gap:6px; min-width:44px; min-height:44px; padding:12px; box-sizing:border-box; white-space:normal; border:1px solid transparent; border-radius:12px; background:transparent; box-shadow:none; color:var(--text-secondary); font-family:inherit; font-size:13px; font-weight:600; text-decoration:none; }
+    html.sv-staff-phone .sv-phone-tabs-grid .sv-phone-tabs-link[aria-current="page"] { background:var(--text-primary); color:var(--bg); border-color:var(--text-primary); }
+    html.sv-staff-phone .sv-phone-tabs-divider { grid-column:1 / -1; width:100%; height:1px; margin:4px 0; background:var(--border); }
+
+    html.sv-staff-phone .cal-review-preview-thumb-btn img,
+    html.sv-staff-phone .cal-review-preview-thumb img,
+    html.sv-staff-phone .kasper-hero-poster img { width:auto !important; height:auto !important; max-width:100% !important; max-height:min(62dvh,560px) !important; object-fit:contain; aspect-ratio:auto; }
+    html.sv-staff-phone .sv-phone-change-client { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:64px; margin:0 0 12px; padding:10px 12px; border:1px solid var(--border); border-radius:14px; color:var(--text-primary); background:var(--field-bg); text-align:left; font-family:inherit; }
+    html.sv-staff-phone .sv-phone-change-client span { display:grid; gap:4px; min-width:0; }
+    html.sv-staff-phone .sv-phone-change-client strong { font-size:13px; font-weight:600; }
+    html.sv-staff-phone .sv-phone-change-client small { font-size:13px; color:var(--text-secondary); overflow-wrap:anywhere; }
+    html.sv-staff-phone .sv-phone-change-client svg { width:18px; height:18px; flex-shrink:0; }
+    html.sv-staff-phone dialog.sv-phone-more { position:fixed !important; inset:auto 12px max(12px,env(safe-area-inset-bottom)) !important; width:calc(100% - 24px) !important; max-width:none !important; max-height:calc(var(--sv-phone-vh,100dvh) - 80px) !important; margin:0 !important; padding:18px !important; border:1px solid var(--border); border-radius:24px !important; box-sizing:border-box; background:var(--white); color:var(--text-primary); font-family:inherit; }
+    html.sv-staff-phone dialog.sv-phone-more::before { content:none !important; display:none !important; }
+    html.sv-staff-phone dialog.sv-phone-more::backdrop { background:var(--sv-bg-rgba-0-0-0-0_35) !important; }
+    html.sv-staff-phone .sv-phone-more .sv-phone-menu-head { display:flex !important; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px !important; padding:0 !important; border:0 !important; background:transparent; }
+    html.sv-staff-phone .sv-phone-more .sv-phone-menu-head h2 { margin:0; font-size:21px !important; font-weight:700; line-height:1.3; }
+    html.sv-staff-phone .sv-phone-more .sv-phone-menu-head button { width:auto !important; height:44px; min-width:44px; min-height:44px; padding:0 12px !important; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid var(--border); border-radius:12px !important; color:var(--text-primary) !important; background:var(--field-bg) !important; font-family:inherit !important; font-size:13px !important; font-weight:500; }
+    html.sv-staff-phone .sv-phone-more-body { display:block !important; scrollbar-width:none; }
+    html.sv-staff-phone .sv-phone-more-body::-webkit-scrollbar { display:none; }
+    html.sv-staff-phone .sv-phone-more-group { padding:12px 0; border-top:1px solid var(--border); }
+    html.sv-staff-phone .sv-phone-more-group:first-child { padding-top:0; border-top:0; }
+    html.sv-staff-phone .sv-phone-more-group h3 { margin:0 0 8px; font-size:12px; font-weight:600; color:var(--text-secondary); }
+    html.sv-staff-phone .sv-phone-more-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    html.sv-staff-phone .sv-phone-more-grid > button { display:flex; align-items:center; gap:8px; min-height:44px; padding:10px 12px; border:0; border-radius:12px; background:transparent; color:var(--text-primary); font-family:inherit; font-size:13px !important; line-height:1.4; text-align:left; }
+    html.sv-staff-phone .sv-phone-more-grid button svg { width:18px; height:18px; flex-shrink:0; }
+    html.sv-staff-phone .sv-phone-more-native { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    html.sv-staff-phone .sv-phone-more-native > .cal-organize,
+    html.sv-staff-phone .sv-phone-more-native > .cal-status-filter,
+    html.sv-staff-phone .sv-phone-more-native > .cal-zoom,
+    html.sv-staff-phone .sv-phone-more-native > .cal-kebab-wrap { grid-column:1 / -1; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-item,
+    html.sv-staff-phone .sv-phone-more-native > button { display:flex; align-items:center; min-width:0; min-height:44px !important; border:0 !important; border-radius:12px !important; padding:10px 12px !important; background:transparent !important; color:var(--text-primary); font-family:inherit; font-size:13px !important; line-height:1.4; text-align:left; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-divider,
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-toggle,
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-import-toggle { grid-column:1 / -1; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-sep { display:none; }
+    html.sv-staff-phone .sv-phone-more-native .cal-kebab-import-panel { grid-column:1 / -1; }
+    html.sv-staff-phone .sv-phone-more-native button:not(.cal-zoom-btn) { min-height:44px; font-size:13px !important; gap:8px; }
+    html.sv-staff-phone .sv-phone-more-group:last-child .sv-phone-more-grid { grid-template-columns:1fr; }
+    html.sv-staff-phone .sv-phone-dismissable::before { content:none !important; display:none !important; }
+    html.sv-staff-phone .sv-phone-sheet-handle { position:sticky; top:0; z-index:2; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; width:100%; min-height:44px; margin:0 0 8px; padding:0 4px; border:0; border-radius:10px; background:var(--surface-raised); color:var(--text-primary); font-family:inherit; font-size:13px; touch-action:none; }
+    html.sv-staff-phone .sv-phone-sheet-grip { grid-column:2; width:35px; height:4px; border-radius:4px; background:var(--text-muted); }
+    html.sv-staff-phone .sv-phone-sheet-exit { grid-column:3; justify-self:end; }
+    html.sv-staff-phone .cal-fld-status-menu .cal-fld-status-item::before { display:none; }
+    html.sv-staff-phone .cal-fld-status-menu .cal-fld-status-item { border:0 !important; border-radius:10px !important; margin:4px 0 !important; padding:10px 12px !important; }
+    html.sv-staff-phone .cal-fld-status-menu .cal-fld-status-item.active::after { border-right-color:currentColor !important; border-bottom-color:currentColor !important; }
+    html.sv-staff-phone .cal-fld-setall { color:var(--text-primary); }
+    html.sv-staff-phone .cal-fld-setall-label { text-transform:none; font-size:13px; letter-spacing:0; }
+    html.sv-staff-phone .kasper-hero-poster,
+    html.sv-staff-phone .cal-review-panel-preview { height:auto !important; max-height:none !important; }
+    html.sv-staff-phone .kasper-hero-poster img { position:static !important; display:block; margin:auto; }
+    html.sv-staff-phone .cal-review-video-tile:has(.cal-review-video-bg) { display:flex; align-items:center; justify-content:center; width:auto !important; max-width:100% !important; height:auto !important; max-height:none !important; aspect-ratio:auto; }
+    html.sv-staff-phone .cal-review-video-bg { position:static !important; width:auto !important; height:auto !important; max-width:100% !important; max-height:min(62dvh,560px) !important; object-fit:contain; transform:none; }
+}
+/* STAFF-PHONE-RULES:END */

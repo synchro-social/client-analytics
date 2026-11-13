@@ -1,0 +1,2182 @@
+import { linearClientRows, showNotify, svBusyText } from './040-shared-briefs.js';
+import { renderPins } from './050-market-briefs.js';
+import {
+  LAST_LINK_KEY, LINEAR_DEFAULT_VIDEO_COUNT, LINEAR_FORM_KEY, LINEAR_INTAKE_HOLD_KEY,
+  LINEAR_INTAKE_LOAD_ID, LINEAR_INTAKE_MAX_ITEMS, LINEAR_RECEIPTS_KEY, LOG_SUBMISSION_WEBHOOK,
+  NATIVE_INTAKE_PENDING_KEY, _isSmmWeeklyRoute, _linearIntakeItemsPerVideo,
+  _linearIntakeTooLargeMessage, _linearSetJustCreated,
+  _linearSetSubmitInFlight, _linearSetVideoCount, currentNav, fetchLinearProjects, getLastLink,
+  linearJustCreated, linearSubmitInFlight, linearVideoCount, saveLastLink
+} from './065-core-nav-intake-state.js';
+import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
+import { wlNormalizeClient } from './070-core-client-names.js';
+import {
+  _linearResolveClientRow, _linearResolvedPlanUrl, _linearSetResolvedPlanUrl, _navPillSync,
+  buildLinearTitle, loadLinearForm, navTo, saveLinearForm
+} from './092-core-submit-form-navigation.js';
+import {
+  CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity,
+  _svExplainLabel, _syncviewStaffIdentityForHeaders, _syncviewStaffRoleValue
+} from './100-onboarding-staff-controls.js';
+import {
+  _calUpsertFetch, _syncviewEfHeaders, _writeUiQueueDiagnostic, _writeUiRecordFailure,
+  _writeUiRefreshAuthority, _writeUiRerouteUseGatewayWhenReady
+} from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc } from './131-core-html.js';
+import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
+import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
+import { _calRenderBody } from './160-calendar-organize-ui.js';
+import { CAL_NATIVE_TITLE_SEPARATOR } from './170-calendar-links-status.js';
+import { PROD_CREATED_STATUS, PROD_WRITE_EF_URL } from './210-production-state-writes.js';
+import { _isClientLink, _isIntake } from './260-production-refresh-boot.js';
+import {
+  _sxrAdoptLinksAfterCreate, _sxrCacheRead, _sxrCacheWrite, _sxrUpsertFetch, sxrClientSlug,
+  sxrState
+} from './270-samples-model.js';
+import { _sxrRenderBody } from './280-samples-cards-notes.js';
+import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
+    /* The two upload forms (owner feedback 2026-10-18). One renderer draws
+       both: the public upload link (?intake=1, clients and videographers) and
+       the team's Submit tab. What each one SENDS is unchanged; this only
+       changes how the form looks and how the videos are counted.
+       - The video/thumbnail choice is one small switch, "Make a thumbnail
+         too", right above the Create button and always on view, on by default
+         (on = the old "both" request, off = the old "video" request). The
+         owner ruled it stays visible (2026-10-18 03:45 UTC): hiding it in
+         August made every submission create a thumbnail card. The
+         "thumbnail only" request was dropped from the form: the Submit form
+         sent none in the 60 days to 2026-10-18 (read-only count).
+       - The count control replaces Add Video and the per-video Remove.
+       - On the link the Title is hidden; it is still computed and sent. */
+    const LINEAR_MAX_VIDEOS = 24;
+    // The thumbnail switch survives a reload and a "Restore it" (a saved
+    // video-only submission must come back as video only).
+    const LINEAR_THUMB_KEY = 'syncview_linear_make_thumbnail';
+    let _linearCountUndo = null;
+
+    const _LINEAR_HELP = {
+        folder: 'The Google Drive folder with everything from this shoot. The team starts here.',
+        notes: 'Anything the team should know about the whole shoot.',
+        count: 'How many videos are in this upload. Each one gets its own set of links below.',
+        main: 'Link to the main camera file for this video.',
+        side: 'A second angle, if you filmed one.',
+        audio: 'Separate sound, if you recorded it. Skip it when the main camera already has good audio.',
+        vnotes: 'What the editor and the designer should know about this video: the take to use, a thumbnail idea.',
+        thumb: 'On: the team also makes a thumbnail. Turn it off when only the video needs editing.'
+    };
+    // The house explainable label (shared tooltip: hover, keyboard focus,
+    // tap to toggle on a phone without opening the field, Escape).
+    function _linearHelpLabel(key, label) {
+        return _svExplainLabel('upload-' + key, label, _LINEAR_HELP[key]);
+    }
+    function _linearThumbStored() {
+        try { return localStorage.getItem(LINEAR_THUMB_KEY) !== '0'; } catch (e) { return true; }
+    }
+    function _linearThumbStore(on) {
+        try { if (on) localStorage.removeItem(LINEAR_THUMB_KEY); else localStorage.setItem(LINEAR_THUMB_KEY, '0'); } catch (e) {}
+    }
+    const _linearOptional = '<span class="uf-opt">optional</span>';
+
+    /* The client upload link, built from the page's own origin. Copies it and says "Copied" for a moment; when the
+       browser refuses the clipboard, shows the link in a read-only field, selected, so it can be copied by hand. */
+    function copyLinearUploadLink() {
+        const url = location.origin + '/?intake=1';
+        const btn = document.getElementById('ufCopyLink');
+        const field = document.getElementById('ufCopyField');
+        const done = () => {
+            if (!btn) return;
+            btn.textContent = 'Copied';
+            clearTimeout(copyLinearUploadLink._t);
+            copyLinearUploadLink._t = setTimeout(() => { btn.textContent = 'Copy upload link'; }, 2000);
+        };
+        const manual = () => {
+            if (!field) return;
+            field.value = url; field.hidden = false;
+            field.focus(); field.select();
+        };
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, manual);
+            else manual();
+        } catch (e) { manual(); }
+    }
+
+    function renderLinearView() {
+        const saved = loadLinearForm();
+        const heldSubmission = _linearSubmissionHoldRead();
+        const savedClient = saved.client || '';
+        const savedClientSlug = saved.clientSlug || '';
+        const savedGeneralDrive = saved.generalDrive || '';
+        const isLink = typeof _isIntake !== 'undefined' && !!_isIntake;
+
+        // Restore video count from saved data
+        // On a phone the form opens with one video block (the count control adds more); trailing blank blocks saved earlier are not drawn.
+        const onPhone = !!(window.svIsStaffPhone && window.svIsStaffPhone());
+        const hasContent = _linearVideoHasContent;
+        let savedVideoCount = saved.videos?.length || (onPhone ? 1 : LINEAR_DEFAULT_VIDEO_COUNT);
+        if (onPhone && saved.videos?.length) {
+            let last = 0;
+            saved.videos.forEach((v, i) => { if (hasContent(v)) last = i + 1; });
+            savedVideoCount = Math.max(last, 1);
+        }
+        _linearSetVideoCount(Math.max(savedVideoCount, 1));
+        _linearCountUndo = null;
+
+        let videoCards = '';
+        for (let i = 1; i <= linearVideoCount; i++) {
+            const v = saved.videos?.[i - 1] || {};
+            videoCards += renderVideoCard(i, v);
+        }
+
+        let titleDisplay = onPhone ? 'Made from the client and today\'s date' : 'Select a client…';
+        if (heldSubmission && heldSubmission.client_name === String(savedClient).trim()
+            && heldSubmission.client_slug === String(savedClientSlug).trim()) {
+            titleDisplay = heldSubmission.computed_title;
+        } else if (savedClient) {
+            const d = new Date();
+            titleDisplay = `${savedClient} · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+        }
+        // A held "video only" submission comes back with the toggle off, so
+        // sending it again asks for the same thing it saved.
+        const makeThumbnail = heldSubmission && heldSubmission.mode
+            ? heldSubmission.mode !== 'video' : _linearThumbStored();
+
+        const receivedBanner = linearJustCreated === 'received';
+        const successBanner = linearJustCreated ? `<div class="linear-success-banner" id="linearSuccessBanner">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8L6 12L14 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            ${receivedBanner ? 'Production work received. Our team will complete an internal setup step; no action is needed from you.' : (isLink ? 'Upload received. Thank you!' : 'Production work created!')}
+        </div>` : '';
+        _linearSetJustCreated(false);
+
+        const head = isLink
+            ? `<header class="uf-head">
+                <img class="uf-logo" src="/synchro-social-logo.png" alt="Synchro Social" width="84" height="53">
+                <div class="uf-titlerow">
+                    <h1 class="linear-form-title">Upload your content</h1>
+                    <a class="uf-help" id="ufHelp" href="/start#upload" target="_blank" rel="noopener" aria-label="How this page works" title="How this page works">?</a>
+                </div>
+                <p class="linear-form-sub">Paste your links, one set per video, and we take it from there.</p>
+            </header>`
+            : `<header class="uf-head">
+                <div class="uf-titlerow">
+                    <h1 class="linear-form-title">Create production work</h1>
+                    <button class="uf-copy" id="ufCopyLink" type="button" onclick="copyLinearUploadLink()">Copy upload link</button>
+                </div>
+                <p class="linear-form-sub">Create native video and graphics deliverables</p>
+                <input class="uf-copy-field" id="ufCopyField" type="text" readonly hidden aria-label="Client upload link">
+            </header>`;
+
+        return `<div class="linear-view uf${isLink ? ' uf-link' : ''}">
+            ${successBanner}
+            <div id="linearSavedSlot">${_linearSavedBoxHtml()}</div>
+            ${head}
+            <div class="linear-form">
+                <section class="uf-section" aria-label="About this upload">
+                <div class="linear-field">
+                    <label class="linear-label" for="linearClientSearch">Client</label>
+                    <div class="linear-search-wrap" id="linearSearchWrap">
+                        <div class="linear-search-pill">
+                            <input class="linear-search-input" id="linearClientSearch" type="text"
+                                placeholder="Search clients…"
+                                value="${savedClient.replace(/"/g, '&quot;')}"
+                                data-client-slug="${String(savedClientSlug).replace(/"/g, '&quot;')}"
+                                oninput="onLinearSearchInput()" onkeydown="onLinearSearchKey(event)"
+                                onfocus="onLinearSearchFocus()" autocomplete="off">
+                            <div class="linear-search-ghost" id="linearSearchGhost"></div>
+                        </div>
+                        <div class="linear-search-dropdown" id="linearSearchDropdown">
+                            <div id="linearSearchResults"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="linear-field" id="linearTitleField"${isLink ? ' hidden' : ''}>
+                    <label class="linear-label">Title</label>
+                    <div class="linear-title-display ${savedClient ? '' : 'empty'}" id="linearTitleDisplay">${titleDisplay}</div>
+                </div>
+                <div class="linear-field" id="linearFilmingPlansField">
+                    <label class="linear-label">Filming Plans</label>
+                    <div class="linear-title-display empty" id="linearFilmingPlansDisplay">${onPhone ? 'Found from the client you pick' : 'Select a client…'}</div>
+                </div>
+                <div class="linear-field">
+                    <label class="linear-label" for="linearGeneralDrive">${_linearHelpLabel('folder', 'Main folder')}</label>
+                    <input class="linear-input" id="linearGeneralDrive" type="url" placeholder="Link to the Google Drive folder" value="${savedGeneralDrive.replace(/"/g, '&quot;')}" oninput="saveLinearForm()">
+                </div>
+                <div class="linear-field">
+                    <label class="linear-label" for="linearNotes">${_linearHelpLabel('notes', 'Notes')} ${_linearOptional}</label>
+                    <textarea class="linear-textarea" id="linearNotes" placeholder="Anything about the whole shoot" oninput="saveLinearForm()">${saved.notes || ''}</textarea>
+                </div>
+                </section>
+                <section class="uf-section uf-videos" aria-labelledby="linearVideosHeading">
+                    <div class="uf-videos-head">
+                        <h2 class="uf-videos-title" id="linearVideosHeading">${_linearHelpLabel('count', 'Videos')}</h2>
+                        <div class="uf-count" role="group" aria-label="Number of videos">
+                            <button type="button" class="uf-count-btn" id="linearCountMinus" aria-label="One video less" onclick="stepLinearVideoCount(-1)">
+                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><line x1="1.5" y1="6" x2="10.5" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                            </button>
+                            <input class="uf-count-input" id="linearVideoCount" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
+                                value="${linearVideoCount}" aria-label="Number of videos, 1 to ${LINEAR_MAX_VIDEOS}"
+                                oninput="onLinearCountInput(this)" onkeydown="onLinearCountKey(event, this)" onchange="setLinearVideoCount(this.value)">
+                            <button type="button" class="uf-count-btn" id="linearCountPlus" aria-label="One video more" onclick="stepLinearVideoCount(1)">
+                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><line x1="6" y1="1.5" x2="6" y2="10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="1.5" y1="6" x2="10.5" y2="6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="uf-count-note" id="linearCountNote" role="status" aria-live="polite"></div>
+                    <div class="linear-videos-section" id="linearVideos">${videoCards}</div>
+                    <p class="video-link-hint">Tip: press Shift in a link box to paste your last link.</p>
+                </section>
+                <div class="uf-actions">
+                    <label class="uf-switch" for="linearMakeThumbnail">
+                        <input type="checkbox" id="linearMakeThumbnail"${makeThumbnail ? ' checked' : ''} onchange="onLinearThumbChange(this)">
+                        <span class="uf-switch-track" aria-hidden="true"><span class="uf-switch-thumb"></span></span>
+                        <span class="uf-switch-label">${_linearHelpLabel('thumb', 'Make a thumbnail too')}</span>
+                    </label>
+                    <div class="linear-submit-btns">
+                        <button class="linear-submit-btn linear-submit-primary" id="linearSubmitBtn" type="button" onclick="submitLinearUpload()"><span class="linear-submit-primary-label">Create deliverables</span></button>
+                    </div>
+                </div>
+                <div class="linear-status" id="linearStatus"></div>
+            </div>
+        </div>`;
+    }
+
+    function renderVideoCard(num, data) {
+        data = data || {};
+        const link = (kind, label, key, optional, value) => `<div class="uf-f uf-f-${kind}">
+                    <label class="uf-l" for="vid_${kind}_${num}">${_linearHelpLabel(key, label)}${optional ? ' ' + _linearOptional : ''}</label>
+                    <input class="linear-input" id="vid_${kind}_${num}" type="url" placeholder="Paste a link" value="${(value || '').replace(/"/g, '&quot;')}"
+                        oninput="onVideoLinkInput(this)" onblur="onVideoLinkBlur(this)" onkeydown="onVideoLinkKeydown(event,this)">
+                </div>`;
+        return `<div class="linear-video-card" id="videoCard_${num}">
+            <div class="linear-video-header"><span class="linear-video-num">Video ${num}</span></div>
+            <div class="linear-video-fields">
+                ${link('main', 'Main camera', 'main', false, data.main_cam)}
+                <div class="uf-pair">
+                ${link('side', 'Side camera', 'side', true, data.side_cam)}
+                ${link('audio', 'Audio', 'audio', true, data.audio)}
+                </div>
+                <div class="uf-f uf-f-notes">
+                    <label class="uf-l" for="vid_notes_${num}">${_linearHelpLabel('vnotes', 'Notes for this video')} ${_linearOptional}</label>
+                    <textarea class="linear-textarea linear-video-notes" id="vid_notes_${num}" rows="2"
+                        oninput="saveLinearForm()">${_calEsc(data.notes || '')}</textarea>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    function _linearVideoHasContent(v) {
+        return !!(v && (String(v.main_cam || '').trim() || String(v.side_cam || '').trim()
+            || String(v.audio || '').trim() || String(v.notes || '').trim()));
+    }
+
+    function _linearCountCards() { return document.querySelectorAll('[id^="videoCard_"]').length; }
+
+    // Redraw the video rows from a list, then keep the count, the draft and
+    // the control in step with what is on screen.
+    function _linearDrawVideos(videos) {
+        const container = document.getElementById('linearVideos');
+        if (!container) return;
+        container.innerHTML = videos.map((v, i) => renderVideoCard(i + 1, v)).join('');
+        _linearSetVideoCount(videos.length);
+        saveLinearForm();
+        _linearCountSync();
+    }
+
+    function _linearCountSync() {
+        const n = _linearCountCards();
+        const input = document.getElementById('linearVideoCount');
+        if (input && document.activeElement !== input) input.value = String(n);
+        else if (input && input.value !== String(n)) input.value = String(n);
+        const minus = document.getElementById('linearCountMinus');
+        const plus = document.getElementById('linearCountPlus');
+        if (minus) minus.disabled = n <= 1;
+        if (plus) plus.disabled = n >= LINEAR_MAX_VIDEOS;
+    }
+
+    function _linearCountNote(html) {
+        const el = document.getElementById('linearCountNote');
+        if (el) el.innerHTML = html || '';
+    }
+
+    function _linearListNumbers(nums) {
+        if (nums.length === 1) return 'video ' + nums[0];
+        return 'videos ' + nums.slice(0, -1).join(', ') + ' and ' + nums[nums.length - 1];
+    }
+
+    function setLinearVideoCount(value) {
+        const current = _linearCountCards();
+        if (!document.getElementById('linearVideos')) return;
+        const typed = String(value == null ? '' : value).trim();
+        let n = /^\d+$/.test(typed) ? parseInt(typed, 10) : NaN;
+        if (!Number.isFinite(n)) { _linearCountSync(); return; }
+        let note = '';
+        if (n > LINEAR_MAX_VIDEOS) { n = LINEAR_MAX_VIDEOS; note = 'One upload holds up to ' + LINEAR_MAX_VIDEOS + ' videos. Send the rest as a second upload.'; }
+        if (n < 1) { n = 1; note = 'An upload needs at least one video.'; }
+        // Same number (also what the change event sends when the box loses
+        // focus after Enter): leave any Undo on screen.
+        if (n === current) { _linearCountSync(); if (note) _linearCountNote(note); return; }
+        const videos = (saveLinearForm().videos || []).slice();
+        // A pending Undo is the list as it stood before the first removal,
+        // with the removed videos marked. The videos on screen are its
+        // unmarked entries, in order, so read them back from the form first:
+        // anything typed since the removal is kept.
+        let entries = _linearCountUndo
+            ? (k => _linearCountUndo.map(e => e.removed ? e : { video: videos[k++] || {}, removed: false }))(0)
+            : videos.map(v => ({ video: v, removed: false }));
+        if (n > current) {
+            for (let i = current; i < n; i++) entries.push({ video: {}, removed: false });
+            while (videos.length < n) videos.push({});
+            if (_linearCountUndo) _linearCountUndo = entries;
+            _linearDrawVideos(videos);
+            if (_linearCountUndo) _linearCountUndoNote(note); else _linearCountNote(note);
+            return;
+        }
+        // Lowering: empty videos go first, from the bottom up. A video that
+        // holds a link or a note only goes when there is no empty one left,
+        // and then the person gets an Undo.
+        let excess = current - n;
+        const keep = videos.map(() => true);
+        for (let i = videos.length - 1; i >= 0 && excess > 0; i--) {
+            if (!_linearVideoHasContent(videos[i])) { keep[i] = false; excess--; }
+        }
+        for (let i = videos.length - 1; i >= 0 && excess > 0; i--) {
+            if (keep[i]) { keep[i] = false; excess--; }
+        }
+        let j = 0;
+        entries = entries.map(e => e.removed ? e : (keep[j++] ? e : { video: e.video, removed: true }));
+        _linearCountUndo = entries.some(e => e.removed && _linearVideoHasContent(e.video)) ? entries : null;
+        _linearDrawVideos(videos.filter((_, i) => keep[i]));
+        if (_linearCountUndo) _linearCountUndoNote(note);
+        else _linearCountNote(note);
+    }
+
+    // Names every filled video still waiting for Undo, by the number it had
+    // before the first removal, so a second lowering never hides the first.
+    function _linearCountUndoNote(note) {
+        const nums = [];
+        _linearCountUndo.forEach((e, i) => { if (e.removed && _linearVideoHasContent(e.video)) nums.push(i + 1); });
+        const count = nums.length === 1 ? 'a video' : nums.length + ' videos';
+        _linearCountNote(note + (note ? ' ' : '') + 'Removed ' + count + ' with links or notes (' + _linearListNumbers(nums)
+            + '). <button type="button" class="uf-undo" id="linearCountUndo" onclick="undoLinearVideoCount()">Undo</button>');
+    }
+
+    function stepLinearVideoCount(delta) {
+        setLinearVideoCount(String(_linearCountCards() + delta));
+    }
+
+    // Undo puts every removed video back in its old place and keeps what was
+    // typed into the others since. Empty boxes added after the removal give
+    // way, from the bottom, if the total would pass the cap.
+    function undoLinearVideoCount() {
+        if (!_linearCountUndo) return;
+        const current = (saveLinearForm().videos || []).slice();
+        let k = 0;
+        const entries = _linearCountUndo.map(e => e.removed ? e : { video: current[k++] || e.video, removed: false });
+        _linearCountUndo = null;
+        for (let i = entries.length - 1; i >= 0 && entries.length > LINEAR_MAX_VIDEOS; i--) {
+            if (!entries[i].removed && !_linearVideoHasContent(entries[i].video)) entries.splice(i, 1);
+        }
+        _linearDrawVideos(entries.map(e => e.video));
+        _linearCountNote('Put back.');
+    }
+
+    function onLinearCountInput(el) {
+        const digits = String(el.value || '').replace(/\D+/g, '').slice(0, 2);
+        if (digits !== el.value) el.value = digits;
+    }
+
+    function onLinearCountKey(e, el) {
+        if (e.key === 'Enter') { e.preventDefault(); setLinearVideoCount(el.value); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); stepLinearVideoCount(1); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); stepLinearVideoCount(-1); }
+        else if (e.key === 'Escape') { el.value = String(_linearCountCards()); el.blur(); }
+    }
+
+    // The switch sits above the Create button, always on view (owner,
+    // 2026-10-18 03:45 UTC). The choice is remembered in this browser.
+    function onLinearThumbChange(box) {
+        const on = !!(box && box.checked);
+        _linearThumbStore(on);
+    }
+
+    // On = video + thumbnail (the old "both" request); off = video only.
+    function _linearChosenMode() {
+        const box = document.getElementById('linearMakeThumbnail');
+        return box && !box.checked ? 'video' : 'both';
+    }
+
+    function submitLinearUpload() {
+        return submitLinearForm(_linearChosenMode());
+    }
+
+    function onVideoLinkInput(el) {
+        if (el.value.trim()) saveLastLink(el.value.trim());
+        saveLinearForm();
+    }
+
+    function onVideoLinkBlur(el) {
+        if (el.value.trim()) saveLastLink(el.value.trim());
+    }
+
+    function onVideoLinkKeydown(e, el) {
+        if (e.key === 'Shift') {
+            const last = getLastLink();
+            if (last) {
+                e.preventDefault();
+                el.value = last;
+                saveLastLink(last);
+                saveLinearForm();
+            }
+        }
+    }
+
+    function _linearIntakeRequestId(surface) {
+        const lane = String(surface || '').toLowerCase() === 'calendar' ? 'calendar' : 'submission';
+        try { return lane + ':' + crypto.randomUUID(); }
+        catch (e) { return lane + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2); }
+    }
+
+    function _linearIntakeWithLock(callback) {
+        if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function') {
+            /* An older browser has no cross-tab lock. Refusing here meant such a
+               visitor could never send at all. The lock only keeps two TABS from
+               resuming one job together; the request id is the real guard (the
+               server treats a repeat of it as the same upload), and one tab
+               already sends one request at a time. */
+            return Promise.resolve().then(callback);
+        }
+        return navigator.locks.request('syncview-native-intake', { mode: 'exclusive' }, callback);
+    }
+
+    function _linearIntakeRead() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(NATIVE_INTAKE_PENDING_KEY) || 'null');
+            return saved && saved.payload ? saved : null;
+        } catch (e) { return null; }
+    }
+    function _linearIntakeJobId(job) { return String(job && job.payload && job.payload.request_id || ''); }
+    /* A browser that cannot store the retry copy (storage full or refused) must
+       still SEND what the person typed. The job then lives in memory only: it
+       keeps its request id for the life of the page so a second press of
+       Submit is the same request, and the page keeps the form itself. */
+    let _linearMemoryIntakeJob = null;
+    function _linearIntakeWrite(job, options) {
+        if (job && job.memory_only === true) return true;
+        try {
+            const requestId = _linearIntakeJobId(job);
+            if (!requestId) return false;
+            const current = _linearIntakeRead();
+            if (current && _linearIntakeJobId(current) !== requestId) return false;
+            if (!current && !(options && options.allowCreate === true)) return false;
+            const payload = JSON.stringify(job);
+            try {
+                localStorage.setItem(NATIVE_INTAKE_PENDING_KEY, payload);
+            } catch (quota) {
+                /* THE PERSON WHO IS ALREADY STUCK NEVER VISITS KASPER.
+                   Capping the per-client calendar cache at its own write fixes
+                   the growth, and fixes nothing for the browser that is ALREADY
+                   at the ceiling: that store only shrinks when a Kasper view
+                   happens to rewrite a cache, and someone who opens Create Post
+                   directly never triggers one. Their Create Post stays broken
+                   until they clear site data by hand -- which is exactly the
+                   state the round-3 tester was in, and exactly the workaround
+                   they had to use. Codex flagged the gap on PR 1187.
+                   So the reclaim runs HERE too, at the moment the space is
+                   actually needed, and the write is retried once. Pruning is
+                   cheap and idempotent; a second failure is a genuinely full
+                   store that this cache does not own, and it reports honestly
+                   through native_intake_storage_unavailable. */
+                if (typeof _kasperCalCachePrune === 'function') _kasperCalCachePrune('');
+                localStorage.setItem(NATIVE_INTAKE_PENDING_KEY, payload);
+            }
+            return _linearIntakeJobId(_linearIntakeRead()) === requestId;
+        } catch (e) { return false; }
+    }
+    function _linearIntakeRemoveIfCurrent(requestId) {
+        try {
+            const current = _linearIntakeRead();
+            if (!current || _linearIntakeJobId(current) !== String(requestId || '')) return false;
+            localStorage.removeItem(NATIVE_INTAKE_PENDING_KEY);
+            return true;
+        } catch (e) { return false; }
+    }
+    function _linearIntakeActorContext(identity) {
+        return {
+            initiating_actor_id: String(identity && identity.member && identity.member.id || ''),
+            initiating_actor_role: _syncviewStaffRoleValue(identity)
+        };
+    }
+    function _linearIntakeActorError(status, code) {
+        const error = new Error(code);
+        error.status = status;
+        error.code = code;
+        return error;
+    }
+    function _linearIntakeRequireActor(job) {
+        /*
+         * This guard binds a resumed intake to the SAME staff member who began
+         * it, so an interrupted job cannot be finished by a different account.
+         * On the client link there is no staff member to bind to and never can
+         * be — `_syncviewStaffEligible()` is false in intake mode, so no
+         * identity can be stored — which means every branch below could only
+         * ever THROW here, never pass. Returning early is therefore
+         * behaviour-preserving for staff and is what lets a client resume their
+         * own interrupted submission at all.
+         *
+         * The authorization this gives up on the client link was never doing
+         * the work: the job lives in that browser's own storage, and the server
+         * is the real gate — `production-write` decides a credential-less
+         * intake on its own flag, rate limit and surface check, and marks what
+         * it accepts `public-intake`.
+         */
+        // `typeof` rather than a bare read: this runs from job-resume paths, and
+        // an uninitialised flag must resolve to "not the client link" so the
+        // strict staff binding below still applies. Fails CLOSED, never open.
+        if (typeof _isIntake !== 'undefined' && _isIntake) return null;
+        const context = job && job.context || {};
+        const actorId = String(context.initiating_actor_id || '');
+        if (!actorId) throw _linearIntakeActorError(403, 'native_intake_actor_unbound');
+        const identity = _syncviewStaffIdentityForHeaders();
+        if (!identity) throw _linearIntakeActorError(401, 'native_intake_actor_required');
+        if (String(identity.member && identity.member.id || '') !== actorId) {
+            throw _linearIntakeActorError(403, 'native_intake_actor_mismatch');
+        }
+        const role = _syncviewStaffRoleValue(identity);
+        if (role !== 'admin' && role !== 'smm') {
+            throw _linearIntakeActorError(403, 'native_intake_actor_forbidden');
+        }
+        return identity;
+    }
+    function _linearIntakeRecoveryCopy(job) {
+        const payload = job && job.payload || {};
+        const result = job && job.result || {};
+        return {
+            version: 3,
+            signature: 'recovery:' + String(payload.request_id || ''),
+            recovery_only: true,
+            suspended: true,
+            payload: {
+                operation: 'intake_create', surface: String(payload.surface || 'submission'),
+                request_id: String(payload.request_id || ''),
+                source_edited_at: String(payload.source_edited_at || ''),
+                client_slug: String(payload.client_slug || ''),
+                batch_id: String(payload.batch_id || ''),
+                expected_batch_updated_at: String(payload.expected_batch_updated_at || ''),
+                items: (Array.isArray(payload.items) ? payload.items : []).map(item => ({
+                    team: String(item.team || ''), videoNumber: Number(item.videoNumber),
+                    card_id: String(item.card_id || '')
+                }))
+            },
+            context: {
+                initiating_actor_id: String(job && job.context && job.context.initiating_actor_id || ''),
+                initiating_actor_role: String(job && job.context && job.context.initiating_actor_role || ''),
+                clientSlug: String(job && job.context && job.context.clientSlug || payload.client_slug || ''),
+                mode: String(job && job.context && job.context.mode || ''),
+                surface: String(job && job.context && job.context.surface || payload.surface || 'submission'),
+                materialization_source: String(job && job.context && job.context.materialization_source || ''),
+                batch_choice: String(job && job.context && job.context.batch_choice || '')
+            },
+            result: {
+                ok: true, native_committed: true,
+                batch: result.batch && result.batch.id ? { id: result.batch.id } : null,
+                items: (Array.isArray(result.items) ? result.items : []).map(item => ({
+                    item_index: Number(item.item_index), id: String(item.id || ''),
+                    team: String(item.team || ''), card_id: String(item.card_id || ''),
+                    linear_issue_url: String(item.linear_issue_url || ''),
+                    title: String(item.title || ''), video_number: Number(item.video_number || 0)
+                })),
+                mirror_pending: result.mirror_pending === true
+            },
+            completed_card_ids: Array.isArray(job && job.completed_card_ids) ? job.completed_card_ids.slice() : [],
+            stage: String(job && job.stage || 'materializing_cards'),
+            telemetry_sent: job && job.telemetry_sent === true
+        };
+    }
+    function _linearIntakePersistRecovery(job) {
+        if (!_linearIntakeWrite(_linearIntakeRecoveryCopy(job))) throw new Error('native_intake_checkpoint_failed');
+    }
+    function _linearIntakeCheckpointOrSuspend(job) {
+        try { _linearIntakeRequireActor(job); }
+        catch (error) {
+            if (job && job.result && job.result.native_committed === true) _linearIntakePersistRecovery(job);
+            throw error;
+        }
+        job.version = 3;
+        job.suspended = false;
+        if (!_linearIntakeWrite(job)) throw new Error('native_intake_checkpoint_failed');
+    }
+    function _linearIntakePurgeSensitiveState() {
+        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
+        // A held Submit contains the same private draft fields as the ordinary
+        // form plus its preallocated request identity. It must never survive a
+        // staff sign-out and resume under the next verified principal.
+        try { localStorage.removeItem(LINEAR_INTAKE_HOLD_KEY); } catch (e) {}
+        const purge = () => {
+            const job = _linearIntakeRead();
+            if (!job) return;
+            try {
+                if (job.result && job.result.native_committed === true) _linearIntakePersistRecovery(job);
+                else _linearIntakeRemoveIfCurrent(_linearIntakeJobId(job));
+            } catch (e) {
+                // Fail closed if the browser cannot write a scrubbed recovery:
+                // do not leave the sensitive uncommitted/full payload behind.
+                _linearIntakeRemoveIfCurrent(_linearIntakeJobId(job));
+            }
+        };
+        if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function') {
+            // Current-version creation is disabled without Web Locks, so there
+            // cannot be a concurrent current-version job. Remove any older
+            // sensitive payload rather than retaining it after sign-out.
+            try { localStorage.removeItem(NATIVE_INTAKE_PENDING_KEY); } catch (e) {}
+            return Promise.resolve();
+        }
+        return _linearIntakeWithLock(purge).catch(() => {
+            try { localStorage.removeItem(NATIVE_INTAKE_PENDING_KEY); } catch (e) {}
+        });
+    }
+    function _linearIntakePending(signature, makePayload, context, seed) {
+        let saved = _linearIntakeRead();
+        /* RESTORED FOR EDITING (owner rule 2026-09-28: never trap the person).
+           "Restore it" puts a saved, never-committed job back into the form
+           and marks it replace_on_submit. The edited submit then REPLACES it
+           under the saved request id and timestamp, so it can only ever land
+           in that one batch. Two guards (Codex review on PR 1824):
+           - the id is reused only after the server said the saved request
+             never committed (_linearIntakePrepareReplace, stamped as
+             replace_verified just before this). A committed first manifest is
+             immutable, so an edited payload must never go out under its id.
+           - the saved job is never deleted first. The replacement carries the
+             same request id, so it is written over the saved record and read
+             back; if building or storing it fails, the saved job is untouched. */
+        let replacing = false;
+        if (saved && saved.signature !== signature && saved.replace_on_submit === true
+            && !saved.result && saved.recovery_only !== true
+            && String(saved.payload && saved.payload.surface || '') === String(context && context.surface || '')) {
+            const verified = saved.replace_verified || {};
+            if (verified.request_id !== _linearIntakeJobId(saved)
+                || !(Date.now() - Number(verified.at || 0) < NATIVE_INTAKE_REPLACE_CHECK_MS)) {
+                throw _linearIntakeActorError(409, 'native_intake_saved_unverified');
+            }
+            seed = { request_id: String(saved.payload.request_id || ''), source_edited_at: String(saved.payload.source_edited_at || '') };
+            saved = null;
+            replacing = true;
+        }
+        if (saved) {
+            if (saved.signature !== signature) {
+                // A recovery copy blocks under its own code: it is not an
+                // intake the user can go back and finish, so the generic
+                // pending-conflict copy sends them looking for a dialog that
+                // does not exist. It clears itself after repeated failures.
+                const code = saved.recovery_only === true
+                    ? 'native_intake_recovery_pending' : 'native_intake_pending_conflict';
+                const error = new Error(code);
+                error.code = code;
+                throw error;
+            }
+            if (!saved.context || !saved.context.initiating_actor_id) {
+                saved.context = Object.assign({}, saved.context || {}, context || {});
+            }
+            _linearIntakeRequireActor(saved);
+            saved.version = 3;
+            saved.context = saved.context || context || {};
+            saved.completed_card_ids = Array.isArray(saved.completed_card_ids) ? saved.completed_card_ids : [];
+            saved.stage = saved.stage || (saved.result ? 'materializing_cards' : 'request_pending');
+            _linearIntakeWrite(saved);
+            return saved;
+        }
+        if (_linearMemoryIntakeJob && _linearMemoryIntakeJob.signature === signature && !seed) {
+            const kept = _linearMemoryIntakeJob;
+            const stored = Object.assign({}, kept); delete stored.memory_only;
+            // Storage may have recovered since: go back to the saved path.
+            if (_linearIntakeWrite(stored, { allowCreate: true })) { _linearMemoryIntakeJob = null; return stored; }
+            return kept;
+        }
+        /* The form changed (an edit, or the due dates moved on at midnight) after
+           a memory-only send that may have reached the server with its answer
+           lost. A new request id would make a SECOND upload. Same rule as the
+           saved path: the id is reused only after the server said the earlier
+           send never committed (_linearMemoryPrepareEdit stamped that just
+           before this); a committed one is never re-sent under its id. */
+        if (_linearMemoryIntakeJob && _linearMemoryIntakeJob.signature !== signature && !seed
+            && _linearMemoryIntakeJob.attempted === true) {
+            const earlier = _linearMemoryIntakeJob;
+            const verified = earlier.replace_verified || {};
+            if (earlier.result || verified.request_id !== _linearIntakeJobId(earlier)
+                || !(Date.now() - Number(verified.at || 0) < NATIVE_INTAKE_REPLACE_CHECK_MS)) {
+                throw _linearIntakeActorError(409, 'native_intake_memory_unverified');
+            }
+            seed = { request_id: _linearIntakeJobId(earlier), source_edited_at: String(earlier.payload && earlier.payload.source_edited_at || '') };
+        } else if (_linearMemoryIntakeJob && _linearMemoryIntakeJob.signature !== signature && !seed) {
+            _linearMemoryIntakeJob = null; // never sent: nothing to protect
+        }
+        const requestId = String(seed && seed.request_id || '') || _linearIntakeRequestId(context && context.surface);
+        const sourceEditedAt = String(seed && seed.source_edited_at || '') || new Date().toISOString();
+        const payload = makePayload(requestId, sourceEditedAt);
+        const pending = {
+            version: 3, signature, payload, context: context || {}, result: null,
+            completed_card_ids: [], stage: 'request_pending', telemetry_sent: false
+        };
+        if (!_linearIntakeWrite(pending, { allowCreate: true })) {
+            if (replacing) throw new Error('native_intake_storage_unavailable');
+            pending.memory_only = true;
+            _linearMemoryIntakeJob = pending;
+            return pending;
+        }
+        _linearMemoryIntakeJob = null;
+        if (replacing) {
+            // Same request id on both sides, so the id check inside the write
+            // cannot tell the replacement from the saved copy it overwrites.
+            const stored = _linearIntakeRead();
+            if (!stored || stored.signature !== signature) throw new Error('native_intake_storage_unavailable');
+        }
+        return pending;
+    }
+    /* How long a server check that the saved request never committed stays
+       good for the submit that follows it. */
+    const NATIVE_INTAKE_REPLACE_CHECK_MS = 120000;
+    /* Background resume (start-up, focus, the timer, the connection coming
+       back) must not send a job while it is restored for editing: only these
+       explicit, person-initiated paths may. */
+    const NATIVE_INTAKE_EXPLICIT_REASONS = ['submit', 'calendar-create-post', 'samples-create-post'];
+    function _linearIntakeRestoredPaused(job, reason) {
+        return !!(job && job.replace_on_submit === true && NATIVE_INTAKE_EXPLICIT_REASONS.indexOf(String(reason || '')) < 0);
+    }
+    /* The ids the gateway derives from a request id (policy.mjs
+       deterministicNativeId): a prefix, the request and a discriminator,
+       hashed to a v4-shaped uuid. */
+    async function _linearIntakeNativeId(prefix, requestId, discriminator) {
+        const key = String(prefix).trim() + ':' + String(requestId).trim() + ':' + String(discriminator).trim();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+        const bytes = digest.slice(0, 16);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+        return String(prefix).trim() + '_' + hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+    /* Did the saved request already commit on the server? Reads the rows the
+       gateway would have created under its id: the batch (new-batch jobs) and
+       every item. Any row means committed. 'unknown' when the read fails or
+       the browser cannot hash; the caller then refuses rather than guesses.
+       The anon key reads these tables today; if the scoped read policies
+       (OPEN_REPAIRS 276, deferred) ever land, this read must move to the
+       session, since an empty scoped answer would not prove anything. */
+    async function _linearIntakeSavedCommitState(job) {
+        try {
+            const payload = job && job.payload || {};
+            const requestId = _linearIntakeJobId(job);
+            if (!requestId || !CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return 'unknown';
+            const teams = { video: 'video', vid: 'video', graphics: 'graphics', graphic: 'graphics', gra: 'graphics', thumbnail: 'graphics' };
+            const items = Array.isArray(payload.items) ? payload.items : [];
+            const ids = await Promise.all(items.map((item, index) =>
+                _linearIntakeNativeId('del', requestId, (teams[String(item && item.team || '').trim().toLowerCase()] || '') + ':' + index)));
+            const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+            const read = async url => {
+                const response = await fetch(url, { headers, cache: 'no-store' });
+                if (!response.ok) throw new Error('commit_check_http_' + response.status);
+                const rows = await response.json();
+                if (!Array.isArray(rows)) throw new Error('commit_check_shape');
+                return rows.length;
+            };
+            const reads = [];
+            if (ids.length) reads.push(read(CAL_SUPABASE_URL + '/rest/v1/deliverables?select=id&id=in.(' + ids.map(encodeURIComponent).join(',') + ')'));
+            if (!payload.batch_id) {
+                const batchId = await _linearIntakeNativeId('bat', requestId, 'submission');
+                reads.push(read(CAL_SUPABASE_URL + '/rest/v1/batches?select=id&id=eq.' + encodeURIComponent(batchId)));
+            }
+            if (!reads.length) return 'unknown';
+            const counts = await Promise.all(reads);
+            return counts.some(count => count > 0) ? 'committed' : 'uncommitted';
+        } catch (error) { return 'unknown'; }
+    }
+    /* The memory-only twin of _linearIntakePrepareReplace: before a submit whose
+       form differs from an earlier memory-only send, ask the server whether that
+       send arrived. Never arrived: stamp it so the edited form goes out under
+       the same request id. Arrived: say so and send nothing (the next press is a
+       new upload, on purpose). Cannot tell: send nothing and keep the form. */
+    async function _linearMemoryPrepareEdit(signature) {
+        const job = _linearMemoryIntakeJob;
+        if (!job || job.signature === signature || job.attempted !== true) return;
+        const requestId = _linearIntakeJobId(job);
+        let verdict;
+        if (job.result && job.result.native_committed === true) {
+            // The server has it but the last step (calendar cards) did not finish: finish it first.
+            try { await _linearIntakeWithLock(() => _runNativeIntakeJob(job)); }
+            catch (error) { throw _linearIntakeActorError(409, 'native_intake_memory_unfinished'); }
+            verdict = 'committed';
+        } else verdict = await _linearIntakeSavedCommitState(job);
+        if (_linearMemoryIntakeJob !== job) return;
+        if (verdict === 'unknown') throw _linearIntakeActorError(409, 'native_intake_memory_unverified');
+        if (verdict === 'committed') {
+            _linearMemoryIntakeJob = null;
+            throw _linearIntakeActorError(409, 'native_intake_memory_committed');
+        }
+        job.replace_verified = { request_id: requestId, at: Date.now() };
+    }
+    /* Run before a submit on any surface. When the saved job is restored for
+       editing, ask the server whether its request already committed:
+       - never committed: stamp replace_verified so the submit may reuse its id;
+       - committed: clear the restore mark (so it can finish as it was) and
+         refuse the edited submit, which would otherwise go out under a
+         committed id;
+       - cannot tell: refuse, keep everything as it is. */
+    async function _linearIntakePrepareReplace(surface) {
+        const saved = _linearIntakeRead();
+        if (!saved || saved.replace_on_submit !== true || saved.result || saved.recovery_only === true
+            || String(saved.payload && saved.payload.surface || '') !== String(surface || '')) return;
+        const requestId = _linearIntakeJobId(saved);
+        const verdict = await _linearIntakeSavedCommitState(saved);
+        if (verdict === 'unknown') throw _linearIntakeActorError(409, 'native_intake_saved_unverified');
+        await _linearIntakeWithLock(() => {
+            const current = _linearIntakeRead();
+            if (!current || _linearIntakeJobId(current) !== requestId) return;
+            if (verdict === 'committed') delete current.replace_on_submit;
+            else current.replace_verified = { request_id: requestId, at: Date.now() };
+            if (!_linearIntakeWrite(current)) throw new Error('native_intake_storage_unavailable');
+        });
+        if (verdict === 'committed') throw _linearIntakeActorError(409, 'native_intake_saved_committed');
+    }
+
+
+    /* ---------- The saved-submission box (owner rule 2026-09-28) ----------
+     * A submission saved in this browser used to be invisible. When a later
+     * form differed from it, every submit was refused with "Finish the
+     * previously saved submission" and nothing on the page could finish, show
+     * or remove it; on the public submission link it was not even retried on
+     * page load. Whenever something is saved, this box says what it is and
+     * offers the three ways out: Restore it (back into the form to check, edit
+     * and submit; the submit replaces it), Send it as it was (the saved
+     * request, unchanged), Discard it (after a confirm).
+     *
+     * It covers both local stores that can block a submit: the native intake
+     * job (shared with Calendar and Samples Create Post) and the Submit hold.
+     */
+    function _linearSavedWork() {
+        const job = _linearIntakeRead();
+        if (job) {
+            const payload = job.payload || {};
+            const context = job.context || {};
+            const surface = String(payload.surface || context.surface || 'submission');
+            const numbers = new Set((Array.isArray(payload.items) ? payload.items : []).map(item => Number(item && item.videoNumber)).filter(Boolean));
+            const committed = job.recovery_only === true || !!(job.result && job.result.native_committed === true);
+            return {
+                kind: 'native', job, surface, committed,
+                clientName: String(context.clientName || payload.client_slug || context.clientSlug || ''),
+                title: String(payload.batch && payload.batch.name || (payload.batch_id ? 'Added to an existing batch' : '')),
+                videos: Array.isArray(context.videos) && context.videos.length ? context.videos.length : numbers.size,
+                savedAt: String(payload.source_edited_at || ''),
+                restorable: !committed && surface === 'submission',
+                restored: job.replace_on_submit === true
+            };
+        }
+        const snapshot = _linearSubmissionHoldSnapshot();
+        if (snapshot) {
+            const hold = snapshot.hold;
+            return {
+                kind: 'hold', hold, surface: 'submission', committed: false,
+                clientName: String(hold.client_name || ''), title: String(hold.computed_title || ''),
+                videos: Array.isArray(hold.computed_due_dates) ? hold.computed_due_dates.length : 0,
+                savedAt: String(hold.created_at || hold.source_edited_at || ''),
+                restorable: !hold.legacy_receipt_present, restored: false
+            };
+        }
+        return null;
+    }
+    function _linearSavedWhen(iso) {
+        const d = new Date(iso);
+        if (!iso || isNaN(d)) return 'earlier';
+        const phoneDay = (window.svPhoneDate ? window.svPhoneDate(d) : '');
+        if (phoneDay) return phoneDay + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return d.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    }
+    function _linearSavedBoxHtml() {
+        const work = _linearSavedWork();
+        if (!work) return '';
+        const from = work.surface === 'submission' ? 'submission' : (work.surface === 'sxr' ? 'Samples post' : 'Calendar post');
+        const lead = work.committed
+            ? 'A ' + from + ' saved in this browser was already created, but its last step (the calendar cards) did not finish.'
+            : work.restored
+                ? 'The saved ' + from + ' is back in the form below. Check it, change anything, then submit: it replaces the saved copy.'
+                : 'A ' + from + ' is saved in this browser and was not sent yet.';
+        const facts = [
+            work.clientName ? '<b>' + _calEsc(work.clientName) + '</b>' : '',
+            // The generated title starts with the client; do not say it twice.
+            work.title ? _calEsc(work.clientName && work.title.indexOf(work.clientName) === 0 ? work.title.slice(work.clientName.length).replace(/^\s*·\s*/, '') : work.title) : '',
+            work.videos ? work.videos + (work.videos === 1 ? ' video' : ' videos') : '',
+            'saved ' + _calEsc(_linearSavedWhen(work.savedAt))
+        ].filter(Boolean).join(' · ');
+        const btn = (fn, label, primary) => '<button type="button" class="linear-saved-btn' + (primary ? ' primary' : '') + '" onclick="' + fn + '()">' + label + '</button>';
+        return '<div class="linear-saved-box" id="linearSavedBox" role="region" aria-label="Saved submission">'
+            + '<div class="linear-saved-lead">' + lead + '</div>'
+            + '<div class="linear-saved-facts">' + facts + '</div>'
+            + '<div class="linear-saved-actions">'
+            + (work.restorable && !work.restored ? btn('_linearSavedRestore', 'Restore it', true) : '')
+            + btn('_linearSavedSend', work.committed ? 'Finish it' : 'Send it as it was', !work.restorable || work.restored)
+            + btn('_linearSavedDiscard', 'Discard it', false)
+            + '</div><div class="linear-saved-status" id="linearSavedStatus" role="status"></div></div>';
+    }
+    function _linearRefreshSavedBox(options) {
+        const slot = document.getElementById('linearSavedSlot');
+        if (!slot) return;
+        slot.innerHTML = _linearSavedBoxHtml();
+        if (options && options.scroll) { const box = document.getElementById('linearSavedBox'); if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    }
+    function _linearSavedSay(text) { svBusyText(document.getElementById('linearSavedStatus'), text); }
+    /* The form a saved job was made from. New jobs carry it; an older job is
+       rebuilt from its payload (the brief is the notes, then the asset lines). */
+    function _linearFormFromSavedJob(job) {
+        const context = job.context || {};
+        if (context.form && typeof context.form === 'object' && Array.isArray(context.form.videos)) return context.form;
+        const payload = job.payload || {};
+        const items = Array.isArray(payload.items) ? payload.items : [];
+        const byNumber = new Map();
+        items.forEach(item => {
+            const n = Number(item && item.videoNumber) || 0;
+            if (!n || (byNumber.has(n) && item.team !== 'video')) return;
+            byNumber.set(n, item);
+        });
+        const videos = [...byNumber.keys()].sort((a, b) => a - b).map(n => {
+            const brief = String(byNumber.get(n).brief || '');
+            const blocks = brief.split('\n\n');
+            const last = blocks.length ? blocks[blocks.length - 1] : '';
+            const lines = last.split('\n');
+            const assets = lines.length && lines.every(line => /^(Main camera|Side camera|Audio): /.test(line)) ? lines : [];
+            const pick = label => { const hit = assets.find(line => line.indexOf(label + ': ') === 0); return hit ? hit.slice(label.length + 2) : ''; };
+            return {
+                main_cam: pick('Main camera'), side_cam: pick('Side camera'), audio: pick('Audio'),
+                notes: (assets.length ? blocks.slice(0, -1) : blocks).join('\n\n')
+            };
+        });
+        return {
+            client: String(context.clientName || ''), clientSlug: String(payload.client_slug || context.clientSlug || ''),
+            filmingPlans: String(payload.batch && payload.batch.filming_doc_url || ''),
+            generalDrive: String(payload.batch && payload.batch.footage_folder_url || ''),
+            notes: String(payload.batch && payload.batch.notes || ''), videos: videos.length ? videos : [{}]
+        };
+    }
+    /* Mark the saved job restored, and prove the mark is stored before any
+       form is filled: an unmarked job would refuse the edited submit again
+       (Codex, PR 1824). Throws, leaving the page as it was, when it is not. */
+    function _linearIntakeMarkRestored(requestId) {
+        const current = _linearIntakeRead();
+        if (!current || _linearIntakeJobId(current) !== requestId) throw _linearIntakeActorError(409, 'native_intake_job_replaced');
+        current.replace_on_submit = true;
+        delete current.replace_verified;
+        const stored = _linearIntakeWrite(current) ? _linearIntakeRead() : null;
+        if (!stored || stored.replace_on_submit !== true) throw new Error('native_intake_storage_unavailable');
+    }
+    async function _linearSavedRestore() {
+        const work = _linearSavedWork();
+        if (!work || !work.restorable) return;
+        try {
+            if (work.kind === 'native') {
+                const requestId = _linearIntakeJobId(work.job);
+                const form = _linearFormFromSavedJob(work.job);
+                await _linearIntakeWithLock(() => _linearIntakeMarkRestored(requestId));
+                localStorage.setItem(LINEAR_FORM_KEY, JSON.stringify(form));
+                const savedMode = String(work.job && work.job.context && work.job.context.mode || '');
+                if (savedMode) _linearThumbStore(savedMode !== 'video');
+            }
+            // A hold already shows its own draft in the form (loadLinearForm).
+            _writeUiQueueDiagnostic(work.surface, 'saved_submission_restored', { kind: work.kind }, null);
+            navTo('linear', false);
+            const status = document.getElementById('linearStatus');
+            if (status) status.textContent = '';
+        } catch (error) {
+            _linearSavedSay('It could not be restored in this browser: ' + String(error && (error.code || error.message) || 'error') + '. You can still send it as it was, or discard it.');
+        }
+    }
+    async function _linearSavedSend() {
+        const work = _linearSavedWork();
+        if (!work) return;
+        _linearSavedSay('Sending…');
+        document.querySelectorAll('#linearSavedBox button').forEach(button => { button.disabled = true; });
+        try {
+            if (work.kind === 'hold') {
+                const result = await _submitLinearFormRoutedOnce(work.hold.mode);
+                if (result && result.ok === false) throw Object.assign(new Error(result.error || result.reason || 'not_sent'), { code: result.reason });
+            } else {
+                // Send exactly the saved request: undo any restore mark first.
+                const requestId = _linearIntakeJobId(work.job);
+                await _linearIntakeWithLock(() => {
+                    const current = _linearIntakeRead();
+                    if (current && _linearIntakeJobId(current) === requestId && current.replace_on_submit) { delete current.replace_on_submit; _linearIntakeWrite(current); }
+                });
+                await _resumeNativeIntakeJob('submit');
+                if (work.surface === 'submission') {
+                    _linearSetJustCreated(true);
+                    navTo('linear', false);
+                }
+            }
+            if (!_linearSavedWork()) { _linearRefreshSavedBox(); showNotify('Saved submission sent', 'The saved ' + (work.surface === 'submission' ? 'submission' : 'post') + ' was created.'); }
+            else _linearRefreshSavedBox();
+        } catch (error) {
+            _writeUiRecordFailure(work.surface === 'submission' ? 'production' : (work.surface === 'sxr' ? 'sxr' : 'calendar'), 'intake_create', error);
+            _linearRefreshSavedBox();
+            _linearSavedSay('It was not sent (' + String(error && (error.code || error.message) || 'error') + '). You can try again, restore it to edit it, or discard it.');
+        }
+    }
+    async function _linearSavedDiscard() {
+        const work = _linearSavedWork();
+        if (!work) return;
+        const what = work.surface === 'submission' ? 'submission' : 'post';
+        const question = work.committed
+            ? 'Discard the saved ' + what + '? It was already created in Production; discarding only stops this browser from finishing its calendar cards.'
+            : 'Discard the saved ' + what + (work.clientName ? ' for ' + work.clientName : '') + '? Nothing from it has been created, and it cannot be brought back.';
+        if (!window.confirm(question)) return;
+        try {
+            if (work.kind === 'native') {
+                const requestId = _linearIntakeJobId(work.job);
+                await _linearIntakeWithLock(() => _linearIntakeRemoveIfCurrent(requestId));
+            } else {
+                _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, _linearSubmissionHoldSnapshot().raw);
+            }
+            _writeUiQueueDiagnostic(work.surface, 'saved_submission_discarded', { kind: work.kind }, null);
+        } catch (error) {
+            _linearSavedSay('It could not be removed: ' + String(error && (error.code || error.message) || 'error') + '.');
+            return;
+        }
+        const status = document.getElementById('linearStatus');
+        if (status) status.textContent = 'The saved ' + what + ' was discarded. You can submit a new one now.';
+        _linearRefreshSavedBox();
+    }
+
+    /* The per-video Notes box (owner request 2026-08-21) is the human half of
+       the brief and leads, because the editor reads the ask before the assets.
+       The footage lines follow unchanged. */
+    function _linearVideoBrief(video) {
+        const notes = String(video && video.notes || '').trim();
+        const assets = [
+            video.main_cam ? 'Main camera: ' + video.main_cam : '',
+            video.side_cam ? 'Side camera: ' + video.side_cam : '',
+            video.audio ? 'Audio: ' + video.audio : ''
+        ].filter(Boolean).join('\n');
+        return [notes, assets].filter(Boolean).join('\n\n');
+    }
+    /* The thumbnail child gets the SAME note as the video (restored
+       2026-09-08). It briefly returned nothing at all, because forwarding it
+       used to outrank the server's generated thumbnail text outright (the
+       note alone became the whole description, and the generator was never
+       even asked to run) -- but the owner does not want the note dropped
+       either; he wants BOTH, the note as a baseline the designer always sees,
+       with a generated title appended below it when one is available. The
+       server now owns combining the two (see THUMBNAIL_TEXT_AI_LABEL and the
+       brief expression in handleIntakeCreate): a caller-supplied note no
+       longer blocks generation, it is joined with a labelled generated line
+       instead of being replaced by or replacing it. */
+    function _linearThumbnailBrief(video) {
+        return String(video && video.notes || '').trim();
+    }
+
+    function _linearIntakeBatchTitle(clientName, surface) {
+        const name = String(clientName || '').trim();
+        if (!name) return '';
+        const formatted = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        // The batch name becomes the Linear PARENT issue's title, so a samples
+        // batch says so in the middle where it cannot be truncated away
+        // (owner 2026-08-19: the parent must mention it is a sample).
+        return name + (surface === 'sxr' ? ' · Samples · ' : ' · ') + formatted;
+    }
+    function _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned) {
+        const safeRequest = String(requestId || '').replace(/[^a-z0-9]+/gi, '').toLowerCase().slice(-28);
+        // Samples children are titled 'Sample Video N' (owner 2026-08-19); the
+        // gateway composes the graphics half and prefixes it the same way.
+        const titlePrefix = surface === 'sxr' ? 'Sample ' : '';
+        const items = [];
+        (Array.isArray(videos) ? videos : []).forEach((video, index) => {
+            const number = Number(video && (video.number || video.videoNumber) || index + 1);
+            const cardId = 'p_native_' + safeRequest + '_' + number;
+            /* The post name (owner 2026-09-07) rides on BOTH halves as `name`,
+               and the gateway composes each title from it plus the ordinal it
+               allocates. The video `title` below stays a full string only
+               because the Submit tab has always sent one and the create path
+               still honours it; on an append the gateway overwrites it, which
+               is correct -- the batch owns the number, not this file. */
+            const postName = String(video && video.name || '').trim();
+            const named = suffix => postName ? suffix + CAL_NATIVE_TITLE_SEPARATOR + postName : suffix;
+            /* The chosen editor rides on the VIDEO item only. Graphics assigns
+               by its single default designer and the gateway refuses an
+               override there, so sending one would fail the whole submission.
+               Omitted entirely when nothing was chosen, which keeps the payload
+               byte-identical to the pre-picker shape. */
+            const chosenEditor = String(videoAssigneeId || '');
+            /* "Not assigned" (owner 2026-10-23) rides the same way, as
+               `unassigned: true`, and only when asked for. */
+            const nobody = videoUnassigned === true && !chosenEditor;
+            if (mode === 'video' || mode === 'both') items.push({
+                team: 'video', videoNumber: number, title: named(titlePrefix + 'Video ' + number),
+                brief: _linearVideoBrief(video || {}), due_date: video && video.dueDate || null,
+                status: PROD_CREATED_STATUS, card_id: cardId, sort_key: index,
+                ...(postName ? { name: postName } : {}),
+                ...(chosenEditor ? { assignee_id: chosenEditor } : {}),
+                ...(nobody ? { unassigned: true } : {})
+            });
+            if (mode === 'thumbnail' || mode === 'both') items.push({
+                team: 'graphics', videoNumber: number, brief: _linearThumbnailBrief(video || {}),
+                due_date: video && video.dueDate || null,
+                status: PROD_CREATED_STATUS, card_id: cardId, sort_key: index,
+                ...(postName ? { name: postName } : {})
+            });
+        });
+        return items;
+    }
+
+    function _linearStableJson(value) {
+        if (value === null || typeof value !== 'object') return JSON.stringify(value);
+        if (Array.isArray(value)) return '[' + value.map(_linearStableJson).join(',') + ']';
+        return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + _linearStableJson(value[key])).join(',') + '}';
+    }
+
+    function _linearStorageError(message) {
+        const error = new Error(message);
+        error.linearStorageError = true;
+        return error;
+    }
+
+    function _linearDraftSnapshot(client, heldDraftRaw) {
+        try {
+            // A held retry replays the filming-plan link preserved in the hold
+            // (never the live lookup), so the derived plan field must not decide
+            // the exact-bytes comparison below. On a reload, routing can finish
+            // while loadLinearPlanMap() is still pending, leaving the resolved
+            // URL empty; re-saving the form then would overwrite the held link
+            // and report a false held_submission_conflict. Restore the held
+            // value first; every user-editable field still compares exactly.
+            if (typeof heldDraftRaw === 'string' && heldDraftRaw) {
+                let heldPlan = '';
+                try { heldPlan = String(JSON.parse(heldDraftRaw).filmingPlans || ''); } catch (e) {}
+                _linearSetResolvedPlanUrl(heldPlan);
+            }
+            const expected = saveLinearForm();
+            const raw = localStorage.getItem(LINEAR_FORM_KEY);
+            if (!raw || !expected || _linearStableJson(JSON.parse(raw)) !== _linearStableJson(expected)) {
+                throw new Error('draft readback mismatch');
+            }
+            if (String(expected.client || '').trim() !== String(client || '').trim()) {
+                throw new Error('draft client mismatch');
+            }
+            return { form_raw: raw, last_link_raw: localStorage.getItem(LAST_LINK_KEY) };
+        } catch (error) {
+            throw _linearStorageError('SyncView could not safely save and verify this draft in your browser.');
+        }
+    }
+
+    function _linearSubmissionHoldSnapshot() {
+        let raw;
+        try { raw = localStorage.getItem(LINEAR_INTAKE_HOLD_KEY); }
+        catch (error) { return null; }
+        if (!raw) return null;
+        try {
+            const hold = JSON.parse(raw);
+            if (!hold || hold.version !== 1 || !hold.mode || typeof hold.draft_raw !== 'string') return null;
+            if (!hold.request_id || !hold.source_edited_at || !hold.client_name) return null;
+            if (!Array.isArray(hold.legacy_receipt_keys)) return null;
+            if (typeof hold.legacy_receipt_present !== 'boolean') return null;
+            if (!hold.computed_title || !Array.isArray(hold.computed_due_dates)
+                || hold.computed_due_dates.some(value => typeof value !== 'string' || !value)) return null;
+            return { hold, raw };
+        } catch (error) { return null; }
+    }
+    function _linearSubmissionHoldRead() {
+        const snapshot = _linearSubmissionHoldSnapshot();
+        return snapshot && snapshot.hold || null;
+    }
+    function _linearSubmissionHoldReceiptKeys(raw) {
+        if (!raw) return [];
+        try {
+            const parsed = JSON.parse(raw);
+            const receipts = parsed && parsed.version === 1 && parsed.receipts && typeof parsed.receipts === 'object'
+                ? Object.values(parsed.receipts) : [];
+            return receipts.map(receipt => String(receipt && receipt.receipt_key || '').trim())
+                .filter(key => /^linear-intake-v1:[a-z]+:[a-f0-9]{64}$/i.test(key)).sort();
+        } catch (error) { return []; }
+    }
+    function _linearSubmissionHoldMessage(hold) {
+        const keys = Array.isArray(hold && hold.legacy_receipt_keys) ? hold.legacy_receipt_keys : [];
+        if (hold && hold.legacy_receipt_present) {
+            const identity = keys.length ? ' under ' + keys.map(key => 'Recovery ID: ' + key).join('; ') : '';
+            return 'This submission is saved and held' + identity
+                + '. SyncView will retry recovery itself on the next page load. This older receipt cannot be moved to the native route without same-identity backend recovery; nothing was sent to Linear.';
+        }
+        return 'This submission is saved. SyncView will send it itself on the next page load when the safe native route is available. Nothing was sent to Linear.';
+    }
+    function _linearSubmissionHoldComputed() {
+        const todayISO = wlTodayISO();
+        const dueDates = [];
+        document.querySelectorAll('[id^="videoCard_"]').forEach((_card, index) => {
+            dueDates.push(wlAddWorkingDays(todayISO, (Math.floor(index / 5) + 1) * 5));
+        });
+        return { title: buildLinearTitle(), due_dates: dueDates };
+    }
+    function _linearHoldSubmission(mode, reason, options) {
+        const input = document.getElementById('linearClientSearch');
+        const status = document.getElementById('linearStatus');
+        const clientName = String(input && input.value || '').trim();
+        const clientSlug = String(input && input.dataset && input.dataset.clientSlug || '').trim();
+        if (!clientName) {
+            const message = 'Please select a client.';
+            if (status) status.textContent = message;
+            return { ok: false, held: false, reason: 'client_required', error: message };
+        }
+        const prior = _linearSubmissionHoldSnapshot();
+        let draft;
+        try { draft = _linearDraftSnapshot(clientName, prior && prior.hold.draft_raw); }
+        catch (error) {
+            const message = 'Nothing was sent. SyncView could not verify browser storage, so this submission cannot safely send itself. Keep this page open and restore site storage before retrying.';
+            if (status) status.textContent = message;
+            return { ok: false, held: false, reason, error: message };
+        }
+        const legacyReceiptKeys = _linearSubmissionHoldReceiptKeys(options && options.legacy_receipts_raw);
+        if (prior && (prior.hold.mode !== mode || prior.hold.client_name !== clientName
+            || prior.hold.client_slug !== clientSlug || prior.hold.draft_raw !== draft.form_raw)) {
+            const message = 'A different submission is already saved and will send itself. Reload this page to resume it before starting another.';
+            if (status) status.textContent = message;
+            return { ok: false, held: true, reason: 'held_submission_conflict', error: message };
+        }
+        let computed;
+        try { computed = prior ? {
+            title: prior.hold.computed_title,
+            due_dates: prior.hold.computed_due_dates.slice()
+        } : _linearSubmissionHoldComputed(); }
+        catch (error) {
+            const message = 'Nothing was sent. SyncView could not preserve this submission\'s exact schedule for automatic retry. Keep this page open and retry after reloading.';
+            if (status) status.textContent = message;
+            return { ok: false, held: false, reason, error: message };
+        }
+        const hold = Object.assign({}, prior && prior.hold || {}, {
+            version: 1,
+            mode,
+            reason: String(reason || 'native_route_unavailable'),
+            request_id: prior && prior.hold.request_id || _linearIntakeRequestId('submission'),
+            source_edited_at: prior && prior.hold.source_edited_at || new Date().toISOString(),
+            client_name: clientName,
+            client_slug: clientSlug,
+            draft_raw: draft.form_raw,
+            last_link_raw: draft.last_link_raw,
+            computed_title: computed.title,
+            computed_due_dates: computed.due_dates,
+            legacy_receipt_keys: legacyReceiptKeys.length
+                ? legacyReceiptKeys : (prior && prior.hold.legacy_receipt_keys || []),
+            legacy_receipt_present: !!(options && options.legacy_receipts_raw)
+                || !!(prior && prior.hold.legacy_receipt_present),
+            created_at: prior && prior.hold.created_at || new Date().toISOString(),
+            created_load_id: LINEAR_INTAKE_LOAD_ID
+        });
+        const encoded = _linearStableJson(hold);
+        try {
+            localStorage.setItem(LINEAR_INTAKE_HOLD_KEY, encoded);
+            if (localStorage.getItem(LINEAR_INTAKE_HOLD_KEY) !== encoded) throw new Error('hold readback mismatch');
+        } catch (error) {
+            const message = 'Nothing was sent. Your draft is still on this page, but SyncView could not save an automatic retry. Restore site storage, then retry.';
+            if (status) status.textContent = message;
+            return { ok: false, held: false, reason, error: message };
+        }
+        const message = _linearSubmissionHoldMessage(hold);
+        if (status) status.textContent = message;
+        return { ok: false, held: true, reason, request_id: hold.request_id,
+            recovery_ids: hold.legacy_receipt_keys.slice(), message };
+    }
+
+    function _linearCompareRemove(key, expectedRaw) {
+        try {
+            if (localStorage.getItem(key) === expectedRaw) localStorage.removeItem(key);
+        } catch (error) {}
+    }
+
+    function submitLinearForm(mode) {
+        // Install the lock before hashing/fetch can yield, so same-tick double
+        // clicks share one request, one receipt, and one terminal result.
+        if (linearSubmitInFlight) return linearSubmitInFlight;
+        const request = _submitLinearFormRoutedOnce(mode);
+        const guarded = request.finally(() => {
+            if (linearSubmitInFlight === guarded) _linearSetSubmitInFlight(null);
+        });
+        _linearSetSubmitInFlight(guarded);
+        return guarded;
+    }
+
+    async function _submitLinearFormRoutedOnce(mode) {
+        // A native job already owns its request id and accepted epoch. It stays
+        // on that exact recovery path even if the cohort changes while the
+        // browser is offline; never split a straddling batch between routes.
+        const pendingNativeIntake = _linearIntakeRead();
+        let legacyReceiptsRaw = '';
+        if (!pendingNativeIntake) {
+            try { legacyReceiptsRaw = localStorage.getItem(LINEAR_RECEIPTS_KEY) || ''; }
+            catch (error) { return _linearHoldSubmission(mode, 'legacy_receipt_read_failed'); }
+            // A receipt created before native intake may already represent a
+            // provider request. Posting it to the native gateway could create
+            // the same batch twice, while replaying its webhook would bypass
+            // outbound-off. Keep its original receipt identities in a visible
+            // hold until same-identity backend recovery exists.
+            if (legacyReceiptsRaw) {
+                return _linearHoldSubmission(mode, 'saved_legacy_receipt', { legacy_receipts_raw: legacyReceiptsRaw });
+            }
+        }
+        // A partially cached shell is not allowed to choose the old webhook.
+        // The durable hold retries after a full page load instead.
+        if (typeof _writeUiRerouteUseGatewayWhenReady !== 'function') {
+            return _linearHoldSubmission(mode, 'routing_helper_missing');
+        }
+        const input = document.getElementById('linearClientSearch');
+        const status = document.getElementById('linearStatus');
+        const clientName = input?.value?.trim() || '';
+        const selectedClientSlug = String(input?.dataset.clientSlug || '').trim();
+        const selectionStillCurrent = () => {
+            const current = document.getElementById('linearClientSearch');
+            return current === input
+                && String(current?.value || '').trim() === clientName
+                && String(current?.dataset.clientSlug || '').trim() === selectedClientSlug;
+        };
+        const useGateway = pendingNativeIntake
+            ? true
+            : await _writeUiRerouteUseGatewayWhenReady(selectedClientSlug || clientName);
+        if (!selectionStillCurrent()) {
+            if (status) status.textContent = 'The client selection changed. Review it and submit again.';
+            return;
+        }
+        if (!useGateway) {
+            return _linearHoldSubmission(mode, 'native_routing_unavailable');
+        }
+        if (!linearClientRows.length) await fetchLinearProjects();
+        if (!selectionStillCurrent()) {
+            if (status) status.textContent = 'The client selection changed. Review it and submit again.';
+            return;
+        }
+        const client = _linearResolveClientRow(clientName, selectedClientSlug);
+        if (!client) { status.textContent = 'Select one client from the native client list.'; return; }
+
+        /*
+         * The client link submits WITHOUT a staff identity (owner decision
+         * 2026-08-24). Clients and videographers use this link to send footage
+         * and are not staff, so demanding staff sign-in here is a dead end —
+         * `_syncviewStaffEligible()` is deliberately false in intake mode, so
+         * the dialog never opens and the require below could only ever throw.
+         * That is exactly what happened from the 2026-08-14 full-roster
+         * enrollment until this change: the gate is keyed on ENROLLMENT rather
+         * than authority, so once every client was enrolled every client took
+         * this branch and read `Staff sign-in required.` with nothing to click.
+         *
+         * The server is the real gate and is unchanged for everyone else:
+         * `production-write` admits a credential-less caller for `intake_create`
+         * on the `submission` surface only, behind a default-off runtime flag,
+         * rate-limited and marked `public-intake`. A STAFF submission from the
+         * normal tab still authenticates exactly as before — the identity is
+         * required below whenever this is not the client link.
+         */
+        let identity = null;
+        if (!(typeof _isIntake !== 'undefined' && _isIntake)) {
+            try { identity = await _syncviewRequireStaffIdentity('intake'); }
+            catch (error) { status.textContent = (error && error.message) || 'Admin or SMM sign-in required.'; return; }
+        }
+        if (!selectionStillCurrent()) {
+            if (status) status.textContent = 'The client selection changed. Review it and submit again.';
+            return;
+        }
+
+        const heldSnapshot = _linearSubmissionHoldSnapshot();
+        if (heldSnapshot && heldSnapshot.hold.legacy_receipt_present) {
+            return _linearHoldSubmission(mode, 'saved_legacy_receipt');
+        }
+        let heldDraft = null;
+        if (heldSnapshot) {
+            let currentDraft;
+            try { currentDraft = _linearDraftSnapshot(clientName, heldSnapshot.hold.draft_raw); }
+            catch (error) { return _linearHoldSubmission(mode, 'held_draft_unavailable'); }
+            if (heldSnapshot.hold.mode !== mode
+                || heldSnapshot.hold.client_name !== clientName
+                || heldSnapshot.hold.client_slug !== selectedClientSlug
+                || heldSnapshot.hold.draft_raw !== currentDraft.form_raw) {
+                return _linearHoldSubmission(mode, 'held_submission_conflict');
+            }
+            heldDraft = JSON.parse(currentDraft.form_raw);
+        }
+        const title = heldSnapshot ? heldSnapshot.hold.computed_title : buildLinearTitle();
+        const notes = document.getElementById('linearNotes')?.value?.trim() || '';
+        const filmingPlans = heldSnapshot
+            ? String(heldDraft && heldDraft.filmingPlans || '').trim()
+            : (_linearResolvedPlanUrl || '');
+        const generalDrive = document.getElementById('linearGeneralDrive')?.value?.trim() || '';
+        const videos = [];
+        let number = 1;
+        const todayISO = heldSnapshot ? '' : wlTodayISO();
+        document.querySelectorAll('[id^="videoCard_"]').forEach(card => {
+            const id = card.id.replace('videoCard_', '');
+            const batchIndex = Math.floor((number - 1) / 5);
+            const dueDate = heldSnapshot
+                ? heldSnapshot.hold.computed_due_dates[number - 1]
+                : wlAddWorkingDays(todayISO, (batchIndex + 1) * 5);
+            videos.push({
+                number: number++,
+                main_cam: document.getElementById('vid_main_' + id)?.value?.trim() || '',
+                side_cam: document.getElementById('vid_side_' + id)?.value?.trim() || '',
+                audio: document.getElementById('vid_audio_' + id)?.value?.trim() || '',
+                notes: document.getElementById('vid_notes_' + id)?.value?.trim() || '',
+                dueDate
+            });
+        });
+        if (heldSnapshot && (videos.length !== heldSnapshot.hold.computed_due_dates.length
+            || videos.some(video => !video.dueDate))) {
+            return _linearHoldSubmission(mode, 'held_submission_conflict');
+        }
+        const description = [
+            filmingPlans ? 'Filming Plan: ' + filmingPlans : '',
+            generalDrive ? 'General Drive: ' + generalDrive : '',
+            notes
+        ].filter(Boolean).join('\n\n');
+        /*
+         * Say it here, not after a refusal. The cap applies to the
+         * credential-less client link only -- a signed-in staff submission goes
+         * through the authenticated path and is not counted -- so the check is
+         * keyed on the same condition the server uses: no identity.
+         */
+        const publicIntake = !identity;
+        const intakeItemCount = videos.length * _linearIntakeItemsPerVideo(mode);
+        if (publicIntake && intakeItemCount > LINEAR_INTAKE_MAX_ITEMS) {
+            status.textContent = _linearIntakeTooLargeMessage(mode, intakeItemCount);
+            return;
+        }
+        const signature = JSON.stringify({
+            mode, client_slug: client.slug, title, description, videos,
+            actor_id: identity && identity.member && identity.member.id
+        });
+        let pending;
+        try {
+            await _linearIntakePrepareReplace('submission');
+            await _linearMemoryPrepareEdit(signature);
+            pending = await _linearIntakeWithLock(() => _linearIntakePending(signature, (requestId, sourceEditedAt) => {
+            return {
+                operation: 'intake_create', surface: 'submission', client_slug: client.slug,
+                request_id: requestId, source_edited_at: sourceEditedAt,
+                batch: {
+                    name: title, description, notes,
+                    filming_doc_url: filmingPlans || null,
+                    footage_folder_url: generalDrive || null
+                },
+                items: _linearIntakeItems(mode, videos, requestId)
+            };
+            }, {
+                surface: 'submission', materialization_source: 'submission-native', batch_choice: 'new',
+                clientSlug: client.slug,
+                clientName,
+                mode,
+                videos: videos.map(video => ({ number: video.number })),
+                // The exact form, so "Restore it" puts back what was typed.
+                form: (() => { try { return saveLinearForm(); } catch (e) { return null; } })(),
+                ..._linearIntakeActorContext(identity)
+            }, heldSnapshot && {
+                request_id: heldSnapshot.hold.request_id,
+                source_edited_at: heldSnapshot.hold.source_edited_at
+            }));
+            // The native pending job now durably owns the same preallocated
+            // identity. Remove only the exact hold version we consumed.
+            if (heldSnapshot) _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, heldSnapshot.raw);
+        } catch (error) {
+            // Every refusal here reaches the save-problems log (no client name
+            // or slug), so the next stuck person shows up before they text us.
+            _writeUiRecordFailure('production', 'intake_create', error);
+            const blocked = error && (error.code === 'native_intake_pending_conflict' || error.code === 'native_intake_recovery_pending');
+            const code = String(error && error.code || '');
+            status.textContent = code === 'native_intake_memory_committed'
+                ? 'Your first send had already arrived, so it was not sent again. Your latest change was not part of it. Press the button again to send it as a new upload.'
+                : code === 'native_intake_memory_unfinished'
+                ? 'Your first upload was received, but one last step on our side did not finish. Press the button again to try that step again; nothing is sent twice.'
+                : code === 'native_intake_memory_unverified'
+                ? 'Not sent yet. We could not check whether your first send arrived, and we do not want to send it twice. Check your connection and press the button again.'
+                : code === 'native_intake_saved_committed'
+                ? 'The saved submission already went through on the server, so your edits were not sent: they would have made a second batch. Use Send it as it was in the box at the top to finish it, then submit your changes as a new one.'
+                : code === 'native_intake_saved_unverified'
+                    ? 'Your edits were not sent: the server could not confirm whether the saved submission already went through. Try again in a moment, or use the box at the top to send it as it was or discard it.'
+                    : blocked
+                        ? 'An earlier submission is still saved in this browser. Use the box at the top of this page to restore it, send it, or discard it.'
+                        : 'This submission could not be saved safely in this browser.';
+            if (blocked || code.indexOf('native_intake_saved_') === 0) _linearRefreshSavedBox({ scroll: true });
+            return;
+        }
+
+        const buttons = ['linearSubmitBtn']
+            .map(id => document.getElementById(id)).filter(Boolean);
+        const buttonHtml = buttons.map(button => button.innerHTML);
+        buttons.forEach(button => { button.disabled = true; });
+        const activeButton = document.getElementById('linearSubmitBtn');
+        const activeLabel = activeButton?.querySelector('.linear-submit-primary-label');
+        if (activeLabel) activeLabel.textContent = 'Submitting…';
+        else if (activeButton) activeButton.textContent = 'Submitting…';
+        status.textContent = '';
+
+        let nativeResult = pending.result || null;
+        try {
+            if (pending.memory_only === true) pending.attempted = true;
+            const result = pending.memory_only === true
+                ? await _linearIntakeWithLock(() => _runNativeIntakeJob(pending))
+                : await _resumeNativeIntakeJob('submit', pending);
+            nativeResult = result;
+            _linearMemoryIntakeJob = null;
+            window.__svUnsavedUpload = false;
+            // The server has it: nothing after this line may turn that into a failure message.
+            try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+            try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
+            _linearThumbStore(true);
+            _linearSetJustCreated(true);
+            navTo('linear');
+            if (result.mirror_pending === true) showNotify('Production created', 'Native work is saved; its Linear mirror is still draining.');
+            if (result.filming_plan_missing === true) {
+                showNotify('Filming plan needs attention', 'Production work was created and visibly marked for SMM follow-up. Add or repair the protected filming-plan mapping.');
+            } else if (result.filming_plan_alert) {
+                showNotify('Filming plan needs review', String(result.filming_plan_alert));
+            }
+        } catch (error) {
+            console.warn('[SyncView] Native production submission failed:', error);
+            const savedJob = _linearIntakeRead();
+            /* A refusal the server can name is worth naming. Retrying an
+               oversized submission cannot succeed, so the generic "retry to
+               resume safely" is actively wrong for this one. */
+            status.textContent = String(error && error.code || '') === 'public_intake_too_large'
+                ? _linearIntakeTooLargeMessage(mode, videos.length * _linearIntakeItemsPerVideo(mode))
+                : (nativeResult && nativeResult.native_committed === true) || (savedJob && savedJob.result)
+                ? (typeof _isIntake !== 'undefined' && _isIntake)
+                    ? 'Your upload was received. We are finishing one last step on our side. Press the button again to finish it; nothing is sent twice.'
+                    : 'Saved in Production, but the calendar cards are not all made yet. Press the button again to finish them; nothing is sent twice.'
+                : pending.memory_only === true
+                ? 'Not sent yet. Everything you typed is still on this page. Press the button again to try again.'
+                : 'Not sent yet. Everything you typed is saved. Press the button again to try again; it will not be sent twice.';
+        } finally {
+            buttons.forEach((button, index) => { button.disabled = false; button.innerHTML = buttonHtml[index]; });
+            _linearRefreshSavedBox();
+        }
+    }
+
+    let _linearSubmissionHoldResumePromise = null;
+    let _linearSubmissionHoldBootAttempted = false;
+    function _linearResumeSubmissionHold(reason) {
+        if (typeof _isClientLink !== 'undefined' && _isClientLink) return Promise.resolve(null);
+        const bootReason = ['startup', 'resume', 'staff-verified', 'client-verified'].includes(String(reason || ''));
+        if (!bootReason || _linearSubmissionHoldBootAttempted) return Promise.resolve(null);
+        const snapshot = _linearSubmissionHoldSnapshot();
+        if (!snapshot || snapshot.hold.created_load_id === LINEAR_INTAKE_LOAD_ID) return Promise.resolve(null);
+        _linearSubmissionHoldBootAttempted = true;
+        if (_linearSubmissionHoldResumePromise) return _linearSubmissionHoldResumePromise;
+        _linearSubmissionHoldResumePromise = Promise.resolve().then(async () => {
+            if (currentNav !== 'linear' || !document.getElementById('linearStatus')) navTo('linear', false);
+            const status = document.getElementById('linearStatus');
+            if (snapshot.hold.legacy_receipt_present) {
+                // Browser-only code cannot prove whether an old webhook request
+                // committed. Keep every original receipt identity intact and
+                // report the concrete backend limitation instead of guessing.
+                snapshot.hold.created_load_id = LINEAR_INTAKE_LOAD_ID;
+                const encoded = _linearStableJson(snapshot.hold);
+                try {
+                    localStorage.setItem(LINEAR_INTAKE_HOLD_KEY, encoded);
+                    if (localStorage.getItem(LINEAR_INTAKE_HOLD_KEY) !== encoded) throw new Error('hold readback mismatch');
+                } catch (error) {}
+                if (status) status.textContent = _linearSubmissionHoldMessage(snapshot.hold);
+                return { ok: false, held: true, reason: 'same_identity_backend_recovery_required' };
+            }
+            return _submitLinearFormRoutedOnce(snapshot.hold.mode);
+        }).finally(() => { _linearSubmissionHoldResumePromise = null; });
+        return _linearSubmissionHoldResumePromise;
+    }
+
+    function _linearIntakeValidateResult(job, result) {
+        const request = job && job.payload;
+        const requested = Array.isArray(request && request.items) ? request.items : [];
+        const returned = Array.isArray(result && result.items) ? result.items : [];
+        if (!result || result.ok !== true || result.native_committed !== true || !requested.length) throw new Error('native_create_failed');
+        const byIndex = new Map();
+        returned.forEach(item => {
+            const index = Number(item && item.item_index);
+            if (!Number.isInteger(index) || byIndex.has(index)) throw new Error('invalid_native_item_mapping');
+            byIndex.set(index, item);
+        });
+        const mapped = requested.map((item, index) => {
+            const row = byIndex.get(index);
+            if (!row || !row.id || String(row.team || '') !== String(item.team || '')
+                || String(row.card_id || '') !== String(item.card_id || '')) throw new Error('incomplete_native_item_mapping');
+            return { request: item, row };
+        });
+        if (mapped.length !== requested.length || returned.length !== requested.length) throw new Error('incomplete_native_item_mapping');
+        const cards = new Map();
+        mapped.forEach(item => {
+            const cardId = String(item.request.card_id || '');
+            const returnedNumber = Number(item.row && item.row.video_number);
+            const number = Number.isInteger(returnedNumber) && returnedNumber > 0
+                ? returnedNumber : Number(item.request.videoNumber);
+            if (!cardId || !Number.isInteger(number) || number < 1) throw new Error('invalid_native_card_mapping');
+            const card = cards.get(cardId) || { cardId, number, video: null, graphic: null };
+            if (card.number !== number) throw new Error('invalid_native_card_mapping');
+            if (item.request.team === 'video') card.video = item;
+            else if (item.request.team === 'graphics') card.graphic = item;
+            else throw new Error('invalid_native_card_mapping');
+            cards.set(cardId, card);
+        });
+        if (!cards.size) throw new Error('incomplete_native_card_mapping');
+        return { mapped, cards: Array.from(cards.values()).sort((a, b) => a.number - b.number) };
+    }
+
+    async function _writeNativeSubmissionCardsToCalendar(job) {
+        _linearIntakeRequireActor(job);
+        const result = job && job.result;
+        const validated = _linearIntakeValidateResult(job, result);
+        const clientSlug = String(job.payload.client_slug || '');
+        const completed = new Set(Array.isArray(job.completed_card_ids) ? job.completed_card_ids : []);
+
+        /* Samples run this EXACT path, not a twin of it (owner 2026-08-19:
+           "the samples tab behaves exactly like the calendar tab"). The gateway
+           half is already surface-driven; the only thing that differs down here
+           is which table the finished card lands in and which view re-renders.
+           A parallel copy would drift the moment either side changed, which is
+           the whole reason the two tabs disagree today. */
+        const isSamples = String(job && job.payload && job.payload.surface || '') === 'sxr';
+        const cached = isSamples ? _sxrCacheRead(clientSlug) : _calCacheRead(clientSlug);
+        const baseOrder = cached && Array.isArray(cached.posts) && cached.posts.length
+            ? cached.posts.reduce((max, post) => Math.max(max, Number(post.order_index || 0)), 0)
+            : Math.floor(Date.now() / 1000);
+        for (const card of validated.cards) {
+            const number = card.number;
+            const video = card.video;
+            const graphic = card.graphic;
+            const cardId = card.cardId;
+            if (completed.has(cardId)) continue;
+            const returnedTitle = String(video && video.row && video.row.title || graphic && graphic.row && graphic.row.title || '').trim();
+            const post = {
+                id: cardId, order_index: baseOrder + number, name: returnedTitle || 'Video ' + number,
+                scheduled_date: '', status: 'In Progress', video_status: 'In Progress',
+                graphic_status: 'In Progress', caption_status: 'In Progress', asset_url: '',
+                thumbnail_url: '', caption: '', cta: '', tweaks: '', video_tweaks: '',
+                graphic_tweaks: '', caption_tweaks: '',
+                linear_issue_id: video && video.row.linear_issue_url || '',
+                video_deliverable_id: video && video.row.id || '',
+                graphic_linear_issue_id: graphic && graphic.row.linear_issue_url || '',
+                graphic_deliverable_id: graphic && graphic.row.id || ''
+            };
+            _linearIntakeRequireActor(job);
+            const materializationSource = String(job && job.context && job.context.materialization_source
+                || (job && job.payload && job.payload.surface === 'calendar' ? 'calendar-native' : 'submission-native'));
+            /* A sample row carries creative_direction where a calendar post
+               carries the scheduling/caption fields, but the NATIVE LINKAGE --
+               both Linear issue urls and both deliverable ids -- is identical,
+               and sample_reviews already has those four columns. That is what
+               lets the samples tab produce the same parent + video sub-issue +
+               thumbnail sub-issue structure the calendar does. */
+            const row = isSamples
+                ? {
+                    id: cardId, order_index: baseOrder + number, name: returnedTitle || 'Video ' + number,
+                    creative_direction: '', hide_creative_direction: '',
+                    status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress',
+                    asset_url: '', thumbnail_url: '',
+                    linear_issue_id: video && video.row.linear_issue_url || '',
+                    video_deliverable_id: video && video.row.id || '',
+                    graphic_linear_issue_id: graphic && graphic.row.linear_issue_url || '',
+                    graphic_deliverable_id: graphic && graphic.row.id || ''
+                }
+                : post;
+            const response = isSamples
+                ? await _sxrUpsertFetch(clientSlug, { client: clientSlug, sample: row, comments_base_at: '' }, materializationSource)
+                : await _calUpsertFetch(clientSlug, { client: clientSlug, post: row }, materializationSource);
+            const json = await response.json().catch(() => ({}));
+            if (!response.ok || !json || json.ok !== true) {
+                throw new Error(isSamples ? 'sample_card_write_failed' : 'calendar_card_write_failed');
+            }
+            if (isSamples) {
+                if (typeof sxrState !== 'undefined' && sxrState && typeof sxrClientSlug === 'function'
+                    && sxrClientSlug(sxrState.client) === clientSlug) {
+                    const savedSample = Object.assign({}, row,
+                        json.sample && typeof json.sample === 'object' ? json.sample : {});
+                    const existingIndex = sxrState.posts.findIndex(item => item && item.id === cardId);
+                    if (existingIndex >= 0) sxrState.posts[existingIndex] = Object.assign({}, sxrState.posts[existingIndex], savedSample);
+                    else sxrState.posts.push(savedSample);
+                    try { _sxrCacheWrite(clientSlug, sxrState.posts); } catch (e) {}
+                    try { _sxrRenderBody(); } catch (e) {}
+                    try { _sxrAdoptLinksAfterCreate(clientSlug); } catch (e) {}
+                }
+            } else if (typeof calState !== 'undefined' && calState && typeof calClientSlug === 'function'
+                && calClientSlug(calState.client) === clientSlug) {
+                const savedPost = Object.assign({}, row, json.post && typeof json.post === 'object' ? json.post : {});
+                const existingIndex = calState.posts.findIndex(item => item && item.id === cardId);
+                if (existingIndex >= 0) calState.posts[existingIndex] = Object.assign({}, calState.posts[existingIndex], savedPost);
+                else calState.posts.push(savedPost);
+                calState.focusPid = cardId;
+                try { _calCacheWrite(clientSlug, calState.posts); } catch (e) {}
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            }
+            completed.add(cardId);
+            job.completed_card_ids = Array.from(completed);
+            job.stage = 'materializing_cards';
+            _linearIntakeCheckpointOrSuspend(job);
+        }
+    }
+
+    function _linearIntakeSendTelemetry(job) {
+        if (job.telemetry_sent) return;
+        const result = job.result || {};
+        const telemetry = {
+            source: 'production-write', request_id: job.payload.request_id,
+            batch_id: result.batch && result.batch.id,
+            items: (result.items || []).map(item => ({ item_index: item.item_index, id: item.id, team: item.team })),
+            mirror_pending: result.mirror_pending === true
+        };
+        // Checkpoint before dispatch so a crash cannot produce duplicate
+        // submission telemetry. Card materialization remains independently
+        // resumable from the stored native response.
+        _linearIntakeRequireActor(job);
+        job.telemetry_sent = true;
+        _linearIntakeCheckpointOrSuspend(job);
+        fetch(LOG_SUBMISSION_WEBHOOK, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                timestamp: new Date().toISOString(),
+                clientName: job.context && job.context.clientName || '',
+                mode: job.context && job.context.mode || '',
+                webhookJson: JSON.stringify(telemetry)
+            })
+        }).catch(() => {});
+    }
+
+    /*
+     * THE FALLBACK HAS TO BE WRITTEN BEFORE THE THING IT IS A FALLBACK FOR.
+     *
+     * The `Linear Submissions` sheet was only ever appended AFTER the gateway
+     * accepted a submission (_linearIntakeSendTelemetry, below, which logs the
+     * native ids it got back). So the one case where a human needs the raw
+     * submission -- the gateway refused it and the person who typed it has gone
+     * home -- was the exact case that wrote nothing. On 2026-08-26 a
+     * videographer was refused eleven times and the only copy of his work was
+     * in his own browser; the owner could not finish it by hand without going
+     * back to him.
+     *
+     * So the request is logged FIRST, before the gateway is called at all, and
+     * the post-success telemetry row still follows. Fire-and-forget on purpose:
+     * this must never delay or fail a submission that would otherwise succeed.
+     *
+     * At-least-once, not exactly-once. The in-memory flag stops a retry inside
+     * one page session from appending twice; a resume after a reload may append
+     * a second row, and for a fallback log that is the right direction to err --
+     * the row carries the request_id, so duplicates are recognisable, and a
+     * missing row is the failure this exists to prevent.
+     */
+    function _linearIntakeLogSubmissionRequest(job) {
+        try {
+            if (!job || !job.payload || job.request_logged) return;
+            job.request_logged = true;
+            const payload = job.payload;
+            fetch(LOG_SUBMISSION_WEBHOOK, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    timestamp: new Date().toISOString(),
+                    clientName: (job.context && job.context.clientName) || payload.client_slug || '',
+                    mode: (job.context && job.context.mode) || '',
+                    webhookJson: JSON.stringify({
+                        kind: 'submission_request',
+                        request_id: payload.request_id,
+                        client_slug: payload.client_slug,
+                        surface: payload.surface,
+                        batch: payload.batch,
+                        items: payload.items
+                    })
+                })
+            }).catch(() => {});
+        } catch (error) {}
+    }
+
+    async function _runNativeIntakeJob(job) {
+        _linearIntakeRequireActor(job);
+        // Before the gateway, so a refusal still leaves the owner the work.
+        _linearIntakeLogSubmissionRequest(job);
+        let result = job.result;
+        if (!result) {
+            const response = await fetch(PROD_WRITE_EF_URL, {
+                method: 'POST', cache: 'no-store',
+                headers: _syncviewEfHeaders({
+                    apikey: CAL_SUPABASE_ANON_KEY,
+                    Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                    Accept: 'application/json', 'Content-Type': 'application/json'
+                }, PROD_WRITE_EF_URL),
+                body: JSON.stringify(job.payload)
+            });
+            result = await response.json().catch(() => ({}));
+            if (!response.ok || !result || result.ok !== true || result.native_committed !== true) {
+                const error = new Error(String(result && result.error || 'native_create_failed'));
+                error.status = response.status;
+                error.code = String(result && result.error || 'native_create_failed');
+                throw error;
+            }
+            // Validate and durably checkpoint the returned native IDs before
+            // telemetry or the first Calendar materialization write.
+            _linearIntakeValidateResult(job, result);
+            job.result = result;
+            job.stage = 'materializing_cards';
+            _linearIntakeCheckpointOrSuspend(job);
+        } else {
+            _linearIntakeValidateResult(job, result);
+            _linearIntakeRequireActor(job);
+        }
+        _linearIntakeRequireActor(job);
+        _linearIntakeSendTelemetry(job);
+        await _writeNativeSubmissionCardsToCalendar(job);
+        _linearIntakeRequireActor(job);
+        job.stage = 'complete';
+        _linearIntakeCheckpointOrSuspend(job);
+        _linearIntakeRemoveIfCurrent(job.payload.request_id);
+        return result;
+    }
+
+    /* Discard a resumed job the server has terminally refused.
+     *
+     * A saved intake whose payload the gateway permanently rejects used to be
+     * re-POSTed on every page load, forever: the boot resume swallowed the
+     * error and left the job armed, and no surface offered a discard. One SMM
+     * carried an eleven-day-old refused job that 409ed on every boot and
+     * blocked every other Create Post with the pending-conflict error.
+     *
+     * Scope is deliberately narrow:
+     *  - resumes only -- on a live click the user is present to retry or fix;
+     *  - HTTP 4xx only, and never 401/403, because signing back in can make
+     *    an auth-refused job succeed;
+     *  - never when anything committed -- a job with a native result is real
+     *    work mid-materialization and must keep resuming;
+     *  - two strikes, persisted on the job, so one transiently wrong 409
+     *    (a paused team, a mid-deploy stance) does not delete anything.
+     * The discard is announced, not silent. (No apostrophes in this comment:
+     * the test slicers track quotes, not comments.)
+     */
+    function _linearIntakeDiscardTerminallyRefused(reason, requestId, error) {
+        // Background reasons whose resumes count terminal-refusal strikes.
+        // Live clicks ('submit', 'calendar-create-post') are deliberately
+        // absent: the user is present to retry. 2026-08-18: the original
+        // check demanded the literal 'resume', but a fresh page load defers
+        // its pageshow resume (identity not yet verified) and the run that
+        // actually reaches the server comes from 'staff-verified' -- so no
+        // strike ever counted and a dead job could block Create Post
+        // forever. Every background lifecycle reason now counts.
+        const strikeReasons = ['resume', 'startup', 'focus', 'visible', 'online', 'staff-verified', 'client-verified'];
+        if (strikeReasons.indexOf(String(reason || '')) < 0) return false;
+        const saved = _linearIntakeRead();
+        if (!saved || _linearIntakeJobId(saved) !== String(requestId || '')) return false;
+        // A recovery copy is what sign-out leaves behind for a job whose native
+        // write already committed: the batch and its deliverables are safe on
+        // the server and the only work left is the calendar card upsert, which
+        // is idempotent and re-derivable from the deliverable rows. Sign-out
+        // rewrites the job with a 'recovery:' signature that can never match a
+        // fresh post, so a recovery copy that cannot finish blocks every later
+        // Create Post with the pending-conflict error, refuses to discard
+        // because it committed, and survives the next sign-out by being
+        // rewritten again. Nothing on the page could clear it. Recovery copies
+        // therefore get a bounded life too: every resume failure counts, with
+        // or without an HTTP status, because a card write rejected by the
+        // network carries no status and would otherwise never strike.
+        const recoveryOnly = saved.recovery_only === true;
+        const status = Number(error && error.status);
+        if (status === 401 || status === 403) return false;
+        // 2026-08-18: a 500 was treated as always transient and never counted.
+        // But an append whose database function was never installed returns
+        // 500 on every single attempt, forever, and that job then blocks every
+        // later Create Post with the pending-conflict error -- the exact wedge
+        // an SMM hit today. A server error now counts too, with two guards so
+        // a real outage cannot spend the allowance: only a fresh page load
+        // counts it (a refocused tab does not), and the budget is far larger
+        // than the one a 4xx refusal gets.
+        const serverError = status >= 500;
+        const bootReasons = ['resume', 'startup', 'staff-verified', 'client-verified'];
+        if (serverError && bootReasons.indexOf(String(reason || '')) < 0) return false;
+        if (!recoveryOnly) {
+            if (!((status >= 400 && status < 500) || serverError)) return false;
+            if (saved.result && saved.result.native_committed === true) return false;
+        }
+        // Recovery copies are held longer than refused payloads: their debt is
+        // a real card, so a passing outage must not spend both strikes. A
+        // server error is held longest of all -- the payload is the only copy
+        // of what the user typed, so it is discarded only once the failure has
+        // survived six separate page loads.
+        const limit = recoveryOnly ? 4 : (serverError ? 6 : 2);
+        const refusals = Number(saved.resume_refusals || 0) + 1;
+        if (refusals < limit) {
+            saved.resume_refusals = refusals;
+            _linearIntakeWrite(saved);
+            return false;
+        }
+        /* The payload is about to go, and it is the only copy of what the person
+           typed. Put the form back first so nothing typed is ever thrown away:
+           the notice below can then say "it is back in the form". */
+        let formRestored = false;
+        try {
+            const form = saved.context && saved.context.form;
+            if (!recoveryOnly && form && typeof form === 'object' && !localStorage.getItem(LINEAR_FORM_KEY)
+                && String(saved.payload && saved.payload.surface || '') === 'submission') {
+                localStorage.setItem(LINEAR_FORM_KEY, JSON.stringify(form));
+                formRestored = localStorage.getItem(LINEAR_FORM_KEY) !== null;
+            }
+        } catch (e) {}
+        _linearIntakeRemoveIfCurrent(requestId);
+        const client = String(saved.payload && saved.payload.client_slug || 'a client');
+        try {
+            if (recoveryOnly) showNotify('A finished post stopped retrying',
+                'The post already created for "' + client + '" could not write its calendar card after '
+                + String(limit) + ' tries (' + String(error && error.code || error && error.message || 'error')
+                + '). The post itself is safe in Production; add its calendar card by hand if it is missing.');
+            else showNotify('A saved post was discarded',
+                'A post saved in this browser for "' + client + '" failed ' + String(limit)
+                + ' times (' + String(error && error.code || 'error')
+                + ') and is not going to succeed. It has been discarded; '
+                + (formRestored ? 'what was typed is back in the form on the Submit tab.' : 'create it again when ready.'));
+        } catch (e) {}
+        return true;
+    }
+
+    let _nativeIntakeResumePromise = null;
+    function _resumeNativeIntakeJob(reason, suppliedJob) {
+        if (_nativeIntakeResumePromise) return _nativeIntakeResumePromise;
+        const job = suppliedJob || _linearIntakeRead();
+        if (!job) return Promise.resolve(null);
+        // A job restored for editing waits for the person (Codex, PR 1824):
+        // sending it behind the form would leave the edits to go out later
+        // under a fresh id, as a second batch.
+        if (_linearIntakeRestoredPaused(job, reason)) return Promise.resolve(null);
+        const requestId = _linearIntakeJobId(job);
+        const runCurrent = () => {
+            const current = _linearIntakeRead();
+            if (!current || _linearIntakeJobId(current) !== requestId) {
+                throw _linearIntakeActorError(409, 'native_intake_job_replaced');
+            }
+            if (_linearIntakeRestoredPaused(current, reason)) return null;
+            return _runNativeIntakeJob(current);
+        };
+        _nativeIntakeResumePromise = _linearIntakeWithLock(runCurrent)
+            .catch(error => {
+                _writeUiQueueDiagnostic(String(job && job.payload && job.payload.surface || 'submission'), 'native_intake_resume_failed', { kind: reason || 'resume' }, error);
+                _linearIntakeDiscardTerminallyRefused(reason, requestId, error);
+                throw error;
+            })
+            .finally(() => { _nativeIntakeResumePromise = null; });
+        return _nativeIntakeResumePromise;
+    }
+
+    /* After the Linear form is submitted, write a calendar card per video.
+       Runs in the background. Each card is written via /calendar-upsert-post
+       using a DETERMINISTIC id derived from the Linear sub-issue
+       (p_lin_<identifier>), so re-running the import — a double-fire, a manual
+       re-import, or a retry — updates the same row instead of appending a
+       second one. This is what prevents duplicate rows that share a
+       linear_issue_id: two such rows collapse to a single card in the UI, so
+       archiving one would leave the other behind and the card would reappear
+       on the next refresh. Waits ~15s after submit so Linear has time to
+       create the sub-issues, then matches them by title and writes each card
+       with its Linear URL pre-filled. */
+    /* RETIRED 2026-09-20 (LINEAR_EXIT_STEP26_NATIVE_WORKLOAD.md, "what needs
+       code" item 2). This used to poll Linear directly (the removed
+       `wlDiscoverProviderIssues`) for the parent/sub-issues n8n had just
+       created, then write one calendar card per video with the Linear URLs
+       it found. Every active client is native-enrolled now
+       (`write_ui_reroute_clients`, 43 of 43 measured 2026-09-20), and a
+       native submission links its calendar cards through
+       `_writeNativeSubmissionCardsToCalendar` from its own create-response
+       IDs -- it never asks Linear anything, so it does not go through here.
+       The only way this function is still reached is a client the native
+       cohort does not (yet) cover: a stale persisted job queued before that
+       client enrolled (`_resumePendingCalCardJobs`). It may not silently
+       fall back to a live Linear discovery read for that case -- so this
+       holds visibly instead of writing anything, and never calls Linear. */
+    async function _writeLinearVideoCardsToCalendar(clientName, videos, formTitle, opts) {
+        const slug = wlNormalizeClient(clientName);
+        if (!slug || !Array.isArray(videos) || !videos.length) return;
+        const job = (opts && opts.job) || null;
+        if (job) _calCardJobRemove(job.id);
+        showNotify('Calendar cards not created', 'SyncView no longer links Linear issues to calendar '
+            + 'cards automatically here — that connector was retired. Add the ' + videos.length
+            + ' card' + (videos.length === 1 ? '' : 's') + ' for ' + clientName
+            + ' from the calendar with Create Post.');
+    }
+
+    /* ── Durable calendar-card write jobs ──
+       The post-submit card write above lives in the submitting tab's memory
+       for ~15-120s (fixed wait + Linear polling) before the first POST even
+       fires. Closing or refreshing the tab in that window used to lose every
+       card silently — Linear issues created, zero calendar cards (Jesse
+       Israel, 2026-06-30). Each submission now records a job in localStorage,
+       marks video numbers off as their cards land, and any unfinished job is
+       resumed on the next app load. Resumes can't duplicate cards: numbers in
+       done are skipped, and matched cards use deterministic p_lin_ ids so a
+       re-send updates the same row. */
+    const CAL_CARD_JOBS_KEY = 'syncview_calCardJobs_v1';
+    const CAL_CARD_JOB_MAX_AGE_MS = 48 * 60 * 60 * 1000;    // give up after 2 days…
+    const CAL_CARD_JOB_MAX_RUNS = 5;                        // …or 5 attempts
+    const CAL_CARD_JOB_LIVE_HEARTBEAT_MS = 3 * 60 * 1000;   // fresher ⇒ another tab owns it
+
+    function _calCardJobsRead() {
+        try {
+            const list = JSON.parse(localStorage.getItem(CAL_CARD_JOBS_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch { return []; }
+    }
+    function _calCardJobsWrite(list) {
+        try { localStorage.setItem(CAL_CARD_JOBS_KEY, JSON.stringify(list)); } catch {}
+    }
+    function _calCardJobSave(job) {
+        const list = _calCardJobsRead().filter(j => j && j.id !== job.id);
+        list.push(job);
+        _calCardJobsWrite(list);
+    }
+    function _calCardJobRemove(jobId) {
+        _calCardJobsWrite(_calCardJobsRead().filter(j => j && j.id !== jobId));
+    }
+    function _calCardJobCreate(clientName, videos, formTitle, mode) {
+        const job = {
+            id: 'ccj_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+            clientName,
+            formTitle,
+            mode,
+            videos: videos.map((v, i) => ({ number: Number(v && v.number) || (i + 1) })),
+            done: [],
+            runs: 0,
+            createdAt: Date.now(),
+            heartbeatAt: 0
+        };
+        _calCardJobSave(job);
+        return job;
+    }
+    let _calCardJobsResumePromise = null;
+    function _calCardJobTeams(job) {
+        const mode = String(job && job.mode || 'video').toLowerCase();
+        if (mode === 'thumbnail') return ['graphics'];
+        if (mode === 'both') return ['video', 'graphics'];
+        return ['video'];
+    }
+    function _resumePendingCalCardJobs(authority) {
+        if (_calCardJobsResumePromise) return _calCardJobsResumePromise;
+        _calCardJobsResumePromise = (async () => {
+        authority = authority || await _writeUiRefreshAuthority();
+        if (!authority) return; // fail closed and preserve the queue for a later live read
+        const now = Date.now(), runs = [];
+        _calCardJobsRead().forEach(job => {
+            if (!job || !job.clientName || !Array.isArray(job.videos) || !job.videos.length) {
+                if (job && job.id) _calCardJobRemove(job.id);
+                return;
+            }
+            const teams = _calCardJobTeams(job);
+            if (teams.some(team => authority[team] !== 'linear')) {
+                /* OPEN_REPAIRS item 65: this discard is correct -- the job
+                   writes cards through the Linear submission lane, and that
+                   lane is closed for a SyncView-authoritative team -- but it
+                   used to be SILENT. The queue diagnostic below goes to a
+                   localStorage ring nobody reads, while the retry-cap branch a
+                   few lines down, which drops strictly less work, does notify.
+                   Post-flip this branch catches every job rather than some, so
+                   the one path that discarded without a word became the only
+                   path that runs. Measured: three seeded jobs, zero survive,
+                   zero notices.
+
+                   Deliberately does NOT repeat the retry-cap copy pointing at
+                   Import from Linear. That tool now seals itself when video
+                   authority is syncview (OPEN_REPAIRS item 66), but sending a
+                   syncview-authoritative team there still just hands them a
+                   refusal screen instead of the recovery they need -- Create
+                   Post is the one recommendation that works regardless of
+                   authority state, so every "backfill via Import" message in
+                   this file (the retry-cap branch a few lines down included)
+                   was changed to point there instead. */
+                const unwritten = (job.videos || []).filter(v => !(job.done || []).includes(v.number)).length;
+                _calCardJobRemove(job.id);
+                _writeUiQueueDiagnostic('submission', 'discarded_authority', { kind: 'calendar_cards', id: job.id });
+                if (unwritten) {
+                    showNotify('Calendar cards were not written', unwritten + ' calendar card(s) for '
+                        + job.clientName + ' were queued through the Linear submission lane, which is closed'
+                        + ' now that this team runs on SyncView. They have not been created. Add them from'
+                        + ' the calendar with Create Post.');
+                }
+                return;
+            }
+            const remaining = job.videos.filter(v => !(job.done || []).includes(v.number));
+            if (!remaining.length) { _calCardJobRemove(job.id); return; }
+            if ((now - job.createdAt) > CAL_CARD_JOB_MAX_AGE_MS || (job.runs || 0) >= CAL_CARD_JOB_MAX_RUNS) {
+                _calCardJobRemove(job.id);
+                showNotify('Calendar cards missing', 'A Linear submission for ' + job.clientName
+                    + ' still has ' + remaining.length + ' calendar card(s) unwritten and automatic'
+                    + ' retries have stopped. Open the calendar and use Create Post to add them.');
+                return;
+            }
+            // A fresh heartbeat means another open tab is mid-run on this job.
+            if (job.heartbeatAt && (now - job.heartbeatAt) < CAL_CARD_JOB_LIVE_HEARTBEAT_MS) return;
+            console.log('[SyncView] Resuming calendar card job', job.id, 'for', job.clientName,
+                '(' + remaining.length + '/' + job.videos.length + ' cards outstanding)');
+            runs.push(_writeLinearVideoCardsToCalendar(job.clientName, job.videos, job.formTitle, { mode: job.mode, job })
+                .catch(e => console.warn('[SyncView] Resumed calendar card job failed:', e)));
+        });
+        await Promise.all(runs);
+        })().finally(() => { _calCardJobsResumePromise = null; });
+        return _calCardJobsResumePromise;
+    }
+
+
+
+        // Tabs that fetch their own data sources (n8n webhooks, Apps Script
+        // etc.) and don't need the analytics CSVs to mount. When the user
+        // refreshes (or arrives) directly on one of these we kick off
+        // fetchAll in the background so the page paints immediately instead
+        // of blocking on the analytics roundtrip.
+        const FAST_TABS = ['today', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
+        const RESTORABLE_FAST_TABS = FAST_TABS.filter(tab => !_isSmmWeeklyRoute(tab));
+        // Query keys that do not stop a bare address from landing on Today
+        // (per-browser switches). Mirrored in the head boot script.
+        const BARE_LANDING_OK_PARAMS = ['sxr', 'wl2', 'v2', 'prodcache'];
+
+        function _applyAllDataDependentChrome() {
+            try { renderPins(); } catch {}
+            try { _calResolveClientAfterDataReady(); } catch {}
+        }
+
+        // Kasper unlock state — declared early so the unlock block near the
+        // top of init() can assign to _kasperUnlocked without triggering a
+        // TDZ ReferenceError that the surrounding try/catch would swallow
+        // (which is exactly what was happening when this lived next to
+        // the Kasper module further down the file — the unlock silently
+        // failed and the nav button stayed hidden on every refresh).
+        const KASPER_UNLOCK_KEY = 'syncview_kasper_unlocked';
+        let _kasperUnlocked = false;
+        // Kasper is admin-only (the two admin team members). The role comes
+        // from the key-verify server check. A browser that has seen a verified
+        // admin remembers it, so a slow or failed check never hides Kasper
+        // from its owner; a verified non-admin or a sign-out forgets it.
+        const KASPER_ADMIN_SEEN_KEY = 'syncview_kasper_admin_seen';
+        function _kasperAdminAllowed() {
+            let identity = null;
+            try { identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null; } catch (e) {}
+            if (identity) {
+                const admin = String(identity.role || '').trim().toLowerCase() === 'admin';
+                try { if (admin) localStorage.setItem(KASPER_ADMIN_SEEN_KEY, '1'); else localStorage.removeItem(KASPER_ADMIN_SEEN_KEY); } catch (e) {}
+                return admin;
+            }
+            try { return localStorage.getItem(KASPER_ADMIN_SEEN_KEY) === '1'; } catch (e) { return false; }
+        }
+        function _kasperForgetAdmin() {
+            try { localStorage.removeItem(KASPER_ADMIN_SEEN_KEY); } catch (e) {}
+        }
+        // Shows or hides the Kasper tab, and leaves Kasper if access was lost.
+        function _kasperApplyAccess() {
+            const allowed = _kasperAdminAllowed();
+            _kasperUnlocked = allowed;
+            try {
+                const nav = document.getElementById('navKasper');
+                if (nav && (nav.style.display === 'none') === allowed) {
+                    nav.style.display = allowed ? '' : 'none';
+                    if (typeof _navPillSync === 'function') _navPillSync(false);
+                }
+                if (!allowed && typeof currentNav !== 'undefined' && currentNav === 'kasper' && typeof navTo === 'function') navTo('home', false);
+            } catch (e) {}
+            return allowed;
+        }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        copyLinearUploadLink, onLinearCountInput, onLinearCountKey, onLinearThumbChange, onVideoLinkBlur,
+        onVideoLinkInput, onVideoLinkKeydown, setLinearVideoCount, stepLinearVideoCount, submitLinearUpload,
+        undoLinearVideoCount
+    });
+export {
+  BARE_LANDING_OK_PARAMS, CAL_CARD_JOBS_KEY, FAST_TABS, KASPER_UNLOCK_KEY, RESTORABLE_FAST_TABS,
+  _applyAllDataDependentChrome, _calCardJobsRead, _kasperApplyAccess, _kasperForgetAdmin,
+  _kasperUnlocked, _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems,
+  _linearIntakeJobId, _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace,
+  _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
+  _linearIntakeWithLock, _linearIntakeWrite, _linearRefreshSavedBox, _linearResumeSubmissionHold,
+  _linearSavedWhen, _linearSavedWork, _linearSubmissionHoldRead, _resumeNativeIntakeJob,
+  _resumePendingCalCardJobs, renderLinearView
+};

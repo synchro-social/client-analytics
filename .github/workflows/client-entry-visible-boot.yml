@@ -1,0 +1,61 @@
+name: Client entry visible boot
+
+on:
+  pull_request:
+    paths:
+      # index.html is built from these, not committed (since 2026-10-15):
+      - 'src/index/**'
+      - 'scripts/build-index.js'
+      - 'scripts/index-modules.js'
+      - 'scripts/index-split.js'
+      - 'scripts/index-minify.js'
+      - '.github/actions/build-index/**'
+      - 'package.json'
+      - 'qa/boot/**'
+      - 'supabase/functions/client-token-verify/index.ts'
+      - 'test/client-entry-preflight.js'
+      - '.github/workflows/client-entry-visible-boot.yml'
+  push:
+    branches:
+      - main
+    paths:
+      # index.html is built from these, not committed (since 2026-10-15):
+      - 'src/index/**'
+      - 'scripts/build-index.js'
+      - 'scripts/index-modules.js'
+      - 'scripts/index-split.js'
+      - 'scripts/index-minify.js'
+      - '.github/actions/build-index/**'
+      - 'package.json'
+      - 'qa/boot/**'
+      - 'supabase/functions/client-token-verify/index.ts'
+      - 'test/client-entry-preflight.js'
+      - '.github/workflows/client-entry-visible-boot.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: client-entry-visible-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  visible-boot:
+    name: Streamed visible boot (one attempt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install browser test dependencies
+        run: npm install --no-package-lock
+      - name: Install Chromium and its system libraries
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Drive streamed first paint, reload, and BFCache once
+        run: npm run test:boot
+      - name: Prove the staff entry gate opens only on a server-verified key
+        run: node qa/boot/staff-entry-gate.js

@@ -1,0 +1,73 @@
+
+# Linear reconcile runtime ledger (persisted via Actions cache in CI)
+.sync-ledger/
+
+# Node / Playwright (CI installs these; never commit them)
+node_modules/
+# Also match a bare `node_modules` entry, not just a directory. A trailing slash
+# ignores directories ONLY, so the symlink pattern used to share one install
+# across git worktrees (`ln -s ../node_modules`) slips past `node_modules/` and
+# gets picked up by `git add -A`. That has twice landed a committed symlink and
+# turned `test/repo-map-sync.js` red with
+# "FAIL top-level file `node_modules` is documented in REPO_MAP.md".
+node_modules
+package-lock.json
+.playwright/
+
+# Local credential files (NEVER commit — this repository is public, F64).
+# Operator credentials belong OUTSIDE this folder entirely; these patterns are a
+# safety net for the case where one is created here by habit, not a licence to
+# keep secrets in the repo.
+.env
+.env.*
+*.env
+!.env.example
+secrets.json
+service-account*.json
+gcp-*.json
+*credentials*.json
+*.pem
+*.key
+
+# Supabase CLI local link metadata
+supabase/.temp/
+
+# Master tester — per-run artifacts (regenerated every run)
+qa/visual/
+qa/MASTER_REPORT.md
+qa/dawn/out/
+
+# Overnight runner — live runtime log (churns constantly; curated results go
+# into qa/OVERNIGHT_TEST_REPORT.md instead). Per-run master JSON reports too.
+qa/overnight_runner.log
+qa/overnight-output/
+qa/reports/
+
+# Ad-hoc screenshot output (proof snapshots live in PRs/Argos, not git)
+qa/shots/
+.codex-tmp/
+/artifacts/
+
+# `deno check` writes a root lock as a side effect; the one intentional Deno
+# lock in this repository is per-function (supabase/functions/linear-inbound).
+# scripts/deno-typecheck-ratchet.js passes --no-lock, and this is the backstop.
+deno.lock
+!supabase/functions/*/deno.lock
+
+# Agent worktrees (`Agent` tool isolation). These are real git worktrees, i.e.
+# embedded repositories, so `git add -A` in a session that spawned one stages a
+# gitlink and warns about an embedded repo. That happened once already; the rest
+# of `.claude/` is tracked on purpose, so the ignore is scoped to this directory.
+.claude/worktrees/
+
+# GitHub Pages site folder (scripts/pages-site.js build)
+.pages-site/
+
+# The page is BUILT, never committed (since 2026-10-15). `npm run build:index`
+# writes these from src/index/; the Pages publish and every CI job that reads
+# them build them first (.github/actions/build-index). Committing them made
+# every merge conflict every other open pull request. `npm run check:index`
+# fails if one is tracked again. Way back: ROLLBACK.md, "Committed build output".
+/index.html
+/js/sv-*.js
+/src/index/INDEX.md

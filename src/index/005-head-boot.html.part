@@ -1,0 +1,574 @@
+<script>
+    // No staff sign-in in this browser: a Workload board copy left by an
+    // earlier session is private data, so it is deleted on every load.
+    try {
+        if (!localStorage.getItem('syncview_staff_identity_v1')) {
+            localStorage.removeItem('syncview_workloadBoardCache_v2');
+            localStorage.removeItem('syncview_linearIssuesCache_v1');
+        }
+    } catch (e) {}
+    (function () {
+        try {
+            var de = document.documentElement;
+            var q = new URLSearchParams(svRoute.search());
+            if (q.has('c')) {
+                // A client query owns the document from its first frame, even
+                // when c is empty/malformed. The strict entry preflight later
+                // either binds one verified client or replaces this skeleton
+                // with the terminal invalid/retry surface; staff chrome and
+                // the Analytics overview must never appear in between.
+                de.classList.add('boot-client');
+                de.setAttribute('data-boot-nav', 'client');
+                de.setAttribute('data-boot-subtab', 'verify');
+                // Start the link check NOW, while the document still parses,
+                // instead of after every script has loaded (speed sweep
+                // 2026-10-17: it started ~0.9 s in and answered ~0.6 s later,
+                // with the whole page waiting on it). It grants nothing: it is
+                // the same POST with the same body the app sends from
+                // _syncviewPreflightClientEntry, and the app takes this answer
+                // only when its own body for this exact address is
+                // byte-identical, once, within a minute
+                // (_syncviewTakeEarlyClientVerify); otherwise it is dropped and
+                // the app checks as before. Same URL as CLIENT_TOKEN_VERIFY_URL
+                // (test/client-entry-preflight.js pins both).
+                // A link the app would refuse without asking (the rules of
+                // _syncviewClientEntryEnvelope) is never sent from here either.
+                try {
+                    var cvSlugOf = function (v) {
+                        return String(v || '').toLowerCase().trim().normalize('NFD').replace(/[̀-ͯ]/g, '')
+                            .replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
+                    };
+                    var cvKeys = ['c', 't', 'v', 'sxr', 'split', 'tab'];
+                    var cvOk = true;
+                    q.forEach(function (v, k) { if (cvKeys.indexOf(k) < 0) cvOk = false; });
+                    cvKeys.forEach(function (k) { if (q.getAll(k).length > 1) cvOk = false; });
+                    if (q.has('split') && q.get('split') !== '0' && q.get('split') !== '1') cvOk = false;
+                    if (q.has('tab') && q.get('tab') !== 'review') cvOk = false;
+                    var cvClient = String(q.get('c') || '').trim();
+                    var cvToken = String(q.get('t') || '').trim();
+                    var cvSlug = cvSlugOf(cvClient);
+                    if (!cvClient || !cvSlug || !cvToken || cvClient.length > 160 || cvToken.length > 512
+                        || /[\u0000-\u001f\u007f]/.test(cvClient + cvToken)) cvOk = false;
+                    var cvView = String(q.get('v') || 'analytics').trim().toLowerCase();
+                    if (['analytics', 'calendar', 'brief', 'samples', 'sample-reviews'].indexOf(cvView) < 0) cvOk = false;
+                    if (cvView === 'brief') cvView = 'calendar';
+                    var cvSxr = q.get('sxr');
+                    if (cvView === 'sample-reviews' ? cvSxr !== '1' : cvSxr !== null) cvOk = false;
+                    var cvHash = decodeURIComponent(String(svRoute.hash() || '').replace(/^#/, ''));
+                    if (cvHash && cvHash !== cvClient) cvOk = false;
+                    var cvState = null; try { cvState = history.state; } catch (e) {}
+                    if (cvState && cvState.client && cvSlugOf(cvState.client) !== cvSlug) cvOk = false;
+                    if (cvState && !cvState.client && cvState.nav) cvOk = false;
+                    if ((cvView === 'analytics' || !q.get('v')) && cvState && cvState.client && cvSlugOf(cvState.client) === cvSlug
+                        && (cvState.clientTab === 'calendar' || cvState.clientTab === 'brief')) cvView = 'calendar';
+                    if (window.fetch && cvOk) {
+                        var cvBody = JSON.stringify({ client: cvClient, slug: cvSlug, token: cvToken, view: cvView, strict: true });
+                        var cvResp = fetch('https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/client-token-verify', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: cvBody
+                        });
+                        cvResp.catch(function () {});
+                        window.__svEarlyClientVerify = { body: cvBody, href: location.href, at: Date.now(), response: cvResp };
+                    }
+                } catch (e) {}
+                // Session Lantern, 2026-10-18. A client link stays light, except where the new review page is
+                // switched on for that client: there the sun/moon button works. The switch is a database read that
+                // lands well after the first paint, so this browser remembers the links it last saw switched on
+                // (_syncviewRsPaintRemember in 260 writes the list after every link check). A remembered link paints
+                // in its saved theme and in the review page's shape from the first frame, so a dark page never
+                // flashes white. A PAINT hint only: when the switch reads off, 260 drops the hint and the page
+                // goes back to light and the old shapes. It grants nothing.
+                try {
+                    var rsSeen = JSON.parse(localStorage.getItem('syncview_rs_paint_v1') || '[]');
+                    var rsC = String(q.get('c') || '').trim().toLowerCase();
+                    var rsV = String(q.get('v') || '');
+                    // Only the views that open the Calendar (a samples link keeps its own light page).
+                    var rsCal = rsV === '' || rsV === 'calendar' || rsV === 'analytics' || rsV === 'brief';
+                    var rsKnown = Array.isArray(rsSeen) && rsSeen.indexOf(rsC) >= 0;
+                    var rsHelp = false;
+                    var rsOff = false;
+                    // The other list this browser keeps (188, sv-rs-on-clients, written by every switch read, staff pages
+                    // too, and keyed by the client's slug, so any spelling of the link finds it): a first visit to a link
+                    // whose client that list names, or every client, paints in the saved theme too. A list that was read
+                    // and does not name the client says it was read as off.
+                    if (rsC) {
+                        try {
+                            var rsH = JSON.parse(localStorage.getItem('sv-rs-on-clients') || 'null');
+                            if (rsH && typeof rsH === 'object') {
+                                rsHelp = rsH.help === true;
+                                var rsOn = rsH.all === true || (Array.isArray(rsH.clients) && typeof cvSlugOf === 'function' && rsH.clients.indexOf(cvSlugOf(rsC)) >= 0);
+                                if (!rsKnown) rsKnown = rsOn;
+                                if (!rsOn) rsOff = true;
+                            }
+                        } catch (e) {}
+                    }
+                    // A browser that has never read the switch (a client's first visit, or a link nothing has named) used
+                    // to show the small check card, then the old calendar's loader, then the old list, then a blank, and
+                    // only then the review page (session Dawn, 2026-10-18). The page is on for every client today, so
+                    // an explicit calendar link in a browser that has no answer yet draws the review page's shape too,
+                    // in LIGHT (a guess never grants the saved theme: sv-rs-paint-guess). The read still decides: off
+                    // takes the shape away (_syncviewRsPaintRemember in 260) and the old page shows, as before.
+                    var rsGuess = false;
+                    if (rsC && rsV === 'calendar' && !rsKnown && !rsOff) {
+                        try { rsGuess = localStorage.getItem('sv-analytics-shown') !== '1'; } catch (e) { rsGuess = true; }
+                        if (rsGuess) { rsKnown = true; rsHelp = true; }
+                    }
+                    if (rsC && rsCal && rsKnown) {
+                        de.classList.add('sv-rs-paint');
+                        if (rsGuess) de.classList.add('sv-rs-paint-guess');
+                        // The page's "?" button, when this browser last saw it shown: the loading shape leaves room for it.
+                        if (rsHelp) de.classList.add('sv-rs-paint-help');
+                        // A client link always opens on Review when opened fresh (_calResolveInitialView in 134 decides the same way).
+                        var rsTab = 'review';
+                        if ((rsV === '' || rsV === 'calendar' || rsV === 'analytics') && rsTab === 'review') de.classList.add('sv-rs-paint-stage');
+                        // The last page this browser drew for this client had nothing waiting (195 keeps the list): the
+                        // loading shape is that page's, a short line and one card, not a video and buttons it will not have.
+                        try {
+                            var rsE = JSON.parse(localStorage.getItem('syncview_rs_empty_v1') || '[]');
+                            if (Array.isArray(rsE) && rsE.indexOf(rsC) >= 0 && de.classList.contains('sv-rs-paint-stage')) de.classList.add('sv-rs-paint-empty');
+                        } catch (e) {}
+                        if (!rsGuess && localStorage.getItem('syncview_theme') === 'dark') de.setAttribute('data-theme', 'dark');
+                    }
+                } catch (e) {}
+                return;
+            }
+            // Same detection as the app's entry router (search for
+            // _isAiOnboarding): the /ai_ path can't match the standard regex
+            // (no '/' before 'onboarding_form'), so order doesn't matter.
+            var obParam = q.get('onboarding');
+            var isAiOb = (obParam === 'ai') || /\/ai_onboarding_form\/?$/i.test(location.pathname);
+            var isOb = isAiOb || (obParam !== null) || /\/onboarding_form\/?$/i.test(location.pathname);
+            if (isOb) {
+                // Brand the tab before first paint too — the entry router
+                // re-applies both later (no-ops by then).
+                de.classList.add('boot-onboarding');
+                document.title = 'SynchroSocial';
+                var fav = document.querySelector('link[rel="icon"]');
+                if (fav) fav.href = '/synchro-social-favicon.png';
+                return;
+            }
+            if (q.get('onboarding_view')) { de.classList.add('boot-onboarding-view'); return; }
+            if (q.get('intake') === '1') { de.classList.add('boot-intake'); return; }
+            try {
+                if (localStorage.getItem('syncview_theme') === 'dark') {
+                    de.setAttribute('data-theme', 'dark');
+                } else {
+                    de.removeAttribute('data-theme');
+                }
+            } catch (e) {}
+            try {
+                if (localStorage.getItem('syncview_status_palette') === 'classic') {
+                    de.setAttribute('data-status-palette', 'classic');
+                } else {
+                    de.removeAttribute('data-status-palette');
+                }
+            } catch (e) {}
+            var smmHash = svRoute.hash().replace('#', '');
+            try { smmHash = decodeURIComponent(smmHash); } catch (e) {}
+            var smmSeg = smmHash.split('/')[0].split('?')[0];
+            if (smmSeg === 'smm-weekly-report' || smmSeg === 'smm-weekly-reports') {
+                de.setAttribute('data-boot-nav', smmSeg);
+                return;
+            }
+            // Staff entry gate. This check is synchronous and localStorage is
+            // writable by hand, so presence of a saved identity is only a PAINT
+            // hint: it decides whether to paint the app shell or the sign-in
+            // gate, never what anyone is allowed to do. The real door is
+            // _syncviewStaffIdentityBoot()'s server verification, which drops
+            // the gate back over the app when the saved identity does not
+            // verify (see "Staff entry gate" in the app script).
+            var authed = false;
+            try { authed = !!localStorage.getItem('syncview_staff_identity_v1'); } catch (e) {}
+            if (!authed) { de.classList.add('boot-gate'); return; }
+            // Start the two things every staff tab waits on NOW, while the
+            // rest of this document is still parsing, instead of after it
+            // (2026-09-24 speed map, "Cross-cutting"). Neither grants anything:
+            //  - the key-verify POST is the same request, same body, the app
+            //    would send from _syncviewStaffIdentityBoot() a second later.
+            //    init() still awaits the server's answer before any staff data
+            //    is read, and the app only accepts this answer for the exact
+            //    key + member it was sent for (_syncviewTakeEarlyKeyVerify).
+            //  - the flags read is ONE public-flag read replacing six
+            //    separate boot reads of the same table. Each consumer takes
+            //    its row once (_svTakeBootFlag); every later re-read (focus,
+            //    click-time, realtime) is live as before, and a failed batch
+            //    makes each consumer fall back to its own read.
+            // Same URL and key as CAL_SUPABASE_URL / CAL_SUPABASE_ANON_KEY
+            // (test/boot-entry-tax.js asserts they, and the flag keys, match).
+            if (window.fetch) {
+                var svBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+                var svKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                try {
+                    var svId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                    if (svId && svId.key && svId.member && svId.member.id) {
+                        var svVerify = fetch(svBase + '/functions/v1/key-verify', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(svId.key) },
+                            body: JSON.stringify({ surface: 'staff-boot', member: { id: svId.member.id } })
+                        });
+                        svVerify.catch(function () {});
+                        window.__svEarlyKeyVerify = { key: String(svId.key), memberId: String(svId.member.id), at: Date.now(), response: svVerify };
+                        // Workload only: start its fresh board read in PARALLEL
+                        // with key-verify instead of after it (2026-09-25
+                        // measurement: it waited 0.45-0.85 s for the check).
+                        // Grants nothing: the server checks the key itself, and
+                        // the app uses this answer only after key-verify passes
+                        // for this exact key + member, once, within a minute
+                        // (_wlTakeEarlySnapshot); otherwise it is discarded and
+                        // the normal read runs. Same URL, headers and body as
+                        // wlFetchNativeSnapshot's first read.
+                        var svHash0 = String(svRoute.hash() || '').replace('#', '').split('/')[0];
+                        if (svHash0 === 'workload' && svId.member.name && svId.role) {
+                            var svSnap = fetch(svBase + '/functions/v1/workload-plan?forceFunctionRegion=us-east-1', {
+                                method: 'POST', cache: 'no-store',
+                                headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(svId.key), 'X-Syncview-Actor': String(svId.member.name), 'X-Syncview-Role': String(svId.role) },
+                                body: JSON.stringify({ action: 'native_snapshot_v2', if_version: '' })
+                            });
+                            svSnap.catch(function () {});
+                            window.__svEarlyWlSnapshot = { key: String(svId.key), memberId: String(svId.member.id), actor: String(svId.member.name), role: String(svId.role), at: Date.now(), response: svSnap };
+                        }
+                    }
+                } catch (e) {}
+                var svFlagKeys = ['calendar_upsert_ef_clients', 'kasper_urgent_ping_enabled', 'write_ui_reroute_clients', 'client_comment_gateway_enabled', 'settings_ef_clients', 'sample_review_ef_clients', 'analytics_mirror_read_enabled'];
+                // ONE retry after about a second, for a network-level failure (fetch rejects) or a 5xx / 429, to the
+                // SAME address so the test audit sees the recovery. A 4xx is never retried; a second failure falls
+                // through to the old behaviour (each consumer reads its own row).
+                var svFlagUrl = svBase + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + encodeURIComponent(svFlagKeys.join(',')) + ')&limit=' + svFlagKeys.length;
+                var svFlagLater = function () {
+                    return new Promise(function (go) { setTimeout(go, 1000); }).then(function () { return svFlagTry(true); });
+                };
+                var svFlagTry = function (second) {
+                    return fetch(svFlagUrl, {
+                        headers: { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' }
+                    }).then(function (r) {
+                        return (!second && (r.status === 429 || r.status >= 500)) ? svFlagLater() : r;
+                    }, function (e) {
+                        if (second) throw e;
+                        return svFlagLater();
+                    });
+                };
+                var svFlags = svFlagTry(false).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                }).then(function (rows) {
+                    if (!Array.isArray(rows)) throw new Error('flags_shape');
+                    return rows;
+                });
+                svFlags.catch(function () {});
+                var svTaken = {};
+                // Resolves { row } (row null = flag absent) or null = "not
+                // available, read it yourself". Once per key, and only within
+                // the first minute, so it can never stand in for a later read.
+                window.__svTakeBootFlag = function (key) {
+                    if (svFlagKeys.indexOf(key) < 0 || svTaken[key]) return Promise.resolve(null);
+                    svTaken[key] = true;
+                    return svFlags.then(function (rows) {
+                        if (performance.now() > 60000) return null;
+                        var hit = null;
+                        for (var i = 0; i < rows.length; i++) if (rows[i] && rows[i].key === key) hit = rows[i];
+                        return { row: hit };
+                    }, function () { return null; });
+                };
+            }
+            // Authed staff: predict the landing tab (mirror of init()'s
+            // router, conservative — when unsure, tag nothing and boot
+            // exactly as today) so a refresh on e.g. #calendar never paints
+            // the Analytics-active pill + the "Client Analytics" overview
+            // header first.
+            var st = null; try { st = history.state; } catch (e) {}
+            // Analytics is hidden unless this browser last saw it shown (mirror of svAnalyticsSeenShown in 188):
+            // staff are then never sent to Analytics, so no route may paint its skeleton first.
+            var anHidden = true; try { anHidden = localStorage.getItem('sv-analytics-shown') !== '1'; } catch (e) {}
+            // Saved Sheet card size, so the desktop first paint draws cards at the size that loads
+            // (same map as _calNormZoom in 160; 'm' is the default and needs no tag).
+            try {
+                var calZoom = ({ small: 'm', 'default': 'l', large: 'l', xs: 'xs', s: 's', m: 'm', l: 'l' })[(JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}') || {}).zoom];
+                if (calZoom && calZoom !== 'm') de.setAttribute('data-boot-cal-zoom', calZoom);
+            } catch (e) {}
+            if (st && st.client) {
+                if (anHidden && st.clientTab !== 'calendar' && st.clientTab !== 'brief') {
+                    de.setAttribute('data-boot-nav', 'calendar');
+                    return;
+                }
+                // A staff client profile is a route too. Tag its exact subtab
+                // before body paint so Calendar/Brief never borrow the static
+                // staff Analytics overview skeleton while fresh data loads.
+                var profileTab = st.clientTab === 'calendar' || st.clientTab === 'brief'
+                    ? st.clientTab
+                    : 'analytics';
+                de.setAttribute('data-boot-nav', 'client');
+                de.setAttribute('data-boot-subtab', profileTab);
+                return;
+            }
+            var hash = svRoute.hash().replace('#', '');
+            try { hash = decodeURIComponent(hash); } catch (e) {}
+            var hashParts = hash.split('/');
+            var seg = hashParts[0].split('?')[0];
+            if (seg === 'smm-weekly-report' || seg === 'smm-weekly-reports') {
+                de.setAttribute('data-boot-nav', seg);
+                return;
+            }
+            var FAST = ['today', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
+            var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
+            // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
+            // admin (a paint hint only; the tab itself waits for the check).
+            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1'; } catch (e) { return false; } };
+            var sxrOn = function () {
+                // Must mirror _sxrEnabled(): GA default-ON, ?sxr=0 / sticky
+                // opt-out off, storage failure = ON (F73).
+                try {
+                    var sv = q.get('sxr');
+                    return (sv === '1' || sv === 'true') || (sv !== '0' && sv !== 'false' && localStorage.getItem('syncview_sxr_off') !== '1');
+                } catch (e) { return true; }
+            };
+            var target = '';
+            if (q.get('prod') === '1') target = 'production';
+            else if (FAST.indexOf(hash) >= 0) target = hash === 'samples' ? 'sample-reviews' : hash; // retired Samples Old links move to SXR
+            // Only calendar/samples/templates route sub-path hashes
+            // (init()'s hashIsFastTab); linear/workload/tiktok-upload need
+            // an exact match, so a sub-path there gets no prediction.
+            else if (seg === 'calendar' || seg === 'samples' || seg === 'templates') target = seg === 'samples' ? 'sample-reviews' : seg;
+            else if (seg === 'kasper' && kasperOk()) target = 'kasper'; // kasper + kasper/<subtab>
+            else if (seg === 'sample-reviews' && sxrOn()) target = 'sample-reviews';
+            else if (seg === 'staff-onboarding' || seg === 'client-credentials') target = seg;
+            // Any other page the address names (a Kasper link before the admin
+            // check, Samples switched off, a sub-path the fast path does not
+            // predict): never guess Analytics, paint the neutral skeleton.
+            else if (seg && ['today', 'production', 'linear', 'workload', 'calendar', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'kasper', 'sample-reviews', 'samples', 'messages', 'leads'].indexOf(seg) >= 0) target = 'neutral';
+            else if (!hash) {
+                var saved = null; try { saved = localStorage.getItem('syncview_nav'); } catch (e) {}
+                var nav = (st && st.nav) || saved;
+                // Mirror of init()'s _bareLanding: a new visit to the bare
+                // address opens Today (BARE_LANDING_OK_PARAMS may ride along).
+                var bareOk = ['sxr', 'wl2', 'v2', 'prodcache'], bare = !(st && (st.nav || st.client));
+                q.forEach(function (v, k) { if (bareOk.indexOf(k) < 0) bare = false; });
+                if (bare) nav = 'today';
+                // Mirror of init(): the fast path restores (stateNav ||
+                // savedNav) for FAST tabs even in a NEW tab (fallbackFast —
+                // no history.state needed); the post-await router restores
+                // savedNav kasper only on a real refresh
+                // (history.state present) and only while unlocked.
+                if (nav === 'smm-weekly-report' || nav === 'smm-weekly-reports') {
+                    if (saved === 'smm-weekly-report' || saved === 'smm-weekly-reports') {
+                        try { localStorage.removeItem('syncview_nav'); } catch (e) {}
+                    }
+                } else if (RESTORABLE_FAST.indexOf(nav) >= 0) target = nav;
+                else if (st && st.nav && saved === 'kasper' && kasperOk()) target = saved;
+            }
+            // Every other staff address ends on Home today, which opens the Calendar while Analytics is hidden.
+            if (!target && anHidden) target = 'calendar';
+            if (target) {
+                de.setAttribute('data-boot-nav', target);
+                if (target === 'kasper') {
+                    var ksub = (seg === 'kasper' && hashParts.length > 1) ? hashParts[1] : '';
+                    if (!ksub) {
+                        try { ksub = localStorage.getItem('syncview_kasper_subtab_v1') || ''; } catch (e) {}
+                    }
+                    if (ksub) de.setAttribute('data-boot-subtab', ksub);
+                }
+            }
+            if (target === 'workload' && window.fetch) {
+                // Start the Workload issue read NOW, while the rest of this
+                // 5 MB document is still parsing, so the network round trip
+                // overlaps the parse instead of following it. Same URL and
+                // key as CAL_SUPABASE_URL / CAL_SUPABASE_ANON_KEY in the app
+                // script (the render harness asserts they match); same gates
+                // as loadLinearIssues: the v2 kill switch and a fresh cache
+                // (LINEAR_ISSUES_TTL_MS) mean the app would not read at all.
+                var wlKilled = false, wlFresh = false;
+                try { wlKilled = localStorage.getItem('syncview_workload_v2_off') === '1'; } catch (e) {}
+                // The URL override wins over storage, exactly as _wlV2Enabled()
+                // resolves it later: ?wl2=0 is the documented per-browser
+                // rollback and must contain this request too, not just the
+                // board's own; ?wl2=1 clears a stored opt-out.
+                var wl2 = q.get('wl2');
+                if (wl2 === '0' || wl2 === 'false') wlKilled = true;
+                else if (wl2 === '1' || wl2 === 'true') wlKilled = false;
+                try {
+                    var wlRaw = localStorage.getItem('syncview_linearIssuesCache_v1');
+                    var wlCache = wlRaw ? JSON.parse(wlRaw) : null;
+                    wlFresh = !!(wlCache && typeof wlCache.fetchedAt === 'number' && (Date.now() - wlCache.fetchedAt) < 5 * 60 * 1000);
+                } catch (e) {}
+                var wlBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+                var wlKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                window.__wlEarlyIssuesUrl = wlBase + '/rest/v1/workload_issues?select=*&active=eq.true&order=id.asc&limit=1000&offset=0';
+                // Only for a browser that holds a staff sign-in: a signed-out
+                // visitor must not load Workload rows at all (the board itself
+                // also refuses to draw without a verified identity).
+                var wlHasStaff = false;
+                try { wlHasStaff = !!localStorage.getItem('syncview_staff_identity_v1'); } catch (e) {}
+                if (!wlKilled && !wlFresh && wlHasStaff) {
+                    window.__wlEarlyIssues = fetch(window.__wlEarlyIssuesUrl, {
+                        cache: 'no-store',
+                        headers: { apikey: wlKey, Authorization: 'Bearer ' + wlKey, Accept: 'application/json', Prefer: 'count=exact' }
+                    });
+                    window.__wlEarlyIssues.catch(function () {});
+                }
+            }
+            if (target === 'today' && window.fetch) {
+                // Start Today's first-page reads NOW, while the app script is
+                // still downloading, instead of after it has run and the staff
+                // check has answered (2026-09-30 measurement: on a phone that
+                // wait was most of the time before fresh items appeared). These
+                // are the same public reads the tab makes; the browser key is
+                // read-only. The tab takes each answer once, by exact URL, only
+                // for this same member and inside the first minute (see
+                // _tdyTakeEarly in the app script); a URL that drifts just
+                // misses and the tab reads for itself, so this can only make
+                // Today faster, never different. Nothing is shown until the
+                // staff check passes, exactly as before. The reads themselves
+                // wait for that same staff check (the early key-verify above):
+                // a rejected or unreachable check loads no staff data at all
+                // (qa/boot/staff-entry-gate.js holds that line).
+                try {
+                    var tdId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                    if (tdId && tdId.key && tdId.member && tdId.member.id) {
+                        var tdBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+                        var tdKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                        var tdIso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+                        var tdDay = function (n) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+                        var tdMon = tdDay(0); tdMon.setDate(tdMon.getDate() - ((tdMon.getDay() + 6) % 7));
+                        var tdRole = String(tdId.role || tdId.member.role || '').toLowerCase();
+                        var tdTeam = String(tdId.member.team || '').toLowerCase();
+                        var tdEditor = tdRole !== 'admin' && tdRole !== 'smm' && (tdTeam === 'video' || tdTeam === 'graphics');
+                        // Editors have no rings: the grey shape drops them too (030 boot-skeleton-today).
+                        try { if (tdEditor) document.documentElement.setAttribute('data-tdy-editor', '1'); } catch (e) {}
+                        var tdIn = function (list) { return 'in.(' + list.join(',') + ')'; };
+                        var tdSel = 'select=id,client_slug,team,kind,title,status,status_at,assignee_id,due_date,origin,card_id,linear_issue_uuid&order=id.asc';
+                        var tdKv = window.__svEarlyKeyVerify;
+                        var tdGate = tdKv && tdKv.response ? tdKv.response.then(function (r) {
+                            if (!r.ok) throw new Error('verify');
+                            return r.clone().json();
+                        }).then(function (j) { if (!(j && j.ok === true)) throw new Error('verify'); }) : Promise.reject(new Error('verify'));
+                        tdGate.catch(function () {});
+                        var tdE = window.__svEarlyToday = { memberId: String(tdId.member.id), key: String(tdId.key), at: Date.now(), reads: {} };
+                        var tdRest = function (table, query) {
+                            var url = tdBase + '/rest/v1/' + table + '?' + query + '&limit=1000&offset=0';
+                            var p = tdGate.then(function () { return fetch(url, { headers: { apikey: tdKey, Authorization: 'Bearer ' + tdKey } }); }).then(function (r) {
+                                if (!r.ok) throw new Error('HTTP ' + r.status);
+                                return r.json();
+                            });
+                            p.catch(function () {});
+                            tdE.reads[url] = p;
+                        };
+                        var tdMonday = encodeURIComponent(tdMon.toISOString());
+                        var tdD = 'production_deliverables_browser_v1';
+                        tdRest('clients', 'select=slug,display_name,active,kind');
+                        if (tdEditor) {
+                            var tdMine = 'assignee_id=eq.' + encodeURIComponent(String(tdId.member.id));
+                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['todo', 'in_progress', 'tweak']));
+                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['smm_approval', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
+                        } else {
+                            tdRest(tdD, tdSel + '&status=' + tdIn(['todo', 'in_progress', 'tweak', 'smm_approval']));
+                            tdRest(tdD, tdSel + '&status=' + tdIn(['kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
+                            tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+                                + '&scheduled_date=gte.' + tdIso(tdDay(0)) + '&scheduled_date=lte.' + tdIso(tdDay(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc');
+                            tdRest('team_members', 'select=email&id=eq.' + encodeURIComponent(String(tdId.member.id)));
+                            var tdRosterUrl = tdBase + '/functions/v1/smm-weekly-reports?action=options';
+                            var tdRoster = tdGate.then(function () { return fetch(tdRosterUrl, { headers: { Accept: 'application/json', apikey: tdKey, Authorization: 'Bearer ' + tdKey, 'X-Syncview-Key': String(tdId.key) } }); });
+                            tdRoster.catch(function () {});
+                            tdE.reads[tdRosterUrl] = tdRoster;
+                        }
+                    }
+                } catch (e) {}
+            }
+            if (target === 'production' && window.fetch) {
+                // SyncLinear only (the predicted landing tab is `production`: ?prod=1 or
+                // /synclinear): start the FIRST PAGE of its two
+                // big reads, batches and live deliverables, the moment the staff
+                // check passes, instead of after every script has downloaded and
+                // the tab has mounted (2026-10-01: that gap is 0.3 s on a cold
+                // open). Same shape as Today's block above, and under the same
+                // rule: the requests WAIT for the early key-verify, so a rejected
+                // or unreachable check loads no staff data at all
+                // (qa/boot/staff-entry-gate.js). The tab takes each answer once,
+                // by exact URL, only for this same member and key and inside the
+                // first minute (_prodTakeEarlyRead in the app script); a URL that
+                // drifts just misses and the tab reads for itself, so this can
+                // only move WHEN a request is sent. The two select lists and the
+                // live filter below are the app's own constants, copied;
+                // test/synclinear-early-read.js fails if they ever differ.
+                try {
+                    var pdId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                    if (pdId && pdId.key && pdId.member && pdId.member.id) {
+                        var pdBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+                        var pdKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                        var pdKv = window.__svEarlyKeyVerify;
+                        var pdGate = pdKv && pdKv.response ? pdKv.response.then(function (r) {
+                            if (!r.ok) throw new Error('verify');
+                            return r.clone().json();
+                        }).then(function (j) { if (!(j && j.ok === true)) throw new Error('verify'); }) : Promise.reject(new Error('verify'));
+                        pdGate.catch(function () {});
+                        var pdE = window.__svEarlyProd = { memberId: String(pdId.member.id), key: String(pdId.key), at: Date.now(), reads: {} };
+                        var pdRest = function (url) {
+                            var p = pdGate.then(function () { return fetch(url, { headers: { apikey: pdKey, Authorization: 'Bearer ' + pdKey, Accept: 'application/json' } }); });
+                            p.catch(function () {});
+                            pdE.reads[url] = p;
+                        };
+                        pdRest(pdBase + '/rest/v1/batches?select=' + encodeURIComponent('id,client_slug,team,name,color,status,sort_key,created_by,created_at,updated_at,linear_parent_ids') + '&limit=1000&order=id.asc');
+                        pdRest(pdBase + '/rest/v1/production_deliverables_browser_v1?select=' + encodeURIComponent('id,identifier,batch_id,client_slug,team,kind,title,status,status_at,assignee_id,due_date,origin,card_id,sync_state,created_at,updated_at,artifact_revision,linear_issue_uuid,linear_identifier,linear_issue_url,identity_repair_state,identity_repair_reason,identity_repair_resolved_linear_issue_id,raw_issue_parent_id,raw_project_id,raw_attribution_schema,raw_attribution_state,raw_attribution_client_slug,raw_attribution_owner_kind,raw_attribution_source,raw_attribution_project_id,raw_attribution_native_epoch,raw_attribution_provisional_client_slug,raw_attribution_mapping_revision,raw_attribution_repair_required,raw_attribution_reason,raw_attribution_explicit_owner_approved,raw_attribution_has_explicit_decision_ref,raw_attribution_explicit_manifest_sha256,raw_issue_archived_at,raw_issue_canceled_at,raw_webhook_delete,raw_deleted,raw_delete,raw_removed,raw_archived') + '&limit=1000&order=id.asc&or=(status.not.in.(approved,posted,archived,canceled,cancelled,duplicate),status.is.null)');
+                    }
+                } catch (e) {}
+            }
+            if ((target === 'calendar' || target === 'sample-reviews') && window.fetch) {
+                // A Calendar or Samples address that names its client
+                // (/calendar/<slug>, /sample-reviews/<slug>): start the FIRST
+                // PAGE of that client's card read the moment the staff check
+                // passes, instead of after every script has loaded (speed sweep
+                // 2026-10-17: ~1.08 s and ~1.16 s into a cold load). Same rules
+                // as SyncLinear's block above: it WAITS for the early
+                // key-verify, the app takes the answer once, by exact URL, only
+                // for this same member and key and inside ten seconds
+                // (_calTakeEarlyPostsPage in the app script; Samples reads
+                // through the same reader), and a URL that drifts just misses.
+                // The URLs are _calV2FetchPosts's and _sxrFetchPosts's own first
+                // pages; test/calendar-early-read.js fails if they ever differ.
+                try {
+                    var clId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                    var clSlug = String(hashParts[1] || '').split('?')[0];
+                    if (clId && clId.key && clId.member && clId.member.id && /^[a-z0-9&]+$/.test(clSlug)) {
+                        var clBase = 'https://uzltbbrjidmjwwfakwve.supabase.co';
+                        var clKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                        var clKv = window.__svEarlyKeyVerify;
+                        var clGate = clKv && clKv.response ? clKv.response.then(function (r) {
+                            if (!r.ok) throw new Error('verify');
+                            return r.clone().json();
+                        }).then(function (j) { if (!(j && j.ok === true)) throw new Error('verify'); }) : Promise.reject(new Error('verify'));
+                        clGate.catch(function () {});
+                        var clTable = target === 'calendar' ? 'calendar_posts' : 'sample_reviews';
+                        var clUrl = clBase + '/rest/v1/' + clTable + '?select=*&or=(status.is.null,status.neq.Archived)&client=eq.' + encodeURIComponent(clSlug)
+                            + '&order=id.asc,client.asc&limit=1000';
+                        var clRead = clGate.then(function () { return fetch(clUrl, { headers: { apikey: clKey, Authorization: 'Bearer ' + clKey, Accept: 'application/json' } }); });
+                        clRead.catch(function () {});
+                        window.__svEarlyCalendar = { memberId: String(clId.member.id), key: String(clId.key), at: Date.now(), url: clUrl, response: clRead };
+                    }
+                } catch (e) {}
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <link rel="preconnect" href="https://uzltbbrjidmjwwfakwve.supabase.co">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://docs.google.com">
+    <link rel="preconnect" href="https://synchrosocial.app.n8n.cloud">
+    <!-- NOT render-blocking, and the reason is measured rather than assumed.
+         A stylesheet in the head blocks every script that follows it, and a
+         `defer` script blocks DOMContentLoaded by spec — so the font link and
+         the Chart.js tag below were, between them, holding first paint hostage
+         to TWO third-party CDNs. With both reachable that costs a few hundred
+         ms; with either slow or blocked (a corporate proxy, an ISP hiccup, a
+         CDN outage, ordinary bad wifi) the app cannot reach DOM-ready at all.
+         Measured 2026-08-26 with both CDNs unreachable: 12,906ms -> 349ms.
+         Neither change helps alone; both are required, which is why they are
+         one commit. `display=swap` is already set, so text paints in the
+         fallback face and swaps when the webfont lands. -->
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"></noscript>
+    <!-- async, NOT defer. The intent below was always "must not block first
+         paint", but `defer` does not achieve it: a deferred script runs before
+         DOMContentLoaded and therefore gates it. `async` takes it off that path
+         entirely. Safe because the retry the old comment already describes is
+         real — `_chartReady` polls for up to 6s and every call site guards on
+         `typeof Chart === 'undefined'`, so a chart that renders before the CDN
+         answers simply waits instead of throwing. -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" async></script>

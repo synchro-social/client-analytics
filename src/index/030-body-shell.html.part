@@ -1,0 +1,624 @@
+    </style>
+</head>
+<body>
+<script>
+    // Phone first paint (session Lantern; moved here 2026-10-18 by Lighthouse): the screens that wear the phone title
+    // bar get an inert copy of it before ANY body markup is parsed. Drawn after the header, as it was, a slow device
+    // painted the wide desktop header for a frame first (staff-first-paint failed on CI). Any .pocket-staff-bar hides
+    // the desktop header (body:has(.pocket-staff-bar)); 099 sync removes this copy when it draws the real bar.
+    (function () {
+        try {
+            var de = document.documentElement;
+            if (de.classList.contains('boot-client') || de.classList.contains('boot-onboarding') || de.classList.contains('boot-onboarding-view')
+                || de.classList.contains('boot-intake') || de.classList.contains('boot-gate')) return;
+            var id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+            if (!id || !id.key) return;
+            // Phone: the screens that wear the phone title bar (099 POCKET_STAFF_PAGES) get an inert copy of it
+            // from the first frame, so the wide desktop header never shows first. The phone bar script removes
+            // this copy when it draws the real bar (099 sync), or on any screen that has no bar.
+            var pocket = { today: 'Today', templates: 'Templates', 'filming-plans': 'Filming Plans', linear: 'Submit' }[de.getAttribute('data-boot-nav') || ''];
+            if (pocket && window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
+                de.classList.add('sv-staff-phone');
+                var pb = document.createElement('div');
+                pb.id = 'svBootPhoneBar';
+                pb.className = 'pocket-staff-bar';
+                pb.setAttribute('aria-hidden', 'true');
+                pb.innerHTML = '<h1 class="pocket-staff-title"></h1><div class="pocket-staff-actions">'
+                    + '<button type="button" class="pocket-staff-tabs-btn" tabindex="-1">Tabs <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></button>'
+                    + '<button type="button" class="pocket-staff-more-btn" tabindex="-1"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button></div>';
+                pb.querySelector('h1').textContent = pocket;
+                var cs = document.currentScript;
+                if (cs && cs.parentNode) cs.parentNode.insertBefore(pb, cs.nextSibling);
+            }
+        } catch (e) {}
+    })();
+</script>
+<!-- Confirmation modal -->
+<div class="confirm-overlay" id="confirmOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)dismissConfirm()">
+    <div class="confirm-box">
+        <div class="confirm-box-title" id="confirmTitle">Are you sure?</div>
+        <div class="confirm-box-msg" id="confirmMsg">This will replace the current content.</div>
+        <label class="confirm-box-check" id="confirmCheckWrap" hidden>
+            <input type="checkbox" id="confirmCheck"><span id="confirmCheckLabel"></span>
+        </label>
+        <div class="confirm-box-actions">
+            <button class="brief-action-btn" onclick="dismissConfirm()">Cancel</button>
+            <button class="brief-action-btn primary" id="confirmYes">Regenerate</button>
+        </div>
+    </div>
+</div>
+
+<!-- Resolve-and-route chooser. Opened only when the SMM marks the LAST open change-request on a part
+     done in the Notes modal: that single request is marked done and the part goes to Kasper or the client
+     (or straight to Approved, or nowhere, with "Mark done"). The Review tab no longer opens it: its Kasper / client pick is the answer.
+     The ✕ (and a backdrop click) just close it — closing is non-destructive, since nothing is applied until a
+     route is picked. -->
+<div class="confirm-overlay" id="resolveDestOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)_calDismissResolveDest()">
+    <div class="confirm-box resolve-dest-box">
+        <button type="button" class="resolve-dest-close" id="resolveDestClose" aria-label="Close" title="Close" onclick="_calDismissResolveDest()">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg>
+        </button>
+        <div id="resolveDestMain">
+            <div class="confirm-box-title">Tweaks resolved — where to next?</div>
+            <div class="confirm-box-msg" id="resolveDestMsg">Send this for approval.</div>
+            <div class="confirm-box-actions resolve-dest-actions">
+                <button class="brief-action-btn" type="button" id="resolveDestKasper">Kasper approval</button>
+                <button class="brief-action-btn" type="button" id="resolveDestClient">Client approval</button>
+                <button class="brief-action-btn" type="button" id="resolveDestApprove">Approve</button>
+            </div>
+            <button type="button" class="resolve-dest-stay" id="resolveDestStay" title="Mark these tweaks as done. The card stays in its stage.">Mark done — don’t change the status</button>
+        </div>
+    </div>
+</div>
+
+<!-- Staff sign-in gate. Opaque cover shown until a staff identity is admitted.
+     The sign-in card itself is rendered on top of this by
+     _syncviewOpenStaffIdentity({ entry: true }) once the roster loads. -->
+<div id="staffGateOverlay">
+    <div class="staff-gate-inner">
+        <img src="/syncview-favicon.png" alt="SyncView">
+        <div>
+            <div class="staff-gate-title">Welcome to SyncView</div>
+            <div class="staff-gate-note" id="staffGateNote">Preparing secure sign-in…</div>
+        </div>
+        <button class="cal-import-btn-primary staff-gate-retry" type="button" id="staffGateRetry" hidden onclick="_syncviewOpenStaffGate()">Try again</button>
+    </div>
+</div>
+
+<!-- Quick jump (096-quick-jump): "/" then "client tab", Enter. -->
+<div class="sv-jump" id="svJump" hidden>
+    <div class="sv-jump-box" role="dialog" aria-label="Quick jump">
+        <input type="text" class="sv-jump-input" id="svJumpInput" placeholder="Client and tab, like “calendar” or a client name…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="svJumpList" aria-label="Quick jump">
+        <div class="sv-jump-list" id="svJumpList" role="listbox"></div>
+        <div class="sv-jump-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> go</span><span><kbd>Esc</kbd> close</span></div>
+    </div>
+</div>
+
+<header class="header" style="display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;">
+    <a class="logo" href="/" onclick="if(_modClick(event))return;event.preventDefault();goHome();" style="cursor:pointer;text-decoration:none;color:inherit;" title="Back to overview">
+        <img src="/syncview-favicon.png" alt="SyncView">
+        <span class="logo-text">SyncView</span>
+    </a>
+    <!-- Shared client picker (095-shared-client), owner-approved 2026-09-27:
+         one small first-name dropdown after the logo, on every staff tab so
+         the tabs never move; never on client links. -->
+    <div class="sv-client-pick" id="svClientBar" hidden>
+        <div class="sv-client-badge-wrap" id="svClientBadgeWrap">
+            <button type="button" class="sv-client-badge" id="svClientBadge" onclick="svClientPopToggle(event)" aria-haspopup="listbox" aria-expanded="false" aria-label="Change client" data-sv-current="">
+                <span class="sv-client-dot is-empty" id="svClientBadgeDot" aria-hidden="true">+</span>
+                <span id="svClientBadgeLabel">Client</span>
+                <svg class="sv-client-chev" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
+            </button>
+            <div class="sv-client-pop" id="svClientPop" hidden>
+                <div class="sv-client-searchrow">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                    <input type="text" class="sv-client-search" id="svClientSearch" placeholder="Search clients" autocomplete="off" aria-label="Search clients" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="svClientResults">
+                </div>
+                <div class="sv-client-results" id="svClientResults"></div>
+            </div>
+        </div>
+        <button type="button" class="sv-jump-touch" onclick="svQuickJumpOpen()" aria-label="Quick jump to a client and tab"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg></button>
+    </div>
+    <div class="header-nav" id="headerNav">
+        <span class="header-nav-pill" aria-hidden="true"></span>
+        <a class="header-nav-btn" id="navToday" href="/today" onclick="if(_modClick(event))return;event.preventDefault();navTo('today')">
+            <span class="header-nav-ico ico-today" aria-hidden="true"></span>
+            Today
+        </a>
+        <a class="header-nav-btn" id="navCalendar" href="/calendar" onclick="if(_modClick(event))return;event.preventDefault();navTo('calendar')">
+            <span class="header-nav-ico ico-calendar" aria-hidden="true"></span>
+            Calendar
+        </a>
+        <!-- >>> SXR_BEGIN (nav) -->
+        <a class="header-nav-btn" id="navSxr" href="/sample-reviews" style="display:none;" onclick="if(_modClick(event))return;event.preventDefault();navTo('sample-reviews')">
+            <span class="header-nav-ico ico-samples" aria-hidden="true"></span>
+            Samples
+        </a>
+        <!-- <<< SXR_END -->
+        <a class="header-nav-btn" id="navTemplates" href="/templates" onclick="if(_modClick(event))return;event.preventDefault();navTo('templates')">
+            <span class="header-nav-ico ico-templates" aria-hidden="true"></span>
+            Templates
+        </a>
+        <a class="header-nav-btn" id="navFilmingPlans" title="Filming Plans" aria-label="Filming Plans" href="/filming-plans" onclick="if(_modClick(event))return;event.preventDefault();navTo('filming-plans')">
+            <span class="header-nav-ico ico-filmingplans" aria-hidden="true"></span>
+            Filming
+        </a>
+        <a class="header-nav-btn" id="navTiktokUpload" title="Post to TikTok or Instagram" aria-label="Post" href="/post" onclick="if(_modClick(event))return;event.preventDefault();navTo('tiktok-upload')">
+            <span class="header-nav-ico ico-post" aria-hidden="true"></span>
+            Post
+        </a>
+        <a class="header-nav-btn active" id="navHome" href="/" onclick="if(_modClick(event))return;event.preventDefault();svOpenAnalytics()">
+            <span class="header-nav-ico ico-analytics" aria-hidden="true"></span>
+            Analytics
+        </a>
+        <!-- Tab row labels (owner, 2026-09-28): Filming, Post and Linear are short so the
+             admin row keeps full labels at 1366/1440px; title and aria-label keep the full names. -->
+        <!-- The six tabs above follow the shared top-bar client; the team tabs below ignore it. -->
+        <span class="header-nav-sep" aria-hidden="true"></span>
+        <a class="header-nav-btn" id="navWorkload" href="/workload" onclick="if(_modClick(event))return;event.preventDefault();navTo('workload')">
+            <span class="header-nav-ico ico-workload" aria-hidden="true"></span>
+            Workload
+        </a>
+        <a class="header-nav-btn" id="navProd" title="SyncLinear" aria-label="SyncLinear" href="/synclinear" onclick="if(_modClick(event))return;event.preventDefault();navTo('production')">
+            <span class="header-nav-ico ico-synclinear" aria-hidden="true"></span>
+            Linear
+        </a>
+        <a class="header-nav-btn" id="navLinear" href="/submit" onclick="if(_modClick(event))return;event.preventDefault();navTo('linear')">
+            <span class="header-nav-ico ico-submit" aria-hidden="true"></span>
+            Submit
+        </a>
+        <a class="header-nav-btn" id="navKasper" href="/kasper" style="display:none;" onclick="if(_modClick(event))return;event.preventDefault();navTo('kasper')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.5"/></svg>
+            Kasper
+        </a>
+    </div>
+    <div class="header-actions">
+        <button class="theme-toggle msg-nav-btn" id="navMessages" type="button" data-staff-capability="messages-button" onclick="_msgOpenPage()" title="Messages" aria-label="Messages" hidden>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>
+            <span class="msg-nav-label">Messages</span>
+            <span class="msg-unread" data-msg-count hidden>0</span>
+        </button>
+        <div class="staff-identity-wrap" id="staffIdentityWrap">
+            <button class="theme-toggle staff-identity-btn" id="headerMenuButton" type="button" onclick="_syncviewOpenStaffAccount()" title="Open staff menu" aria-label="Open staff menu" aria-haspopup="menu" aria-expanded="false">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.3" r="2.5" stroke="currentColor" stroke-width="1.45"/><path d="M3.2 13.2c.35-2.35 2.1-3.7 4.8-3.7s4.45 1.35 4.8 3.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
+            </button>
+            <div class="staff-account-popover" id="staffAccountPopover" role="menu" aria-labelledby="headerMenuButton" hidden>
+                <div class="staff-account-summary" id="staffAccountSummary" role="presentation" aria-hidden="true"></div>
+                <div class="staff-account-sep" role="separator"></div>
+                <button class="staff-account-action" id="staffIdentitySignOut" type="button" role="menuitem">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.3" r="2.5"/><path d="M3.2 13.2c.35-2.35 2.1-3.7 4.8-3.7s4.45 1.35 4.8 3.7"/></svg>
+                    <span id="staffIdentityMenuLabel">Staff sign in</span>
+                </button>
+                <button class="staff-account-action" id="headerTimeOffMenuItem" type="button" role="menuitem" onclick="_ptoOpenFromMenu()" hidden>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.6"/><path d="M2.5 6.5h11M5 1.8v3M11 1.8v3"/><path d="m5.2 9 1.4 1.4 3.4-3.2"/></svg>
+                    <span>Time Off</span>
+                </button>
+                <button class="staff-account-action" id="headerOnboardingMenuItem" type="button" role="menuitem" data-staff-capability="onboarding" onclick="_svOpenStaffPage('staff-onboarding')" hidden>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M9.5 2.5V5h2.5"/><path d="M6 8.2h4M6 10.6h4"/></svg>
+                    <span>Onboarding</span>
+                </button>
+                <button class="staff-account-action" id="headerCredentialsMenuItem" type="button" role="menuitem" data-staff-capability="credentials" onclick="_svOpenStaffPage('client-credentials')" hidden>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="11" height="7" rx="1.4"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7"/><path d="M8 10v1.5"/></svg>
+                    <span>Client Credentials</span>
+                </button>
+                <button class="staff-account-action" id="themeToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewTheme()" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+                    <svg class="theme-icon-moon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 10.4A5.8 5.8 0 0 1 5.6 2.8 5.8 5.8 0 1 0 13.2 10.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                    <svg class="theme-icon-sun" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="3.1" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8V3M8 13v1.2M13 8h1.2M1.8 8H3M11.7 4.3l.8-.8M3.5 12.5l.8-.8M11.7 11.7l.8.8M3.5 3.5l.8.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                    <span class="staff-account-action-copy"><span id="themeToggleLabel">Dark mode</span><span class="staff-account-action-note">Adjust SyncView's appearance</span></span>
+                    <span class="staff-account-action-state" id="themeToggleState">Off</span>
+                </button>
+                <button class="staff-account-action palette-toggle" id="statusPaletteToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewStatusPalette()" title="Use the old status colors" aria-label="Use the old status colors" aria-pressed="false">
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/></svg>
+                    <span class="staff-account-action-copy"><span>Original status colors</span><span class="staff-account-action-note">Use the classic workflow palette</span></span>
+                    <span class="staff-account-action-state" id="statusPaletteToggleState">Off</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+<script>
+    // First paint of the staff header (session Lantern, 2026-10-18). The client
+    // picker, the Samples tab and the Kasper tab are revealed by the app script
+    // a moment after the first paint, and each reveal pushed the tab row
+    // sideways. Show them now with the app's own rules, read from this
+    // browser's storage; the app script re-checks every one of them and hides
+    // what it must (a paint decision only, it grants nothing).
+    //   picker: every staff page (095 svClientBarSync); never a client link,
+    //           an intake or an onboarding form.
+    //   Samples: on unless this browser opted out (270 _sxrEnabled).
+    //   Kasper: an admin identity, or the last one seen here was (200
+    //           _kasperAdminAllowed).
+    //   Messages: an admin or SMM identity (100 _syncviewStaffCan).
+    (function () {
+        try {
+            var de = document.documentElement;
+            if (de.classList.contains('boot-client') || de.classList.contains('boot-onboarding') || de.classList.contains('boot-onboarding-view')
+                || de.classList.contains('boot-intake') || de.classList.contains('boot-gate')) return;
+            var id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+            if (!id || !id.key) return;
+            var bar = document.getElementById('svClientBar');
+            if (bar) bar.hidden = false;
+            var sxrQ = new URLSearchParams(typeof svRoute !== 'undefined' ? svRoute.search() : location.search).get('sxr');
+            var sxrOn = sxrQ === '1' || sxrQ === 'true' ? true : (sxrQ === '0' || sxrQ === 'false') ? false : localStorage.getItem('syncview_sxr_off') !== '1';
+            var sxr = document.getElementById('navSxr');
+            if (sxr && sxrOn) sxr.style.display = '';
+            var admin = String(id.role || '').trim().toLowerCase() === 'admin' || localStorage.getItem('syncview_kasper_admin_seen') === '1';
+            var kas = document.getElementById('navKasper');
+            if (kas && admin) kas.style.display = '';
+            var role = String(id.role || '').trim().toLowerCase();
+            var msg = document.getElementById('navMessages');
+            if (msg && (role === 'admin' || role === 'smm')) msg.hidden = false;
+            // (The phone title bar copy is drawn by the first script in <body>, before the header is parsed.)
+        } catch (e) {}
+    })();
+</script>
+<main class="main" id="mainWrap">
+    <div class="page-top overview-mode" id="pageTop">
+        <div>
+            <div class="page-title-row" id="titleRow">
+                <div class="page-title" id="pageTitle">Client Analytics</div>
+            </div>
+            <div class="page-sub" id="pageSub">Instagram · TikTok · YouTube</div>
+        </div>
+        <div class="selector-wrap" id="selectorWrap">
+            <div class="search-bar-wrap" id="searchWrap">
+                <div class="search-bar-pill">
+                    <input class="search-bar-input" id="searchInput" type="text"
+                        placeholder="Search clients…"
+                        oninput="onSearchInput()" onkeydown="onSearchKey(event)"
+                        onfocus="onSearchFocus()" autocomplete="off">
+                    <div class="search-ghost-overlay" id="searchGhost"></div>
+                    <button class="search-bar-icon" onclick="onSearchIconClick()" title="Search">
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+                <div class="search-dropdown" id="searchBox">
+                    <div id="searchResults"></div>
+                </div>
+            </div>
+        </div>
+        <div class="pins-area" id="pinsArea"><div class="pins-row" id="pinsRow"></div><div class="pins-add-row" id="pinsAddRow"></div></div>
+    </div>
+    <div id="content">
+        <span class="sr-only" id="bootLoadingText">Loading...</span>
+        <!-- Today: the same shape _tdySkeletonHtml (097-today) paints. FIRST in
+             #content on purpose: a phone draws while it is still reading the
+             page, and when Today's shape sat behind the other tabs' shapes a
+             frame could show #content empty (blank) before it (qa/today/
+             today-no-flicker.js, 2 of 9 phone runs, 2026-10-07). -->
+        <div class="boot-skeleton-variant boot-skeleton-today">
+            <div class="tdy"><div class="tdy-skel" role="status" aria-label="Loading Today">
+                <div class="tdy-top"><div class="sv-skeleton sv-skeleton-line" style="width:190px;height:16px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:170px;height:34px;"></div></div>
+                <div class="sv-skeleton sv-skeleton-pill" style="width:100%;height:10px;"></div>
+                <div class="tdy-mrow"><div class="sv-skeleton sv-skeleton-line" style="width:130px;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:80px;height:12px;"></div></div>
+                <div class="sv-skeleton sv-skeleton-line" style="width:min(300px,70%);height:36px;margin:4px 0 18px;"></div>
+                <div class="tdy-clients"><div class="tdy-cl-g"><div class="sv-skeleton sv-skeleton-line" style="width:78px;height:10px;"></div><div class="tdy-cl-row"><div class="sv-skeleton sv-skeleton-pill" style="width:148px;height:34px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:124px;height:34px;"></div></div></div></div>
+                <div class="tdy-rings"><div class="tdy-rg"><div class="sv-skeleton sv-skeleton-dot" style="width:56px;height:56px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div><div class="tdy-rg"><div class="sv-skeleton sv-skeleton-dot" style="width:56px;height:56px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div><div class="tdy-rg"><div class="sv-skeleton sv-skeleton-dot" style="width:56px;height:56px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div><div class="tdy-rg"><div class="sv-skeleton sv-skeleton-dot" style="width:56px;height:56px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div><div class="tdy-rg"><div class="sv-skeleton sv-skeleton-dot" style="width:56px;height:56px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div></div>
+                <div class="tdy-ls"><div class="tdy-rw"><div class="sv-skeleton sv-skeleton-dot" style="width:24px;height:24px;"></div><div class="tdy-who"><div class="sv-skeleton sv-skeleton-line" style="width:62%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:90px;height:10px;margin-top:6px;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:30px;"></div></div><div class="tdy-rw"><div class="sv-skeleton sv-skeleton-dot" style="width:24px;height:24px;"></div><div class="tdy-who"><div class="sv-skeleton sv-skeleton-line" style="width:48%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:90px;height:10px;margin-top:6px;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:30px;"></div></div><div class="tdy-rw"><div class="sv-skeleton sv-skeleton-dot" style="width:24px;height:24px;"></div><div class="tdy-who"><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:90px;height:10px;margin-top:6px;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:30px;"></div></div><div class="tdy-rw"><div class="sv-skeleton sv-skeleton-dot" style="width:24px;height:24px;"></div><div class="tdy-who"><div class="sv-skeleton sv-skeleton-line" style="width:54%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:90px;height:10px;margin-top:6px;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:30px;"></div></div></div>
+            </div></div>
+        </div>
+        <script>
+        /* TODAY, PAINTED FROM THE FIRST BYTES (owner, 2026-10-07: Today should
+           feel instant on a reload). When the page opens on Today, paint the
+           last Today this same person saw in this browser today (saved by
+           097-today, _tdyPaintWrite), marked "Updating", instead of the grey
+           shape above. The app replaces it in place once its own read lands.
+           Shown only when the saved page belongs to the stored staff member
+           (same member id and role), was written today, and the staff check
+           (the early key-verify, started in <head>) has PASSED: nothing is
+           painted while it is pending (Codex P1 on PR 1987: a revoked key must
+           not get even a flash). A check that fails deletes the saved page.
+           The app, whose own paint waits for the same check, may get there
+           first; then this does nothing. */
+        (function () {
+            try {
+                if (document.documentElement.getAttribute('data-boot-nav') !== 'today') return;
+                // Phone: the app paints the saved copy together with the phone
+                // Today bar in one frame; painting it here first, before that
+                // bar exists, would show the desktop layout for a moment.
+                if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) return;
+                var host = document.currentScript && document.currentScript.previousElementSibling;
+                if (!host || !host.classList.contains('boot-skeleton-today')) return;
+                var id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                var s = JSON.parse(localStorage.getItem('syncview_today_paint_v1') || 'null');
+                if (!id || !id.key || !id.member || !id.member.id || !s || typeof s.html !== 'string') return;
+                var d = new Date();
+                var day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                var who = String(id.member.id) + '|' + String(id.role || id.member.role || '').toLowerCase();
+                // Same shape number as 097-today (TDY_SAVED_V): a page saved by older code is not painted.
+                if (s.v !== 3) return;
+                if (s.who !== who || s.day !== day || !(Date.now() - Number(s.at || 0) < 864e5)) return;
+                var kv = window.__svEarlyKeyVerify;
+                if (!kv || !kv.response || kv.memberId !== String(id.member.id) || kv.key !== String(id.key)) return;
+                var drop = function () { try { localStorage.removeItem('syncview_today_paint_v1'); } catch (e) {} };
+                kv.response.then(function (r) { return r.ok ? r.clone().json() : null; }).then(function (j) {
+                    if (!(j && j.ok === true)) return drop();
+                    // Still the boot shell (the app has not mounted Today yet).
+                    if (!host.isConnected || document.getElementById('tdyRoot')) return;
+                    host.innerHTML = '<div class="tdy" data-tdy-early="1">' + s.html.replace('</h1>', '</h1><span class="tdy-upd" role="status">Updating</span>') + '</div>';
+                }, drop);
+            } catch (e) {}
+        })();
+        </script>
+        <div class="boot-skeleton-variant boot-skeleton-analytics">
+        <div class="overview-wrap analytics-overview-skeleton" role="status" aria-live="polite" aria-label="Loading">
+            <div class="overview-controls">
+                <div class="controls-left">
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:86px;height:30px;"></div>
+                </div>
+                <div class="sv-skeleton sv-skeleton-pill" style="width:74px;height:31px;"></div>
+            </div>
+            <table class="overview-table analytics-overview-table" aria-hidden="true">
+                <colgroup><col class="col-name"><col class="col-date"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"><col class="col-num"><col class="col-gain"></colgroup>
+                <thead>
+                    <tr>
+                        <th rowspan="2" style="text-align:left;vertical-align:middle;"><div class="sv-skeleton sv-skeleton-line" style="width:72px;"></div></th>
+                        <th rowspan="2" style="vertical-align:middle;"><div class="sv-skeleton sv-skeleton-line" style="width:44px;"></div></th>
+                        <th colspan="4" class="group-ig"><div class="sv-skeleton sv-skeleton-line" style="width:86px;"></div></th>
+                        <th colspan="4" class="group-tt"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></th>
+                        <th colspan="4" class="group-yt"><div class="sv-skeleton sv-skeleton-line" style="width:74px;"></div></th>
+                    </tr>
+                    <tr>
+                        <th class="ig-h"><div class="sv-skeleton sv-skeleton-line" style="width:54px;"></div></th><th class="ig-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th><th class="ig-h"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></th><th class="ig-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th>
+                        <th class="tt-h"><div class="sv-skeleton sv-skeleton-line" style="width:54px;"></div></th><th class="tt-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th><th class="tt-h"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></th><th class="tt-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th>
+                        <th class="yt-h"><div class="sv-skeleton sv-skeleton-line" style="width:66px;"></div></th><th class="yt-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th><th class="yt-h"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></th><th class="yt-h"><div class="sv-skeleton sv-skeleton-line" style="width:42px;"></div></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><div class="cell-inner"><span class="client-view-btn"></span><div class="sv-skeleton sv-skeleton-line" style="width:118px;"></div></div></td><td><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-ig main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-tt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-yt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td></tr>
+                    <tr><td><div class="cell-inner"><span class="client-view-btn"></span><div class="sv-skeleton sv-skeleton-line" style="width:96px;"></div></div></td><td><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-ig main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:36px;height:18px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-line" style="width:48px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:42px;height:18px;"></div></td><td class="col-tt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:42px;height:18px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-line" style="width:56px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:38px;height:18px;"></div></td><td class="col-yt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:54px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:42px;height:18px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:38px;height:18px;"></div></td></tr>
+                    <tr><td><div class="cell-inner"><span class="client-view-btn"></span><div class="sv-skeleton sv-skeleton-line" style="width:132px;"></div></div></td><td><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-ig main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:48px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:40px;height:18px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-tt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:38px;height:18px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-line" style="width:54px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-yt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:50px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:38px;height:18px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-line" style="width:58px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td></tr>
+                    <tr><td><div class="cell-inner"><span class="client-view-btn"></span><div class="sv-skeleton sv-skeleton-line" style="width:104px;"></div></div></td><td><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-ig main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:54px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:42px;height:18px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-ig"><div class="sv-skeleton sv-skeleton-pill" style="width:36px;height:18px;"></div></td><td class="col-tt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:48px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:44px;height:18px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></td><td class="col-tt"><div class="sv-skeleton sv-skeleton-pill" style="width:40px;height:18px;"></div></td><td class="col-yt main-metric"><div class="sv-skeleton sv-skeleton-line" style="width:62px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:42px;height:18px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-line" style="width:52px;"></div></td><td class="col-yt"><div class="sv-skeleton sv-skeleton-pill" style="width:40px;height:18px;"></div></td></tr>
+                </tbody>
+            </table>
+        </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-client-verify">
+            <div class="client-link-verify-skeleton" role="status" aria-live="polite" aria-label="Verifying secure client link" data-boot-surface="client-verify">
+                <div class="client-link-verify-card">
+                    <div class="client-link-verify-mark" aria-hidden="true"><div class="sv-skeleton sv-skeleton-dot"></div></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:210px;height:16px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:286px;max-width:86%;"></div>
+                </div>
+                <div class="sv-rs-boot" aria-hidden="true">
+                <div class="sv-rs-boot-hdr"><div class="sv-rs-boot-who"><div class="sv-skeleton sv-skeleton-line" style="width:152px;height:24px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:104px;height:12px;"></div></div><div class="sv-rs-boot-r"><div class="sv-rs-boot-tabs"><span></span></div><div class="sv-rs-boot-round sv-rs-boot-help"></div><div class="sv-rs-boot-round"></div></div></div>
+                <div class="sv-rs-boot-strip"><div class="sv-skeleton sv-skeleton-line sv-rs-boot-count" style="width:113px;height:14px;"></div><div class="sv-rs-boot-chips"><div class="sv-rs-boot-chip is-cur"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:78%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div><div class="sv-rs-boot-chip"><div class="sv-skeleton sv-rs-boot-thumb"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34px;height:8px;"></div></div></div></div></div>
+                <div class="sv-rs-boot-stage"><div class="sv-rs-boot-main"><div class="sv-skeleton sv-skeleton-line" style="width:286px;max-width:70%;height:22px;"></div><div class="sv-rs-boot-card"><div class="sv-rs-boot-top"><div class="sv-skeleton sv-skeleton-line" style="width:78px;height:12px;"></div><div class="sv-rs-boot-steps"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s1"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s2"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-s3"></div></div></div><div class="sv-rs-boot-media"><div class="sv-skeleton sv-rs-boot-video"></div></div><div class="sv-rs-boot-acts"><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a1"></div><div class="sv-skeleton sv-skeleton-pill sv-rs-boot-a2"></div></div></div></div><div class="sv-rs-boot-chat"><div class="sv-rs-boot-chathead"><div class="sv-skeleton sv-skeleton-dot" style="width:28px;height:28px;"></div><div class="sv-rs-boot-chiptext"><div class="sv-skeleton sv-skeleton-line" style="width:84px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:140px;height:10px;"></div></div></div><div class="sv-rs-boot-chatfoot"><div class="sv-skeleton sv-skeleton-pill" style="width:100%;height:46px;"></div></div></div></div>
+                <div class="sv-rs-boot-empty"><div class="sv-rs-boot-ecard"><div class="sv-skeleton sv-skeleton-dot sv-rs-boot-eico"></div><div class="sv-rs-boot-et"><div class="sv-skeleton sv-skeleton-line" style="width:210px;height:20px;"></div></div><div class="sv-rs-boot-ep"><div class="sv-skeleton sv-skeleton-line" style="width:100%;max-width:340px;height:12px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;max-width:230px;height:12px;"></div></div></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-client-profile">
+            <div class="boot-page-skeleton client-profile-boot-skeleton" role="status" aria-live="polite" aria-label="Loading client profile" data-boot-surface="client-analytics">
+                <div class="boot-tab-skeleton-row">
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:34px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:146px;height:34px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:76px;height:34px;"></div>
+                </div>
+                <div class="detail-hero sv-skeleton-card">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:220px;height:28px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:310px;max-width:72%;"></div>
+                </div>
+                <div class="analytics-skel-platform">
+                    <div class="analytics-skel-platform-head"><div class="sv-skeleton sv-skeleton-line" style="width:126px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:26px;"></div></div>
+                    <div class="analytics-skel-metrics">
+                        <div class="analytics-skel-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;height:24px;"></div></div>
+                        <div class="analytics-skel-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;height:24px;"></div></div>
+                        <div class="analytics-skel-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;height:24px;"></div></div>
+                        <div class="analytics-skel-metric"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;height:24px;"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-client-brief">
+            <div class="boot-page-skeleton client-profile-boot-skeleton" role="status" aria-live="polite" aria-label="Loading client brief" data-boot-surface="client-brief">
+                <div class="boot-tab-skeleton-row">
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:34px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:146px;height:34px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:76px;height:34px;"></div>
+                </div>
+                <div class="detail-hero sv-skeleton-card">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:220px;height:28px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:270px;max-width:68%;"></div>
+                </div>
+                <div class="client-brief-boot-grid">
+                    <div class="sv-skeleton-card client-brief-boot-card"><div class="sv-skeleton sv-skeleton-line" style="width:38%;height:18px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:94%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:86%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:72%;"></div></div>
+                    <div class="sv-skeleton-card client-brief-boot-card"><div class="sv-skeleton sv-skeleton-line" style="width:52%;height:18px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:76%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-production">
+            <div class="prod-view" role="status" aria-label="Loading Production preview">
+                <aside class="prod-side">
+                    <div class="prod-side-top">
+                        <span class="prod-spacer"></span>
+                    </div>
+                    <div class="prod-side-scroll">
+                        <div class="prod-nav">
+                            <div class="sv-skeleton sv-skeleton-line" style="width:92px;height:24px;"></div>
+                            <div class="sv-skeleton sv-skeleton-line" style="width:124px;height:24px;"></div>
+                            <div class="sv-skeleton sv-skeleton-line" style="width:106px;height:24px;"></div>
+                        </div>
+                    </div>
+                </aside>
+                <div class="prod-main">
+                    <div class="prod-topbar"><div class="sv-skeleton sv-skeleton-line" style="width:240px;height:16px;"></div><div class="prod-spacer"></div></div>
+                    <div class="prod-content">
+                        <div class="prod-loading-skeleton" role="status" aria-label="Loading">
+                            <div class="prod-loading-list">
+                                <div class="prod-loading-row"><span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span><span class="prod-skeleton" style="height:13px;width:54px;"></span><span class="prod-skeleton" style="height:13px;width:82%;"></span><span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span><span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span></div>
+                                <div class="prod-loading-row"><span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span><span class="prod-skeleton" style="height:13px;width:54px;"></span><span class="prod-skeleton" style="height:13px;width:64%;"></span><span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span><span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span></div>
+                                <div class="prod-loading-row"><span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span><span class="prod-skeleton" style="height:13px;width:54px;"></span><span class="prod-skeleton" style="height:13px;width:78%;"></span><span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span><span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span></div>
+                                <div class="prod-loading-row"><span class="prod-skeleton" style="width:13px;height:13px;border-radius:50%;"></span><span class="prod-skeleton" style="height:13px;width:54px;"></span><span class="prod-skeleton" style="height:13px;width:70%;"></span><span class="prod-skeleton" style="height:22px;width:118px;border-radius:999px;"></span><span class="prod-skeleton" style="height:22px;width:72px;border-radius:999px;"></span></div>
+                            </div>
+                            <aside class="prod-loading-detail">
+                                <span class="prod-skeleton" style="height:24px;width:70%;"></span>
+                                <span class="prod-skeleton" style="height:14px;width:86%;"></span>
+                                <span class="prod-skeleton" style="height:14px;width:64%;"></span>
+                                <span class="prod-skeleton" style="height:32px;width:100%;margin-top:12px;"></span>
+                                <span class="prod-skeleton" style="height:32px;width:100%;"></span>
+                            </aside>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-linear">
+            <div class="boot-page-skeleton" role="status" aria-label="Loading">
+                <div class="boot-shell-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:180px;height:26px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:320px;"></div>
+                </div>
+                <div class="table-skeleton">
+                    <div class="table-skeleton-row"><div class="sv-skeleton sv-skeleton-line" style="width:82%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:68%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:74%;"></div><div class="sv-skeleton sv-skeleton-pill" style="height:22px;width:72px;"></div></div>
+                    <div class="table-skeleton-row"><div class="sv-skeleton sv-skeleton-line" style="width:74%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:78%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-pill" style="height:22px;width:82px;"></div></div>
+                    <div class="table-skeleton-row"><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:62%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;"></div><div class="sv-skeleton sv-skeleton-pill" style="height:22px;width:64px;"></div></div>
+                    <div class="table-skeleton-row"><div class="sv-skeleton sv-skeleton-line" style="width:69%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:72%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:82%;"></div><div class="sv-skeleton sv-skeleton-pill" style="height:22px;width:78px;"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-workload">
+            <div class="boot-page-skeleton" role="status" aria-label="Loading">
+                <div class="boot-shell-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:210px;height:26px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:360px;"></div>
+                </div>
+                <div class="workload-skeleton-grid week">
+                    <div class="workload-skeleton-day"><div class="sv-skeleton sv-skeleton-pill" style="width:34px;height:14px;"></div><div class="workload-skeleton-card"><div class="sv-skeleton sv-skeleton-line" style="width:72%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:54%;"></div></div></div>
+                    <div class="workload-skeleton-day"><div class="sv-skeleton sv-skeleton-pill" style="width:34px;height:14px;"></div></div>
+                    <div class="workload-skeleton-day"><div class="sv-skeleton sv-skeleton-pill" style="width:34px;height:14px;"></div><div class="workload-skeleton-card"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:42%;"></div></div></div>
+                    <div class="workload-skeleton-day"><div class="sv-skeleton sv-skeleton-pill" style="width:34px;height:14px;"></div></div>
+                    <div class="workload-skeleton-day"><div class="sv-skeleton sv-skeleton-pill" style="width:34px;height:14px;"></div><div class="workload-skeleton-card"><div class="sv-skeleton sv-skeleton-line" style="width:70%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:48%;"></div></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-calendar">
+            <!-- Same shape as the loaded staff Sheet: the toolbar's own items at their sizes, then
+                 the strip of cards from 133 _svCalendarSheetSkeletonHtml (keep the two in step;
+                 test/calendar-sheet-skeleton-shape-browser.js measures both). -->
+            <div class="boot-page-skeleton cal-loader cal-skeleton-loader cal-sheet-skeleton" role="status" aria-label="Loading">
+                <div class="cal-sk-toolbar">
+                    <div class="cal-sk-tb-mid"><div class="sv-skeleton sv-skeleton-pill cal-sk-viewtoggle" style="width:281px;height:34px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:121px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:119px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:31px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:32px;"></div></div>
+                    <div class="cal-sk-tb-right"><div class="sv-skeleton cal-sk-tb-icon"></div><div class="sv-skeleton cal-sk-tb-icon"></div><div class="sv-skeleton cal-sk-tb-icon"></div></div>
+                </div>
+                <div class="cal-organizer-wrap"><div class="cal-organizer-strip cal-sk-strip" aria-hidden="true">
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:46%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:46%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                    <div class="cal-skeleton-card cal-sk-card"><div class="sv-skeleton cal-skeleton-thumb"></div><div class="cal-sk-body"><div class="cal-sk-title"><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton cal-sk-field is-date"></div><div class="sv-skeleton cal-sk-field"></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-cap"><div class="sv-skeleton sv-skeleton-pill cal-sk-chip"></div><div class="sv-skeleton cal-sk-copy"></div></div><div class="sv-skeleton cal-sk-field"></div><div class="cal-sk-foot"><div class="sv-skeleton sv-skeleton-line" style="width:56px;height:12px;"></div></div><div class="cal-sk-status-row"><div class="sv-skeleton cal-sk-setall"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div><div class="sv-skeleton cal-sk-status"></div></div></div></div>
+                </div></div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-samples">
+            <div class="boot-page-skeleton sm-loader" role="status" aria-label="Loading">
+                <div class="sm-skeleton-strip">
+                    <div class="sm-skeleton-card"><div class="sv-skeleton sm-skeleton-thumb"></div><div class="sv-skeleton sv-skeleton-line" style="width:78%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:46%;"></div></div>
+                    <div class="sm-skeleton-card"><div class="sv-skeleton sm-skeleton-thumb"></div><div class="sv-skeleton sv-skeleton-line" style="width:62%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:46%;"></div></div>
+                    <div class="sm-skeleton-card"><div class="sv-skeleton sm-skeleton-thumb"></div><div class="sv-skeleton sv-skeleton-line" style="width:78%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:46%;"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-review">
+            <div class="boot-page-skeleton cal-loader cal-skeleton-loader" role="status" aria-label="Loading">
+                <div class="cal-skeleton-review">
+                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:76%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:54%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
+                    <div class="cal-skeleton-review-card"><div class="sv-skeleton cal-skeleton-review-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:88px;height:30px;"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-templates">
+            <div class="boot-page-skeleton boot-template-skeleton tpl-view" role="status" aria-label="Loading">
+                <div class="tpl-client-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:210px;height:28px;"></div>
+                    <div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:32px;"></div>
+                </div>
+                <div class="tpl-toggle-row"><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:120px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:32px;"></div></div>
+                <div class="tpl-section"><div class="sv-skeleton sv-skeleton-line" style="width:120px;"></div><div class="tpl-view-grid" style="margin-top:18px;"><div class="sv-skeleton sv-skeleton-line" style="width:82%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:74%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div></div>
+                <div class="tpl-section"><div class="sv-skeleton sv-skeleton-line" style="width:148px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:86%;margin-top:18px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:68%;margin-top:12px;"></div></div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-filming">
+            <div class="boot-page-skeleton fp-view" role="status" aria-label="Loading">
+                <div class="fp-head">
+                    <div><div class="sv-skeleton sv-skeleton-line" style="width:190px;height:28px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:250px;margin-top:8px;"></div></div>
+                    <div class="fp-actions"><div class="sv-skeleton sv-skeleton-pill" style="width:84px;height:34px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:112px;height:34px;"></div></div>
+                </div>
+                <div class="fp-toolbar">
+                    <div class="search-bar-wrap"><div class="search-bar-pill"><div class="sv-skeleton sv-skeleton-line" style="width:64%;height:14px;"></div></div></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:52px;height:12px;"></div>
+                </div>
+                <div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-tiktok">
+            <div class="boot-page-skeleton boot-tiktok-skeleton boot-form-skeleton" role="status" aria-label="Loading">
+                <div class="boot-shell-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:220px;height:26px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:380px;"></div>
+                </div>
+                <div class="si-card"><div class="si-grid">
+                    <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:90px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                    <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:110px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                    <div class="si-q si-full"><div class="sv-skeleton sv-skeleton-line" style="width:126px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                    <div class="si-q si-full"><div class="sv-skeleton sv-skeleton-line" style="width:136px;height:11px;"></div><div class="sv-skeleton" style="height:92px;border-radius:9px;"></div></div>
+                </div></div>
+            </div>
+        </div>
+        <!-- Neutral skeleton: a page whose own shape is not pre-painted (leave,
+             Onboarding, Client Credentials, Intake, or a route the early boot
+             cannot fully predict). Never another tab's shape. -->
+        <div class="boot-skeleton-variant boot-skeleton-neutral">
+            <div class="boot-page-skeleton" role="status" aria-label="Loading">
+                <div class="sv-skeleton-stack" style="gap:16px;">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:180px;height:26px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:min(320px,70%);"></div>
+                    <div class="sv-skeleton-card"><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:62%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:88%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:48%;"></div></div></div>
+                    <div class="sv-skeleton-card"><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:54%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-kasper">
+            <div class="boot-page-skeleton kasper-wrap" role="status" aria-label="Loading">
+                <div class="kasper-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:118px;height:28px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:240px;"></div>
+                </div>
+                <div class="boot-tab-skeleton-row"><div class="sv-skeleton sv-skeleton-pill" style="width:128px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:116px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:112px;height:32px;"></div></div>
+                <div class="kasper-skeleton-list">
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:64%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                    <div class="kasper-skeleton-card"><div class="sv-skeleton kasper-skeleton-thumb"></div><div class="sv-skeleton-stack"><div class="sv-skeleton sv-skeleton-line" style="width:80%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:92%;"></div><div class="sv-skeleton sv-skeleton-line" style="width:58%;"></div></div><div class="sv-skeleton sv-skeleton-pill" style="width:96px;height:30px;"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="boot-skeleton-variant boot-skeleton-sales-intake">
+            <div class="boot-page-skeleton kasper-wrap boot-form-skeleton" role="status" aria-label="Loading">
+                <div class="kasper-head">
+                    <div class="sv-skeleton sv-skeleton-line" style="width:118px;height:28px;"></div>
+                    <div class="sv-skeleton sv-skeleton-line" style="width:240px;"></div>
+                </div>
+                <div class="boot-tab-skeleton-row"><div class="sv-skeleton sv-skeleton-pill" style="width:128px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:106px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:116px;height:32px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:112px;height:32px;"></div></div>
+                <div class="si-wrap si-skeleton">
+                    <div class="si-head"><div class="sv-skeleton sv-skeleton-line" style="width:260px;height:20px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:520px;"></div></div>
+                    <div class="si-card">
+                        <div class="si-grid">
+                            <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:88px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                            <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:76px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                            <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:100px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                            <div class="si-q"><div class="sv-skeleton sv-skeleton-line" style="width:84px;height:11px;"></div><div class="sv-skeleton boot-input-skeleton"></div></div>
+                            <div class="si-q si-full"><div class="sv-skeleton sv-skeleton-line" style="width:92px;height:11px;"></div><div class="si-radios"><div class="sv-skeleton boot-radio-skeleton" style="width:170px;"></div><div class="sv-skeleton boot-radio-skeleton" style="width:188px;"></div><div class="sv-skeleton boot-radio-skeleton" style="width:150px;"></div></div></div>
+                            <div class="si-q si-full"><div class="sv-skeleton sv-skeleton-line" style="width:126px;height:11px;"></div><div class="si-radios"><div class="sv-skeleton boot-radio-skeleton" style="width:140px;"></div><div class="sv-skeleton boot-radio-skeleton" style="width:152px;"></div><div class="sv-skeleton boot-radio-skeleton" style="width:118px;"></div></div></div>
+                            <div class="si-q si-full"><div class="sv-skeleton sv-skeleton-line" style="width:148px;height:11px;"></div><div class="sv-skeleton" style="height:74px;border-radius:9px;"></div></div>
+                        </div>
+                        <div class="si-preview"><div class="sv-skeleton sv-skeleton-line" style="width:124px;height:12px;"></div><div class="sv-skeleton" style="height:116px;border-radius:10px;margin-top:12px;"></div></div>
+                        <div class="si-actions"><div class="sv-skeleton sv-skeleton-pill" style="width:174px;height:42px;"></div><div class="sv-skeleton sv-skeleton-pill" style="width:92px;height:34px;"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<script>

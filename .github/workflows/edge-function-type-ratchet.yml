@@ -1,0 +1,89 @@
+# A RATCHET, not a gate: new type errors in the hand-deployed Edge Functions
+# fail; the ones already there do not.
+#
+# OPEN_REPAIRS 94 — `production-write` does not typecheck and nothing in CI
+# looks, on "the estate's most safety-critical write path". The same entry says
+# the existing errors must NOT be repaired unattended, because any edit to that
+# file changes the deployed bundle and creates a capture-and-hand-deploy
+# obligation. So this holds the line at what was measured instead of demanding
+# a clean tree: 14 TS18047 on 2026-08-31, and a 15th of a different code that
+# arrived within three days with nothing to catch it.
+#
+# It covers EVERY Edge Function, derived from the filesystem rather than a
+# hand-kept list — a list is the artefact that goes stale, and mine did: I
+# named six and review found two more (calendar-upsert, sample-review-upsert,
+# both live client-facing writers). Thirty-four functions, of which TWENTY-SIX
+# are CLEAN, so on those the ratchet is a real gate and the first type error to
+# appear fails. `pto` is the one exclusion and it has a passing gate already.
+#
+# It runs only when something it could possibly affect changed, so a docs PR
+# does not pay for a multi-minute type check.
+name: Edge Function type ratchet
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/functions/_shared/**'
+      - 'scripts/deno-typecheck-ratchet.js'
+      - 'docs/ops/DENO_TYPECHECK_BASELINE.json'
+      - '.github/workflows/edge-function-type-ratchet.yml'
+      - 'test/thumbnail-title-runs-deno.ts'
+      - 'test/trial-reels-function-deno.ts'
+      - 'test/pto-admin-log-deno.ts'
+      - 'test/thumbnail-revision-scan-deno.ts'
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/functions/_shared/**'
+      - 'scripts/deno-typecheck-ratchet.js'
+      - 'docs/ops/DENO_TYPECHECK_BASELINE.json'
+      - '.github/workflows/edge-function-type-ratchet.yml'
+      - 'test/thumbnail-title-runs-deno.ts'
+      - 'test/trial-reels-function-deno.ts'
+      - 'test/pto-admin-log-deno.ts'
+      - 'test/thumbnail-revision-scan-deno.ts'
+
+# A newer push to the same pull request replaces the run it supersedes (session
+# Express, 2026-10-19). Pushes to main are never cancelled: their group is the commit.
+concurrency:
+  group: edge-function-type-ratchet-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ratchet:
+    name: Edge Function type ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # Pinned to the same version pto-ui-tests.yml uses, so the two lanes
+      # cannot disagree about what "typechecks" means.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 'v2.5.2'
+      - name: Compare against the recorded baseline
+        # --require-deno: without it a runner that failed to install deno
+        # would check nothing and report a green, which is worse than having
+        # no lane because it looks like one.
+        run: node scripts/deno-typecheck-ratchet.js --require-deno
+      # The Production thumbnail title run (OPEN_REPAIRS 481) driven end to end against an in-memory
+      # database: needs Deno, so it rides this lane rather than the Node unit job.
+      - name: Thumbnail title runs (Deno, in-memory database)
+        run: deno run --allow-env --allow-read --node-modules-dir=auto test/thumbnail-title-runs-deno.ts
+      # The trial-reels function (docs/features/TRIAL_REELS_PLAN.md) driven end to end against an in-memory database.
+      - name: Trial reels function (Deno, in-memory database)
+        run: deno run --allow-env --allow-net=127.0.0.1 --allow-read --node-modules-dir=auto test/trial-reels-function-deno.ts
+      # The pto function's admin "Log time off" (OPEN_REPAIRS 628) driven against an in-memory database:
+      # admin allowed, non-admin refused, balance, overlap, half days, withdrawal, and before-migration refusal.
+      - name: PTO admin log (Deno, in-memory database)
+        run: deno run --allow-env --allow-net=127.0.0.1 --allow-read --node-modules-dir=auto test/pto-admin-log-deno.ts
+      # The continuous thumbnail revision scan (OPEN_REPAIRS 695) against an in-memory database and a stubbed
+      # Drive: a non-image source is new once then known, a 404 likewise, any other failure stays red.
+      - name: Thumbnail revision scan (Deno, in-memory database)
+        run: deno run --allow-env --allow-read --node-modules-dir=auto test/thumbnail-revision-scan-deno.ts

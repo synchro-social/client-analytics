@@ -1,0 +1,113 @@
+name: Dawn check (weekday mornings)
+run-name: ${{ github.workflow }} (${{ inputs.source || github.event_name }})
+
+# The morning check (skill: /dawn-check, script: qa/dawn/dawn-check.js).
+# Drives the REAL index.html in headless Chromium against the LIVE backend on
+# the test client `sidneylaruel` only: client approve, client request changes,
+# staff card save, card rename (sub-issue follows, then restored), and the
+# Workload / SyncLinear / Analytics open times against the 2026-09-23 speed
+# map. Every seed is archived and verified; the rename is put back.
+on:
+  schedule:
+    - cron: '30 11 * * 1-5'   # 11:30 UTC Mon-Fri = 07:30 New York (EDT) / 06:30 (EST)
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Who started the run: manual (the default) or db-timer (the database timer; the run then behaves exactly like the schedule)'
+        type: string
+        default: manual
+
+concurrency:
+  group: dawn-check
+  cancel-in-progress: false
+
+jobs:
+  schedule-guard:
+    # The GitHub schedule copy runs only when the database timer missed this slot (OPEN_REPAIRS 403).
+    # Only a schedule copy asks; any other run skips this job and needs no runner for it (Throttle, 2026-10-17).
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/schedule-fallback-guard.yml
+    # A stand-down copy goes red when the timer's run it stood down for was red
+    # (OPEN_REPAIRS 505: nine green schedule rows over nine red nights).
+    with:
+      mirror_timer_failure: true
+    permissions:
+      actions: read
+      contents: read
+
+  dawn:
+    needs: schedule-guard
+    if: ${{ !cancelled() && (needs.schedule-guard.result == 'skipped' || (needs.schedule-guard.result == 'success' && needs.schedule-guard.outputs.run == 'true')) }}
+    # One browser run on the test client at a time: the Samples and Calendar
+    # nightlies and the dawn check share this queue (OPEN_REPAIRS 403).
+    concurrency:
+      group: test-client-e2e
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install Playwright
+        run: npm install
+      - name: Install the pinned Chromium and its system libraries
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      # The Samples approve is the exception: it signs in through the real sign-in
+      # card as the admin roster name, and key-verify only accepts a key whose role
+      # matches that name, so this one step holds the admin key. Its result is
+      # written to a file and reported by the next step.
+      - name: Samples approve (admin key, scoped to sidneylaruel)
+        env:
+          SXR_COURIER: '0'
+          DAWN_ONLY: samples-approve
+          SYNCVIEW_STAFF_KEY: ${{ secrets.ROBOT_ROLE_KEY_ADMIN }}
+          SYNCVIEW_ROLE_KEY: ${{ secrets.ROBOT_ROLE_KEY_ADMIN }}
+          SYNCVIEW_ACTOR: ${{ secrets.SYNCVIEW_STAFF_ACTOR }}
+        run: node qa/dawn/dawn-check.js
+      - name: Run the dawn check (serves app, scoped to sidneylaruel)
+        if: ${{ !cancelled() }}
+        env:
+          SXR_COURIER: '0'
+          # The SMM role key, as a repository secret (owner, 2026-10-09). The role
+          # keys also live in the `production` environment, but that environment
+          # needs an approval per run, which a scheduled run cannot wait for; the
+          # issuer and the staff writers accept a role key. No roster name here:
+          # the SMM key never signs in as the admin actor.
+          SYNCVIEW_STAFF_KEY: ${{ secrets.ROBOT_ROLE_KEY_SMM }}
+          # Staff ROLE key for role-gated reads (Workload).
+          SYNCVIEW_ROLE_KEY: ${{ secrets.ROBOT_ROLE_KEY_SMM }}
+          DAWN_SAMPLES_OWN_STEP: '1'
+        run: node qa/dawn/dawn-check.js
+      # PUBLIC REPO: the summary, log and artifacts are readable by anyone. The
+      # report carries only check names, pass/fail, timings and counts (enforced
+      # by qa/dawn/dawn-report.js + test/dawn-report-allowlist.js). Staff-view
+      # screenshots and the full out/ folder stay on this ephemeral runner.
+      - name: Publish the report to the run summary
+        if: always()
+        run: cat qa/dawn/out/DAWN_REPORT.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No report written." >> "$GITHUB_STEP_SUMMARY"
+      # Only the client-link flows' failure screenshots: that surface shows the
+      # test client alone. Nothing else in out/ is ever uploaded.
+      - name: Keep client-link failure screenshots (test client only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-check-client-shots-${{ github.run_id }}
+          path: qa/dawn/out/public/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Page the SyncView Bot on scheduled failure
+        if: failure() && (github.event_name == 'schedule' || inputs.source == 'db-timer')
+        shell: bash
+        env:
+          SLACK_ALERT_WEBHOOK: ${{ secrets.SLACK_ALERT_WEBHOOK }}
+        run: |
+          if [ -z "$SLACK_ALERT_WEBHOOK" ]; then echo "::warning::SLACK_ALERT_WEBHOOK not configured."; exit 0; fi
+          curl -sS -X POST -H 'Content-Type: application/json' --data \
+            "{\"text\":\"[SyncView dawn check] ❌ A morning flow failed on the test client. Report: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            "$SLACK_ALERT_WEBHOOK"

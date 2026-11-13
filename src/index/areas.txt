@@ -1,0 +1,84 @@
+# On-demand loading: which area each script fragment belongs to.
+# Plan: docs/plans/2026-09-28-load-per-tab-plan.md. Checked by scripts/check-lazy-safety.js.
+#
+# "core" is loaded on every visit. Any other name is a staff-only area that a
+# later step may load the first time its tab is opened. "core!" is the client
+# approve / request-changes path: it must stay in core and is never split
+# (owner, 2026-09-28). The checker also holds its own copy of that list, so
+# editing this file alone cannot move an approve-path fragment out of core.
+#
+# fragment                                 area
+040-shared-briefs.js.part                  core
+041-core-layers.js.part                    core
+050-market-briefs.js.part                  core
+060-templates-filming.js.part              templates
+065-core-nav-intake-state.js.part          core
+066-core-workload-state.js.part            core
+067-workload-board-source.js.part          workload
+068-core-workload-dates.js.part            core
+069-workload-planning-helpers.js.part      workload
+070-core-client-names.js.part              core
+071-workload-planner.js.part               workload
+072-workload-calm.js.part                  workload
+080-workload-render.js.part                workload
+090-workload-popovers.js.part              workload
+092-core-submit-form-navigation.js.part    core
+095-shared-client.js.part                  core
+096-quick-jump.js.part                     quick-jump
+097-today.js.part                          core
+098-smm-clients.js.part                    core
+099-phone-staff-shell.js.part                core
+099-staff-phone-bar.js.part                core
+100-onboarding-staff-controls.js.part      core
+110-time-off.js.part                       core
+112-smm-weekly-reports.js.part             smm-weekly
+115-core-calendar-flags.js.part            core!
+120-calendar-flags-write-repair.js.part    core!
+125-title-name-rule.js.part                core!
+130-calendar-model-cache.js.part           core!
+131-core-html.js.part                      core!
+132-calendar-dates-ids.js.part             core!
+133-core-loading-skeletons.js.part         core!
+134-calendar-prefs-mount.js.part           core!
+140-calendar-legacy-outbox.js.part         core!
+150-calendar-hydration-import.js.part      core!
+160-calendar-organize-ui.js.part           core!
+170-calendar-links-status.js.part          core!
+180-calendar-native-post-media.js.part     core!
+185-client-review-queue.js.part            core!
+186-archived-restore.js.part              core
+187-frame-viewer.js.part                    core
+188-review-stage-switch.js.part            core
+189-trial-reels-card.js.part               core
+190-calendar-approval-comments.js.part     core!
+191-carousel-preview.js.part              core
+192-thumb-zoom.js.part              core
+194-review-trial-versions.js.part          reviewstage
+195-review-stage.js.part                   reviewstage
+200-intake-data-startup.js.part            core
+210-production-state-writes.js.part        synclinear
+220-production-attribution-views.js.part   synclinear
+230-production-create-comments.js.part     synclinear
+240-production-description.js.part         synclinear
+245-production-trial-versions.js.part      synclinear
+250-production-controls-data.js.part       synclinear
+255-production-thumbnail-titles.js.part    synclinear
+260-production-refresh-boot.js.part        core
+270-samples-model.js.part                  core!
+280-samples-cards-notes.js.part            core!
+290-samples-writes-review.js.part          core!
+299-instagram-upload.js.part            tiktok
+300-tiktok-upload.js.part                  tiktok
+305-core-kasper-shared.js.part             core
+310-sales-intake-hiring.js.part            kasper
+320-core-kasper-subtabs.js.part            core
+321-kasper-dashboard-replies.js.part       kasper
+322-core-kasper-tab-counts.js.part         core
+323-kasper-dashboard-tail.js.part          kasper
+324-client-onboarding-panel.js.part       kasper
+326-core-messages-inbox.js.part            core
+327-core-unread-badges.js.part             core
+328-crm-leads.js.part                     core
+330-kasper-review-history.js.part          kasper
+340-kasper-editors-board.js.part           kasper
+345-core-tooltip-date-picker.js.part       core

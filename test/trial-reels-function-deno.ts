@@ -1,0 +1,761 @@
+// The real trial-reels Edge Function (supabase/functions/trial-reels/index.ts), run under Deno against an in-memory
+// stand-in for the database's REST API. Fully offline: fictional client, cards and links, fake role keys.
+//   deno run --allow-env --allow-net=127.0.0.1 --allow-read --node-modules-dir=auto test/trial-reels-function-deno.ts
+// It walks a card through the whole flow and checks the refusals that keep the card's one link and status safe.
+
+type Row = Record<string, unknown>;
+const tables: Record<string, Row[]> = {
+  syncview_runtime_flags: [{ key: "trial_reels_pages", value: { clients: ["fixtureclient"] } }],
+  calendar_posts: [
+    { id: "p1", client: "fixtureclient", video_status: "Client Approval", asset_url: "https://f.io/fixture-a", video_deliverable_id: "11111111-1111-4111-8111-111111111111" },
+    { id: "p2", client: "fixtureclient", video_status: "In Progress", asset_url: "", video_deliverable_id: null },
+    { id: "p9", client: "otherclient", video_status: "In Progress", asset_url: "", video_deliverable_id: null },
+  ],
+  deliverables: [{ id: "11111111-1111-4111-8111-111111111111", file_url: "https://f.io/fixture-a" }],
+  studio_trial_versions: ["A", "B", "C", "D", "E"].map((l, i) => ({
+    id: "v" + l, client: "fixtureclient", batch: "Fixture batch", video: "7", letter: l, hook: "Fictional hook " + l, status: "waiting",
+    post_id: "p1", frame_url: l === "E" ? null : "https://f.io/fixture-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, change_by: null, change_note: null, change_at: null,
+    posted_at: null, trial_ends_at: null, updated_at: "2026-10-27T09:00:0" + i + ".000Z",
+  })),
+  trial_reel_cards: [],
+  calendar_post_events: [],
+  client_access: [{ slug: "fixtureclient", review_token: "fixture-review-token" }],
+  clients: [{ slug: "fixtureclient", active: true }],
+};
+
+// ILIKE as Postgres reads it: `%` (PostgREST also takes `*`) is any run, `_` is any one character, `\` escapes.
+function ilike(val: string, pattern: string): boolean {
+  let re = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\" && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    else if (c === "%" || c === "*") re += ".*";
+    else if (c === "_") re += ".";
+    else re += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + re + "$", "is").test(val);
+}
+
+function matches(row: Row, params: URLSearchParams): boolean {
+  for (const [k, v] of params) {
+    if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(k)) continue;
+    const val = String(row[k] ?? "");
+    if (v.startsWith("eq.") && val !== v.slice(3)) return false;
+    if (v.startsWith("ilike.") && !ilike(val, v.slice(6))) return false;
+    if (v.startsWith("in.(") && !v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).includes(val)) return false;
+  }
+  return true;
+}
+
+const moved = { id: "" };
+// The next N writes to this table are refused (a database error), set by a check below.
+const refuse: Record<string, number> = {};
+const W_on = () => tables.studio_trial_versions.some((r) => r.status === "on trial");
+const broadcasts: Row[] = [];
+// Each answer of the stand-in database can be made to take this long (the speed checks at the end).
+const latency = { ms: 0 };
+const realServe = Deno.serve.bind(Deno);
+const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (req) => {
+  if (latency.ms) await new Promise((r) => setTimeout(r, latency.ms));
+  const u = new URL(req.url);
+  const t = u.pathname.replace(/^\/rest\/v1\//, "");
+  // Realtime's broadcast endpoint (the function says each change to the staff pages that have the client open).
+  if (u.pathname === "/realtime/v1/api/broadcast" && req.method === "POST") { broadcasts.push(await req.json()); return new Response("{}", { status: 202 }); }
+  const rows = tables[t];
+  if (!rows) return new Response(JSON.stringify({ message: "no table " + t }), { status: 404 });
+  const single = (req.headers.get("accept") || "").includes("vnd.pgrst.object");
+  const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+  if (req.method === "GET") {
+    const hit = rows.filter((r) => matches(r, u.searchParams));
+    return single ? (hit.length ? out(hit[0]) : out({ message: "none" }, 406)) : out(hit);
+  }
+  if (req.method === "POST") {
+    const body = await req.json();
+    // studio_trial_versions.deliverable_id is a uuid column: Postgres refuses anything else (22P02), as live does.
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (t === "studio_trial_versions" && (Array.isArray(body) ? body : [body]).some((r: Row) => r.deliverable_id != null && !uuid.test(String(r.deliverable_id)))) {
+      return out({ code: "22P02", message: "invalid input syntax for type uuid" }, 400);
+    }
+    for (const r of Array.isArray(body) ? body : [body]) rows.push({ ...r });
+    return out(Array.isArray(body) ? body : [body], 201);
+  }
+  if (req.method === "PATCH") {
+    const body = await req.json();
+    if (refuse[t] > 0) { refuse[t]--; return out({ code: "57014", message: "fixture refused this write" }, 503); }
+    // A row the studio touches between our read and our write (set by a check below).
+    const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
+    if (moved.id && id === moved.id) { const row = rows.find((r) => r.id === id); if (row) row.updated_at = "2026-10-27T23:59:59.000Z"; moved.id = ""; }
+    const hit = rows.filter((r) => matches(r, u.searchParams));
+    for (const r of hit) Object.assign(r, body);
+    return out(hit);
+  }
+  return out({ message: "method" }, 405);
+});
+
+Deno.env.set("SUPABASE_URL", "http://127.0.0.1:" + db.addr.port);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fixture-service-key");
+Deno.env.set("ROLE_KEY_SMM", "fixture-smm-key");
+Deno.env.set("ROLE_KEY_ADMIN", "fixture-admin-key");
+Deno.env.set("ROLE_KEY_CREATIVE", "fixture-creative-key");
+
+type Handler = (req: Request) => Promise<Response>;
+const registered: { h: Handler | null } = { h: null };
+(Deno as unknown as { serve: unknown }).serve = (h: Handler) => { registered.h = h; return { finished: Promise.resolve() }; };
+await import("../supabase/functions/trial-reels/index.ts");
+(Deno as unknown as { serve: unknown }).serve = realServe;
+if (!registered.h) throw new Error("trial-reels did not register a handler");
+const handler: Handler = registered.h;
+
+let passed = 0;
+const failures: string[] = [];
+function ok(c: unknown, m: string) { if (!c) { failures.push(m); console.error("FAIL  " + m); } else { passed++; console.log("  ok  " + m); } }
+async function call(body: Row, who: "smm" | "admin" | "creative" | "client-token" | "client-none" = "smm") {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (who === "smm") headers["x-syncview-key"] = "fixture-smm-key";
+  if (who === "admin") headers["x-syncview-key"] = "fixture-admin-key";
+  if (who === "creative") headers["x-syncview-key"] = "fixture-creative-key";
+  if (who === "client-token") headers["x-syncview-client-token"] = "fixture-review-token";
+  const res = await handler(new Request("http://fn/trial-reels", { method: "POST", headers, body: JSON.stringify({ client: "fixtureclient", post_id: "p1", ...body }) }));
+  return { status: res.status, body: await res.json() as Row };
+}
+const v = (l: string) => tables.studio_trial_versions.find((r) => r.letter === l)!;
+
+// Each step is checked right after it runs (the rows are shared and later steps change them).
+async function step(body: Row, who: "smm" | "admin" | "creative" | "client-token" | "client-none" = "smm") {
+  const q = console.log; console.log = () => {};
+  try { return await call(body, who); } finally { console.log = q; }
+}
+const off = await step({ action: "read" });
+ok(off.status === 200 && off.body.ok === true && off.body.enabled === false && !("versions" in off.body),
+  "a read of a card whose switch is off answers enabled: false with no versions (no 409 in Production's console)");
+const offWrite = await step({ action: "version_add", link: "https://f.io/x" });
+ok(offWrite.status === 409 && offWrite.body.error === "trial_reels_off", "any other action on a card whose switch is off still answers trial_reels_off");
+const on = await step({ action: "switch_set", enabled: true });
+ok(on.body.ok === true && tables.trial_reel_cards.length === 1, "switch_set turns the card's switch on");
+const listed = await step({ action: "list", post_id: "" });
+ok(listed.body.ok === true && Object.keys(listed.body.cards as Row).join() === "p1" && ((listed.body.cards as Row).p1 as Row).main_letter === "A", "list: every card of the client whose switch is on, in one answer");
+const bRead = broadcasts.length;
+const readStaff = await step({ action: "read" });
+ok(broadcasts.length === bRead, "a read says nothing on the channel (only changes do)");
+ok(readStaff.body.ok === true && (readStaff.body.versions as Row[]).length === 5 && readStaff.body.main_letter === "A", "staff read: five versions, Video A on the card");
+{
+  const q = console.log; console.log = () => {};
+  const r = await handler(new Request("http://fn", { method: "POST", headers: { "content-type": "application/json", "x-syncview-key": "fixture-smm-key" }, body: JSON.stringify({ action: "read", client: "otherclient", post_id: "p9" }) }));
+  console.log = q;
+  const b = await r.json() as Row;
+  ok(r.status === 403 && b.error === "not_enabled", "a client the switch does not list is refused");
+}
+// list_many (OPEN_REPAIRS 631): many clients' lists in one request, the same auth and switch check as one list.
+{
+  const many = await step({ action: "list_many", clients: ["fixtureclient", "otherclient"] });
+  const got = (many.body.clients || {}) as Row;
+  ok(many.status === 200 && many.body.ok === true && Object.keys(got).join() === "fixtureclient",
+    "list_many: a client the switch does not list gets nothing at all (" + Object.keys(got).join() + ")");
+  ok(JSON.stringify((got.fixtureclient as Row || {}).cards) === JSON.stringify(listed.body.cards),
+    "list_many: each client's cards are exactly what its own list answers");
+  const none = await step({ action: "list_many", clients: ["otherclient"] });
+  ok(none.status === 200 && Object.keys((none.body.clients || {}) as Row).length === 0, "list_many: only clients the switch leaves out: an empty answer, nothing read");
+  const byToken = await step({ action: "list_many", clients: ["fixtureclient"] }, "client-token");
+  ok(byToken.status === 403 && byToken.body.error === "staff_only", "list_many: a client link's token cannot read many lists (" + byToken.status + " " + byToken.body.error + ")");
+  const noKey = await step({ action: "list_many", clients: ["fixtureclient"] }, "client-none");
+  ok(noKey.status === 401 || noKey.status === 403, "list_many: no key at all is refused (" + noKey.status + ")");
+  const tooMany = await step({ action: "list_many", clients: Array.from({ length: 51 }, (_, i) => "c" + i) });
+  ok(tooMany.status === 400 && tooMany.body.error === "too_many_clients", "list_many: at most 50 clients a request");
+  const empty = await step({ action: "list_many", clients: [] });
+  ok(empty.status === 400 && empty.body.error === "invalid_clients", "list_many: no client asked is refused");
+  const creative = await step({ action: "list_many", clients: ["fixtureclient"] }, "creative");
+  ok(creative.status === 200 && Object.keys((creative.body.clients || {}) as Row).join() === "fixtureclient", "list_many: any staff role may read, as with one list");
+}
+const clientWrite = await step({ action: "version_drop", letter: "D" }, "client-none");
+ok(clientWrite.status === 401 || (clientWrite.status === 403 && clientWrite.body.error === "staff_only"), "a client link with no token cannot drop a version (" + clientWrite.status + " " + clientWrite.body.error + ")");
+const clientTokenWrite = await step({ action: "version_drop", letter: "D" }, "client-token");
+ok(clientTokenWrite.status === 403 && clientTokenWrite.body.error === "staff_only", "a client link with its token cannot drop a version either");
+const clientRead = await step({ action: "read" }, "client-none");
+ok(clientRead.body.ok === true && !(clientRead.body.versions as Row[]).some((x) => "hook" in x), "a client link with no token can read (owner, Q5), without hooks");
+const drop = await step({ action: "version_drop", letter: "D" });
+ok(drop.body.ok === true && v("D").status === "dropped", "the team drops Video D");
+const dropMain = await step({ action: "version_drop", letter: "A" });
+ok(dropMain.status === 409 && dropMain.body.error === "attach_first" && v("A").status !== "dropped", "the version on the card is dropped only after today's attach moved the card to the next live version");
+const eLink = await step({ action: "version_link_set", letter: "E", link: "https://f.io/fixture-e" });
+ok(eLink.body.ok === true && v("E").frame_url === "https://f.io/fixture-e", "Video E's link is pasted");
+const kasperEarly = await step({ action: "answer", stage: "kasper", kind: "approve", letter: "B" }, "admin");
+ok(kasperEarly.status === 400 && kasperEarly.body.error === "stage_order", "Kasper cannot answer a version before the SMM has (the server holds the order)");
+const smmAll = await step({ action: "answer", stage: "smm", kind: "approve_all" });
+ok(smmAll.body.ok === true && ["A", "B", "C", "E"].every((l) => v(l).smm_ok_at) && !v("D").smm_ok_at, "SMM Approve all stamps every live version");
+ok((smmAll.body.stages_done as Row).smm === true, "the SMM's stage reports done, so the page can call today's Approve to Kasper");
+const kasperAll = await step({ action: "answer", stage: "kasper", kind: "approve_all" }, "admin");
+ok((kasperAll.body.stages_done as Row).kasper === true, "Kasper's stage reports done");
+const clientB = await step({ action: "answer", kind: "approve", letter: "B" }, "client-token");
+ok(clientB.body.ok === true && v("B").status === "approved", "the client (with its token) approves Video B");
+const clientC = await step({ action: "answer", kind: "change", letter: "C", note: "Bigger opening text" }, "client-none");
+ok(clientC.body.ok === true && v("C").status === "change asked" && v("C").change_by === "client", "the client (no token) asks a change on Video C (" + clientC.status + " " + clientC.body.error + ")");
+// The client's "Not this one" (2026-10-28): before the client_pass_at column exists, only the pass is refused.
+const passEarly = await step({ action: "answer", kind: "pass", letter: "E" }, "client-none");
+ok(passEarly.status === 503 && passEarly.body.error === "pass_unavailable" && v("E").status === "waiting", "before the migration, a client pass answers pass_unavailable and changes nothing");
+for (const r of tables.studio_trial_versions) r.client_pass_at = null;
+const passStaff = await step({ action: "answer", stage: "smm", kind: "pass", letter: "E" });
+ok(passStaff.status === 400 && passStaff.body.error === "pass_client_only", "staff cannot pass (the team drops)");
+const b0 = broadcasts.length;
+const passE = await step({ action: "answer", kind: "pass", letter: "E" }, "client-none");
+await new Promise((r) => setTimeout(r, 50));
+{
+  const m = ((broadcasts.slice(b0)[0] || {}).messages as Row[] || [])[0] || {};
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("p1"));
+  const h = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+  ok(m.topic === "trial-reels" && m.event === "changed" && JSON.stringify(m.payload) === JSON.stringify({ h }),
+    "a client's answer is said at once on the one trial-reels channel, as a 12-hex hash of the card and nothing else (" + JSON.stringify(m) + ")");
+  ok(!/fixtureclient|"p1"/.test(JSON.stringify(broadcasts)), "no broadcast carries a client slug or a card id");
+}
+ok(passE.body.ok === true && !!v("E").client_pass_at && v("E").status === "waiting" && ((passE.body.versions as Row[]).find((x) => x.letter === "E") as Row).client_pass_at,
+  "the client passes on Video E: client_pass_at set, its status left as it was, and the answer says so");
+ok(tables.calendar_post_events.some((e) => e.action === "trial_pass" && (e.payload as Row).letter === "E"), "the card's history gets a trial_pass row for Video E");
+const unpass = await step({ action: "answer", kind: "approve", letter: "E" }, "client-none");
+ok(unpass.body.ok === true && v("E").status === "approved" && v("E").client_pass_at === null, "the client changes their mind: approving Video E takes the pass back");
+const aNoAttach = await step({ action: "version_link_set", letter: "A", link: "https://f.io/fixture-a2" });
+ok(aNoAttach.status === 409 && aNoAttach.body.error === "attach_first" && v("A").frame_url === "https://f.io/fixture-a", "Video A's link is refused until today's attach has put it on the card (one link, never two)");
+const cNew = await step({ action: "version_link_set", letter: "C", link: "https://f.io/fixture-c2" });
+ok(cNew.body.restarted === true && v("C").status === "waiting" && v("C").revision === 1 && !v("C").kasper_ok_at, "a new cut of Video C starts it again through the SMM and Kasper (owner, Q3)");
+const events = tables.calendar_post_events.map((e) => String(e.action));
+ok(events.includes("trial_on") && events.includes("trial_change") && !events.some((a) => a.startsWith("approve_")), "the card's history gets trial_ rows, never approve_ rows");
+ok(tables.calendar_posts[0].video_status === "Client Approval" && tables.deliverables[0].file_url === "https://f.io/fixture-a", "the card's status and its one link were never written");
+
+// The rest of the route: approvals, the trial, the winner.
+await step({ action: "answer", stage: "smm", kind: "approve", letter: "C" });
+await step({ action: "answer", stage: "kasper", kind: "approve", letter: "C" }, "admin");
+const all = await step({ action: "answer", kind: "approve_all" }, "client-none");
+ok(all.body.card_approvable === true && !("card_behind" in all.body), "the client's last answer tells its page the card can move to Approved (today's approve save)");
+const staffAfter = await step({ action: "read" });
+ok(staffAfter.body.card_behind === true, "until that save lands, staff see card_behind and the page offers it again");
+// Posted starts the trial (owner, 2026-10-28): asked for before, it is refused; once the card is Posted, the next read
+// puts every approved version on trial, its 24 h counted from the card's Posted time, with a trial_start ledger row.
+const early = await step({ action: "trial_start" });
+ok(early.status === 409 && early.body.error === "trial_starts_when_posted" && !W_on(), "the trial cannot be started by hand before the card is Posted (" + early.status + " " + early.body.error + ")");
+// Posted an hour ago, so the 24 h are never up yet, whatever day the suite runs (a fixed date went stale on 2026-10-29).
+const postedAt = new Date(Date.now() - 3600000).toISOString(), trialEndsAt = new Date(Date.parse(postedAt) + 86400000).toISOString();
+Object.assign(tables.calendar_posts[0], { video_status: "Posted", video_status_at: postedAt });
+const bT = broadcasts.length;
+const trial = await step({ action: "read" });
+ok(trial.body.ok === true && ["A", "B", "C", "E"].every((l) => v(l).status === "on trial" && v(l).posted_at === postedAt && v(l).trial_ends_at === trialEndsAt),
+  "the card is Posted: the next read puts every approved version on trial, 24 h from the card's Posted time");
+ok(tables.calendar_post_events.filter((e) => e.action === "trial_trial_start").length === 4 && broadcasts.length > bT, "with a trial_start ledger row per version, said on the channel");
+const again = await step({ action: "read" });
+ok(again.body.ok === true && tables.calendar_post_events.filter((e) => e.action === "trial_trial_start").length === 4, "a second read starts nothing again");
+const tooSoon = await step({ action: "winner_set", letter: "C" });
+ok(tooSoon.status === 400 && tooSoon.body.error === "trial_not_over", "no winner before the 24 h are up");
+for (const r of tables.studio_trial_versions) if (r.status === "on trial") r.trial_ends_at = new Date(Date.now() - 60000).toISOString();   // the 24 h pass
+const winEarly = await step({ action: "winner_set", letter: "C" });
+ok(winEarly.status === 409 && winEarly.body.error === "attach_first", "the winner is refused until the card's link is the winner's");
+tables.deliverables[0].file_url = "https://f.io/fixture-c2";   // what today's attach does for the winner
+const win = await step({ action: "winner_set", letter: "C" });
+ok(win.body.ok === true && v("C").status === "winner" && ["A", "B", "E"].every((l) => v(l).status === "lost") && tables.trial_reel_cards[0].winner_letter === "C", "Video C wins, the others are lost");
+const undoEarly = await step({ action: "winner_undo" });
+ok(undoEarly.status === 409 && undoEarly.body.error === "attach_first" && v("C").status === "winner", "Undo is refused until the card's link is back on Video A's");
+tables.deliverables[0].file_url = "https://f.io/fixture-a";   // what today's attach does when the page puts A back
+const undo = await step({ action: "winner_undo" });
+ok(undo.body.ok === true && ["A", "B", "C", "E"].every((l) => v(l).status === "on trial") && tables.trial_reel_cards[0].winner_letter === null, "Undo: every version back on trial, no winner");
+tables.deliverables[0].file_url = "https://f.io/fixture-c2";
+await step({ action: "winner_set", letter: "C" });
+const clientAfter = await step({ action: "read" }, "client-none");
+ok((clientAfter.body.versions as Row[]).length === 1 && (clientAfter.body.versions as Row[])[0].letter === "C", "the client link now sees only the winner (owner, Q8)");
+
+// The versions read is exact, case aside: the studio may store the slug in any case, and a longer slug that starts
+// with this one is another client. (ILIKE with the slug's `_` and `%` escaped; the slug normalizer drops both today.)
+tables.studio_trial_versions.push(
+  { ...v("A"), id: "stray", client: "fixtureclientx", post_id: "p2" },
+  { ...v("A"), id: "mine", client: "FIXTURECLIENT", post_id: "p2" },
+);
+await step({ action: "switch_set", enabled: true, post_id: "p2" });
+const exact = await step({ action: "read", post_id: "p2" });
+const exactIds = ((exact.body.versions || []) as Row[]).map((r) => r.id);
+ok(exact.body.ok === true && exactIds.length === 1 && exactIds[0] === "mine", "the versions read matches this client exactly (case aside), never a longer slug");
+
+// Production's rows: each version link's sharing state (staff only), from the providers' own answers. No real network:
+// every address that is not the stand-in database is answered here.
+const realFetch = globalThis.fetch;
+const probed: string[] = [];
+globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  if (url.hostname === "127.0.0.1") return realFetch(input, init);
+  probed.push(url.toString());
+  const html = (body: string, status = 200) => Promise.resolve(new Response(body, { status, headers: { "content-type": "text/html" } }));
+  if (url.pathname === "/fixture-a") return html("<html>Frame.io review</html>");
+  if (url.pathname === "/fixture-probe-denied") return html("", 403);
+  if (url.pathname === "/fixture-probe-private") return Promise.resolve(new Response(null, { status: 302, headers: { location: "https://accounts.frame.io/login" } }));
+  return Promise.reject(new Error("unexpected address in the test: " + url));
+}) as typeof fetch;
+tables.studio_trial_versions.push(
+  { ...v("A"), id: "p2b", letter: "B", client: "fixtureclient", post_id: "p2", frame_url: "https://f.io/fixture-probe-denied" },
+  { ...v("A"), id: "p2c", letter: "C", client: "fixtureclient", post_id: "p2", frame_url: "https://f.io/fixture-probe-private" },
+  { ...v("A"), id: "p2d", letter: "D", client: "fixtureclient", post_id: "p2", frame_url: "https://example.com/fixture" },
+  { ...v("A"), id: "p2e", letter: "E", client: "fixtureclient", post_id: "p2", frame_url: null },
+);
+tables.studio_trial_versions.find((r) => r.id === "mine")!.frame_url = "https://f.io/fixture-a";
+const probe = await step({ action: "read", post_id: "p2", probe: true });
+const ls = (probe.body.link_states || {}) as Record<string, Row>;
+ok(ls.A?.state === "available" && ls.A?.http_status === 200 && ls.B?.state === "permission_denied" && ls.E?.state === "missing",
+  "each version's link answers Production's own words: available, permission denied, missing");
+ok(ls.C?.state === "unavailable" && !("http_status" in ls.C) && ls.D?.state === "invalid" && !probed.some((u) => /accounts\.frame\.io|example\.com/.test(u)),
+  "a private Frame.io project's sign-in redirect is never followed (no status, so the page says Not checked), and a link off the providers is never opened");
+const before = probed.length;
+await step({ action: "read", post_id: "p2", probe: true });
+ok(probed.length === before, "a page reopened at once does not ask the providers again");
+const noProbe = await step({ action: "read", post_id: "p2" });
+const clientProbe = await step({ action: "read", post_id: "p2", probe: true }, "client-none");
+ok(!("link_states" in noProbe.body) && !("link_states" in clientProbe.body) && !("video_deliverable_id" in clientProbe.body), "only a staff read that asks gets the states; a client link never does");
+globalThis.fetch = realFetch;
+
+// A new Deliverable file saved through Production's own row is copied to the version on the card by the next staff read.
+const winnerRow = () => tables.studio_trial_versions.find((r) => r.post_id === "p1" && r.letter === "C")!;
+tables.deliverables[0].file_url = "https://f.io/fixture-c3";
+const healRead = await step({ action: "read" });
+ok(healRead.body.video_deliverable_id === "11111111-1111-4111-8111-111111111111" && winnerRow().frame_url === "https://f.io/fixture-c3"
+  && tables.calendar_post_events.some((e) => e.action === "trial_version_link_set" && (e.payload as Row)?.letter === "C"),
+  "Production's new file lands on the winner's own link, with a ledger row, and the read names the card's video sub-issue");
+tables.deliverables[0].file_url = "https://f.io/fixture-c4";
+await step({ action: "read" }, "client-none");
+ok(winnerRow().frame_url === "https://f.io/fixture-c3", "a client read never writes");
+tables.deliverables[0].file_url = "https://f.io/fixture-a";
+await step({ action: "read" });
+ok(winnerRow().frame_url === "https://f.io/fixture-c3", "nothing is copied while the card's link is another version's (mid winner pick or Undo)");
+// Probe, batch 1: the rules the server holds by itself.
+{
+  const q = console.log; console.log = () => {};
+  const r = await handler(new Request("http://fn", { method: "POST", headers: { "content-type": "application/json" }, body: "null" }));
+  console.log = q;
+  ok(r.status === 400 && ((await r.json()) as Row).error === "invalid body", "a body of null is refused cleanly, not a crash");
+}
+// Default (b): an editor says the new cut of a version asked to change is ready (same Frame.io link).
+const eRev = Number(v("E").revision) || 0;
+Object.assign(v("E"), { status: "change asked", smm_ok_at: "2026-10-27T08:00:00.000Z", kasper_ok_at: "2026-10-27T08:00:00.000Z", change_note: "Fixture note", change_by: "kasper" });
+const newCut = await step({ action: "version_new_cut", letter: "E" }, "creative");
+ok(newCut.body.ok === true && v("E").status === "waiting" && v("E").revision === eRev + 1 && !v("E").smm_ok_at && !v("E").kasper_ok_at && !v("E").change_note,
+  "an editor's New cut ready puts Video E back to waiting, every OK cleared, for the SMM and Kasper again (" + newCut.status + " " + newCut.body.error + ")");
+const newCutAgain = await step({ action: "version_new_cut", letter: "E" }, "creative");
+ok(newCutAgain.status === 400 && newCutAgain.body.error === "version_not_change_asked", "New cut ready only on a version with a change asked");
+const creativeDrop = await step({ action: "version_drop", letter: "B" }, "creative");
+ok(creativeDrop.status === 403 && creativeDrop.body.error === "role_not_allowed", "an editor's key cannot drop a version, pick or start the trial");
+// All or nothing: a row the studio touched mid-write puts back the rows already written.
+tables.calendar_posts.push({ id: "p3", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/p3-a", video_deliverable_id: null });
+for (const l of ["A", "B", "C"]) tables.studio_trial_versions.push({ ...v("A"), id: "p3" + l, letter: l, post_id: "p3", status: "waiting", frame_url: "https://f.io/p3-" + l.toLowerCase(), smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, change_by: null, change_note: null, change_at: null, trial_ends_at: null, updated_at: "2026-10-27T09:00:00.000Z" });
+await step({ action: "switch_set", enabled: true, post_id: "p3" });
+moved.id = "p3C";
+const half = await step({ action: "answer", stage: "smm", kind: "approve_all", post_id: "p3" });
+const p3 = (l: string) => tables.studio_trial_versions.find((r) => r.id === "p3" + l)!;
+ok(half.status === 409 && half.body.error === "conflict" && !p3("A").smm_ok_at && !p3("B").smm_ok_at && p3("A").updated_at === "2026-10-27T09:00:00.000Z",
+  "a row moved mid-write: the rows already written are put back, and the request answers conflict");
+
+// The winner is SyncView's alone (owner, 2026-10-27): a "winner" the studio writes on a row is never read.
+Object.assign(p3("B"), { status: "winner" }); Object.assign(p3("C"), { status: "lost" });
+const studioOnly = await step({ action: "read", post_id: "p3" }, "client-none");
+const soRows = (studioOnly.body.versions || []) as Row[];
+ok(studioOnly.body.ok === true && soRows.length === 3 && !soRows.some((r) => r.status === "winner"), "a studio-written winner with no winner letter on the card: the client still sees every version, none a winner");
+const soUndo = await step({ action: "winner_undo", post_id: "p3" });
+ok(soUndo.status === 400 && soUndo.body.error === "no_winner", "and there is no winner to undo");
+Object.assign(v("A"), { status: "winner" });
+const cardWins = await step({ action: "read" }, "client-none");
+const cwRows = (cardWins.body.versions || []) as Row[];
+ok(cwRows.length === 1 && cwRows[0].letter === "C" && cardWins.body.main_letter === "C", "the studio writing winner on Video A changes nothing: the card's letter (C) is the winner");
+const staffWins = await step({ action: "read" });
+ok(((staffWins.body.versions || []) as Row[]).find((r) => r.letter === "A")?.status === "lost", "staff see Video A as lost, as the card says");
+
+// A card the AI editor has not logged (found live, 2026-10-27): SyncView adds its versions itself.
+tables.calendar_posts.push({ id: "p4", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/p4-main", video_deliverable_id: null });
+tables.calendar_posts.push({ id: "p5", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "", video_deliverable_id: null });
+const p4 = () => tables.studio_trial_versions.filter((r) => r.post_id === "p4");
+await step({ action: "switch_set", enabled: true, post_id: "p4" });
+ok(p4().length === 1 && p4()[0].letter === "A" && p4()[0].frame_url === "https://f.io/p4-main" && p4()[0].batch === "p4" && p4()[0].video === "card",
+  "a card switched on with no version starts with Video A, the link it already carries");
+const addB = await step({ action: "version_add", post_id: "p4", link: "https://f.io/p4-b" }, "creative");
+ok(addB.body.ok === true && p4().some((r) => r.letter === "B" && r.frame_url === "https://f.io/p4-b" && r.status === "waiting")
+  && ((addB.body.versions || []) as Row[]).length === 2, "version_add adds Video B with its link (an editor's key may), and answers the two versions");
+const addDup = await step({ action: "version_add", post_id: "p4", link: "https://f.io/p4-b" });
+ok(addDup.status === 400 && addDup.body.error === "link_used_by_another_version", "a link another version already has is refused");
+const addClient = await step({ action: "version_add", post_id: "p4", link: "https://f.io/p4-c" }, "client-token");
+ok(addClient.status === 403 && p4().length === 2, "a client link cannot add a version");
+await step({ action: "switch_set", enabled: true, post_id: "p5" });
+const addFirst = await step({ action: "version_add", post_id: "p5", link: "https://f.io/p5-a" });
+ok(addFirst.status === 409 && addFirst.body.error === "attach_first" && !tables.studio_trial_versions.some((r) => r.post_id === "p5"),
+  "with no link on the card, the first version waits until the card carries its link (the page saves it first)");
+tables.calendar_posts.find((r) => r.id === "p5")!.asset_url = "https://f.io/p5-a";
+const addFirst2 = await step({ action: "version_add", post_id: "p5", link: "https://f.io/p5-a" });
+ok(addFirst2.body.ok === true && (addFirst2.body.changed as string[])[0] === "A", "then Video A is added");
+
+// The studio logs this card after SyncView seeded its Video A: still one Video A (Codex on PR 2373).
+tables.studio_trial_versions.push({ ...p4()[0], id: "studio-p4-a", batch: "Fixture batch", video: "9", frame_url: "https://f.io/p4-studio-a", created_at: "2099-01-01T00:00:00.000Z" });
+const afterStudio = await step({ action: "read", post_id: "p4" });
+const asRows = (afterStudio.body.versions || []) as Row[];
+ok(asRows.filter((r) => r.letter === "A").length === 1 && asRows.find((r) => r.letter === "A")!.id !== "studio-p4-a", "a later studio row for the same letter is not a second Video A");
+
+// A card whose video sub-issue is named as live names it, "del_<uuid>" (found live, 2026-10-27: every add answered
+// write_failed, because studio_trial_versions.deliverable_id is a uuid column).
+tables.calendar_posts.push({ id: "p6", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/p6-main", video_deliverable_id: "del_66666666-6666-4666-8666-666666666666" });
+tables.deliverables.push({ id: "del_66666666-6666-4666-8666-666666666666", file_url: "https://f.io/p6-main" });
+const p6 = () => tables.studio_trial_versions.filter((r) => r.post_id === "p6");
+await step({ action: "switch_set", enabled: true, post_id: "p6" });
+ok(p6().length === 1 && p6()[0].letter === "A" && p6()[0].deliverable_id === "66666666-6666-4666-8666-666666666666", "a card with a del_ sub-issue starts with Video A, its sub-issue stored as the uuid");
+const addP6 = await step({ action: "version_add", post_id: "p6", link: "https://f.io/p6-b" });
+ok(addP6.body.ok === true && p6().length === 2, "and version_add adds Video B there (" + addP6.status + " " + addP6.body.error + ")");
+
+// Sent for approval today's way, before any version went through the SMM (Sidney, 2026-10-27): the card is at Client
+// Approval, so the client link answers each version, and a staff read says each one is ready for the client.
+tables.calendar_posts.push({ id: "p7", client: "fixtureclient", video_status: "Kasper Approval", asset_url: "https://f.io/p7-main", video_deliverable_id: null });
+const p7 = () => tables.studio_trial_versions.filter((r) => r.post_id === "p7");
+await step({ action: "switch_set", enabled: true, post_id: "p7" });
+await step({ action: "version_add", post_id: "p7", link: "https://f.io/p7-b" });
+const p7Early = await step({ action: "answer", post_id: "p7", kind: "approve", letter: "B" }, "client-none");
+ok(p7Early.status === 400 && p7Early.body.error === "stage_order", "a card still at Kasper Approval: the client waits for its turn");
+const p7Kasper = await step({ action: "answer", post_id: "p7", stage: "kasper", kind: "approve", letter: "B" }, "admin");
+ok(p7Kasper.body.ok === true && !!p7().find((r) => r.letter === "B")!.kasper_ok_at, "sent to Kasper with no version through the SMM: Kasper answers Video B");
+tables.calendar_posts.find((r) => r.id === "p7")!.video_status = "Client Approval";
+const p7Read = await step({ action: "read", post_id: "p7" }, "client-none");
+ok(((p7Read.body.versions || []) as Row[]).length === 2 && ((p7Read.body.versions || []) as Row[]).every((r) => r.ready === true), "sent on to the client: a client read says both versions are ready");
+const p7Client = await step({ action: "answer", post_id: "p7", kind: "approve_all" }, "client-none");
+ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and the client's Approve all approves them (" + p7Client.status + " " + p7Client.body.error + ")");
+// SPEED (session Swift, OPEN_REPAIRS 554). The owner found every trial action slow: each request waited on about eight
+// database answers one after another, and Production's read on every version link's check (about 2 s live). Here
+// every database answer takes 100 ms, so a request's time counts the answers it waited on in a row. Today: two for a
+// read, four for a write (the card's winner adds one), and a link check never holds a budgeted read past its budget.
+{
+  const RT = 100;
+  tables.calendar_posts.push({ id: "p20", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/p20-a", video_deliverable_id: "20202020-2020-4020-8020-202020202020" });
+  tables.deliverables.push({ id: "20202020-2020-4020-8020-202020202020", file_url: "https://f.io/p20-a" });
+  tables.trial_reel_cards.push({ client: "fixtureclient", post_id: "p20", enabled: true, winner_letter: null });
+  ["A", "B", "C"].forEach((l, i) => tables.studio_trial_versions.push({ ...v("A"), id: "p20" + l, letter: l, post_id: "p20", status: "waiting",
+    frame_url: "https://f.io/p20-" + l.toLowerCase(), smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, created_at: "2026-10-27T09:00:0" + i + ".000Z", updated_at: "2026-10-27T09:00:0" + i + ".000Z" }));
+  // The providers answer slowly here (live: about 2 s for a Frame.io link and its redirects).
+  const slowFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "127.0.0.1") return slowFetch(input, init);
+    providerCalls++;
+    return new Promise<Response>((r) => setTimeout(() => r(new Response("<html>Frame.io review</html>", { status: 200, headers: { "content-type": "text/html" } })), 1500));
+  }) as typeof fetch;
+  latency.ms = RT;
+  const timed = async (body: Row, who: "smm" | "admin" = "admin") => {
+    const t0 = performance.now();
+    const r = await step({ post_id: "p20", ...body }, who);
+    return { ...r, trips: (performance.now() - t0) / RT };
+  };
+  const plan: [string, Row, number][] = [
+    ["read", { action: "read" }, 2.5],
+    ["list", { action: "list", post_id: "" }, 3.5],
+    ["drop", { action: "version_drop", letter: "C" }, 4.5],
+    ["restore", { action: "version_restore", letter: "C" }, 4.5],
+    ["paste a link", { action: "version_link_set", letter: "B", link: "https://f.io/p20-b2" }, 4.5],
+    ["approve", { action: "answer", stage: "smm", kind: "approve", letter: "B" }, 4.5],
+    ["add a version", { action: "version_add", link: "https://f.io/p20-d" }, 4.5],
+    ["switch", { action: "switch_set", enabled: true }, 3.5],
+  ];
+  for (const [name, body, most] of plan) {
+    const r = await timed(body);
+    ok(r.body.ok === true && r.trips <= most, name + ": answers after " + r.trips.toFixed(1) + " database answers in a row (at most " + most + "; " + r.status + " " + (r.body.error || "") + ")");
+  }
+  const first = await timed({ action: "read", probe: true, probe_budget_ms: 250 });
+  const fs = (first.body.link_states || {}) as Record<string, Row>;
+  ok(first.body.ok === true && first.trips * RT < 2 * RT + 250 + 150 && first.body.probe_pending === true && fs.A?.state === "checking",
+    "Production's first read answers within its budget (" + Math.round(first.trips * RT) + " ms), the links it is still checking as \"checking\"");
+  const callsAfterFirst = providerCalls;
+  const second = await timed({ action: "read", probe: true });
+  const ss = (second.body.link_states || {}) as Record<string, Row>;
+  ok(ss.A?.state === "available" && !second.body.probe_pending && providerCalls === callsAfterFirst,
+    "its follow-up read joins the checks already running instead of starting them again, and gets their verdicts");
+  const third = await timed({ action: "read", probe: true, probe_budget_ms: 250 });
+  ok(!third.body.probe_pending && (third.body.link_states as Record<string, Row>).A?.state === "available" && third.trips <= 2.5, "a page reopened at once gets the kept verdicts in the first read");
+  latency.ms = 0;
+  globalThis.fetch = slowFetch;
+}
+
+// One live version left (Trialeyes E16, Supervisor's call, 2026-10-29): Posted makes it the winner at once, with no
+// 24 h trial and no trophy step, and the card's winner is written; the client then sees only it.
+{
+  for (const r of tables.studio_trial_versions) {
+    Object.assign(r, r.letter === "A"
+      ? { status: "approved", posted_at: null, trial_ends_at: null, client_pass_at: null, frame_url: "https://f.io/fixture-one" }
+      : { status: "dropped", posted_at: null, trial_ends_at: null });
+  }
+  tables.deliverables[0].file_url = "https://f.io/fixture-one";
+  tables.trial_reel_cards[0].winner_letter = null;
+  Object.assign(tables.calendar_posts[0], { video_status: "Approved", video_status_at: "2026-10-29T09:00:00.000Z" });
+  const before = await step({ action: "read" });
+  ok(before.body.ok === true && v("A").status === "approved", "one live version, not Posted yet: nothing starts");
+  Object.assign(tables.calendar_posts[0], { video_status: "Posted", video_status_at: "2026-10-29T10:00:00.000Z" });
+  const one = await step({ action: "read" });
+  ok(one.body.ok === true && v("A").status === "winner" && !v("A").trial_ends_at && tables.trial_reel_cards[0].winner_letter === "A" && one.body.winner_letter === "A",
+    "one live version: Posted makes it the winner at once, no 24 h trial (" + v("A").status + ", winner " + tables.trial_reel_cards[0].winner_letter + ")");
+  ok(tables.calendar_post_events.some((e) => e.action === "trial_winner_set"), "with a winner_set ledger row");
+}
+
+// Codex on #2444: the card's winner write refused once must never leave the card stuck (a version row saying winner,
+// read as on trial with no 24 h, so nothing retries and no pick shows). The next read makes A the winner.
+{
+  for (const r of tables.studio_trial_versions) {
+    Object.assign(r, r.letter === "A"
+      ? { status: "approved", posted_at: null, trial_ends_at: null, client_pass_at: null, frame_url: "https://f.io/fixture-one" }
+      : { status: "dropped", posted_at: null, trial_ends_at: null });
+  }
+  tables.trial_reel_cards[0].winner_letter = null;
+  Object.assign(tables.calendar_posts[0], { video_status: "Posted", video_status_at: "2026-10-29T10:00:00.000Z" });
+  refuse.trial_reel_cards = 1;
+  const failed = await step({ action: "read" });
+  ok(failed.body.ok === true && tables.trial_reel_cards[0].winner_letter === null && v("A").status === "approved",
+    "a refused winner write leaves the card as read: A still approved, no winner (" + v("A").status + ", winner " + tables.trial_reel_cards[0].winner_letter + ")");
+  refuse.trial_reel_cards = 0;
+  const again = await step({ action: "read" });
+  ok(again.body.ok === true && v("A").status === "winner" && tables.trial_reel_cards[0].winner_letter === "A" && again.body.winner_letter === "A",
+    "the next read makes A the winner (" + v("A").status + ", winner " + tables.trial_reel_cards[0].winner_letter + ")");
+}
+// Codex on #2445: the version changed between the read and the write (the studio, or another request), so its write
+// is refused as a conflict: the card's winner written first is taken back, never left naming a cut nobody approved.
+{
+  for (const r of tables.studio_trial_versions) {
+    Object.assign(r, r.letter === "A"
+      ? { status: "approved", posted_at: null, trial_ends_at: null, client_pass_at: null, frame_url: "https://f.io/fixture-one" }
+      : { status: "dropped", posted_at: null, trial_ends_at: null });
+  }
+  tables.trial_reel_cards[0].winner_letter = null;
+  moved.id = "vA";
+  const conflict = await step({ action: "read" });
+  ok(conflict.body.ok === true && tables.trial_reel_cards[0].winner_letter === null && v("A").status === "approved",
+    "a version changed mid-read: its write is refused and the card's winner is taken back (" + v("A").status + ", winner " + tables.trial_reel_cards[0].winner_letter + ")");
+  moved.id = "";
+  const after = await step({ action: "read" });
+  ok(after.body.ok === true && v("A").status === "winner" && tables.trial_reel_cards[0].winner_letter === "A", "the next read, on the version as it now is, makes A the winner");
+}
+
+// A card already stuck by the old order (a "winner" row, no card winner): the next read heals it.
+{
+  for (const r of tables.studio_trial_versions) {
+    Object.assign(r, r.letter === "A"
+      ? { status: "winner", posted_at: "2026-10-29T10:00:00.000Z", trial_ends_at: null, client_pass_at: null, frame_url: "https://f.io/fixture-one" }
+      : { status: "dropped", posted_at: null, trial_ends_at: null });
+  }
+  tables.trial_reel_cards[0].winner_letter = null;
+  const healed = await step({ action: "read" });
+  ok(healed.body.ok === true && tables.trial_reel_cards[0].winner_letter === "A" && healed.body.winner_letter === "A" && v("A").status === "winner",
+    "a card already stuck (winner row, no card winner) is healed by the next read (winner " + tables.trial_reel_cards[0].winner_letter + ")");
+}
+
+// Per-version routing (Sidney, 2026-10-29): each version has its own place, the client sees and answers only versions
+// through the team, and a reviewer is done once nothing waits for them and one version passed them.
+{
+  const NOW = "2026-10-29T12:00:00.000Z";
+  const set = (l: string, over: Row) => Object.assign(v(l), { status: "waiting", smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null,
+    change_by: null, change_note: null, change_at: null, posted_at: null, trial_ends_at: null, frame_url: "https://f.io/fixture-" + l.toLowerCase() }, over);
+  set("A", { smm_ok_at: NOW, kasper_ok_at: NOW });
+  set("B", { smm_ok_at: NOW });
+  set("C", {});
+  set("D", { status: "dropped" });
+  set("E", { status: "dropped" });
+  tables.trial_reel_cards[0].winner_letter = null;
+  Object.assign(tables.calendar_posts[0], { video_status: "Client Approval", asset_url: "https://f.io/fixture-a" });
+  tables.deliverables[0].file_url = "https://f.io/fixture-a";
+  const cRead = await step({ action: "read" }, "client-token");
+  const ready = ((cRead.body.versions || []) as Row[]).filter((x) => x.ready).map((x) => x.letter).join();
+  ok(cRead.body.ok === true && ready === "A", "the client link: only A has come through the team; B is still with Kasper, C with the SMM (" + ready + ")");
+  const early = await step({ action: "answer", stage: "client", kind: "approve", letter: "B" }, "client-token");
+  ok(early.status === 400 && early.body.error === "stage_order" && !v("B").client_ok_at, "the client cannot answer B while it is with Kasper (" + early.status + " " + early.body.error + ")");
+  const sRead = await step({ action: "read" });
+  const places = ((sRead.body.versions || []) as Row[]).map((x) => x.letter + ":" + x.place).join();
+  ok(places === "A:client,B:kasper,C:smm,D:dropped,E:dropped", "the staff read says where each version is (" + places + ")");
+  // At Kasper's stage: A and C through him, B asked to change: he is done, so the card goes on to the client now.
+  Object.assign(tables.calendar_posts[0], { video_status: "Kasper Approval" });
+  set("B", { status: "change asked", change_by: "kasper", change_note: "Fictional note", change_at: NOW, smm_ok_at: NOW });
+  set("C", { smm_ok_at: NOW, kasper_ok_at: NOW });
+  const kRead = await step({ action: "read" });
+  ok(kRead.body.stages_done && (kRead.body.stages_done as Row).kasper === true, "A and C through Kasper, B waiting for its new cut: Kasper is done, the card goes on");
+  set("C", { smm_ok_at: NOW });
+  const kWait = await step({ action: "read" });
+  ok((kWait.body.stages_done as Row).kasper === false, "C still waits for Kasper: he is not done");
+}
+
+// V1 (plan combined.md, D1): a version's status set with the card's own picker, through the real function.
+{
+  tables.calendar_posts.push({ id: "pv1", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/pv1-a", video_deliverable_id: null });
+  for (const l of ["A", "B"]) tables.studio_trial_versions.push({ ...v("A"), id: "pv1" + l, letter: l, post_id: "pv1", status: "waiting", frame_url: "https://f.io/pv1-" + l.toLowerCase(), revision: 0, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null, trial_ends_at: null, updated_at: "2026-11-02T09:00:00.000Z" });
+  await step({ action: "switch_set", enabled: true, post_id: "pv1" });
+  const pv1 = (l: string) => tables.studio_trial_versions.find((r) => r.id === "pv1" + l)!;
+  const ev0 = tables.calendar_post_events.length;
+  const set = await step({ action: "version_status_set", post_id: "pv1", letter: "B", status: "Approved" });
+  ok(set.body.ok === true && pv1("B").status === "approved" && !!pv1("B").smm_ok_at && !!pv1("B").kasper_ok_at && !!pv1("B").client_ok_at && pv1("A").status === "waiting",
+    "V1: the SMM sets Video B straight to Approved: all three OKs, Video A untouched (" + set.status + " " + set.body.error + ")");
+  const rows = tables.calendar_post_events.slice(ev0).filter((e) => e.post_id === "pv1" && e.action !== "trial_on");
+  ok(rows.length === 1 && rows[0].action === "trial_status" && rows[0].component === "video" && rows[0].from_status === "For SMM Approval"
+    && rows[0].to_status === "Approved" && rows[0].source === "trial-reels" && (rows[0].payload as Row).letter === "B",
+    "V1: one trial_status ledger row, in the card's words (" + JSON.stringify(rows.map((r) => r.action)) + ")");
+  ok(((set.body.versions || []) as Row[]).find((r) => r.letter === "B")?.card_status === "Approved", "V1: the answer names B's status in the card's words");
+  ok(tables.calendar_posts.find((c) => c.id === "pv1")!.video_status === "For SMM Approval", "V1: the card's own status is never written");
+  const admin = await step({ action: "version_status_set", post_id: "pv1", letter: "A", status: "Kasper Approval" }, "admin");
+  ok(admin.body.ok === true && !!pv1("A").smm_ok_at && !pv1("A").kasper_ok_at, "V1: an admin key may set it too");
+  const creative = await step({ action: "version_status_set", post_id: "pv1", letter: "A", status: "Approved" }, "creative");
+  ok(creative.status === 403 && creative.body.error === "role_not_allowed" && pv1("A").status === "waiting", "V1: an editor's key may not");
+  const client = await step({ action: "version_status_set", post_id: "pv1", letter: "A", status: "Approved" }, "client-token");
+  ok(client.status === 403 && client.body.error === "staff_only", "V1: a client link may not");
+  const posted = await step({ action: "version_status_set", post_id: "pv1", letter: "A", status: "Posted" });
+  ok(posted.status === 400 && posted.body.error === "status_invalid", "V1: Posted stays card-only");
+  const evN = tables.calendar_post_events.length;
+  const same = await step({ action: "version_status_set", post_id: "pv1", letter: "B", status: "Approved" });
+  ok(same.body.ok === true && tables.calendar_post_events.length === evN, "V1: the same status again writes no ledger row");
+}
+
+// V3 (plan combined.md): a version's own thumbnail and caption, through the real function.
+{
+  tables.calendar_posts.push({ id: "pv3", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/pv3-a", video_deliverable_id: null,
+    thumbnail_url: "https://e.example/pv3-card.jpg", caption: "Card words" });
+  const pv3row = (l: string, over: Row = {}) => ({ ...v("A"), id: "pv3" + l, letter: l, post_id: "pv3", status: "waiting", frame_url: "https://f.io/pv3-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null, trial_ends_at: null,
+    updated_at: "2026-11-02T09:00:00.000Z", ...over });
+  for (const l of ["A", "B"]) { const r = pv3row(l); delete (r as Row).thumbnail_url; delete (r as Row).caption; tables.studio_trial_versions.push(r); }
+  await step({ action: "switch_set", enabled: true, post_id: "pv3" });
+  const pv3 = (l: string) => tables.studio_trial_versions.find((r) => r.id === "pv3" + l)!;
+  const off = await step({ action: "version_fields_set", post_id: "pv3", letter: "B", caption: "B words" });
+  ok(off.status === 403 && off.body.error === "fields_off", "V3: with trial_versions_v2 off, a version's fields are refused (" + off.status + " " + off.body.error + ")");
+  const offPart = await step({ action: "answer", post_id: "pv3", stage: "smm", kind: "change", letter: "B", note: "Brighter", part: "thumbnail" });
+  ok(offPart.status === 403 && offPart.body.error === "fields_off" && pv3("B").status === "waiting",
+    "V4: with trial_versions_v2 off, a change on a version's thumbnail is refused and writes nothing (" + offPart.status + " " + offPart.body.error + ")");
+  tables.syncview_runtime_flags.push({ key: "trial_versions_v2", value: { clients: ["fixtureclient"] } });
+  const early = await step({ action: "version_fields_set", post_id: "pv3", letter: "B", caption: "B words" });
+  ok(early.status === 503 && early.body.error === "fields_unavailable" && !("caption" in pv3("B")), "V3: before F2's columns exist, refused and nothing written");
+  for (const l of ["A", "B"]) Object.assign(pv3(l), { thumbnail_url: null, caption: null });
+  const set = await step({ action: "version_fields_set", post_id: "pv3", letter: "B", caption: "B words" }, "creative");
+  ok(set.body.ok === true && pv3("B").caption === "B words" && pv3("B").thumbnail_url === null, "V3: an editor sets Video B's caption; its thumbnail stays the card's");
+  const rows = (set.body.versions || []) as Row[];
+  const eff = (l: string) => (rows.find((r) => r.letter === l)?.effective || {}) as Row;
+  ok(eff("B").caption === "B words" && eff("B").thumbnail_url === "https://e.example/pv3-card.jpg" && eff("A").caption === "Card words",
+    "V3: the read's effective fields: B's own caption, the card's thumbnail; A reads the card");
+  const onCard = await step({ action: "version_fields_set", post_id: "pv3", letter: "A", caption: "x" });
+  ok(onCard.status === 409 && onCard.body.error === "version_is_card", "V3: the version on the card is set on the card, not here");
+  const client = await step({ action: "version_fields_set", post_id: "pv3", letter: "B", caption: "x" }, "client-token");
+  ok(client.status === 403 && client.body.error === "staff_only", "V3: a client link may not");
+  const cRead = await step({ action: "read", post_id: "pv3" }, "client-token");
+  const cB = ((cRead.body.versions || []) as Row[]).find((r) => r.letter === "B") as Row;
+  ok(cB && (cB.effective as Row).caption === "B words" && !("caption" in cB), "V3: a client read carries B's effective fields, not its own columns");
+  ok(tables.calendar_posts.find((c) => c.id === "pv3")!.caption === "Card words", "V3: the card's own caption is never written by trial-reels");
+  // V4: a change on one part of a version, through the real function.
+  const badPart = await step({ action: "answer", post_id: "pv3", stage: "smm", kind: "change", letter: "B", note: "x", part: "sound" });
+  ok(badPart.status === 400 && badPart.body.error === "part_invalid" && pv3("B").status === "waiting", "V4: an unknown part is refused");
+  const thumbChg = await step({ action: "answer", post_id: "pv3", stage: "smm", kind: "change", letter: "B", note: "Brighter", part: "thumbnail" });
+  const tB = ((thumbChg.body.versions || []) as Row[]).find((r) => r.letter === "B") as Row;
+  ok(thumbChg.body.ok === true && pv3("B").status === "change asked" && pv3("B").change_part === "thumbnail" && tB && tB.change_part === "thumbnail",
+    "V4: the SMM's change on Video B's thumbnail is stored and read back with its part (" + thumbChg.status + " " + thumbChg.body.error + ")");
+  const cut = await step({ action: "version_new_cut", post_id: "pv3", letter: "B" }, "creative");
+  ok(cut.body.ok === true && pv3("B").status === "waiting" && pv3("B").change_part === null, "V4: the new cut clears the part with the change");
+}
+
+// V2 (plan combined.md): several versions from a Frame folder in one write, through the real function. Own card id pv2.
+{
+  tables.calendar_posts.push({ id: "pv2", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/pv2-a", video_deliverable_id: null });
+  tables.studio_trial_versions.push({ ...v("A"), id: "pv2A", letter: "A", post_id: "pv2", status: "waiting", frame_url: "https://f.io/pv2-a", revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null, trial_ends_at: null,
+    updated_at: "2026-11-02T09:00:00.000Z" });
+  await step({ action: "switch_set", enabled: true, post_id: "pv2" });
+  const rowsOf = () => tables.studio_trial_versions.filter((r) => r.post_id === "pv2");
+  const F = (n: number) => "https://next.frame.io/share/fixture-share/view/fixture-pv2-" + n;
+  const ev0 = tables.calendar_post_events.filter((e) => e.post_id === "pv2" && e.action === "trial_versions_import").length;
+  const bad = await step({ action: "versions_import", post_id: "pv2", items: [{ letter: "B", link: F(1) }, { letter: "C", link: "https://example.com/x" }] }, "creative");
+  ok(bad.status === 400 && bad.body.error === "link_host_unsupported" && rowsOf().length === 1, "V2: one bad row refuses the whole import and writes nothing (" + bad.status + " " + bad.body.error + ")");
+  const onCard = await step({ action: "versions_import", post_id: "pv2", items: [{ letter: "A", link: F(9) }] });
+  ok(onCard.status === 409 && onCard.body.error === "version_is_card", "V2: the version on the card is not changed by an import");
+  const imp = await step({ action: "versions_import", post_id: "pv2", items: [{ letter: "B", link: F(1) }, { letter: "C", link: F(2) }] }, "creative");
+  ok(imp.body.ok === true && rowsOf().map((r) => r.letter + "=" + r.frame_url).sort().join() === ["A=https://f.io/pv2-a", "B=" + F(1), "C=" + F(2)].join(),
+    "V2: an editor imports B and C in one write (" + imp.status + " " + imp.body.error + ")");
+  ok(((imp.body.versions || []) as Row[]).map((r) => r.letter).join() === "A,B,C", "V2: the answer lists A, B and C");
+  ok(tables.calendar_post_events.filter((e) => e.post_id === "pv2" && e.action === "trial_versions_import").length === ev0 + 2, "V2: one ledger row per version imported");
+  const client = await step({ action: "versions_import", post_id: "pv2", items: [{ letter: "D", link: F(3) }] }, "client-token");
+  ok(client.status === 403 && client.body.error === "staff_only" && rowsOf().length === 3, "V2: a client link may not import");
+  ok(tables.calendar_posts.find((c) => c.id === "pv2")!.asset_url === "https://f.io/pv2-a", "V2: the card's link is never written by an import");
+}
+
+// expected_revision (plan 2026-11-trial-version-card 16.6, round 9 M3), through the real function. Own card ids pr1 (v1)
+// and pr2 (v2: its switch row says rules v2, card letter A).
+{
+  const row = (pid: string, l: string, over: Row = {}) => ({ ...v("A"), id: pid + l, letter: l, post_id: pid, status: "waiting", frame_url: "https://f.io/" + pid + "-" + l.toLowerCase(),
+    revision: 0, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts: null, updated_at: "2026-11-09T09:00:00.000Z", ...over });
+  tables.calendar_posts.push({ id: "pr1", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/pr1-a", video_deliverable_id: null });
+  tables.studio_trial_versions.push(row("pr1", "A"), row("pr1", "B", { revision: 2 }));
+  await step({ action: "switch_set", enabled: true, post_id: "pr1" });
+  const at = (pid: string, l: string) => tables.studio_trial_versions.find((r) => r.id === pid + l)!;
+  const stale = await step({ action: "answer", post_id: "pr1", stage: "smm", kind: "approve", letter: "B", expected_revision: 1 });
+  ok(stale.status === 409 && stale.body.error === "conflict" && !at("pr1", "B").smm_ok_at, "revision (v1): an approve made before B's new cut is refused, conflict, nothing written (" + stale.status + " " + stale.body.error + ")");
+  const fresh = await step({ action: "answer", post_id: "pr1", stage: "smm", kind: "approve", letter: "B", expected_revision: 2 });
+  ok(fresh.body.ok === true && !!at("pr1", "B").smm_ok_at, "revision (v1): made against B's current revision, it goes through");
+  const none = await step({ action: "answer", post_id: "pr1", stage: "smm", kind: "approve", letter: "A" });
+  ok(none.body.ok === true, "revision: left out (pages from before), nothing is checked");
+  const obj = await step({ action: "version_status_set", post_id: "pr1", letter: "A", status: "Approved", expected_revision: { part: "video", rev: 0 } });
+  ok(obj.status === 400 && obj.body.error === "expected_revision_invalid", "revision: {part, rev} on a v1 card is refused, never guessed");
+
+  tables.calendar_posts.push({ id: "pr2", client: "fixtureclient", video_status: "Client Approval", asset_url: "https://f.io/pr2-a", video_deliverable_id: null,
+    thumbnail_url: "https://e.example/pr2-card.jpg", caption: "Card words", cta: null });
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const p = (rev: number) => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev, approved_value: null });
+  tables.studio_trial_versions.push(row("pr2", "A", { parts: { video: p(0), thumbnail: p(0), caption: p(0) } }),
+    row("pr2", "B", { caption: "B words", parts: { video: p(0), thumbnail: p(0), caption: p(2) } }));
+  await step({ action: "switch_set", enabled: true, post_id: "pr2" });
+  Object.assign(tables.trial_reel_cards.find((c) => c.post_id === "pr2")!, { rules: "v2", card_letter: "A" });
+  const read = await step({ action: "read", post_id: "pr2" });
+  const revsB = (((read.body.versions || []) as Row[]).find((r) => r.letter === "B") || {}).revs;
+  ok(JSON.stringify(revsB) === JSON.stringify({ video: 0, thumbnail: 0, caption: 2 }), "revision (v2): the read gives each part's rev (" + JSON.stringify(revsB) + ")");
+  const held = await step({ action: "answer", post_id: "pr2", kind: "change", letter: "B", part: "caption", note: "Shorter", expected_revision: { part: "caption", rev: 1 } }, "client-token");
+  ok(held.status === 409 && held.body.error === "version_moved" && !(at("pr2", "B").parts as Row & { caption: Row }).caption.change,
+    "revision (v2): a client's held caption change made before the caption restarted is refused, version_moved, nothing written (" + held.status + " " + held.body.error + ")");
+  const staffStale = await step({ action: "answer", post_id: "pr2", stage: "client", kind: "approve", letter: "B", part: "caption", expected_revision: { part: "caption", rev: 1 } }, "admin");
+  ok(staffStale.status === 409 && staffStale.body.error === "conflict", "revision (v2): the same from a staff key reads conflict");
+  const other = await step({ action: "answer", post_id: "pr2", kind: "approve", letter: "B", part: "video", expected_revision: { part: "video", rev: 0 } }, "client-token");
+  ok(other.body.ok === true && !!((at("pr2", "B").parts as Record<string, Row>).video.client_ok_at),
+    "revision (v2): a restart on the caption does not move the video: the client's approve of B's video goes through (" + other.status + " " + other.body.error + ")");
+  const bad = await step({ action: "answer", post_id: "pr2", stage: "smm", kind: "approve", letter: "B", expected_revision: { part: "sound", rev: 0 } });
+  ok(bad.status === 400 && bad.body.error === "expected_revision_invalid", "revision (v2): an unknown part is refused");
+}
+
+// Kasper's history on a v2 card (plan step 1b, round 16 H1), through the real function: the ledger row of a move past
+// Kasper by someone else says so, with the part and the letter. Own card id ph1.
+{
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const p = (o: Row) => ({ smm_ok_at: T0, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
+  const row = (l: string) => ({ ...v("A"), id: "ph1" + l, letter: l, post_id: "ph1", status: "waiting", frame_url: "https://f.io/ph1-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts: { video: p({}), thumbnail: p({}), caption: p({}) }, updated_at: "2026-11-09T09:00:00.000Z" });
+  tables.calendar_posts.push({ id: "ph1", client: "fixtureclient", video_status: "Kasper Approval", asset_url: "https://f.io/ph1-a", video_deliverable_id: null,
+    thumbnail_url: null, caption: "Card words", cta: null });
+  tables.studio_trial_versions.push(row("A"), row("B"));
+  await step({ action: "switch_set", enabled: true, post_id: "ph1" });
+  Object.assign(tables.trial_reel_cards.find((c) => c.post_id === "ph1")!, { rules: "v2", card_letter: "A" });
+  const ev0 = tables.calendar_post_events.length;
+  const set = await step({ action: "version_status_set", post_id: "ph1", letter: "B", status: "Client Approval" });
+  const led = tables.calendar_post_events.slice(ev0).filter((e) => e.post_id === "ph1" && e.source === "trial-reels");
+  const pay = (led[0] && led[0].payload) as Row | undefined;
+  ok(set.body.ok === true && led.length === 1 && !!pay && pay.letter === "B" && pay.kasper_skipped === true && JSON.stringify(pay.parts_skipped) === JSON.stringify(["video"]) && pay.to_word === "Client Approval",
+    "history: the SMM sets B (its video, the status pick's part) to Client Approval past Kasper: its ledger row says kasper_skipped, with the part (" + JSON.stringify(pay) + ")");
+}
+
+// S1 and Q1 (plan 2026-11-trial-version-card, step 1b), through the real function. Own card id ps1: a v2 card that is
+// Scheduled, A approved, B sent back to the client.
+{
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const p = (o: Row) => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
+  const row = (l: string, parts: Row) => ({ ...v("A"), id: "ps1" + l, letter: l, post_id: "ps1", status: "waiting", frame_url: "https://f.io/ps1-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z" });
+  tables.calendar_posts.push({ id: "ps1", client: "fixtureclient", video_status: "Scheduled", asset_url: "https://f.io/ps1-a", video_deliverable_id: null,
+    thumbnail_url: null, caption: "Card words", cta: null });
+  tables.studio_trial_versions.push(row("A", { video: p({ client_ok_at: T0 }), thumbnail: p({ client_ok_at: T0 }), caption: p({ client_ok_at: T0 }) }),
+    row("B", { video: p({}), thumbnail: p({ client_ok_at: T0 }), caption: p({ client_ok_at: T0 }) }));
+  await step({ action: "switch_set", enabled: true, post_id: "ps1" });
+  Object.assign(tables.trial_reel_cards.find((c) => c.post_id === "ps1")!, { rules: "v2", card_letter: "A" });
+  const at = (l: string) => tables.studio_trial_versions.find((r) => r.id === "ps1" + l)!;
+  const change = await step({ action: "answer", post_id: "ps1", kind: "change", letter: "B", part: "video", note: "Shorter" }, "client-token");
+  ok(change.status === 409 && change.body.error === "card_scheduled", "S1: on a Scheduled v2 card a client change is refused (" + change.status + " " + change.body.error + ")");
+  const pass = await step({ action: "answer", post_id: "ps1", kind: "pass", letter: "B" }, "client-token");
+  ok(pass.status === 409 && pass.body.error === "card_scheduled", "S1: ... and \"Not this one\" too");
+  const notSent = await step({ action: "answer", post_id: "ps1", kind: "approve", letter: "A", part: "video" }, "client-token");
+  ok(notSent.status === 409 && notSent.body.error === "card_scheduled", "Q1: an Approve on a version nothing sent back is refused");
+  const sentBack = await step({ action: "answer", post_id: "ps1", kind: "approve", letter: "B", part: "video" }, "client-token");
+  ok(sentBack.body.ok === true && !!((at("B").parts as Record<string, Row>).video.client_ok_at),
+    "Q1: the client's Approve on the version sent back to them goes through (" + sentBack.status + " " + sentBack.body.error + ")");
+}
+
+console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));
+await db.shutdown();
+if (failures.length) Deno.exit(1);

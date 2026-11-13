@@ -1,0 +1,1135 @@
+import { currentNav } from './065-core-nav-intake-state.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
+import {
+  svAlsoSeesNames, svClientKey, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients
+} from './098-smm-clients.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, SMM_WEEKLY_REPORTS_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _srpState } from './112-smm-weekly-reports.js';
+import { _calCommentsForView, calClientSlug } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
+import { _calV2Client } from './150-calendar-hydration-import.js';
+import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svTrialListSharedMany } from './189-trial-reels-card.js';
+import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
+    /* TODAY (owner design 2026-09-27, session Compass).
+     *
+     * One summary page per person: what is waiting on YOU right now, pulled
+     * from the tabs that already hold it. It reads only; it never writes and it
+     * has no checkboxes. A card leaves the page by itself when its status moves
+     * on (you approved it, the editor sent it back, and so on), and lands in
+     * "Cleared today".
+     *
+     *   SMM and admin: five jobs as rings (to approve, missing links, captions
+     *     to write, to schedule, dates to move), or a walk-through that takes
+     *     one upcoming post at a time.
+     *   Video and graphics: their own queue (urgent, changes, to do) as a list
+     *     or a deck. Editors work in SyncLinear, so rows only open SyncLinear.
+     *
+     * Client scope follows the one shared rule in 098-smm-clients (the same
+     * rule the client dropdown's "My clients" uses): only current Clients Info
+     * clients, never a test client; anyone on the SMM roster, admins included,
+     * sees the clients it lists for them; an admin not on the roster sees all.
+     * An SMM with no clients listed gets a short note.
+     *
+     * Speed (owner feedback 2026-09-28): Today is a fast tab, so it mounts
+     * before the Analytics data and starts its own reads at once. The last
+     * answer is kept per person (memory and localStorage, like the other
+     * tabs' caches) and painted instantly on return; a quiet read then
+     * replaces it. Card changes arrive live over the same realtime client
+     * Calendar uses (deliverables and calendar_posts). If the
+     * roster or Clients Info cannot be read, the page says so and offers a
+     * retry rather than guessing. Today is a team tab: it ignores
+     * the shared client, but opening a card makes that card's client current. */
+    const TDY_VIEW_KEY = 'syncview_today_view';
+    const TDY_CACHE_KEY = 'syncview_today_cache_v1';   // { who, at, data } for the last signed-in person
+    const TDY_PAINT_KEY = 'syncview_today_paint_v1';   // { who, at, day, html }: the page itself, painted by the boot shell on a reload (030-body-shell)
+    const TDY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+    // Shape of the saved day and saved page. Bumped when what Today shows
+    // changes (2: the client chips), so a copy saved by older code is never
+    // painted and then visibly reshaped by the fresh read; the boot shell
+    // (030-body-shell) checks the same number.
+    const TDY_SAVED_V = 3;
+    const TDY_RT_DEBOUNCE_MS = 1500;
+    const TDY_OPEN = ['todo', 'in_progress', 'tweak', 'smm_approval'];
+    const TDY_PAST_EDIT = ['smm_approval', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
+    const TDY_PAST_SMM = ['kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
+    const TDY_STAGE = { todo: 0, in_progress: 0, tweak: 0, smm_approval: 1, kasper_approval: 2, client_approval: 3 };
+    // no-hardcoded-colors: allow-start (client avatar dots, same hues as the design mockups)
+    const TDY_PALETTE = ['#7c5cff', '#e1306c', '#0e9f8e', '#2f7de1', '#d98a12', '#5b6b82', '#c2410c', '#16a34a', '#9333ea', '#0891b2'];
+    // no-hardcoded-colors: allow-end
+    const tdyState = { gen: 0, data: null, day: '', error: '', view: '', walk: 0, skipped: [], who: '', loading: null, freshAt: 0, purges: 0, seq: 0, applied: 0, fromSaved: false };
+    let _tdyClientsInfo = null;   // Promise that settles once Clients Info has loaded (set at boot)
+
+    function _tdyIdentity() {
+        const id = _syncviewStaffIdentityForHeaders();
+        const m = id && id.member;
+        if (!m || !m.id) return null;
+        const role = String(id.role || m.role || '').toLowerCase();
+        const team = String(m.team || '').toLowerCase();
+        const editor = role !== 'admin' && role !== 'smm' && (team === 'video' || team === 'graphics');
+        return { id: String(m.id), name: String(m.name || '').trim(), first: String(m.name || '').trim().split(/\s+/)[0] || '', role, team, editor };
+    }
+    function _tdyIso(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function _tdyDays(n) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d; }
+    function _tdyMonday() { const d = _tdyDays(0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+    /* The <head> boot script starts Today's first-page reads while the app
+       script is still downloading (window.__svEarlyToday, keyed by the exact
+       URL). Take one at most once, only inside the first minute and only for
+       the member it was started for. A miss or a failed early read just runs
+       the normal read below, so this only moves when a request is sent. */
+    function _tdyTakeEarly(url, needKey) {
+        let e = null;
+        try { e = window.__svEarlyToday; } catch (x) {}
+        if (!e || !e.reads || !e.reads[url] || !(Date.now() - e.at < 60000)) return null;
+        const id = _syncviewStaffIdentityForHeaders();
+        if (!id || !id.member || String(id.member.id) !== e.memberId || (needKey && String(id.key) !== e.key)) return null;
+        const p = e.reads[url];
+        delete e.reads[url];
+        tdyState.tookEarly = true;   // realtime was not listening yet: catch up once it is (_tdyEnsureLive)
+        return p;
+    }
+    async function _tdyRest(table, query) {
+        const out = [];
+        for (let page = 0; page < 8; page++) {
+            let rows = null;
+            if (page === 0) {
+                const early = _tdyTakeEarly(CAL_SUPABASE_URL + '/rest/v1/' + table + '?' + query + '&limit=1000&offset=0', false);
+                if (early) { try { rows = await early; } catch (e) { rows = null; } if (!Array.isArray(rows)) rows = null; }
+            }
+            for (let attempt = 0; attempt < 3 && !rows; attempt++) {
+                try {
+                    const res = await fetch(CAL_SUPABASE_URL + '/rest/v1/' + table + '?' + query + '&limit=1000&offset=' + (page * 1000), {
+                        headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY }
+                    });
+                    if (!res.ok) throw new Error(table + ' ' + res.status);
+                    rows = await res.json();
+                } catch (e) {
+                    if (attempt === 2) throw e;
+                    await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
+                }
+            }
+            out.push(...rows);
+            if (rows.length < 1000) break;
+        }
+        return out;
+    }
+    const _tdyIn = list => 'in.(' + list.join(',') + ')';
+    /* Cards left over from the Linear era sit in open statuses for months and
+       nobody is working them. A card counts only while something about it is
+       recent: its status moved in the last 30 days, or its due date is no
+       older than that. */
+    function _tdyFresh(r) {
+        const cut = _tdyDays(-30);
+        return (!!r.status_at && new Date(r.status_at) >= cut) || (!!r.due_date && r.due_date >= _tdyIso(cut));
+    }
+
+    /* A batch PARENT (the old Linear post issue) sits in the same view as its
+       video and thumbnail children. It is not work anybody owes, so every list
+       and count here drops it: a row is a parent when another row names it as
+       its parent. Only the rows that can reach the page are checked (callers
+       drop the stale ones first), in a few parallel batches, instead of paging
+       through every child in the table. */
+    async function _tdyParentIds(rows) {
+        const ids = [...new Set(rows.map(r => r.linear_issue_uuid).filter(Boolean))];
+        const reads = [];
+        // The view rebuilds every row's JSON for each filter, so a check costs
+        // about the same whatever it carries (measured 2026-09-30: 0.8 s for 80
+        // ids, 0.7 s for 400). 300 ids is 11 KB of address, under the 15 KB the
+        // gateway accepts; fewer, fuller checks share the database better.
+        for (let i = 0; i < ids.length; i += 300) reads.push(_tdyRest('production_deliverables_browser_v1', 'select=raw_issue_parent_id&raw_issue_parent_id=' + _tdyIn(ids.slice(i, i + 300))));
+        return new Set((await Promise.all(reads)).flat().map(r => r.raw_issue_parent_id));
+    }
+    let _tdyRosterReading = null;   // one roster read in flight, shared
+    /* The "also sees" grants that came with Today's own roster read (rule 6
+       in 098-smm-clients); null until Today has read them. Other tabs load the
+       roster without them, so their copy alone is not enough here. */
+    let _tdyAlsoSees = null;
+    function _tdyRoster() {
+        if (_srpState.managersLoaded && _tdyAlsoSees) return Promise.resolve(_srpState.managers);
+        if (!_tdyRosterReading) _tdyRosterReading = _tdyRosterRead().finally(() => { _tdyRosterReading = null; });
+        return _tdyRosterReading;
+    }
+    async function _tdyRosterRead() {
+        const ident = _syncviewStaffIdentityForHeaders();
+        if (!ident || !ident.key) return null;
+        try {
+            const early = _tdyTakeEarly(SMM_WEEKLY_REPORTS_URL + '?action=options', true);
+            let resp = null;
+            if (early) { try { resp = await early; } catch (e) { resp = null; } if (resp && !resp.ok) resp = null; }
+            if (!resp) resp = await fetch(SMM_WEEKLY_REPORTS_URL + '?action=options', {
+                headers: { Accept: 'application/json', apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'X-Syncview-Key': ident.key }
+            });
+            const data = await resp.json().catch(() => null);
+            if (!resp.ok || !data || !Array.isArray(data.managers)) return null;
+            _srpState.managers = data.managers;
+            _srpState.managersLoaded = true;
+            _tdyAlsoSees = Array.isArray(data.also_sees) ? data.also_sees : [];
+            return data.managers;
+        } catch (e) { return null; }
+    }
+    /* The clients table (names, and kind for the test-client rule), read
+       once per load and shared by Today and the dropdown's "My clients". */
+    let _tdyClientRows = null;
+    function _tdyClients() {
+        if (!_tdyClientRows) {
+            _tdyClientRows = _tdyRest('clients', 'select=slug,display_name,active,kind');
+            _tdyClientRows.catch(() => { _tdyClientRows = null; });
+        }
+        return _tdyClientRows;
+    }
+    /* Boot hands over the Clients Info load so Today, which mounts before
+       it, can wait for it instead of reporting "could not read". */
+    function tdySetClientsInfoReady(p) {
+        _tdyClientsInfo = p;
+        // Boot on another tab: once that tab has its data, read Today in the
+        // background so the first switch to it shows a fresh day.
+        if (p && typeof p.then === 'function') p.then(() => {
+            setTimeout(() => { if (currentNav !== 'today') tdyPrefetch(); }, TDY_BOOT_PREFETCH_MS);
+        }, () => {});
+    }
+    const TDY_BOOT_PREFETCH_MS = 1500;
+    async function _tdyCurrent(rows, fast) {
+        let cur = svCurrentClients(undefined, rows);
+        // Today only (fast): Clients Info arrives with the big Analytics read,
+        // seconds after Today's own reads. Until then the clients table's
+        // active, non-test rows stand in (the same list today: 35 of 35,
+        // measured 2026-10-07); _tdyFetch checks again when Clients Info lands
+        // and reads again if the two differ. The dropdown never takes this.
+        if (!cur.size && fast) {
+            const basis = (Array.isArray(rows) ? rows : []).filter(c => c && c.active !== false).map(c => c.display_name || c.slug);
+            const stand = svCurrentClients(basis, rows);
+            // basis: the names the stand-in was built from, so the person's
+            // own test client (svOwnTestClients) is read from the same list.
+            if (stand.size) { stand.provisional = true; stand.basis = basis; return stand; }
+        }
+        if (!cur.size && _tdyClientsInfo) { try { await _tdyClientsInfo; } catch (e) {} cur = svCurrentClients(undefined, rows); }
+        if (!cur.size) throw new Error('clients');
+        return cur;
+    }
+    let _tdyEmailReading = null;   // { id, p }: the member's own email, read once with the rest
+    function _tdyEmail(me) {
+        if (!_tdyEmailReading || _tdyEmailReading.id !== me.id) {
+            const p = _tdyRest('team_members', 'select=email&id=eq.' + encodeURIComponent(me.id))
+                .then(rows => String(rows[0] && rows[0].email || ''), () => '');
+            _tdyEmailReading = { id: me.id, p };
+        }
+        return _tdyEmailReading.p;
+    }
+    async function _tdyRosterEntry(me, managers) {
+        const email = await _tdyEmail(me);
+        return svRosterEntryFor(managers, { email, name: me.name });
+    }
+    /* The current Clients Info clients one SMM owns, by the shared rule in
+       098-smm-clients. Throws when Clients Info or the roster is not
+       available, so a caller never mistakes "not loaded" for "no clients".
+       The main-bar dropdown's "My clients" calls this too (tdyMyClientNames),
+       so Today and the dropdown always agree. */
+    async function _tdySmmClients(me) {
+        const [rows, managers] = await Promise.all([_tdyClients(), _tdyRoster()]);
+        const current = await _tdyCurrent(rows);
+        if (!managers) throw new Error('roster');
+        const entry = await _tdyRosterEntry(me, managers);
+        return svSmmCurrentClients(entry, current, svAlsoSeesNames(_tdyAlsoSees, managers, me.id), svOwnTestClients(entry, rows));
+    }
+    /* The current Clients Info clients this person may see: their own roster
+       clients, or every one for an admin who is not on the roster (see
+       098-smm-clients). */
+    async function _tdyVisibleClients(me, rows) {
+        const isAdmin = me.role === 'admin';
+        const [current, managers] = await Promise.all([_tdyCurrent(rows, true), _tdyRoster()]);
+        // An admin can always fall back to every client; an SMM cannot guess.
+        if (!managers && !isAdmin) throw new Error('roster');
+        const entry = managers ? await _tdyRosterEntry(me, managers) : null;
+        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: current.provisional ? [...current.keys()] : null, mode: 'all', own: [], also: [], ownTest: new Set(), entry: null };
+        // The test clients the person's own roster row lists (rule 4's
+        // exception): theirs only, never anyone else's, never "all".
+        const ownTest = svOwnTestClients(entry, rows, current.basis);
+        const provisional = current.provisional ? [...current.keys(), ...ownTest.keys()] : null;
+        const also = managers ? svAlsoSeesNames(_tdyAlsoSees, managers, me.id) : [];
+        const mine = svSmmCurrentClients(entry, current, also, ownTest);
+        // Which of them are the person's own (the roster) and which they only
+        // also see (smm_also_sees): the chips under the greeting show both,
+        // apart. Same rule, same data; nothing more is read.
+        const own = svSmmCurrentClients(entry, current, [], ownTest);
+        const ownKeys = new Set(own.map(svClientKey));
+        return { keys: new Set(mine.map(svClientKey)), notListed: mine.length === 0, provisional, mode: 'mine', own, also: mine.filter(n => !ownKeys.has(svClientKey(n))), ownTest: new Set(ownTest.keys()), entry };
+    }
+    /* The signed-in member's own roster clients for the dropdown: { id, names }.
+       Anyone on the SMM roster gets their clients, admins included (an admin
+       can also be an SMM); names are empty for anyone not on the roster or
+       signed out. Rejects when not loaded. */
+    async function tdyMyClientNames() {
+        const me = _tdyIdentity();
+        if (!me) return { id: '', names: [] };
+        return { id: me.id, names: await _tdySmmClients(me) };
+    }
+    /* UPLOAD DATE of a work item = the scheduled date of the Calendar post
+       that points at it (calendar_posts.video_deliverable_id or
+       graphic_deliverable_id). One request for the cards on screen in To
+       approve, outside the 14-day post read above, so an approval whose post
+       is further out (or already past) still gets its date. Archived posts
+       do not count; with two posts the earlier date wins. Any failure leaves
+       the map empty: the rows then go last, Today never breaks over it.
+       More than 150 ids is split, to keep each address short. */
+    async function _tdyUploadDates(ids) {
+        const out = {};
+        ids = [...new Set(ids.filter(Boolean).map(String))];
+        const chunks = [];
+        for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
+        try {
+            const reads = await Promise.all(chunks.map(c => _tdyRest('calendar_posts', 'select=id,scheduled_date,video_deliverable_id,graphic_deliverable_id'
+                + '&or=(video_deliverable_id.' + _tdyIn(c) + ',graphic_deliverable_id.' + _tdyIn(c) + ')&status=neq.Archived&order=id.asc')));
+            const want = new Set(ids);
+            reads.flat().forEach(p => {
+                if (!p.scheduled_date) return;
+                [p.video_deliverable_id, p.graphic_deliverable_id].forEach(k => {
+                    k = k == null ? '' : String(k);
+                    if (want.has(k) && (!out[k] || p.scheduled_date < out[k])) out[k] = p.scheduled_date;
+                });
+            });
+        } catch (e) { /* rows without a date go last */ }
+        return out;
+    }
+    async function _tdyLoad(me) {
+        /* `order=id.asc`: these reads are fetched 1,000 rows at a time, and
+           without a stable order the database may hand a row out on two pages
+           or on none, so past 1,000 open items an approval could be missing
+           from Today on one load and back on the next (945 open rows on
+           2026-10-08). Workload and SyncLinear page the same way and already
+           sort. The head script starts the same reads early and is matched by
+           exact address, so tdSel in 005-head-boot.html.part must stay
+           character for character the same as this. */
+        const DSEL = 'select=id,client_slug,team,kind,title,status,status_at,assignee_id,due_date,origin,card_id,linear_issue_uuid&order=id.asc';
+        const monday = _tdyMonday().toISOString();
+        _tdyClientRows = null;   // one fresh read per load
+        const clientsP = _tdyClients();
+        if (!me.editor) {
+            _tdyRoster();   // start the roster read now; _tdyVisibleClients reuses it
+            _tdyEmailReading = null; _tdyEmail(me);   // and the member's email, so the match does not wait for it
+            // Start every read now; only the client filter waits on the roster.
+            const today = _tdyIso(_tdyDays(0));
+            const reads = Promise.all([
+                _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_OPEN)),
+                _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_PAST_SMM) + '&status_at=gte.' + encodeURIComponent(monday)),
+                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+                    + '&scheduled_date=gte.' + today + '&scheduled_date=lte.' + _tdyIso(_tdyDays(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc'),
+                /* Captions the client or Kasper sent back. Not limited to the
+                   14-day window: a caption waiting on tweaks stays here until
+                   it is fixed, however far off or past its date. A failed read
+                   leaves the list empty, Today never breaks over it. */
+                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,caption_status,caption_tweaks,video_deliverable_id,graphic_deliverable_id'
+                    + '&scheduled_date=gte.0001-01-01&scheduled_date=lte.9999-12-31'   // every date; also keeps this read shaped like Today's own, which the boot harness tells apart from a Calendar read
+                    + '&caption_status=eq.' + encodeURIComponent('Tweaks Needed') + '&status=not.in.(Archived,Posted,Scheduled)&order=client.asc,id.asc').catch(() => [])
+            ]);
+            reads.catch(() => {});
+            const parentsP = reads.then(([o, d]) => _tdyParentIds(o.filter(_tdyFresh).concat(d)));
+            const [clients, parents] = await Promise.all([clientsP, parentsP]);
+            const visible = await _tdyVisibleClients(me, clients);
+            const names = {};
+            clients.forEach(c => { names[c.slug] = c.display_name || c.slug; });
+            const child = r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid));
+            // A test client is in scope only as the person's own (rule 4).
+            const isKey = (set, c) => set.has(svClientKey(c.display_name)) || set.has(svClientKey(c.slug));
+            const scope = new Set(clients.filter(c => (String(c.kind || '').toLowerCase() !== 'test' || isKey(visible.ownTest, c))
+                && isKey(visible.keys, c)).map(c => c.slug));
+            const inScope = r => scope.has(r.client_slug || r.client);
+            const [open, done, posts, capTweaks] = await reads;
+            const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
+            const upload = await _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id));
+            // Clients Info names to { slug, name } for the chips (slug: the
+            // avatar colour and the Calendar to open).
+            const bySlug = name => {
+                const k = svClientKey(name);
+                const c = clients.find(x => svClientKey(x.display_name) === k || svClientKey(x.slug) === k);
+                return c ? { slug: c.slug, name: c.display_name || name } : null;
+            };
+            const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+            const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also) };
+            return { names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
+        }
+        // Editors: their own queue, read alongside the clients and parents.
+        const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
+        const [clients, open, done, review] = await Promise.all([clientsP,
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(['todo', 'in_progress', 'tweak'])),
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
+            // A trial reels card waiting on a reviewer can hold a version asked to change (_tdyTrialAsks).
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&team=eq.video&origin=eq.calendar&status=' + _tdyIn(['smm_approval', 'kasper_approval', 'client_approval'])).catch(() => [])
+        ]);
+        const parents = await _tdyParentIds(open.filter(r => r.status === 'tweak' || _tdyFresh(r)).concat(done, review || []));
+        const names = {};
+        clients.forEach(c => { names[c.slug] = c.display_name || c.slug; });
+        const test = new Set(clients.filter(c => String(c.kind || '').toLowerCase() === 'test').map(c => c.slug));
+        const real = r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)) && !test.has(r.client_slug);
+        const urgent = new Set();
+        // The test client's v2 trial cards pass (plan step 1b, the test-client bypass): their asks are listed on Today too.
+        const asks = await _tdyTrialAsks((review || []).filter(r => real(r) || (test.has(r.client_slug) && !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)))), test).catch(() => []);
+        const ids = open.filter(real).concat(asks).map(r => r.id);
+        const pages = [];
+        for (let i = 0; i < ids.length; i += 100) pages.push(_tdyRest('deliverables', 'select=id,priority&id=' + _tdyIn(ids.slice(i, i + 100))));
+        (await Promise.all(pages)).forEach(rows => rows.forEach(r => { if (Number(r.priority) === 1) urgent.add(r.id); }));
+        return { names, open: open.filter(r => real(r) && (r.status === 'tweak' || _tdyFresh(r))).concat(asks), done: done.filter(real), urgent: [...urgent] };
+    }
+    /* Trial reels (OPEN_REPAIRS 587, the owner's choice (a)): a change asked on one version keeps the card in its review
+       stage while other versions still wait for that reviewer, so the video sub-issue keeps its review status and the
+       tweak list above never sees it. The version itself is "change asked" in trial-reels until its new cut is in: such
+       a sub-issue is the editor's work, listed with the tweaks ("changes asked on Video B"). Only clients trial reels is
+       on for are asked, with one list read each; a failed read leaves them out, Today never breaks over it. */
+    async function _tdyTrialAsks(rows, test) {
+        const cal = (rows || []).filter(r => r.team === 'video' && r.origin === 'calendar' && r.card_id);
+        if (!cal.length) return [];
+        await Promise.race([Promise.resolve(svRsFlagsReady()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+        const slugs = [...new Set(cal.map(r => r.client_slug))].filter(s => svTrialReelsOn(s));
+        const by = {};
+        // One list_many read for every such client, not one read each (OPEN_REPAIRS 631).
+        const lists = await svTrialListSharedMany(slugs, true).catch(() => ({}));
+        slugs.forEach(s => { by[s] = (lists[s] && lists[s].cards) || {}; });
+        return cal.map(r => {
+            const card = (by[r.client_slug] || {})[r.card_id];
+            // A test client's card is listed only when it is a v2 trial card (the bypass above).
+            if (test && test.has(r.client_slug) && !(card && card.rules === 'v2')) return null;
+            const asked = card && card.enabled ? (card.versions || []).filter(v => v.status === 'change asked').map(v => v.letter) : [];
+            return asked.length ? Object.assign({}, r, { status: 'tweak', trialAsk: asked }) : null;
+        }).filter(Boolean);
+    }
+
+    /* Trial version card, step 1b (plan 2.2): on a card trial-reels reads as rules 'v2', the SMM's "To approve" follows
+       the versions, not the work item's status. A version waiting on the SMM lists its card's video work item whatever
+       the item says (In Progress, Scheduled: a send-back after the card is scheduled reaches the SMM); a work item at SMM
+       approval whose versions are all past the SMM leaves the list. One list_many read for the clients in scope (the same
+       read the review pages use); a failed read leaves the list as the statuses say. Every other card is unchanged. */
+    async function _tdyTrialV2Smm(rows, slugs, dsel) {
+        // The switch is read once the flags are in: on a cold load svTrialReelsOn is false until then (Codex on #2651).
+        await Promise.race([Promise.resolve(svRsFlagsReady()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+        // Only a client trial_versions_v2 lists has v2 cards (plan section 2): any other Today asks trial-reels nothing,
+        // as before this step (trial-reels-everyone signedout, trial-reels-batch retry).
+        const on = (slugs || []).filter(s => { try { return svTrialReelsOn(s) && svTrialVersionsV2On(s); } catch (e) { return false; } });
+        if (!on.length) return rows;
+        const lists = await svTrialListSharedMany(on, false).catch(() => ({}));
+        // A card id belongs to one client: every set below is keyed by client and card (Codex on #2651).
+        const key = (slug, id) => slug + '|' + id;
+        const v2 = new Set(), waits = new Set();
+        on.forEach(slug => {
+            const cards = (lists[slug] && lists[slug].cards) || {};
+            Object.keys(cards).forEach(id => {
+                const c = cards[id];
+                if (!c || !c.enabled || c.rules !== 'v2' || c.winner_letter) return;
+                v2.add(key(slug, id));
+                if ((c.versions || []).some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits.smm)) waits.add(key(slug, id));
+            });
+        });
+        if (!v2.size) return rows;
+        const k = r => key(r.client_slug, r.card_id);
+        const trialVideo = r => r.team === 'video' && r.origin === 'calendar' && r.card_id && v2.has(k(r));
+        const kept = rows.filter(r => !(trialVideo(r) && r.status === 'smm_approval' && !waits.has(k(r))));
+        // Only the card's own video row lists it (never its thumbnail row, Codex on #2651).
+        const listed = new Set(kept.filter(r => trialVideo(r) && r.status === 'smm_approval').map(k));
+        const missing = [...waits].filter(x => !listed.has(x));
+        if (!missing.length) return kept;
+        const bySlug = {};
+        missing.forEach(x => { const at = x.indexOf('|'); (bySlug[x.slice(0, at)] = bySlug[x.slice(0, at)] || []).push(x.slice(at + 1)); });
+        let extra = [];
+        try {
+            extra = [].concat(...await Promise.all(Object.keys(bySlug).map(slug =>
+                _tdyRest('production_deliverables_browser_v1', dsel + '&team=eq.video&client_slug=eq.' + encodeURIComponent(slug) + '&card_id=' + _tdyIn(bySlug[slug])))));
+        } catch (e) { extra = []; }
+        // A batch parent can carry a card id too (3 live on 10 Nov): it is never listed, as everywhere on Today (child()).
+        let parents = new Set();
+        try { parents = await _tdyParentIds(extra || []); } catch (e) { parents = null; }
+        if (!parents) return kept;
+        extra = (extra || []).filter(r => !(r.linear_issue_uuid && parents.has(r.linear_issue_uuid)));
+        missing.forEach(x => {
+            const r = (extra || []).find(y => y && k(y) === x);
+            if (!r) return;
+            const row = Object.assign({}, r, { status: 'smm_approval', trialV2: true });
+            const at = kept.findIndex(y => y.id === r.id);
+            if (at >= 0) kept[at] = row; else kept.push(row);
+        });
+        return kept;
+    }
+
+    /* ---------- small pieces ---------- */
+    function _tdyColor(slug) {
+        let h = 0;
+        for (const ch of String(slug || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        return TDY_PALETTE[h % TDY_PALETTE.length];
+    }
+    function _tdyInitials(name) {
+        const w = String(name || '').replace(/^Dr\.?\s+/i, '').trim().split(/\s+/).filter(Boolean);
+        return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
+    }
+    function _tdyAvatar(slug, name) {
+        return `<span class="tdy-av" style="background:${_tdyColor(slug)}">${_calEsc(_tdyInitials(name))}</span>`;
+    }
+    function _tdyPipe(status) {
+        const s = TDY_STAGE[status] != null ? TDY_STAGE[status] : 0;
+        return `<span class="tdy-pipe" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i class="${k < s ? 'd' : k === s ? (status === 'tweak' ? 'w' : 'n') : ''}"></i>`).join('')}</span>`;
+    }
+    function _tdyIco(name) { return `<span class="tdy-ic" style="--ic:url('/nav-icons/${name}.png')" aria-hidden="true"></span>`; }
+    function _tdyBtnSync(id, cardId, clientSlug) {
+        const from = cardId && clientSlug ? `,${_calEscAttr(JSON.stringify(String(cardId)))},${_calEscAttr(JSON.stringify(String(clientSlug)))}` : '';
+        return id ? `<button type="button" class="tdy-b" aria-label="Open in SyncLinear" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(String(id)))}${from})">${_tdyIco('synclinear')}SyncLinear</button>` : '';
+    }
+    function _tdyBtnCard(kind, id) {
+        return `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})">${_tdyIco('calendar')}Open card</button>`;
+    }
+    function _tdyTimeOf(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+    function _tdyMeter(done, left, week) {
+        const total = done + left;
+        const segs = total > 0 && total <= 24
+            ? Array.from({ length: total }, (_, k) => `<i class="${k < done ? 'f' : ''}"></i>`).join('')
+            : `<i class="bar"><b style="width:${total ? Math.round(done / total * 100) : 0}%"></b></i>`;
+        return `<div class="tdy-meter ${total && !left ? 'all' : ''}">${segs}</div>
+            <div class="tdy-mrow"><span><b>${done} of ${total}</b> cleared today</span><span>${week} this week</span></div>`;
+    }
+    function _tdyTrail(list, names) {
+        if (!list.length) return '';
+        const chips = list.slice(0, 12).map(r => `<span class="tdy-chip" data-k="c:${_calEscAttr(r.id)}"><span class="tdy-tk"></span>${_calEsc(r.title || 'Untitled')}<span class="tdy-cn">${_calEsc(names[r.client_slug] || '')}</span><time>${_calEsc(_tdyTimeOf(r.status_at))}</time></span>`).join('');
+        return `<div class="tdy-trail"><div class="tdy-st">Cleared today <span>${list.length}</span></div><div class="tdy-chips">${chips}</div></div>`;
+    }
+    function _tdyTop(views, on) {
+        const d = (window.svPhoneDate ? window.svPhoneDate(new Date()) : '') || new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+        // The saved copy is on screen until the fresh read lands, then this goes.
+        // Always in the markup, hidden when fresh, so the swap from the saved
+        // copy changes one attribute instead of moving the view switch.
+        const upd = `<span class="tdy-upd" role="status"${tdyState.fromSaved ? '' : ' hidden'}>Updating</span>`;
+        return `<div class="tdy-top"><h1 class="tdy-date">${_calEsc(d)}</h1>${upd}<div class="tdy-vw" role="group" aria-label="View">${views.map(v => `<button type="button" aria-pressed="${v === on}" class="${v === on ? 'on' : ''}" data-tdy-key="view-${_calEscAttr(v)}" onclick="_tdySetView(${_calEscAttr(JSON.stringify(v))})">${_calEsc(v)}</button>`).join('')}</div></div>`;
+    }
+    const _tdyToday = rows => rows.filter(r => r.status_at && new Date(r.status_at) >= _tdyDays(0));
+
+    /* ---------- editors ---------- */
+    function _tdyEditorQueue(d) {
+        const due = r => r.due_date || '9999';
+        const rank = r => (r.status === 'tweak' ? 0 : 2) - (d.urgent.includes(r.id) ? 1 : 0);
+        /* Sort first, THEN move the skipped cards to the back, in the order
+           they were skipped. The sort used to run last, so "Skip for now" only
+           moved a card behind others of the very same rank and due date: any
+           tweak, urgent or earlier-due card came straight back to the top and
+           the button looked dead. */
+        const sorted = d.open.slice().sort((a, b) => rank(a) - rank(b) || due(a).localeCompare(due(b)));
+        const skipped = tdyState.skipped.map(id => sorted.find(r => r.id === id)).filter(Boolean);
+        return sorted.filter(r => !tdyState.skipped.includes(r.id)).concat(skipped);
+    }
+    function _tdyEditorRow(r, d) {
+        const name = d.names[r.client_slug] || r.client_slug || '';
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on Video ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+    }
+    function _tdyEditorHtml(me, d, view) {
+        const q = _tdyEditorQueue(d);
+        const today = _tdyToday(d.done);
+        const head = _tdyTop(['List', 'Deck'], view) + _tdyMeter(today.length, q.length, d.done.length);
+        if (!q.length) return head + `<div class="tdy-win"><span class="tdy-ok"></span><h2>All clear${me.first ? ', ' + _calEsc(me.first) : ''}.</h2><p>Nothing is waiting on you.</p></div>` + _tdyTrail(today, d.names);
+        if (view === 'Deck') {
+            const r = q[0];
+            const name = d.names[r.client_slug] || r.client_slug || '';
+            return head + `<div class="tdy-deck"><div class="tdy-pile"><b>${today.length}</b><span>cleared today</span></div><div class="tdy-left"><b>${q.length}</b><span>in the deck</span></div>
+                ${q.length > 2 ? '<div class="tdy-cd c3"></div>' : ''}${q.length > 1 ? '<div class="tdy-cd c2"></div>' : ''}
+                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on Video ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div>
+                ${d.urgent.includes(r.id) ? '<div><span class="tdy-urg">Urgent</span></div>' : ''}${_tdyPipe(r.status)}
+                <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(r.id))}${r.origin === 'calendar' && r.card_id ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})">${_tdyIco('synclinear')}Open in SyncLinear</button>${q.length > 1 ? `<button type="button" class="tdy-b" onclick="_tdySkip(${_calEscAttr(JSON.stringify(r.id))})">Skip for now</button>` : ''}</div></div></div>`
+                + (q.length > 1 ? `<div class="tdy-st">Next in the deck</div><div class="tdy-ls">${q.slice(1, 4).map(x => _tdyEditorRow(x, d)).join('')}</div>` : '')
+                + _tdyTrail(today, d.names);
+        }
+        return head + `<p class="tdy-big">${me.first ? _calEsc(me.first) + ', ' : ''}${q.length} to clear.</p><div class="tdy-ls">${q.slice(0, 15).map(r => _tdyEditorRow(r, d)).join('')}${q.length > 15 ? `<div class="tdy-more">${q.length - 15} more in SyncLinear</div>` : ''}</div>` + _tdyTrail(today, d.names);
+    }
+
+    /* ---------- SMM and admin ---------- */
+    /* Every list is sorted by upload date, soonest first; no date goes last,
+       ties keep the order they came in. To approve reads the linked post's
+       date. Dates to move keeps the DUE date (all of them are past it, so
+       oldest-overdue first is the useful order and the pill says how late). */
+    function _tdySortByDate(rows) {
+        return rows.map((x, i) => ({ x, i })).sort((a, b) => (!a.x.at - !b.x.at) || String(a.x.at).localeCompare(String(b.x.at)) || a.i - b.i).map(o => o.x);
+    }
+    /* The newest change request still open on a caption: first line of its
+       text, trimmed. caption_tweaks is the JSON list the Calendar card keeps
+       (id, body, is_tweak, done, created_at). Anything unreadable gives ''. */
+    function _tdyCapNote(p) {
+        let list = [];
+        try { list = JSON.parse(String(p.caption_tweaks || '')); } catch (e) { return ''; }
+        if (!Array.isArray(list)) return '';
+        /* Same visibility rule the Calendar card uses (_calCommentsForView):
+           a deleted or audit-hidden note is never shown. If that function is
+           not there, show nothing rather than risk a hidden note. */
+        if (typeof _calCommentsForView !== 'function') return '';
+        let seen = [];
+        try { seen = _calCommentsForView({ caption_comments: list.filter(c => c && c.id) }, 'caption'); } catch (e) { return ''; }
+        const open = seen.filter(c => !c.done && (typeof c.is_tweak === 'boolean' ? c.is_tweak : true) && String(c.body || '').trim());
+        open.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+        const line = open.length ? String(open[0].body).trim().split(/\r?\n/)[0].trim() : '';
+        return line.length > 90 ? line.slice(0, 89) + '\u2026' : line;
+    }
+    /* Captions to write: caption parts sent back for tweaks come first (they
+       are somebody waiting), then the empty captions; each group by upload
+       date. A post in both groups shows once, as tweaks. */
+    function _tdyCaptionRows(d) {
+        const liveCal = p => !['Archived', 'Posted', 'Scheduled'].includes(p.status);
+        const tw = (d.capTweaks || []).filter(p => liveCal(p) && /^tweaks? needed$/i.test(String(p.caption_status || '').trim()))
+            .map(p => ({ kind: 'post', p, at: p.scheduled_date || '', tweak: _tdyCapNote(p) || true }));
+        const ids = new Set(tw.map(x => String(x.p.id)));
+        const empty = d.posts.filter(p => liveCal(p) && !String(p.caption || '').trim() && !ids.has(String(p.id))).map(p => ({ kind: 'post', p, at: p.scheduled_date || '' }));
+        return _tdySortByDate(tw).concat(_tdySortByDate(empty));
+    }
+    function _tdyJobs(d) {
+        const today = _tdyIso(_tdyDays(0));
+        const liveCal = p => !['Archived', 'Posted', 'Scheduled'].includes(p.status);
+        const post = p => ({ kind: 'post', p, at: p.scheduled_date || '' });
+        const up = (d.upload) || {};
+        return [
+            { key: 'approve', label: 'To approve', rows: _tdySortByDate(d.open.filter(r => r.status === 'smm_approval').map(r => ({ kind: 'del', r, at: up[String(r.id)] || '' }))) },
+            { key: 'links', label: 'Missing links', rows: _tdySortByDate(d.posts.filter(p => liveCal(p) && _calSmmMediaGap(p)).map(post)) },
+            { key: 'captions', label: 'Captions to write', rows: _tdyCaptionRows(d) },
+            { key: 'schedule', label: 'To schedule', rows: _tdySortByDate(d.posts.filter(p => p.status === 'Approved').map(post)) },
+            /* Only work items still in To Do: those are the ones Workload places
+               by due date, so a past date strands them there. A tweak or an
+               approval already sits in its own queue (owner, 2026-10-01). */
+            { key: 'dates', label: 'Dates to move', rows: _tdySortByDate(d.open.filter(r => r.status === 'todo' && r.due_date && r.due_date < today).map(r => ({ kind: 'del', r, at: r.due_date, due: true }))) }
+        ];
+    }
+    /* The date pill. Colour follows the days left: today or past red, 1 to 2
+       days amber, 3 to 7 neutral highlight, later quiet grey, none "No date". */
+    function _tdyBand(iso) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return { cls: 'none', text: 'No date' };
+        const a = new Date(iso + 'T12:00:00'), b = _tdyDays(0);
+        b.setHours(12, 0, 0, 0);
+        const n = Math.round((a - b) / 86400000);
+        const text = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : (_tdyShortDate(iso) || iso);
+        return { cls: n <= 0 ? 'red' : n <= 2 ? 'amber' : n <= 7 ? 'soon' : 'later', text };
+    }
+    function _tdyPill(iso, due) {
+        const b = _tdyBand(iso);
+        return `<span class="tdy-dp ${b.cls}" aria-label="${due ? 'Due' : 'Upload'} date: ${_calEscAttr(b.text)}">${_calEsc(b.text)}</span>`;
+    }
+    function _tdySmmRow(x, d) {
+        if (x.kind === 'del') {
+            const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
+            const card = r.origin === 'calendar' ? _tdyBtnCard('del', r.id) : '';
+            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        }
+        const p = x.p, name = d.names[p.client] || p.client || '';
+        return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(p.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} ${_tdyPill(x.at)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;
+    }
+    function _tdyShortDate(iso) {
+        const d = new Date(String(iso || '') + 'T12:00:00');
+        return isNaN(d) ? '' : ((window.svPhoneDate ? window.svPhoneDate(d) : '') || d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
+    }
+    function _tdyWalkList(d) {
+        const approving = p => /smm approval/i.test(p.video_status || '') || /smm approval/i.test(p.graphic_status || '') || /smm approval/i.test(p.status || '');
+        return d.posts.filter(p => !['Archived', 'Posted', 'Scheduled'].includes(p.status)
+            && (approving(p) || _calSmmMediaGap(p) || !String(p.caption || '').trim()))
+            .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
+    }
+    /* MY CLIENTS (owner, 2026-10-07): under the greeting, the clients this
+       person runs, as chips with the client's avatar; the ones they only
+       also see (smm_also_sees) follow, set apart and quieter. A chip opens
+       that client's Calendar. An admin who sees everyone gets one quiet line
+       instead. Built from the day Today already read: no extra wait. */
+    function _tdyClientChip(c, also) {
+        const label = 'Open ' + c.name + ' in Calendar';
+        return `<button type="button" class="tdy-cl${also ? ' also' : ''}" data-k="cl:${_calEscAttr(c.slug)}" title="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}" onclick="_tdyOpenClient(${_calEscAttr(JSON.stringify(c.slug))})">${_tdyAvatar(c.slug, c.name)}<span class="tdy-cl-n">${_calEsc(c.name)}</span></button>`;
+    }
+    function _tdyClientsHtml(d) {
+        const m = d && d.mine;
+        if (!m || d.notListed) return '';
+        if (m.mode === 'all') return `<div class="tdy-clients" data-k="clients"><div class="tdy-cl-g"><span class="tdy-cl-lab">Your clients</span><span class="tdy-cl-all">Every current client</span></div></div>`;
+        const group = (key, label, list, also) => list.length
+            ? `<div class="tdy-cl-g${also ? ' also' : ''}" data-k="${key}" role="group" aria-label="${_calEscAttr(label)}"><span class="tdy-cl-lab">${_calEsc(label)}</span><div class="tdy-cl-row">${list.map(c => _tdyClientChip(c, also)).join('')}</div></div>`
+            : '';
+        return `<div class="tdy-clients" data-k="clients">${group('own', 'Your clients', m.own, false)}${group('also', 'Also seeing', m.also, true)}</div>`;
+    }
+    function _tdySmmHtml(me, d, view) {
+        const jobs = _tdyJobs(d);
+        const left = jobs.reduce((s, j) => s + j.rows.length, 0);
+        const today = _tdyToday(d.done);
+        const head = _tdyTop(['Rings', 'Walk-through'], view) + _tdyMeter(today.length, left, d.done.length);
+        const scope = d.notListed ? '<p class="tdy-note" role="note">No clients are listed for you yet. Ask an admin to add yours to the SMM list.</p>' : '';
+        if (view === 'Walk-through') {
+            const list = _tdyWalkList(d);
+            if (!list.length) return head + scope + _tdyClientsHtml(d) + `<div class="tdy-win"><span class="tdy-ok"></span><h2>Every post is ready.</h2><p>Nothing to walk through for the next two weeks.</p></div>`;
+            /* The walk keeps its place by POST, not by position. The list is
+               rebuilt on every live re-read, and with a bare index a post
+               leaving the list earlier in date order (a teammate added its
+               link) silently swapped the card under "Post 3 of 5" for the next
+               one, possibly another client's, with "Open card" following the
+               swap. If the post being shown is gone, the position is kept. */
+            let i = tdyState.walkId ? list.findIndex(x => x.id === tdyState.walkId) : -1;
+            if (i < 0) i = ((tdyState.walk % list.length) + list.length) % list.length;
+            tdyState.walk = i;
+            tdyState.walkId = list[i].id;
+            const p = list[i], name = d.names[p.client] || p.client || '';
+            const gap = _calSmmMediaGap(p) || {};
+            const approving = /smm approval/i.test((p.video_status || '') + (p.graphic_status || '') + (p.status || ''));
+            const step = (ok, text, bad) => `<div class="${ok ? 'ok' : bad ? 'bad' : ''}"><span class="tdy-ck"></span>${_calEsc(text)}</div>`;
+            return head + scope + _tdyClientsHtml(d) + `<div class="tdy-focus"><div class="tdy-n">Post ${i + 1} of ${list.length} · ${_calEsc(_tdyShortDate(p.scheduled_date))}</div>${_tdyAvatar(p.client, name)}<h2>${_calEsc(p.name || 'Untitled post')}</h2><div class="tdy-cn">${_calEsc(name)}</div>
+                <div class="tdy-steps">${step(!gap.video, gap.video ? 'Video link missing' : 'Video link in place', gap.video)}${step(!gap.thumb, gap.thumb ? 'Thumbnail link missing' : 'Thumbnail link in place', gap.thumb)}${step(!!String(p.caption || '').trim(), String(p.caption || '').trim() ? 'Caption written' : 'Caption to write', !String(p.caption || '').trim())}${step(!approving && !gap.video && !gap.thumb, approving ? 'Approve and send to Kasper' : 'Nothing waiting on your approval', false)}</div>
+                <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(p.id))})">${_tdyIco('calendar')}Open card</button>${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}${list.length > 1 ? '<button type="button" class="tdy-b" onclick="_tdyWalkNext()">Skip</button>' : ''}</div></div>` + _tdyTrail(today, d.names);
+        }
+        const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
+        const rings = jobs.map(j => {
+            const n = j.rows.length;
+            return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}" onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
+        }).join('');
+        const body = on.rows.length
+            ? `<div class="tdy-ls">${on.rows.slice(0, 12).map(x => _tdySmmRow(x, d)).join('')}${on.rows.length > 12 ? `<div class="tdy-more">${on.rows.length - 12} more in SyncLinear and Calendar</div>` : ''}</div>`
+            : `<div class="tdy-win"><span class="tdy-ok"></span><h2>All clear${me.first ? ', ' + _calEsc(me.first) : ''}.</h2><p>Nothing is waiting on you.</p></div>`;
+        return head + scope + `<p class="tdy-big">${me.first ? _calEsc(me.first) + ', ' : ''}${left} to clear.</p>` + _tdyClientsHtml(d) + `<div class="tdy-rings" role="group" aria-label="What is waiting">${rings}</div>` + body + _tdyTrail(today, d.names);
+    }
+
+    /* ---------- page ---------- */
+    /* The loading shape: the same shimmer blocks every other tab uses
+       (_svSkel), laid out like the page it stands in for. The boot shell
+       paints the same markup before the app script runs
+       (030-body-shell, boot-skeleton-today). */
+    function _tdySkeletonHtml(editor) {
+        const row = w => `<div class="tdy-rw">${_svSkel('sv-skeleton-dot', 'width:24px;height:24px;')}<div class="tdy-who">${_svSkel('sv-skeleton-line', 'width:' + w + ';height:12px;')}${_svSkel('sv-skeleton-line', 'width:90px;height:10px;margin-top:6px;')}</div>${_svSkel('sv-skeleton-pill', 'width:92px;height:30px;')}</div>`;
+        return `<div class="tdy-skel" role="status" aria-label="Loading Today">
+            <div class="tdy-top">${_svSkel('sv-skeleton-line', 'width:190px;height:16px;')}${_svSkel('sv-skeleton-pill', 'width:170px;height:34px;')}</div>
+            ${_svSkel('sv-skeleton-pill', 'width:100%;height:10px;')}
+            <div class="tdy-mrow">${_svSkel('sv-skeleton-line', 'width:130px;height:12px;')}${_svSkel('sv-skeleton-line', 'width:80px;height:12px;')}</div>
+            ${_svSkel('sv-skeleton-line', 'width:min(300px,70%);height:36px;margin:4px 0 18px;')}
+            ${editor ? '' : `<div class="tdy-clients"><div class="tdy-cl-g">${_svSkel('sv-skeleton-line', 'width:78px;height:10px;')}<div class="tdy-cl-row">${_svSkel('sv-skeleton-pill', 'width:148px;height:34px;')}${_svSkel('sv-skeleton-pill', 'width:124px;height:34px;')}</div></div></div>`}
+            ${editor ? '' : `<div class="tdy-rings">${[0, 1, 2, 3, 4].map(() => `<div class="tdy-rg">${_svSkel('sv-skeleton-dot', 'width:56px;height:56px;')}${_svSkel('sv-skeleton-line', 'width:70%;height:10px;')}</div>`).join('')}</div>`}
+            <div class="tdy-ls">${['62%', '48%', '70%', '54%'].map(row).join('')}</div>
+        </div>`;
+    }
+    function _tdyWho(me) { return me ? me.id + '|' + me.role : ''; }
+    /* The per-person cache (same shape as the other tabs' localStorage
+       caches: one key, a timestamp, a 24 hour limit). It holds only this
+       person's filtered day, and the sign-out purge removes it. */
+    function _tdyCacheRead(who) {
+        try {
+            const c = JSON.parse(localStorage.getItem(TDY_CACHE_KEY) || 'null');
+            // A saved day is only good on the day it was written: yesterday's
+            // list (its "cleared today", its overdue dates) must never stand in
+            // for today's, so anything from an earlier calendar day is dropped.
+            if (c && c.v === TDY_SAVED_V && c.who === who && c.data && c.day === _tdyIso(_tdyDays(0)) && Date.now() - Number(c.at || 0) < TDY_CACHE_TTL_MS) return c.data;
+        } catch (e) {}
+        return null;
+    }
+    function _tdyCacheWrite(who, data) {
+        try { localStorage.setItem(TDY_CACHE_KEY, JSON.stringify({ v: TDY_SAVED_V, who, at: Date.now(), day: _tdyIso(_tdyDays(0)), data: { ...data, clientRows: null, rosterEntry: null } })); } catch (e) {}
+    }
+    /* The painted page, for the boot shell's instant paint on a reload. The
+       "Updating" mark is left out; the boot shell adds it back, since what it
+       paints is always a saved copy. */
+    function _tdyPaintWrite(who, html) {
+        try { localStorage.setItem(TDY_PAINT_KEY, JSON.stringify({ v: TDY_SAVED_V, who, at: Date.now(), day: _tdyIso(_tdyDays(0)), html: html.replace(/<span class="tdy-upd"[^>]*>[^<]*<\/span>/, '') })); } catch (e) {}
+    }
+    function _tdyCacheClear() {
+        try { localStorage.removeItem(TDY_CACHE_KEY); } catch (e) {}
+        try { localStorage.removeItem(TDY_PAINT_KEY); } catch (e) {}
+    }
+    /* What to paint the moment the tab opens: the last answer for this
+       person if there is one, the skeleton otherwise. */
+    /* A tab left open past midnight still holds yesterday's answer in memory;
+       drop it so the page shows the loading shape, not yesterday as today. */
+    function _tdyDropOldDay() {
+        if (tdyState.data && tdyState.day !== _tdyIso(_tdyDays(0))) { tdyState.data = null; tdyState.who = ''; tdyState.day = ''; }
+    }
+    function renderTodayView() {
+        _tdyDropOldDay();
+        const who = _tdyWho(_tdyIdentity());
+        if (who && tdyState.who !== who) {
+            const cached = _tdyCacheRead(who);
+            tdyState.data = cached; tdyState.who = cached ? who : ''; tdyState.day = cached ? _tdyIso(_tdyDays(0)) : ''; tdyState.fromSaved = !!cached; tdyState.freshAt = 0;
+        }
+        // The boot shell's grey shape or saved page is about to be replaced
+        // by this root: keep its nodes and move them in (_tdyPaint), so the
+        // first paint patches what is already on screen instead of redrawing it.
+        _tdyBootNodes = null;
+        try {
+            const boot = document.querySelector('#content [data-tdy-early]') || document.querySelector('#content .boot-skeleton-today > .tdy');
+            if (boot && boot.getClientRects().length) _tdyBootNodes = boot;
+        } catch (e) {}
+        if (_tdyBootNodes) return '<div class="tdy" id="tdyRoot"></div>';
+        const me = _tdyIdentity();
+        return `<div class="tdy" id="tdyRoot">${who && tdyState.data && tdyState.who === who ? '' : _tdySkeletonHtml(me && me.editor)}</div>`;
+    }
+    let _tdyBootNodes = null;
+    /* IN-PLACE UPDATE (owner, 2026-10-07: no flash between the grey shape,
+       the saved copy and the fresh list; rows that did not change must not
+       redraw). The new markup is compared with what is on screen and only
+       the differences are written: a row is matched by its key (data-k, or
+       data-tdy-key on controls), other nodes by tag in order. An unchanged
+       row keeps its node and is never touched. */
+    const TDY_KEY_ATTRS = ['data-wl-issue-id', 'data-wl-issue-open', 'data-wl-due-issue', 'data-wl-plan-clear', 'data-wl-assignee-id', 'data-wl-parent-id', 'data-wl-calm-key', 'data-wl-day'];
+    function _tdyKey(n) {
+        if (n.nodeType !== 1) return '';
+        const own = n.getAttribute('data-k') || n.getAttribute('data-tdy-key');
+        if (own) return own;
+        /* Workload cards, rows and their controls: matched by what they ARE
+           (the issue, the person, the day), so a card that moves keeps its
+           node and a focused control never turns into another issue's. */
+        for (const a of TDY_KEY_ATTRS) {
+            const v = n.getAttribute(a);
+            if (v) return a + '=' + v;
+        }
+        /* Wrappers that carry no id themselves take the first id inside them. */
+        if (n.classList.contains('workload-plan-item-wrap')) {
+            const c = n.querySelector('[data-wl-issue-id]');
+            if (c) return 'wrap=' + c.getAttribute('data-wl-issue-id');
+        } else if (n.classList.contains('workload-day-card')) {
+            const c = n.querySelector('[data-wl-assignee-id]');
+            if (c) return 'card=' + c.getAttribute('data-wl-assignee-id');
+        }
+        return '';
+    }
+    function _tdySameKind(a, b) {
+        return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && _tdyKey(a) === _tdyKey(b)));
+    }
+    function _tdyMorphNode(a, b) {
+        if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+        /* A section the person opened or closed stays as they left it:
+           `open` is theirs, not the page's. */
+        const keepOpen = a.tagName === 'DETAILS';
+        for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(keepOpen && at.name === 'open')) a.removeAttribute(at.name);
+        for (const at of [...b.attributes]) {
+            if (keepOpen && at.name === 'open') continue;
+            if (a.getAttribute(at.name) !== at.value) {
+                /* An input whose saved value changed takes the new value too
+                   (the attribute alone no longer moves a value that was ever
+                   typed or picked), unless the person is in it right now. */
+                if (at.name === 'value' && a.tagName === 'INPUT' && a !== document.activeElement && !/^(checkbox|radio|file)$/i.test(a.type)) a.value = at.value;
+                a.setAttribute(at.name, at.value);
+            }
+        }
+        _tdyMorphChildren(a, b);
+    }
+    function _tdyMorphChildren(from, to) {
+        const old = [...from.childNodes];
+        const keyed = new Map();
+        const plain = [];
+        old.forEach(n => { const k = _tdyKey(n); if (k) { if (!keyed.has(k)) keyed.set(k, []); keyed.get(k).push(n); } else plain.push(n); });
+        let pi = 0;
+        /* First decide which old node answers each new one, then drop the old
+           nodes nothing answers to, THEN place what is left. Dropping first
+           matters: moving a node that is still in the page (to make room
+           before a stale one) takes focus away from it. */
+        const plan = [];
+        const used = new Set();
+        for (const nn of [...to.childNodes]) {
+            const k = _tdyKey(nn);
+            let match = null;
+            if (k) { const q = keyed.get(k); const at = q ? q.findIndex(o => _tdySameKind(o, nn)) : -1; if (at >= 0) match = q.splice(at, 1)[0]; }
+            else {
+                for (let j = pi; j < plain.length; j++) if (_tdySameKind(plain[j], nn)) { match = plain[j]; pi = j + 1; break; }
+            }
+            if (match) used.add(match);
+            plan.push([match, nn]);
+        }
+        for (const n of old) if (!used.has(n)) from.removeChild(n);
+        let ref = from.firstChild;
+        /* Moving a node that holds focus drops the focus; put it back. */
+        const heldFocus = from.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
+        for (const [found, nn] of plan) {
+            let match = found;
+            if (match) _tdyMorphNode(match, nn); else match = nn;
+            if (match === ref) ref = ref.nextSibling;
+            else from.insertBefore(match, ref);
+        }
+        while (ref) { const next = ref.nextSibling; from.removeChild(ref); ref = next; }
+        if (heldFocus && heldFocus.isConnected && document.activeElement !== heldFocus) {
+            try { heldFocus.focus({ preventScroll: true }); } catch (e) {}
+        }
+    }
+    function _tdyPatch(root, html) {
+        if (_tdyBootNodes) {
+            // Same task as the boot shell's removal: no frame shows the gap.
+            const boot = _tdyBootNodes;
+            _tdyBootNodes = null;
+            if (!root.firstChild) root.append(...boot.childNodes);
+        }
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        _tdyMorphChildren(root, t.content);
+    }
+    /* The same in-place update for any other page whose background refresh
+       redraws a whole region (owner, 2026-10-20: a refresh must never move or
+       flicker what is on screen). Only what differs is written; a node that
+       did not change keeps its place, focus, hover and scroll. */
+    function svCalmHtml(el, html) {
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        _tdyMorphChildren(el, t.content);
+    }
+    /* Write a region: in place when it already holds a drawing, plainly when it
+       is empty (first draw) or holds a loading shape. */
+    function svCalmSet(el, html) {
+        if (el.firstElementChild && !el.querySelector('.sv-skeleton-line,.sv-skeleton-pill,.wl-signed-out,.workload-error')) svCalmHtml(el, html);
+        else el.innerHTML = html;
+    }
+    function _tdyPaint() {
+        _tdyDropOldDay();
+        const root = document.getElementById('tdyRoot');
+        if (!root) return;
+        const me = _tdyIdentity();
+        if (!me) { _tdyBootNodes = null; root.innerHTML = '<div class="tdy-win"><h2>Sign in to see your day.</h2><p>Today shows what is waiting on you once you pick your name in the staff menu.</p></div>'; return; }
+        // A failed quiet refresh keeps the day on screen; only a first load
+        // with nothing to show turns into the error card.
+        if (tdyState.error && !tdyState.data) { _tdyPatch(root, `<div class="tdy-win" role="alert"><h2>Today could not load.</h2><p>${_calEsc(tdyState.error)}</p><button type="button" class="tdy-b p" onclick="mountTodayView()">Try again</button></div>`); return; }
+        if (!tdyState.data) { _tdyPatch(root, _tdySkeletonHtml(me.editor)); return; }
+        const focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-tdy-key') : '';
+        // A row that moves up or down the list is re-inserted, which drops focus from its buttons: remember which one.
+        const ae = document.activeElement, rowEl = ae && root.contains(ae) && ae.closest ? ae.closest('.tdy-rw[data-k]') : null;
+        const rowFocus = rowEl && ae.matches('button') ? { k: rowEl.getAttribute('data-k'), label: ae.getAttribute('aria-label') || '' } : null;
+        const views = me.editor ? ['List', 'Deck'] : ['Rings', 'Walk-through'];
+        const view = views.includes(tdyState.view) ? tdyState.view : views[0];
+        const html = me.editor ? _tdyEditorHtml(me, tdyState.data, view) : _tdySmmHtml(me, tdyState.data, view);
+        _tdyPatch(root, html);
+        if (tdyState.who === _tdyWho(me)) _tdyPaintWrite(tdyState.who, html);
+        // Controls are patched in place, so focus normally stays put; if the
+        // one just used was replaced, put keyboard focus back on its twin.
+        if (rowFocus && document.activeElement !== ae) {
+            const row = [...root.querySelectorAll('.tdy-rw[data-k]')].find(n => n.getAttribute('data-k') === rowFocus.k);
+            const btn = row && [...row.querySelectorAll('button')].find(n => (n.getAttribute('aria-label') || '') === rowFocus.label);
+            if (btn) btn.focus();
+        }
+        if (focused && !root.contains(document.activeElement)) { const back = root.querySelector('[data-tdy-key="' + focused + '"]'); if (back) back.focus(); }
+    }
+    /* Coming back to the browser tab reads again, quietly, keeping what is
+       on screen until the answer lands. A different person signing in on
+       this browser never sees the previous person's day: the sign-out purge
+       clears it (_tdyPurgeSensitiveState), and the cache is keyed by person. */
+    function _tdyOnVisible() {
+        if (document.visibilityState !== 'visible' || !document.getElementById('tdyRoot')) return;
+        mountTodayView(true);
+    }
+    /* LIVE: the same realtime client Calendar uses. Any change to a
+       deliverable or a calendar post schedules one quiet re-read (bursts
+       fold into one). A re-subscribe after a dropped socket re-reads too,
+       since realtime does not replay what was missed. */
+    let _tdyChannel = null, _tdyRtTimer = 0, _tdyRtSubscribedOnce = false;
+    function _tdyOnRealtime() {
+        if (!document.getElementById('tdyRoot')) return;
+        clearTimeout(_tdyRtTimer);
+        _tdyRtTimer = setTimeout(() => { _tdyRtTimer = 0; if (document.getElementById('tdyRoot') && !document.hidden) mountTodayView(true); }, TDY_RT_DEBOUNCE_MS);
+    }
+    async function _tdyEnsureLive() {
+        if (_tdyChannel) return;
+        _tdyChannel = 'connecting';
+        let client = null;
+        try { client = await _calV2Client(); } catch (e) {}
+        if (!client || !document.getElementById('tdyRoot')) { _tdyChannel = null; return; }
+        try {
+            _tdyChannel = client.channel('today_live')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'deliverables' }, _tdyOnRealtime)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts' }, _tdyOnRealtime)
+                .subscribe(status => {
+                    if (status === 'SUBSCRIBED') {
+                        // A change that landed between an early read and this
+                        // subscription is never replayed, so a load that used an
+                        // early answer reads once more, quietly.
+                        if (_tdyRtSubscribedOnce || tdyState.tookEarly) _tdyOnRealtime();
+                        tdyState.tookEarly = false;
+                        _tdyRtSubscribedOnce = true;
+                    }
+                });
+        } catch (e) { _tdyChannel = null; }
+    }
+    function _tdyStopLive() {
+        clearTimeout(_tdyRtTimer); _tdyRtTimer = 0;
+        const ch = _tdyChannel;
+        _tdyChannel = null; _tdyRtSubscribedOnce = false;
+        if (ch && typeof ch === 'object') { _calV2Client().then(c => { try { c && c.removeChannel(ch); } catch (e) {} }, () => {}); }
+    }
+    function _tdyPurgeSensitiveState() {
+        tdyState.gen++; tdyState.purges++; tdyState.freshAt = 0; tdyState.fromSaved = false; _tdyInflight = null;
+        tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = []; tdyState.walk = 0; tdyState.walkId = '';
+        _tdyClientRows = null;
+        _tdyAlsoSees = null;
+        _tdyCacheClear();
+        const root = document.getElementById('tdyRoot');
+        if (root) { root.innerHTML = _tdySkeletonHtml(); mountTodayView(); }
+    }
+    /* ONE READ AT A TIME, STARTED EARLY (owner, 2026-10-07: Today should feel
+       instant). A read can start before the tab is open: at boot once the
+       landing tab has its data, and when a hand reaches for the Today tab
+       (pointer over it, a touch, keyboard focus, or its row in the phone Tabs
+       sheet). The tab then takes that same read instead of starting another,
+       and an answer younger than TDY_REUSE_MS is shown as fresh without
+       reading again. The answer is kept only for the person it was read for:
+       a sign-out or a different person in between drops it. */
+    const TDY_REUSE_MS = 20000;
+    let _tdyInflight = null;   // { who, day, p }
+    function _tdyFetch(me) {
+        const who = _tdyWho(me), day = _tdyIso(_tdyDays(0));
+        if (_tdyInflight && _tdyInflight.who === who && _tdyInflight.day === day) return _tdyInflight.p;
+        const purges = tdyState.purges, seq = ++tdyState.seq;
+        const p = _tdyLoad(me).then(data => {
+            // Same person still signed in, same day, no sign-out since: keep it.
+            if (purges !== tdyState.purges || _tdyWho(_tdyIdentity()) !== who || _tdyIso(_tdyDays(0)) !== day) throw new Error('stale');
+            // A newer read already landed (a live change restarted it): keep that one.
+            if (seq < tdyState.applied) return tdyState.data;
+            tdyState.applied = seq; tdyState.fromSaved = false;
+            tdyState.data = data; tdyState.who = who; tdyState.day = day; tdyState.error = ''; tdyState.freshAt = Date.now();
+            _tdyCacheWrite(who, data);
+            if (data.provisional) _tdyRecheckClients(who, data);
+            // Started on hover while Today is already open: show it now.
+            if (document.getElementById('tdyRoot')) _tdyPaint();
+            return data;
+        });
+        const entry = { who, day, p };
+        _tdyInflight = entry;
+        p.then(() => { if (_tdyInflight === entry) _tdyInflight = null; }, () => { if (_tdyInflight === entry) _tdyInflight = null; });
+        return p;
+    }
+    /* An answer built on the clients-table stand-in (see _tdyCurrent): once
+       Clients Info lands, compare. Same current clients: nothing to do.
+       Different: read again (on screen now) or let the next opening read. */
+    function _tdyRecheckClients(who, data) {
+        if (!_tdyClientsInfo) return;
+        _tdyClientsInfo.then(() => {
+            if (tdyState.data !== data || tdyState.who !== who) return;
+            const cur = svCurrentClients(undefined, data.clientRows);
+            const real = cur.size ? [...cur.keys(), ...svOwnTestClients(data.rosterEntry, data.clientRows).keys()].sort().join('|') : '';
+            if (!real || real === [...data.provisional].sort().join('|')) return;
+            tdyState.freshAt = 0;
+            if (document.getElementById('tdyRoot')) mountTodayView(true);
+        }, () => {});
+    }
+    function _tdyRecent(who) {
+        return tdyState.who === who && !!tdyState.data && tdyState.day === _tdyIso(_tdyDays(0)) && Date.now() - tdyState.freshAt < TDY_REUSE_MS;
+    }
+    /* Start Today's reads now, quietly, if nothing recent is held. Never
+       paints and never reports an error: the tab does that when it opens. */
+    function tdyPrefetch() {
+        const me = _tdyIdentity();
+        if (!me || _tdyRecent(_tdyWho(me))) return;
+        _tdyFetch(me).catch(() => {});
+    }
+    function _tdyOnReach(e) {
+        const t = e && e.target && e.target.closest ? e.target.closest('#navToday, [data-nav="navToday"]') : null;
+        if (t) tdyPrefetch();
+    }
+    try {
+        ['pointerover', 'touchstart', 'focusin'].forEach(ev => document.addEventListener(ev, _tdyOnReach, { capture: true, passive: true }));
+    } catch (e) {}
+    async function mountTodayView(opts) {
+        if (!tdyState.listening) { tdyState.listening = true; document.addEventListener('visibilitychange', _tdyOnVisible); }
+        const gen = ++tdyState.gen;
+        _tdyDropOldDay();
+        try { tdyState.view = localStorage.getItem(TDY_VIEW_KEY) || ''; } catch (e) {}
+        const me = _tdyIdentity();
+        const who = _tdyWho(me);
+        if (!me) { tdyState.data = null; tdyState.who = ''; tdyState.error = ''; _tdyPaint(); return; }
+        if (who !== tdyState.who) { tdyState.data = _tdyCacheRead(who); tdyState.who = tdyState.data ? who : ''; tdyState.day = tdyState.data ? _tdyIso(_tdyDays(0)) : ''; tdyState.error = ''; tdyState.fromSaved = !!tdyState.data; tdyState.freshAt = 0; }
+        // A read that finished moments ago (started on hover or at boot) is
+        // already fresh: no second read. Live updates keep it current.
+        const recent = opts !== true && _tdyRecent(who);
+        // Older data held in memory (read on an earlier visit or at boot) is
+        // on screen while this read runs: mark it, the same as a saved copy.
+        if (opts !== true && !recent && tdyState.data) tdyState.fromSaved = true;
+        // Paint what we have now (the cached day, or the skeleton), then read.
+        _tdyPaint();
+        _tdyEnsureLive();
+        if (recent) return;
+        if (opts === true) _tdyInflight = null;   // a live change: read again, do not join an older read
+        const startDay = _tdyIso(_tdyDays(0));
+        try {
+            await _tdyFetch(me);
+            if (gen !== tdyState.gen) return;
+            // Its date filters were built for the day it started; across
+            // midnight the answer is for the wrong day, so read again.
+            if (_tdyIso(_tdyDays(0)) !== startDay) { mountTodayView(); return; }
+        } catch (e) {
+            if (gen !== tdyState.gen) return;
+            if (e && e.message === 'stale') { if (_tdyIdentity()) mountTodayView(); return; }
+            tdyState.error = e && (e.message === 'roster' || e.message === 'clients') ? 'Your client list could not be read. Try again in a moment.' : 'Check your connection and try again.';
+        }
+        _tdyPaint();
+    }
+    function _tdySetView(v) {
+        tdyState.view = v;
+        try { localStorage.setItem(TDY_VIEW_KEY, v); } catch (e) {}
+        _tdyPaint();
+    }
+    function _tdySetJob(k) { tdyState.job = k; _tdyPaint(); }
+    function _tdyWalkNext() { tdyState.walk++; tdyState.walkId = ''; _tdyPaint(); }
+    function _tdySkip(id) { tdyState.skipped = tdyState.skipped.filter(x => x !== id).concat(id); _tdyPaint(); }
+    /* Always a new tab. A row that stands for a Calendar card passes the card
+       and its client along, so the SyncLinear tab can offer "Back to card". */
+    function _tdyOpenSync(id, cardId, clientSlug) {
+        try {
+            const from = cardId && clientSlug ? svRoute.cardOrigin('calendar', calClientSlug(clientSlug), cardId) : '';
+            window.open(svRoute.fast('/synclinear/' + encodeURIComponent(id) + (from ? '?' + from.slice(1) : '')), '_blank', 'noopener');
+        } catch (e) {}
+    }
+    /* "Open card" always opens its own tab, on that exact Calendar card, using
+       the same address _tdyCardInAddress writes (#calendar/<slug>/<card>). */
+    function _tdyCardTab(clientSlug, cardId) {
+        try {
+            const slug = calClientSlug(clientSlug);
+            if (!slug) return;
+            window.open(svRoute.fast('/' + _tdyCardHash(slug, cardId)), '_blank', 'noopener');
+        } catch (e) {}
+    }
+    /* Vigil's hand test, 2026-09-28: the address held only the client, so a
+       reload lost the card. Write the calendar's own card deep link
+       (#calendar/<slug>/<card>); the calendar keeps it and reopens it. */
+    function _tdyCardHash(slug, cardId) {
+        return '#calendar/' + slug + (cardId ? '/' + encodeURIComponent(cardId) : '');
+    }
+    function _tdyCardInAddress(clientSlug, cardId) {
+        try {
+            const slug = calClientSlug(clientSlug);
+            if (!slug || !cardId || currentNav !== 'calendar') return;
+            const base = '/' + svRoute.search().replace(/#.*$/, '');
+            history.replaceState({ nav: 'calendar', client: null }, '',
+                base + _tdyCardHash(slug, cardId));
+        } catch (e) {}
+    }
+    function _tdyOpenClient(slug) {
+        const d = tdyState.data;
+        const name = d && d.names && d.names[slug];
+        if (!name) return;
+        try { svSharedClientNote(name); } catch (e) {}
+        navTo('calendar');
+    }
+    function _tdyOpenCard(kind, id) {
+        const d = tdyState.data;
+        if (!d) return;
+        if (kind === 'post') {
+            const p = d.posts.find(x => x.id === id) || (d.capTweaks || []).find(x => x.id === id);
+            if (!p) return;
+            _tdyCardTab(p.client, p.id);
+            return;
+        }
+        const r = d.open.find(x => x.id === id);
+        if (!r) return;
+        /* Always a new tab, so Today stays where it is. A work item that knows its card opens it the way a post row does.
+           The other road names only the work item, and the Calendar lets a
+           card past its saved month and status filter only when it is asked
+           for by card id, so "Open card" from "To approve" or "Dates to move"
+           ended on "Card not shown" whenever that client's filter hid the
+           card, and the address never carried the card either. Measured
+           2026-10-08: all 261 open calendar-origin items carry a card id that
+           is a card of their own client. */
+        _tdyCardTab(r.client_slug, r.card_id ? String(r.card_id) : '');
+    }
+    function _tdyTeardown() { tdyState.gen++; _tdyStopLive(); }
+
+    window._tdySetView = _tdySetView;
+    window._tdySetJob = _tdySetJob;
+    window._tdyWalkNext = _tdyWalkNext;
+    window._tdySkip = _tdySkip;
+    window._tdyOpenSync = _tdyOpenSync;
+    window._tdyOpenCard = _tdyOpenCard;
+    window._tdyOpenClient = _tdyOpenClient;
+    window._tdyCardInAddress = _tdyCardInAddress;
+    window.mountTodayView = mountTodayView;
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _tdyOpenCard, _tdyOpenClient, _tdyOpenSync, _tdySetJob, _tdySetView, _tdySkip, _tdyWalkNext,
+        mountTodayView
+    });
+export {
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmSet, tdyMyClientNames,
+  tdySetClientsInfoReady
+};

@@ -1,0 +1,2463 @@
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { FILMING_PLANS_EF_URL, showToast, svAreaApi, svAreaRegister, svBusyHtml, svBusyText } from './040-shared-briefs.js';
+import {
+  CHECK_SVG, PEN_ICON_SVG, PIN_ICON_SVG, TPL_MAX_PINS, TPL_PINS_KEY, TPL_RECENT_KEY, _NOT_SET,
+  _maybeRerenderTemplates, _mrExternalLink, _setTplStatus, _templatesEditMode, _templatesSelected,
+  _templatesSetActiveTab, _templatesSetEditMode, _templatesSetSelected, _tplClientReady, _tplDirty,
+  _tplEsc, _tplEscAttr, _tplFieldLink, _tplFlush, _tplGet, _tplGetColorSets, _tplPinSelectorOpen,
+  _tplPinsEditMode, _tplQueueSave, _tplSaveColorSets, _tplSaveErrorMsg, _tplSetPinSelectorOpen,
+  _tplSetPinsEditMode, _tplViewColor, _tplViewProse, _tplViewText, templatesLoadError
+} from './050-market-briefs.js';
+import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
+import { getClientRoster, wlNormalizeClient } from './070-core-client-names.js';
+import { _linearInvalidatePlanMap, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
+import {
+  CAL_SUPABASE_URL, _obZoom, _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity,
+  _syncviewRequireStaffIdentity, _syncviewStaffCan, _syncviewStaffIdentityBoot,
+  _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentitySignature
+} from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { CAL_PLATFORM_BY_KEY, calClientSlug } from './130-calendar-model-cache.js';
+import { _jsAttrArg } from './131-core-html.js';
+import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+import { _calSocialLinksFor } from './160-calendar-organize-ui.js';
+import { _svSaveIndHtml } from './170-calendar-links-status.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { KASPER_FILMING_CACHE_KEY, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
+    function _tplRenderColorSetsView(name, hlOff) {
+        const sets = _tplGetColorSets(name).filter(s => s.title || s.highlight);
+        if (!sets.length) {
+            return `<div class="tpl-view-field">
+                <div class="tpl-view-label">Color sets</div>
+                <div class="tpl-view-value">${_NOT_SET}</div>
+            </div>`;
+        }
+        const cards = sets.map((s, i) => {
+            const titleHex = /^#[0-9a-fA-F]{6}$/.test(s.title);
+            const hlHex = /^#[0-9a-fA-F]{6}$/.test(s.highlight);
+            const titleSwatch = titleHex
+                ? `<span class="tpl-view-swatch tpl-view-swatch-sm" style="background:${_tplEsc(s.title)}"></span>`
+                : `<span class="tpl-view-swatch tpl-view-swatch-sm tpl-view-swatch-empty"></span>`;
+            const hlSwatch = (!hlOff && s.highlight)
+                ? (hlHex
+                    ? `<span class="tpl-view-swatch tpl-view-swatch-sm" style="background:${_tplEsc(s.highlight)}"></span>`
+                    : `<span class="tpl-view-swatch tpl-view-swatch-sm tpl-view-swatch-empty"></span>`)
+                : '';
+            const titleHexLabel = s.title ? _tplEsc(s.title.toUpperCase()) : '—';
+            const hlHexLabel = (!hlOff && s.highlight) ? ` · ${_tplEsc(s.highlight.toUpperCase())}` : '';
+            return `<div class="tpl-color-set-card">
+                <span class="tpl-set-num">${i + 1}</span>
+                <span class="tpl-set-swatches">${titleSwatch}${hlSwatch}</span>
+                <span class="tpl-set-hex">${titleHexLabel}${hlHexLabel}</span>
+            </div>`;
+        }).join('');
+        return `<div class="tpl-view-field tpl-view-color-sets-field">
+            <div class="tpl-view-label">Color sets</div>
+            <div class="tpl-color-sets-view">${cards}</div>
+        </div>`;
+    }
+
+    /* ── Multiple links per link field (client photos, thumbnail, reference reel)
+       ─────────────────────────────────────────────────────────────────────
+       Same additive pattern as the thumbnails color sets above, and the SAME
+       add/remove UX ("+ Add link" button, per-row remove). The full list lives
+       in a new sibling JSON column `<field>_list`, while the legacy single
+       `<field>` column stays populated with the FIRST link so anything still
+       reading that Sheet cell — an external consumer, an old row, or an
+       unflagged n8n client — keeps working untouched. On read, a legacy single
+       value with no `_list` yet renders as a one-item list. Saving rides the
+       existing _tplQueueSave → _tplFlush path (both the n8n Sheet webhook and
+       the templates-save Edge Function accept arbitrary string patch keys), so
+       no endpoint or Edge Function change is needed. */
+    const TPL_MAX_LINKS = 8;
+    function _tplGetLinks(name, field) {
+        const raw = _tplGet(name, field + '_list');
+        if (raw && typeof raw === 'string') {
+            try {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr) && arr.length) {
+                    return arr.map(v => String(v == null ? '' : v));
+                }
+            } catch {}
+        }
+        // Migration: fall back to the legacy single-link column when no JSON yet.
+        const single = _tplGet(name, field);
+        if (single) return [String(single)];
+        return [''];
+    }
+    function _tplSaveLinks(name, field, links) {
+        const cleaned = (links && links.length ? links : [''])
+            .map(v => String(v == null ? '' : v));
+        // Persist the full list in the new sibling column…
+        _tplQueueSave(name, field + '_list', JSON.stringify(cleaned), false);
+        // …and mirror the FIRST link into the legacy single column so external
+        // consumers / old readers / unflagged n8n clients keep working.
+        _tplQueueSave(name, field, cleaned[0] || '', false);
+    }
+    function _tplAddLink(name, field) {
+        const links = _tplGetLinks(name, field);
+        if (links.length >= TPL_MAX_LINKS) return;
+        links.push('');
+        _tplSaveLinks(name, field, links);
+        if (_templatesSelected === name) {
+            const content = document.getElementById('content');
+            if (content) { content.innerHTML = renderClientTemplate(name); mountTemplatesView(); }
+        }
+    }
+    function _tplRemoveLink(name, field, index) {
+        const links = _tplGetLinks(name, field);
+        if (index < 0 || index >= links.length) return;
+        links.splice(index, 1);
+        if (links.length === 0) links.push('');
+        _tplSaveLinks(name, field, links);
+        if (_templatesSelected === name) {
+            const content = document.getElementById('content');
+            if (content) { content.innerHTML = renderClientTemplate(name); mountTemplatesView(); }
+        }
+    }
+    const _TPL_LINK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11 8.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    function _tplRenderLinksEdit(name, field, label, placeholder) {
+        const links = _tplGetLinks(name, field);
+        const rows = links.map((v, i) => {
+            const isUrl = /^https?:\/\//i.test(v);
+            const removeBtn = links.length > 1
+                ? `<button class="tpl-set-remove" onclick="_tplRemoveLink(${_jsAttrArg(name)}, '${field}', ${i})" title="Remove this link"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`
+                : '';
+            return `<div class="tpl-link-set-row" data-tpl-link-index="${i}">
+                <div class="tpl-link-row">
+                    <input class="tpl-input" type="url" data-tpl-link-set="${i}"
+                           value="${_tplEsc(v)}" placeholder="${_tplEsc(placeholder || 'https://…')}" />
+                    <a class="tpl-link-open${isUrl ? '' : ' disabled'}" href="${isUrl ? _tplEsc(v) : '#'}" target="_blank" rel="noopener" title="Open link" data-tpl-link-open="${i}">${_TPL_LINK_ICON}</a>
+                </div>
+                ${removeBtn}
+            </div>`;
+        }).join('');
+        const canAddMore = links.length < TPL_MAX_LINKS;
+        const addBtn = canAddMore
+            ? `<button class="tpl-set-add" onclick="_tplAddLink(${_jsAttrArg(name)}, '${field}')"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="6" y1="2.5" x2="6" y2="9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="2.5" y1="6" x2="9.5" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Add link</button>`
+            : `<div class="tpl-set-add-max">Max ${TPL_MAX_LINKS} links</div>`;
+        return `<div class="tpl-field"><label class="tpl-field-label">${label}</label>
+            <div class="tpl-links-edit" data-tpl-links data-tpl-client="${_tplEsc(name)}" data-tpl-link-field="${field}">
+                ${rows}
+                ${addBtn}
+            </div></div>`;
+    }
+    function _tplRenderLinksView(name, field, label, icon) {
+        const links = _tplGetLinks(name, field).filter(v => /^https?:\/\//i.test(v));
+        return _tplLinkRow(label, icon, links);
+    }
+
+
+    /* ── View renderers ─────────────────────────────────────────────────── */
+    /* ============================================================
+       ONBOARDING VIEWER  (Templates tab → "Onboarding" sub-tab)
+       Lists submissions from the centralized onboarding form and shows the
+       editor/designer-relevant sections of each. Reads admin-key-gated Edge
+       Functions which strip account credentials before returning list data.
+       Namespaced _obv* / OBV_*. Inline handlers are global (matches the
+       templates tab's _tpl* pattern).
+       ============================================================ */
+    // Onboarding reads go through admin-key-gated Supabase Edge Functions
+    // (service-role, credential-stripped).
+    // instead of n8n. Hardcoded base (CAL_SUPABASE_URL is declared later in the file → TDZ if referenced here).
+    const ONBOARDING_EDGE_BASE = 'https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1';
+    const ONBOARDING_LIST_URL = ONBOARDING_EDGE_BASE + '/onboarding-list';
+    const AI_ONBOARDING_LIST_URL = ONBOARDING_EDGE_BASE + '/ai-onboarding-list';
+    const LEGACY_ONBOARDING_LIST_URL = ONBOARDING_EDGE_BASE + '/legacy-onboarding-list';
+    const ONBOARDING_FULL_URL = ONBOARDING_EDGE_BASE + '/onboarding-full';  // Kasper-only (X-Syncview-Key)
+    let _tplTab = 'templates';            // onboarding is no longer a Templates sub-tab (moved to Kasper)
+    let _obvSubs = null, _obvLoading = false, _obvError = '', _obvWarn = '', _obvSelected = null, _obvLoadedAt = 0, _obvQuery = '';
+    let _obvMode = 'edge';                 // 'edge' = credential-stripped list fns; 'full' = Kasper (onboarding-full)
+    function _obvSetSubs(value) { _obvSubs = value; }
+    function _obvSetSelected(value) { _obvSelected = value; }
+    function _obvSetError(value) { _obvError = value; }
+    function _obvSetWarn(value) { _obvWarn = value; }
+    function _obvSetLoadedAt(value) { _obvLoadedAt = value; }
+    function _obvSetLoading(value) { _obvLoading = value; }
+    function _obvSetMode(value) { _obvMode = value; }
+    let _obvSlugSet = null, _obvSlugLoading = false;  // slugs that have any onboarding record (client-profile button)
+    let _obvSlugFresh = false;  // true once this page load has fetched the lists (the saved copy alone is not fresh)
+
+    const OBV_GENRE = { inspirational:'Inspirational', ambient:'Ambient / Cinematic', lofi:'Lofi / Chill', piano:'Emotional Piano', guitar:'Acoustic Guitar', synth:'Synth', spiritual:'Spiritual', classical:'Classical', trending:'Trending / TikTok' };
+    const OBV_SUB = { elegant:'Elegant', native:'Native', bold:'Bold', banner:'Banner', boxed:'Boxed banner', minimal:'Minimal', none:'No subtitles' };
+    const OBV_BROLL = { stock:'Stock footage', ai:'AI-generated', mix:'Mix of both', own:'My own footage', none:'No B-roll' };
+    const OBV_FRAMING = { closeup:'Close-up', mid:'Mid-shot', wide:'Wide', mixed:'Mixed' };
+    const OBV_CLOTHING = { formal:'Formal / suit', smart_casual:'Smart casual', casual:'Casual', streetwear:'Streetwear', athletic:'Activewear', branded:'Branded merch', elegant:'Elegant' };
+    const OBV_PODCAST = { studio:'Studio desk with mics', lounge:'Casual lounge', office:'Office / bookshelf', minimal:'Plain backdrop' };
+    // Thumbnail picker → the live render the client landed on (/thumbnail-styles/<font>-<style>[-hl].jpg).
+    // Mirrors _obThumbImg / OB_THUMB_FONTS / OB_THUMB_TSTYLES in the onboarding form module.
+    const OBV_TF = '/thumbnail-styles/';
+    const OBV_THUMB_FONT = { bold:'Bold', native:'Native', elegant:'Elegant' };
+    const OBV_THUMB_TSTYLE = { plain:'Plain', shadow:'Shadow', stroke:'Stroke', banner:'Banner' };
+    // Only current subtitle choices have an approved video preview. Older submissions can
+    // still use the text label below without being assigned a misleading sample.
+    const OBV_SUB_PREVIEW = {
+      elegant: ['/onboarding-video/sub-elegant.mp4', '/onboarding-video/sub-elegant-hl.mp4'],
+      native: ['/onboarding-video/sub-native.mp4', '/onboarding-video/sub-native-hl.mp4'],
+      bold: ['/onboarding-video/sub-bold.mp4', '/onboarding-video/sub-bold-hl.mp4'],
+    };
+
+    function _obvEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    // Re-render whichever surface currently hosts the onboarding inbox (the Kasper
+    // tab) or the standalone per-client viewer. (It used to live under Templates.)
+    function _obvRerender(){
+      if (typeof _kasperState !== 'undefined' && _kasperState && _kasperState.tab === 'onboarding' && document.getElementById('kasperContent')) {
+        svAreaApi('kasper').renderOnboarding();   // drawn by Kasper, so Kasper has loaded
+        try{ if(document.getElementById('obvSearchInput')) setTimeout(_obvFilter, 0); }catch(e){}
+        return;
+      }
+      // The standalone staff page (/onboarding, from the staff profile menu)
+      // reuses the same #kasperContent renderer. Without this branch the list
+      // arrived and nothing redrew it: the page sat on its skeleton forever.
+      if (document.querySelector('[data-sv-staff-page="staff-onboarding"] #kasperContent')) {
+        svAreaApi('kasper').renderOnboarding();   // drawn by Kasper, so Kasper has loaded
+        try{ if(document.getElementById('obvSearchInput')) setTimeout(_obvFilter, 0); }catch(e){}
+        return;
+      }
+      if (document.getElementById('obvStandaloneWrap')) { _obvRenderStandalone(); return; }
+    }
+    function _obvOpen(id){ _obvSelected = id; _obvRerender(); }
+    function _obvBack(){ _obvSelected = null; _obvRerender(); }
+    function _obvRefresh(){ _obvSubs = null; _obvSelected = null; _obvRerender(); _obvEnsureLoaded(true); }
+
+    // Slug index: which clients have ANY onboarding record, so a client's template
+    // profile can show/hide its "Onboarding" button. Uses the credential-stripped
+    // list functions, after the same verified admin staff sign-in as the inbox.
+    async function _obvFetchLists(retried){
+      const ident = await _syncviewRequireStaffIdentity('onboarding');
+      const pull = async (url, funnel) => {
+        const r = await fetch(url + '?_t=' + Date.now(), { method:'GET', headers: { 'X-Syncview-Key': ident.key } });
+        if (!r.ok) { const e = new Error(r.status === 403 ? 'Admin, SMM, or Creative access required.' : ('HTTP '+r.status)); e.status = r.status; throw e; }
+        const txt = await r.text();
+        let d=null; if(txt && txt.trim()){ try{ d=JSON.parse(txt); }catch(e){ d=null; } }
+        const arr = Array.isArray(d) ? d : ((d && d.submissions) || []);
+        arr.forEach(s=>{ s.funnel = funnel; });
+        return arr;
+      };
+      const settled = await Promise.allSettled([
+        pull(ONBOARDING_LIST_URL, 'standard'),
+        pull(AI_ONBOARDING_LIST_URL, 'ai'),
+        pull(LEGACY_ONBOARDING_LIST_URL, 'legacy')
+      ]);
+      const active = _syncviewStaffIdentityForHeaders();
+      if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) throw new Error('Staff sign-in changed.');
+      if (settled.some(item => item.status === 'rejected' && item.reason && item.reason.status === 401)) {
+        _syncviewStaffIdentityClear();
+        if (retried) throw new Error('Staff sign-in expired.');
+        const replacement = await _syncviewOpenStaffIdentity({ reason: 'expired' });
+        if (!replacement) throw new Error('Staff sign-in required.');
+        return _obvFetchLists(true);
+      }
+      return settled;
+    }
+    // Saved copy of the slug index, so the client profile paints its
+    // "Onboarding" button instantly instead of after three list fetches.
+    // Holds slugs only (no names, no form contents), is tied to the signed-in
+    // staff member, and is always replaced by the fresh fetch on this page load.
+    const OBV_SLUG_CACHE_KEY = 'syncview_onboarding_slugs_v1';
+    const OBV_SLUG_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    function _obvSlugCacheOwner(){
+      try {
+        const id = _syncviewStaffIdentityForHeaders();
+        return id && id.member && id.member.id ? String(id.member.id) : '';
+      } catch(e){ return ''; }
+    }
+    function _obvSlugCacheLoad(){
+      if (_obvSlugSet) return;
+      const owner = _obvSlugCacheOwner();
+      if (!owner) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(OBV_SLUG_CACHE_KEY) || 'null');
+        if (saved && saved.owner === owner && Array.isArray(saved.slugs)
+            && (Date.now() - Number(saved.at || 0)) < OBV_SLUG_CACHE_MAX_AGE_MS) {
+          _obvSlugSet = new Set(saved.slugs.filter(x => typeof x === 'string'));
+        }
+      } catch(e){}
+    }
+    function _obvSlugCacheSave(set){
+      const owner = _obvSlugCacheOwner();
+      if (!owner) return;
+      try { localStorage.setItem(OBV_SLUG_CACHE_KEY, JSON.stringify({ owner, at: Date.now(), slugs: Array.from(set).sort() })); } catch(e){}
+    }
+    function _obvSameSlugSet(a, b){
+      if (!a || !b || a.size !== b.size) return false;
+      for (const x of a) if (!b.has(x)) return false;
+      return true;
+    }
+    // Warm the index from the Templates list, before a profile is opened. Only
+    // when a staff member allowed to read onboarding is already signed in, so
+    // it never opens the sign-in dialog on its own.
+    function _obvPrefetchSlugIndex(){
+      try {
+        if (!_syncviewStaffIdentityForHeaders() || !_syncviewStaffCan('onboarding')) return;
+      } catch(e){ return; }
+      _obvEnsureSlugIndex();
+    }
+    function _obvEnsureSlugIndex(){
+      _obvSlugCacheLoad();
+      if (_obvSlugFresh || _obvSlugLoading) return;
+      _obvSlugLoading = true;
+      _obvFetchLists(false).then(results=>{
+        const all = results.map(item => item.status === 'fulfilled' ? item.value : []);
+        const set = new Set();
+        all.flat().forEach(s=>{ if(s && s.slug) set.add(s.slug); });
+        const allFetched = results.every(item => item.status === 'fulfilled');
+        const changed = !_obvSameSlugSet(_obvSlugSet, set);
+        _obvSlugSet = set;
+        _obvSlugFresh = true;
+        // Only a complete answer replaces the saved copy; a partial one would
+        // hide the button for clients whose list failed to load.
+        if (allFetched) _obvSlugCacheSave(set);
+        // Re-render the open client profile only when the answer changed, so
+        // the saved copy's button does not flicker.
+        if (!changed) return;
+        try {
+          if (_templatesSelected && !_obvSelected && document.getElementById('content')) {
+            document.getElementById('content').innerHTML = renderClientTemplate(_templatesSelected);
+            if (typeof mountTemplatesView === 'function') mountTemplatesView();
+          }
+        } catch(e){}
+      }).catch(()=>{ if (!_obvSlugSet) _obvSlugSet = new Set(); _obvSlugFresh = true; })
+        .finally(()=>{ _obvSlugLoading = false; });
+    }
+    function _obvHasOnboarding(name){
+        if (!_obvSlugSet) return false;
+        const slug = wlNormalizeClient(name);
+        if (!slug) return false;
+        if (_obvSlugSet.has(slug)) return true;
+        // A brand/project client name has no natural first/last split, so a
+        // submitter sometimes puts the same name in both onboarding-form
+        // fields, which doubles the generated slug. Recognize that shape
+        // too rather than losing the match.
+        return _obvSlugSet.has(slug + slug);
+    }
+    function _obvOpenStandalone(slug){ try { window.open('/onboarding/' + encodeURIComponent(slug), '_blank', 'noopener'); } catch(e){} }
+
+    // Standalone per-client onboarding viewer (its own browser tab, ?onboarding_view=<slug>).
+    // Read-only, credential-free, no contact info. The isolated tab still
+    // requires a verified admin staff identity before any list request.
+    let _obvStandaloneSlug = null;
+    function _obvMountStandalone(slug){
+      _obvStandaloneSlug = String(slug||'');
+      _obvMode = 'edge';
+      const content = document.getElementById('content');
+      if (content) { _obvInjectStyles(); content.innerHTML = `<div id="obvStandaloneWrap" class="obv-standalone"></div>`; _obvRenderStandalone(); }
+      _syncviewStaffIdentityBoot().then(()=>_obvEnsureLoaded(), ()=>_obvEnsureLoaded());
+    }
+    function _obvRenderStandalone(){
+      const wrap = document.getElementById('obvStandaloneWrap'); if(!wrap) return;
+      if (_obvSubs === null) { wrap.innerHTML = _svLoadingSkeletonHtml('onboarding'); return; }
+      const sub = (_obvSubs||[]).find(s => (s.slug||'') === _obvStandaloneSlug);
+      if (!sub) { wrap.innerHTML = `<div class="obv-empty">No onboarding form on file for this client.</div>`; return; }
+      wrap.innerHTML = _obvDetail(sub, { contact:false, creds:false }).replace(/<button class="obv-back"[\s\S]*?<\/button>/, '');
+    }
+
+    function _obvEnsureLoaded(force){
+      if (_obvLoading) return;
+      if (_obvSubs && !force) return;
+      _obvLoading = true; _obvError = ''; _obvWarn = '';
+      if (_obvMode === 'full') { _obvLoadFull(); return; }
+      // Three sources = three admin-key-gated Edge Functions (standard + AI + legacy), all credential-stripped.
+      // Pull all, tag each row with its funnel, merge. Partial failure still shows what loaded.
+      // Read as text first: an empty table yields a 200 with an empty body → read as "no submissions".
+      _obvFetchLists(false)
+        .then(([std, ai, legacy])=>{
+          const ok = []; const failed = [];
+          if (std.status==='fulfilled') ok.push(...std.value); else failed.push('standard ('+(std.reason&&std.reason.message||'failed')+')');
+          if (ai.status==='fulfilled')  ok.push(...ai.value);  else failed.push('AI ('+(ai.reason&&ai.reason.message||'failed')+')');
+          if (legacy.status==='fulfilled') ok.push(...legacy.value); else failed.push('Old forms ('+(legacy.reason&&legacy.reason.message||'failed')+')');
+          _obvSubs = ok;
+          _obvError = (ok.length===0 && failed.length) ? failed.join('; ') : '';
+          _obvWarn  = (ok.length>0  && failed.length) ? ('Couldn\'t load the ' + failed.join(' and ') + ' list.') : '';
+          _obvLoadedAt = Date.now();
+        })
+        .catch(e=>{ _obvSubs = []; _obvError = (e && e.message) || 'Staff sign-in required.'; })
+        .finally(()=>{
+          _obvLoading = false;
+          _obvRerender();
+          if (typeof _kasperRefreshTabCounts === 'function') _kasperRefreshTabCounts();
+        });
+    }
+
+    // Admin full view: one gated call (onboarding-full) returns all three sources
+    // UN-stripped — names, emails, phones, and the account credentials.
+    // The request reuses the verified role identity; there is no second passphrase.
+    async function _obvLoadFull(){
+      try {
+        const res = await _obvFetchFull(false);
+        _obvSubs = res.submissions; _obvError = res.error || ''; _obvWarn = res.warn || '';
+      } catch (e) {
+        _obvSubs = []; _obvError = (e && e.message) || 'failed';
+      } finally {
+        _obvLoadedAt = Date.now(); _obvLoading = false; _obvRerender();
+        if (typeof _kasperRefreshTabCounts === 'function') _kasperRefreshTabCounts();
+      }
+    }
+    async function _obvFetchFull(retried){
+      const ident = await _syncviewRequireStaffIdentity('onboarding');
+      const r = await fetch(ONBOARDING_FULL_URL + '?_t=' + Date.now(), { method:'GET', headers: { 'X-Syncview-Key': ident.key } });
+      if (r.status === 401) {
+        const active = _syncviewStaffIdentityForHeaders();
+        if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) {
+          return { submissions: [], error: 'Staff sign-in changed.' };
+        }
+        _syncviewStaffIdentityClear();
+        if (retried) return { submissions: [], error: 'Staff sign-in expired.' };
+        const replacement = await _syncviewOpenStaffIdentity({ reason: 'expired' });
+        if (!replacement) return { submissions: [], error: 'Staff sign-in required.' };
+        return _obvFetchFull(true);
+      }
+      if (r.status === 403) return { submissions: [], error: 'Admin access required.' };
+      if (!r.ok) return { submissions: [], error: 'HTTP ' + r.status };
+      const d = await r.json();
+      const active = _syncviewStaffIdentityForHeaders();
+      if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) return { submissions: [], error: 'Staff sign-in changed.' };
+      return { submissions: (d && d.submissions) || [], warn: (d && d.warnings && d.warnings.length) ? d.warnings.join('; ') : '' };
+    }
+
+    function _obvToggle(){
+      return `<div class="obv-toggle">
+        <button class="obv-tab ${_tplTab==='templates'?'active':''}" onclick="_obvSetTab('templates')">Templates</button>
+        <button class="obv-tab ${_tplTab==='onboarding'?'active':''}" onclick="_obvSetTab('onboarding')">Onboarding</button>
+      </div>`;
+    }
+
+    function renderOnboardingInbox(){
+      _obvInjectStyles();
+      const top = `<div class="obv-wrap"><div class="obv-head"><div class="obv-inbox-title">Onboarding</div><button class="obv-refresh" onclick="_obvRefresh()" title="Refresh">↻</button></div>`;
+      if (_obvSelected){
+        const sub = (_obvSubs||[]).find(s=>s.id===_obvSelected);
+        return top + (sub ? _obvDetail(sub, { contact:true, creds: _obvMode==='full' }) : `<div class="obv-empty">Submission not found.</div>`) + `</div>`;
+      }
+      let body;
+      if (_obvSubs === null) body = _svLoadingSkeletonHtml('onboarding');
+      else if (_obvError && !_obvSubs.length) body = `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>The current onboarding reader failed. Keep the access boundary in place and ask the SyncView operator to investigate.</small></div>`;
+      else if (!_obvSubs.length) body = `<div class="obv-empty">No onboarding submissions yet.</div>`;
+      else {
+        // Three sections: Standard = client_onboarding; AI = ai_client_onboarding;
+        // Old forms = legacy_onboarding (historical Notion intake, rendered as-is).
+        const warn = _obvWarn ? `<div class="obv-warn">${_obvEsc(_obvWarn)}</div>` : '';
+        const std = _obvSubs.filter(s=>s.funnel!=='ai' && s.funnel!=='legacy');
+        const aiSubs = _obvSubs.filter(s=>s.funnel==='ai');
+        const legacy = _obvSubs.filter(s=>s.funnel==='legacy').sort((a,b)=>(((a.first_name||'')+' '+(a.last_name||'')).trim().toLowerCase()).localeCompare(((b.first_name||'')+' '+(b.last_name||'')).trim().toLowerCase()));
+        const group = (label, arr) => `<div class="obv-group" data-obv-group><div class="obv-group-h">${label}<span class="obv-group-n" data-obv-count="${arr.length}">${arr.length}</span></div>`
+          + (arr.length ? `<div class="obv-list">${arr.map(_obvCard).join('')}</div>` : `<div class="obv-group-empty">None yet.</div>`)
+          + `<div class="obv-group-nomatch" style="display:none;">No matches in this section.</div></div>`;
+        const search = `<div class="obv-search"><div class="search-bar-pill">`
+          + `<input class="search-bar-input" id="obvSearchInput" type="text" placeholder="Search onboarding…" oninput="_obvFilter()" onkeydown="if(event.key==='Escape'){this.value='';_obvFilter();this.blur();}" autocomplete="off" value="${_obvEsc(_obvQuery||'')}">`
+          + `<button class="search-bar-icon" onclick="var i=document.getElementById('obvSearchInput'); if(i) i.focus();" title="Search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`
+          + `</div></div>`;
+        body = warn + search + `<div id="obvNoMatch" class="obv-empty" style="display:none;">No clients match your search.</div>`
+          + group('Standard onboarding', std) + group('AI avatar onboarding', aiSubs) + group('Old forms', legacy);
+      }
+      return top + body + `</div>`;
+    }
+
+    // Filter the inbox in place (no re-render, so the search box keeps focus).
+    function _obvFilter(){
+      const inp = document.getElementById('obvSearchInput');
+      _obvQuery = inp ? inp.value : '';
+      const q = _obvQuery.trim().toLowerCase();
+      let anyVisible = false;
+      document.querySelectorAll('[data-obv-group]').forEach(g=>{
+        const cards = g.querySelectorAll('.obv-card');
+        let vis = 0;
+        cards.forEach(c=>{ const m = !q || (c.getAttribute('data-obv-search')||'').indexOf(q)!==-1; c.style.display = m ? '' : 'none'; if(m) vis++; });
+        if(vis) anyVisible = true;
+        const badge = g.querySelector('.obv-group-n');
+        if(badge){ badge.textContent = q ? String(vis) : (badge.getAttribute('data-obv-count')||String(vis)); }
+        const nomatch = g.querySelector('.obv-group-nomatch');
+        if(nomatch) nomatch.style.display = (q && cards.length>0 && vis===0) ? '' : 'none';
+        const emptyPh = g.querySelector('.obv-group-empty');
+        if(emptyPh) emptyPh.style.display = q ? 'none' : '';
+      });
+      const nm = document.getElementById('obvNoMatch');
+      if(nm) nm.style.display = (q && !anyVisible) ? '' : 'none';
+    }
+
+    function _obvFmtDate(iso){ if(!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); }
+
+    function _obvCard(s){
+      const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || s.email || 'Untitled';
+      const ai = (s.ai_avatar==='yes' && s.funnel!=='ai') ? `<span class="obv-badge">AI avatar</span>` : '';
+      const _q = _obvEsc((name+' '+(s.email||'')+' '+(s.slug||'')).toLowerCase());
+      return `<button class="obv-card" data-obv-search="${_q}" onclick="_obvOpen('${_obvEsc(s.id)}')">
+        <div class="obv-card-main"><div class="obv-card-name">${_obvEsc(name)}</div>
+        <div class="obv-card-sub">${_obvEsc(s.email||'')}</div></div>
+        <div class="obv-card-meta">${ai}<span class="obv-card-date">${_obvEsc(_obvFmtDate(s.created_at))}</span></div>
+      </button>`;
+    }
+
+    // value helpers for the detail view
+    function _obvText(a,k){ const v=a[k]; return (v==null||v==='')?'':String(v); }
+    function _obvLink(v){ if(!v) return ''; const u=String(v); const safe=_obvEsc(u); const href = /^https?:\/\//i.test(u) ? safe : ('https://'+safe); return `<a href="${href}" target="_blank" rel="noopener">${safe}</a>`; }
+    function _obvRow(label, valueHtml){ if(!valueHtml) return ''; return `<div class="obv-row"><div class="obv-row-l">${_obvEsc(label)}</div><div class="obv-row-v">${valueHtml}</div></div>`; }
+    function _obvList(arr, map){ if(!Array.isArray(arr)||!arr.length) return ''; return _obvEsc(arr.map(x=>(map&&map[x])||x).join(', ')); }
+    // Reference fields are free-text textareas where clients paste links (often several, with
+    // notes). Preserve line breaks and turn any URLs into clickable links.
+    function _obvLinkify(v){ if(v==null||v==='') return ''; return _obvEsc(String(v)).replace(/\n/g,'<br>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+    // The exact thumbnail render the client built (or a note if they asked us to design it).
+    function _obvThumb(a){
+      // thumbnail_build toggle off => client opted out of building their own look.
+      if (a.thumbnail_build === false || a.thumbnail_build === 'false') return '<span class="obv-muted">Wants us to design the thumbnail look.</span>';
+      const font = a.thumbnail_font, style = a.thumbnail_text_style;
+      if (!font || !style) return '';
+      const hl = (a.thumbnail_highlight === true || a.thumbnail_highlight === 'true');
+      const src = OBV_TF + font + '-' + style + (hl ? '-hl' : '') + '.jpg';
+      const label = (OBV_THUMB_FONT[font]||font) + ' · ' + (OBV_THUMB_TSTYLE[style]||style) + (hl ? ' · Highlight' : '');
+      return '<a class="obv-thumb" href="'+_obvEsc(src)+'" target="_blank" rel="noopener" title="Open full size">'
+        + '<img src="'+_obvEsc(src)+'" alt="'+_obvEsc(label)+'" loading="lazy">'
+        + '<span class="obv-thumb-cap">'+_obvEsc(label)+'</span></a>';
+    }
+
+    // Legacy (old Notion form) detail — no schema mapping; the original
+    // question -> answer list is shown verbatim (credentials already stripped).
+    // Login/credential keys inside `answers` (standard/AI funnels). Never returned by
+    // the staff-gated list functions; only Kasper's onboarding-full view carries them.
+    const OBV_CRED_KEYS = [['instagram','Instagram'],['instagram_backup','Instagram backup code'],['tiktok','TikTok'],['facebook','Facebook'],['linkedin','LinkedIn'],['youtube','YouTube']];
+    function _obvCredSection(s){
+      let rows='';
+      if (s.funnel==='legacy'){
+        (Array.isArray(s.credentials)?s.credentials:[]).forEach(c=>{ if(c && c.value) rows += _obvRow(c.label, _obvLinkify(c.value)); });
+      } else {
+        const a = s.answers || {};
+        OBV_CRED_KEYS.forEach(([k,lbl])=>{ const v=_obvText(a,k); if(v) rows += _obvRow(lbl, _obvEsc(v)); });
+      }
+      if(!rows) return '';
+      return `<div class="obv-sec obv-sec-cred"><div class="obv-sec-t">Account access <span class="obv-cred-warn">sensitive</span></div>${rows}</div>`;
+    }
+
+    // Show the exact subtitle clip the client chose. This is deliberately separate from
+    // thumbnail_font/text_style: those fields describe the thumbnail, not subtitles.
+    // The compact viewer tile opens the same contained player used by the public onboarding
+    // form. It must not expose a native inline fullscreen control: that retains the tile's
+    // `object-fit: cover` rule and crops a portrait preview across a landscape screen.
+    function _obvOpenPreview(button){
+      const src = button && button.getAttribute('data-obv-preview');
+      if(src) _obZoom(src);
+    }
+    function _obvSubtitle(a){
+      const raw = _obvText(a, 'subtitle_style').trim();
+      if (!raw) return '';
+      const key = raw.toLowerCase();
+      const highlighted = (a.subtitle_highlight === true || a.subtitle_highlight === 'true' || a.highlight_keywords);
+      const label = (OBV_SUB[key] || raw) + (highlighted ? ' · highlighted keywords' : '');
+      const media = OBV_SUB_PREVIEW[key];
+      // Legacy/unsupported choices remain truthful text instead of an unrelated preview.
+      if (!media) return _obvEsc(label);
+      const src = media[highlighted ? 1 : 0];
+      return '<button type="button" class="obv-sub-preview" data-obv-preview="'+_obvEsc(src)+'" onclick="_obvOpenPreview(this)" aria-label="Play '+_obvEsc(label)+' subtitle preview">'
+        + '<video src="'+_obvEsc(src)+'" muted loop playsinline preload="metadata" aria-hidden="true"></video>'
+        + '<span class="obv-thumb-cap">'+_obvEsc(label)+'</span></button>';
+    }
+
+    function _obvLegacyDetail(s, opts){
+      opts = opts || {}; const contact = opts.contact !== false; const creds = !!opts.creds;
+      const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || (contact ? s.email : '') || 'Submission';
+      const meta = [ contact && s.email ? _obvEsc(s.email) : '', contact && s.phone ? _obvEsc(s.phone) : '', s.submitted_on ? _obvEsc(s.submitted_on) : _obvFmtDate(s.created_at) ].filter(Boolean).join(' · ');
+      const rows = (Array.isArray(s.fields)?s.fields:[]).map(f => _obvRow(f.label, _obvLinkify(f.value))).join('');
+      const inner = rows || `<div class="obv-row"><div class="obv-row-v obv-muted">No responses recorded.</div></div>`;
+      return `<div class="obv-detail">
+        <button class="obv-back" onclick="_obvBack()">← All submissions</button>
+        <div class="obv-detail-head"><div class="obv-detail-name">${_obvEsc(name)}<span class="obv-legacy-tag">Old form</span></div>
+          <div class="obv-detail-meta">${meta}</div>
+          <div class="obv-legacy-note">Imported from the old Notion onboarding form — shown exactly as it was answered.${creds ? '' : ' Account logins are hidden here.'}</div></div>
+        <div class="obv-sec"><div class="obv-sec-t">Onboarding responses</div>${inner}</div>
+        ${creds ? _obvCredSection(s) : ''}
+      </div>`;
+    }
+
+    function _obvDetail(s, opts){
+      opts = opts || {}; const contact = opts.contact !== false; const creds = !!opts.creds;
+      if (s.funnel==='legacy' || (Array.isArray(s.fields) && !s.answers)) return _obvLegacyDetail(s, opts);
+      const a = s.answers || {};
+      const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || s.email || 'Submission';
+      // creators
+      let creators='';
+      const crList = Array.isArray(a.creators) ? a.creators : [];
+      crList.forEach(c=>{ if(!c) return; const note=c.model||c.copy; if(c.link||note) creators += `<div class="obv-creator">${_obvLink(c.link)}${note?(' — '+_obvEsc(note)):''}</div>`; });
+      if(!creators){ for(let i=1;i<=5;i++){ const link=a['creator'+i+'_link'], copy=a['creator'+i+'_copy']; if(link||copy){ creators += `<div class="obv-creator">${_obvLink(link)}${copy?(' — '+_obvEsc(copy)):''}</div>`; } } }
+
+      const brand = [
+        _obvRow('Brand guidelines', _obvLink(_obvText(a,'brand_guidelines'))),
+        _obvRow('Ideal customer', _obvEsc(_obvText(a,'ideal_customer'))),
+        _obvRow('Pain points', _obvEsc(_obvText(a,'pain_points'))),
+        _obvRow('Desired outcomes', _obvEsc(_obvText(a,'desired_outcomes'))),
+        _obvRow('Process', _obvEsc(_obvText(a,'process'))),
+      ].join('');
+
+      const style = [
+        creators ? _obvRow('Creators to model', creators) : '',
+        // legacy field from the earlier form version — kept so old submissions still render.
+        _obvRow('Clips they like', (Array.isArray(a.clips)&&a.clips.length) ? a.clips.map(c=>_obvLink(c&&c.link)).filter(Boolean).join('<br>') : _obvLink(_obvText(a,'clips_you_like'))),
+        _obvRow('Subtitles', _obvSubtitle(a)),
+        _obvRow('B-roll', _obvList(a.broll, OBV_BROLL)),
+        _obvRow('Music genres', _obvList(a.music, OBV_GENRE)),
+        _obvRow('Music reference', _obvLink(_obvText(a,'music_refs'))),
+        _obvRow('Video reference', _obvLinkify(_obvText(a,'video_reference'))),
+        _obvRow('Video look wanted', _obvEsc(_obvText(a,'video_reference_desc'))),
+        _obvRow('Thumbnail style', _obvThumb(a)),
+        _obvRow('Thumbnail reference', _obvLinkify(_obvText(a,'thumbnail_reference'))),
+        _obvRow('Thumbnail look wanted', _obvEsc(_obvText(a,'thumbnail_reference_desc'))),
+        // legacy fields (older form) — render only if present on old submissions.
+        _obvRow('Colours', _obvEsc(_obvText(a,'color_prefs'))),
+        _obvRow('Text / fonts', _obvEsc(_obvText(a,'text_prefs'))),
+        _obvRow('Overall feel', _obvEsc(_obvText(a,'overall_approach'))),
+        _obvRow('Brand tone', _obvEsc(_obvText(a,'brand_tone'))),
+        _obvRow('Always / never', _obvEsc(_obvText(a,'dos_donts'))),
+        _obvRow('Sample clip', _obvLink(_obvText(a,'sample_clip'))),
+      ].join('');
+
+      const assets = [
+        _obvRow('Photos', _obvLink(_obvText(a,'photos_link'))),
+        _obvRow('Source material', _obvLink(_obvText(a,'source_material'))),
+      ].join('');
+
+      const goals = [
+        _obvRow('Success looks like', _obvEsc(_obvText(a,'success'))),
+        _obvRow('Anything else', _obvEsc(_obvText(a,'anything_else'))),
+        _obvRow('Questions / unclear', _obvEsc(_obvText(a,'questions'))),
+      ].join('');
+
+      let ai='';
+      if (s.ai_avatar==='yes'){
+        const likeness = a.ai_use_existing==='yes' ? 'Use the clip/photos shared above' : (_obvLink(_obvText(a,'ai_new_likeness')) || '');
+        ai = [
+          _obvRow('Build from', likeness),
+          _obvRow('Personality', _obvEsc(_obvText(a,'ai_personality'))),
+          _obvRow('Look', _obvList(a.ai_content_style, {talking_head:'Talking to camera',podcast:'Podcast style'})),
+          _obvRow('Text-only videos', a.ai_text_driven?_obvEsc(a.ai_text_driven==='yes'?'Yes':'No'):''),
+          _obvRow('Setting', _obvEsc(_obvText(a,'ai_setting'))),
+          _obvRow('Podcast setting', _obvEsc(OBV_PODCAST[a.ai_podcast_setting]||_obvText(a,'ai_podcast_setting'))),
+          _obvRow('Framing', _obvEsc(OBV_FRAMING[a.ai_framing]||_obvText(a,'ai_framing'))),
+          _obvRow('Accessories', _obvList((a.ai_accessories||[]).map(x=>x==='other'?(a.ai_accessories_other||'Other'):x))),
+          _obvRow('Hair', _obvEsc(_obvText(a,'ai_hair'))),
+          _obvRow('Makeup', _obvEsc(_obvText(a,'ai_makeup'))),
+          _obvRow('Clothing', _obvList(a.ai_clothing, OBV_CLOTHING)),
+          _obvRow('Voice recording', _obvLink(_obvText(a,'ai_voice_link'))),
+          _obvRow('More voice recordings', _obvLink(_obvText(a,'ai_voice_samples'))),
+        ].join('');
+      }
+
+      const sec = (title, inner) => inner ? `<div class="obv-sec"><div class="obv-sec-t">${title}</div>${inner}</div>` : '';
+      const contactStr = contact ? [_obvEsc(s.email||''), _obvEsc(s.phone||a.phone||'')].filter(Boolean).join(' · ') : '';
+      const metaStr = [contactStr, _obvEsc(_obvFmtDate(s.created_at))].filter(Boolean).join(' · ') + (s.ai_avatar==='yes'?' · <b>AI avatar</b>':'');
+      return `<div class="obv-detail">
+        <button class="obv-back" onclick="_obvBack()">← All submissions</button>
+        <div class="obv-detail-head"><div class="obv-detail-name">${_obvEsc(name)}</div>
+          <div class="obv-detail-meta">${metaStr}</div></div>
+        ${sec('Brand &amp; audience', brand)}
+        ${sec('Style', style)}
+        ${sec('Photos &amp; source', assets)}
+        ${sec('Goals', goals)}
+        ${sec('AI avatar', ai)}
+        ${creds ? _obvCredSection(s) : ''}
+      </div>`;
+    }
+
+    function mountOnboardingInbox(){ if (_tplTab==='onboarding') _obvEnsureLoaded(); }
+
+    function _obvInjectStyles(){
+      if (document.getElementById('obvStyles')) return;
+      const css = `
+      .obv-wrap{ max-width:720px; margin:0 auto; padding:8px 0 60px; }
+      .obv-head{ display:flex; align-items:center; gap:10px; margin-bottom:18px; }
+      .obv-toggle{ display:inline-flex; background:var(--bg); border:1px solid var(--border); border-radius:11px; padding:3px; gap:2px; }
+      .obv-tab{ font-family:'Plus Jakarta Sans',sans-serif; font-size:0.82rem; font-weight:600; padding:7px 18px; border:none; border-radius:8px; cursor:pointer; color:var(--text-muted); background:transparent; transition:all 0.13s; }
+      .obv-tab:hover{ color:var(--text-secondary); }
+      .obv-tab.active{ background:var(--white); color:var(--text-primary); box-shadow:0 1px 2px var(--sv-shadow-rgba-0-0-0-0_06); }
+      .obv-refresh{ margin-left:auto; width:32px; height:32px; border-radius:8px; border:1px solid var(--border); background:var(--white); color:var(--text-secondary); cursor:pointer; font-size:0.95rem; }
+      .obv-refresh:hover{ color:var(--text-primary); border-color:var(--text-muted); }
+      .obv-empty{ text-align:center; color:var(--text-muted); font-size:0.9rem; padding:50px 20px; line-height:1.6; }
+      .obv-warn{ font-size:0.8rem; color:var(--text-secondary); background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:9px 12px; margin-bottom:16px; }
+      .obv-group{ margin-bottom:22px; }
+      .obv-group:last-child{ margin-bottom:0; }
+      .obv-group-h{ display:flex; align-items:center; gap:8px; font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin:0 2px 9px; }
+      .obv-group-n{ font-size:0.7rem; font-weight:700; color:var(--text-secondary); background:var(--bg); border:1px solid var(--border); border-radius:99px; padding:1px 8px; }
+      .obv-group-empty{ font-size:0.84rem; color:var(--text-muted); padding:8px 4px 2px; }
+      .obv-list{ display:flex; flex-direction:column; gap:8px; }
+      .obv-card{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left; background:var(--white); border:1px solid var(--border); border-radius:12px; padding:13px 16px; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; transition:all 0.12s; }
+      .obv-card:hover{ border-color:var(--text-muted); box-shadow:0 1px 3px var(--sv-shadow-rgba-0-0-0-0_06); }
+      .obv-card-name{ font-size:0.92rem; font-weight:700; color:var(--text-primary); }
+      .obv-card-sub{ font-size:0.78rem; color:var(--text-secondary); margin-top:1px; }
+      .obv-card-meta{ display:flex; align-items:center; gap:10px; flex-shrink:0; }
+      .obv-card-date{ font-size:0.76rem; color:var(--text-muted); }
+      .obv-badge{ font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--ig); background:var(--ig-light); border-radius:99px; padding:3px 9px; }
+      .obv-detail{ }
+      .obv-back{ font-family:'Plus Jakarta Sans',sans-serif; font-size:0.82rem; font-weight:600; color:var(--text-secondary); background:none; border:none; cursor:pointer; padding:2px 0; margin-bottom:14px; }
+      .obv-back:hover{ color:var(--text-primary); }
+      .obv-detail-head{ margin-bottom:18px; }
+      .obv-detail-name{ font-size:1.35rem; font-weight:800; letter-spacing:-0.02em; }
+      .obv-detail-meta{ font-size:0.82rem; color:var(--text-secondary); margin-top:3px; }
+      .obv-sec{ background:var(--white); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+      .obv-sec-t{ font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:10px; }
+      .obv-row{ display:grid; grid-template-columns:140px 1fr; gap:12px; padding:7px 0; border-top:1px solid var(--border-light); font-size:0.86rem; }
+      .obv-row:first-child{ border-top:none; }
+      .obv-row-l{ color:var(--text-secondary); font-weight:600; }
+      .obv-row-v{ color:var(--text-primary); white-space:pre-wrap; word-break:break-word; }
+      .obv-row-v a{ color:var(--ig); text-decoration:none; word-break:break-all; }
+      .obv-creator{ margin-bottom:3px; }
+      .obv-thumb,.obv-sub-preview{ display:inline-block; text-decoration:none; }
+      .obv-sub-preview{ padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+      .obv-thumb img,.obv-sub-preview video{ display:block; width:150px; max-width:55%; aspect-ratio:9/16; object-fit:cover; border-radius:10px; border:1px solid var(--border); background:var(--bg); }
+      .obv-sub-preview video{ pointer-events:none; }
+      .obv-thumb:hover img,.obv-sub-preview:hover video{ border-color:var(--text-muted); }
+      .obv-sub-preview:focus-visible{ outline:2px solid var(--ig); outline-offset:3px; border-radius:10px; }
+      .obv-thumb-cap{ display:block; font-size:0.78rem; font-weight:600; color:var(--text-secondary); margin-top:6px; }
+      .obv-muted{ color:var(--text-muted); }
+      @media(max-width:560px){ .obv-row{ grid-template-columns:1fr; gap:2px; } }
+      /* The normal public onboarding form injects these rules with its own styles. The standalone
+         viewer does not, so include only the shared zoom-player rules it needs. */
+      .ob-zoom-ov{ position:fixed; inset:0; background:var(--sv-bg-rgba-0-0-0-0_82); display:none; align-items:center; justify-content:center; z-index:10000; cursor:zoom-out; padding:24px; }
+      .ob-zoom-ov.show{ display:flex; }
+      .ob-zoom-ov img,.ob-zoom-ov video{ max-width:92vw; max-height:88vh; border-radius:10px; box-shadow:0 10px 40px var(--sv-shadow-rgba-0-0-0-0_4); }
+      .ob-zoom-x{ position:fixed; top:18px; right:22px; color:var(--sv-fg-fff); font-size:1.4rem; opacity:0.8; }
+      .obv-search{ display:flex; justify-content:center; margin-bottom:18px; }
+      .obv-search .search-bar-pill{ width:100%; max-width:440px; }
+      .obv-group-nomatch{ font-size:0.84rem; color:var(--text-muted); padding:8px 4px 2px; }
+      .obv-legacy-tag{ display:inline-block; font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; vertical-align:middle; color:var(--text-secondary); background:var(--bg); border:1px solid var(--border); border-radius:99px; padding:2px 8px; margin-left:10px; }
+      .obv-legacy-note{ font-size:0.78rem; color:var(--text-muted); margin-top:8px; line-height:1.5; max-width:62ch; }
+      .obv-inbox-title{ font-size:1.15rem; font-weight:800; letter-spacing:-0.02em; color:var(--text-primary); }
+      .obv-standalone{ max-width:720px; margin:0 auto; padding:34px 20px 60px; }
+      .obv-sec-cred{ border-color:var(--ig-light) !important; }
+      .obv-cred-warn{ font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--ig); background:var(--ig-light); border-radius:99px; padding:2px 8px; margin-left:8px; }
+      .tpl-client-name-wrap{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+      .tpl-ob-btn{ display:inline-flex; align-items:center; gap:5px; padding:5px 12px; border-radius:99px; background:var(--ig-light); border:1px solid var(--ig-light); color:var(--ig); font-family:inherit; font-size:0.74rem; font-weight:700; cursor:pointer; transition:all 0.15s; }
+      .tpl-ob-btn:hover{ filter:brightness(0.97); box-shadow:0 2px 6px var(--sv-shadow-rgba-0-0-0-0_06); }
+      .tpl-ob-arrow{ font-size:0.85em; }
+      .tpl-social{ display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .tpl-social:empty{ display:none; }
+      .tpl-social-link{ display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 5px; border-radius:99px; background:var(--white); border:1px solid var(--border); text-decoration:none; transition:all 0.15s; }
+      .tpl-social-link:hover{ background:var(--bg); box-shadow:0 2px 6px var(--sv-shadow-rgba-0-0-0-0_06); }
+      .tpl-social-link .cal-client-link-name{ font-size:0.74rem; }
+      .tpl-social-link:hover .cal-client-link-ext{ opacity:0.9; }
+      `;
+      const st = document.createElement('style'); st.id='obvStyles'; st.textContent=css; document.head.appendChild(st);
+    }
+
+    function renderTemplatesView() {
+        _obvInjectStyles();
+        if (_templatesSelected) return renderClientTemplate(_templatesSelected);
+        return renderTemplatesIndex();
+    }
+
+    function renderTemplatesIndex() {
+        _obvPrefetchSlugIndex();
+        const banner = '';
+        const errBanner = (templatesLoadError && templatesLoadError !== 'not-configured') ? `
+            <div class="tpl-config-banner">Couldn't load templates: ${_tplEsc(templatesLoadError)}. Try refreshing the page.</div>` : '';
+        return `<div class="tpl-index-centered">
+            ${banner}${errBanner}
+            <div class="tpl-index-title">Client Templates</div>
+            <div class="tpl-index-sub">Fonts, colors, references, and preferences — one place for all of them.</div>
+            <div class="search-bar-wrap" id="tplSearchWrap">
+                <div class="search-bar-pill">
+                    <input class="search-bar-input" id="tplSearchInput" type="text"
+                        placeholder="Search clients…"
+                        oninput="_tplOnSearchInput()" onkeydown="_tplOnSearchKey(event)"
+                        onfocus="_tplOnSearchFocus()" onclick="_tplOnSearchFocus()" autocomplete="off">
+                    <div class="search-ghost-overlay" id="tplSearchGhost"></div>
+                    <button class="search-bar-icon" onclick="_tplOnSearchIconClick()" title="Search">
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+                <div class="search-dropdown" id="tplSearchBox">
+                    <div id="tplSearchResults"></div>
+                </div>
+            </div>
+            <div class="tpl-pins-area" id="tplPinsArea">
+                <div class="tpl-pins-label" id="tplPinsLabel">My Clients</div>
+                <div class="pins-row" id="tplPinsRow"></div>
+                <div class="pins-add-row" id="tplPinsAddRow"></div>
+            </div>
+        </div>`;
+    }
+
+    /* ── Templates pinned clients (per-user, localStorage) ──────────────── */
+    function _tplGetPins() { try { return JSON.parse(localStorage.getItem(TPL_PINS_KEY) || '[]'); } catch { return []; } }
+    function _tplSavePins(p) { localStorage.setItem(TPL_PINS_KEY, JSON.stringify(p)); }
+    function _tplTogglePin(name) {
+        let pins = _tplGetPins();
+        if (pins.includes(name)) pins = pins.filter(p => p !== name);
+        else { if (pins.length >= TPL_MAX_PINS) return; pins.push(name); }
+        _tplSavePins(pins);
+        _tplRenderPins();
+    }
+    function _tplRemovePin(name) {
+        const pins = _tplGetPins().filter(p => p !== name);
+        _tplSavePins(pins);
+        if (pins.length === 0) _tplSetPinsEditMode(false);
+        _tplSetPinSelectorOpen(false);
+        _tplRenderPins();
+    }
+    function _tplTogglePinsEdit() { _tplSetPinsEditMode(!_tplPinsEditMode); _tplSetPinSelectorOpen(false); _tplRenderPins(); }
+    function _tplClosePinSelector() { svLayerRelease('tpl-pins'); _tplSetPinSelectorOpen(false); const dd = document.getElementById('tplPinSelectorDropdown'); if (dd) dd.classList.remove('open'); }
+    function _tplTogglePinSelector() {
+        if (_tplPinSelectorOpen) { _tplClosePinSelector(); return; }
+        _tplSetPinSelectorOpen(true);
+        const dd = document.getElementById('tplPinSelectorDropdown');
+        if (dd) { dd.classList.add('open'); _tplRenderPinSelectorList(); }
+        svLayerOpen({
+            key: 'tpl-pins',
+            region: '#tplPinsAddRow',
+            opener: () => document.querySelector('#tplPinsAddRow .pin-add-btn'),
+            isOpen: () => !!_tplPinSelectorOpen,
+            holdRefresh: false,
+            close: () => _tplClosePinSelector(),
+        });
+        const close = (e) => {
+            const addRow = document.getElementById('tplPinsAddRow');
+            if (addRow && !addRow.contains(e.target)) {
+                _tplClosePinSelector();
+                document.removeEventListener('click', close);
+            }
+        };
+        setTimeout(() => document.addEventListener('click', close), 0);
+    }
+    function _tplRenderPins() {
+        const row = document.getElementById('tplPinsRow');
+        const addRow = document.getElementById('tplPinsAddRow');
+        const area = document.getElementById('tplPinsArea');
+        if (!row || !addRow) return;
+        const pins = _tplGetPins();
+        row.innerHTML = '';
+        pins.forEach(name => {
+            const pill = document.createElement('a');
+            pill.className = 'pin-pill';
+            pill.href = '#templates/' + encodeURIComponent(name);
+            pill.style.textDecoration = 'none';
+            pill.style.color = 'inherit';
+            if (!_tplPinsEditMode) pill.onclick = (e) => { e.preventDefault(); openClientTemplate(name); };
+            // Start loading the client's facts and folders on hover, so they are often ready by the click.
+            if (!_tplPinsEditMode) pill.addEventListener('pointerenter', () => { _tplBrainEnsure(name); _tplFoldersEnsure(name); }, { once: true });
+            else pill.onclick = (e) => { e.preventDefault(); };
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = name;
+            pill.appendChild(nameSpan);
+            if (_tplPinsEditMode) {
+                const rm = document.createElement('span');
+                rm.className = 'pin-remove';
+                rm.title = 'Remove';
+                rm.textContent = '✕';
+                rm.onclick = (e) => { e.preventDefault(); e.stopPropagation(); _tplRemovePin(name); };
+                pill.appendChild(rm);
+            }
+            row.appendChild(pill);
+        });
+        if (pins.length >= 1) {
+            const editBtn = document.createElement('button');
+            editBtn.className = 'pin-edit-btn' + (_tplPinsEditMode ? ' active' : '');
+            editBtn.title = _tplPinsEditMode ? 'Done' : 'Edit pins';
+            editBtn.innerHTML = _tplPinsEditMode
+                ? '<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+                : PEN_ICON_SVG;
+            editBtn.onclick = _tplTogglePinsEdit;
+            row.appendChild(editBtn);
+        }
+        if (!pins.length && window.svIsStaffPhone && window.svIsStaffPhone()) {
+            const note = document.createElement('p');
+            note.className = 'tpl-pins-empty';
+            note.textContent = 'Pin up to 5 clients you work on';
+            row.appendChild(note);
+        }
+        addRow.innerHTML = '';
+        const showAddBtn = pins.length < TPL_MAX_PINS && (pins.length === 0 || _tplPinsEditMode || _tplPinSelectorOpen);
+        if (showAddBtn) {
+            const addBtn = document.createElement('button');
+            addBtn.className = 'pin-add-btn';
+            addBtn.title = 'Pin a client';
+            addBtn.innerHTML = PIN_ICON_SVG + ' Pin client <span style="opacity:0.6;font-size:0.68rem;">' + pins.length + '/' + TPL_MAX_PINS + '</span>';
+            addBtn.onclick = _tplTogglePinSelector;
+            addRow.appendChild(addBtn);
+            const dd = document.createElement('div');
+            dd.className = 'pin-selector-dropdown' + (_tplPinSelectorOpen ? ' open' : '');
+            dd.id = 'tplPinSelectorDropdown';
+            const hdr = document.createElement('div');
+            hdr.className = 'pin-selector-header';
+            hdr.innerHTML = '<span class="pin-selector-title">Pin a client</span><div style="display:flex;align-items:center;gap:8px;"><span class="pin-selector-count">' + pins.length + ' / ' + TPL_MAX_PINS + '</span><button style="background:none;border:none;cursor:pointer;color:var(--text-muted);display:inline-flex;align-items:center;padding:0;transition:color 0.13s;" id="tplPinDropCloseBtn" title="Close"><svg width="9" height="9" viewBox="0 0 10 10" fill="none"><line x1="1" y1="1" x2="9" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="9" y1="1" x2="1" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>';
+            dd.appendChild(hdr);
+            const list = document.createElement('div');
+            list.className = 'pin-selector-list';
+            list.id = 'tplPinSelectorList';
+            dd.appendChild(list);
+            addRow.appendChild(dd);
+            const closeBtn = dd.querySelector('#tplPinDropCloseBtn');
+            if (closeBtn) closeBtn.onclick = (e) => { e.stopPropagation(); _tplClosePinSelector(); };
+            if (_tplPinSelectorOpen) _tplRenderPinSelectorList();
+        } else if (!showAddBtn && _tplPinSelectorOpen) {
+            _tplSetPinSelectorOpen(false);
+        }
+        if (area) area.style.display = '';
+    }
+    function _tplRenderPinSelectorList() {
+        const list = document.getElementById('tplPinSelectorList');
+        if (!list) return;
+        const pins = _tplGetPins();
+        const allNames = _tplAllNames();
+        list.innerHTML = '';
+        allNames.forEach(name => {
+            const isPinned = pins.includes(name);
+            const disabled = !isPinned && pins.length >= TPL_MAX_PINS;
+            const item = document.createElement('div');
+            item.className = 'pin-selector-item' + (isPinned ? ' pinned' : '');
+            if (disabled) item.style.cssText = 'opacity:0.35;cursor:default;';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = name;
+            const check = document.createElement('span');
+            check.className = 'pin-check';
+            if (isPinned) check.innerHTML = CHECK_SVG;
+            item.appendChild(nameSpan);
+            item.appendChild(check);
+            if (!disabled) item.onclick = (e) => { e.stopPropagation(); _tplTogglePin(name); };
+            list.appendChild(item);
+        });
+    }
+
+    /* ── Templates search bar (mirrors the analytics search bar) ────────── */
+    function _tplGetRecent() { try { return JSON.parse(localStorage.getItem(TPL_RECENT_KEY) || '[]'); } catch { return []; } }
+    function _tplAddRecent(name) { let r = _tplGetRecent().filter(n => n !== name); r.unshift(name); r = r.slice(0,3); localStorage.setItem(TPL_RECENT_KEY, JSON.stringify(r)); }
+    function _tplAllNames() { return getClientRoster(); }
+    function _tplMatches(q) {
+        const allNames = _tplAllNames();
+        const q2 = (q || '').trim().toLowerCase();
+        if (!q2) return [];
+        const starts = allNames.filter(n => n.toLowerCase().startsWith(q2));
+        const contains = allNames.filter(n => !n.toLowerCase().startsWith(q2) && n.toLowerCase().includes(q2));
+        return [...starts, ...contains];
+    }
+    function _tplHighlight(name, q) { if (!q) return _tplEsc(name); const idx = name.toLowerCase().indexOf(q.toLowerCase()); if (idx < 0) return _tplEsc(name); return _tplEsc(name.slice(0,idx)) + '<span class="s-match">' + _tplEsc(name.slice(idx, idx + q.length)) + '</span>' + _tplEsc(name.slice(idx + q.length)); }
+    function _tplOpenSearchDropdown() {
+        const box = document.getElementById('tplSearchBox');
+        if (!box || box.classList.contains('open')) return;
+        box.classList.add('open');
+        svLayerOpen({
+            key: 'tpl-search',
+            focusOnClose: false,   // the search box opens on focus: giving it focus back would only reopen it
+            region: '#tplSearchWrap',
+            opener: () => document.getElementById('tplSearchInput'),
+            isOpen: () => { const b = document.getElementById('tplSearchBox'); return !!b && b.classList.contains('open'); },
+            holdRefresh: false,
+            close: () => { document.getElementById('tplSearchBox')?.classList.remove('open'); const g = document.getElementById('tplSearchGhost'); if (g) g.innerHTML = ''; },
+        });
+        const close = (e) => {
+            const wrap = document.getElementById('tplSearchWrap');
+            if (wrap && !wrap.contains(e.target)) {
+                box.classList.remove('open');
+                document.removeEventListener('click', close);
+            }
+        };
+        setTimeout(() => document.addEventListener('click', close), 0);
+    }
+    function _tplOnSearchFocus() { _tplRenderSearchResults(document.getElementById('tplSearchInput')?.value || ''); _tplOpenSearchDropdown(); }
+    function _tplOnSearchInput() {
+        const q = document.getElementById('tplSearchInput')?.value || '';
+        _tplRenderSearchResults(q);
+        _tplUpdateSearchGhost(q);
+        _tplOpenSearchDropdown();
+    }
+    function _tplOnSearchIconClick() {
+        const inp = document.getElementById('tplSearchInput');
+        const q = (inp?.value || '').trim();
+        if (q) {
+            const first = _tplMatches(q)[0];
+            if (first) { _tplGoTo(first); return; }
+        }
+        inp?.focus();
+        _tplOpenSearchDropdown();
+    }
+    function _tplOnSearchKey(e) {
+        if (e.key === 'Escape') {
+            document.getElementById('tplSearchBox')?.classList.remove('open');
+            const ghost = document.getElementById('tplSearchGhost'); if (ghost) ghost.innerHTML = '';
+            document.getElementById('tplSearchInput')?.blur();
+            return;
+        }
+        if (e.key !== 'Enter') return;
+        const q = (document.getElementById('tplSearchInput')?.value || '').trim();
+        if (!q) return;
+        const first = _tplMatches(q)[0];
+        if (first) _tplGoTo(first);
+    }
+    function _tplUpdateSearchGhost(q) {
+        const ghost = document.getElementById('tplSearchGhost');
+        const inp = document.getElementById('tplSearchInput');
+        if (!ghost || !inp) return;
+        const q2 = q.trim().toLowerCase();
+        if (!q2) { ghost.innerHTML = ''; return; }
+        const first = _tplMatches(q2)[0];
+        if (!first) { ghost.innerHTML = ''; return; }
+        if (first.toLowerCase().startsWith(q2)) {
+            const typed = first.slice(0, q.length);
+            const rest = first.slice(q.length);
+            ghost.innerHTML = `<span style="color:transparent;white-space:pre">${_tplEsc(typed)}</span><span style="color:var(--text-muted);opacity:0.55;white-space:pre">${_tplEsc(rest)}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵</span>`;
+        } else {
+            ghost.innerHTML = `<span style="color:transparent;white-space:pre">${_tplEsc(q)}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵ ${_tplEsc(first)}</span>`;
+        }
+    }
+    function _tplRenderSearchResults(q) {
+        const el = document.getElementById('tplSearchResults');
+        if (!el) return;
+        const allNames = _tplAllNames();
+        const recent = _tplGetRecent().filter(n => allNames.includes(n));
+        const q2 = q.trim().toLowerCase();
+        if (!q2) {
+            if (!recent.length) { el.innerHTML = ''; return; }
+            el.innerHTML = `<div class="search-section-label">Recent</div>` + recent.map(name => `<div class="search-suggestion" onclick="_tplGoTo(${_jsAttrArg(name)})"><span class="s-icon">↩</span><span>${_tplEsc(name)}</span></div>`).join('');
+        } else {
+            const matches = _tplMatches(q2);
+            if (!matches.length) { el.innerHTML = `<div class="search-empty">No clients found</div>`; }
+            else { el.innerHTML = matches.slice(0, 6).map(name => `<div class="search-suggestion" onclick="_tplGoTo(${_jsAttrArg(name)})"><span class="s-icon">👤</span><span>${_tplHighlight(name, q.trim())}</span></div>`).join(''); }
+        }
+    }
+    function _tplGoTo(name) {
+        _tplAddRecent(name);
+        const box = document.getElementById('tplSearchBox');
+        const inp = document.getElementById('tplSearchInput');
+        const ghost = document.getElementById('tplSearchGhost');
+        if (box) box.classList.remove('open');
+        if (inp) { inp.value = ''; inp.blur(); }
+        if (ghost) ghost.innerHTML = '';
+        openClientTemplate(name);
+    }
+
+    function openClientTemplate(name) {
+        svSharedClientNote(name);
+        _templatesSetSelected(name);
+        _templatesSetActiveTab('reels');
+        _templatesSetEditMode(false);
+        history.pushState({ nav: 'templates', templatesClient: name, templatesTab: 'reels' }, '', '#templates/' + encodeURIComponent(name));
+        const content = document.getElementById('content');
+        if (content) {
+            content.innerHTML = renderClientTemplate(name);
+            mountTemplatesView();
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+    }
+    function backToTemplatesIndex() {
+        _templatesSetSelected(null);
+        _templatesSetEditMode(false);
+        history.pushState({ nav: 'templates' }, '', '#templates');
+        const content = document.getElementById('content');
+        if (content) {
+            content.innerHTML = renderTemplatesIndex();
+            mountTemplatesView();
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+    }
+
+    /* ── Synchro Brain on the Templates page ─────────────────────────────
+       Facts come from the private brain repo through the `brain` Edge Function
+       (the site never holds the brain token). The page lays out whatever facts
+       exist with one generic card, so a bigger brain needs no change here.
+       Facts carrying a `spec:` line are pinned at the top as a quick-look
+       strip. Corrections go through "Send a change": saved word for word into
+       the brain and processed there; nothing on this page edits a fact. */
+    // Resolved lazily: CAL_SUPABASE_URL is declared in a later fragment.
+    function _tplBrainUrl() { return CAL_SUPABASE_URL + '/functions/v1/brain'; }
+    const TPL_BRAIN_FILES = [['editing', 'Editing'], ['editor-spec', 'Editor spec'], ['voice', 'Voice'], ['identity', 'Identity'], ['relationship', 'Relationship']];
+    const TPL_BRAIN_NAME_KEY = 'syncview_brain_sender_name';
+    const _tplBrain = {};            // client -> { state: 'loading'|'ready'|'error', facts, found, error }
+    let _tplBrainTab = 'editing';
+    const _tplBrainSent = {};        // `${client}::${factId}` -> 'sending'|'sent'|'error'
+    let _tplBrainOpenForm = '';      // `${client}::${factId}` currently showing the change box
+    const _tplBrainDraft = {};       // key -> unsent text, survives background rerenders
+    const TPL_BRAIN_STALE_MS = 3 * 60 * 1000;
+
+    function _tplBrainPost(payload) {
+        const url = _tplBrainUrl();
+        const send = () => fetch(url, {
+            method: 'POST',
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Actor': 'SyncView', 'X-Syncview-Role': 'smm', 'X-Syncview-Source': 'brain' }, url),
+            body: JSON.stringify(payload),
+        });
+        // Only "Send a change" is a save; reading facts and folders is not.
+        return (payload && payload.action === 'change'
+            ? _writeUiTrackSave('templates', 'templates_brain_change', () => ({ client_slug: calClientSlug(payload.clientName) }), send)
+            : send()).then(async r => {
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+            return j;
+        });
+    }
+    // Last-seen brain facts and folders per client, kept in this browser so a revisit
+    // paints at once while a fresh copy loads behind it.
+    const TPL_CACHE_KEY = 'sv.tplCache.v1';
+    function _tplCacheGet(kind, name) {
+        try { const all = JSON.parse(localStorage.getItem(TPL_CACHE_KEY) || '{}'); return all[kind + ':' + name] || null; } catch (e) { return null; }
+    }
+    function _tplCachePut(kind, name, val) {
+        try {
+            const all = JSON.parse(localStorage.getItem(TPL_CACHE_KEY) || '{}');
+            all[kind + ':' + name] = Object.assign({ savedAt: Date.now() }, val);
+            const keys = Object.keys(all).sort((a, b) => (all[b].savedAt || 0) - (all[a].savedAt || 0));
+            keys.slice(24).forEach(k => { delete all[k]; });
+            localStorage.setItem(TPL_CACHE_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+    function _tplBrainEnsure(name, force) {
+        if (!_tplBrain[name]) {
+            const c = _tplCacheGet('brain', name);
+            if (c) _tplBrain[name] = { state: 'ready', at: 0, facts: c.facts || [], brief: c.brief || [], audience: c.audience || [], found: !!c.found, folder: c.folder || '' };
+        }
+        const cur = _tplBrain[name];
+        // Errors retry only from the button; a ready copy refreshes once stale.
+        if (cur && !force && (cur.state !== 'ready' || Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS)) return;
+        // A background refresh keeps showing the current facts instead of a skeleton.
+        _tplBrain[name] = cur && cur.state === 'ready' ? Object.assign({}, cur, { refreshing: true }) : { state: 'loading', facts: cur && cur.facts || [] };
+        _tplBrainPost({ action: 'read', clientName: name }).then(j => {
+            // Fresh facts replace any "Saved, updating" note for this client.
+            Object.keys(_tplSpecSent).forEach(k => { if (k.indexOf(name + '::') === 0 && _tplSpecSent[k] === 'sent') delete _tplSpecSent[k]; });
+            _tplBrain[name] = { state: 'ready', at: Date.now(), facts: Array.isArray(j.facts) ? j.facts : [], brief: Array.isArray(j.brief) ? j.brief : [], audience: Array.isArray(j.audience) ? j.audience : [], found: !!j.found, folder: j.folder || '' };
+            _tplCachePut('brain', name, { facts: _tplBrain[name].facts, brief: _tplBrain[name].brief, audience: _tplBrain[name].audience, found: _tplBrain[name].found, folder: _tplBrain[name].folder });
+        }).catch(e => {
+            _tplBrain[name] = { state: 'error', facts: [], error: e && e.message || String(e) };
+        }).then(() => { if (_templatesSelected === name) _maybeRerenderTemplates(); });
+    }
+    // Recent Frame folder / Raw footage links from production batches, via the
+    // same staff-only helper (the page cannot read `batches` itself).
+    const _tplFolders = {};          // client -> { state, frame, raw }
+    function _tplFoldersEnsure(name, force) {
+        if (_tplFolders[name] && !force) return;
+        // Show the last-seen folders straight away and swap in fresh ones when they arrive.
+        const c = !force && _tplCacheGet('folders', name);
+        _tplFolders[name] = c ? { state: 'ready', frame: c.frame || [], raw: c.raw || [] } : { state: 'loading', frame: [], raw: [] };
+        _tplBrainPost({ action: 'folders', clientName: name }).then(j => {
+            _tplFolders[name] = { state: 'ready', frame: j.frame || [], raw: j.raw || [] };
+            _tplCachePut('folders', name, { frame: _tplFolders[name].frame, raw: _tplFolders[name].raw });
+        }).catch(() => { if (!c) _tplFolders[name] = { state: 'error', frame: [], raw: [] }; })
+          .then(() => { if (_templatesSelected === name) _maybeRerenderTemplates(); });
+    }
+    function tplFoldersRetry() { if (_templatesSelected) { _tplFoldersEnsure(_templatesSelected, true); _maybeRerenderTemplates(); } }
+    function _tplFolderHost(u) {
+        try { const h = new URL(u).hostname.replace(/^www\./, ''); return /dropbox/.test(h) ? 'Dropbox' : /frame\.io/.test(h) ? 'Frame.io' : /google/.test(h) ? 'Google Drive' : h; } catch (e) { return ''; }
+    }
+    function _tplFolderDate(at) {
+        const d = new Date(at); return isNaN(d) ? '' : ((window.svPhoneDate ? window.svPhoneDate(d) : '') || d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }));
+    }
+    function _tplRecentFolders(name) {
+        _tplFoldersEnsure(name);
+        const f = _tplFolders[name];
+        if (f && f.state === 'error') return `<div class="tpl-brain-empty-note">Couldn't load recent folders. <button type="button" class="tpl-brain-change-btn" onclick="tplFoldersRetry()">Try again</button></div>`;
+        if (!f || f.state === 'loading') return `<div class="tpl-folders" aria-busy="true">${[0, 1].map(() => '<div><div class="tpl-skeleton tpl-skeleton-line" style="width:40%;"></div><div class="tpl-skeleton tpl-skeleton-line" style="width:85%;margin-top:14px;"></div></div>').join('')}</div>`;
+        if (f.state !== 'ready' || (!f.frame.length && !f.raw.length)) return '';
+        const col = (label, items) => `<div><div class="tpl-brain-spec-label">${label}</div>${items.length
+            ? items.map(i => `<a class="tpl-batch-row" href="${_tplEscAttr(i.url)}" target="_blank" rel="noopener"><span>${_tplEsc(i.name || 'Untitled batch')}</span><span class="tpl-batch-meta">${_tplEsc([_tplFolderHost(i.url), _tplFolderDate(i.at)].filter(Boolean).join(', '))}</span></a>`).join('')
+            : _NOT_SET}</div>`;
+        return `<div class="tpl-folders">${col('Latest frame folders', f.frame)}${col('Latest raw footage', f.raw)}</div>`;
+    }
+    function tplBrainRetry() { if (_templatesSelected) { _tplBrainEnsure(_templatesSelected, true); _maybeRerenderTemplates(); } }
+    function tplBrainSetTab(tab) { _tplBrainTab = tab; _maybeRerenderTemplates(); }
+
+    // Plain-text facts with light markdown: **bold**, > quotes, paragraphs.
+    function _tplBrainProse(text) {
+        const out = [];
+        let quote = [];
+        const flush = () => { if (quote.length) { out.push('<blockquote class="tpl-brain-quote">' + quote.join('<br>') + '</blockquote>'); quote = []; } };
+        String(text || '').split(/\n{2,}/).forEach(block => {
+            const lines = block.split('\n');
+            if (lines.every(l => /^>\s?/.test(l))) { quote.push(...lines.map(l => _tplBrainInline(l.replace(/^>\s?/, '')))); return; }
+            flush();
+            out.push('<p>' + lines.map(_tplBrainInline).join('<br>') + '</p>');
+        });
+        flush();
+        return out.join('');
+    }
+    function _tplBrainInline(line) {
+        return _tplEsc(line)
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+    }
+    function _tplBrainSpecChips(spec) {
+        return String(spec || '').split(';').map(x => x.trim()).filter(Boolean).map(part => {
+            const html = _tplEsc(part)
+                .replace(/(^|\s)([a-z0-9]+)=/gi, (m, sp, k) => `${sp}<span class="tpl-brain-k">${k.charAt(0).toUpperCase() + k.slice(1)}</span> `)
+                .replace(/#[0-9a-fA-F]{3,8}\b/g, hex =>
+                `<button type="button" class="tpl-brain-swatch" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
+            return `<span class="tpl-brain-chip">${html}</span>`;
+        }).join('');
+    }
+    function tplBrainCopy(text, el) {
+        try { navigator.clipboard.writeText(text); } catch (e) {}
+        if (el) { el.classList.add('copied'); setTimeout(() => el.classList.remove('copied'), 900); }
+    }
+    // Quick look: the two core specs (subtitles, thumbnails) always show, with an
+    // Add / Edit form that sends structured values to the brain; any other fact
+    // carrying a spec: line is listed after them.
+    const TPL_SPEC_KINDS = [
+        { kind: 'subtitle', label: 'Subtitles', colour: 'Main colour', colourKey: 'main' },
+        { kind: 'thumbnail', label: 'Thumbnails', colour: 'Title colour', colourKey: 'title' },
+    ];
+    let _tplSpecForm = '';            // `${client}::${kind}` with its form open
+    const _tplSpecSent = {};          // `${client}::${kind}` -> 'sending' | 'sent' | 'error'
+    function _tplSpecValues(spec) {
+        const out = {};
+        String(spec || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim().toLowerCase()] = p.slice(i + 1).trim(); });
+        return out;
+    }
+    function tplSpecOpen(key) {
+        const opening = _tplSpecForm !== key;
+        _tplSpecForm = opening ? key : ''; delete _tplSpecSent[key]; _maybeRerenderTemplates();
+        // Keep keyboard focus sensible: into the form on open, back to its button on close.
+        const sel = opening ? `.tpl-spec-form[data-k="${CSS.escape(key)}"] [data-f=font]` : `.tpl-spec-btn[data-k="${CSS.escape(key)}"]`;
+        const el = document.querySelector(sel); if (el) el.focus();
+    }
+    function tplSpecHexSync(el) {
+        const row = el.closest('.tpl-spec-colour'); if (!row) return;
+        const txt = row.querySelector('input[type=text]'), pick = row.querySelector('input[type=color]');
+        if (el === pick) txt.value = pick.value; else if (/^#[0-9a-fA-F]{6}$/.test(txt.value.trim())) pick.value = txt.value.trim();
+    }
+    function tplSpecSave(key) {
+        const name = _templatesSelected;
+        const form = document.querySelector(`.tpl-spec-form[data-k="${CSS.escape(key)}"]`);
+        if (!name || !form) return;
+        const k = TPL_SPEC_KINDS.find(x => key.endsWith('::' + x.kind));
+        const font = form.querySelector('[data-f=font]').value.trim();
+        const hex = v => { v = String(v || '').trim(); return /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v) ? (v[0] === '#' ? v : '#' + v).toLowerCase() : ''; };
+        // A colour typed in a shape we cannot read is flagged, never silently dropped.
+        const bad = ['colour', 'hl'].map(f => form.querySelector(`[data-f=${f}]`)).find(el => el.value.trim() && !hex(el.value) && !(el.dataset.f === 'hl' && form.querySelector('[data-f=nohl]').checked));
+        if (bad) { bad.setCustomValidity('Use a colour code, like the ones the picker gives'); bad.reportValidity(); bad.oninput = () => bad.setCustomValidity(''); return; }
+        const colour = hex(form.querySelector('[data-f=colour]').value);
+        const noHl = form.querySelector('[data-f=nohl]').checked;
+        const hl = noHl ? 'none' : hex(form.querySelector('[data-f=hl]').value);
+        const from = form.querySelector('[data-f=from]').value.trim();
+        const parts = [font && 'font=' + font, colour && k.colourKey + '=' + colour, hl && 'highlight=' + hl].filter(Boolean);
+        if (!parts.length) { form.querySelector('[data-f=font]').focus(); return; }
+        try { if (from) localStorage.setItem(TPL_BRAIN_NAME_KEY, from); } catch (e) {}
+        const b = _tplBrain[name] || {};
+        const factId = b.folder ? `client.${b.folder}.editing.${k.kind}-spec` : '';
+        _tplSpecSent[key] = 'sending'; _maybeRerenderTemplates();
+        _tplBrainPost({ action: 'change', clientName: name, factId, heading: (k.kind === 'subtitle' ? 'Subtitle' : 'Thumbnail') + ' spec', from,
+            text: `SPEC UPDATE, entered in the Quick look form. Write these exact values as this client's ${k.kind} spec:\nspec: ${parts.join('; ')}` })
+            .then(() => { _tplSpecSent[key] = 'sent'; _tplSpecForm = '';
+                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000)); })
+            .catch(() => { _tplSpecSent[key] = 'error'; })
+            .then(() => _maybeRerenderTemplates());
+    }
+    function _tplSpecForm_(name, k, values, key) {
+        const v = values || {};
+        let sender = ''; try { sender = localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
+        const col = (label, f, val, withNone) => {
+            const safe = /^#[0-9a-fA-F]{6}$/.test(val || '') ? val : '#ffffff';
+            return `<label class="tpl-spec-field"><span>${label}</span><span class="tpl-spec-colour">
+                <input type="color" value="${safe}" oninput="tplSpecHexSync(this)" aria-label="${label} picker">
+                <input type="text" data-f="${f}" value="${_tplEscAttr(val && val !== 'none' ? val : '')}" placeholder="Hex code" oninput="tplSpecHexSync(this)">
+                ${withNone ? `<label class="tpl-spec-none"><input type="checkbox" data-f="nohl"${v.highlight === 'none' ? ' checked' : ''}> No highlight</label>` : ''}
+            </span></label>`;
+        };
+        const st = _tplSpecSent[key];
+        return `<div class="tpl-spec-form" data-k="${_tplEscAttr(key)}">
+            <label class="tpl-spec-field"><span>Font</span><input type="text" data-f="font" value="${_tplEscAttr(v.font || '')}" placeholder="e.g. Montserrat Bold"></label>
+            ${col(k.colour, 'colour', v[k.colourKey] || '', false)}
+            ${col('Highlight colour', 'hl', v.highlight || '', true)}
+            <div class="tpl-brain-form-row">
+                <input class="tpl-brain-from" data-f="from" type="text" placeholder="Your name" value="${_tplEscAttr(sender)}">
+                <button type="button" class="tpl-brain-cancel" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">Cancel</button>
+                <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplSpecSave(this.dataset.k)"${st === 'sending' ? ' disabled' : ''}>${st === 'sending' ? svBusyHtml('Saving…') : 'Save'}</button>
+            </div>
+            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t save. Your values are still here; try again.</div>' : ''}
+        </div>`;
+    }
+    // One "key=value" per line: the key as a small label, the value with any colour as a copyable swatch.
+    function _tplSpecList(spec) {
+        const rows = String(spec || '').split(';').map(x => x.trim()).filter(Boolean).map(part => {
+            const i = part.indexOf('=');
+            const k = i > 0 ? part.slice(0, i).trim() : '';
+            const v = i > 0 ? part.slice(i + 1).trim() : part;
+            const val = _tplEsc(v).replace(/#[0-9a-fA-F]{3,8}\b/g, hex =>
+                `<button type="button" class="tpl-brain-swatch" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
+            return `<div class="tpl-spec-item"><span class="tpl-spec-k">${_tplEsc(k ? k.charAt(0).toUpperCase() + k.slice(1) : '')}</span><span class="tpl-spec-v">${val}</span></div>`;
+        }).join('');
+        return `<div class="tpl-spec-list">${rows}</div>`;
+    }
+    // A live sample in the client's own font and colour. Google-hosted fonts load on demand;
+    // anything else falls back to a close generic family.
+    const _tplFontsRequested = {};
+    function _tplSpecFont(raw) {
+        const f = String(raw || '').replace(/\(.*?\)/g, '').split(',')[0];
+        const italic = /italic|oblique/i.test(f);
+        const weight = /black|heavy|extra ?bold/i.test(f) ? 800 : /semi ?bold/i.test(f) ? 600 : /bold/i.test(f) ? 700 : /medium/i.test(f) ? 500 : /light/i.test(f) ? 300 : 400;
+        const family = f.replace(/\b(regular|italic|oblique|bold|semi ?bold|extra ?bold|medium|light|black|heavy|thin|display trial|trial|\d+pt|\d+)\b/gi, '').replace(/\s+/g, ' ').trim();
+        if (family && !_tplFontsRequested[family]) {
+            _tplFontsRequested[family] = 1;
+            const enc = encodeURIComponent(family).replace(/%20/g, '+');
+            ['family=' + enc + ':ital,wght@0,400;0,700;1,400;1,700', 'family=' + enc].forEach(q => {
+                const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?' + q + '&display=swap'; document.head.appendChild(l);
+            });
+        }
+        return { family, italic, weight };
+    }
+    function _tplSpecPreview(kind, spec) {
+        const v = _tplSpecValues(spec);
+        const hexOf = x => { const m = /#[0-9a-fA-F]{3,6}\b/.exec(String(x || '')); return m ? m[0] : ''; };
+        const colour = hexOf(v.main || v.title) || '';
+        let lum = 1;
+        if (colour) { const h = colour.length === 4 ? colour.slice(1).split('').map(c => c + c).join('') : colour.slice(1); lum = (0.299 * parseInt(h.slice(0, 2), 16) + 0.587 * parseInt(h.slice(2, 4), 16) + 0.114 * parseInt(h.slice(4, 6), 16)) / 255; }
+        const shadow = v.shadow && !/^(none|no)\b/i.test(v.shadow);
+        const face = f => { const x = _tplSpecFont(f); return `font-family:'${x.family.replace(/'/g, '')}', Georgia, serif;font-style:${x.italic ? 'italic' : 'normal'};font-weight:${x.weight};`; };
+        const second = v['second font'];
+        const text = kind === 'subtitle' ? 'Your caption looks like this' : 'Your title looks like this';
+        return `<div class="tpl-prev ${lum < 0.45 ? 'on-light' : 'on-dark'}${shadow ? ' shadowed' : ''} ${kind}">
+            <div class="tpl-prev-text" style="${v.font ? face(v.font) : ''}${colour ? 'color:' + colour + ';' : ''}">${text}</div>
+            ${second ? `<div class="tpl-prev-second" style="${face(second)}${colour ? 'color:' + colour + ';' : ''}">${_tplEsc(_tplSpecFont(second).family || second)}</div>` : ''}
+        </div>`;
+    }
+    const TPL_LINK_ICONS = {
+        doc: '<path d="M14 3v4h4M6 3h8l4 4v14H6z"/>',
+        folder: '<path d="M3 7h6l2 2h10v10H3z"/>',
+        reel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>',
+        photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
+        canva: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
+    };
+    const _TPL_ROW_ARROW = '<svg class="tpl-link-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h10v10M19 5L6 18"/></svg>';
+    function _tplLinkHost(u) { try { const h = new URL(u).hostname.replace(/^www\./, ''); return /docs\.google/.test(h) ? 'Google Docs' : /drive\.google/.test(h) ? 'Google Drive' : /dropbox/.test(h) ? 'Dropbox' : /frame\.io|f\.io/.test(h) ? 'Frame.io' : /canva/.test(h) ? 'Canva' : h; } catch (e) { return ''; } }
+    // One row in the Links card. One link: the whole row opens it. Several: numbered buttons, one per link.
+    const TPL_LINKS_INLINE = 4;
+    let _tplLinkRowOpen = '';
+    function tplLinkRowToggle(k) { _tplLinkRowOpen = _tplLinkRowOpen === k ? '' : k; _maybeRerenderTemplates(); _tplRefocus('.tpl-link-count', k); }
+    function _tplLinkRow(label, icon, links) {
+        const ico = `<span class="tpl-link-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TPL_LINK_ICONS[icon] || ''}</svg></span>`;
+        if (!links.length) return `<div class="tpl-lrow empty">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right"><button type="button" class="tpl-link-add" onclick="setTemplatesEditMode(true)">Add link</button><span class="tpl-not-set" hidden>Not set</span></span></div>`;
+        if (links.length === 1) return `<a class="tpl-lrow" href="${_tplEscAttr(links[0])}" target="_blank" rel="noopener">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right">${_tplEsc(_tplLinkHost(links[0]))}${_TPL_ROW_ARROW}</span></a>`;
+        const nums = `<span class="tpl-link-nums">${links.map((v, i) => `<a class="tpl-view-link" href="${_tplEscAttr(v)}" target="_blank" rel="noopener" title="${_tplEscAttr(_tplLinkHost(v))}">${i + 1}</a>`).join('')}</span>`;
+        if (links.length <= TPL_LINKS_INLINE) return `<div class="tpl-lrow">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right">${nums}${_tplEsc(_tplLinkHost(links[0]))}</span></div>`;
+        // Too many to sit on one line: a count that opens a wrapped grid under the row.
+        const open = _tplLinkRowOpen === label;
+        return `<div class="tpl-lrow-wrap"><div class="tpl-lrow">${ico}<span class="tpl-link-label">${label}</span><span class="tpl-link-right"><button type="button" class="tpl-link-count" data-k="${_tplEscAttr(label)}" onclick="tplLinkRowToggle(this.dataset.k)" aria-expanded="${open}">${links.length} links <span class="tpl-link-caret${open ? ' open' : ''}">&#x25BE;</span></button></span></div>${open ? `<div class="tpl-link-grid">${nums}</div>` : ''}</div>`;
+    }
+    function _tplBrainSpecStrip(name) {
+        const b = _tplBrain[name];
+        if (!b || b.state === 'loading') return `<div class="tpl-section tpl-brain-strip" aria-busy="true">
+            <div class="tpl-section-title">Quick look</div>
+            <div class="tpl-spec-cards">${TPL_SPEC_KINDS.map(k => `<div class="tpl-spec-group tpl-spec-card"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div><div class="tpl-prev tpl-skeleton"></div><div class="tpl-skeleton tpl-skeleton-line" style="width:70%;"></div><div class="tpl-skeleton tpl-skeleton-line" style="width:50%;margin-top:8px;"></div></div>`).join('')}</div>
+        </div>`;
+        if (b.state !== 'ready' || !b.found) return '';
+        const facts = b.facts || [];
+        const core = TPL_SPEC_KINDS.map(k => {
+            const key = name + '::' + k.kind;
+            const fact = facts.find(f => /(^|\.)editing\.(subtitle|thumbnail)-spec$/.test(f.id) && f.id.endsWith('.' + k.kind + '-spec'));
+            const has = fact && fact.status === 'written' && fact.spec;
+            const sent = _tplSpecSent[key] === 'sent';
+            const open = _tplSpecForm === key || _tplSpecSent[key] === 'sending' || _tplSpecSent[key] === 'error';
+            return `<div class="tpl-spec-group tpl-spec-card">
+                <div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span>
+                    <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${has ? 'Edit' : 'Add'}</button></div>
+                ${has ? _tplSpecPreview(k.kind, fact.spec) + _tplSpecList(fact.spec) : '<div class="tpl-spec-empty">Not set</div>'}
+                ${sent ? '<div class="tpl-spec-empty">Saved. Updating in a minute or two.</div>' : ''}
+                ${open ? _tplSpecForm_(name, k, has ? _tplSpecValues(fact.spec) : null, key) : ''}
+            </div>`;
+        }).join('');
+        const others = facts.filter(f => f.spec && f.status === 'written' && !/editing\.(subtitle|thumbnail)-spec$/.test(f.id));
+        return `<div class="tpl-section tpl-brain-strip">
+            <div class="tpl-section-title">Quick look</div>
+            <div class="tpl-spec-cards">${core}</div>
+            ${others.map(f => `<div class="tpl-spec-group"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${_tplEsc(f.heading.replace(/\s*spec$/i, ''))}</span></div>${_tplSpecList(f.spec)}</div>`).join('')}
+        </div>`;
+    }
+    function _tplBrainKey(name, id) { return name + '::' + (id || '_new'); }
+    function _tplBrainChangeBox(name, fact, fromBrief) {
+        const key = _tplBrainKey(name, fact && fact.id);
+        // A change opened from a brief line shows its form on that line only.
+        if (fact && !fromBrief && _tplBriefFormRow) return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${fact.status === 'written' ? 'Send a change' : 'Write this'}</button>`;
+        const st = _tplBrainSent[key];
+        if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It is being processed into the brain and will show here once it is in. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
+        if (_tplBrainOpenForm !== key) {
+            const label = !fact ? 'Add something the brain is missing' : (fact.status === 'written' ? 'Send a change' : 'Write this');
+            return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${label}</button>`;
+        }
+        let sender = '';
+        try { sender = localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
+        return `<div class="tpl-brain-form" data-brain-key="${_tplEscAttr(key)}">
+            <textarea class="tpl-brain-text" rows="4" data-k="${_tplEscAttr(key)}" oninput="_tplBrainDraft[this.dataset.k]=this.value" placeholder="${fact ? 'What is true now? Write it the way you would tell a teammate.' : 'What should the brain know about this client?'}">${_tplEsc(_tplBrainDraft[key] || '')}</textarea>
+            <div class="tpl-brain-form-row">
+                <input class="tpl-brain-from" type="text" placeholder="Your name" value="${_tplEscAttr(sender)}">
+                <button type="button" class="tpl-brain-cancel" onclick="tplBrainOpen('')">Cancel</button>
+                <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplBrainSend(this.dataset.k)">${st === 'sending' ? svBusyHtml('Sending…') : 'Send'}</button>
+            </div>
+            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>' : ''}
+        </div>`;
+    }
+    function tplBrainAnother(key) { delete _tplBrainSent[key]; tplBrainOpen(key, _tplBriefFormRow); }
+    function tplBrainOpen(key, row) {
+        // Set only when opened from a brief line, so the form shows on that line alone.
+        _tplBriefFormRow = row || '';
+        _tplBrainOpenForm = key; _maybeRerenderTemplates(); const ta = document.querySelector('.tpl-brain-text'); if (ta) ta.focus(); }
+    function tplBrainSend(key) {
+        const name = _templatesSelected;
+        const form = document.querySelector(`.tpl-brain-form[data-brain-key="${CSS.escape(key)}"]`);
+        if (!name || !form) return;
+        const text = form.querySelector('.tpl-brain-text').value.trim();
+        const from = form.querySelector('.tpl-brain-from').value.trim();
+        if (!text) { form.querySelector('.tpl-brain-text').focus(); return; }
+        try { if (from) localStorage.setItem(TPL_BRAIN_NAME_KEY, from); } catch (e) {}
+        const factId = key.slice(name.length + 2);
+        const b0 = _tplBrain[name] || {};
+        const fact = (b0.facts || []).concat(b0.audience || []).find(f => f.id === factId);
+        const btn = form.querySelector('.tpl-brain-send');
+        if (btn) { btn.disabled = true; svBusyText(btn, 'Sending…'); }
+        _tplBrainSent[key] = 'sending';
+        _tplBrainPost({ action: 'change', clientName: name, factId: fact ? fact.id : '', heading: fact ? fact.heading : '', from, text })
+            .then(() => {
+                _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _maybeRerenderTemplates();
+                // Processing takes a minute or two; pick the result up without a reload.
+                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000));
+            })
+            .catch(() => {
+                _tplBrainSent[key] = 'error';
+                if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+                if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>');
+            });
+    }
+    function _tplBrainCard(name, f) {
+        const meta = f.status === 'written'
+            ? `<span class="tpl-brain-status ok">Written</span>${f.owner ? `<span class="tpl-brain-meta">${_tplEsc(f.owner)}</span>` : ''}${f.updated ? `<span class="tpl-brain-meta">${_tplEsc(f.updated)}</span>` : ''}`
+            : `<span class="tpl-brain-status empty">Not written yet</span>`;
+        return `<div class="tpl-brain-card${f.status === 'written' ? '' : ' empty'}">
+            <div class="tpl-brain-head"><span class="tpl-brain-title">${_tplEsc(f.heading)}</span><span class="tpl-brain-metas">${meta}</span></div>
+            ${f.body ? `<div class="tpl-brain-body">${_tplBrainProse(f.body)}</div>` : ''}
+            ${f.source ? `<div class="tpl-brain-source" title="${_tplEscAttr(f.source)}">Source: ${_tplEsc(f.source.split(';')[0].split('/').pop())}${f.source.includes(';') ? ' and more' : ''}</div>` : ''}
+            ${_tplBrainChangeBox(name, f)}
+        </div>`;
+    }
+    // While the brain is unreachable, show the last values typed into SyncView
+    // (read-only) so editors are never left without fonts and colours.
+    function _tplBrainFallback(name) {
+        const hlR = !!_tplGet(name, 'reels_subtitle_highlight_off');
+        const hlT = !!_tplGet(name, 'thumbnails_highlight_off');
+        return `<div class="tpl-section">
+            <div class="tpl-section-title">Last values saved in SyncView</div>
+            <div class="tpl-view-grid">
+                ${_tplViewText(name, 'reels_subtitle_font', 'Subtitle font')}
+                ${_tplViewColor(name, 'reels_subtitle_main_color', 'Subtitle main color')}
+                ${hlR ? '' : _tplViewColor(name, 'reels_subtitle_highlight_color', 'Subtitle highlight color')}
+                ${_tplViewText(name, 'thumbnails_title_font', 'Thumbnail title font')}
+            </div>
+            <div class="tpl-view-color-sets-wrap">${_tplRenderColorSetsView(name, hlT)}</div>
+            ${_tplViewProse(name, 'reels_preferences')}
+            ${_tplViewProse(name, 'thumbnails_preferences')}
+        </div>`;
+    }
+    // The editor brief: a short plain-English page Claude writes from the facts.
+    // Each line can show the fact(s) behind it and send a change to them.
+    let _tplBriefSourceOpen = '';
+    let _tplBriefMenuRow = '';          // brief line whose Source / Change buttons are showing
+    function tplBriefMenu(key) { _tplBriefMenuRow = _tplBriefMenuRow === key ? '' : key; _maybeRerenderTemplates(); _tplRefocus('.tpl-brief-more', key); }
+    // A disclosure rerenders the page; put focus back on the button that was pressed.
+    function _tplRefocus(sel, key) { const el = document.querySelector(`${sel}[data-k="${CSS.escape(key)}"]`); if (el) el.focus(); }
+    function tplBriefToggleSource(key) { _tplBriefSourceOpen = _tplBriefSourceOpen === key ? '' : key; _maybeRerenderTemplates(); }
+    let _tplBriefFormRow = '';
+    function tplBriefChange(key, row) { _tplBriefSourceOpen = ''; tplBrainOpen(key, row); }
+    // Brief line text: colour codes become swatches, and a trailing
+    // "(starting point: ...)" becomes its own quiet note under the line.
+    function _tplBriefText(text) {
+        let t = String(text || ''), note = '';
+        const m = /\s*\((starting point:[^)]*)\)\s*$/i.exec(t);
+        if (m) { note = m[1].charAt(0).toUpperCase() + m[1].slice(1); t = t.slice(0, m.index); }
+        // Colour codes become swatches only in plain text, never inside a link.
+        const swatch = hex => `<button type="button" class="tpl-brief-hex" title="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`;
+        const html = t.split(/(https?:\/\/[^\s<]+)/).map((part, i) => i % 2
+            ? _tplBrainInline(part)
+            : _tplBrainInline(part).replace(/(^|[^&\w])(#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b)/g, (m, pre, hex) => pre + swatch(hex))).join('');
+        return { html, note };
+    }
+    // Section kind decides the line marker, so the marker carries meaning.
+    function _tplBriefKind(heading) {
+        const h = String(heading || '').toLowerCase();
+        if (/^avoid/.test(h)) return 'avoid';
+        if (/ask to change/.test(h)) return 'asks';
+        if (/^look/.test(h)) return 'look';
+        if (/^editing/.test(h)) return 'edit';
+        if (/^music/.test(h)) return 'music';
+        if (/^about/.test(h)) return 'about';
+        return 'know';
+    }
+    // One small icon per section kind; unknown headings get the "good to know" look.
+    const TPL_BRIEF_ICONS = {
+        look: '<path d="M4 6h16M4 12h10M4 18h7" /><circle cx="18" cy="16" r="3" />',
+        edit: '<path d="M6 4v16M18 4v16M6 9h12M6 15h12" />',
+        music: '<path d="M9 18V6l10-2v12" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="16" r="2" />',
+        avoid: '<circle cx="12" cy="12" r="8" /><path d="M7 17 17 7" />',
+        about: '<circle cx="12" cy="8" r="3.5" /><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5" />',
+        asks: '<path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" />',
+        know: '<circle cx="12" cy="12" r="8" /><path d="M12 11v5M12 8h.01" />',
+    };
+    function _tplBriefView(name, b) {
+        const byId = {};
+        b.facts.forEach(f => { byId[f.id] = f; });
+        const line = (bl, si, bi) => {
+            const srcKey = name + '::b' + si + '.' + bi;
+            const fact = byId[bl.facts[0]] || null;
+            const changeKey = _tplBrainKey(name, fact ? fact.id : '');
+            const open = _tplBriefSourceOpen === srcKey;
+            const menuOpen = _tplBriefMenuRow === srcKey || open || (_tplBriefFormRow === srcKey && !!(_tplBrainOpenForm === changeKey || _tplBrainSent[changeKey]));
+            const formOpen = _tplBriefFormRow === srcKey && (_tplBrainOpenForm === changeKey || _tplBrainSent[changeKey]);
+            const sources = bl.facts.map(id => byId[id]).filter(Boolean);
+            const t = _tplBriefText(bl.body);
+            return `<li class="tpl-brief-li">
+                <div class="tpl-brief-row"><span class="tpl-brief-text">${t.html}${t.note ? `<span class="tpl-brief-note">${_tplEsc(t.note)}</span>` : ''}</span>
+                    ${sources.length || fact ? `<button type="button" class="tpl-brief-more" data-k="${_tplEscAttr(srcKey)}" onclick="tplBriefMenu(this.dataset.k)" aria-label="Source or change this line" aria-expanded="${menuOpen}">&middot;&middot;&middot;</button>` : ''}</div>
+                ${menuOpen ? `<div class="tpl-brief-acts">
+                        ${sources.length ? `<button type="button" class="tpl-brief-act" data-k="${_tplEscAttr(srcKey)}" onclick="tplBriefToggleSource(this.dataset.k)">${open ? 'Hide source' : 'Source'}</button>` : ''}
+                        ${fact ? `<button type="button" class="tpl-brief-act" data-k="${_tplEscAttr(changeKey)}" data-row="${_tplEscAttr(srcKey)}" onclick="tplBriefChange(this.dataset.k, this.dataset.row)">Change</button>` : ''}
+                    </div>` : ''}
+                ${open ? `<div class="tpl-brief-sources">${sources.map(f => `<div class="tpl-brief-source"><div class="tpl-brief-source-h">${_tplEsc(f.heading)}</div><div class="tpl-brain-body">${_tplBrainProse(f.body)}</div></div>`).join('')}</div>` : ''}
+                ${formOpen && fact ? _tplBrainChangeBox(name, fact, true) : ''}
+            </li>`;
+        };
+        const section = (sec, si) => {
+            const kind = _tplBriefKind(sec.heading);
+            // Split "**Label:** rest" so a label shared by consecutive lines shows once.
+            const rows = sec.bullets.map((bl, bi) => {
+                const m = /^\*\*([^*]+?):?\*\*:?\s*(.*)$/.exec(bl.text);
+                return { bl: Object.assign({}, bl, { body: m ? m[2] : bl.text }), label: m ? m[1].replace(/:$/, '') : '', bi };
+            });
+            const groups = [];
+            rows.forEach(r => {
+                const last = groups[groups.length - 1];
+                if (last && last.label === r.label) last.rows.push(r); else groups.push({ label: r.label, rows: [r] });
+            });
+            const body = groups.map(g => g.label
+                ? `<div class="tpl-brief-group"><div class="tpl-brief-label">${_tplEsc(g.label)}</div><ul class="tpl-brief-list">${g.rows.map(r => line(r.bl, si, r.bi)).join('')}</ul></div>`
+                : `<ul class="tpl-brief-list">${g.rows.map(r => line(r.bl, si, r.bi)).join('')}</ul>`).join('');
+            return `<section class="tpl-brief-sec tpl-brief-${kind}"><h3 class="tpl-brief-h"><span class="tpl-brief-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TPL_BRIEF_ICONS[kind] || TPL_BRIEF_ICONS.know}</svg></span>${_tplEsc(sec.heading)}</h3><div class="tpl-brief-body">${body}</div></section>`;
+        };
+        const lookIdx = b.brief.findIndex(sec => _tplBriefKind(sec.heading) === 'look');
+        const look = lookIdx >= 0 ? section(b.brief[lookIdx], lookIdx) : '';
+        const rest = b.brief.map((sec, si) => si === lookIdx ? '' : section(sec, si)).join('');
+        return `<div class="tpl-brief">${look}<div class="tpl-brief-cols">${rest}</div></div>`;
+    }
+    // Audience: who watches and what moves them (audience.md). A direction for
+    // ideas, not rules, so every section shows its "How sure we are" line.
+    // Audience prose: like other facts, but "- " lines become a real list.
+    function _tplAudienceProse(text) {
+        return String(text || '').split(/\n{2,}/).map(block => {
+            const lines = block.split('\n');
+            return lines.every(l => /^\s*-\s+/.test(l))
+                ? '<ul class="tpl-aud-list">' + lines.map(l => '<li>' + _tplBrainInline(l.replace(/^\s*-\s+/, '')) + '</li>').join('') + '</ul>'
+                : _tplBrainProse(block);
+        }).join('');
+    }
+    function _tplAudienceView(name, b) {
+        const aud = Array.isArray(b.audience) ? b.audience : [];
+        if (!aud.length) return '';
+        const card = (f, i) => {
+            const rowKey = name + '::a' + i;
+            const changeKey = _tplBrainKey(name, f.id);
+            const open = _tplBriefSourceOpen === rowKey;
+            const formOpen = _tplBriefFormRow === rowKey && (_tplBrainOpenForm === changeKey || _tplBrainSent[changeKey]);
+            const sources = String(f.source || '').split(';').map(x => x.trim()).filter(Boolean);
+            return `<div class="tpl-aud-card">
+                <h4 class="tpl-aud-h">${_tplEsc(f.heading)}</h4>
+                ${f.body ? `<div class="tpl-brain-body">${_tplAudienceProse(f.body)}</div>` : ''}
+                ${f.sure ? `<div class="tpl-aud-sure"><span class="tpl-aud-sure-k">How sure we are:</span> ${_tplBrainInline(f.sure)}</div>` : ''}
+                <div class="tpl-brief-acts">
+                    ${sources.length ? `<button type="button" class="tpl-brief-act" data-k="${_tplEscAttr(rowKey)}" onclick="tplBriefToggleSource(this.dataset.k)" aria-expanded="${open}">${open ? 'Hide where this comes from' : 'Where does this come from'}</button>` : ''}
+                    ${f.id ? `<button type="button" class="tpl-brief-act" data-k="${_tplEscAttr(changeKey)}" data-row="${_tplEscAttr(rowKey)}" onclick="tplBriefChange(this.dataset.k, this.dataset.row)">Send a change</button>` : ''}
+                </div>
+                ${open ? `<div class="tpl-brief-sources"><ul class="tpl-aud-src">${sources.map(s => `<li>${_tplEsc(s)}</li>`).join('')}</ul>${f.updated ? `<div class="tpl-brain-meta">Updated ${_tplEsc(f.updated)}</div>` : ''}</div>` : ''}
+                ${formOpen ? _tplBrainChangeBox(name, f, true) : ''}
+            </div>`;
+        };
+        return `<section class="tpl-aud"><h3 class="tpl-aud-title">Audience</h3>
+            <p class="tpl-aud-intro">Our best reading of who watches. A direction for ideas, not rules.</p>
+            <div class="tpl-aud-grid">${aud.map(card).join('')}</div></section>`;
+    }
+    // TPL_BRIEF_PLAIN_TEXT_START
+    // The whole editor brief as plain text for pasting into Claude: headings,
+    // every bullet, then the Audience section. No fact ids, comments or HTML.
+    function _tplBriefPlainText(name, brief, audience) {
+        const clean = t => String(t == null ? '' : t)
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/<[^>]+>/g, '')
+            .replace(/\*\*([^*]+)\*\*/g, '$1')
+            .replace(/[ \t]{2,}/g, ' ')
+            .replace(/[ \t]+\n/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        const out = ['Editor brief: ' + clean(name)];
+        (brief || []).forEach(sec => {
+            out.push('', '## ' + clean(sec.heading));
+            (sec.bullets || []).forEach(bl => { const t = clean(bl.text); if (t) out.push('- ' + t); });
+        });
+        if ((audience || []).length) {
+            out.push('', '# Audience', 'Our best reading of who watches. A direction for ideas, not rules.');
+            audience.forEach(f => {
+                out.push('', '## ' + clean(f.heading));
+                const body = clean(f.body);
+                if (body) out.push(body);
+                if (f.sure) out.push('How sure we are: ' + clean(f.sure));
+            });
+        }
+        return out.join('\n') + '\n';
+    }
+    // TPL_BRIEF_PLAIN_TEXT_END
+    function tplBriefCopyAll(btn) {
+        const name = _templatesSelected;
+        const b = _tplBrain[name] || {};
+        const text = _tplBriefPlainText(name, b.brief, b.audience);
+        const note = btn && btn.parentElement && btn.parentElement.querySelector('.tpl-copy-note');
+        const say = (msg, bad) => { if (!note) return; note.textContent = msg; note.classList.toggle('bad', !!bad); if (!bad) setTimeout(() => { if (note.textContent === msg) note.textContent = ''; }, 2500); };
+        const blocked = () => say('Your browser blocked copying. Allow clipboard access for this site, then try again.', true);
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.writeText) { blocked(); return; }
+            navigator.clipboard.writeText(text).then(() => say('Copied'), blocked);
+        } catch (e) { blocked(); }
+    }
+    function _tplBrainSection(name) {
+        const b = _tplBrain[name];
+        const head = `<div class="tpl-section-title">From the Synchro Brain</div>`;
+        if (!b || b.state === 'loading') return `<div class="tpl-section">${head}<div class="tpl-skeleton tpl-skeleton-line" style="width:70%;"></div><div class="tpl-skeleton tpl-skeleton-line" style="width:50%;margin-top:10px;"></div></div>`;
+        if (b.state === 'error') return `<div class="tpl-section">${head}<div class="tpl-config-banner">Couldn't reach the brain (${_tplEsc(b.error || 'error')}). <button type="button" class="tpl-brain-change-btn" onclick="tplBrainRetry()">Try again</button></div></div>${_tplBrainFallback(name)}`;
+        if (!b.found) return `<div class="tpl-section">${head}<div class="tpl-brain-empty-note">This client has no folder in the brain yet.</div>${_tplBrainChangeBox(name, null)}</div>`;
+        const tabs = TPL_BRAIN_FILES.map(([k, label]) => {
+            const n = b.facts.filter(f => f.file === k && f.status === 'written').length;
+            return `<button class="tpl-toggle-btn ${_tplBrainTab === k ? 'active' : ''}" onclick="tplBrainSetTab('${k}')">${label} <span class="tpl-brain-count">${n}</span></button>`;
+        }).join('');
+        const hasBrief = Array.isArray(b.brief) && b.brief.length;
+        const inTab = b.facts.filter(f => f.file === _tplBrainTab);
+        const written = inTab.filter(f => f.status === 'written');
+        const empty = inTab.filter(f => f.status !== 'written');
+        const factsView = `<div class="tpl-toggle-row" role="tablist">${tabs}</div>
+            ${written.map(f => _tplBrainCard(name, f)).join('') || '<div class="tpl-brain-empty-note">Nothing written here yet.</div>'}
+            ${empty.length ? `<details class="tpl-brain-missing"><summary>${empty.length} not written yet</summary>${empty.map(f => _tplBrainCard(name, f)).join('')}</details>` : ''}`;
+        if (hasBrief) return `<div class="tpl-section tpl-brain">
+            <div class="tpl-brief-titlerow"><div class="tpl-section-title">Editor brief</div><span class="tpl-copy-wrap"><button type="button" class="tpl-copy-btn" onclick="tplBriefCopyAll(this)" title="Copy the whole brief as plain text, to paste into Claude">Copy</button><span class="tpl-copy-note" role="status" aria-live="polite"></span></span></div>
+            ${_tplBriefView(name, b)}
+            ${_tplAudienceView(name, b)}
+            <div class="tpl-brain-add">${_tplBrainChangeBox(name, null)}</div>
+            <details class="tpl-brain-allfacts"${_tplBrainOpenForm && !b.brief.some(sec => sec.bullets.some(bl => _tplBrainKey(name, bl.facts[0] || '') === _tplBrainOpenForm)) && !(b.audience || []).some(f => _tplBrainKey(name, f.id) === _tplBrainOpenForm) && _tplBrainOpenForm.indexOf(name + '::_new') !== 0 ? ' open' : ''}><summary>All facts, with sources</summary>${factsView}</details>
+        </div>`;
+        return `<div class="tpl-section tpl-brain">
+            ${head}
+            ${_tplAudienceView(name, b)}
+            ${factsView}
+            <div class="tpl-brain-add">${_tplBrainChangeBox(name, null)}</div>
+        </div>`;
+    }
+
+    // The client's own Instagram / TikTok / YouTube, one click each, next to the
+    // name. Same fields, addresses, icons and colours as the Calendar's profile
+    // links (160 _calSocialLinksFor); a platform with no handle on file is left
+    // out. Handles come from the client info (clientMap), which can land after
+    // this page first draws, so _tplRefreshSocialLinks repaints just this strip.
+    function _tplSocialLinksHtml(name) {
+        return _calSocialLinksFor(name).map(l => {
+            const p = CAL_PLATFORM_BY_KEY[l.key] || {};
+            const lbl = p.label || l.key;
+            return `<a class="tpl-social-link" data-platform="${_tplEscAttr(l.key)}" href="${_tplEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" title="Open ${_tplEscAttr(lbl)} (${_tplEscAttr(l.sub)})">`
+                + `<span class="cal-client-link-ico" style="color:${p.color || 'var(--text-secondary)'}">${p.icon || ''}</span>`
+                + `<span class="cal-client-link-name">${_tplEsc(lbl)}</span>`
+                + `<span class="cal-client-link-ext" aria-hidden="true">${_mrExternalLink}</span></a>`;
+        }).join('');
+    }
+    function _tplRefreshSocialLinks() {
+        if (currentNav !== 'templates' || !_templatesSelected) return;
+        const el = document.querySelector('[data-tpl-social]');
+        if (el) el.innerHTML = _tplSocialLinksHtml(_templatesSelected);
+    }
+
+    // "← All templates". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
+    function _tplBackLabel() {
+        const phone = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+        return phone
+            ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> All templates'
+            : '← All templates';
+    }
+
+    function renderClientTemplate(name) {
+        // Loading state — first paint while the GET is in flight.
+        if (!_tplClientReady(name) && !templatesLoadError) {
+            return `<div class="tpl-view">
+                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
+                <div class="tpl-skeleton tpl-skeleton-pill" style="width:160px;height:24px;margin-bottom:18px;"></div>
+                <div class="tpl-skeleton-card">
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:35%;"></div>
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:80%;margin-top:14px;"></div>
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:60%;margin-top:10px;"></div>
+                </div>
+                <div class="tpl-skeleton-card">
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:30%;"></div>
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:90%;margin-top:14px;"></div>
+                    <div class="tpl-skeleton tpl-skeleton-line" style="width:75%;margin-top:10px;"></div>
+                </div>
+            </div>`;
+        }
+        if (templatesLoadError && !_tplClientReady(name)) {
+            return `<div class="tpl-view">
+                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
+                <div class="tpl-config-banner">Couldn't load templates: ${_tplEsc(templatesLoadError)}. Try refreshing the page.</div>
+            </div>`;
+        }
+
+        const isEdit = _templatesEditMode;
+        _tplBrainEnsure(name);
+
+        // Working links: the only part of the page that is edited in SyncView.
+        // Every other fact (fonts, colours, preferences, voice…) comes from the
+        // Synchro Brain and is corrected with "Send a change".
+        const links = isEdit
+            ? `<div class="tpl-section">
+                <div class="tpl-section-title">Working links</div>
+                <div class="tpl-fields two">
+                    ${_tplRenderLinksEdit(name, 'reels_reference_link', 'Reference reel (placement & sizing)', 'https://instagram.com/reel/…')}
+                    ${_tplRenderLinksEdit(name, 'thumbnails_photos_link', 'Client photos (Drive / Dropbox)', 'https://drive.google.com/…')}
+                </div>
+                <div class="tpl-fields two" style="margin-top:14px;">
+                    ${_tplRenderLinksEdit(name, 'thumbnails_canva_link', 'Editable Canva link', 'https://canva.com/design/…')}
+                    ${_tplFieldLink(name, 'reels_editor_folder_link', 'Editor folder (Google Drive)', 'https://drive.google.com/…')}
+                </div>
+              </div>`
+            : '';
+        const fpLink = _fpLinkForClient(name, _tplGet(name, 'filming_plans_link'));
+        const edLink = _tplGet(name, 'reels_editor_folder_link');
+        const linksRail = isEdit ? '' : `<div class="tpl-section tpl-links-card">
+                <div class="tpl-section-title">Links</div>
+                <div class="tpl-link-rail">
+                    ${_tplLinkRow('Filming plans', 'doc', /^https?:\/\//i.test(fpLink) ? [fpLink] : [])}
+                    ${_tplLinkRow('Editor folder', 'folder', /^https?:\/\//i.test(edLink) ? [edLink] : [])}
+                    ${_tplRenderLinksView(name, 'reels_reference_link', 'Reference reel', 'reel')}
+                    ${_tplRenderLinksView(name, 'thumbnails_photos_link', 'Client photos', 'photo')}
+                    ${_tplRenderLinksView(name, 'thumbnails_canva_link', 'Editable Canva', 'canva')}
+                </div>
+              </div>`;
+        const batches = isEdit ? '' : _tplRecentFolders(name);
+        const quickLook = isEdit ? '' : _tplBrainSpecStrip(name);
+
+        const editToggle = isEdit
+            ? `<button class="tpl-edit-btn done" onclick="setTemplatesEditMode(false)">Done</button>`
+            : `<button class="tpl-edit-btn" onclick="setTemplatesEditMode(true)"><svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-8 8H3v-3l8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Edit links</button>`;
+
+        // Onboarding button next to the name — opens this client's onboarding in a
+        // new tab. Shown only when a matching onboarding record exists (by slug).
+        _obvEnsureSlugIndex();
+        const obBtn = _obvHasOnboarding(name)
+            ? `<button class="tpl-ob-btn" onclick="_obvOpenStandalone('${_tplEsc(wlNormalizeClient(name))}')" title="Open this client’s onboarding">Onboarding <span class="tpl-ob-arrow">↗</span></button>`
+            : '';
+
+        return `<div class="tpl-view${isEdit?' editing':''}">
+            <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+            <div class="tpl-client-head">
+                <div class="tpl-client-name-wrap"><div class="tpl-client-name">${_tplEsc(name)}</div>${obBtn}<span class="tpl-social" data-tpl-social>${_tplSocialLinksHtml(name)}</span></div>
+                <div class="tpl-head-right">${_svSaveIndHtml('templates')}${editToggle}</div>
+            </div>
+            ${isEdit ? `${links}` : `<div class="tpl-top${quickLook ? '' : ' solo'}">
+                ${quickLook ? `<div class="tpl-top-main">${quickLook}</div>` : ''}
+                <div class="tpl-top-side">${linksRail}</div>
+            </div>
+            ${batches ? `<div class="tpl-section">${batches}</div>` : ''}`}
+            ${_tplBrainSection(name)}
+        </div>`;
+    }
+
+    function switchTemplatesTab(tab) {
+        _templatesSetActiveTab(tab);
+        if (!_templatesSelected) return;
+        // Persist the active tab in history.state so a refresh restores it (the
+        // URL stays #templates/<client>; the tab rides in state, which survives a
+        // reload). Guarded for file:// test contexts.
+        try { history.replaceState({ nav: 'templates', client: null, templatesClient: _templatesSelected, templatesTab: tab }, '', '/' + svRoute.search().replace(/#.*$/, '') + '#templates/' + encodeURIComponent(_templatesSelected)); } catch (e) {}
+        const content = document.getElementById('content');
+        if (content) { content.innerHTML = renderClientTemplate(_templatesSelected); mountTemplatesView(); }
+    }
+
+    function setTemplatesEditMode(on) {
+        const name = _templatesSelected;
+        // Flush any pending autosaves before leaving edit mode so view mode reflects the latest.
+        if (!on && name && _tplDirty[name] && Object.keys(_tplDirty[name]).length) _tplFlush(name);
+        _templatesSetEditMode(!!on);
+        const content = document.getElementById('content');
+        if (!content || !name) return;
+        content.innerHTML = renderClientTemplate(name);
+        mountTemplatesView();
+    }
+
+    function mountTemplatesView() {
+        const root = document.getElementById('content');
+        if (!root) return;
+        const hadFilmingPlans = !!filmingPlansData;
+        if (_templatesSelected && !hadFilmingPlans) {
+            _fpEnsureLoaded(false).then(() => {
+                if (currentNav === 'templates' && _templatesSelected) _maybeRerenderTemplates();
+            }, () => {});
+        }
+        mountOnboardingInbox();
+        // Render the "My Clients" pinned section if the index page is showing.
+        if (!_templatesSelected && document.getElementById('tplPinsArea')) _tplRenderPins();
+        // Restore a persistent save-error state onto the freshly rendered header
+        // indicator (a re-render otherwise resets it to hidden).
+        if (_templatesSelected && _tplSaveErrorMsg) _setTplStatus('error', _tplSaveErrorMsg);
+        const fields = root.querySelectorAll('[data-tpl-field]');
+        fields.forEach(el => {
+            const name  = el.getAttribute('data-tpl-client');
+            const field = el.getAttribute('data-tpl-field');
+            const isColorPair = el.hasAttribute('data-tpl-color-pair');
+            const isBool = el.hasAttribute('data-tpl-bool');
+
+            if (isBool) {
+                // Booleans (e.g. "no highlight" toggle): persist as 'true' or '' so the
+                // string round-trip stays unambiguous, and dim the paired color row.
+                el.addEventListener('change', () => {
+                    const v = el.checked ? 'true' : '';
+                    _tplQueueSave(name, field, v, true);
+                    const pair = el.getAttribute('data-tpl-disables-pair');
+                    if (pair) {
+                        const row = root.querySelector(`[data-tpl-color-row="${pair}"]`);
+                        if (row) row.classList.toggle('tpl-color-off', el.checked);
+                    }
+                    // The thumbnails toggle dims every highlight cell across all color sets.
+                    if (el.hasAttribute('data-tpl-disables-color-sets')) {
+                        root.querySelectorAll('.tpl-color-sets-edit .tpl-set-cell').forEach(cell => {
+                            const isHl = cell.querySelector('[data-tpl-set-key="highlight"]');
+                            if (isHl) cell.classList.toggle('tpl-color-off', el.checked);
+                        });
+                    }
+                });
+                return;
+            }
+
+            el.addEventListener('input', () => {
+                let v = el.value;
+                if (isColorPair) {
+                    const pair = el.getAttribute('data-tpl-color-pair');
+                    const peers = root.querySelectorAll(`[data-tpl-color-pair="${pair}"][data-tpl-client="${CSS.escape(name)}"]`);
+                    if (el.type === 'color') {
+                        peers.forEach(p => { if (p !== el && p.type !== 'color') p.value = v; });
+                    } else {
+                        if (/^#[0-9a-fA-F]{6}$/.test(v)) peers.forEach(p => { if (p !== el && p.type === 'color') p.value = v; });
+                    }
+                }
+                _tplQueueSave(name, field, v, false);
+                if (field.endsWith('_link') || field === 'filming_plans_link') {
+                    const opener = root.querySelector(`[data-tpl-link-for="${field}"]`);
+                    if (opener) {
+                        const ok = /^https?:\/\//i.test(v);
+                        opener.classList.toggle('disabled', !ok);
+                        opener.setAttribute('href', ok ? v : '#');
+                    }
+                }
+            });
+            el.addEventListener('blur', () => {
+                if (_tplDirty[name] && Object.keys(_tplDirty[name]).length) _tplFlush(name);
+            });
+        });
+
+        // Per-set color inputs (thumbnails color sets). Each has data-tpl-set + data-tpl-set-key.
+        root.querySelectorAll('[data-tpl-color-sets]').forEach(container => {
+            const cName = container.getAttribute('data-tpl-client');
+            container.querySelectorAll('[data-tpl-set-pair-color]').forEach(el => {
+                const idx = parseInt(el.getAttribute('data-tpl-set'), 10);
+                const key = el.getAttribute('data-tpl-set-key');
+                el.addEventListener('input', () => {
+                    const v = el.value;
+                    // Sync swatch ↔ hex within the same set+key.
+                    const peers = container.querySelectorAll(`[data-tpl-set="${idx}"][data-tpl-set-key="${key}"]`);
+                    if (el.type === 'color') {
+                        peers.forEach(p => { if (p !== el && p.type !== 'color') p.value = v; });
+                    } else if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                        peers.forEach(p => { if (p !== el && p.type === 'color') p.value = v; });
+                    }
+                    const sets = _tplGetColorSets(cName);
+                    while (sets.length <= idx) sets.push({ title: '', highlight: '' });
+                    sets[idx][key] = v;
+                    _tplSaveColorSets(cName, sets);
+                });
+                el.addEventListener('blur', () => {
+                    if (_tplDirty[cName] && Object.keys(_tplDirty[cName]).length) _tplFlush(cName);
+                });
+            });
+        });
+
+        // Per-field multiple-link inputs. Each container owns one link field;
+        // its rows carry data-tpl-link-set (their index). Mirrors the color-sets
+        // wiring above and the legacy single-link handler (open-button state +
+        // debounced save through _tplQueueSave → _tplFlush).
+        root.querySelectorAll('[data-tpl-links]').forEach(container => {
+            const cName = container.getAttribute('data-tpl-client');
+            const field = container.getAttribute('data-tpl-link-field');
+            container.querySelectorAll('[data-tpl-link-set]').forEach(el => {
+                const idx = parseInt(el.getAttribute('data-tpl-link-set'), 10);
+                el.addEventListener('input', () => {
+                    const v = el.value;
+                    const opener = container.querySelector(`[data-tpl-link-open="${idx}"]`);
+                    if (opener) {
+                        const ok = /^https?:\/\//i.test(v);
+                        opener.classList.toggle('disabled', !ok);
+                        opener.setAttribute('href', ok ? v : '#');
+                    }
+                    const links = _tplGetLinks(cName, field);
+                    while (links.length <= idx) links.push('');
+                    links[idx] = v;
+                    _tplSaveLinks(cName, field, links);
+                });
+                el.addEventListener('blur', () => {
+                    if (_tplDirty[cName] && Object.keys(_tplDirty[cName]).length) _tplFlush(cName);
+                });
+            });
+        });
+    }
+
+    /* ── Linear View ── */
+    /* -- Filming Plans source of truth ---------------------------------- */
+    let filmingPlansData = null;       // { rows, bySlug, source, loadedAt }
+    let filmingPlansLoadPromise = null;
+    let filmingPlansLoadError = '';
+    let _fpQuery = '';
+    let _fpAddOpen = false;
+    let _fpEditSlug = '';
+    let _fpSavingSlug = '';
+    let _fpStatusMsg = '';
+    /* LIVE: A LIGHT POLL WHILE THE PAGE IS OPEN (2026-10-06 findings, item 3).
+       The page loaded once and again only on Refresh, so two people editing
+       plans never saw each other. `filming_plans` is in the realtime
+       publication but closed to the browser key since F88, so a live listener
+       would receive nothing; the page already reads through the staff-keyed
+       filming-plans function, so it re-reads that every FP_LIVE_POLL_MS while
+       the page is open AND the tab is visible (paused when hidden, one read at
+       once when shown again). It never prompts for sign-in, and it never
+       overwrites a plan being edited: while an edit or the add form is open,
+       a changed list is held and a "Updated by someone else" notice offers
+       Reload; closing the edit applies it.
+       Every 5 s, not 20 (2026-10-07 re-test, finding B): at 20 s a teammate's
+       edit took 9 to 13 s to show. The read only runs while this page is open
+       and visible, so the extra reads are a handful of staff tabs at most. */
+    const FP_LIVE_POLL_MS = 5000;
+    let _fpLiveTimer = null;
+    let _fpLiveBusy = false;
+    let _fpLivePending = null;
+
+    function _fpSlug(v) {
+        try { return calClientSlug(v); } catch (e) { return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, ''); }
+    }
+    function _fpDocId(url) {
+        const m = String(url || '').match(/\/d\/([A-Za-z0-9_-]+)/);
+        return m ? m[1] : '';
+    }
+    function _fpNormalizePlan(row) {
+        const clientName = String(row.client_name || row.clientName || row.client || '').trim();
+        const docUrl = String(row.doc_url || row.docUrl || row.url || '').trim();
+        const clientSlug = String(row.client_slug || row.clientSlug || _fpSlug(clientName)).trim();
+        if (!clientName || !clientSlug) return null;
+        return {
+            clientSlug,
+            clientName,
+            docUrl,
+            docId: String(row.doc_id || row.docId || _fpDocId(docUrl) || '').trim(),
+            notes: String(row.notes || '').trim(),
+            planMonths: String(row.plan_months || row.planMonths || '').trim(),
+            updatedAt: String(row.updated_at || row.updatedAt || '').trim(),
+            updatedBy: String(row.updated_by || row.updatedBy || '').trim(),
+        };
+    }
+    function _fpSetData(rows, source) {
+        const bySlug = new Map();
+        const cleanRows = (rows || []).map(_fpNormalizePlan).filter(Boolean);
+        cleanRows.sort((a, b) => a.clientName.localeCompare(b.clientName));
+        cleanRows.forEach(row => bySlug.set(row.clientSlug, row));
+        filmingPlansData = { rows: cleanRows, bySlug, source: source || 'supabase', loadedAt: Date.now() };
+        try { if (typeof _linearInvalidatePlanMap === 'function') _linearInvalidatePlanMap(); } catch (e) {}
+        return filmingPlansData;
+    }
+    async function _fpLoadFromSupabase(retried, quiet) {
+        if (!FILMING_PLANS_EF_URL) throw new Error('Filming plans are not configured');
+        const ident = await _syncviewRequireStaffIdentity();
+        const resp = await fetch(FILMING_PLANS_EF_URL + '?_t=' + Date.now(), {
+            method: 'GET',
+            headers: { 'X-Syncview-Key': ident.key, Accept: 'application/json' },
+        });
+        if (resp.status === 401) {
+            // A background poll never clears the sign-in or opens the dialog;
+            // the next deliberate load handles an expired key as before.
+            if (quiet) throw new Error('Staff sign-in expired.');
+            const active = _syncviewStaffIdentityForHeaders();
+            if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) throw new Error('Staff sign-in changed.');
+            _syncviewStaffIdentityClear();
+            if (retried) throw new Error('Staff sign-in expired.');
+            const replacement = await _syncviewOpenStaffIdentity({ reason: 'expired' });
+            if (!replacement) throw new Error('Staff sign-in required.');
+            return _fpLoadFromSupabase(true);
+        }
+        if (resp.status === 403) throw new Error('Staff access required.');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const payload = await resp.json();
+        const active = _syncviewStaffIdentityForHeaders();
+        if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) throw new Error('Staff sign-in changed.');
+        if (!payload || !payload.ok || !Array.isArray(payload.plans)) throw new Error('Invalid filming plans response');
+        return payload.plans;
+    }
+    async function _fpEnsureLoaded(force) {
+        if (filmingPlansData && !force) return filmingPlansData;
+        if (filmingPlansLoadPromise && !force) return filmingPlansLoadPromise;
+        filmingPlansLoadError = '';
+        filmingPlansLoadPromise = (async () => {
+            try {
+                const rows = await _fpLoadFromSupabase(false);
+                _fpSavedWrite(rows);
+                return _fpSetData(rows, 'edge-function');
+            } catch (error) {
+                filmingPlansLoadError = error && error.message ? error.message : String(error || '');
+                throw error;
+            } finally {
+                filmingPlansLoadPromise = null;
+            }
+        })();
+        return filmingPlansLoadPromise;
+    }
+    /* SAVED COPY. The plans list is small (one row per client), so it lives in
+       localStorage, bound to the signed-in staff member (never the key) and
+       dropped on sign-out by _fpPurgeSensitiveState. Client links never read or
+       write it. The tab paints from it at once and refreshes behind. Its key,
+       FP_SAVED_KEY, lives in core (065) so sign-out can clear it even before
+       this on-demand area has loaded. */
+    const FP_SAVED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+    const FP_SAVED_MAX_BYTES = 900 * 1024;
+    function _fpSavedOwner() {
+        if (typeof _isClientLink !== 'undefined' && _isClientLink) return '';
+        const ident = _syncviewStaffIdentityForHeaders();
+        return ident && ident.member && ident.member.id ? String(ident.role || '') + ':' + String(ident.member.id) : '';
+    }
+    function _fpSavedWrite(rows) {
+        try {
+            const owner = _fpSavedOwner();
+            if (!owner || !Array.isArray(rows)) return;
+            const json = JSON.stringify({ owner, at: Date.now(), rows });
+            if (json.length > FP_SAVED_MAX_BYTES) { localStorage.removeItem(FP_SAVED_KEY); return; }
+            localStorage.setItem(FP_SAVED_KEY, json);
+        } catch (e) {}
+    }
+    function _fpSavedRead() {
+        try {
+            const owner = _fpSavedOwner();
+            if (!owner) return null;
+            const o = JSON.parse(localStorage.getItem(FP_SAVED_KEY) || 'null');
+            if (!o || o.owner !== owner || !Array.isArray(o.rows) || !(Date.now() - Number(o.at) < FP_SAVED_MAX_AGE_MS)) return null;
+            return o.rows;
+        } catch (e) { return null; }
+    }
+    function _fpRerenderSurfaces() {
+        if (currentNav === 'filming-plans') _fpRenderPage();
+        if (currentNav === 'templates') _maybeRerenderTemplates();
+        if (currentNav === 'linear') updateLinearFilmingPlan();
+        if (currentNav === 'kasper' && typeof _kasperState !== 'undefined' && _kasperState && _kasperState.tab === 'filming') {
+            const kasper = svAreaApi('kasper');
+            if (kasper) kasper.loadFilming(true).catch(() => {});
+        }
+    }
+    function _fpPurgeSensitiveState() {
+        filmingPlansData = null;
+        filmingPlansLoadPromise = null;
+        filmingPlansLoadError = '';
+        _fpEditSlug = '';
+        _fpSavingSlug = '';
+        try { _linearInvalidatePlanMap(); } catch (e) {}
+        try { localStorage.removeItem(KASPER_FILMING_CACHE_KEY); } catch (e) {}
+        try { localStorage.removeItem(FP_SAVED_KEY); } catch (e) {}
+        try {
+            if (typeof _kasperState !== 'undefined' && _kasperState) {
+                _kasperState.filmingData = null;
+                _kasperState.filmingLoadedAt = 0;
+                _kasperState.filmingError = null;
+                _kasperState.filmingExpanded = {};
+            }
+        } catch (e) {}
+        try {
+            if (typeof currentNav !== 'undefined' && currentNav === 'filming-plans') {
+                const content = document.getElementById('content');
+                if (content) content.innerHTML = '<div class="fp-view"><div class="fp-empty">Staff sign-in required to load filming plans.</div></div>';
+            } else if (typeof currentNav !== 'undefined' && currentNav === 'templates') {
+                _maybeRerenderTemplates();
+            } else if (typeof currentNav !== 'undefined' && currentNav === 'linear') {
+                updateLinearFilmingPlan();
+            }
+        } catch (e) {}
+    }
+    function _fpPlanForClient(nameOrSlug) {
+        if (!filmingPlansData || !filmingPlansData.bySlug) return null;
+        return filmingPlansData.bySlug.get(_fpSlug(nameOrSlug)) || null;
+    }
+    function _fpLinkForClient(nameOrSlug, fallback) {
+        const row = _fpPlanForClient(nameOrSlug);
+        return row && row.docUrl ? row.docUrl : (fallback || '');
+    }
+    function _fpRows() {
+        return filmingPlansData && Array.isArray(filmingPlansData.rows) ? filmingPlansData.rows : [];
+    }
+    function _fpHost(url) {
+        try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+    }
+    function _fpDomId(slug) {
+        return String(slug || '').replace(/[^a-z0-9]+/gi, '_');
+    }
+    async function _fpPostPlan(payload, retried) {
+        const ident = await _syncviewRequireStaffIdentity('onboarding');
+        const resp = await _writeUiTrackSave('filming', 'filming_plan_save', () => ({ client_slug: String(payload && payload.clientSlug || calClientSlug(payload && payload.clientName) || '') }), () => fetch(FILMING_PLANS_EF_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key, 'X-Syncview-Actor': ident.member.name, 'X-Syncview-Role': ident.role },
+            body: JSON.stringify(payload),
+        }), { requireOk: true });
+        let json = null;
+        try { json = await resp.json(); } catch (e) {}
+        if (resp.status === 401) {
+            const active = _syncviewStaffIdentityForHeaders();
+            if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) throw new Error('Staff sign-in changed.');
+            _syncviewStaffIdentityClear();
+            if (retried) throw new Error((json && json.error) || 'Staff sign-in expired.');
+            const replacement = await _syncviewOpenStaffIdentity({ reason: 'expired' });
+            if (!replacement) throw new Error('Staff sign-in required.');
+            return _fpPostPlan(payload, true);
+        }
+        const active = _syncviewStaffIdentityForHeaders();
+        if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) throw new Error('Staff sign-in changed.');
+        if (resp.status === 403) throw new Error('This onboarding action needs an Admin account. Sign out first to use another authorized account.');
+        if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
+        return _fpNormalizePlan(json.plan || {});
+    }
+    /* What the page shows of a plan list, for "did anything change". */
+    function _fpLiveFingerprint(rows) {
+        return JSON.stringify((rows || []).map(_fpNormalizePlan).filter(Boolean)
+            .sort((a, b) => a.clientSlug.localeCompare(b.clientSlug))
+            .map(r => [r.clientSlug, r.clientName, r.docUrl, r.docId, r.notes, r.planMonths, r.updatedAt]));
+    }
+    // An edit or the add form is open, or a save is running: typed input
+    // lives only in the DOM, so a re-render would throw it away.
+    function _fpLiveDirty() {
+        return !!(_fpEditSlug || _fpAddOpen || _fpSavingSlug);
+    }
+    function _fpLiveNoticeHtml() {
+        if (!_fpLivePending) return '';
+        return `<div class="fp-live-notice" role="status" data-fp-live-notice="1"><span>Updated by someone else.</span><button class="fp-btn" type="button" onclick="_fpLiveReload()">Reload</button></div>`;
+    }
+    // Show or remove the notice WITHOUT re-rendering, so open inputs survive.
+    function _fpLiveSyncNotice() {
+        if (typeof document === 'undefined') return;
+        const view = document.querySelector('.fp-view');
+        if (!view) return;
+        const existing = view.querySelector('[data-fp-live-notice]');
+        if (!_fpLivePending) { if (existing) existing.remove(); return; }
+        if (existing) return;
+        const toolbar = view.querySelector('.fp-toolbar');
+        if (toolbar) toolbar.insertAdjacentHTML('afterend', _fpLiveNoticeHtml());
+    }
+    // Adopt a freshly read list: at once when nothing is being edited,
+    // otherwise held behind the notice. Returns what it did, for the tests.
+    function _fpLiveAdopt(rows) {
+        if (_fpLiveFingerprint(rows) === _fpLiveFingerprint(_fpRows())) {
+            if (_fpLivePending) { _fpLivePending = null; _fpLiveSyncNotice(); }
+            return 'same';
+        }
+        if (_fpLiveDirty()) {
+            _fpLivePending = rows;
+            _fpLiveSyncNotice();
+            return 'held';
+        }
+        _fpLivePending = null;
+        _fpSavedWrite(rows);
+        _fpSetData(rows, 'edge-function');
+        _fpLiveRepaint();
+        return 'applied';
+    }
+    // Re-render, keeping the search box's focus and caret if it had them.
+    function _fpLiveRepaint() {
+        if (currentNav !== 'filming-plans') return;
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const searching = !!(active && active.id === 'fpSearchInput');
+        const caret = searching ? active.selectionStart : null;
+        _fpRenderPage();
+        if (searching) {
+            const input = document.getElementById('fpSearchInput');
+            if (input) { input.focus(); try { input.setSelectionRange(caret, caret); } catch (e) {} }
+        }
+    }
+    function _fpLiveReload() {
+        const rows = _fpLivePending;
+        _fpLivePending = null;
+        _fpEditSlug = '';
+        _fpAddOpen = false;
+        if (rows) { _fpSavedWrite(rows); _fpSetData(rows, 'edge-function'); }
+        _fpRenderPage();
+    }
+    // Closing an edit (Cancel / Close) applies a held update at once.
+    function _fpLiveApplyHeld() {
+        if (_fpLivePending && !_fpLiveDirty()) {
+            const rows = _fpLivePending;
+            _fpLivePending = null;
+            _fpSavedWrite(rows);
+            _fpSetData(rows, 'edge-function');
+        }
+    }
+    async function _fpLiveTick() {
+        if (currentNav !== 'filming-plans') { _fpLiveStop(); return; }
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (_fpLiveBusy || filmingPlansLoadPromise || _fpSavingSlug || !filmingPlansData) return;
+        if (!_syncviewStaffIdentityForHeaders()) return;   // never prompt from a poll
+        _fpLiveBusy = true;
+        try {
+            const rows = await _fpLoadFromSupabase(false, true);
+            if (currentNav !== 'filming-plans' || _fpSavingSlug) return;
+            _fpLiveAdopt(rows);
+        } catch (e) {
+            // Quiet: the next tick, Refresh or the next open tries again.
+        } finally {
+            _fpLiveBusy = false;
+        }
+    }
+    function _fpLiveStart() {
+        if (_fpLiveTimer) return;
+        _fpLiveTimer = setInterval(_fpLiveTick, FP_LIVE_POLL_MS);
+    }
+    function _fpLiveStop() {
+        if (_fpLiveTimer) { clearInterval(_fpLiveTimer); _fpLiveTimer = null; }
+    }
+    try {
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && _fpLiveTimer && currentNav === 'filming-plans') _fpLiveTick();
+        });
+    } catch (e) {}
+    function _fpSetStatus(msg) {
+        _fpStatusMsg = msg || '';
+        if (currentNav === 'filming-plans') _fpRenderPage();
+    }
+    function _fpRenderPage() {
+        const content = document.getElementById('content');
+        if (content) { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
+    }
+    // The shared top-bar client pre-fills the search before the page renders.
+    function _fpSetQueryQuiet(v) { _fpQuery = String(v || ''); }
+    function _fpSetQuery(v) {
+        _fpQuery = String(v || '');
+        _fpRenderPage();
+        const input = document.getElementById('fpSearchInput');
+        if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
+    function _fpToggleAdd() {
+        if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
+        _fpAddOpen = !_fpAddOpen;
+        _fpEditSlug = '';
+        _fpLiveApplyHeld();
+        _fpRenderPage();
+    }
+    function _fpEdit(slug) {
+        if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
+        _fpEditSlug = (_fpEditSlug === slug) ? '' : slug;
+        _fpAddOpen = false;
+        _fpLiveApplyHeld();
+        _fpRenderPage();
+    }
+    function _fpRefresh() {
+        _fpLivePending = null;
+        _fpSetStatus('');
+        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Refresh failed'));
+    }
+    function _fpUpsertLocal(row) {
+        _fpLivePending = null;   // read before this save; the next poll re-reads
+        const rows = _fpRows().filter(r => r.clientSlug !== row.clientSlug);
+        rows.push(row);
+        _fpSetData(rows, 'supabase');
+        try { localStorage.removeItem(KASPER_FILMING_CACHE_KEY); } catch (e) {}
+    }
+    async function _fpSaveExisting(slug) {
+        if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
+        const row = _fpPlanForClient(slug);
+        if (!row || _fpSavingSlug) return;
+        const id = _fpDomId(slug);
+        const docUrl = document.getElementById('fpDoc_' + id)?.value?.trim() || '';
+        const notes = document.getElementById('fpNotes_' + id)?.value?.trim() || '';
+        _fpSavingSlug = slug;
+        _fpSetStatus('Saving...');
+        try {
+            const saved = await _fpPostPlan({ clientName: row.clientName, clientSlug: row.clientSlug, docUrl, notes, planMonths: row.planMonths });
+            _fpUpsertLocal(saved);
+            _fpEditSlug = '';
+            _fpSetStatus('Saved');
+            if (typeof showToast === 'function') showToast('Filming plan saved');
+        } catch (e) {
+            _fpSetStatus((e && e.message) || 'Save failed');
+        } finally {
+            _fpSavingSlug = '';
+            _fpRenderPage();
+        }
+    }
+    async function _fpSaveNew() {
+        if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
+        if (_fpSavingSlug) return;
+        const clientName = document.getElementById('fpAddClient')?.value?.trim() || '';
+        const docUrl = document.getElementById('fpAddDoc')?.value?.trim() || '';
+        if (!clientName || !docUrl) { _fpSetStatus('Client and Doc link required'); return; }
+        _fpSavingSlug = '__new';
+        _fpSetStatus('Saving...');
+        try {
+            const saved = await _fpPostPlan({ clientName, docUrl });
+            _fpUpsertLocal(saved);
+            _fpAddOpen = false;
+            _fpQuery = clientName;
+            _fpSetStatus('Saved');
+            if (typeof showToast === 'function') showToast('Filming plan saved');
+        } catch (e) {
+            _fpSetStatus((e && e.message) || 'Save failed');
+        } finally {
+            _fpSavingSlug = '';
+            _fpRenderPage();
+        }
+    }
+    function _fpDocIcon() {
+        return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M14 3v4a1 1 0 0 0 1 1h4M5 21V3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    function _fpExternalIcon() {
+        return '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11 8.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    function _fpRowHtml(row) {
+        const isUrl = /^https?:\/\//i.test(row.docUrl || '');
+        const host = isUrl ? (_fpHost(row.docUrl) || 'Google Doc') : 'No Doc linked';
+        const editing = _fpEditSlug === row.clientSlug;
+        const id = _fpDomId(row.clientSlug);
+        const open = isUrl
+            ? `<a class="fp-btn" href="${_tplEscAttr(row.docUrl)}" target="_blank" rel="noopener">${_fpExternalIcon()} Open</a>`
+            : `<button class="fp-btn" type="button" disabled>Open</button>`;
+        const edit = editing ? `<div class="fp-edit" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
+            <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpDoc_${id}" type="url" value="${_tplEscAttr(row.docUrl)}" autocomplete="off"></div>
+            <div class="fp-field"><label>Notes</label><input class="fp-input" id="fpNotes_${id}" type="text" value="${_tplEscAttr(row.notes)}" autocomplete="off"></div>
+            <div class="fp-edit-actions">
+                <button class="fp-btn" type="button" onclick="_fpEdit('${_tplEscAttr(row.clientSlug)}')">Cancel</button>
+                <button class="fp-btn primary" type="button" onclick="_fpSaveExisting('${_tplEscAttr(row.clientSlug)}')" ${_fpSavingSlug ? 'disabled' : ''}>Save</button>
+            </div>
+        </div>` : '';
+        return `<div class="fp-row">
+            <div class="fp-main">
+                <span class="fp-doc-icon">${_fpDocIcon()}</span>
+                <div class="fp-meta"><div class="fp-name">${_tplEsc(row.clientName)}</div><div class="fp-url">${_tplEsc(host)}</div></div>
+            </div>
+            <div class="fp-row-actions">${open}<button class="fp-btn" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpEdit('${_tplEscAttr(row.clientSlug)}')">${editing ? 'Close' : 'Edit'}</button></div>
+            ${edit}
+        </div>`;
+    }
+    function _fpFilteredRows() {
+        const q = _fpQuery.trim().toLowerCase();
+        const rows = _fpRows();
+        if (!q) return rows;
+        return rows.filter(r => (r.clientName + ' ' + r.docUrl + ' ' + r.notes).toLowerCase().includes(q));
+    }
+    function _fpAddCardHtml() {
+        if (!_fpAddOpen) return '';
+        const roster = (() => { try { return getClientRoster(); } catch (e) { return []; } })();
+        return `<div class="fp-add-card" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
+            <datalist id="fpClientNames">${roster.map(n => `<option value="${_tplEscAttr(n)}"></option>`).join('')}</datalist>
+            <div class="fp-form-grid">
+                <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" autocomplete="off"></div>
+                <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpAddDoc" type="url" autocomplete="off" placeholder="https://docs.google.com/document/d/..."></div>
+            </div>
+            <div class="fp-form-actions">
+                <button class="fp-btn" type="button" onclick="_fpToggleAdd()">Cancel</button>
+                <button class="fp-btn primary" type="button" onclick="_fpSaveNew()" ${_fpSavingSlug ? 'disabled' : ''}>Save</button>
+            </div>
+        </div>`;
+    }
+    function renderFilmingPlansView() {
+        const hasData = !!filmingPlansData;
+        const rows = _fpFilteredRows();
+        const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
+        const body = !hasData
+            ? `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
+            : rows.length
+                ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
+                : `<div class="fp-empty">No filming plans found.</div>`;
+        return `<div class="fp-view">
+            <div class="fp-head">
+                <div><div class="fp-title">Filming Plans</div><div class="fp-sub">Master Google Docs for each client</div></div>
+                <div class="fp-actions">
+                    <button class="fp-btn" type="button" onclick="_fpRefresh()">Refresh</button>
+                    <button class="fp-btn primary" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpToggleAdd()">Add / update</button>
+                </div>
+            </div>
+            <div class="fp-toolbar">
+                <div class="search-bar-wrap">
+                    <div class="search-bar-pill">
+                        <input class="search-bar-input" id="fpSearchInput" type="text" placeholder="Search clients..." value="${_tplEscAttr(_fpQuery)}" oninput="_fpSetQuery(this.value)" autocomplete="off">
+                        <button class="search-bar-icon" onclick="document.getElementById('fpSearchInput')?.focus()" title="Search">
+                            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        </button>
+                    </div>
+                </div>
+                ${status}
+            </div>
+            ${_fpLiveNoticeHtml()}
+            ${_fpAddCardHtml()}
+            ${body}
+        </div>`;
+    }
+    function mountFilmingPlansView() {
+        _fpLiveStart();
+        if (!filmingPlansData) {
+            const saved = _fpSavedRead();
+            if (saved) {
+                const before = JSON.stringify(_fpSetData(saved, 'saved').rows);
+                _fpEnsureLoaded(true).then(() => {
+                    if (currentNav !== 'filming-plans' || _fpEditSlug || _fpSavingSlug) return;
+                    if (JSON.stringify(filmingPlansData.rows) === before) return;
+                    _fpRenderPage();
+                }, () => {});
+                _fpRenderPage();
+                return;
+            }
+        }
+        const hadData = !!filmingPlansData;
+        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Could not load filming plans'));
+    }
+
+    window._fpSetQuery = _fpSetQuery;
+    window._fpToggleAdd = _fpToggleAdd;
+    window._fpEdit = _fpEdit;
+    window._fpRefresh = _fpRefresh;
+    window._fpLiveReload = _fpLiveReload;
+    window._fpSaveExisting = _fpSaveExisting;
+    window._fpSaveNew = _fpSaveNew;
+
+    // Templates, the onboarding inbox and Filming plans are one on-demand area
+    // (plan: docs/plans/2026-09-28-load-per-tab-plan.md). Everything outside
+    // it reaches in through here (040 svAreaApi / svArea / svWithArea); state
+    // is read through getters so callers always see the current value.
+    svAreaRegister('templates', {
+        renderTemplates: renderTemplatesView,
+        mountTemplates: mountTemplatesView,
+        renderClientTemplate,
+        renderFilmingPlans: renderFilmingPlansView,
+        mountFilmingPlans: mountFilmingPlansView,
+        fpEnsureLoaded: _fpEnsureLoaded,
+        fpSetQueryQuiet: _fpSetQueryQuiet,
+        fpPurgeSensitiveState: _fpPurgeSensitiveState,
+        // Sign-out / identity change: the full (credential-bearing) inbox
+        // goes back to the public edge view with nothing cached.
+        obvPurgeFullMode() {
+            if (_obvMode === 'full') {
+                _obvSetSubs(null);
+                _obvSetSelected(null);
+                _obvSetError('');
+                _obvSetWarn('');
+                _obvSetLoadedAt(0);
+                _obvSetLoading(false);
+                _obvSetMode('edge');
+            }
+        },
+        obvMountStandalone: _obvMountStandalone,
+        obvSetMode: _obvSetMode,
+        obvSubs: () => _obvSubs,
+        obvLoading: () => _obvLoading,
+        obvInjectStyles: _obvInjectStyles,
+        renderOnboardingInbox,
+        obvEnsureLoaded: _obvEnsureLoaded,
+        obvFetchFull: _obvFetchFull,
+        refreshSocialLinks: _tplRefreshSocialLinks,
+    });
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery, _fpToggleAdd, _obvBack,
+        _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone, _obvRefresh, _tplAddLink, _tplBrainDraft,
+        _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput, _tplOnSearchKey,
+        _tplRemoveLink, backToTemplatesIndex, setTemplatesEditMode, tplBrainAnother, tplBrainCopy,
+        tplBrainOpen, tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange, tplBriefCopyAll,
+        tplBriefMenu, tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen,
+        tplSpecSave
+    });

@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trial version card</title>
+<!-- Session Trialbuild, 9 Nov 2026. Step 0 of docs/plans/2026-11-trial-version-card/plan.md: a clickable mockup of the
+     final trial card and every surface it touches. Design only: fictional card, fictional words, no live reads or writes.
+     Every screen is one entry in SCREENS below; ?s=<id>&w=390&theme=dark opens one directly (the screenshot script uses it). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f4f2; --panel:#fff; --line:#e4e4e0; --line2:#ededea; --soft:#f3f3f1; --hover:#ebebe8;
+  --ink:#111110; --ink2:#6b6b67; --ink3:#8d8d87; --focus:#6c5ce7; --overlay:rgba(0,0,0,.28);
+  --ip:#fde047; --smm:#e879f9; --kasper:#93c5fd; --client:#ff6b6b; --approved:#4ade80; --tweaks:#fb923c;
+  --scheduled:#60a5fa; --posted:#047857; --posted-fg:#fff; --pill-fg:#101114;
+  --trial:#7c3aed; --trial-bg:#ede9fe; --trial-fg:#5b21b6; --muted-bg:#ececea; --muted-fg:#6b6b67;
+  --thumb-bg:#e0e2ff; --thumb-fg:#3730a3; --video-bg:#fde2f1; --video-fg:#9d174d;
+  --warn-bg:#fff7ed; --warn-line:#fdba74; --warn-fg:#9a3412; --info-bg:#eff6ff; --info-line:#bfdbfe; --info-fg:#1e40af;
+  --err-bg:#fef2f2; --err-line:#fca5a5; --err-fg:#991b1b; --ok-bg:#f0fdf4; --ok-line:#86efac; --ok-fg:#166534;
+  --shadow:0 1px 3px rgba(0,0,0,.06); --shadow-lg:0 12px 40px rgba(0,0,0,.18);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0e0d0c; --panel:#1a1918; --line:#2c2b29; --line2:#262523; --soft:#232220; --hover:#2c2b29;
+  --ink:#f4f4f2; --ink2:#b4b4ae; --ink3:#8d8d87; --overlay:rgba(0,0,0,.55);
+  --trial-bg:#2a2140; --trial-fg:#c4b5fd; --muted-bg:#2a2927; --muted-fg:#a3a39d;
+  --thumb-bg:#24264a; --thumb-fg:#c7d2fe; --video-bg:#3b1a2c; --video-fg:#fbcfe8;
+  --warn-bg:#2b1a0c; --warn-line:#7c3a12; --warn-fg:#fdba74; --info-bg:#0f1b33; --info-line:#1e3a8a; --info-fg:#bfdbfe;
+  --err-bg:#2b1111; --err-line:#7f1d1d; --err-fg:#fca5a5; --ok-bg:#0f2a19; --ok-line:#166534; --ok-fg:#86efac;
+}
+*{box-sizing:border-box} html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 'Plus Jakarta Sans',system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,[tabindex]:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+a{color:inherit}
+
+/* mockup chrome (not part of the design) */
+.mk-top{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.mk-top h1{font-size:15px;margin:0 8px 0 0;font-weight:800}
+.mk-top .seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:3px}
+.mk-top .seg button{padding:5px 12px;border-radius:999px;font-weight:600;font-size:12px;color:var(--ink2);min-height:32px}
+.mk-top .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.mk-top .tag{margin-left:auto;font-size:12px;color:var(--ink3)}
+.mk-body{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:calc(100vh - 53px)}
+.mk-nav{border-right:1px solid var(--line);background:var(--panel);padding:12px 8px 40px;overflow:auto;max-height:calc(100vh - 53px);position:sticky;top:53px}
+.mk-nav h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:14px 10px 4px}
+.mk-nav button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:8px;font-size:13px;color:var(--ink2)}
+.mk-nav button:hover{background:var(--soft)}
+.mk-nav button[aria-current="true"]{background:var(--ink);color:var(--panel);font-weight:600}
+.mk-stage{padding:20px 24px 60px;min-width:0}
+.mk-cap{max-width:1100px;margin:0 0 14px}
+.mk-cap h3{margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.mk-cap p{margin:0;color:var(--ink2);font-size:13px}
+.mk-cap .rule{margin-top:6px;font-size:12px;color:var(--ink3)}
+.frame{background:var(--bg);margin:0;position:relative}
+.frame.w390{width:390px;border:1px solid var(--line);border-radius:24px;padding:12px;overflow:hidden}
+.frame.w1440{max-width:1440px}
+body.shot .mk-top,body.shot .mk-nav,body.shot .mk-cap{display:none}
+body.shot .mk-body{display:block}
+body.shot .mk-stage{padding:16px}
+
+/* shared app pieces */
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;color:var(--pill-fg)}
+.s-ip{background:var(--ip)} .s-smm{background:var(--smm)} .s-kasper{background:var(--kasper)} .s-client{background:var(--client)}
+.s-approved{background:var(--approved)} .s-tweaks{background:var(--tweaks)} .s-scheduled{background:var(--scheduled)}
+.s-posted{background:var(--posted);color:var(--posted-fg)} .s-trial{background:var(--trial);color:#fff}
+.s-notchosen,.s-dropped,.s-passed,.s-none{background:var(--muted-bg);color:var(--muted-fg)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.dot.s-none{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink3)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 14px;border-radius:10px;font-weight:600;font-size:13px;border:1px solid var(--line);background:var(--panel)}
+.btn:hover{background:var(--soft)}
+.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn.primary:hover{opacity:.9}
+.btn.ok{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok-fg)}
+.btn.danger{background:var(--err-bg);border-color:var(--err-line);color:var(--err-fg)}
+.btn.trial{background:var(--trial);border-color:var(--trial);color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:30px;padding:4px 10px;font-size:12px;border-radius:8px}
+.lnk{font-weight:600;text-decoration:underline;text-underline-offset:2px;color:var(--ink)}
+.note{border-radius:10px;padding:8px 12px;font-size:13px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;border:1px solid}
+.note>span:first-child{flex:1 1 180px}
+.note.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-fg)}
+.note.info{background:var(--info-bg);border-color:var(--info-line);color:var(--info-fg)}
+.note.err{background:var(--err-bg);border-color:var(--err-line);color:var(--err-fg)}
+.note.ok{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok-fg)}
+.note .act{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.muted{color:var(--ink3)} .small{font-size:12px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* the Calendar card */
+.cal-wrap{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start}
+.w390 .cal-wrap{display:block}
+.side-note{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:14px 16px;font-size:13px;color:var(--ink2)}
+.side-note h4{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.side-note ul{margin:0;padding-left:18px} .side-note li{margin:3px 0}
+.w390 .side-note{margin-top:12px}
+.card{width:340px;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;position:relative}
+.w390 .card{width:100%}
+.strip{padding:10px 12px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:8px}
+.strip-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toggle{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;flex:none}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.toggle[aria-checked="true"]{background:var(--trial)} .toggle[aria-checked="true"]::after{left:17px}
+.strip .lbl{font-weight:700;font-size:13px}
+.strip .meta{font-size:12px;color:var(--ink2)}
+.strip .acts{display:flex;gap:6px;flex-wrap:wrap}
+.tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
+.tab{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;min-width:44px;padding:4px 8px;font-weight:600;font-size:13px;color:var(--ink2);white-space:nowrap;flex:none}
+.tab .tl1{display:inline-flex;align-items:center;gap:4px}
+.tab[aria-selected="true"]{color:var(--ink)}
+.tab[aria-selected="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.tab .pips{display:inline-flex;gap:2px}
+.tab .pips .dot{width:6px;height:6px}
+.tab .life{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--trial-fg)}
+.tab.dropped{color:var(--ink3);text-decoration:line-through}
+.tab.dropped .life{color:var(--ink3);text-decoration:none}
+.tab .kebab{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;color:var(--ink3)}
+.tab .kebab:hover{background:var(--soft)}
+.tab.add{color:var(--ink3);font-size:18px;padding:0 12px;flex-direction:row}
+.grid{padding:8px 12px 10px;border-bottom:1px solid var(--line2)}
+.grid table{width:100%;border-collapse:collapse;font-size:11px}
+.grid th{font-weight:600;color:var(--ink3);text-align:left;padding:0 4px 3px}
+.grid td{padding:2px 4px}
+.grid td:first-child{width:22px;font-weight:700;color:var(--ink2)}
+.grid .cell{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 4px;border-radius:6px;width:100%;color:var(--ink2)}
+.grid .cell:hover{background:var(--soft)}
+.grid tr.sel td{background:var(--soft)}
+.grid tr.sel td:first-child{border-radius:6px 0 0 6px} .grid tr.sel td:last-child{border-radius:0 6px 6px 0}
+.grid tr.off .cell,.grid tr.off td:first-child{color:var(--ink3)}
+.gridline{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line2);font-size:12px;color:var(--ink2);min-height:44px;width:100%}
+.gridline .v{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.pic{height:190px;position:relative;display:grid;place-items:center}
+.play{width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:var(--shadow)}
+.play::after{content:"";border-left:12px solid #111;border-top:8px solid transparent;border-bottom:8px solid transparent;margin-left:3px}
+.pic .vlab{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px}
+.pic.empty{background:var(--soft);color:var(--ink3);font-size:13px}
+.body{padding:12px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.title{font-weight:800;font-size:16px;margin:2px 0}
+.field{border-radius:10px;background:var(--soft);padding:9px 12px;font-size:13px;display:flex;align-items:center;gap:8px;min-height:40px}
+.field .k{font-weight:700;white-space:nowrap}
+.field.thumb{background:var(--thumb-bg);color:var(--thumb-fg)}
+.field.video{background:var(--video-bg);color:var(--video-fg)}
+.field .end{margin-left:auto;display:flex;gap:6px;align-items:center}
+.field.inherit{background:var(--panel);border:1px dashed var(--line);color:var(--ink2);flex-wrap:wrap}
+.field.inherit .k{color:var(--ink)}
+.capbox{border-radius:10px;background:var(--soft);padding:9px 12px;font-size:13px}
+.capbox .h{font-size:11px;font-weight:700;color:var(--ink3);margin-bottom:2px}
+.capbox.err{box-shadow:inset 0 0 0 1.5px var(--err-line);background:var(--err-bg)}
+.capbox .err-line{margin-top:6px;font-size:12px;color:var(--err-fg);display:flex;gap:8px;align-items:center}
+.saving{font-size:11px;color:var(--ink3)}
+.parts{margin-top:4px;display:flex;flex-direction:column;gap:5px}
+.parts .ph{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between}
+.partbar{display:flex;align-items:center;gap:8px;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--pill-fg);min-height:32px}
+.partbar .w{margin-left:auto}
+.partbar .chev{opacity:.6}
+.partbar.inh{background:var(--panel)!important;border:1px dashed var(--line);color:var(--ink2)}
+.notesbtn{font-size:13px;color:var(--ink2);display:flex;gap:6px;align-items:center;min-height:32px}
+.cardmsg{margin:0 12px 10px}
+
+/* dialogs */
+.scrim{position:absolute;inset:0;background:var(--overlay);display:grid;place-items:center;padding:16px;z-index:5}
+.dlg{background:var(--panel);border-radius:16px;box-shadow:var(--shadow-lg);width:min(420px,100%);padding:18px 18px 16px}
+.dlg h4{margin:0 0 6px;font-size:16px;font-weight:800}
+.dlg p{margin:0 0 10px;font-size:13px;color:var(--ink2)}
+.dlg .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;border:1px solid var(--line);margin-bottom:6px;font-size:13px}
+.opt input{margin-top:3px}
+.opt.dis{opacity:.5}
+.opt .why{display:block;font-size:12px;color:var(--ink3)}
+.dlg textarea{width:100%;min-height:70px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;padding:8px 10px}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px}
+.check small{display:block;color:var(--ink3)}
+.menu{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:4px;min-width:200px;z-index:6;font-size:13px}
+.menu button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;min-height:36px}
+.menu button:hover{background:var(--soft)}
+.menu .sep{height:1px;background:var(--line);margin:4px}
+.menu .dim{color:var(--ink3)}
+.datepick{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:12px;text-align:center;margin-top:6px}
+.datepick span{padding:6px 0;border-radius:6px}
+.datepick .h{color:var(--ink3);font-weight:600}
+.datepick .past{color:var(--ink3)}
+.datepick .on{background:var(--ink);color:var(--panel);font-weight:700}
+
+/* Month and Week */
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;margin-bottom:170px;background:var(--panel)}
+.month .dh{font-size:11px;font-weight:700;color:var(--ink3);padding:6px 8px;border-bottom:1px solid var(--line)}
+.month .day{min-height:110px;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:6px;font-size:11px;position:relative}
+.month .day .n{color:var(--ink3);font-weight:600}
+.mpill{margin-top:4px;border-radius:7px;padding:4px 6px;background:var(--soft);font-weight:600;font-size:11px;display:flex;align-items:center;gap:5px;min-height:24px}
+.mpill .dots{display:inline-flex;gap:2px;margin-left:auto}
+.mpill .tl{font-size:9px;font-weight:800;color:var(--trial-fg);text-transform:uppercase}
+.pop{position:absolute;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:10px;width:250px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.wcol{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;min-height:240px;position:relative}
+.wcol .h{font-size:11px;font-weight:700;color:var(--ink3);margin-bottom:6px}
+.wcard{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11px;margin-bottom:6px}
+.wcard .wp{height:60px}
+.wcard .wb{padding:5px 6px;display:flex;flex-direction:column;gap:3px}
+
+/* review boards */
+.board{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px}
+.w390 .board{display:block;padding:12px}
+.vtabs{display:flex;gap:4px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+.vtabs .tab{min-height:40px}
+.stagevid{aspect-ratio:9/16;max-height:420px;margin:0 auto;border-radius:14px;display:grid;place-items:center;position:relative}
+.w390 .stagevid{max-height:300px}
+.prow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.prow .pn{font-weight:700;min-width:84px}
+.prow .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.bigapprove{width:100%;margin:10px 0 4px;min-height:44px}
+.commentbox{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px}
+.commentbox .for{display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;min-height:30px;display:inline-flex;align-items:center}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.chip[disabled]{opacity:.4;cursor:not-allowed}
+.queue{display:flex;flex-direction:column;gap:10px}
+.qitem{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center}
+.w390 .qitem{grid-template-columns:56px minmax(0,1fr)}
+.w390 .qitem .acts{grid-column:1/-1}
+.qitem .qp{height:96px;border-radius:10px}
+.qitem h5{margin:0;font-size:14px}
+.sect{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:6px 0 2px}
+
+/* Production */
+.prod{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13px}
+.prod .hdr{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:700}
+.prow2{display:grid;grid-template-columns:22px 70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line2);min-height:44px}
+.w390 .prow2{grid-template-columns:18px minmax(0,1fr);row-gap:4px}
+.w390 .prow2 .id,.w390 .prow2 .vl{grid-column:2}
+.prow2 .id{color:var(--ink3);font-size:12px}
+.prow2 .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vline{display:inline-flex;gap:10px;flex-wrap:wrap;font-size:12px;align-items:center}
+.vline span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.vline .trl{font-weight:700;color:var(--trial-fg)}
+.gicon{width:14px;height:14px;border-radius:50%;border:1.5px dashed var(--ink3)}
+.issue{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:0}
+.w390 .issue{display:block}
+.issue .main{padding:16px 18px;border-right:1px solid var(--line)}
+.issue .side{padding:16px 14px;display:flex;flex-direction:column;gap:12px;font-size:12px}
+.issue .side .k{color:var(--ink3);font-size:11px;font-weight:600}
+.issue h4{margin:0 0 4px;font-size:18px}
+.box{border:1px solid var(--line);border-radius:12px;margin-top:14px}
+.box .bh{padding:8px 12px;font-weight:700;font-size:12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line2)}
+.arow:last-child{border-bottom:0}
+.arow .an{font-weight:600}
+.arow .as{font-size:12px;color:var(--ink3);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.arow .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.colmenu{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;min-height:30px}
+.colmenu .k{color:var(--ink3)}
+.act-line{font-size:12px;color:var(--ink2);padding:6px 0;border-bottom:1px solid var(--line2);display:flex;gap:6px}
+.act-line b{color:var(--ink)}
+.tweak{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px}
+.tweak .tm{font-size:11px;color:var(--ink3);margin-bottom:2px}
+
+/* Today and Slack */
+.today{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;max-width:640px}
+.today .line{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line2);font-size:13px;flex-wrap:wrap}
+.today .line:last-child{border-bottom:0}
+.slack{max-width:560px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px}
+.slack .av{width:36px;height:36px;border-radius:8px;background:var(--trial);color:#fff;display:grid;place-items:center;font-weight:800}
+.slack .att{border-left:4px solid var(--tweaks);padding:6px 10px;margin-top:6px;background:var(--soft);border-radius:0 8px 8px 0}
+
+/* phone fixes */
+.w390 .month .day{min-height:72px;padding:4px}
+.w390 .mpill{padding:3px 4px}
+.w390 .mpill .mt{display:none}
+.w390 .mpill .dots{margin-left:0}
+.mpill .mt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mpill{min-width:0;overflow:hidden}
+.w390 .arow{grid-template-columns:minmax(0,1fr)}
+.w390 .arow .acts{justify-content:flex-start}
+/* phone sheet */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-radius:18px 18px 0 0;box-shadow:var(--shadow-lg);padding:10px 14px 18px;z-index:6}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+
+@media (max-width:900px){ .mk-body{display:block} .mk-nav{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line)} }
+</style>
+</head>
+<body>
+<div class="mk-top" role="toolbar" aria-label="Mockup controls">
+  <h1>Trial version card · mockup (step 0)</h1>
+  <span class="seg" aria-label="Width"><button data-w="1440" aria-pressed="true">1440</button><button data-w="390" aria-pressed="false">390 phone</button></span>
+  <span class="seg" aria-label="Theme"><button data-theme="light" aria-pressed="true">Light</button><button data-theme="dark" aria-pressed="false">Dark</button></span>
+  <span class="tag">Design only · fictional card · nothing is read or written</span>
+</div>
+<div class="mk-body">
+  <nav class="mk-nav" id="nav" aria-label="Screens"></nav>
+  <main class="mk-stage">
+    <div class="mk-cap" id="cap"></div>
+    <div class="frame w1440" id="frame"></div>
+  </main>
+</div>
+<script>
+'use strict';
+/* ---------- vocabulary ---------- */
+const ST = {
+  ip:['In Progress','s-ip'], smm:['For SMM Approval','s-smm'], kasper:['Kasper Approval','s-kasper'], client:['Client Approval','s-client'],
+  tweaks:['Tweaks Needed','s-tweaks'], approved:['Approved','s-approved'], scheduled:['Scheduled','s-scheduled'], posted:['Posted','s-posted'],
+  trial:['On trial','s-trial'], notchosen:['Not chosen','s-notchosen'], dropped:['Dropped','s-dropped'], passed:['Client: not this one','s-passed'],
+  noclear:['No clear winner','s-notchosen'], none:['No link yet','s-none']
+};
+const SHORT = { ip:'In progress', smm:'SMM', kasper:'Kasper', client:'Client', tweaks:'Tweaks', approved:'Approved', trial:'Trial',
+  notchosen:'Not chosen', dropped:'Dropped', passed:'Not this one', noclear:'No winner', none:'No link' };
+const ORDER = ['ip','tweaks','smm','kasper','client','approved'];
+const PARTS = [['video','Video'],['thumb','Thumbnail'],['caption','Caption']];
+const PIC = { A:'linear-gradient(160deg,#a7f3d0,#34d399)', B:'linear-gradient(160deg,#fbcfe8,#f472b6)', C:'linear-gradient(160deg,#bfdbfe,#60a5fa)',
+  D:'linear-gradient(160deg,#fde68a,#f59e0b)', E:'linear-gradient(160deg,#ddd6fe,#a78bfa)' };
+const esc = (s) => String(s);
+const pill = (k, txt) => `<span class="pill ${ST[k][1]}">${txt || ST[k][0]}</span>`;
+const dot = (k, lab) => `<span class="dot ${ST[k][1]}" role="img" aria-label="${lab || ST[k][0]}"></span>`;
+/* An inherited thumbnail or caption has no approval of its own: it reads Version A's part (plan 16.4). The caption is
+   inherited only when the call to action is too (21.3). Every status drawn goes through partOf with the card's versions. */
+function inheritsPart(v, p){ return v.L !== 'A' && ((p === 'thumb' && !v.ownThumb) || (p === 'caption' && !v.ownCap && !v.ownCta)); }
+function partOf(v, p, vs){
+  if (v.life && v.life !== 'passed') return v.life;
+  const A = vs && inheritsPart(v, p) ? vs.find((x) => x.L === 'A') : null;
+  return A ? A.parts[p] : v.parts[p];
+}
+function least(v, vs){ if (v.life) return v.life; const ks = PARTS.map(([p]) => partOf(v, p, vs)); return ORDER.find((o) => ks.includes(o)) || 'approved'; }
+
+/* versions factory: parts as a 3-letter code per version */
+function V(L, code, extra){
+  const map = { i:'ip', s:'smm', k:'kasper', c:'client', t:'tweaks', a:'approved', n:'none' };
+  const [v, t, c] = code.split('').map((x) => map[x]);
+  return Object.assign({ L, parts:{ video:v, thumb:t, caption:c }, life:null, link:true, ownThumb:L === 'A', ownCap:L === 'A' || L === 'B', ownCta:L === 'A',
+    caption: L === 'A' ? 'Three things nobody tells you about your first week. Save this for later.' :
+             L === 'B' ? 'Your first week, but make it honest. Three things I wish I knew.' :
+             'Three things nobody tells you about your first week. Save this for later.' }, extra || {});
+}
+const REVIEW = () => [V('A','aaa'), V('B','sss'), V('C','tak')];
+const ALLOK = () => [V('A','aaa'), V('B','aaa'), V('C','aaa')];
+const TRIAL = () => [V('A','aaa',{life:'trial'}), V('B','aaa',{life:'trial'}), V('C','aaa',{life:'trial'})];
+
+/* ---------- the Calendar card ---------- */
+function tabs(vs, sel, o){
+  o = o || {};
+  const t = vs.filter((v) => !v.hidden).map((v) => {
+    const s = v.L === sel;
+    const lifeWord = v.life === 'trial' ? 'Trial' : v.life === 'notchosen' ? 'Not chosen' : v.life === 'dropped' ? 'Dropped' : v.life === 'passed' ? 'Passed' : v.life === 'noclear' ? 'No winner' : '';
+    const pips = v.life === 'dropped' ? '' : `<span class="pips" aria-hidden="true">${PARTS.map(([p]) => `<span class="dot ${ST[partOf(v,p,vs)][1]}"></span>`).join('')}</span>`;
+    const words = PARTS.map(([p, n]) => n + ' ' + ST[partOf(v,p,vs)][0] + (inheritsPart(v,p) ? ' (follows Version A)' : '')).join(', ');
+    return `<button class="tab${v.life === 'dropped' ? ' dropped' : ''}" role="tab" aria-selected="${s}" tabindex="${s ? 0 : -1}" title="Version ${v.L}: ${words}" aria-label="Version ${v.L}${v.L === o.cardLetter ? ', on the card' : ''}. ${lifeWord ? lifeWord + '. ' : ''}${words}">`
+      + `<span class="tl1">Version ${v.L}${s && o.kebab !== false ? '<span class="kebab" aria-hidden="true">⋯</span>' : ''}</span>${lifeWord ? `<span class="life">${lifeWord}</span>` : pips}</button>`;
+  }).join('');
+  const add = o.noAdd ? '' : `<button class="tab add" aria-label="Add a version (next is Version ${'ABCDE'[vs.length] || ''})"${vs.length >= 5 ? ' disabled' : ''}>+</button>`;
+  return `<div class="tabs" role="tablist" aria-label="Versions">${t}${add}</div>`;
+}
+function grid(vs, sel, phone){
+  const live = vs.filter((v) => !v.hidden);
+  if (phone) {
+    return `<button class="gridline" aria-label="Every version's status. Opens the full grid">${live.map((v) =>
+      `<span class="v">${v.L}<span class="pips">${PARTS.map(([p]) => dot(partOf(v,p,vs))).join('')}</span></span>`).join('')}<span class="muted" style="margin-left:auto">All statuses ›</span></button>`;
+  }
+  return `<div class="grid"><table aria-label="Every version's status"><thead><tr><th></th>${PARTS.map(([,n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${
+    live.map((v) => `<tr class="${v.L === sel ? 'sel' : ''}${v.life === 'dropped' || v.life === 'notchosen' ? ' off' : ''}"><td>${v.L}</td>${PARTS.map(([p, n]) => {
+      const k = partOf(v, p, vs); const inh = inheritsPart(v, p);
+      return `<td><button class="cell" aria-label="Version ${v.L} ${n}: ${ST[k][0]}${inh ? ', follows Version A' : ''}. Select Version ${v.L}" title="${ST[k][0]}${inh ? ' · follows A' : ''}">${dot(k)}${SHORT[k]}${inh ? '<span class="muted">·A</span>' : ''}</button></td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function partBars(v, o){
+  if (!v) return '';
+  const rows = PARTS.map(([p, n]) => {
+    const k = partOf(v, p, [o.A]);
+    const inh = inheritsPart(v, p) && !v.life;
+    if (inh) return `<div class="partbar inh"><span>${n}</span><span class="w" style="text-transform:none;letter-spacing:0;font-weight:600">Follows Version A · ${ST[o.A.parts[p]][0]}</span></div>`;
+    return `<button class="partbar ${ST[k][1]}" aria-label="Version ${v.L} ${n}: ${ST[k][0]}. Change status"><span class="dot" style="background:rgba(0,0,0,.35)"></span>${n}<span class="w">${ST[k][0]}</span>${v.life ? '' : '<span class="chev" aria-hidden="true">▾</span>'}</button>`;
+  }).join('');
+  return `<div class="parts"><div class="ph"><span>Version ${v.L}'s parts</span>${o.partsNote ? `<span style="text-transform:none;letter-spacing:0;font-weight:600">${o.partsNote}</span>` : ''}</div>${rows}</div>`;
+}
+function stripHtml(o){
+  const on = o.trialOn !== false;
+  const label = o.label ? pill(o.label[0], o.label[1]) : '';
+  const acts = (o.actions || []).map((a) => `<button class="btn sm ${a[1] || ''}"${a[2] ? ' disabled title="' + a[2] + '"' : ''}>${a[0]}</button>`).join('');
+  const lines = (o.lines || []).map((l) => `<div class="note ${l[0]}" role="status"><span>${l[1]}</span>${l[2] ? `<span class="act">${l[2].map((b) => `<button class="btn sm">${b}</button>`).join('')}</span>` : ''}</div>`).join('');
+  return `<div class="strip" aria-label="Trial (card-wide)">
+    <div class="strip-top"><button class="toggle" role="switch" aria-checked="${on}" aria-label="Trial"></button><span class="lbl">${on ? 'Trial · ' + o.n + (o.n === 1 ? ' version' : ' versions') : 'Trial off'}</span>${label}
+      <button class="kebab" aria-label="Card menu" style="margin-left:auto;width:28px;height:28px;border-radius:8px;color:var(--ink3)">⋯</button></div>
+    <div class="meta">${o.date || 'Fri 14 Nov'} · Instagram</div>
+    ${acts ? `<div class="acts">${acts}</div>` : ''}${lines}</div>`;
+}
+function fieldRows(v, o){
+  if (!v) return '';
+  const A = o.A;
+  const vid = v.link ? `<div class="field video"><span aria-hidden="true">↗</span><span class="k"><a class="lnk" style="color:inherit" href="#">Version ${v.L}</a></span>${v.L === o.cardLetter && o.trialOn !== false ? '<span class="small">on the card</span>' : ''}<span class="end">${o.newCut ? '<button class="btn sm" style="background:transparent;border-color:currentColor;color:inherit">New cut ready</button>' : ''}<span aria-hidden="true">✎</span></span></div>`
+    : `<div class="field video"><span class="k">Version ${v.L}</span><span class="small">No link yet: paste the Frame link</span><span class="end"><button class="btn sm" style="background:transparent;border-color:currentColor;color:inherit">Paste link</button></span></div>`;
+  const th = v.ownThumb || !A ? `<div class="field thumb"><span aria-hidden="true">↗</span><span class="k">Thumbnail</span><span class="small">Version ${v.L}'s own</span><span class="end"><span aria-hidden="true">✎</span></span></div>`
+    : `<div class="field inherit"><span class="k">Thumbnail</span><span class="small">Using Version A's thumbnail · follows A's approval</span><button class="btn sm" style="margin-left:auto">Give Version ${v.L} its own</button></div>`;
+  const capInh = !v.ownCap && !v.ownCta && A;
+  const cap = o.capErr
+    ? `<div class="capbox err"><div class="h">Version ${v.L} caption</div>${v.caption} New line typed here.<div class="err-line"><span>Not saved: the connection dropped. Your words are kept.</span><button class="btn sm">Try again</button></div></div>`
+    : `<div class="capbox"><div class="h">Version ${v.L} caption${capInh ? ' · using Version A\'s caption' : ''}</div>${capInh ? `<span class="muted">${A.caption}</span>` : v.caption}${capInh ? `<div style="margin-top:6px"><button class="btn sm">Write Version ${v.L}'s own</button></div>` : ''}</div>`;
+  const cta = v.ownCta ? `<div class="field"><span class="k">Call to action</span><span>Comment GUIDE for the checklist</span></div>`
+    : `<div class="field inherit"><span class="k">Call to action</span><span class="small">Using Version A's: "Comment GUIDE for the checklist"</span><button class="btn sm" style="margin-left:auto">Give Version ${v.L} its own</button></div>`;
+  return vid + th + cap + cta;
+}
+function card(o){
+  const vs = o.vs; const sel = o.sel || o.cardLetter || 'A';
+  const v = vs.find((x) => x.L === sel); const A = vs.find((x) => x.L === 'A');
+  const phone = state.w === 390;
+  const trialOn = o.trialOn !== false;
+  const head = trialOn ? stripHtml(Object.assign({ n: vs.filter((x) => !x.hidden && x.life !== 'dropped').length }, o)) : stripHtml(Object.assign({ n: 0 }, o));
+  const tb = trialOn && !o.ordinary ? tabs(vs, sel, o) : '';
+  const gr = trialOn && !o.ordinary && !o.noGrid ? grid(vs, sel, phone) : '';
+  const picStyle = v && v.link ? `style="background:${PIC[v.ownThumb || !A ? v.L : 'A']}"` : '';
+  const pic = v && v.link ? `<div class="pic" ${picStyle}><span class="play" aria-hidden="true"></span>${trialOn && !o.ordinary ? `<span class="vlab">Version ${v.L}${!v.ownThumb && v.L !== 'A' ? ' · A\'s thumbnail' : ''}</span>` : ''}</div>` : `<div class="pic empty">No link yet</div>`;
+  const msgs = (o.cardMsgs || []).map((m) => `<div class="cardmsg note ${m[0]}" role="status">${m[1]}${m[2] ? `<span class="act">${m[2].map((b) => `<button class="btn sm">${b}</button>`).join('')}</span>` : ''}</div>`).join('');
+  const ordinaryParts = o.ordinary ? `<div class="parts"><div class="ph"><span>Status</span></div><div class="partbar ${ST[o.ordinary][1]}">Card<span class="w">${ST[o.ordinary][0]}</span></div></div>` : '';
+  const body = `<div class="body"><div class="title">Your first week, honestly</div>
+      ${o.ordinary ? '' : ''}${fieldRows(v, Object.assign({ A, trialOn }, o))}
+      <button class="notesbtn">💬 Notes${trialOn && !o.ordinary ? ` · Version ${sel}` : ''} <span class="muted">(2)</span></button>
+      <span class="saving" role="status">${o.saving || (trialOn && !o.ordinary ? 'Edits save to Version ' + sel : 'Saved')}</span>
+      ${o.ordinary ? ordinaryParts : trialOn ? partBars(v, Object.assign({ A }, o)) : ''}</div>`;
+  const overlay = o.dialog ? `<div class="scrim">${o.dialog}</div>` : '';
+  const menu = o.menu || '';
+  const sheet = o.sheet || '';
+  return `<article class="card" aria-label="Calendar card">${head}${tb}${gr}${msgs}${pic}${body}${menu}${overlay}${sheet}</article>`;
+}
+function calScreen(o, notes){
+  const side = notes && notes.length ? `<aside class="side-note"><h4>What this state shows</h4><ul>${notes.map((n) => `<li>${n}</li>`).join('')}</ul></aside>` : '';
+  return `<div class="cal-wrap">${card(o)}${side}</div>`;
+}
+const dlg = (title, body, btns) => `<div class="dlg" role="dialog" aria-modal="true" aria-label="${title.replace(/"/g,'')}"><h4>${title}</h4>${body}<div class="btns">${btns.map((b) => `<button class="btn ${b[1] || ''}"${b[2] ? ' disabled' : ''}>${b[0]}</button>`).join('')}</div></div>`;
+
+/* ---------- Month and Week ---------- */
+function monthScreen(o){
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  let cells = days.map((d) => `<div class="dh">${d}</div>`).join('');
+  for (let i = 0; i < 14; i++) {
+    const n = 3 + i; let inner = '';
+    if (n === 7) inner = `<div class="mpill"><span class="dot s-approved"></span><span class="mt">Studio day recap</span></div>`;
+    if (n === 14) inner = o.winner ? `<div class="mpill" style="background:var(--posted);color:#fff"><span class="mt">Your first week, honestly</span></div>`
+      : `<button class="mpill" style="width:100%" aria-label="Your first week, honestly. Trial, 3 versions: ${o.vs.map((v) => 'Version ' + v.L + ' ' + ST[least(v, o.vs)][0]).join(', ')}">${o.trial ? '<span class="tl">Trial</span>' : ''}<span class="mt">Your first week…</span><span class="dots">${o.vs.map((v) => dot(least(v, o.vs))).join('')}</span></button>`
+        + (o.pop ? `<div class="pop" style="top:46px;left:${state.w === 390 ? -136 : -80}px"><div class="small" style="font-weight:700;margin-bottom:4px">Trial · 3 versions</div>${gridTable(o.vs)}<div class="small muted" style="margin-top:6px">Click a row to open the card on that version</div></div>` : '');
+    if (n === 10) inner = `<div class="mpill"><span class="dot s-tweaks"></span><span class="mt">Desk tour part 2</span></div>`;
+    cells += `<div class="day"><span class="n">${n}</span>${inner}</div>`;
+  }
+  return `<div class="month" style="${state.w === 390 ? 'font-size:10px' : ''}">${cells}</div>`;
+}
+function gridTable(vs){
+  return `<div class="grid" style="padding:0;border:0"><table><thead><tr><th></th>${PARTS.map(([,n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>${vs.map((v) => `<tr><td>${v.L}</td>${PARTS.map(([p]) => `<td><span class="cell">${dot(partOf(v,p,vs))}${SHORT[partOf(v,p,vs)]}${inheritsPart(v,p) && !v.life ? '<span class="muted">·A</span>' : ''}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function weekScreen(o){
+  const days = ['Mon 10','Tue 11','Wed 12','Thu 13','Fri 14','Sat 15','Sun 16'];
+  if (state.w === 390) {
+    return `<div class="wcol" style="min-height:0"><div class="h">Fri 14</div>${weekCard(o)}</div>`;
+  }
+  return `<div class="week">${days.map((d) => `<div class="wcol"><div class="h">${d}</div>${d === 'Fri 14' ? weekCard(o) : d === 'Mon 10' ? `<div class="wcard"><div class="wp" style="background:var(--soft)"></div><div class="wb"><b>Desk tour part 2</b>${pill('tweaks')}</div></div>` : ''}</div>`).join('')}</div>`;
+}
+function weekCard(o){
+  if (o.winner) return `<div class="wcard"><div class="wp" style="background:${PIC.B}"></div><div class="wb"><b>Your first week, honestly</b>${pill('posted')}</div></div>`;
+  return `<button class="wcard" style="width:100%;text-align:left" aria-label="Trial, 3 versions"><div class="wp" style="background:${PIC.A}"></div><div class="wb"><b>Your first week, honestly</b><span class="row" style="gap:4px">${o.trial ? '<span class="pill s-trial">Trial</span>' : '<span class="small muted">Trial · 3 versions</span>'}</span><span class="row" style="gap:6px">${o.vs.map((v) => `<span class="row" style="gap:3px;font-weight:700">${v.L}${dot(least(v, o.vs))}</span>`).join('')}</span></div></button>`;
+}
+
+/* ---------- review boards ---------- */
+function stage(v, o){
+  return `<div class="vtabs" role="tablist" aria-label="Versions">${o.vs.map((x) => `<button class="tab" role="tab" aria-selected="${x.L === v.L}">Version ${x.L} ${dot(o.who === 'client' ? clientDot(x) : least(x, o.vs))}</button>`).join('')}</div>
+    <div class="stagevid" style="background:${PIC[v.L]}"><span class="play" style="width:52px;height:52px;border-radius:50%;background:#fff;display:grid;place-items:center"></span><span class="vlab" style="position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px">Version ${v.L}</span></div>`;
+}
+function clientDot(v){ return v.parts.video === 'client' || v.parts.caption === 'client' ? 'client' : v.parts.video === 'approved' ? 'approved' : 'none'; }
+function partRows(v, who, o){
+  return PARTS.map(([p, n]) => {
+    const k = v.parts[p]; const inh = p === 'thumb' && !v.ownThumb;
+    if (inh) return `<div class="prow"><span class="pn">${n}</span><span class="small muted">Using Version A's thumbnail · follows A's approval</span></div>`;
+    let acts = '';
+    if (who === 'client') acts = k === 'client' ? `<button class="btn sm ok">Approve ${n.toLowerCase()}</button><button class="btn sm">Ask for a change</button>` : '';
+    if (who === 'smm') acts = k === 'smm' ? `<button class="btn sm ok">Approve to Kasper</button><button class="btn sm">Send back</button>` : k === 'approved' ? '<button class="btn sm">Change my mind</button>' : '';
+    if (who === 'kasper') acts = k === 'kasper' ? `<button class="btn sm ok">Approve</button><button class="btn sm">Ask for a change</button>${p === 'video' ? '<button class="btn sm">Redo</button>' : ''}` : '';
+    return `<div class="prow"><span class="pn">${n}</span>${pill(k)}<span class="acts">${acts}</span></div>`;
+  }).join('');
+}
+function boardScreen(o){
+  const v = o.vs.find((x) => x.L === o.sel);
+  const who = o.who;
+  const waiting = PARTS.filter(([p]) => !(p === 'thumb' && !v.ownThumb) && v.parts[p] === (who === 'client' ? 'client' : who)).length;
+  const big = o.big !== undefined ? o.big : waiting > 1 ? `<button class="btn ok bigapprove">${who === 'smm' ? 'Approve Version ' + v.L + ' to Kasper' : 'Approve Version ' + v.L}</button><div class="small muted">Approves its ${waiting} waiting parts. Each part also has its own Approve below.</div>` : '';
+  const right = o.right || `<div><div class="row"><b style="font-size:16px">Your first week, honestly</b>${o.trialLabel ? '<span class="pill s-trial">Trial</span>' : ''}</div>
+      <div class="small muted" style="margin:2px 0 8px">Fri 14 Nov · Instagram · Version ${v.L}</div>
+      ${o.top || ''}${big}${o.rows === false ? '' : partRows(v, who, o)}
+      <div class="capbox" style="margin-top:10px"><div class="h">Caption${!v.ownCap ? ' · using Version A\'s caption' : ''}</div>${v.caption}</div>
+      ${o.comment || ''}</div>`;
+  return `<div class="board"><div>${stage(v, o)}</div>${right}</div>`;
+}
+function commentBox(o){
+  const chips = o.chips.map((c) => `<button class="chip" aria-pressed="${!!c[1]}"${c[2] ? ' disabled title="' + c[2] + '"' : ''}>${c[0]}</button>`).join('');
+  return `<div class="commentbox"><div class="for"><span class="muted">This change is for:</span>${chips}</div><textarea aria-label="Your comment" placeholder="${o.ph || 'What should change?'}" style="width:100%;min-height:56px;border:0;background:transparent;color:var(--ink);font:inherit;resize:vertical"></textarea>${o.foot ? `<div class="small muted">${o.foot}</div>` : ''}<div class="row" style="justify-content:flex-end"><button class="btn sm primary">${o.btn || 'Send to your team'}</button></div></div>`;
+}
+
+/* ---------- Production ---------- */
+function vline(vs, part){
+  return `<span class="vline">${vs.map((v) => { const k = part ? partOf(v, part, vs) : least(v, vs); return `<span>${dot(k)}<b>${v.L}</b> · ${ST[k][0]}</span>`; }).join('')}</span>`;
+}
+function prodList(o){
+  const rows = [
+    ['ORD-412','Desk tour part 2', pill('tweaks')],
+    ['ORD-418','Your first week, honestly', o.loading ? `<span class="vline"><span class="trl">Trial · 3 versions</span><span class="muted">loading…</span></span>` : o.winner ? pill('posted') : `<span class="vline"><span class="trl">Trial · 3 versions</span></span> ${vline(o.vs)}`],
+    ['ORD-421','Studio day recap', pill('approved')]
+  ];
+  return `<div class="prod"><div class="hdr">Production · ${o.col || 'For SMM Approval'} <span class="muted small" style="font-weight:500">column</span></div>${rows.map((r) => `<div class="prow2"><span class="gicon" aria-hidden="true"></span><span class="id">${r[0]}</span><span class="t">${r[1]}</span><span class="vl">${r[2]}</span></div>`).join('')}</div>`;
+}
+function assetRow(v, o){
+  const k = partOf(v, o.part || 'video', o.vs);
+  const isCard = v.L === (o.cardLetter || 'A');
+  if (o.part === 'thumb' && !v.ownThumb && !isCard) return `<div class="arow"><div><div class="an">Thumbnail · Version ${v.L}</div><div class="as"><span>Using Version A's thumbnail · follows A's approval</span></div></div><div class="acts"><button class="btn sm">Give Version ${v.L} its own</button></div></div>`;
+  const name = `${o.part === 'thumb' ? 'Thumbnail' : 'Deliverable file'} · Version ${v.L}${isCard ? ', on the card' : ''}`;
+  const share = !v.link ? '<span>No link yet</span>' : v.denied ? `<span style="color:var(--err-fg)">Permission denied</span>` : '<span style="color:var(--ok-fg)">Available</span>';
+  let acts = '';
+  if (!o.winner && v.life !== 'dropped' && v.life !== 'notchosen') {
+    acts = `<button class="btn sm"${o.pending && isCard ? ' disabled title="A winner pick is in progress"' : ''}>Edit</button>`;
+    if (k === 'tweaks') acts += `<button class="btn sm primary">${o.part === 'thumb' ? 'Fixed / New thumbnail ready' : 'Fixed / New cut ready'}</button>`;
+    else if (v.link) acts += `<button class="btn sm">${o.part === 'thumb' ? 'New thumbnail ready' : 'New cut ready'}</button>`;
+  }
+  return `<div class="arow"><div><div class="an">${name}</div><div class="as">${dot(k)}<span>${ST[k][0]}</span>${share}${o.sameLink && v.L === 'C' ? '<span style="color:var(--warn-fg)">Same link: press New cut ready</span>' : ''}</div></div><div class="acts">${acts}</div></div>`;
+}
+function issue(o){
+  const vs = o.vs;
+  const part = o.part || 'video';
+  const head = o.parent ? 'Your first week, honestly' : (part === 'thumb' ? 'Thumbnail — Your first week, honestly' : 'Video — Your first week, honestly');
+  const statusLine = o.winner ? pill('posted') : `<span class="vline"><span class="trl">Trial · ${vs.filter((v) => v.life !== 'dropped').length} versions</span></span>${vline(vs, o.parent ? null : part)}`;
+  const assets = o.parent ? '' : `<div class="box"><div class="bh"><span>Assets</span><span class="muted">${vs.length} files</span></div>${vs.map((v) => assetRow(v, o)).join('')}</div>`;
+  const which = o.which ? `<div class="note info" style="margin-top:12px"><span>Which version did you fix?</span><span class="act">${o.which.map((L) => `<button class="btn sm primary">${part === 'thumb' ? 'Version ' + L + ': New thumbnail ready' : 'Version ' + L + ': Fixed / New cut ready'}</button>`).join('')}</span></div>` : '';
+  const feed = o.feed ? `<div class="box"><div class="bh"><span>Feedback &amp; tweaks</span></div><div style="padding:8px 12px">${o.feed}</div></div>` : '';
+  const activity = o.activity ? `<div class="box"><div class="bh"><span>Activity</span></div><div style="padding:4px 12px">${o.activity.map((a) => `<div class="act-line">${a}</div>`).join('')}</div></div>` : '';
+  const strip = (o.lines || []).map((l) => `<div class="note ${l[0]}" style="margin-top:10px">${l[1]}${l[2] ? `<span class="act">${l[2].map((b) => `<button class="btn sm">${b}</button>`).join('')}</span>` : ''}</div>`).join('');
+  return `<div class="prod issue"><div class="main"><div class="small muted">ORD-418${o.parent ? '' : ' › ' + (part === 'thumb' ? 'Thumbnail' : 'Video')}</div><h4>${head}</h4>
+      <div class="row" style="margin:6px 0">${statusLine}</div>${strip}${which}${assets}${feed}${activity}</div>
+    <div class="side">${o.parent ? `<div><div class="k">Status</div><div class="small">No overall status: each version has its own</div></div>` : `<div><div class="k">Column (placement on boards)</div><button class="colmenu" aria-label="Column, used only for boards and Workload: ${o.col || 'For SMM Approval'}"><span class="k">Column</span>${pill(o.colKey || 'smm')}<span aria-hidden="true">▾</span></button><div class="small muted" style="margin-top:4px">Where this item sits on boards and in Workload. The versions above are the status.</div></div>`}
+      <div><div class="k">Assignee</div>${o.parent ? '<span class="muted">Not editable on the parent</span>' : 'Editor'}</div>
+      <div><div class="k">Due</div>Fri 14 Nov</div>
+      <div><button class="btn sm">Open in Calendar</button></div></div></div>`;
+}
+
+/* ---------- screens ---------- */
+const S = [];
+const add = (group, id, title, desc, render, rule) => S.push({ group, id, title, desc, render, rule });
+
+add('Card', 'review', 'Trial card in review, Version A selected',
+  'The trial strip is card-wide and never changes with the tab. Each tab has three pips (Video, Thumbnail, Caption). The grid under the tabs shows every version without switching. No card status pill anywhere.',
+  () => calScreen({ vs: REVIEW(), sel: 'A', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']], lines: [['info', 'Schedule needs every version approved or dropped: Versions B and C are not yet.']] },
+    ['Strip: trial switch, "Trial · 3 versions", date and network, the card menu, and Schedule (greyed with the reason).', 'Tabs: Version A, B, C, each with three status pips; the selected one is underlined; "+" adds the next letter (stops at E).', 'Grid: rows A to C, columns Video, Thumbnail, Caption; a cell selects that version. "·A" means the part follows Version A.', 'Everything under the tabs is Version A\'s: picture, link, thumbnail, caption, call to action, Notes and the three part statuses.', 'Keyboard: the tab group is one stop; left and right arrows move between versions.']),
+  'Rule: whatever you see while a tab is selected is that version\'s, and whatever you type goes to that version (plan 1, point 2).');
+add('Card', 'review-b', 'Version B selected: inherited thumbnail and call to action',
+  'B has its own link and caption but no thumbnail or call to action of its own, so it says so in words and offers "Give Version B its own". Its thumbnail part follows A\'s approval.',
+  () => calScreen({ vs: REVIEW(), sel: 'B', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']] },
+    ['"Using Version A\'s thumbnail · follows A\'s approval": never A\'s picture as if it were B\'s own (the picture label says it too).', '"Give Version B its own" starts B\'s thumbnail at For SMM Approval.', 'Typing in the caption saves to Version B only; the line under the Notes button says so.', 'B\'s part bars: Video and Caption are B\'s; Thumbnail follows Version A.']));
+add('Card', 'tab-menu', 'The tab menu (three dots)',
+  'Drop, Bring back, New cut ready and Import from Frame live on the tabs. The old dropdown list under the Video field is gone.',
+  () => calScreen({ vs: REVIEW(), sel: 'C', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']],
+    menu: `<div class="menu" style="top:118px;left:150px" role="menu" aria-label="Version C"><button role="menuitem">New cut ready</button><button role="menuitem">Send back with a note…</button><div class="sep"></div><button role="menuitem">Drop Version C</button></div>` },
+    ['"New cut ready" for when Frame keeps the same link for a new upload.', '"Send back with a note…" opens the staff send-back dialog.', 'The "+" at the end of the tabs offers "Add Version D" and "Import from Frame".']));
+add('Card', 'add', 'A new version with no link yet',
+  '"+" added Version D, empty, and selected it. It cannot be sent for review until it has a link.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','sss'), V('C','tak'), V('D','nnn', { link:false, ownCap:false })], sel: 'D', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']] },
+    ['"No link yet" on the picture and the Video row, with Paste link.', 'Its parts read "No link yet", not a status.', 'Thumbnail, caption and call to action say they use Version A\'s until D gets its own.']));
+add('Card', 'refused', 'A save that did not land',
+  'The typed words stay in the box, the box says it was not saved and offers Try again. The refusal is reported to the server-side write log.',
+  () => calScreen({ vs: REVIEW(), sel: 'B', cardLetter: 'A', capErr: true, saving: 'Not saved', actions: [['Schedule', '', 'Every version must be approved first']] },
+    ['Never silent: the field turns red with one plain line.', 'Try again re-sends exactly what is in the box, to Version B.']));
+add('Card', 'offline', 'Offline',
+  'The card stays readable; edits wait and say so.',
+  () => calScreen({ vs: REVIEW(), sel: 'A', cardLetter: 'A', saving: 'Offline: your edits will save when you are back online', cardMsgs: [['warn', 'You are offline. Switching versions still works; nothing is saved until you are back.']], actions: [['Schedule', '', 'You are offline']] }));
+add('Card', 'dropped', 'The version on screen was dropped',
+  'The dropped tab stays, muted, with Bring back; the card moves to the nearest live tab and says so in one line.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','sss'), V('C','tak',{ life:'dropped' })], sel: 'B', cardLetter: 'A', cardMsgs: [['info', 'Version C was dropped. Showing Version B.', ['Undo']]], actions: [['Schedule', '', 'Version B is not approved yet']] },
+    ['Dropped tab: struck through, no pips, "Dropped"; its menu has Bring back.', 'A dropped version does not count for Schedule.']));
+add('Card', 'drop-card', 'Dropping the version on the card',
+  'Sidney\'s line (Q-T). The confirm names the version that will actually become the card.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', actions: [['Schedule', 'primary']],
+    dialog: dlg('Drop Version A?', '<p>Dropping Version A makes Version B the primary version (the one on the card).</p><p class="small muted">Version A\'s link, thumbnail, caption and call to action are kept in its row. Bring back puts them back.</p>', [['Cancel'], ['Drop Version A', 'danger']]) },
+    ['Everywhere else the label is "on the card"; this one confirm uses "primary version", side by side here as asked.']));
+add('Card', 'drop-card-refused', 'Dropping the card\'s version on a Scheduled card, refused',
+  'On a Scheduled card the new card version must have all three parts approved.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aat'), V('C','aaa',{ life:'dropped' })], sel: 'A', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Unschedule'], ['Start trial', 'trial', 'Version B is not approved']],
+    dialog: dlg('Version A cannot be dropped yet', '<p>Version B is not approved yet: approve it first, or end the trial.</p>', [['OK', 'primary']]) },
+    ['Same rule when no other version has a link: "No other version can be the card yet: give Version B a link, or ask the client again."']));
+add('Card', 'passed', 'The client passed on a version',
+  '"Not this one" is neither approved nor dropped, so the strip asks for a decision.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aaa'), V('C','aaa',{ life:'passed' })], sel: 'C', cardLetter: 'A', actions: [['Schedule', '', 'Version C needs a decision']], lines: [['warn', 'Version C was passed by the client: drop it or ask again.', ['Drop Version C', 'Ask again']]] }));
+add('Card', 'ready', 'Every version approved: Schedule',
+  'Schedule is the one way to schedule a trial card (there is no card status pill). It needs every live version approved and at least two.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', actions: [['Schedule', 'primary'], ['End the trial without a winner']] },
+    ['One date, shared by every version.', 'With one live version: "A trial needs two versions: turn the trial off instead."']));
+add('Card', 'schedule-dlg', 'Schedule: the date picker',
+  'Schedule always confirms the date. After a Clear winner the old date is in the past, so the picker opens on purpose.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', actions: [['Schedule', 'primary']],
+    dialog: dlg('Schedule the trial', `<p>All three versions go on trial on the morning of this date (from 06:00 US Eastern), or earlier with Start trial.</p><div class="datepick">${['M','T','W','T','F','S','S'].map((d) => `<span class="h">${d}</span>`).join('')}${Array.from({ length: 21 }, (_, i) => `<span class="${i < 8 ? 'past' : i === 11 ? 'on' : ''}">${3 + i}</span>`).join('')}</div>`, [['Cancel'], ['Schedule Fri 14 Nov', 'primary']]) }));
+add('Card', 'scheduled', 'Scheduled, before the date',
+  'The strip shows Scheduled; Schedule became Unschedule; Start trial is offered any time the gate passes.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial'], ['Unschedule'], ['End the trial without a winner']], lines: [['info', 'Goes on trial on the morning of Fri 14 Nov.']] }));
+add('Card', 'starts-now', 'Scheduled with the date already passed',
+  'Scheduling or switching on after the date starts the trial on the next read.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', date: 'Mon 3 Nov', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial'], ['Unschedule']], lines: [['info', 'Starts now: the date has passed.']] }));
+add('Card', 'waiting', 'Scheduled, a version sent back: the trial waits',
+  'A staff send-back after Scheduled does not cancel the schedule. The date start waits until the version is approved or dropped.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aaa'), V('C','taa')], sel: 'C', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial', 'Version C is not approved'], ['Unschedule']], lines: [['warn', 'Not started: Version C was sent back. The trial starts by itself once it is approved or dropped.']] }));
+add('Card', 'waiting-client', 'Scheduled, waiting for the client\'s OK on one version',
+  'The send-back had "Needs the client\'s OK again" ticked, so the route ends at the client.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aaa'), V('C','caa')], sel: 'C', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial', 'Waiting for the client'], ['Unschedule']], lines: [['warn', 'Waiting for the client\'s OK on Version C.']] },
+    ['The SMM or Kasper can still set C to Approved from its part menu; that clears the wait and is recorded as their change.']));
+add('Card', 'sendback', 'The staff send-back dialog',
+  'From the tab menu, the strip, or Kasper\'s part row. "Needs the client\'s OK again" is off by default.',
+  () => calScreen({ vs: ALLOK(), sel: 'C', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial'], ['Unschedule']],
+    dialog: dlg('Send Version C back', `<div class="row" style="margin-bottom:8px">${['Video','Thumbnail','Caption'].map((p, i) => `<button class="chip" aria-pressed="${i === 0}">${p}</button>`).join('')}</div><textarea aria-label="Note">The first cut runs long; trim the intro to 2 seconds.</textarea>
+      <label class="check"><input type="checkbox"> <span>Needs the client's OK again<small>Off: the team approves the fix (SMM, then Kasper). On: the client approves it last.</small></span></label>`, [['Cancel'], ['Send back', 'primary']]) }));
+add('Card', 'scheduled-from-prod', 'Scheduled arrived from Production with a version unapproved',
+  'A move in Production or SyncLinear does not start a trial; the gate holds on the server and the strip warns.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aak'), V('C','aaa')], sel: 'B', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial', 'Version B is not approved'], ['Unschedule']], lines: [['warn', 'Production moved this card to Scheduled, but Version B\'s caption is not approved. The trial will not start until it is.']] }));
+add('Card', 'moved-off', 'Production moved the video off Scheduled',
+  'A person\'s move in Production is followed, never undone. Put back in Scheduled is the way back.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Unschedule']], lines: [['warn', 'Production moved the video off Scheduled; the trial will not start until it is Scheduled again.', ['Put back in Scheduled']], ['info', 'A person\'s move in Production is judged when a staff page next opens the card.']] },
+    ['If the item was moved to Posted, Put back is not offered: "This card is Posted in Production: move it back there first."']));
+add('Card', 'strip-lines', 'Strip lines for a person\'s move in Production',
+  'The two everyday lines: an exactly-one fix mapped to a version, and a move that changed no version.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','sss'), V('C','saa')], sel: 'C', cardLetter: 'A', actions: [['Schedule', '', 'Versions B and C are not approved']], lines: [['ok', 'Version C marked fixed by the editor; moved to For SMM Approval.'], ['info', 'Production moved the video to For SMM Approval; the versions are unchanged.']] }));
+add('Card', 'trial', 'Trial running',
+  'Trial replaces Scheduled on the strip. Each tab says Trial. No countdown, no hours. Pick the winner any time.',
+  () => calScreen({ vs: TRIAL(), sel: 'A', cardLetter: 'A', label: ['trial', 'Trial'], actions: [['Pick the winner', 'primary'], ['End the trial without a winner']], newCut: false },
+    ['History: "Trial started: Versions A, B, C" (by the system on the date, or by the person who pressed Start trial).', 'An On-trial version stays editable: a typo fix restarts only that part and the version stays On trial.']));
+add('Card', 'trial-edit', 'Trial running: a typo fixed on Version B',
+  'Only the edited part goes back to the SMM; the version stays On trial.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'trial' }), Object.assign(V('B','aas'), { life:null, trialNote:true }), V('C','aaa',{ life:'trial' })], sel: 'B', cardLetter: 'A', label: ['trial', 'Trial'], actions: [['Pick the winner', 'primary'], ['End the trial without a winner']], lines: [['info', 'Version B\'s caption changed: it is back with the SMM. Version B stays on trial.']], partsNote: 'On trial' }));
+add('Card', 'one-left', 'Trial running, only one version left',
+  'A drop during the trial left one version. The trial stays open.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'dropped' }), V('B','aaa',{ life:'trial' }), V('C','aaa',{ life:'dropped' })], sel: 'B', cardLetter: 'B', label: ['trial', 'Trial'], actions: [['Pick Version B', 'primary'], ['End the trial without a winner']], lines: [['warn', 'Only Version B is left: pick it or end the trial.']] }));
+add('Card', 'pick', 'Pick the winner: the confirm',
+  'One-line confirm. The winner becomes the card: its link, thumbnail, caption and call to action go onto the card, and the card reads Posted.',
+  () => calScreen({ vs: TRIAL(), sel: 'B', cardLetter: 'A', label: ['trial', 'Trial'], actions: [['Pick the winner', 'primary'], ['End the trial without a winner']],
+    dialog: dlg('Pick the winner', `${['A','B','C'].map((L) => `<label class="opt"><input type="radio" name="w"${L === 'B' ? ' checked' : ''}> <span>Version ${L}</span></label>`).join('')}<p style="margin-top:8px">Version B becomes the card and reads Posted. Versions A and C end as Not chosen.</p>`, [['Cancel'], ['Pick Version B', 'primary']]) },
+    ['Before writing anything the pick checks Version B\'s link opens; if not: "Version B\'s link does not open: fix it first."', 'History: "Winner: Version B, chosen by <staff>".']));
+add('Card', 'pick-unfinished', 'A winner pick that did not finish',
+  'A reload, closed tab or sleeping phone in the middle never half-swaps the card.',
+  () => calScreen({ vs: TRIAL(), sel: 'A', cardLetter: 'A', label: ['trial', 'Trial'], actions: [], lines: [['err', 'Winner pick did not finish.', ['Finish', 'Put back']]] }));
+add('Card', 'winner', 'After the winner',
+  'The card is Version B: it opens on B and a reload returns to B. The other versions read Not chosen. No trophy, no "Winner" label: it just shows Posted.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'notchosen' }), Object.assign(V('B','aaa'), { ownThumb:true, ownCta:true }), V('C','aaa',{ life:'notchosen' })], sel: 'B', cardLetter: 'B', label: ['posted', 'Posted'], actions: [], noAdd: true, noGrid: true },
+    ['"+" is hidden after a pick (Add needs Clear winner first).', 'The card menu has "Clear winner" and "Switch off the trial".', 'Month and Week show one ordinary Posted card; the client link shows only Version B.']));
+add('Card', 'clear-confirm', 'Clear winner: the confirmation first',
+  'Sidney, 9 Nov: nothing is written before this confirm.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'notchosen' }), Object.assign(V('B','aaa'), { ownThumb:true, ownCta:true }), V('C','aaa',{ life:'notchosen' })], sel: 'B', cardLetter: 'B', label: ['posted', 'Posted'], noAdd: true, noGrid: true,
+    dialog: dlg('This post is live. Clear the winner and turn the trial back on?', '<p>Every version goes back to For SMM Approval and the card is unscheduled. Version A goes back on the card.</p><p>If you scheduled it from the Post tab and it has not gone out yet, cancel it there first (Post tab, Scheduled). A post that is already live has to be deleted by hand: SyncView cannot un-post anything on the social network.</p>', [['Cancel'], ['Clear', 'danger']]) }));
+add('Card', 'after-clear', 'After Clear winner',
+  'Every version is back at For SMM Approval, the card is unscheduled, and Schedule will ask for a new date.',
+  () => calScreen({ vs: [V('A','sss'), V('B','sss'), V('C','sss')], sel: 'A', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']], lines: [['info', 'Winner cleared: every version back to For SMM Approval, the card unscheduled. Schedule will ask for a new date.']] }));
+add('Card', 'end-dlg', 'End the trial without a winner',
+  'Every On-trial version becomes No clear winner; the card is posted as the card\'s version by the usual end-of-day rule.',
+  () => calScreen({ vs: TRIAL(), sel: 'A', cardLetter: 'A', label: ['trial', 'Trial'], actions: [['Pick the winner', 'primary'], ['End the trial without a winner']],
+    dialog: dlg('End the trial without a winner?', '<p>Versions A, B and C end as "No clear winner". The card stays Version A, and the client link shows only Version A.</p><p class="small muted">While the card is still Scheduled, Start trial can run it again.</p>', [['Cancel'], ['End the trial', 'primary']]) }));
+add('Card', 'ended', 'Trial ended without a winner',
+  'An ordinary Scheduled card again, with the versions kept and readable.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'noclear' }), V('B','aaa',{ life:'noclear' }), V('C','aaa',{ life:'noclear' })], sel: 'A', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial again', 'trial']], noAdd: true, lines: [['info', 'Trial ended with no clear winner. The card goes out as Version A.']] }));
+add('Card', 'off-dlg', 'Switch the trial off: which version becomes the card',
+  'Allowed any time. On a Scheduled card only versions whose three parts are approved are offered.',
+  () => calScreen({ vs: [V('A','aaa'), V('B','aaa'), V('C','aat')], sel: 'A', cardLetter: 'A', label: ['scheduled', 'Scheduled'], actions: [['Start trial', 'trial', 'Version C is not approved'], ['Unschedule']],
+    dialog: dlg('Switch off the trial?', `<label class="opt"><input type="radio" name="k" checked> <span>Keep Version A</span></label><label class="opt"><input type="radio" name="k"> <span>Make Version B the card</span></label><label class="opt dis"><input type="radio" name="k" disabled> <span>Make Version C the card<span class="why">Version C's caption is not approved</span></span></label><p style="margin-top:8px">The other versions are kept, hidden. You can switch the trial back on.</p><p class="small muted">Once the card is Posted, switching off is final.</p>`, [['Cancel'], ['Switch off', 'primary']]) }));
+add('Card', 'off', 'Trial off',
+  'An ordinary card with its normal status pill. The versions are hidden everywhere, not deleted.',
+  () => calScreen({ vs: [V('A','aaa')], sel: 'A', cardLetter: 'A', trialOn: false, ordinary: 'scheduled', label: null, actions: [], cardMsgs: [['info', 'Trial off: Version A is the card. Versions B and C are kept, hidden.']] },
+    ['A switch-off reaches Production\'s tab within about 30 seconds.', 'History: "Trial switched off: Version A stays the card".']));
+add('Card', 'off-winner', 'Switch off with a winner',
+  'No choice: the winner stays the card.',
+  () => calScreen({ vs: [V('A','aaa',{ life:'notchosen' }), Object.assign(V('B','aaa'), { ownThumb:true, ownCta:true }), V('C','aaa',{ life:'notchosen' })], sel: 'B', cardLetter: 'B', label: ['posted', 'Posted'], noAdd: true, noGrid: true,
+    dialog: dlg('Switch off the trial?', '<p>Version B is the card. The other versions are kept, hidden.</p><p>The card is Posted, so the trial cannot be switched back on. To run it again, use Clear winner in the card menu.</p>', [['Cancel'], ['Switch off', 'primary']]) }));
+add('Card', 'on-refused', 'Switching a Posted card back on: refused',
+  'One plain line.',
+  () => calScreen({ vs: [V('A','aaa')], sel: 'A', cardLetter: 'B', trialOn: false, ordinary: 'posted', actions: [], cardMsgs: [['err', 'This card is already Posted, so its trial cannot be switched back on.', ['Clear winner']]] }));
+add('Card', 'dead-thumb', 'The card\'s thumbnail link no longer opens',
+  'Production refused to attach it; the strip says what to do.',
+  () => calScreen({ vs: ALLOK(), sel: 'A', cardLetter: 'A', actions: [['Schedule', 'primary']], lines: [['err', 'The thumbnail on the card no longer opens: paste a working link.', ['Paste link']]] }));
+add('Card', 'notes', 'Notes follow the version, with a Whole post filter',
+  'Notes open on the selected version. Notes written before the trial (no version) are Whole post notes.',
+  () => calScreen({ vs: REVIEW(), sel: 'C', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']],
+    dialog: `<div class="dlg" role="dialog" aria-label="Notes"><h4>Notes</h4><div class="row" style="margin-bottom:10px">${['Whole post','Version A','Version B','Version C'].map((x) => `<button class="chip" aria-pressed="${x === 'Version C'}">${x}</button>`).join('')}</div>
+      <div class="tweak"><div class="tm">Version C · Video · client · Tue</div>The intro runs long, trim it.</div><div class="tweak"><div class="tm">Version C · Kasper · Wed</div>Colour on the last shot is off.</div>
+      <textarea style="margin-top:10px" aria-label="New note on Version C" placeholder="Note on Version C"></textarea><div class="btns"><button class="btn">Close</button><button class="btn primary">Add note to Version C</button></div></div>` },
+    ['A note typed with Version C selected is tagged "Version C: …".', 'Whole post shows every note, including the old untagged ones.']));
+
+add('Calendar', 'month', 'Month: one dot per version',
+  'Before a winner, one dot per live version (its least-advanced part). There is no card-level dot.',
+  () => monthScreen({ vs: REVIEW() }));
+add('Calendar', 'month-pop', 'Month: hover or focus opens the grid',
+  'The same grid as on the card, in a small popover.',
+  () => monthScreen({ vs: REVIEW(), pop: true }));
+add('Calendar', 'month-trial', 'Month: trial running',
+  'The dots take the Trial colour and the pill says Trial.',
+  () => monthScreen({ vs: TRIAL(), trial: true }));
+add('Calendar', 'month-winner', 'Month: after a winner',
+  'One ordinary Posted card, no dots.',
+  () => monthScreen({ vs: TRIAL(), winner: true }));
+add('Calendar', 'week', 'Week: trial card',
+  'Letter and dot per version on the card tile.',
+  () => weekScreen({ vs: REVIEW() }));
+add('Calendar', 'week-trial', 'Week: trial running',
+  '',
+  () => weekScreen({ vs: TRIAL(), trial: true }));
+add('Calendar', 'phone-sheet', 'Phone: the grid as a sheet',
+  'At 390 the grid is one line of pips; tapping it opens the full grid as a sheet. Tabs scroll sideways past four.',
+  () => { const was = state.w; state.w = 390; const h = calScreen({ vs: [V('A','aaa'), V('B','sss'), V('C','tak'), V('D','ssk'), V('E','iii',{ ownCap:false })], sel: 'B', cardLetter: 'A', actions: [['Schedule', '', 'Every version must be approved first']],
+    sheet: `<div class="sheet" role="dialog" aria-label="Every version's status"><div class="grab"></div><b>Every version's status</b>${gridTable([V('A','aaa'), V('B','sss'), V('C','tak'), V('D','ssk'), V('E','iii')])}<button class="btn" style="width:100%;margin-top:10px">Close</button></div>` }); state.w = was; return h; });
+
+add('Client link', 'client-review', 'Client: one version at a time, each part answered',
+  'Approve and Ask for a change per part, plus one "Approve Version B" for all its waiting parts. An inherited thumbnail says so.',
+  () => boardScreen({ who: 'client', vs: [V('A','aaa'), V('B','ccc',{ ownThumb:false }), V('C','tak')], sel: 'B',
+    top: '<button class="btn sm" style="margin-bottom:6px">Not this one</button>',
+    comment: commentBox({ chips: [['Version A', 0, 'Already approved'], ['Version B', 1], ['Version C', 0, 'Your team is updating Version C']], foot: 'Only versions waiting for you can get a change.' }) }));
+add('Client link', 'client-caption', 'Client: the caption is "Ask for a change"',
+  'On a trial card the client never edits a caption in place (other versions may use it); the edit becomes a change on that part.',
+  () => boardScreen({ who: 'client', vs: [V('A','aaa'), V('B','aac'), V('C','tak')], sel: 'B',
+    comment: '<div class="commentbox"><div class="for"><b>Version B · Caption</b><span class="muted">Ask for a change</span></div><textarea aria-label="Change" style="width:100%;min-height:56px;border:0;background:transparent;color:var(--ink);font:inherit">Say "first month" instead of "first week".</textarea><div class="row" style="justify-content:flex-end"><button class="btn sm primary">Send change</button></div></div>' }));
+add('Client link', 'client-updating', 'Client: a version with the team',
+  'A version not yet through the team shows a quiet line, never a dead end.',
+  () => boardScreen({ who: 'client', vs: [V('A','aaa'), V('B','sss'), V('C','tak')], sel: 'B', rows: false,
+    top: '<div class="note info">Your team is updating Version B. You will see it here when it is ready.</div>',
+    comment: commentBox({ chips: [['Version A', 0, 'Already approved'], ['Version B', 0, 'With your team'], ['Version C', 0, 'With your team']], foot: 'Your team is updating these versions. You can still leave a note.', btn: 'Send note' }) }));
+add('Client link', 'client-scheduled', 'Client: Scheduled card, Approve-only',
+  'After Scheduled the client sees a trial card only while a version needs their OK again, and then only Approve.',
+  () => boardScreen({ who: 'client', vs: [V('C','ccc')], sel: 'C', rows: false,
+    big: '<button class="btn ok bigapprove">Approve Version C</button>',
+    top: '<div class="note info">Your team changed Version C and asks for your OK.</div>',
+    comment: commentBox({ chips: [['Note to your team', 1]], btn: 'Send note', ph: 'Anything to add? (a note, not a change)' }) }));
+add('Client link', 'client-winner', 'Client: after a winner',
+  'Only the winner, as an ordinary card.',
+  () => boardScreen({ who: 'client', vs: [V('B','aaa')], sel: 'B', rows: false, big: '', top: `<div class="row">${pill('posted')}<span class="small muted">Version B was chosen</span></div>` }));
+
+add('SMM Review tab', 'smm', 'SMM: a trial card listed per version',
+  'Listed while any version waits for the SMM, whatever the other versions say (Scheduled included).',
+  () => `<div class="queue"><div class="sect">Waiting for you</div>${['B','C'].map((L) => `<div class="qitem"><div class="qp" style="background:${PIC[L]}"></div><div><h5>Your first week, honestly · Version ${L}</h5><div class="small muted">Fri 14 Nov · Trial · 3 versions</div><div class="row" style="margin-top:4px">${L === 'B' ? pill('smm','Video: SMM') + pill('smm','Caption: SMM') : pill('smm','Video: SMM')}</div></div><div class="acts row"><button class="btn sm primary">Open</button></div></div>`).join('')}<div class="qitem"><div class="qp" style="background:var(--soft)"></div><div><h5>Desk tour part 2</h5><div class="small muted">Thu 13 Nov</div><div class="row" style="margin-top:4px">${pill('smm')}</div></div><div class="acts row"><button class="btn sm primary">Open</button></div></div></div>`);
+add('SMM Review tab', 'smm-tile', 'SMM: a version\'s parts',
+  'Approve to Kasper per part, or the version at once. Never "Approve to client" on a trial card\'s video.',
+  () => boardScreen({ who: 'smm', vs: [V('A','aaa'), V('B','sss',{ ownThumb:false }), V('C','tak')], sel: 'B' }));
+
+add('Kasper', 'kasper', 'Kasper: per version, per part',
+  'Redo is on the video row only and keyed by the version. The send-back from a part row is team-only by default.',
+  () => boardScreen({ who: 'kasper', vs: [V('A','aaa'), V('B','kkk'), V('C','tak')], sel: 'B', trialLabel: false }));
+add('Kasper', 'kasper-drop', 'Kasper: Drop on the card\'s version',
+  'The same confirm as on the card.',
+  () => boardScreen({ who: 'kasper', vs: [V('A','kaa'), V('B','aaa'), V('C','aaa')], sel: 'A',
+    comment: `<div class="dlg" style="margin-top:12px;border:1px solid var(--line)"><h4>Drop Version A?</h4><p>Dropping Version A makes Version B the primary version (the one on the card).</p><div class="btns"><button class="btn">Cancel</button><button class="btn danger">Drop Version A</button></div></div>` }));
+add('Kasper', 'kasper-history', 'Kasper: history per version',
+  'Built from the trial\'s own records, per version and part; the trial\'s column moves are never shown as skips.',
+  () => `<div class="today"><div class="sect">Approved history</div><div class="line">${pill('approved')}<span><b>Version A</b> · approved by you · 10:00</span></div><div class="line">${pill('client')}<span><b>Version B</b> moved to Client Approval by the SMM, without your decision · 10:05</span></div></div>`);
+
+add('Production', 'prod-list', 'Production list: each version\'s own status',
+  'No overall status on a trial card\'s row. The column it sits in is the placement only.',
+  () => prodList({ vs: REVIEW() }));
+add('Production', 'prod-loading', 'Production list: versions loading',
+  'Until the versions arrive the row says so; it never shows the placement as the status.',
+  () => prodList({ vs: REVIEW(), loading: true }));
+add('Production', 'prod-parent', 'Parent issue',
+  'No overall status: "Trial · 3 versions" and each version\'s least-advanced part.',
+  () => issue({ parent: true, vs: REVIEW() }));
+add('Production', 'prod-video', 'Video sub-issue: Assets rows with status and New cut ready',
+  'The Column menu stays (Q-X) and only places the item. Each version row carries its own status and action.',
+  () => issue({ vs: REVIEW(), col: 'Tweaks Needed', colKey: 'tweaks', sameLink: true,
+    feed: '<div class="tweak"><div class="tm">Video · Tweak · Round 1</div><b>Version C:</b> the intro runs long, trim it to 2 seconds.</div>',
+    activity: ['<b>Moved by the SyncView trial</b> (versions: A · Approved, B · For SMM Approval, C · Tweaks needed) · 10:12', '<b>Version C</b>: change asked by the client · 10:11'] }));
+add('Production', 'prod-which', 'Which version did you fix?',
+  'Two versions wait for a fix, so moving the whole sub-issue changes no version. The buttons are the rows\' own actions.',
+  () => issue({ vs: [V('A','aaa'), V('B','taa'), V('C','tak')], col: 'Tweaks Needed', colKey: 'tweaks', which: ['B','C'],
+    lines: [['info', 'Use the version\'s row: Fixed / New cut ready.']] }));
+add('Production', 'prod-moved', 'A person\'s move, mapped to one version',
+  'Exactly one version waited for a video fix, so the drag counts as its "Fixed / New cut ready".',
+  () => issue({ vs: [V('A','aaa'), V('B','sss'), V('C','saa')], col: 'For SMM Approval', colKey: 'smm',
+    lines: [['ok', 'Version C marked fixed by the editor; moved to For SMM Approval.']] }));
+add('Production', 'prod-thumb', 'Thumbnail sub-issue: per-version rows',
+  'Only on cards that have a thumbnail sub-issue. A version using A\'s thumbnail says so.',
+  () => issue({ part: 'thumb', vs: [V('A','aaa'), V('B','sts',{ ownThumb:true }), Object.assign(V('C','tak'), { ownThumb:false })], col: 'Tweaks Needed', colKey: 'tweaks' }));
+add('Production', 'prod-pending', 'A winner pick in progress',
+  'Edit on the card\'s row is disabled while the pick is pending.',
+  () => issue({ vs: TRIAL(), col: 'Scheduled', colKey: 'scheduled', pending: true, lines: [['warn', 'A winner pick is in progress on the Calendar.']] }));
+add('Production', 'prod-winner', 'After a winner',
+  'The winner\'s row is the card\'s video; the others read Not chosen; the parent is an ordinary Posted parent.',
+  () => issue({ vs: [V('A','aaa',{ life:'notchosen' }), V('B','aaa'), V('C','aaa',{ life:'notchosen' })], cardLetter: 'B', winner: true, col: 'Posted', colKey: 'posted' }));
+
+add('Today and Slack', 'today', 'Today: the quiet lines',
+  'No pings, no reminders: two quiet lines and the version work in the lists.',
+  () => `<div class="today"><div class="sect">Trials</div><div class="line"><span class="pill s-trial">Trial</span><span>2 trials running: pick a winner</span><button class="btn sm" style="margin-left:auto">Open</button></div><div class="line">${pill('scheduled')}<span>Date passed, trial not started: <b>Version C</b> is not approved</span><button class="btn sm" style="margin-left:auto">Open</button></div><div class="sect" style="margin-top:12px">Tweaks for editors</div><div class="line">${pill('tweaks')}<span>Your first week, honestly · <b>Version C</b> · Video</span><button class="btn sm" style="margin-left:auto">New cut ready</button></div></div>`);
+add('Today and Slack', 'slack', 'Creative channel: the version is named',
+  'Q-Z: the "needs tweaks" card is kept and names the version. Every trial move carries the trial\'s name, never the admin\'s.',
+  () => `<div class="slack"><div class="av">SV</div><div><b>SyncView</b> <span class="small muted">10:12</span><div class="att"><b>Version C needs tweaks</b><br>Your first week, honestly · Video<br><span class="small muted">Moved by the SyncView trial (versions: A · Approved, C · Tweaks needed)</span></div></div></div>`);
+
+/* ---------- shell ---------- */
+const state = { id: 'review', w: 1440, theme: 'light' };
+const qs = new URLSearchParams(location.search);
+if (qs.get('s') && S.some((s) => s.id === qs.get('s'))) state.id = qs.get('s');
+if (qs.get('w') === '390') state.w = 390;
+if (qs.get('theme') === 'dark') state.theme = 'dark';
+if (qs.get('shot')) document.body.classList.add('shot');
+function render(){
+  document.documentElement.dataset.theme = state.theme;
+  const s = S.find((x) => x.id === state.id);
+  let lastGroup = '';
+  document.getElementById('nav').innerHTML = S.map((x) => { const h = x.group !== lastGroup ? `<h2>${x.group}</h2>` : ''; lastGroup = x.group; return h + `<button data-s="${x.id}" aria-current="${x.id === state.id}">${x.title}</button>`; }).join('');
+  document.getElementById('cap').innerHTML = `<h3>${s.title}</h3><p>${s.desc}</p>${s.rule ? `<div class="rule">${s.rule}</div>` : ''}`;
+  const f = document.getElementById('frame');
+  f.className = 'frame ' + (state.w === 390 ? 'w390' : 'w1440');
+  f.innerHTML = s.render();
+  document.querySelectorAll('[data-w]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.w === state.w)));
+  document.querySelectorAll('[data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === state.theme)));
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-s],[data-w],[data-theme]');
+  if (!b) return;
+  if (b.dataset.s) state.id = b.dataset.s;
+  if (b.dataset.w) state.w = +b.dataset.w;
+  if (b.dataset.theme) state.theme = b.dataset.theme;
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target.closest('[role="tab"]');
+  if (!t || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+  const all = [...t.parentElement.querySelectorAll('[role="tab"]')];
+  const n = all[(all.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length];
+  all.forEach((x) => { x.setAttribute('aria-selected', String(x === n)); x.tabIndex = x === n ? 0 : -1; });
+  n.focus();
+});
+window.__SCREENS = S.map((s) => s.id);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,800 @@
+import { CAL_SUPABASE_URL, _svSelectHtml, _svSelectClose, _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentitySignature } from './100-onboarding-staff-controls.js';
+import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { showConfirm, showToast, svBusyHtml } from './040-shared-briefs.js';
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
+    // ── Onboarding on the Clients profile (step 2.4 of docs/plans/2026-10-01-onboarding-checklist-and-profile.md) ──
+    // Three sections under a client's details: HubSpot (deal, contract and payment
+    // state), Resources (what the client has, found / missing / unknown, with its
+    // source and a link) and the Onboarding checklist (27 steps). ADMIN ONLY, reads
+    // and writes: the browser talks to the client-onboarding function (checklist and
+    // resources) and to client-hubspot-sync (a refresh when a profile is opened).
+    // It never reads those tables itself, and it never shows a review token, a
+    // login or a password: presence only.
+    const CB_URL = CAL_SUPABASE_URL + '/functions/v1/client-onboarding';
+    const CB_HUBSPOT_URL = CAL_SUPABASE_URL + '/functions/v1/client-hubspot-sync';
+    const CB_OPTIONAL_SKIP_NOTE = 'Skipped (optional step).';
+    const CB_MAX_TEXT = 2000;
+    // Who does the work on a step, in plain words (the catalog's `kind`).
+    const CB_KIND = { client: 'The client does this', auto: 'Happens automatically', claude: 'A Claude session does this', owner: 'Done by hand' };
+    // HubSpot board stages the sales pipeline really uses (docs/CLIENT_LIFECYCLE_MAP.md).
+    const CB_STAGES = {
+        appointmentscheduled: 'Call Scheduled', presentationscheduled: 'Next Steps Sent', closedwon: 'Contract Signed',
+        '3230372548': 'Invoice Paid', closedlost: 'Onboard Email', decisionmakerboughtin: 'Form Completed',
+        '3230452433': 'Closed Won', '3230452434': 'Closed Lost',
+    };
+    const CB_SOURCES = { manual: 'Added by hand', brain: 'Brain repo', hubspot: 'HubSpot', drive: 'Google Drive', slack: 'Slack', backfill: 'Backfill' };
+    const CB_RESOURCE_ORDER = ['saved', 'systems', 'activity', 'stored'];
+    const CB_RESOURCE_GROUPS = { saved: 'On the profile', systems: 'Set up for the client', activity: 'In use', stored: 'Saved elsewhere' };
+    // present: the view's yes/no per resource. Each entry: [key, label, group, source, hint].
+    const CB_PRESENT = [
+        ['email_present', 'Email', 'saved', 'Clients Info', ''],
+        ['instagram_present', 'Instagram handle', 'saved', 'Clients Info', ''],
+        ['tiktok_present', 'TikTok handle', 'saved', 'Clients Info', 'Can be blank on purpose.'],
+        ['youtube_present', 'YouTube channel', 'saved', 'Clients Info', 'Can be blank on purpose.'],
+        ['client_channel_present', 'Client Slack channel', 'saved', 'Clients Info', ''],
+        ['creative_channel_present', 'Creative Slack channel', 'saved', 'Clients Info', ''],
+        ['postforme_tiktok_present', 'Post For Me TikTok account', 'saved', 'Clients Info', 'Optional: needs the client to log in.'],
+        ['competitors_present', 'Competitors', 'saved', 'Clients Info', ''],
+        ['keywords_present', 'Keywords', 'saved', 'Clients Info', ''],
+        ['description_present', 'Content description', 'saved', 'Clients Info', ''],
+        ['token_present', 'Review link', 'systems', 'Review links', 'Shown as present or missing only.'],
+        ['filming_plan_linked', 'Filming plan link', 'systems', 'Filming plans', ''],
+        ['templates_row_present', 'Templates page', 'systems', 'Templates', ''],
+        ['canva_link_present', 'Thumbnail Canva link', 'systems', 'Templates', ''],
+        ['credentials_present', 'Logins saved', 'systems', 'Logins vault', 'Shown as present or missing only.'],
+        ['onboarding_form_present', 'Onboarding form answers', 'systems', 'Onboarding forms', 'Older clients may have them as a PDF in Drive.'],
+        ['cards_present', 'Calendar cards', 'activity', 'Calendar', ''],
+        ['samples_present', 'Sample reviews', 'activity', 'Samples', ''],
+        ['metrics_present', 'Analytics numbers', 'activity', 'Analytics', ''],
+    ];
+    // Resources that are saved once and kept (client_resources). No row yet = nobody has checked = unknown.
+    const CB_STORED = [
+        ['drive_client_folder', 'Google Drive client folder'],
+        ['drive_filming_plan_folder', 'Google Drive filming plan folder'],
+        ['hubspot_contact', 'HubSpot contact'],
+        ['brain_folder', 'Brain folder and brief'],
+        ['sandcastles_project', 'Sandcastles project'],
+        ['postforme_instagram_account', 'Post For Me Instagram account'],
+        ['kickoff_notes', 'Kickoff notes'],
+    ];
+    const CB_STORED_SOURCE_DEFAULT = { drive_client_folder: 'Google Drive', drive_filming_plan_folder: 'Google Drive', hubspot_contact: 'HubSpot', brain_folder: 'Brain repo', sandcastles_project: 'Sandcastles', postforme_instagram_account: 'Post For Me', kickoff_notes: 'Fathom or iClosed' };
+
+    const _cbState = { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, hs: { kind: 'idle' }, open: null, draft: {}, busy: '', notice: {} };
+    // Bumped by every purge and every client change, so an answer for one client
+    // can never be drawn under another, or under another staff identity.
+    let _cbGeneration = 0;
+
+    function _cbPurge() {
+        _cbGeneration++;
+        Object.assign(_cbState, { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, hs: { kind: 'idle' }, open: null, draft: {}, busy: '', notice: {} });
+        for (const id of ['caOnboarding', 'caHubspot', 'caOnbSummary']) { const el = document.getElementById(id); if (el) el.innerHTML = ''; }
+        // A sign-out or role change also closes an open "New client" dialog.
+        if (_cnTimer) { clearTimeout(_cnTimer); _cnTimer = 0; }
+        Object.assign(_cnState, _cnFresh());
+        const create = document.getElementById('caCreate');
+        if (document.getElementById('cnManagerWrap')) _svSelectClose('cnManager');
+        if (create) create.innerHTML = '';
+    }
+
+    function _cbWhen(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function _cbIsUrl(v) { return /^https?:\/\//i.test(String(v || '').trim()); }
+    function _cbText(v, fallback) {
+        const s = String(v == null ? '' : v).trim();
+        return s || (fallback || '');
+    }
+    function _cbEvidenceHtml(v) {
+        const s = _cbText(v);
+        if (!s) return '';
+        return _cbIsUrl(s) ? `<a href="${_calEscAttr(s)}" target="_blank" rel="noopener">${_calEsc(s)}</a>` : _calEsc(s);
+    }
+
+    // ---- talking to the functions (admin only; the server checks the key and the member again) ----
+    async function _cbIdentity() {
+        const ident = await _ccEnsureIdentity();
+        if (!ident || ident.role !== 'admin' || !ident.member || !ident.member.id) throw new Error('This needs an Admin sign-in.');
+        return ident;
+    }
+    async function _cbPost(url, body, track) {
+        const ident = await _cbIdentity();
+        const send = () => fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
+            body: JSON.stringify(Object.assign({}, body, { member_id: ident.member.id })),
+        });
+        const resp = track ? await _writeUiTrackSave('client_onboarding', ('client_onboarding_' + body.action).slice(0, 40), {}, send, { requireOk: true }) : await send();
+        let json = null;
+        try { json = await resp.json(); } catch (e) { json = null; }
+        return { resp, json: json || {}, ident };
+    }
+
+    function _cbStale(generation, slug, ident) {
+        if (generation !== _cbGeneration || _cbState.slug !== slug) return true;
+        return !!ident && _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders()) !== _syncviewStaffIdentitySignature(ident);
+    }
+
+    async function _cbFetchChecklist(slug, generation, seq) {
+        let out;
+        try { out = await _cbPost(CB_URL, { action: 'get', slug }, false); }
+        catch (e) { if (!_cbStale(generation, slug)) _cbState.error = e && e.message ? e.message : 'Could not load the checklist.'; return false; }
+        if (_cbStale(generation, slug, out.ident) || (seq !== undefined && seq !== _cbState.seq)) return false;
+        if (out.resp.status === 200 && out.json.ok) { _cbState.data = out.json; _cbState.error = null; return true; }
+        _cbState.error = out.resp.status === 401 || out.resp.status === 403
+            ? 'This needs an Admin sign-in.'
+            : out.json.error === 'client_profile_missing' ? 'This client has no profile to attach a checklist to.'
+            : 'Could not load the checklist (' + (out.json.error || ('HTTP ' + out.resp.status)) + ').';
+        return false;
+    }
+
+    // Ask HubSpot (through our own function) for this client's deal and states. It answers
+    // "off" or "not enabled" until the switch is on for the client; never an error for that.
+    async function _cbRefreshHubspot(slug, generation) {
+        _cbState.hs = { kind: 'checking' };
+        let out;
+        try { out = await _cbPost(CB_HUBSPOT_URL, { action: 'refresh', slug }, false); }
+        catch (e) { if (!_cbStale(generation, slug)) _cbState.hs = { kind: 'error', code: 'network_error' }; return null; }
+        if (_cbStale(generation, slug, out.ident)) return null;
+        const j = out.json;
+        if (out.resp.status === 200 && j.ok) {
+            if (j.skipped) _cbState.hs = { kind: j.skipped, synced_at: j.synced_at || null };
+            else _cbState.hs = { kind: 'checked', match: j.match || '', contract_state: j.contract_state, payment_state: j.payment_state, synced_at: j.synced_at || null, changed: !!j.changed };
+        } else if (out.resp.status === 401 || out.resp.status === 403) _cbState.hs = { kind: 'error', code: 'admin_needed' };
+        else _cbState.hs = { kind: 'error', code: j.error || ('http_' + out.resp.status) };
+        return _cbState.hs;
+    }
+
+    // keep = read again in the background (the profile was saved): keep what is drawn until the new answer lands.
+    async function _cbLoad(slug, keep) {
+        const generation = _cbGeneration;
+        const seq = ++_cbState.seq;
+        if (!keep) { _cbState.loading = true; _cbState.error = null; _cbState.data = null; _cbPaint(); }
+        const hubspot = _cbRefreshHubspot(slug, generation).then(hs => { if (generation === _cbGeneration && _cbState.slug === slug) _cbPaint(); return hs; });
+        await _cbFetchChecklist(slug, generation, seq);
+        if (generation === _cbGeneration && _cbState.slug === slug) { _cbState.loading = false; _cbPaint(); }
+        const hs = await hubspot;
+        // A real lookup may have saved a new deal or state: read the sections again to show it.
+        if (hs && hs.kind === 'checked' && generation === _cbGeneration && _cbState.slug === slug && seq === _cbState.seq) {
+            if (await _cbFetchChecklist(slug, generation, seq)) _cbPaint();
+        }
+    }
+
+    function _cbReload() {
+        if (_cbState.slug) _cbLoad(_cbState.slug);
+    }
+
+    // Called by the Clients tab every time it repaints a profile (row = the selected client or null).
+    function _cbSync(row) {
+        const mount = document.getElementById('caOnboarding');
+        if (!mount) return;
+        if (!row || !_syncviewStaffCan('clients-admin')) {
+            if (_cbState.slug) _cbPurge();
+            mount.innerHTML = '';
+            return;
+        }
+        _cbState.row = row;
+        if (row.archived_at) {
+            if (_cbState.slug !== row.slug) { _cbPurge(); _cbState.slug = row.slug; _cbState.row = row; }
+            mount.innerHTML = `<section class="cb-section"><p class="cb-lead">Archived clients have no onboarding checklist.</p></section>`;
+            const summary = document.getElementById('caOnbSummary');
+            if (summary) summary.textContent = 'Archived';
+            return;
+        }
+        if (_cbState.slug !== row.slug) {
+            _cbPurge();
+            _cbState.slug = row.slug; _cbState.row = row; _cbState.stamp = String(row.updated_at || '');
+            _cbLoad(row.slug);
+            return;
+        }
+        // The profile was saved (or copied from the sheet) while it is open: email, handles, keywords and
+        // channels feed Resources and the HubSpot search, so read them again rather than show the old answer.
+        const stamp = String(row.updated_at || '');
+        if (stamp !== _cbState.stamp) {
+            _cbState.stamp = stamp;
+            _cbLoad(row.slug, true);
+            return;
+        }
+        _cbPaint();
+    }
+
+    // ---- HubSpot section ----
+    const CB_CONTRACT = { signed: 'Signed', unsigned: 'Not signed yet', unknown: 'Unknown' };
+    const CB_PAYMENT = { paid: 'Paid', unpaid: 'Not paid yet', unknown: 'Unknown' };
+    const CB_MATCH = {
+        no_email: 'This client has no email saved, so HubSpot cannot be searched.',
+        no_contact: 'HubSpot has no contact with this email.',
+        ambiguous_contact: 'HubSpot has more than one contact with this email. Nothing was saved.',
+        no_deal: 'The HubSpot contact has no deal.',
+        ambiguous_deal: 'The HubSpot contact has several deals and none is the final one. Nothing was saved.',
+    };
+    function _cbHubspotNote() {
+        const hs = _cbState.hs || {};
+        switch (hs.kind) {
+            case 'checking': return 'Checking HubSpot…';
+            case 'off': return 'The HubSpot refresh is switched off, so this shows what was saved earlier.';
+            case 'not_enabled': return 'The HubSpot refresh is not switched on for this client yet, so this shows what was saved earlier.';
+            case 'fresh': return 'Checked with HubSpot a moment ago' + (hs.synced_at ? ` (${_cbWhen(hs.synced_at)})` : '') + '.';
+            case 'checked': return hs.match && CB_MATCH[hs.match] ? CB_MATCH[hs.match] : 'Checked with HubSpot just now.';
+            case 'error': return hs.code === 'admin_needed' ? 'The HubSpot refresh needs an Admin sign-in.'
+                : hs.code === 'hubspot_rate_limited' ? 'HubSpot asked us to slow down. Showing what was saved earlier; open this client again in a minute.'
+                : hs.code === 'hubspot_not_configured' ? 'The HubSpot refresh is not set up on the server yet. Showing what was saved earlier.'
+                : 'Could not reach HubSpot just now. Showing what was saved earlier.';
+            default: return '';
+        }
+    }
+    function _cbHubspotHtml() {
+        const sales = (_cbState.data && _cbState.data.sales) || null;
+        const stage = sales && sales.hubspot_stage ? (CB_STAGES[sales.hubspot_stage] || 'A stage HubSpot has but SyncView has no name for') : '';
+        const deal = sales && sales.hubspot_deal_id ? `Found${stage ? ' · ' + _calEsc(stage) : ''}` : '<span class="ca-empty">No deal saved yet</span>';
+        const contract = CB_CONTRACT[sales && sales.contract_state] || CB_CONTRACT.unknown;
+        const payment = CB_PAYMENT[sales && sales.payment_state] || CB_PAYMENT.unknown;
+        const imported = sales && sales.imported_unknown
+            ? `<p class="cb-lead">This customer was added to HubSpot by hand, which has no contract or payment record, so both stay Unknown.</p>` : '';
+        const synced = sales && sales.synced_at ? `Last saved from HubSpot ${_calEsc(_cbWhen(sales.synced_at))}.` : 'Not saved from HubSpot yet.';
+        const note = _cbHubspotNote();
+        return `<section class="cb-section ca-hs-band" id="cbHubspot"><h4>HubSpot</h4>
+            <dl class="cb-facts">
+                <div class="ca-field"><dt>Deal</dt><dd>${deal}</dd></div>
+                <div class="ca-field"><dt>Contract</dt><dd>${_calEsc(contract)}</dd></div>
+                <div class="ca-field"><dt>First payment</dt><dd>${_calEsc(payment)}</dd></div>
+            </dl>
+            ${imported}
+            <p class="cb-lead">${_calEsc(synced)}${note ? ' ' + _calEsc(note) : ''}</p>
+        </section>`;
+    }
+
+    // ---- Resources section ----
+    function _cbLinkFor(key, row) {
+        const r = row || {};
+        const handle = v => String(v || '').trim().replace(/^@/, '');
+        if (key === 'email_present' && String(r.email || '').trim()) return { href: 'mailto:' + String(r.email).trim(), text: 'Email' };
+        /* The social rows must open the same address as the profile card above
+           them (_caLinkFor in 323, whose rules these mirror). This list got two
+           shapes wrong: a YouTube "@handle" went to /channel/%40handle, and a
+           value saved as a full address was wrapped in a second one. Both
+           answer "not found". */
+        const social = { instagram_present: 'instagram_handle', tiktok_present: 'tiktok_handle', youtube_present: 'youtube_channel_id' }[key];
+        const raw = social ? String(r[social] || '').trim() : '';
+        if (raw && /^https?:\/\//i.test(raw)) return { href: raw, text: 'Open' };
+        if (key === 'instagram_present' && handle(raw)) return { href: 'https://www.instagram.com/' + encodeURIComponent(handle(raw)) + '/', text: 'Open' };
+        if (key === 'tiktok_present' && handle(raw)) return { href: 'https://www.tiktok.com/@' + encodeURIComponent(handle(raw)), text: 'Open' };
+        if (key === 'youtube_present' && raw) {
+            return { href: /^@/.test(raw) ? 'https://www.youtube.com/' + encodeURIComponent(raw).replace('%40', '@') : 'https://www.youtube.com/channel/' + encodeURIComponent(raw), text: 'Open' };
+        }
+        // Pages inside SyncView that show this client's own data (clean addresses, docs/features/CLEAN_URLS.md).
+        const slug = encodeURIComponent(String(r.slug || '').trim());
+        if (slug) {
+            if (key === 'cards_present') return { href: '/calendar/' + slug, text: 'Open' };
+            if (key === 'samples_present') return { href: '/sample-reviews/' + slug, text: 'Open' };
+            if (key === 'templates_row_present' || key === 'canva_link_present') return { href: '/templates/' + slug, text: 'Open' };
+            if (key === 'onboarding_form_present') return { href: '/onboarding/' + slug, text: 'Open' };
+        }
+        return null;
+    }
+    function _cbStoredLink(key, value) {
+        const v = _cbText(value);
+        if (!v) return null;
+        if (_cbIsUrl(v)) return { href: v, text: 'Open' };
+        if ((key === 'drive_client_folder' || key === 'drive_filming_plan_folder') && /^[A-Za-z0-9_-]{10,}$/.test(v)) return { href: 'https://drive.google.com/drive/folders/' + v, text: 'Open' };
+        return null;
+    }
+    // One list of { label, group, status, source, hint, link }, status = found | missing | unknown | not_applicable.
+    function _cbResourceList() {
+        const data = _cbState.data || {};
+        const present = data.resources && data.resources.present;
+        const stored = (data.resources && data.resources.stored) || [];
+        const out = [];
+        for (const [key, label, group, source, hint] of CB_PRESENT) {
+            const known = present && typeof present[key] === 'boolean';
+            out.push({ label, group, status: known ? (present[key] ? 'found' : 'missing') : 'unknown', source, hint, link: known && present[key] ? _cbLinkFor(key, _cbState.row) : null });
+        }
+        if (present && Number.isFinite(Number(present.routing_lists_enrolled))) {
+            const n = Number(present.routing_lists_enrolled);
+            out.push({ label: 'Write routing lists', group: 'systems', status: n >= 4 ? 'found' : 'missing', source: 'Runtime flags', hint: `${n} of 4 lists name this client.`, link: null });
+        }
+        for (const [key, label] of CB_STORED) {
+            const row = stored.find(s => s && s.resource_key === key);
+            const status = row && ['found', 'missing', 'unknown', 'not_applicable'].includes(row.status) ? row.status : 'unknown';
+            const source = row && row.status !== 'unknown' ? (CB_SOURCES[row.source] || CB_STORED_SOURCE_DEFAULT[key]) : CB_STORED_SOURCE_DEFAULT[key];
+            out.push({ label, group: 'stored', status, source, hint: row ? '' : 'Nobody has looked for this yet.', link: status === 'found' ? _cbStoredLink(key, row && row.value) : null });
+        }
+        return out;
+    }
+    const CB_STATUS_WORDS = { found: 'Found', missing: 'Missing', unknown: 'Unknown', not_applicable: 'Not needed' };
+    function _cbResourcesHtml() {
+        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbResources"><h4>Resources</h4><p class="cb-lead">Loading…</p></section>`;
+        if (!_cbState.data) return '';
+        const list = _cbResourceList();
+        const counts = list.reduce((a, r) => { a[r.status] = (a[r.status] || 0) + 1; return a; }, {});
+        const groups = CB_RESOURCE_ORDER.map(g => {
+            const items = list.filter(r => r.group === g);
+            if (!items.length) return '';
+            return `<div class="cb-res-group"><h5>${_calEsc(CB_RESOURCE_GROUPS[g])}</h5><ul class="cb-res">${items.map(r => `<li class="cb-res-row is-${r.status}">
+                <span class="cb-pill is-${r.status}">${_calEsc(CB_STATUS_WORDS[r.status])}</span>
+                <span class="cb-res-main"><span class="cb-res-label">${_calEsc(r.label)}</span><span class="cb-res-sub">${_calEsc(r.source)}${r.hint ? ' · ' + _calEsc(r.hint) : ''}</span></span>
+                ${r.link ? `<a class="cb-res-link" href="${_calEscAttr(r.link.href)}" target="_blank" rel="noopener">${_calEsc(r.link.text)}</a>` : ''}
+            </li>`).join('')}</ul></div>`;
+        }).join('');
+        return `<section class="cb-section" id="cbResources"><h4>Resources</h4>
+            <p class="cb-lead">${counts.found || 0} found · ${counts.missing || 0} missing · ${counts.unknown || 0} unknown. Unknown means nobody has checked yet, not that it is missing.</p>
+            ${groups}</section>`;
+    }
+
+    // ---- Checklist section ----
+    const CB_STATUS_STEP = { todo: 'To do', done: 'Done', skipped: 'Skipped', unknown: 'Unknown' };
+    function _cbStepActionsHtml(s) {
+        const key = _calEscAttr(s.step_key);
+        const busy = _cbState.busy === s.step_key ? ' disabled' : '';
+        const open = _cbState.open && _cbState.open.key === s.step_key ? _cbState.open : null;
+        if (open) return '';
+        if (s.status === 'done' || s.status === 'skipped') return `<button type="button" class="cc-btn cb-btn" onclick="_cbReopen('${key}')"${busy}>Reopen</button>`;
+        const skip = s.required
+            ? `<button type="button" class="cc-btn cb-btn" onclick="_cbOpen('${key}','skip')"${busy}>Skip with a note</button>`
+            : `<button type="button" class="cc-btn cb-btn" onclick="_cbSkipOptional('${key}')"${busy}>Skip this optional step</button>`;
+        return `<button type="button" class="cc-btn primary cb-btn" onclick="_cbOpen('${key}','done')"${busy}>Mark done</button>${skip}`;
+    }
+    function _cbStepFormHtml(s) {
+        const open = _cbState.open;
+        if (!open || open.key !== s.step_key) return '';
+        const key = _calEscAttr(s.step_key);
+        const d = _cbState.draft[s.step_key] || {};
+        const busy = _cbState.busy === s.step_key ? ' disabled' : '';
+        const isSkip = open.mode === 'skip';
+        const field = isSkip
+            ? `<label class="cb-form-label" for="cbNote_${key}">Why is this step being skipped? (required)</label>
+               <textarea class="ca-input" id="cbNote_${key}" rows="2" maxlength="${CB_MAX_TEXT}" oninput="_cbDraftInput('${key}','note',this.value)"${busy}>${_calEsc(d.note || '')}</textarea>`
+            : `<label class="cb-form-label" for="cbEv_${key}">Link or ID that shows it is done (optional)</label>
+               <input class="ca-input" id="cbEv_${key}" type="text" autocomplete="off" spellcheck="false" maxlength="${CB_MAX_TEXT}" value="${_calEscAttr(d.evidence || '')}" oninput="_cbDraftInput('${key}','evidence',this.value)"${busy}>`;
+        const confirm = isSkip
+            ? `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy === s.step_key ? svBusyHtml('Saving…') : 'Skip step'}</button>`
+            : `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy === s.step_key ? svBusyHtml('Saving…') : 'Mark done'}</button>`;
+        return `<div class="cb-form">${field}<div class="cb-form-actions">${confirm}<button type="button" class="cc-btn cb-btn" onclick="_cbCancel()"${busy}>Cancel</button></div></div>`;
+    }
+    function _cbStepHtml(s) {
+        const who = _cbText(s.responsible, 'owner');
+        const whoLabel = who === 'owner' ? 'Owner' : who.charAt(0).toUpperCase() + who.slice(1);
+        const evidence = s.evidence ? `<div class="cb-step-line"><span>Evidence:</span> ${_cbEvidenceHtml(s.evidence)}</div>` : '';
+        const note = s.note ? `<div class="cb-step-line"><span>Note:</span> ${_calEsc(s.note)}</div>` : '';
+        const doneBy = s.status === 'done' && s.done_by ? `<div class="cb-step-line">Marked done by ${_calEsc(s.done_by)}${s.done_at ? ' on ' + _calEsc(_cbWhen(s.done_at)) : ''}.</div>` : '';
+        const msg = _cbState.notice[s.step_key] ? `<div class="cb-msg is-error" role="alert">${_calEsc(_cbState.notice[s.step_key])}</div>` : '';
+        return `<li class="cb-step is-${s.status}${s.required ? '' : ' is-optional'}" data-step="${_calEscAttr(s.step_key)}">
+            <span class="cb-num" aria-hidden="true">${_calEsc(s.position)}</span>
+            <div class="cb-step-main">
+                <div class="cb-step-title"><span class="cb-step-label">${_calEsc(s.label)}</span>
+                    <span class="cb-badge${s.required ? ' is-required' : ''}">${s.required ? 'Required' : 'Optional'}</span></div>
+                <div class="cb-step-sub">Owner: ${_calEsc(whoLabel)} · ${_calEsc(CB_KIND[s.kind] || 'Done by hand')}${s.proof ? ' · ' + _calEsc(s.proof) : ''}</div>
+                ${evidence}${note}${doneBy}${msg}
+                ${_cbStepFormHtml(s)}
+            </div>
+            <div class="cb-step-side"><span class="cb-pill is-${s.status}">${_calEsc(CB_STATUS_STEP[s.status] || s.status)}</span>
+                <div class="cb-actions">${_cbStepActionsHtml(s)}</div></div>
+        </li>`;
+    }
+    function _cbChecklistHtml() {
+        if (_cbState.loading && !_cbState.data) return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4><p class="cb-lead">Loading…</p></section>`;
+        if (_cbState.error && !_cbState.data) return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4><div class="cb-msg is-error" role="alert">${_calEsc(_cbState.error)} <button type="button" class="cc-btn cb-btn" onclick="_cbReload()">Try again</button></div></section>`;
+        const data = _cbState.data;
+        if (!data) return '';
+        const steps = (data.steps || []).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
+        const required = steps.filter(s => s.required);
+        const done = required.filter(s => s.status === 'done').length;
+        const skipped = required.filter(s => s.status === 'skipped').length;
+        const unknown = required.filter(s => s.status === 'unknown').length;
+        const todo = required.filter(s => s.status === 'todo').length;
+        const onboarded = required.length > 0 && todo === 0;
+        const pct = required.length ? Math.round((done / required.length) * 100) : 0;
+        const stale = _cbState.error ? `<div class="cb-msg is-error" role="alert">${_calEsc(_cbState.error)} <button type="button" class="cc-btn cb-btn" onclick="_cbReload()">Try again</button></div>` : '';
+        return `<section class="cb-section" id="cbChecklist"><h4>Onboarding checklist</h4>
+            <div class="cb-summary"><span class="cb-pill ${onboarded ? 'is-done' : 'is-todo'}">${onboarded ? 'Onboarded' : 'Not onboarded yet'}</span>
+                <span>${done} of ${required.length} required steps done${skipped ? ` · ${skipped} skipped` : ''}${unknown ? ` · ${unknown} unknown` : ''}. Optional steps never block.</span></div>
+            <div class="cb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+            ${stale}
+            <ol class="cb-steps">${steps.map(_cbStepHtml).join('')}</ol></section>`;
+    }
+
+    // One line for the folded Onboarding header: "19 of 24 required steps done".
+    function _cbSummaryText() {
+        const steps = (_cbState.data && _cbState.data.steps) || [];
+        if (!steps.length) return _cbState.loading ? 'Loading…' : '';
+        const required = steps.filter(s => s.required);
+        const done = required.filter(s => s.status === 'done').length;
+        return required.length && required.every(s => s.status !== 'todo') ? 'Onboarded' : `${done} of ${required.length} required steps done`;
+    }
+    function _cbPaint() {
+        const mount = document.getElementById('caOnboarding');
+        if (!mount || !_cbState.slug || (_cbState.row && _cbState.row.archived_at)) return;
+        // Keep the typed text and focus if a repaint lands while someone is typing in a form.
+        const active = document.activeElement;
+        const focusId = active && mount.contains(active) && active.id ? active.id : '';
+        const caret = focusId && typeof active.selectionStart === 'number' ? active.selectionStart : null;
+        // HubSpot is its own band under the core details; Resources and the
+        // checklist live in the folded Onboarding section (owner, 2026-10-07).
+        const hub = document.getElementById('caHubspot');
+        if (hub) hub.innerHTML = _cbHubspotHtml();
+        mount.innerHTML = _cbResourcesHtml() + _cbChecklistHtml();
+        const summary = document.getElementById('caOnbSummary');
+        if (summary) summary.textContent = _cbSummaryText();
+        if (focusId) {
+            const el = document.getElementById(focusId);
+            if (el) { try { el.focus(); if (caret != null) el.setSelectionRange(caret, caret); } catch (e) {} }
+        }
+    }
+
+    // ---- changing a step (admin only; the database checks it again and records who did it) ----
+    function _cbStep(key) {
+        const steps = (_cbState.data && _cbState.data.steps) || [];
+        return steps.find(s => s.step_key === key) || null;
+    }
+    function _cbOpen(key, mode) {
+        if (!_cbStep(key) || _cbState.busy) return;
+        _cbState.open = { key, mode: mode === 'skip' ? 'skip' : 'done' };
+        _cbState.notice = {};
+        _cbPaint();
+        const el = document.getElementById((mode === 'skip' ? 'cbNote_' : 'cbEv_') + key);
+        if (el && !(window.matchMedia && window.matchMedia('(max-width: 767px)').matches)) { try { el.focus(); } catch (e) {} }
+    }
+    function _cbCancel() {
+        if (_cbState.busy) return;
+        _cbState.open = null;
+        _cbPaint();
+    }
+    function _cbDraftInput(key, field, value) {
+        const d = _cbState.draft[key] || (_cbState.draft[key] = {});
+        d[field] = String(value == null ? '' : value);
+    }
+    function _cbSkipOptional(key) {
+        const s = _cbStep(key);
+        if (!s || s.required || _cbState.busy) return;
+        _cbSend(key, 'skipped', { note: CB_OPTIONAL_SKIP_NOTE });
+    }
+    function _cbReopen(key) {
+        if (!_cbStep(key) || _cbState.busy) return;
+        if (!confirm('Mark this step as not done yet?')) return;
+        _cbSend(key, 'todo', {});
+    }
+    function _cbConfirm(key) {
+        const open = _cbState.open;
+        const s = _cbStep(key);
+        if (!open || open.key !== key || !s || _cbState.busy) return;
+        const d = _cbState.draft[key] || {};
+        if (open.mode === 'skip') {
+            const note = String(d.note || '').trim();
+            if (!note) { _cbState.notice[key] = 'Write why this step is being skipped first.'; _cbPaint(); return; }
+            _cbSend(key, 'skipped', { note });
+        } else {
+            _cbSend(key, 'done', { evidence: String(d.evidence || '').trim() });
+        }
+    }
+    async function _cbSend(key, status, fields) {
+        const s = _cbStep(key);
+        const slug = _cbState.slug;
+        if (!s || !slug || _cbState.busy) return;
+        const generation = _cbGeneration;
+        _cbState.busy = key; _cbState.notice = {};
+        _cbPaint();
+        const body = { action: 'set_step', slug, step_key: key, status, expected_updated_at: s.updated_at };
+        if (fields.evidence) body.evidence = fields.evidence;
+        if (fields.note) body.note = fields.note;
+        let out;
+        try { out = await _cbPost(CB_URL, body, true); }
+        catch (e) { out = { resp: { status: 0 }, json: { error: e && e.message ? e.message : 'network_error' }, ident: null }; }
+        if (_cbStale(generation, slug, out.ident)) return;
+        _cbState.busy = '';
+        const { resp, json } = out;
+        if (resp.status === 200 && json.ok) {
+            _cbState.open = null;
+            delete _cbState.draft[key];
+            // Show the change now, then read the sections again so who and when come from the server.
+            Object.assign(s, { status, evidence: fields.evidence || null, note: fields.note || null });
+            if (json.result && json.result.updated_at) s.updated_at = json.result.updated_at;
+            _cbPaint();
+            await _cbFetchChecklist(slug, generation);
+            if (generation === _cbGeneration && _cbState.slug === slug) _cbPaint();
+            return;
+        }
+        const err = json.error || ('HTTP ' + resp.status);
+        if (err === 'version_conflict') {
+            if (json.row && typeof json.row === 'object') Object.assign(s, json.row);
+            _cbState.open = null;
+            _cbState.notice[key] = 'Someone else changed this step a moment ago. The latest is shown; check it and try again.';
+        } else if (err === 'skip_needs_note') _cbState.notice[key] = 'Write why this step is being skipped first.';
+        else if (resp.status === 401 || resp.status === 403) _cbState.notice[key] = 'Changing the checklist needs an Admin sign-in.';
+        else _cbState.notice[key] = 'Could not save (' + err + '). Nothing was changed.';
+        _cbPaint();
+    }
+
+    // ── Create client (step 2.5 of docs/plans/2026-10-01-onboarding-checklist-and-profile.md) ──
+    // "New client" in the Clients tab header, ADMIN ONLY. One dialog: name, social
+    // media manager, optional email. While you type, client-onboarding's
+    // `create_preview` checks the name against the live roster and says exactly
+    // what would be made (it writes nothing). "Create client" then makes the
+    // roster row, review link, four save permissions, profile, manager and the
+    // 27-step checklist in one database transaction (client_create_native), and
+    // opens the new profile. A name that starts with "ZZ THROWAWAY" makes a
+    // removable test client instead. Slack is never touched here.
+    const CN_BLOCKERS = {
+        name_invalid: 'Type the client\'s name.',
+        slug_invalid: 'That name has no letters or numbers to make a link name from.',
+        email_invalid: 'That email does not look right.',
+        // Only until 2026-10-10-create-client-email-optional.sql is applied (the database still asks for one).
+        email_required: 'The database still asks for an email: the change that makes it optional is not applied yet. Add the email, or wait for that change.',
+        name_differs_from_form: 'The onboarding form is already in under a different spelling of this name. The Slack channels are only made when the two match exactly.',
+        email_differs_from_form: 'The onboarding form for this client has a different email. The Slack channels are only made when the two match.',
+        manager_unknown: 'Pick a social media manager.',
+        name_taken: 'A client with this name already exists. Open it from the search instead.',
+        name_on_a_manager_list: 'This name is already on a manager\'s client list. Use a different name, or take it off that list first.',
+        slug_taken: 'Another client already uses this link name. Add something to the name to tell them apart.',
+        throwaway_name_needs_test_mode: 'Test clients must start with "ZZ THROWAWAY" in capitals.',
+        authority_not_syncview: 'SyncView is not the main copy of the client list yet, so clients cannot be created here.',
+        production_authority_unavailable: 'Production is not running on SyncView yet, so clients cannot be created here.',
+        routing_flag_invalid: 'One of the save-permission lists looks wrong. Nothing can be created until it is checked.',
+        create_not_installed: 'The database step for Create client is not installed yet. It waits for the owner\'s go.',
+        request_reused: 'This dialog was already used for a different client. Close it and start again.',
+    };
+    const _cnFresh = () => ({ open: false, managers: null, managersError: '', name: '', manager: '', email: '', preview: null, previewKey: '', checking: false, busy: false, error: '', requestId: '', seq: 0 });
+    const _cnState = _cnFresh();
+    let _cnTimer = 0;
+    const _cnPhoneMedia = window.matchMedia('(max-width: 767px)');
+    _cnPhoneMedia.addEventListener('change', () => {
+        if (_cnState.open) { _cnPaintManagers(); _cnPaintPreview(); }
+    });
+    document.addEventListener('keydown', event => {
+        if (_cnPhoneMedia.matches && _cnState.open && event.key === 'Escape' && !event.defaultPrevented && !event.target.closest?.('.cn-dialog')) _cnKeydown(event);
+    });
+    const _cnKey = () => [_cnState.name.trim().replace(/\s+/g, ' '), _cnState.manager, _cnState.email.trim()].join('\u0001');
+    function _cnNewRequestId() {
+        try { if (crypto && crypto.randomUUID) return 'create-' + crypto.randomUUID(); } catch (e) {}
+        return 'create-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    }
+
+    async function _cnOpen() {
+        if (!_syncviewStaffCan('clients-admin')) return;
+        Object.assign(_cnState, _cnFresh(), { open: true, requestId: _cnNewRequestId() });
+        _cnRender();
+        svLayerOpen({
+            key: 'cn-dialog',
+            region: '#caCreate .cn-dialog',
+            opener: () => document.getElementById('caNewBtn'),
+            isOpen: () => !!_cnState.open,
+            holdRefresh: false,
+            close: () => _cnClose(),
+        });
+        document.getElementById('cnName')?.focus({ preventScroll: true });
+        const seq = ++_cnState.seq;
+        let out;
+        try { out = await _cbPost(CB_URL, { action: 'create_preview' }, false); } catch (e) { out = { resp: { status: 0 }, json: { error: e && e.message ? e.message : 'network_error' } }; }
+        if (!_cnState.open || seq !== _cnState.seq) return;
+        if (out.resp.status === 200 && out.json.ok) _cnState.managers = Array.isArray(out.json.managers) ? out.json.managers : [];
+        else _cnState.managersError = out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not load the managers (' + (out.json.error || ('HTTP ' + out.resp.status)) + ').';
+        _cnPaintManagers();
+        _cnPaintPreview();
+    }
+    /* Name, manager or email typed in: closing by Cancel, the X, the dim area
+       or Escape asks first instead of wiping them. A successful create closes
+       with keepFocus === true and never asks. */
+    function _cnDirty() {
+        return !!(String(_cnState.name || '').trim() || String(_cnState.email || '').trim() || _cnState.manager);
+    }
+    function _cnClose(keepFocus) {
+        if (_cnState.busy) return;
+        if (keepFocus !== true && _cnState.open && _cnDirty()) {
+            showConfirm('Discard this new client?', 'What you typed is not saved. Close the box and lose it?', () => _cnCloseNow(false), 'Discard');
+            return;
+        }
+        _cnCloseNow(keepFocus);
+    }
+    function _cnCloseNow(keepFocus) {
+        svLayerRelease('cn-dialog');
+        if (_cnState.busy) return;
+        if (_cnTimer) { clearTimeout(_cnTimer); _cnTimer = 0; }
+        Object.assign(_cnState, _cnFresh());
+        if (document.getElementById('cnManagerWrap')) _svSelectClose('cnManager');
+        const el = document.getElementById('caCreate');
+        if (el) el.innerHTML = '';
+        if (keepFocus !== true) document.getElementById('caNewBtn')?.focus({ preventScroll: true });
+    }
+    function _cnRender() {
+        const el = document.getElementById('caCreate');
+        if (!el) return;
+        if (document.getElementById('cnManagerWrap')) _svSelectClose('cnManager');
+        if (!_cnState.open) { el.innerHTML = ''; return; }
+        el.innerHTML = `<div class="cn-scrim" onclick="_cnClose()"></div>
+            <div class="cn-dialog" role="dialog" aria-modal="true" aria-labelledby="cnTitle" onkeydown="_cnKeydown(event)">
+                <div class="cn-head">
+                    <h3 id="cnTitle">New client</h3>
+                    <button type="button" class="ca-iconbtn" onclick="_cnClose()" aria-label="Close">
+                        <svg class="ca-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+                    </button>
+                </div>
+                <p class="cn-lead">Sets the client up everywhere SyncView needs it, in one step. Nothing is made until you press Create client.</p>
+                <label class="cn-field"><span class="cn-label">Client name</span>
+                    <input class="ca-input" id="cnName" type="text" autocomplete="off" spellcheck="false" maxlength="160" placeholder="First and last name, as the team writes it" value="${_calEscAttr(_cnState.name)}" data-cn="name" oninput="_cnInput(this)">
+                </label>
+                <div class="cn-slug" id="cnSlug" aria-live="polite"></div>
+                <label class="cn-field"><span class="cn-label">Social media manager</span>
+                    <select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)"><option value="">Loading managers…</option></select>
+                </label>
+                <label class="cn-field"><span class="cn-label">Email <span class="cn-opt" id="cnEmailNote">optional, needed for Slack channels</span></span>
+                    <input class="ca-input" id="cnEmail" type="email" autocomplete="off" spellcheck="false" maxlength="254" placeholder="name@example.com" value="${_calEscAttr(_cnState.email)}" data-cn="email" oninput="_cnInput(this)">
+                </label>
+                <div class="cn-preview" id="cnPreview" aria-live="polite"></div>
+                <div class="cn-actions">
+                    <button type="button" class="cc-btn" onclick="_cnClose()">Cancel</button>
+                    <button type="button" class="cc-btn primary" id="cnCreateBtn" onclick="_cnCreate()" disabled>Create client</button>
+                </div>
+            </div>`;
+        _cnPaintManagers();
+        _cnPaintPreview();
+    }
+    function _cnPaintManagers() {
+        let sel = document.getElementById('cnManager');
+        if (!sel) return;
+        const wrap = document.getElementById('cnManagerWrap');
+        const restoreFocus = (wrap || sel).contains(document.activeElement);
+        if (_cnPhoneMedia.matches) {
+            const managers = _cnState.managers;
+            const placeholder = _cnState.managersError ? 'Managers unavailable' : !managers ? 'Loading managers…' : !managers.length ? 'No managers available' : 'Pick a manager';
+            const items = (managers || []).map(m => ({ value: m.slug, label: m.name + (m.slack_id === false ? ' (no Slack id yet)' : '') }));
+            if (wrap) _svSelectClose('cnManager');
+            (wrap || sel).outerHTML = _svSelectHtml('cnManager', items, _cnState.manager, placeholder, { disabled: _cnState.busy || !managers || !managers.length || !!_cnState.managersError, onchange: '_cnInput(this)' });
+            document.getElementById('cnManager').setAttribute('data-cn', 'manager');
+            const button = document.getElementById('cnManagerBtn');
+            button.setAttribute('aria-label', 'Social media manager');
+            if (restoreFocus && !button.disabled) button.focus({ preventScroll: true });
+            return;
+        }
+        if (wrap) {
+            _svSelectClose('cnManager');
+            wrap.outerHTML = '<select class="ca-input" id="cnManager" data-cn="manager" onchange="_cnInput(this)"><option value="">Loading managers…</option></select>';
+            sel = document.getElementById('cnManager');
+        }
+        if (_cnState.managersError) { sel.innerHTML = `<option value="">${_calEsc(_cnState.managersError)}</option>`; sel.disabled = true; return; }
+        if (!_cnState.managers) return;
+        sel.disabled = wrap ? _cnState.busy : false;
+        sel.innerHTML = '<option value="">Pick a manager</option>' + _cnState.managers.map(m => `<option value="${_calEscAttr(m.slug)}"${m.slug === _cnState.manager ? ' selected' : ''}>${_calEsc(m.name)}${m.slack_id === false ? ' (no Slack id yet)' : ''}</option>`).join('');
+        if (restoreFocus && !sel.disabled) sel.focus({ preventScroll: true });
+    }
+    function _cnKeydown(e) {
+        if (e.key === 'Escape' && document.getElementById('cnManagerWrap')?.classList.contains('open')) {
+            e.preventDefault(); e.stopPropagation(); _svSelectClose('cnManager', true); return;
+        }
+        // The shared picker consumes Escape before it bubbles to the dialog.
+        if (e.defaultPrevented) return;
+        if (e.key === 'Escape') { e.preventDefault(); _cnClose(); return; }
+        if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); _cnCreate(); }
+    }
+    function _cnInput(el) {
+        const k = el && el.getAttribute('data-cn');
+        if (!k || _cnState.busy) return;
+        _cnState[k] = el.value;
+        _cnState.error = '';
+        _cnPaintPreview();
+        if (_cnTimer) clearTimeout(_cnTimer);
+        _cnTimer = setTimeout(_cnCheck, 350);
+    }
+    async function _cnCheck() {
+        _cnTimer = 0;
+        if (!_cnState.open || !_cnState.name.trim() || !_cnState.manager) { _cnState.preview = null; _cnPaintPreview(); return; }
+        const key = _cnKey(), seq = ++_cnState.seq;
+        _cnState.checking = true; _cnPaintPreview();
+        let out;
+        try { out = await _cbPost(CB_URL, { action: 'create_preview', display_name: _cnState.name, manager_slug: _cnState.manager, email: _cnState.email }, false); }
+        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
+        if (!_cnState.open || seq !== _cnState.seq) return;
+        _cnState.checking = false;
+        if (out.resp.status === 200 && out.json.ok) { _cnState.preview = out.json; _cnState.previewKey = key; }
+        else if (out.resp.status === 400 && out.json.error) { _cnState.preview = { ready: false, blockers: [out.json.error] }; _cnState.previewKey = key; }
+        else { _cnState.preview = null; _cnState.error = out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not check the name (' + (out.json.error || ('HTTP ' + out.resp.status)) + ').'; }
+        _cnPaintPreview();
+    }
+    function _cnSlugFor(name) {
+        let t = String(name || '').trim().toLowerCase();
+        try { t = t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {}
+        return t.replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
+    }
+    function _cnPaintPreview() {
+        const slugEl = document.getElementById('cnSlug');
+        const slug = _cnSlugFor(_cnState.name);
+        const test = /^ZZ THROWAWAY/.test(_cnState.name.trim());
+        if (slugEl) slugEl.innerHTML = slug ? `Link name <code>${_calEsc(slug)}</code>${test ? ' <span class="cn-test">Test client: removable, never on the Sheet or Slack</span>' : ''}` : '';
+        const emailNote = document.getElementById('cnEmailNote');
+        if (emailNote) emailNote.textContent = test ? 'optional' : 'optional, needed for Slack channels';
+        const box = document.getElementById('cnPreview');
+        const btn = document.getElementById('cnCreateBtn');
+        const p = _cnState.preview;
+        const fresh = p && _cnState.previewKey === _cnKey();
+        const ready = !!(fresh && p.ready && !_cnState.checking);
+        if (btn) { btn.disabled = !ready || _cnState.busy; btn.textContent = _cnState.busy ? 'Creating…' : 'Create client'; }
+        if (!box) return;
+        if (_cnState.error) { box.innerHTML = `<div class="ca-msg is-error" role="alert">${_calEsc(_cnState.error)}</div>`; return; }
+        if (_cnPhoneMedia.matches && Array.isArray(_cnState.managers) && !_cnState.managers.length) { box.innerHTML = '<div class="cn-hint">No managers are available yet. A manager must be added before you can create a client.</div>'; return; }
+        if (!_cnState.name.trim() || !_cnState.manager) { box.innerHTML = `<div class="cn-hint">Type a name and pick a manager. SyncView checks it before anything is made.</div>`; return; }
+        if (!fresh || _cnState.checking) { box.innerHTML = `<div class="cn-hint">Checking…</div>`; return; }
+        if (!p.ready) {
+            const sl = p.slack || {};
+            const fixes = [];
+            if ((p.blockers || []).includes('name_differs_from_form') && sl.form_name) fixes.push(`<button type="button" class="cc-btn" data-cn-use="name" onclick="_cnUseForm('name')">Use the form's name: ${_calEsc(sl.form_name)}</button>`);
+            if ((p.blockers || []).includes('email_differs_from_form') && sl.form_email) fixes.push(`<button type="button" class="cc-btn" data-cn-use="email" onclick="_cnUseForm('email')">Use the form's email: ${_calEsc(sl.form_email)}</button>`);
+            box.innerHTML = `<div class="ca-msg is-error" role="alert"><span>${(p.blockers || []).map(b => _calEsc(CN_BLOCKERS[b] || ('Cannot create yet (' + b + ').'))).join('<br>')}</span>${fixes.length ? `<span class="cn-fixes">${fixes.join('')}</span>` : ''}</div>`;
+            return;
+        }
+        const items = (p.will_create || []).map(t => `<li>${_calEsc(t)}</li>`).join('');
+        box.innerHTML = `<div class="cn-ready">
+                <div class="cn-ready-title"><span class="cn-dot" aria-hidden="true"></span>Ready. This will make:</div>
+                <ul class="cn-list">${items}</ul>
+                ${_cnSlackHtml(p)}
+                <div class="cn-note">${p.manager ? 'Manager: <b>' + _calEsc(p.manager.name) + '</b>.' : ''}${p.mode === 'test' ? ' Test client: it stays off the Clients Info Sheet and Slack, and can be removed completely.' : ''}</div>
+            </div>`;
+    }
+    // Slack (real clients): the finalizer makes both channels by itself once its
+    // three pieces are in; this create asks it to look right away, and saving the
+    // filming plan link asks again.
+    function _cnSlackHtml(p) {
+        const sl = p.slack || {};
+        if (sl.mode !== 'finalizer') return '';
+        const row = (done, text) => `<li class="${done ? 'is-done' : ''}"><span class="cn-tick" aria-hidden="true">${done ? '✓' : '○'}</span>${_calEsc(text)}<span class="cn-sr">${done ? ' (in)' : ' (still missing)'}</span></li>`;
+        // Without an email the finalizer cannot match the client to the onboarding form (owner decision
+        // 2026-10-10: the create still goes ahead). With the form already in, it would send the job to manual.
+        const emailIn = sl.client_email !== false;
+        const all = emailIn && sl.form_received && sl.manager_slack_id && sl.filming_plan_linked;
+        const emailFix = !emailIn && sl.form_email
+            ? `<div class="cn-slack-warn">The onboarding form is already in, and without the client's email Slack sends the job to you to sort out by hand. <button type="button" class="cc-btn" data-cn-use="email" onclick="_cnUseForm('email')">Use the form's email: ${_calEsc(sl.form_email)}</button></div>`
+            : '';
+        return `<div class="cn-slack"><div class="cn-slack-title">Slack channels: ${all ? 'made right after you create' : 'made automatically once these are in'}</div>
+                <ul class="cn-checks">
+                    ${row(emailIn, 'Client email')}
+                    ${row(sl.form_received, 'Onboarding form from the client, same name and email')}
+                    ${row(sl.manager_slack_id, 'The manager\'s Slack id')}
+                    ${row(sl.filming_plan_linked, 'Filming plan link')}
+                </ul>${emailFix}</div>`;
+    }
+    function _cnUseForm(field) {
+        const sl = (_cnState.preview && _cnState.preview.slack) || {};
+        const value = field === 'name' ? sl.form_name : sl.form_email;
+        const el = document.getElementById(field === 'name' ? 'cnName' : 'cnEmail');
+        if (!value || !el || _cnState.busy) return;
+        el.value = value;
+        _cnInput(el);
+    }
+    async function _cnCreate() {
+        const p = _cnState.preview;
+        if (_cnState.busy || !p || !p.ready || _cnState.previewKey !== _cnKey() || _cnState.checking) return;
+        _cnState.busy = true; _cnState.error = ''; _cnPaintPreview();
+        for (const id of ['cnName', 'cnManager', 'cnEmail']) { const el = document.getElementById(id); if (el) el.disabled = true; }
+        if (document.getElementById('cnManagerWrap')) _cnPaintManagers();
+        let out;
+        try { out = await _cbPost(CB_URL, { action: 'create', request_id: _cnState.requestId, display_name: _cnState.name, manager_slug: _cnState.manager, email: _cnState.email }, true); }
+        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
+        _cnState.busy = false;
+        if (!_cnState.open) return;
+        const j = out.json;
+        if (out.resp.status === 200 && j.ok) {
+            const slug = j.client_slug, name = p.display_name;
+            _cnClose(true);
+            const slackNote = j.result && j.result.slack === 'finalizer_nudged' ? ' Slack channels follow once the form and filming plan are in.' : '';
+            if (typeof showToast === 'function') showToast(`${name} is created. The checklist is under Onboarding.${slackNote}`);
+            try { if (typeof window._caLoad === 'function') await window._caLoad(true); } catch (e) {}
+            try { if (typeof window._caLoadManagers === 'function') window._caLoadManagers(); } catch (e) {}
+            try { if (typeof window._caSelect === 'function') window._caSelect(slug); } catch (e) {}
+            return;
+        }
+        for (const id of ['cnName', 'cnManager', 'cnEmail']) { const el = document.getElementById(id); if (el) el.disabled = false; }
+        if (document.getElementById('cnManagerWrap')) _cnPaintManagers();
+        const code = j.error || ('HTTP ' + out.resp.status);
+        _cnState.error = (CN_BLOCKERS[code] || (out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not create the client (' + code + ').')) + ' Nothing was made.';
+        // A refusal from the database means the live roster moved: check again.
+        if (out.resp.status === 409) { _cnState.preview = null; _cnState.previewKey = ''; }
+        _cnPaintPreview();
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _cbCancel, _cbConfirm, _cbDraftInput, _cbOpen, _cbReload, _cbReopen, _cbSkipOptional, _cnClose,
+        _cnCreate, _cnInput, _cnKeydown, _cnOpen, _cnUseForm
+    });
+export { _cbPurge, _cbSync, _cnRender };

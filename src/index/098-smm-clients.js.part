@@ -1,0 +1,147 @@
+import { clientMap } from './040-shared-briefs.js';
+    /* WHICH CLIENTS BELONG TO WHICH SMM: one rule, shared by Today and the
+     * main-bar client dropdown's "My clients", so the two can never disagree
+     * (owner decision 2026-09-27).
+     *
+     *   1. Only CURRENT clients count: a client is current when it has a row in
+     *      Clients Info (clientMap, the list the rest of SyncView reads). A
+     *      former client leaves that sheet, so it disappears here whatever the
+     *      SMM roster still says.
+     *   2. The SMM roster (social_media_managers, the nightly copy of the
+     *      owner's roster sheet; SyncLinear's "Social media manager" card reads
+     *      it too) says which clients each SMM owns. Roster rows marked
+     *      inactive are former SMMs and are ignored.
+     *   3. Roster and Clients Info spell names differently, so both sides go
+     *      through svClientKey: titles (Dr, Dr.), "&" versus "and",
+     *      punctuation, accents, case and spacing are all ignored.
+     *   4. Test clients (clients.kind = 'test') are dropped from the shared
+     *      current list (svCurrentClients), so they never count for an admin's
+     *      "all clients", for an unowned list, or for anyone else. The one
+     *      exception (owner request 2026-10-26): a test client that the
+     *      signed-in person's OWN roster row lists (source_clients) shows for
+     *      them on Today and in the dropdown's "My clients", like a real
+     *      client (svOwnTestClients). Rule 1 still holds for it: it must also
+     *      be in Clients Info. An "also sees" grant (rule 6) never brings in
+     *      someone else's test client. Nothing that counts or reports clients
+     *      reads this, and n8n reads none of it.
+     *   5. Anyone on the roster sees their own clients, admins included
+     *      (svScopeMode). An admin who is not on the roster sees every
+     *      current client. There is no switch (owner decision 2026-09-28).
+     *   6. ALSO SEES (owner request 2026-10-07): a staff member can also see
+     *      clients they share with other managers, from the staff-only
+     *      smm_also_sees list (served beside the roster). A grant names a
+     *      roster manager (every current client of theirs, read through that
+     *      manager's roster row each time, so it follows the roster) or one
+     *      client. It never changes who owns a client: the roster, the review
+     *      queue and n8n do not read it. A staff member with no roster entry
+     *      sees only their grants (svAlsoSeesNames).
+     *
+     * Everything here is pure over its inputs except svCurrentClients, which
+     * reads the loaded Clients Info rows. */
+    const SV_CLIENT_TITLES = /^(?:dr|doctor|mr|mrs|ms|miss|prof|professor)\.?\s+/;
+    function svClientKey(name) {
+        let t = String(name == null ? '' : name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+        t = t.replace(SV_CLIENT_TITLES, '');
+        t = t.replace(/&/g, ' and ');
+        return t.replace(/[^a-z0-9]+/g, '');
+    }
+    /* Current clients as Map(key -> Clients Info name). Empty until Clients
+       Info has loaded; callers treat empty as "not known yet", never as "no
+       clients". testClients: rows of the clients table ({ slug,
+       display_name, kind }); any with kind 'test' is left out, matched by
+       display name or slug. */
+    function svCurrentClients(names, testClients) {
+        const list = Array.isArray(names) ? names : Object.keys(clientMap || {});
+        const test = new Set();
+        for (const c of (Array.isArray(testClients) ? testClients : [])) {
+            if (!c || String(c.kind || '').toLowerCase() !== 'test') continue;
+            for (const v of [c.display_name, c.slug]) { const k = svClientKey(v); if (k) test.add(k); }
+        }
+        const out = new Map();
+        for (const n of list) { const k = svClientKey(n); if (k && !test.has(k) && !out.has(k)) out.set(k, String(n).trim()); }
+        return out;
+    }
+    /* Rule 4's exception: the test clients one roster entry lists itself,
+       as Map(key -> Clients Info name). Only those in Clients Info count
+       (rule 1): names is the same list svCurrentClients was built from
+       (default: the loaded Clients Info rows). entry null (not on the
+       roster, or an admin seeing all) gives none. */
+    function svOwnTestClients(entry, testClients, names) {
+        const out = new Map();
+        const listed = new Set((entry && Array.isArray(entry.source_clients) ? entry.source_clients : []).map(svClientKey).filter(Boolean));
+        if (!listed.size) return out;
+        const test = new Set();
+        for (const c of (Array.isArray(testClients) ? testClients : [])) {
+            if (!c || String(c.kind || '').toLowerCase() !== 'test') continue;
+            const keys = [c.display_name, c.slug].map(svClientKey).filter(Boolean);
+            if (keys.some(k => listed.has(k))) keys.forEach(k => test.add(k));
+        }
+        if (!test.size) return out;
+        const list = Array.isArray(names) ? names : Object.keys(clientMap || {});
+        for (const n of list) { const k = svClientKey(n); if (k && test.has(k) && !out.has(k)) out.set(k, String(n).trim()); }
+        return out;
+    }
+    function svActiveManagers(managers) {
+        return (Array.isArray(managers) ? managers : []).filter(m => m && m.active !== false && String(m.name || '').trim());
+    }
+    /* The roster entry for a signed-in staff member: email first, then full
+       name, then a first name only one active roster entry carries. */
+    function svRosterEntryFor(managers, member) {
+        const norm = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const list = svActiveManagers(managers);
+        const email = norm(member && member.email);
+        const name = norm(member && member.name);
+        const first = name.split(' ')[0];
+        const byFirst = first ? list.filter(m => norm(m.name).split(' ')[0] === first) : [];
+        return (email && list.find(m => norm(m.email) === email))
+            || (name && list.find(m => norm(m.name) === name))
+            || (byFirst.length === 1 ? byFirst[0] : null);
+    }
+    /* The current clients one roster entry owns, as Clients Info names, plus
+       any "also sees" client names (rule 6; svAlsoSeesNames). entry may be
+       null for a staff member who is not on the roster. ownTest: that
+       entry's own test clients (svOwnTestClients(entry, ...), which already
+       matched them to the entry by display name or slug), added after the
+       real ones; only with an entry, never through "also sees" alone. */
+    function svSmmCurrentClients(entry, current, also, ownTest) {
+        const extra = Array.isArray(also) ? also : [];
+        if (!entry && !extra.length) return [];
+        const cur = current instanceof Map ? current : svCurrentClients();
+        const owned = new Set((entry && Array.isArray(entry.source_clients) ? entry.source_clients : []).concat(extra).map(svClientKey).filter(Boolean));
+        const out = [...cur].filter(([k]) => owned.has(k)).map(([, n]) => n);
+        if (entry && ownTest instanceof Map) for (const [k, n] of ownTest) if (!cur.has(k)) out.push(n);
+        return out;
+    }
+    /* Rule 6: the client names one staff member also sees, from the
+       smm_also_sees grants (alsoSees: [{ viewer_member_id, manager_slug,
+       client_name }]). A manager grant expands to that manager's roster
+       clients now, so it follows the roster; an inactive or unknown manager
+       grants nothing. Only the grants for memberId count. */
+    function svAlsoSeesNames(alsoSees, managers, memberId) {
+        const id = String(memberId || '');
+        if (!id) return [];
+        const bySlug = new Map(svActiveManagers(managers).map(m => [String(m.slug || ''), m]));
+        const out = [];
+        for (const g of (Array.isArray(alsoSees) ? alsoSees : [])) {
+            if (!g || String(g.viewer_member_id || '') !== id) continue;
+            if (g.client_name) out.push(String(g.client_name));
+            const m = g.manager_slug ? bySlug.get(String(g.manager_slug)) : null;
+            if (m && Array.isArray(m.source_clients)) out.push(...m.source_clients.map(String));
+        }
+        return out;
+    }
+    /* Which clients a Today-style view shows: 'mine' or 'all'.
+       isAdmin: the signed-in role is admin. onRoster: an active roster entry
+       matched them. Only an admin who is not on the roster sees all. */
+    function svScopeMode(isAdmin, onRoster) {
+        return isAdmin && !onRoster ? 'all' : 'mine';
+    }
+    /* Current clients no active SMM lists: admins only. */
+    function svUnownedCurrentClients(managers, current) {
+        const cur = current instanceof Map ? current : svCurrentClients();
+        const owned = new Set();
+        for (const m of svActiveManagers(managers)) for (const c of (Array.isArray(m.source_clients) ? m.source_clients : [])) owned.add(svClientKey(c));
+        return [...cur].filter(([k]) => !owned.has(k)).map(([, n]) => n);
+    }
+
+export { svAlsoSeesNames, svClientKey, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients };

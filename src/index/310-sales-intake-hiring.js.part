@@ -1,0 +1,1172 @@
+import { svBusyHtml, svBusyText } from './040-shared-briefs.js';
+import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { _calEsc } from './131-core-html.js';
+import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
+    /* ============================================================
+       KASPER REVIEW TAB
+       Hidden top-level nav unlocked by visiting ?Kasper=1.
+       Sub-tabs live inside; the first is "Review Session" — a queue
+       of every calendar card across all clients currently sitting on
+       "Kasper Approval". Kasper watches the video, then either:
+         • Approve  → status flips to "Client Approval"
+         • Tweak    → leaves a comment and status flips to "Tweaks Needed"
+       Comments piggyback on the existing tweaks JSON column the
+       calendar uses, so they show up in the regular calendar Tweaks
+       modal too. Status pushes to Linear via the existing webhook.
+       ============================================================ */
+    /* ============================================================
+       SALES INTAKE MODULE (subtab of the Kasper tab, key 'sales-intake')
+       Kasper closes a client on a call, fills this form, and submit kicks
+       off the whole paperwork chain via n8n `sales-intake-submit`:
+       Supabase `sales_intakes` audit row → eSignatures.com agreement from
+       the Sales & Service Agreement template → ONE combined email to the
+       client (signing link + Stripe payment link) → Slack DM confirmation.
+       Spec: docs/features/SALES_INTAKE_DESIGN.md. Form mechanics mirror the onboarding
+       form (draft autosave, keep-draft-on-failure, required-field
+       validation); access rides the Kasper unlock because it renders only
+       inside the Kasper page (see _kasperRenderSalesIntake / KASPER_SUBTABS).
+       Namespaced _si/SI_. NOTE: the key is 'sales-intake' — never 'intake',
+       which is the client Linear-submission mode (body.intake-mode).
+       ============================================================ */
+    const SALES_INTAKE_SUBMIT_URL = 'https://synchrosocial.app.n8n.cloud/webhook/sales-intake-submit';
+    const SI_DRAFT_KEY = 'syncview_sales_intake_draft_v1';
+    // Fixed Stripe payment links (from Kasper, 2026-07-02 — docs/features/SALES_INTAKE_DESIGN.md).
+    // Monthly = per-4-week subscription, Quarterly = per-12-week subscription.
+    // Custom recurring / one-time deals get a pasted link instead.
+    const SI_STRIPE_LINKS = {
+        monthly: 'https://buy.stripe.com/00waEW0TI6Sb2Y1cl0ao80g',
+        quarterly: 'https://buy.stripe.com/28E00i6e2ekD569dp4ao80q'
+    };
+    // Commas (fanbasis) counterparts of the same two packages, matched by price:
+    // EWLKl = $2,997 "DFY 2026", jgQzB = $7,991 "DFY WOM / 12 WEEKS".
+    // The agency slug is `hellofu5i` — verified live 2026-08-20; `synchro-social`
+    // appears on older subscriber records but 404s.
+    const SI_COMMAS_LINKS = {
+        monthly: 'https://www.fanbasis.com/agency-checkout/hellofu5i/EWLKl',
+        quarterly: 'https://www.fanbasis.com/agency-checkout/hellofu5i/jgQzB'
+    };
+    // Processor is a SECOND AXIS: processor x billing type picks the link.
+    const SI_PAYMENT_LINKS = { stripe: SI_STRIPE_LINKS, commas: SI_COMMAS_LINKS };
+    const SI_PROCESSOR_LABELS = { stripe: 'Stripe', commas: 'Commas' };
+    // Which domains belong to which processor. Commas trades under TWO: commas.com
+    // is the customer-facing checkout, www.fanbasis.com is the platform underneath.
+    // A guard that knew only fanbasis.com passed a commas.com link on a deal marked
+    // Stripe (2026-08-20, John Baker) — the money and the record disagreed.
+    const SI_PROCESSOR_DOMAINS = {
+        stripe: ['stripe.com'],
+        commas: ['commas.com', 'fanbasis.com']
+    };
+    const SI_PRICES = { monthly: 2997, quarterly: 7991 };
+    // Standard termination clause — verbatim from Kasper (2026-07-02). The wording
+    // is quarterly-specific by design; for other deals Kasper picks Custom.
+    const SI_REGULAR_TERMINATION = 'This Agreement may not be terminated during any active Quarterly Term. Upon acceptance, the Client is committed to completing the full three (3) consecutive four-week terms and shall remain responsible for all fees associated with that Quarterly Term, whether billed in advance or outstanding, regardless of whether the Client continues to use the services.';
+    const SI_BILLING_LABELS = { monthly: 'Monthly - $2,997 / 4 weeks', quarterly: 'Quarterly - $7,991 / 12 weeks', custom_recurring: 'Custom recurring', one_time: 'One-time project fee' };
+    const SI_CADENCE_LABELS = { four_week: 'Every 4 weeks', twelve_week: 'Every 12 weeks' };
+    const SI_LINK_LABELS = { monthly: '4-week package link', quarterly: '12-week package link', custom: 'Custom link' };
+    let _siAgreementPreview = null;
+
+    // ---- pure helpers (unit-tested in test/sales-intake-form.js) ----
+    function _siIsStandardBilling(billing) {
+        return billing === 'monthly' || billing === 'quarterly';
+    }
+    function _siAllowsCustomAmount(billing) {
+        return billing === 'custom_recurring' || billing === 'one_time';
+    }
+    function _siRequiresCadence(billing) {
+        return billing === 'custom_recurring';
+    }
+    function _siResolveBillingCadence(d) {
+        if (d.billing_type === 'monthly') return 'four_week';
+        if (d.billing_type === 'quarterly') return 'twelve_week';
+        if (d.billing_type === 'custom_recurring') return String(d.billing_cadence || '').trim();
+        return '';
+    }
+    // Which payment-link radio a billing type locks to. Standard subscriptions
+    // use fixed Stripe links; custom recurring and one-time require a pasted
+    // Stripe link that matches the exact invoice amount.
+    function _siLinkChoiceForBilling(billing) {
+        if (billing === 'monthly' || billing === 'quarterly') return billing;
+        if (billing === 'custom_recurring' || billing === 'one_time') return 'custom';
+        return '';
+    }
+    // Auto-fill amount for the fixed-price subscriptions; '' = free entry.
+    function _siAmountForBilling(billing) {
+        return Object.prototype.hasOwnProperty.call(SI_PRICES, billing) ? String(SI_PRICES[billing]) : '';
+    }
+    function _siParseUsd(v) {
+        const raw = String(v == null ? '' : v).replace(/[$,\s]/g, '');
+        return raw ? Number(raw) : NaN;
+    }
+    function _siPlainUsd(n) {
+        const amount = Number(n || 0);
+        const hasCents = Math.round((amount % 1) * 100) !== 0;
+        return amount.toLocaleString('en-US', { minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: hasCents ? 2 : 0 });
+    }
+    function _siFmtUsd(n) {
+        const amount = Number(n || 0);
+        const hasCents = Math.round((amount % 1) * 100) !== 0;
+        return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: hasCents ? 2 : 0 });
+    }
+    function _siContractDateWords(value) {
+        const d = new Date(String(value || '') + 'T12:00:00Z');
+        return isNaN(d) ? String(value || '') : new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }).format(d);
+    }
+    function _siDisplayFields(d) {
+        const amount = _siParseUsd(d.invoice_amount);
+        const amountVal = amount > 0 ? amount : 0;
+        const cadence = _siResolveBillingCadence(d);
+        const isTwelve = cadence === 'twelve_week';
+        const isOneTime = d.billing_type === 'one_time';
+        const firstName = String(d.client_name || '').trim().split(/\s+/)[0] || 'there';
+        const billingLabel = d.billing_type === 'custom_recurring' && SI_CADENCE_LABELS[cadence]
+            ? SI_BILLING_LABELS.custom_recurring + ' - ' + SI_CADENCE_LABELS[cadence]
+            : (SI_BILLING_LABELS[d.billing_type] || d.billing_type || '');
+        return {
+            billing_cadence: cadence,
+            billing_display_label: billingLabel,
+            first_name: firstName,
+            amount_plain: _siPlainUsd(amountVal),
+            amount_fmt: _siFmtUsd(amountVal),
+            billing_line: d.billing_type === 'monthly' ? 'billed every 4 weeks'
+                : d.billing_type === 'quarterly' ? 'billed every 12 weeks'
+                : d.billing_type === 'custom_recurring' ? (isTwelve ? 'custom recurring, billed every 12 weeks' : cadence === 'four_week' ? 'custom recurring, billed every 4 weeks' : 'custom recurring')
+                : 'one-time project fee',
+            contract_date_words: _siContractDateWords(d.contract_start_date),
+            billing_period_words: isOneTime ? 'as a one-time project fee' : isTwelve ? 'per twelve (12) week period' : 'per four (4) week period',
+            commitment_words: isOneTime
+                ? 'This is a one-time engagement with a fixed scope; no recurring commitment applies.'
+                : 'This Agreement operates on a minimum commitment of three (3) consecutive four-week terms ("Quarterly Term"), billed in advance.',
+            billing_schedule_words: isOneTime
+                ? 'The one-time project fee is due upon signing this Agreement.'
+                : isTwelve
+                ? 'Payment is due on the same weekday every twelve (12) weeks from the original start date and will be automatically charged using the card on file.'
+                : 'Payment is due on the same weekday every four (4) weeks from the original start date and will be automatically charged using the card on file.'
+        };
+    }
+    // The URL that will actually be emailed to the client.
+    function _siResolvePaymentLink(d) {
+        if (d.payment_link_choice === 'custom') return String(d.payment_link_custom || '').trim();
+        const bank = SI_PAYMENT_LINKS[d.payment_processor];
+        return (bank && bank[d.payment_link_choice]) || '';
+    }
+    function _siValidate(d) {
+        const miss = [];
+        ['client_name', 'closed_by', 'instagram', 'client_email', 'client_phone', 'contract_start_date', 'deliverables', 'billing_type', 'payment_processor', 'termination_clause_type'].forEach(k => { if (!String(d[k] || '').trim()) miss.push(k); });
+        if (d.client_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(d.client_email).trim())) if (!miss.includes('client_email')) miss.push('client_email');
+        const amt = _siParseUsd(d.invoice_amount);
+        if (!(amt > 0)) miss.push('invoice_amount');
+        const expectedLinkChoice = _siLinkChoiceForBilling(d.billing_type);
+        if (_siRequiresCadence(d.billing_type) && !SI_CADENCE_LABELS[d.billing_cadence]) miss.push('billing_cadence');
+        if (!d.payment_link_choice || (expectedLinkChoice && d.payment_link_choice !== expectedLinkChoice)) miss.push('payment_link_choice');
+        else if (d.payment_link_choice === 'custom' && !/^https?:\/\/\S+$/i.test(String(d.payment_link_custom || '').trim())) miss.push('payment_link_custom');
+        if (_siIsStandardBilling(d.billing_type) && amt !== SI_PRICES[d.billing_type] && !miss.includes('invoice_amount')) miss.push('invoice_amount');
+        // A pasted link must belong to the processor that was picked. Selecting
+        // Commas and pasting a buy.stripe.com URL would otherwise validate, and the
+        // preview and payload would both claim Commas while the money went to Stripe.
+        if (d.payment_link_choice === 'custom' && d.payment_processor) {
+            const _u = String(d.payment_link_custom || '').toLowerCase();
+            const _owner = Object.keys(SI_PROCESSOR_DOMAINS).find(p =>
+                SI_PROCESSOR_DOMAINS[p].some(dom => _u.indexOf(dom) > -1));
+            // Only reject when the link demonstrably belongs to the OTHER processor.
+            // An unrecognised domain is left alone: Kasper legitimately pastes links
+            // we have never seen, and blocking those would stop real closes.
+            if (_owner && _owner !== d.payment_processor) {
+                if (!miss.includes('payment_link_custom')) miss.push('payment_link_custom');
+            }
+        }
+        // A phone that cannot be matched is worse than none: it reads as a working
+        // fallback while silently never matching. HubSpot normalises to digits and the
+        // receiver searches on the last 10, so anything shorter is unusable.
+        if (String(d.client_phone || '').replace(/[^0-9]/g, '').length < 10 && !miss.includes('client_phone')) miss.push('client_phone');
+        if (d.termination_clause_type === 'custom' && !String(d.termination_clause_custom || '').trim()) miss.push('termination_clause_custom');
+        // Guard the RESOLVED url, not just the inputs that feed it. Without this a
+        // missing processor or a gap in the link map yields '' and still passes,
+        // and n8n rejects it with an opaque 500 after Kasper has hit send.
+        if (!miss.length && !/^https?:\/\/\S+$/i.test(_siResolvePaymentLink(d))) miss.push('payment_link_choice');
+        return miss;
+    }
+    // Shape the webhook payload. The regular clause text travels IN the
+    // payload (not just the type) so n8n never needs its own copy of the
+    // wording — the form is the single source of truth.
+    function _siBuildSubmission(d) {
+        const display = _siDisplayFields(d);
+        return {
+            closed_by: String(d.closed_by || '').trim(),
+            client_name: String(d.client_name || '').trim(),
+            client_email: String(d.client_email || '').trim().toLowerCase(),
+            client_phone: String(d.client_phone || '').trim(),
+            instagram: String(d.instagram || '').trim(),
+            contract_start_date: String(d.contract_start_date || '').trim(),
+            deliverables: String(d.deliverables || '').trim(),
+            billing_type: d.billing_type,
+            billing_cadence: display.billing_cadence,
+            invoice_amount: _siParseUsd(d.invoice_amount),
+            payment_link: _siResolvePaymentLink(d),
+            payment_processor: d.payment_processor,
+            termination_clause_type: d.termination_clause_type,
+            termination_clause_text: d.termination_clause_type === 'custom' ? String(d.termination_clause_custom || '').trim() : SI_REGULAR_TERMINATION,
+            referred_by: String(d.referred_by || '').trim(),
+            source: 'syncview-sales-intake',
+            created_at: new Date().toISOString(),
+            billing_display_label: display.billing_display_label,
+            first_name: display.first_name,
+            amount_plain: display.amount_plain,
+            amount_fmt: display.amount_fmt,
+            billing_line: display.billing_line,
+            contract_date_words: display.contract_date_words,
+            billing_period_words: display.billing_period_words,
+            commitment_words: display.commitment_words,
+            billing_schedule_words: display.billing_schedule_words
+        };
+    }
+    function _siAgreementFingerprint(s) {
+        const keys = ['client_name', 'client_email', 'instagram', 'contract_start_date', 'deliverables', 'billing_type', 'billing_cadence', 'invoice_amount', 'payment_link', 'termination_clause_type', 'termination_clause_text', 'referred_by'];
+        return JSON.stringify(keys.map(k => [k, s[k] == null ? '' : String(s[k])]));
+    }
+    function _siCurrentAgreementPreview(s) {
+        const p = _siAgreementPreview;
+        return p && p.fingerprint === _siAgreementFingerprint(s) ? p : null;
+    }
+    function _siEmailSubject(s) { return (s.first_name || 'there') + ', your Synchro Social agreement + first invoice'; }
+    function _siBuildEmailHtml(s, signUrl) {
+        const signHref = String(signUrl || '').trim();
+        const payHref = s.payment_link || '#payment-link';
+        const signClass = signHref ? 'si-email-btn sign' : 'si-email-btn sign disabled';
+        const signAttrs = signHref ? ' href="' + _obEsc(signHref) + '" target="_blank" rel="noopener"' : ' href="#" aria-disabled="true"';
+        const payAttrs = /^https?:\/\//i.test(payHref) ? ' href="' + _obEsc(payHref) + '" target="_blank" rel="noopener"' : ' href="#" aria-disabled="true"';
+        return '<div class="si-email-divider"><img class="si-email-logo" src="https://synchrosocial.com/images/logo.png" alt="Synchro Social"></div>' +
+            '<p>Hi ' + _obEsc(s.first_name || 'there') + ',</p>' +
+            '<p>It was great talking with you — welcome aboard. Here&#39;s everything to make it official. Two quick steps and we get to work:</p>' +
+            '<p><strong>Step 1 — Review and sign your agreement.</strong> It takes about two minutes:</p>' +
+            '<p><a class="' + signClass + '"' + signAttrs + '>Review &amp; sign the agreement</a></p>' +
+            '<p><strong>Step 2 — Take care of your first invoice</strong> — ' + _obEsc(s.amount_fmt) + ' (' + _obEsc(s.billing_line) + '):</p>' +
+            '<p><a class="si-email-btn pay"' + payAttrs + '>Pay the invoice</a></p>' +
+            '<p>Once both are done, your onboarding email lands in your inbox and the team gets moving on your content. If anything looks off, just reply to this email.</p>' +
+            '<p>Warmly,</p>' +
+            '<div class="si-email-signature"><img src="https://synchrosocial.com/images/logo.png" alt="Synchro Social"><div class="si-email-sig-text"><strong>Kasper</strong><br><a href="https://www.synchrosocial.com">synchrosocial.com</a></div></div>';
+    }
+
+    // ---- view ----
+    function _siField(f) {
+        const req = f.required === false ? '' : '<span class="si-req">*</span>';
+        const help = f.help ? '<div class="si-help">' + f.help + '</div>' : '';
+        let inner;
+        if (f.type === 'textarea') {
+            inner = '<textarea class="si-input" data-si="' + f.id + '" rows="' + (f.rows || 4) + '" placeholder="' + _obEsc(f.placeholder || '') + '"></textarea>';
+        } else if (f.type === 'radio') {
+            inner = '<div class="si-radios" data-si-radio="' + f.id + '">' +
+                f.options.map(o => '<label class="si-pill"><input type="radio" name="si_' + f.id + '" value="' + _obEsc(o[0]) + '"><span>' + _obEsc(o[1]) + '</span></label>').join('') + '</div>';
+        } else {
+            inner = '<input class="si-input" type="' + (f.type || 'text') + '" data-si="' + f.id + '" placeholder="' + _obEsc(f.placeholder || '') + '"' + (f.inputmode ? ' inputmode="' + _obEsc(f.inputmode) + '"' : '') + (f.step ? ' step="' + f.step + '"' : '') + (f.min ? ' min="' + f.min + '"' : '') + '>';
+        }
+        return '<div class="si-q' + (f.full ? ' si-full' : '') + '" data-si-q="' + f.id + '"><label class="si-label">' + _obEsc(f.label) + req + '</label>' + help + inner + (f.after || '') + '</div>';
+    }
+
+    function renderSalesIntakeView() {
+        const fields =
+            _siField({ id: 'client_name', label: 'Client name', placeholder: 'Jane Doe' }) +
+            _siField({ id: 'closed_by', label: 'Who closed the deal?', type: 'radio', options: [['Kasper', 'Kasper']] }) +
+            _siField({ id: 'instagram', label: 'Client Instagram', placeholder: '@handle' }) +
+            _siField({ id: 'client_email', label: 'Client email', type: 'email', placeholder: 'client@email.com', help: 'The agreement + invoice email goes here.' }) +
+            _siField({ id: 'client_phone', label: 'Client phone', type: 'tel', inputmode: 'tel', placeholder: '+1 727 430 6456',
+                help: 'How we still find them if they pay from a different email address than this one. That mismatch has stranded a paying client before.' }) +
+            _siField({ id: 'contract_start_date', label: 'Contract start date', type: 'date' }) +
+            _siField({ id: 'referred_by', label: 'Referred by', required: false, placeholder: 'Optional' }) +
+            _siField({ id: 'deliverables', label: 'Deliverables for client', type: 'textarea', full: true, placeholder: 'What the client gets - free text, goes straight into the agreement.' }) +
+            _siField({ id: 'billing_type', label: 'Billing type', type: 'radio', full: true, options: [['monthly', SI_BILLING_LABELS.monthly], ['quarterly', SI_BILLING_LABELS.quarterly], ['custom_recurring', SI_BILLING_LABELS.custom_recurring], ['one_time', SI_BILLING_LABELS.one_time]] }) +
+            _siField({ id: 'billing_cadence', label: 'Recurring cadence', type: 'radio', full: true, options: [['four_week', SI_CADENCE_LABELS.four_week], ['twelve_week', SI_CADENCE_LABELS.twelve_week]], help: 'Required only for custom recurring packages.' }) +
+            _siField({ id: 'invoice_amount', label: 'Invoice amount (USD)', type: 'text', inputmode: 'decimal', placeholder: '0.00', help: 'Custom recurring and one-time deals use a custom amount.', after: '<div class="si-locked-value" id="siAmountSummary" style="display:none"></div>' }) +
+            _siField({
+                id: 'payment_processor', label: 'Payment processor', type: 'radio', full: true,
+                options: [['stripe', SI_PROCESSOR_LABELS.stripe], ['commas', SI_PROCESSOR_LABELS.commas]],
+                help: 'Decides which account the money lands in. Deliberately has no default.'
+            }) +
+            _siField({
+                id: 'payment_link_choice', label: 'Payment link', type: 'radio',
+                options: [['monthly', SI_LINK_LABELS.monthly], ['quarterly', SI_LINK_LABELS.quarterly], ['custom', SI_LINK_LABELS.custom]],
+                help: 'Custom recurring and one-time deals require the payment link created for that exact amount, on the processor picked above.',
+                after: '<input class="si-input" type="url" data-si="payment_link_custom" placeholder="https://buy.stripe.com/... or https://www.fanbasis.com/agency-checkout/..." style="display:none;margin-top:6px">' +
+                    '<div class="si-linkprev" id="siLinkPrev"></div>'
+            }) +
+            _siField({
+                id: 'termination_clause_type', label: 'Termination clause', type: 'radio', full: true,
+                options: [['regular', 'Regular'], ['custom', 'Custom']],
+                help: 'Regular is the standard minimum-commitment wording. One-time deals usually need Custom.',
+                after: '<div class="si-clause" id="siClausePrev" style="display:none">' + _obEsc(SI_REGULAR_TERMINATION) + '</div>' +
+                    '<textarea class="si-input" data-si="termination_clause_custom" rows="4" placeholder="Paste the custom termination clause..." style="display:none;margin-top:6px"></textarea>'
+            });
+        return '<div class="si-wrap">' +
+            '<div class="si-head"><div class="si-title">Fill this right after closing a client</div>' +
+            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice — one email, both links.</div></div>' +
+            '<div class="si-card" id="siCard"><form id="siForm" onsubmit="return false;" novalidate>' +
+            '<div class="si-grid">' + fields + '</div>' +
+            '<div class="si-preview" id="siEmailPreview"></div>' +
+            '<div class="si-err" id="siErr"></div>' +
+            '<div class="si-actions"><button type="button" class="si-btn" id="siSubmit" onclick="_siSubmit()">Create agreement &amp; send</button>' +
+            '<button type="button" class="si-btn-ghost" onclick="_siClearForm()">Clear form</button></div>' +
+            '</form></div></div>';
+    }
+
+    /* ============================================================
+       HIRING PROCESS (Kasper > More > Pipeline & Admin)
+
+       The public application remains in iClosed. This private admin-only
+       surface is the operational queue: it receives a server-side mirror,
+       reveals details only after a row is selected, and queues (rather than
+       directly sends) an interview invitation. It intentionally never calls
+       iClosed, Gmail, n8n, or PostgREST from the browser.
+       ============================================================ */
+    const HIRING_APPLICATIONS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/hiring-applications';
+    const HP_FILTERS = [
+        { key: 'new', label: 'New' },
+        { key: 'reviewing', label: 'In review' },
+        { key: 'hold', label: 'On hold' },
+        { key: 'invited', label: 'Invited' },
+        { key: 'all', label: 'All' },
+    ];
+    const HP_ROLES = [
+        { key: 'client-success-content-manager', label: 'Account Manager' },
+        { key: 'video-editor', label: 'Video Editor' },
+        { key: 'community-manager', label: 'Community Manager' },
+    ];
+    const HP_APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const _hpState = {
+        role: 'client-success-content-manager',
+        filter: 'new',
+        loadingList: false,
+        loadingDetail: false,
+        sending: false,
+        list: [],
+        selectedId: '',
+        detail: null,
+        listError: '',
+        detailError: '',
+        actionMessage: '',
+        actionError: '',
+        listRequest: 0,
+        detailRequest: 0,
+        actionRequest: 0,
+        listController: null,
+        detailController: null,
+        actionController: null,
+    };
+
+    function _hpEsc(value) { return _calEsc(String(value == null ? '' : value)); }
+    // A stored job body from before the HTML email rollout is plain text that
+    // embedded the applicant's name unescaped -- rendering it via innerHTML
+    // would be a stored-XSS hole. Only bodies our own server actually built as
+    // HTML (which always start with this exact literal, never applicant-
+    // influenced) are trusted to render as markup; anything else is shown as
+    // escaped text, matching how it always rendered before this rollout.
+    const HP_TRUSTED_EMAIL_HTML_PREFIX = '<div style="line-height: 1.4; font-family: Arial, sans-serif;">';
+    function _hpEmailBodyHtml(value) {
+        const body = String(value == null ? '' : value);
+        return body.startsWith(HP_TRUSTED_EMAIL_HTML_PREFIX) ? body : _hpEsc(body);
+    }
+    function _hpApplicationId(value) {
+        const id = String(value || '').trim();
+        return HP_APPLICATION_ID.test(id) ? id : '';
+    }
+    function _hpStatus(value) {
+        const status = String(value || 'new').trim().toLowerCase();
+        return ['new', 'reviewing', 'hold', 'rejected', 'invited', 'interview_booked', 'withdrawn'].includes(status) ? status : 'new';
+    }
+    function _hpStatusLabel(value) {
+        const status = _hpStatus(value);
+        return status === 'interview_booked' ? 'Interview booked' : status.replace(/_/g, ' ');
+    }
+    function _hpSafeUrl(value) {
+        try {
+            const url = new URL(String(value || ''));
+            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
+        } catch (e) { return ''; }
+    }
+    function _hpShortDate(value) {
+        const time = Date.parse(String(value || ''));
+        if (!Number.isFinite(time)) return 'Recently';
+        return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time));
+    }
+    function _hpDisplayError(code, fallback) {
+        const value = String(code || '').trim();
+        if (value === 'unauthorized' || value === 'forbidden') return 'Your staff access does not allow this action.';
+        if (value === 'feature_disabled') return 'Interview invitations are not enabled yet.';
+        if (value === 'interview_event_not_configured') return 'The interview calendar has not been configured yet.';
+        if (value === 'state_conflict') return 'This application changed elsewhere. Refreshing the latest details.';
+        if (value === 'retry_not_available') return 'This cannot be retried automatically.';
+        if (value === 'wrong_role') return 'This action does not apply to this applicant’s role.';
+        if (value === 'practical_test_required') return 'A passed practical test is required before the interview invite can be sent.';
+        if (value === 'practical_test_not_delivered') return 'The practical test email has not been delivered yet, so a verdict cannot be recorded.';
+        if (value === 'invalid_verdict' || value === 'invalid_invite') return 'Check the fields and try again.';
+        if (value === 'service_unavailable') return 'The hiring service is temporarily unavailable. Please try again.';
+        return fallback || 'Something went wrong. Please try again.';
+    }
+    function _hpAbort(controllerName) {
+        const controller = _hpState[controllerName];
+        if (controller && typeof controller.abort === 'function') {
+            try { controller.abort(); } catch (e) {}
+        }
+        _hpState[controllerName] = null;
+    }
+    function _hpPurgeSensitiveState() {
+        _hpState.listRequest++;
+        _hpState.detailRequest++;
+        _hpState.actionRequest++;
+        _hpAbort('listController');
+        _hpAbort('detailController');
+        _hpAbort('actionController');
+        _hpState.role = 'client-success-content-manager';
+        _hpState.filter = 'new';
+        _hpState.loadingList = false;
+        _hpState.loadingDetail = false;
+        _hpState.sending = false;
+        _hpState.list = [];
+        _hpState.selectedId = '';
+        _hpState.detail = null;
+        _hpState.listError = '';
+        _hpState.detailError = '';
+        _hpState.actionMessage = '';
+        _hpState.actionError = '';
+        const mounted = document.getElementById('kasperContent');
+        if (mounted && document.getElementById('hpBody')) {
+            mounted.textContent = '';
+        }
+    }
+    async function _hpCall(payload, controller) {
+        await _syncviewRequireStaffIdentity('hiring');
+        const send = () => fetch(HIRING_APPLICATIONS_EF_URL, {
+            method: 'POST',
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, HIRING_APPLICATIONS_EF_URL),
+            body: JSON.stringify(payload),
+            signal: controller && controller.signal,
+        });
+        // Listing and opening an application are reads; every other action is a save.
+        const isRead = !payload || payload.action === 'list' || payload.action === 'detail';
+        const response = await (isRead ? send() : _writeUiTrackSave('hiring', ('hiring_' + payload.action).slice(0, 40), {}, send, { requireOk: true }));
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.ok !== true) {
+            const error = new Error((data && data.error) || ('http_' + response.status));
+            error.status = response.status;
+            throw error;
+        }
+        return data;
+    }
+    function renderHiringProcessView() {
+        const filters = HP_FILTERS.map(filter => `<button type="button" class="hp-filter${filter.key === _hpState.filter ? ' active' : ''}" aria-pressed="${filter.key === _hpState.filter ? 'true' : 'false'}" onclick="_hpSetFilter('${filter.key}')">${_hpEsc(filter.label)}</button>`).join('');
+        const roles = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc(role.label)}</button>`).join('');
+        return `<div class="hp-wrap" id="hpBody">
+            <div class="hp-head">
+                <div>
+                    <div class="hp-title">Hiring Process</div>
+                    <div class="hp-sub">Review completed applications, then queue a thoughtful interview invitation only when you are ready.</div>
+                </div>
+                <button type="button" class="hp-refresh" onclick="_hpLoadList(true)" aria-label="Refresh applications">Refresh</button>
+            </div>
+            <div class="hp-roles" role="group" aria-label="Hiring role">${roles}</div>
+            <div class="hp-filters" role="group" aria-label="Application status filters">${filters}</div>
+            <div class="hp-workspace">
+                <aside class="hp-list" aria-label="Applications">
+                    <div class="hp-list-head"><span class="hp-list-title">Applications</span><span class="hp-list-count" id="hpListCount"></span></div>
+                    <div id="hpListBody"><div class="hp-loading">Loading applications...</div></div>
+                </aside>
+                <section class="hp-detail" aria-live="polite">
+                    <div class="hp-detail-head"><span class="hp-detail-title">Application detail</span><span class="hp-muted" id="hpDetailMeta"></span></div>
+                    <div id="hpDetailBody"><div class="hp-detail-empty"><div><strong>Select an application</strong><br><span class="hp-muted">Its full answers and interview invitation preview will appear here.</span></div></div></div>
+                </section>
+            </div>
+        </div>`;
+    }
+    function _hpRenderFilters() {
+        const root = document.querySelector('.hp-filters');
+        if (!root) return;
+        root.innerHTML = HP_FILTERS.map(filter => `<button type="button" class="hp-filter${filter.key === _hpState.filter ? ' active' : ''}" aria-pressed="${filter.key === _hpState.filter ? 'true' : 'false'}" onclick="_hpSetFilter('${filter.key}')">${_hpEsc(filter.label)}</button>`).join('');
+    }
+    function _hpRenderRoles() {
+        const root = document.querySelector('.hp-roles');
+        if (!root) return;
+        root.innerHTML = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc(role.label)}</button>`).join('');
+    }
+    function _hpRenderList() {
+        const body = document.getElementById('hpListBody');
+        const count = document.getElementById('hpListCount');
+        if (!body || !count) return;
+        count.textContent = _hpState.loadingList ? 'Loading...' : String(_hpState.list.length);
+        if (_hpState.loadingList && !_hpState.list.length) {
+            body.innerHTML = '<div class="hp-loading">Loading applications...</div>';
+            return;
+        }
+        if (_hpState.listError) {
+            body.innerHTML = `<div class="hp-error">${_hpEsc(_hpState.listError)}<br><button type="button" class="hp-action" style="margin-top:12px" onclick="_hpLoadList(true)">Try again</button></div>`;
+            return;
+        }
+        if (!_hpState.list.length) {
+            body.innerHTML = '<div class="hp-empty">No applications in this view yet.</div>';
+            return;
+        }
+        body.innerHTML = _hpState.list.map(item => {
+            const id = _hpApplicationId(item && item.id);
+            const active = id && id === _hpState.selectedId;
+            const status = _hpStatus(item && item.status);
+            const name = String(item && item.name || 'Unnamed applicant');
+            const email = String(item && item.email || 'No email supplied');
+            return `<button type="button" class="hp-row${active ? ' active' : ''}" aria-current="${active ? 'true' : 'false'}" data-hp-id="${_hpEsc(id)}" onclick="_hpSelect(this.dataset.hpId)">
+                <span class="hp-row-top"><span class="hp-name">${_hpEsc(name)}</span><span class="hp-row-time">${_hpEsc(_hpShortDate(item && item.submitted_at))}</span></span>
+                <span class="hp-email">${_hpEsc(email)}</span>
+                <span class="hp-status ${_hpEsc(status)}">${_hpEsc(_hpStatusLabel(status))}</span>
+            </button>`;
+        }).join('');
+    }
+    function _hpAnswerEntries(value) {
+        if (Array.isArray(value)) return value.map(entry => ({
+            question: String(entry && (entry.question || entry.name || entry.label) || 'Question'),
+            answer: String(entry && (entry.answer || entry.response || entry.value) || ''),
+        }));
+        if (value && typeof value === 'object') return Object.entries(value).map(([question, answer]) => ({
+            question: String(question),
+            answer: Array.isArray(answer) ? answer.join(', ') : (typeof answer === 'object' ? JSON.stringify(answer) : String(answer == null ? '' : answer)),
+        }));
+        return [];
+    }
+    function _hpRenderDetail() {
+        const body = document.getElementById('hpDetailBody');
+        const meta = document.getElementById('hpDetailMeta');
+        if (!body || !meta) return;
+        if (_hpState.loadingDetail && !_hpState.detail) {
+            meta.textContent = 'Loading...';
+            body.innerHTML = '<div class="hp-loading">Loading application details...</div>';
+            return;
+        }
+        if (_hpState.detailError) {
+            meta.textContent = '';
+            body.innerHTML = `<div class="hp-error">${_hpEsc(_hpState.detailError)}<br><button type="button" class="hp-action" style="margin-top:12px" data-hp-id="${_hpEsc(_hpState.selectedId)}" onclick="_hpLoadDetail(this.dataset.hpId, true)">Try again</button></div>`;
+            return;
+        }
+        const detail = _hpState.detail;
+        if (!detail) {
+            meta.textContent = '';
+            body.innerHTML = '<div class="hp-detail-empty"><div><strong>Select an application</strong><br><span class="hp-muted">Its full answers and interview invitation preview will appear here.</span></div></div>';
+            return;
+        }
+        const status = _hpStatus(detail.status);
+        const submitted = _hpShortDate(detail.submitted_at);
+        const answers = _hpAnswerEntries(detail.answers);
+        const videoUrl = _hpSafeUrl(detail.video_url);
+        const recordUrl = _hpSafeUrl(detail.iclosed_preview_url);
+        const preview = detail.invite_preview || {};
+        const inviteJobPreview = detail.invite_job_preview || null;
+        // Once an invite job exists, in any state, its stored payload is what
+        // a retry actually resends -- always prefer it over the freshly-built
+        // preview, which can go stale the moment the job is queued.
+        const inviteShown = inviteJobPreview || (preview.body ? preview : null);
+        const inviteState = String(detail.invite_state || '').trim().toLowerCase();
+        const invitationsEnabled = detail.invites_enabled === true;
+        const isVideoEditor = String(detail.role_slug || '') === 'video-editor';
+        const practicalVerdict = String(detail.practical_test_verdict || '').trim().toLowerCase();
+        const practicalTestPassed = practicalVerdict === 'passed';
+        const practicalTestGateBlocks = isVideoEditor && !practicalTestPassed;
+        const deliveryPending = ['queued', 'dispatching', 'delivery_uncertain'].includes(inviteState);
+        const canQueue = invitationsEnabled && !practicalTestGateBlocks && !['invited', 'interview_booked', 'rejected', 'withdrawn'].includes(status) && !inviteState;
+        const canRetry = invitationsEnabled && detail.retry_available === true && inviteState === 'failed';
+        const actionDisabled = _hpState.sending ? ' disabled aria-disabled="true"' : '';
+        const existingNote = inviteState === 'sent'
+            ? 'Interview invitation sent.'
+            : (inviteState === 'queued' || inviteState === 'dispatching'
+                ? 'Interview invitation is being sent.'
+                : (inviteState === 'failed' ? 'The email was not sent before delivery began. You can retry it deliberately.'
+                    : (inviteState === 'delivery_uncertain' ? 'Delivery needs confirmation before another invite can be sent.'
+                        : (practicalTestGateBlocks ? 'This applicant needs a passed practical test before the final interview invite can be sent.'
+                            : (!invitationsEnabled ? 'Interview invitations are not enabled yet.' : '')))));
+        const practicalSection = isVideoEditor ? _hpRenderPracticalTestSection(detail, status, actionDisabled) : '';
+        meta.textContent = submitted;
+        body.innerHTML = `<div class="hp-detail-body">
+            <div class="hp-person">
+                <div><div class="hp-person-name">${_hpEsc(detail.name || 'Unnamed applicant')}</div><div class="hp-person-meta">${_hpEsc(detail.email || 'No email supplied')}${detail.location ? ' · ' + _hpEsc(detail.location) : ''}</div></div>
+                <span class="hp-status ${_hpEsc(status)}">${_hpEsc(_hpStatusLabel(status))}</span>
+            </div>
+            <div class="hp-section">
+                <div class="hp-section-title">Application</div>
+                <div class="hp-person-meta">Submitted ${_hpEsc(submitted)}${detail.when_can_start ? ' · Can start: ' + _hpEsc(detail.when_can_start) : ''}${recordUrl ? ' · <a class="hp-link" href="' + _hpEsc(recordUrl) + '" target="_blank" rel="noopener noreferrer">Open in iClosed</a>' : ''}</div>
+                ${videoUrl ? `<a class="hp-video" href="${_hpEsc(videoUrl)}" target="_blank" rel="noopener noreferrer">Open applicant video</a>` : ''}
+                <div class="hp-actions">
+                    ${!deliveryPending && !['rejected', 'withdrawn', 'interview_booked'].includes(status) && status !== 'reviewing' ? '<button type="button" class="hp-action" onclick="_hpSetStatus(\'reviewing\')"' + actionDisabled + '>Mark in review</button>' : ''}
+                    ${!deliveryPending && !['rejected', 'withdrawn', 'interview_booked'].includes(status) && status !== 'hold' ? '<button type="button" class="hp-action" onclick="_hpSetStatus(\'hold\')"' + actionDisabled + '>Put on hold</button>' : ''}
+                    ${!deliveryPending && !['invited', 'interview_booked', 'rejected', 'withdrawn'].includes(status) ? '<button type="button" class="hp-action danger" onclick="_hpSetStatus(\'rejected\')"' + actionDisabled + '>Mark not moving forward</button>' : ''}
+                </div>
+                <div class="hp-action-status${_hpState.actionError ? ' error' : ''}" id="hpApplicationActionStatus">${_hpState.actionError ? _hpEsc(_hpState.actionError) : svBusyHtml(_hpState.actionMessage)}</div>
+            </div>
+            <div class="hp-section">
+                <div class="hp-section-title">Answers</div>
+                <div class="hp-answer-list">${answers.length ? answers.map(answer => `<div class="hp-answer"><div class="hp-answer-q">${_hpEsc(answer.question)}</div><div class="hp-answer-a">${_hpEsc(answer.answer)}</div></div>`).join('') : '<div class="hp-empty">No answers are available for this application.</div>'}</div>
+            </div>
+            ${practicalSection}
+            <div class="hp-preview">
+                <div class="hp-section-title">${isVideoEditor ? 'Final interview invitation preview' : 'Interview invitation preview'}</div>
+                <div class="hp-preview-meta"><span><b>To:</b> ${_hpEsc(preview.recipient || detail.email || '')}</span><span><b>Subject:</b> ${_hpEsc((inviteShown && inviteShown.subject) || 'Interview invitation')}</span></div>
+                <div class="hp-email">${inviteShown ? _hpEmailBodyHtml(inviteShown.body) : _hpEsc('The invitation preview will appear once the interview calendar is configured.')}</div>
+                <div class="hp-actions">
+                    ${canQueue ? '<button type="button" class="hp-action primary" id="hpInviteButton" onclick="_hpQueueInvite()"' + actionDisabled + '>Send interview invite</button>' : ''}
+                    ${canRetry ? '<button type="button" class="hp-action primary" id="hpRetryInviteButton" onclick="_hpRetryInvite()"' + actionDisabled + '>Retry interview invite</button>' : ''}
+                </div>
+                <div class="hp-action-status${_hpState.actionError ? ' error' : ''}" id="hpActionStatus">${_hpState.actionError ? _hpEsc(_hpState.actionError) : _hpState.actionMessage ? svBusyHtml(_hpState.actionMessage) : _hpEsc(existingNote)}</div>
+            </div>
+        </div>`;
+    }
+    function _hpRenderPracticalTestSection(detail, status, actionDisabled) {
+        const testsEnabled = detail.practical_tests_enabled === true;
+        const testState = String(detail.practical_test_state || '').trim().toLowerCase();
+        const verdict = String(detail.practical_test_verdict || '').trim().toLowerCase();
+        const jobPreview = detail.practical_test_job_preview || null;
+        const preview = detail.practical_test_preview || null;
+        const terminal = ['invited', 'interview_booked', 'rejected', 'withdrawn'].includes(status);
+        const canQueueTest = testsEnabled && !!preview && !terminal && !testState;
+        const canRetryTest = testsEnabled && detail.practical_test_retry_available === true && testState === 'failed';
+        const canSetVerdict = testState === 'sent' && !verdict;
+        let statusNote = '';
+        if (!testsEnabled && !testState) statusNote = 'Practical test emails are not enabled yet.';
+        else if (testsEnabled && !preview && !testState) statusNote = 'This applicant has no usable email address on file.';
+        else if (testState === 'queued' || testState === 'dispatching') statusNote = 'Practical test email is being sent.';
+        else if (testState === 'failed') statusNote = 'The email was not sent before delivery began. You can retry it deliberately.';
+        else if (testState === 'delivery_uncertain') statusNote = 'Delivery needs confirmation before another practical test can be sent.';
+        else if (verdict === 'passed') statusNote = 'Verdict: passed. The final interview invite is unlocked below.';
+        else if (verdict === 'not_selected') statusNote = 'Verdict: not moving forward.';
+        // A job's stored payload (once one exists, in any state) is what will
+        // actually be sent/resent — it always wins over the freshly-built
+        // preview, which can go stale the moment the job is queued.
+        const shown = jobPreview || preview;
+        return `<div class="hp-preview">
+            <div class="hp-section-title">Practical test</div>
+            ${shown ? `<div class="hp-preview-meta"><span><b>To:</b> ${_hpEsc((preview && preview.recipient) || detail.email || '')}</span><span><b>Subject:</b> ${_hpEsc(shown.subject)}</span></div><div class="hp-email">${_hpEmailBodyHtml(shown.body)}</div>` : ''}
+            <div class="hp-actions">
+                ${canQueueTest ? '<button type="button" class="hp-action primary" id="hpPracticalSendButton" onclick="_hpQueuePracticalTest()"' + actionDisabled + '>Send practical test</button>' : ''}
+                ${canRetryTest ? '<button type="button" class="hp-action primary" onclick="_hpRetryPracticalTest()"' + actionDisabled + '>Retry practical test</button>' : ''}
+                ${canSetVerdict ? '<button type="button" class="hp-action primary" onclick="_hpSetPracticalTestVerdict(\'passed\')"' + actionDisabled + '>Mark practical test passed</button>' : ''}
+                ${canSetVerdict ? '<button type="button" class="hp-action danger" onclick="_hpSetPracticalTestVerdict(\'not_selected\')"' + actionDisabled + '>Mark not moving forward</button>' : ''}
+            </div>
+            ${statusNote ? `<div class="hp-action-status">${_hpEsc(statusNote)}</div>` : ''}
+        </div>`;
+    }
+    function _hpPaint() { _hpRenderRoles(); _hpRenderFilters(); _hpRenderList(); _hpRenderDetail(); }
+    async function _hpLoadList(force) {
+        if (_hpState.loadingList && !force) return;
+        _hpAbort('listController');
+        const controller = new AbortController();
+        _hpState.listController = controller;
+        const request = ++_hpState.listRequest;
+        _hpState.loadingList = true;
+        _hpState.listError = '';
+        _hpRenderList();
+        try {
+            const data = await _hpCall({ action: 'list', role: _hpState.role, status: _hpState.filter === 'all' ? null : _hpState.filter, limit: 100 }, controller);
+            if (request !== _hpState.listRequest) return;
+            _hpState.list = Array.isArray(data.applications) ? data.applications : [];
+            if (_hpState.selectedId && !_hpState.list.some(item => String(item && item.id || '') === _hpState.selectedId)) {
+                _hpState.selectedId = '';
+                _hpState.detail = null;
+            }
+        } catch (e) {
+            if (request !== _hpState.listRequest || (e && e.name === 'AbortError')) return;
+            _hpState.listError = _hpDisplayError(e && e.message, 'Could not load applications.');
+        } finally {
+            if (request !== _hpState.listRequest) return;
+            _hpState.loadingList = false;
+            _hpState.listController = null;
+            _hpRenderList();
+            _hpRenderDetail();
+        }
+    }
+    function _hpSetFilter(filter) {
+        if (!HP_FILTERS.some(option => option.key === filter) || filter === _hpState.filter) return;
+        _hpState.filter = filter;
+        _hpState.selectedId = '';
+        _hpState.detail = null;
+        _hpState.detailError = '';
+        _hpState.actionError = '';
+        _hpState.actionMessage = '';
+        _hpPaint();
+        _hpLoadList(true);
+    }
+    function _hpSetRole(role) {
+        if (!HP_ROLES.some(option => option.key === role) || role === _hpState.role) return;
+        _hpState.role = role;
+        _hpState.selectedId = '';
+        _hpState.detail = null;
+        _hpState.detailError = '';
+        _hpState.actionError = '';
+        _hpState.actionMessage = '';
+        _hpPaint();
+        _hpLoadList(true);
+    }
+    function _hpSelect(id) {
+        const clean = _hpApplicationId(id);
+        if (!clean || clean === _hpState.selectedId && _hpState.detail) return;
+        _hpState.selectedId = clean;
+        _hpState.detail = null;
+        _hpState.detailError = '';
+        _hpState.actionError = '';
+        _hpState.actionMessage = '';
+        _hpPaint();
+        _hpLoadDetail(clean, true);
+    }
+    async function _hpLoadDetail(id, force) {
+        const clean = _hpApplicationId(id || _hpState.selectedId);
+        if (!clean || (_hpState.loadingDetail && !force)) return;
+        _hpAbort('detailController');
+        const controller = new AbortController();
+        _hpState.detailController = controller;
+        const request = ++_hpState.detailRequest;
+        _hpState.loadingDetail = true;
+        _hpState.detailError = '';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'detail', application_id: clean }, controller);
+            if (request !== _hpState.detailRequest || clean !== _hpState.selectedId) return;
+            _hpState.detail = data.application || null;
+        } catch (e) {
+            if (request !== _hpState.detailRequest || (e && e.name === 'AbortError')) return;
+            _hpState.detailError = _hpDisplayError(e && e.message, 'Could not load this application.');
+        } finally {
+            if (request !== _hpState.detailRequest) return;
+            _hpState.loadingDetail = false;
+            _hpState.detailController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpSetStatus(status) {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending) return;
+        if (status === 'rejected' && !window.confirm('Mark this applicant as not moving forward? This does not send an email.')) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Saving...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'set_status', application_id: detail.id, state_version: detail.state_version, status }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Status updated.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not update this application.');
+            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpQueueInvite() {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Queueing interview invitation...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'queue_invite', application_id: detail.id, state_version: detail.state_version }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Interview invitation queued for delivery.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not queue the interview invitation.');
+            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpRetryInvite() {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending || detail.retry_available !== true) return;
+        if (!window.confirm('Retry this interview invitation? It was confirmed not to have reached the email provider.')) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Requeueing interview invitation...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'retry_invite', application_id: detail.id, state_version: detail.state_version }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Interview invitation requeued for delivery.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not retry the interview invitation.');
+            if (e && (e.message === 'state_conflict' || e.message === 'retry_not_available')) _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpQueuePracticalTest() {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Queueing practical test...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({
+                action: 'queue_practical_test', application_id: detail.id, state_version: detail.state_version,
+            }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Practical test queued for delivery.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = (e && e.message === 'feature_disabled')
+                ? 'Practical test emails are not enabled yet.'
+                : _hpDisplayError(e && e.message, 'Could not queue the practical test.');
+            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpRetryPracticalTest() {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending || detail.practical_test_retry_available !== true) return;
+        if (!window.confirm('Retry this practical test email? It was confirmed not to have reached the email provider.')) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Requeueing practical test...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'retry_practical_test', application_id: detail.id, state_version: detail.state_version }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Practical test requeued for delivery.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = (e && e.message === 'feature_disabled')
+                ? 'Practical test emails are not enabled yet.'
+                : _hpDisplayError(e && e.message, 'Could not retry the practical test.');
+            if (e && (e.message === 'state_conflict' || e.message === 'retry_not_available')) _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+    async function _hpSetPracticalTestVerdict(verdict) {
+        const detail = _hpState.detail;
+        if (!detail || _hpState.sending || !['passed', 'not_selected'].includes(verdict)) return;
+        if (verdict === 'not_selected' && !window.confirm('Mark this applicant as not moving forward? This does not send an email.')) return;
+        _hpAbort('actionController');
+        const controller = new AbortController();
+        _hpState.actionController = controller;
+        const request = ++_hpState.actionRequest;
+        _hpState.sending = true;
+        _hpState.actionError = '';
+        _hpState.actionMessage = 'Saving...';
+        _hpRenderDetail();
+        try {
+            const data = await _hpCall({ action: 'set_practical_test_verdict', application_id: detail.id, state_version: detail.state_version, verdict }, controller);
+            if (request !== _hpState.actionRequest) return;
+            _hpState.actionMessage = data.message || 'Practical test verdict recorded.';
+            await _hpLoadDetail(detail.id, true);
+            await _hpLoadList(true);
+        } catch (e) {
+            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not record the practical test verdict.');
+            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
+        } finally {
+            if (request !== _hpState.actionRequest) return;
+            _hpState.sending = false;
+            _hpState.actionController = null;
+            _hpRenderDetail();
+        }
+    }
+
+    function _siSerialize() {
+        const form = document.getElementById('siForm'); const out = {};
+        if (!form) return out;
+        form.querySelectorAll('[data-si]').forEach(el => { out[el.getAttribute('data-si')] = String(el.value || '').trim(); });
+        form.querySelectorAll('[data-si-radio]').forEach(g => { const n = g.getAttribute('data-si-radio'); const s = g.querySelector('input:checked'); out[n] = s ? s.value : ''; });
+        return out;
+    }
+    function _siSetRadio(name, val) {
+        const g = document.querySelector('[data-si-radio="' + name + '"]'); if (!g) return;
+        g.querySelectorAll('input').forEach(i => { i.checked = (i.value === val); });
+    }
+    function _siSyncBillingControls(resetAmount) {
+        const d = _siSerialize();
+        const amount = document.querySelector('[data-si="invoice_amount"]');
+        const amountSummary = document.getElementById('siAmountSummary');
+        const standardAmount = _siAmountForBilling(d.billing_type);
+        if (amount) {
+            const customAmount = _siAllowsCustomAmount(d.billing_type);
+            amount.readOnly = !customAmount;
+            amount.style.display = customAmount ? '' : 'none';
+            if (_siIsStandardBilling(d.billing_type)) amount.value = standardAmount;
+            else if (resetAmount) amount.value = '';
+        }
+        if (amountSummary) {
+            const showSummary = _siIsStandardBilling(d.billing_type);
+            amountSummary.style.display = showSummary ? '' : 'none';
+            amountSummary.textContent = showSummary ? _siFmtUsd(standardAmount) + ' fixed package amount' : '';
+        }
+        const expectedLink = _siLinkChoiceForBilling(d.billing_type);
+        if (expectedLink) _siSetRadio('payment_link_choice', expectedLink);
+        const linkGroup = document.querySelector('[data-si-radio="payment_link_choice"]');
+        if (linkGroup) {
+            linkGroup.style.display = 'none';
+            linkGroup.querySelectorAll('input').forEach(i => { i.disabled = !!expectedLink; });
+        }
+        const cadenceQ = document.querySelector('[data-si-q="billing_cadence"]');
+        if (cadenceQ) cadenceQ.style.display = _siRequiresCadence(d.billing_type) ? '' : 'none';
+        if (!_siRequiresCadence(d.billing_type)) _siSetRadio('billing_cadence', '');
+    }
+    function _siRenderEmailPreview() {
+        const box = document.getElementById('siEmailPreview');
+        if (!box) return;
+        const s = _siBuildSubmission(_siSerialize());
+        const preview = _siCurrentAgreementPreview(s);
+        const btnText = preview ? 'Agreement preview ready' : 'Generate agreement preview';
+        box.innerHTML = '<div class="si-preview-head"><div class="si-preview-head-main"><div class="si-preview-title">Email preview</div>' +
+            '<div class="si-preview-subject">' + _obEsc(_siEmailSubject(s)) + '</div></div>' +
+            '<button type="button" class="si-btn-ghost" id="siPreviewAgreementBtn" onclick="_siGenerateAgreementPreview()" ' + (preview ? 'disabled' : '') + '>' + btnText + '</button></div>' +
+            '<div class="si-email-preview">' + _siBuildEmailHtml(s, preview && preview.sign_url) + '</div>';
+    }
+    // Reflect current picks into the dependent controls: custom-link input,
+    // link preview, clause preview/textarea, and the email preview.
+    function _siSyncVisibility() {
+        _siSyncBillingControls(false);
+        const d = _siSerialize();
+        const customUrl = document.querySelector('[data-si="payment_link_custom"]');
+        const customPayment = _siLinkChoiceForBilling(d.billing_type) === 'custom';
+        if (customUrl) customUrl.style.display = customPayment ? '' : 'none';
+        const prev = document.getElementById('siLinkPrev');
+        if (prev) {
+            const url = _siResolvePaymentLink(d);
+            // Name the processor actually selected. A preview that always says
+            // "Stripe" is the only manual check between a wrong link and a client.
+            const procName = SI_PROCESSOR_LABELS[d.payment_processor] || 'Payment';
+            if (_siIsStandardBilling(d.billing_type) && url) prev.innerHTML = '<div class="si-locked-value"><b>' + _obEsc(procName) + ' link:</b> <a href="' + _obEsc(url) + '" target="_blank" rel="noopener">' + _obEsc(url) + '</a></div>';
+            else if (customPayment && url) prev.innerHTML = '<b>' + _obEsc(procName) + ' link:</b> <a href="' + _obEsc(url) + '" target="_blank" rel="noopener">Open pasted link</a>';
+            else prev.innerHTML = customPayment ? 'Paste the payment link Kasper created for this deal.' : (d.payment_processor ? '' : 'Pick a payment processor above.');
+        }
+        const clausePrev = document.getElementById('siClausePrev');
+        if (clausePrev) clausePrev.style.display = d.termination_clause_type === 'regular' ? '' : 'none';
+        const clauseTa = document.querySelector('[data-si="termination_clause_custom"]');
+        if (clauseTa) clauseTa.style.display = d.termination_clause_type === 'custom' ? '' : 'none';
+        _siRefreshMissingState();
+        _siRenderEmailPreview();
+    }
+    // Billing type drives the amount AND the link choice (spec fields 7–9):
+    // overwrite both on every explicit change; custom paths clear the amount
+    // for free entry and force the pasted-link path.
+    function _siBillingChanged() {
+        _siSyncBillingControls(true);
+        _siSyncVisibility();
+    }
+
+    let _siDraftT = null;
+    function _siSaveDraftDebounced() { clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(_siSerialize())); } catch (e) {} }, 500); }
+    function _siRestoreDraft() {
+        let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
+        if (!d) return;
+        const form = document.getElementById('siForm'); if (!form) return;
+        form.querySelectorAll('[data-si]').forEach(el => { const k = el.getAttribute('data-si'); if (d[k] != null) el.value = d[k]; });
+        form.querySelectorAll('[data-si-radio]').forEach(g => { const v = d[g.getAttribute('data-si-radio')]; if (v) { const i = g.querySelector('input[value="' + v + '"]'); if (i) i.checked = true; } });
+    }
+    function _siClearForm() {
+        _siAgreementPreview = null;
+        try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+        _kasperRenderSalesIntake();
+    }
+
+    function _siInvalidateAgreementPreview() {
+        if (_siAgreementPreview) _siAgreementPreview = null;
+    }
+
+    function _siQuestionForMissingKey(k) {
+        return document.querySelector('[data-si-q="' + k + '"]') ||
+            document.querySelector('[data-si-q="' + k.replace(/_custom$/, '_choice') + '"]') ||
+            document.querySelector('[data-si-q="' + k.replace(/_custom$/, '_type') + '"]');
+    }
+    function _siShowMissing(miss, message) {
+        const err = document.getElementById('siErr');
+        document.querySelectorAll('.si-q.si-missing').forEach(q => q.classList.remove('si-missing'));
+        if (err) {
+            err.style.display = 'block';
+            err.textContent = message || ('Please fill the highlighted fields (' + miss.length + ' left).');
+        }
+        let first = null;
+        miss.forEach(k => {
+            const q = _siQuestionForMissingKey(k);
+            if (q) { q.classList.add('si-missing'); if (!first) first = q; }
+        });
+        if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function _siRefreshMissingState() {
+        const marked = Array.from(document.querySelectorAll('.si-q.si-missing'));
+        if (!marked.length) return;
+        const miss = _siValidate(_siSerialize());
+        const stillMissing = new Set(miss.map(_siQuestionForMissingKey).filter(Boolean));
+        marked.forEach(q => { if (!stillMissing.has(q)) q.classList.remove('si-missing'); });
+        const err = document.getElementById('siErr');
+        if (err && !miss.length) {
+            err.style.display = 'none';
+            err.textContent = '';
+        }
+    }
+
+    function mountSalesIntakeView() {
+        const form = document.getElementById('siForm'); if (!form) return;
+        _siRestoreDraft();
+        // Defaults AFTER the restore so a saved draft wins over them.
+        const dt = form.querySelector('[data-si="contract_start_date"]');
+        if (dt && !dt.value) dt.value = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD — "the day the deal closed"
+        const d = _siSerialize();
+        if (!d.closed_by) _siSetRadio('closed_by', 'Kasper'); // only closer today
+        _siSyncVisibility();
+        form.addEventListener('input', () => { _siInvalidateAgreementPreview(); _siSyncVisibility(); _siSaveDraftDebounced(); });
+        form.addEventListener('change', e => {
+            const t = e.target;
+            _siInvalidateAgreementPreview();
+            if (t && t.name === 'si_billing_type') _siBillingChanged();
+            else if (t && (t.name === 'si_payment_processor' || t.name === 'si_payment_link_choice' || t.name === 'si_billing_cadence' || t.name === 'si_termination_clause_type')) _siSyncVisibility();
+            _siSaveDraftDebounced();
+        });
+        // Live link preview while a custom URL is being typed.
+        const cu = form.querySelector('[data-si="payment_link_custom"]');
+        if (cu) cu.addEventListener('input', _siSyncVisibility);
+    }
+
+    function _siGenerateAgreementPreview() {
+        const err = document.getElementById('siErr');
+        const d = _siSerialize();
+        const miss = _siValidate(d);
+        if (miss.length) {
+            _siShowMissing(miss, 'Fill the highlighted fields before generating the agreement preview.');
+            return;
+        }
+        if (err) err.style.display = 'none';
+        const btn = document.getElementById('siPreviewAgreementBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Generating agreement...'; }
+        const submission = _siBuildSubmission(d);
+        _obPost(SALES_INTAKE_SUBMIT_URL, { action: 'preview_contract', submission }, 45000)
+            .then(resp => {
+                if (!resp || !resp.sign_url || !resp.contract_id || !resp.id) throw new Error((resp && (resp.error || resp.message)) || 'agreement preview did not return a signing link');
+                _siAgreementPreview = {
+                    id: String(resp.id),
+                    contract_id: String(resp.contract_id),
+                    sign_url: String(resp.sign_url),
+                    fingerprint: _siAgreementFingerprint(submission)
+                };
+                if (err) err.style.display = 'none';
+                _siRenderEmailPreview();
+            })
+            .catch(e => {
+                if (btn) { btn.disabled = false; btn.textContent = 'Generate agreement preview'; }
+                if (err) {
+                    err.style.display = 'block';
+                    err.textContent = 'Could not generate the agreement preview (' + ((e && e.message) || 'network error') + '). Your form draft is still saved.';
+                }
+            });
+    }
+
+    function _siSubmit() {
+        const err = document.getElementById('siErr');
+        const d = _siSerialize();
+        const miss = _siValidate(d);
+        if (miss.length) {
+            _siShowMissing(miss);
+            return;
+        }
+        err.style.display = 'none';
+        const btn = document.getElementById('siSubmit');
+        btn.disabled = true; btn.textContent = 'Creating agreement…';
+        const submission = _siBuildSubmission(d);
+        // Draft is only cleared on success — a failed webhook keeps everything
+        // typed so Kasper can just hit the button again (onboarding-form rule).
+        const preview = _siCurrentAgreementPreview(submission);
+        const payload = preview ? {
+            action: 'send_existing_contract',
+            submission: Object.assign({}, submission, {
+                preview_id: preview.id,
+                preview_contract_id: preview.contract_id,
+                preview_sign_url: preview.sign_url
+            })
+        } : { submission };
+        if (preview) svBusyText(btn, 'Sending agreement...');
+        _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
+            .then(resp => {
+                _siAgreementPreview = null;
+                try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+                _siShowDone(submission, resp || {});
+            })
+            .catch(e => {
+                _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
+                btn.disabled = false; btn.textContent = 'Create agreement & send';
+                err.style.display = 'block';
+                err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
+            });
+    }
+
+    function _siShowDone(s, resp) {
+        const card = document.getElementById('siCard'); if (!card) return;
+        const row = (k, v) => '<div class="si-done-row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>';
+        const signUrl = resp && resp.sign_url ? String(resp.sign_url) : '';
+        const actionLinks = (signUrl ? '<a class="si-btn-link" href="' + _obEsc(signUrl) + '" target="_blank" rel="noopener">Open agreement</a>' : '') +
+            (s.payment_link ? '<a class="si-btn-link" href="' + _obEsc(s.payment_link) + '" target="_blank" rel="noopener">Open invoice</a>' : '') +
+            '<button type="button" class="si-btn" onclick="_siClearForm()">New intake</button>';
+        card.className = 'si-done';
+        card.innerHTML = '<div class="si-done-ico">✓</div><h2>Intake sent</h2>' +
+            '<p>The agreement is being created and ' + _obEsc(s.client_email) + ' gets one email with the signing link and the invoice.</p>' +
+            '<div class="si-done-summary">' +
+            row('Client', _obEsc(s.client_name)) +
+            row('Billing', _obEsc(s.billing_display_label || SI_BILLING_LABELS[s.billing_type] || s.billing_type)) +
+            row('Invoice amount', _siFmtUsd(s.invoice_amount)) +
+            row('Payment link', _obEsc(s.payment_link)) +
+            row('Termination clause', s.termination_clause_type === 'regular' ? 'Regular' : 'Custom') +
+            (resp && resp.contract_id ? row('Contract', _obEsc(String(resp.contract_id))) : '') +
+            '</div>' +
+            '<div class="si-actions" style="justify-content:center">' + actionLinks + '</div>';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _hpLoadDetail, _hpLoadList, _hpQueueInvite, _hpQueuePracticalTest, _hpRetryInvite,
+        _hpRetryPracticalTest, _hpSelect, _hpSetFilter, _hpSetPracticalTestVerdict, _hpSetRole, _hpSetStatus,
+        _siClearForm, _siGenerateAgreementPreview, _siSubmit
+    });
+export {
+  _hpLoadList, _hpPaint, _hpPurgeSensitiveState, mountSalesIntakeView, renderHiringProcessView,
+  renderSalesIntakeView
+};

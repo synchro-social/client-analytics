@@ -1,0 +1,168 @@
+{
+  "requests": {
+    "calendar": {
+      "approve": [
+        {
+          "method": "POST",
+          "path": "/functions/v1/calendar-upsert",
+          "headers": [
+            "content-type",
+            "x-syncview-actor",
+            "x-syncview-client-token",
+            "x-syncview-role",
+            "x-syncview-source"
+          ],
+          "body": {
+            "client": "reviewfixtureclient",
+            "comments_base_at": "",
+            "post": {
+              "client_video_approved_at": "<ts>",
+              "id": "p_review_fixture_1",
+              "status": "Client Approval",
+              "video_status": "Approved"
+            }
+          }
+        }
+      ],
+      "requestChanges": [
+        {
+          "method": "POST",
+          "path": "/functions/v1/calendar-upsert",
+          "headers": [
+            "content-type",
+            "x-syncview-actor",
+            "x-syncview-client-token",
+            "x-syncview-role",
+            "x-syncview-source"
+          ],
+          "body": {
+            "client": "reviewfixtureclient",
+            "comments_base_at": "",
+            "post": {
+              "caption_status": "Tweaks Needed",
+              "caption_tweaks": "[{\"id\":\"<comment-id>\",\"parent_id\":null,\"author\":\"Review Fixture Client\",\"role\":\"client\",\"is_tweak\":true,\"audience\":\"client\",\"round\":1,\"body\":\"Review fixture: please shorten the first line.\",\"created_at\":\"<ts>\",\"updated_at\":\"<ts>\",\"done\":false,\"done_at\":\"\",\"done_by\":\"\"}]",
+              "id": "p_review_fixture_1",
+              "status": "Tweaks Needed"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/functions/v1/write-diagnostics",
+          "headers": [
+            "content-type"
+          ],
+          "body": {
+            "action": "browser_claim",
+            "app_version": "<ts>",
+            "attempt": "<uuid>",
+            "automation": true,
+            "code": "legacy_tweak_confirmation_pending",
+            "env": {
+              "board": "client",
+              "storage_kc": "<n>",
+              "storage_pct": "<n>"
+            },
+            "identifiers": {
+              "client_slug": "reviewfixtureclient"
+            },
+            "message": "legacy_tweak_confirmation_pending",
+            "operation": "comment",
+            "page": "client_link",
+            "status": 503,
+            "surface": "calendar"
+          }
+        }
+      ]
+    },
+    "samples": {
+      "approve": [
+        {
+          "method": "POST",
+          "path": "/functions/v1/sample-review-upsert",
+          "headers": [
+            "content-type",
+            "x-syncview-actor",
+            "x-syncview-client-token",
+            "x-syncview-role",
+            "x-syncview-source"
+          ],
+          "body": {
+            "client": "reviewfixtureclient",
+            "comments_base_at": "",
+            "sample": {
+              "client_video_approved_at": "<ts>",
+              "id": "sr_review_fixture_1",
+              "status": "Client Approval",
+              "video_status": "Approved"
+            }
+          }
+        }
+      ],
+      "requestChanges": [
+        {
+          "method": "POST",
+          "path": "/functions/v1/sample-review-upsert",
+          "headers": [
+            "content-type",
+            "x-syncview-actor",
+            "x-syncview-client-token",
+            "x-syncview-role",
+            "x-syncview-source"
+          ],
+          "body": {
+            "client": "reviewfixtureclient",
+            "comments_base_at": "",
+            "sample": {
+              "graphic_status": "Tweaks Needed",
+              "graphic_tweaks": "[{\"id\":\"<comment-id>\",\"parent_id\":null,\"author\":\"Review Fixture Client\",\"role\":\"client\",\"is_tweak\":true,\"audience\":\"client\",\"round\":1,\"body\":\"Review fixture: please shorten the first line.\",\"created_at\":\"<ts>\",\"updated_at\":\"<ts>\",\"done\":false,\"done_at\":\"\",\"done_by\":\"\"}]",
+              "id": "sr_review_fixture_1",
+              "status": "Tweaks Needed"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/functions/v1/write-diagnostics",
+          "headers": [
+            "content-type"
+          ],
+          "body": {
+            "action": "browser_claim",
+            "app_version": "<ts>",
+            "attempt": "<uuid>",
+            "automation": true,
+            "code": "legacy_tweak_confirmation_pending",
+            "env": {
+              "storage_kc": "<n>",
+              "storage_pct": "<n>"
+            },
+            "identifiers": {
+              "client_slug": "reviewfixtureclient"
+            },
+            "message": "legacy_tweak_confirmation_pending",
+            "operation": "comment",
+            "page": "client_link",
+            "status": 503,
+            "surface": "sxr"
+          }
+        }
+      ]
+    }
+  },
+  "functions": {
+    "_calReviewApprove": "cbb2d5c351b09ea61632832c217b83ffa30c20012c90397db8ec6eac17f48d5d",
+    "_calReviewRequestTweak": "dbe50f8b9cb7a672a84d9bae24aab4630fc5ec9e225a10703779ad58168e8b86",
+    "_sxrReviewApprove": "0a810cbec09553bcf7e16512528069b27c23c7e33ae8ed4b9d07aae41d6ac6d5",
+    "_sxrReviewRequestTweak": "b77582f5982e61ebd27eebfd663175e1e02fe0986a89520576ee9e9b28ec8d88",
+    "_writeUiGatewayPost": "2463b5dc6d0ff1d5f1cc8e645081484b53adb1ad5f0638dcf27e356308e502f3",
+    "_calUpsertFetch": "e4d9c943d76418299f3e85363f18f3b07fb2248770f06f3c6a0643d6687583c1",
+    "_calUpsertFetchClientLink": "aedfcd1267a3c91f9fb1deb61e3603ad22e38db039b2489aa2b8dec1b748f68c",
+    "_calUpsertFetchGuarded": "6593741d6a3cc14659d68a9cc01941617e515ca3bb5a7eafccf9c22f8515e4c2",
+    "_calUpsertFetchPinned": "1d2d4dc87ae681f12483e890c6df27106c28c28612081606f5b3de30a6bcc76d",
+    "_sxrUpsertFetch": "b88a95f4f0c044da4234bcb9e3ef892dba5a14b0fac92be2c45b573babee0aed",
+    "_sxrUpsertFetchClientLink": "0a3a71780d89e6360bd4755bf29eeab9ee54f0a54b24b1650a4e5c6d4b8d3900",
+    "_sxrUpsertFetchGuarded": "5f0aceb0b13a71a6138e9b8d53eabd028ea64e8fefff56034e8a626e3bb5d459",
+    "_sxrUpsertFetchPinned": "37e665bc62f6230268ce8d8a9354b1a73bd593be8ce37a4c69eeb72a6f553c7f"
+  }
+}

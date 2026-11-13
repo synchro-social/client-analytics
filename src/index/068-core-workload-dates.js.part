@@ -1,0 +1,133 @@
+    const WL_WORKLOAD_TIME_ZONE = 'America/Guatemala';
+    /*
+     * ONE FORMATTER, NOT ONE PER CALL.
+     *
+     * `new Intl.DateTimeFormat(...)` resolves locale and time-zone data on
+     * construction; `formatToParts` on an existing formatter is cheap. This
+     * function is called once per row while the Production list builds its
+     * HTML, so constructing a formatter inside it made the constructor a
+     * per-row cost. Measured here, 1,145 calls (the live Active tab):
+     * constructing each time 91.4ms, one hoisted formatter 9.8ms -- 9.3x. In
+     * the browser on the full estate the same change measured 395ms off a
+     * 739.6ms _prodRender().
+     *
+     * Safe to build once and keep: the formatter is stateless, and
+     * WL_WORKLOAD_TIME_ZONE is a module-level const assigned exactly once, so
+     * one instance stays correct for the life of the page. Built lazily rather
+     * than at parse time so a page that never renders a workload row never
+     * pays for it.
+     *
+     * The memo lives ON THE FUNCTION rather than in a neighbouring `let`, and
+     * that is not styling. Several suites compile this function on its own into
+     * an explicit scope (test/workload-tweak-exclusive-bucket.js,
+     * test/workload-linear-browser.js), so a free identifier beside it is a
+     * ReferenceError the moment they run -- which is exactly how the first
+     * version of this change announced itself. Keeping the state inside the
+     * function keeps it self-contained, and every extractor keeps working
+     * without being taught about a new global.
+     */
+    function wlWorkloadTodayISO(now) {
+        /* The no-argument form is "what day is it in the workload time zone",
+           asked once per sub-issue inside the classification loop and once per
+           card while rendering. It cannot change within a second, so it is
+           formatted at most once a second; an explicit `now` always formats
+           that instant and never touches the memo. */
+        if (now === undefined && wlWorkloadTodayISO._iso && Date.now() - wlWorkloadTodayISO._stamp < 1000) {
+            return wlWorkloadTodayISO._iso;
+        }
+        const formatter = wlWorkloadTodayISO._fmt || (wlWorkloadTodayISO._fmt = new Intl.DateTimeFormat('en-CA', {
+            timeZone: WL_WORKLOAD_TIME_ZONE,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }));
+        const parts = formatter.formatToParts(now || new Date());
+        const values = {};
+        for (const part of parts) {
+            if (part.type !== 'literal') values[part.type] = part.value;
+        }
+        const iso = `${values.year}-${values.month}-${values.day}`;
+        if (now === undefined) { wlWorkloadTodayISO._iso = iso; wlWorkloadTodayISO._stamp = Date.now(); }
+        return iso;
+    }
+    function wlTodayISO() {
+        const d = new Date();
+        return wlISO(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    function wlISO(y, m, d) {
+        return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+    function wlParseISO(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        return new Date(y, m - 1, d);
+    }
+    function wlIsWorkingDay(iso) {
+        const dow = wlParseISO(iso).getDay();
+        return dow !== 0 && dow !== 6;
+    }
+    /* Walking the calendar a day at a time is the single hottest thing the
+       capacity placement does: `firstFit` and `reshuffleFor` each walk up to
+       WL_PLACEMENT_WALK_LIMIT days, per candidate, per eviction set. It was
+       35.8% of a 97 s settle pass at live shape (profiled 2026-09-15) and it
+       is a pure function of (iso, n), so the walk is done once per pair. */
+    function wlAddWorkingDays(iso, n) {
+        const cache = wlAddWorkingDays._cache || (wlAddWorkingDays._cache = new Map());
+        const cacheKey = String(iso) + '|' + String(n);
+        const cached = cache.get(cacheKey);
+        if (cached !== undefined) return cached;
+        const d = wlParseISO(iso);
+        let added = 0;
+        while (added < n) {
+            d.setDate(d.getDate() + 1);
+            const dow = d.getDay();
+            if (dow !== 0 && dow !== 6) added++;
+        }
+        const out = wlISO(d.getFullYear(), d.getMonth(), d.getDate());
+        if (cache.size > 20000) cache.clear();
+        cache.set(cacheKey, out);
+        return out;
+    }
+    function wlSubWorkingDays(iso, n) {
+        const cache = wlSubWorkingDays._cache || (wlSubWorkingDays._cache = new Map());
+        const cacheKey = String(iso) + '|' + String(n);
+        const cached = cache.get(cacheKey);
+        if (cached !== undefined) return cached;
+        const d = wlParseISO(iso);
+        let removed = 0;
+        while (removed < n) {
+            d.setDate(d.getDate() - 1);
+            const dow = d.getDay();
+            if (dow !== 0 && dow !== 6) removed++;
+        }
+        const out = wlISO(d.getFullYear(), d.getMonth(), d.getDate());
+        if (cache.size > 4000) cache.clear();
+        cache.set(cacheKey, out);
+        return out;
+    }
+    function wlNextWorkingDay(iso) {
+        const d = wlParseISO(iso);
+        while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+        return wlISO(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    function wlIsWeekend(y, m, d) {
+        const dow = new Date(y, m, d).getDay();
+        return dow === 0 || dow === 6;
+    }
+    function wlWeekMondayISO(iso) {
+        const d = wlParseISO(iso);
+        const dow = d.getDay(); // 0=Sun..6=Sat
+        const diff = dow === 0 ? -6 : 1 - dow;
+        d.setDate(d.getDate() + diff);
+        return wlISO(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    /* The week Workload opens on. On a weekend the week that just ended is no
+       use for planning, and automatic and carried-over cards both land on the
+       coming Monday, so the default view is the coming week. */
+    function wlDefaultWeekStartISO(todayISO) {
+        const day = wlIsWorkingDay(todayISO) ? todayISO : wlAddWorkingDays(todayISO, 1);
+        return wlWeekMondayISO(day);
+    }
+export {
+  wlAddWorkingDays, wlDefaultWeekStartISO, wlISO, wlIsWeekend, wlIsWorkingDay, wlParseISO, wlSubWorkingDays, wlTodayISO,
+  wlWorkloadTodayISO
+};

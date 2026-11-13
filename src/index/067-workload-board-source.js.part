@@ -1,0 +1,2679 @@
+import {
+  LINEAR_ISSUES_CACHE_KEY, LINEAR_ISSUES_TTL_MS, LINEAR_ISSUES_WEBHOOK, WL_CACHED_BOARD_MAX_AGE_MS,
+  WL_LEGACY_CACHE_KEY, _wlV2Enabled, wlState
+} from './066-core-workload-state.js';
+import { wlIsActiveStatus, wlIsAllowedEditor, wlValidRfc3339Timestamp } from './069-workload-planning-helpers.js';
+import { wlCanonicalClient, wlIsAllowedClient } from './070-core-client-names.js';
+import { wlAutoPlanDate, wlPlanDate } from './071-workload-planner.js';
+import {
+  renderWorkloadAll, wlApplyData, wlClearBackgroundRefreshFailure, wlDueWriteRoute,
+  wlMarkBackgroundRefreshFailure, wlRefetchSilent
+} from './080-workload-render.js';
+import { wlClosePopover } from './090-workload-popovers.js';
+import {
+  CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL,
+  _syncviewRequireStaffIdentity, _syncviewStaffCan, _syncviewStaffIdentityClear,
+  _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad
+} from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { _calV2LoadLib } from './150-calendar-hydration-import.js';
+import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } from './210-production-state-writes.js';
+    function wlReadCache() {
+        try {
+            const raw = localStorage.getItem(LINEAR_ISSUES_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.fetchedAt || !Array.isArray(parsed.issues)) return null;
+            return parsed;
+        } catch { return null; }
+    }
+    function wlWriteCache(payload) {
+        try { localStorage.removeItem(WL_LEGACY_CACHE_KEY); } catch {}
+        let issues = Array.isArray(payload && payload.issues) ? payload.issues : [];
+        try {
+            // Only what wlApplyData can draw: active sub-issues and their parents.
+            const parents = new Set();
+            const subs = issues.filter(issue => issue && issue.isSubIssue && wlIsActiveStatus(issue));
+            for (const sub of subs) if (sub.parentId) parents.add(sub.parentId);
+            issues = issues.filter(issue => issue && (issue.isSubIssue
+                ? wlIsActiveStatus(issue) : parents.has(issue.id)));
+        } catch {}
+        // The editor roster (a few dozen short rows), only when it is complete,
+        // so a cached paint lists the same editors -- "Free" ones included --
+        // as the live board instead of adding them a moment later.
+        const roster = wlState.editorRosterStatus === 'ready' && Array.isArray(wlState.editorRoster)
+            ? wlState.editorRoster.map(m => ({ id: m.id, native_id: m.native_id, name: m.name, team: m.team }))
+            : undefined;
+        try {
+            localStorage.setItem(LINEAR_ISSUES_CACHE_KEY, JSON.stringify({ ...payload, issues, roster }));
+        } catch (error) {
+            // A write that fails must not leave the PREVIOUS board behind to be
+            // painted as if it were the last good one.
+            wlDropCache();
+            console.warn('[Workload] could not store the warm-start board; it will not be shown', error && error.name);
+        }
+    }
+    /* The roster saved with a cached board, checked with the same rules the
+       live snapshot applies (wlFetchNativeSnapshot); null if anything is off. */
+    function wlCachedRoster(cache) {
+        const roster = cache && cache.roster;
+        if (!Array.isArray(roster) || roster.length > 1000) return null;
+        const ids = new Set();
+        for (const m of roster) {
+            if (!m || typeof m.id !== 'string' || !m.id.trim() || ids.has(m.id)
+                || typeof m.native_id !== 'string' || !m.native_id.trim()
+                || typeof m.name !== 'string' || !m.name.trim()
+                || !['video', 'graphics'].includes(m.team)) return null;
+            ids.add(m.id);
+        }
+        return roster.map(m => ({ ...m }));
+    }
+    /* A cached board is painted only when it is recent enough to be useful. */
+    function wlCachedBoardUsable(cache) {
+        return !!(cache && Array.isArray(cache.issues) && cache.issues.length
+            && typeof cache.fetchedAt === 'number' && cache.fetchedAt <= Date.now()
+            && Date.now() - cache.fetchedAt < WL_CACHED_BOARD_MAX_AGE_MS);
+    }
+    /* A snapshot known to be INCOMPLETE must not be replayed.
+       A forced refresh writes whatever the Linear webhook returned straight
+       into this cache, short payload and all, and an ordinary load replays it
+       for the next five minutes -- so telling the owner to reload would have
+       handed them the same short board with the warning cleared, which is
+       worse than saying nothing (Codex review, PR 1404). Dropping it costs a network
+       read on the next boot and makes that instruction true: the reload misses
+       the cache, reads the complete mirror, and the board comes back whole. */
+    function wlDropCache() {
+        try { localStorage.removeItem(LINEAR_ISSUES_CACHE_KEY); } catch {}
+        try { localStorage.removeItem(WL_LEGACY_CACHE_KEY); } catch {}
+    }
+    function wlIsFresh(fetchedAt) {
+        return typeof fetchedAt === 'number' && (Date.now() - fetchedAt) < LINEAR_ISSUES_TTL_MS;
+    }
+
+    /* ===================================================================
+     * WORKLOAD v2 — Supabase-backed reads (clone of the samples-v2 / calendar-v2
+     * runtime). Hidden behind ?wl2=1 until the flip. Reads come from the
+     * workload_issues table (kept fresh by the reconcile + Linear webhook) over
+     * REST with a realtime subscription, instead of the live multi-workspace
+     * Linear sweep. ANY Supabase failure falls back to the linear-issues webhook,
+     * so v2 can never blank the board. Rollback for everyone = leave the default
+     * false; rollback for one browser = ?wl2=0.
+     * =================================================================== */
+    /* COLLECT, THEN FETCH ONCE (2026-10-06 findings, item 4). Every change
+       event made every open board download the whole snapshot (about 2 MB)
+       again, and the old trailing 500 ms debounce only merged events closer
+       than that. The first event now opens a 3-second window; every event inside it
+       rides along, and the window closes with ONE silent refetch. A read that
+       cannot start (one already running, a save in flight) re-opens the window
+       instead of dropping the change. The snapshot source (workload-plan,
+       `native_snapshot_v2`) has no per-item read, so "only the changed item" is
+       not available without an Edge Function change; this is the cost cut that
+       needs none. The board's comment stamp
+       (migrations/2026-10-06-production-comment-signal.sql) changes nothing the
+       board draws, so an UPDATE that moved only that stamp is skipped.
+       The window is 1 s, not 3 (2026-10-07 re-test, finding C): 3 s made one
+       change take about 5 s to show. 1 s still folds a burst into one download.
+       Reconnect waits are capped at 5 s, not 30 (finding D), so a screen that
+       lost its connection is back within seconds of the network returning. */
+    const WL_V2_RT_COLLECT_MS = 1000;
+    const WL_V2_RT_RETRY_BASE_MS = 1000;
+    const WL_V2_RT_RETRY_MAX_MS = 5000;
+    // Realtime auto-update is ON. It was gated off because the board read
+    // workload_issues, which the n8n reconcile re-wrote in full each run (to
+    // advance synced_at for the mark-sweep) — ~1 event per row per run, a flood
+    // for open boards. The native source writes only what changed, so the
+    // condition that comment named ("flip to true once the reconcile only
+    // writes changed rows") is satisfied by the source swap itself. The channel
+    // below is bound to public.deliverables + public.batches accordingly.
+    // Rollback: set this back to false and push; WL_V2_WATERMARK_POLL_MS still
+    // keeps the board fresh, just more slowly.
+    const WL_V2_REALTIME       = true;
+    // _wlV2Enabled and its keys live in core (066): the router reads the
+    // ?wl2 switch before it leaves the address, even before Workload loads.
+    // The old sticky mirror kill switch cannot reopen a provider read path.
+    function _wlV2Ready() { return !!CAL_SUPABASE_URL && !!CAL_SUPABASE_ANON_KEY; }
+
+    // Fast first paint: publish the (non-sensitive) issue rows and drop the
+    // skeleton as soon as the fast Supabase read returns, instead of blocking
+    // the whole cold load on the live-Linear weight-metadata sweep. Plans stay
+    // gated behind the fail-closed auth check (no early adoption), but every
+    // item is placed with the same automatic due−1-working-day estimate the
+    // post-plan board uses, so never-manually-planned items land in their final
+    // column and don't move; only manually-planned items settle when plans
+    // arrive, and weights refine in place. Default ON with a sticky per-browser
+    // kill switch mirroring ?wl2: ?wlfast=0 forces the original block-until-
+    // metadata behavior, ?wlfast=1 clears the opt-out. Flip WL_FAST_PAINT_DEFAULT
+    // to false to disable for everyone (lossless — it only reorders paint).
+    const WL_FAST_PAINT_DEFAULT = true;
+    const WL_FAST_PAINT_KILL_KEY = 'syncview_workload_fastpaint_off';
+    let _wlFastPaintFlagCache = null;
+    function _wlFastPaintEnabled() {
+        if (_wlFastPaintFlagCache !== null) return _wlFastPaintFlagCache;
+        let on = WL_FAST_PAINT_DEFAULT;
+        try {
+            const q = new URLSearchParams(svRoute.search()).get('wlfast');
+            if (q === '1' || q === 'true') { on = true; localStorage.removeItem(WL_FAST_PAINT_KILL_KEY); }
+            else if (q === '0' || q === 'false') { on = false; localStorage.setItem(WL_FAST_PAINT_KILL_KEY, '1'); }
+            else { on = WL_FAST_PAINT_DEFAULT && (localStorage.getItem(WL_FAST_PAINT_KILL_KEY) !== '1'); }
+        } catch { on = WL_FAST_PAINT_DEFAULT; }
+        _wlFastPaintFlagCache = on;
+        return on;
+    }
+
+    let _wlV2ClientObj = null, _wlV2ClientPromise = null;
+    function _wlV2Client() {
+        if (!_wlV2Ready()) return Promise.resolve(null);
+        if (_wlV2ClientObj) return Promise.resolve(_wlV2ClientObj);
+        if (_wlV2ClientPromise) return _wlV2ClientPromise;
+        // Reuse the calendar's generic supabase-js UMD loader so the lib loads at most once.
+        _wlV2ClientPromise = _calV2LoadLib().then(lib => {
+            if (!lib || !lib.createClient) return null;
+            _wlV2ClientObj = lib.createClient(CAL_SUPABASE_URL, CAL_SUPABASE_ANON_KEY, {
+                auth: { persistSession: false, autoRefreshToken: false },
+                realtime: { params: { eventsPerSecond: 5 } }
+            });
+            return _wlV2ClientObj;
+        }).catch(e => { console.warn('[Workload v2] supabase-js init failed', e); _wlV2ClientPromise = null; return null; });
+        return _wlV2ClientPromise;
+    }
+
+    // Map a snake_case workload_issues row to the camelCase issue shape the
+    // board consumes (identical to what the linear-issues endpoint returns).
+    function _wlV2MapRow(r) {
+        return {
+            id: r.id,
+            identifier: r.identifier,
+            title: r.title,
+            url: r.url,
+            isSubIssue: !!r.is_sub_issue,
+            parentId: r.parent_id,
+            parentIdentifier: r.parent_identifier,
+            dueDate: r.due_date,
+            createdAt: r.linear_created_at,
+            updatedAt: r.linear_updated_at,
+            syncedAt: r.synced_at,
+            sortOrder: r.sort_order,
+            status: r.status,
+            statusType: r.status_type,
+            teamKey: r.team_key,
+            teamName: r.team_name,
+            assigneeId: r.assignee_id,
+            assigneeName: r.assignee_name,
+            assigneeEmail: r.assignee_email,
+            clientName: r.client_name,
+        };
+    }
+
+    // Background refreshes compare only fields that can change what Workload
+    // renders. Reconcile/audit timestamps are deliberately excluded: synced_at
+    // advances on every sweep even when the issue itself is unchanged, while
+    // createdAt/updatedAt are not displayed anywhere on this view.
+    function wlRenderableIssueProjection(issues) {
+        const source = Array.isArray(issues) ? issues : [];
+        const subs = source.filter(issue => issue && issue.isSubIssue
+            && wlIsActiveStatus(issue)
+            && wlIssueClientAllowed(issue)
+            && (!issue.assigneeId || wlIssueEditorAllowed(issue)));
+        const parentIds = new Set(subs.map(issue => String(issue.parentId || '')).filter(Boolean));
+        return subs.concat(source.filter(issue => issue && !issue.isSubIssue && parentIds.has(String(issue.id || ''))));
+    }
+
+    function wlIssueBusinessFingerprint(issues) {
+        const rows = wlRenderableIssueProjection(issues).map(issue => [
+            String(issue && issue.id || ''),
+            String(issue && issue.identifier || ''),
+            String(issue && issue.title || ''),
+            String(issue && issue.url || ''),
+            issue && issue.isSubIssue === true,
+            String(issue && issue.parentId || ''),
+            String(issue && issue.parentIdentifier || ''),
+            issue && issue.dueDate ? String(issue.dueDate).slice(0, 10) : '',
+            String(issue && issue.sortOrder != null ? issue.sortOrder : ''),
+            String(issue && issue.status || ''),
+            String(issue && issue.statusType || ''),
+            String(issue && issue.teamKey || ''),
+            String(issue && issue.teamName || ''),
+            String(issue && issue.assigneeId || ''),
+            String(issue && issue.assigneeName || ''),
+            String(issue && issue.assigneeEmail || ''),
+            wlCanonicalClient(issue && issue.clientName || '') || String(issue && issue.clientName || '')
+        ]).sort((a, b) => a[0].localeCompare(b[0]));
+        return JSON.stringify(rows);
+    }
+
+    function wlPlanBusinessFingerprint(plans, issues) {
+        const issueIds = new Set(wlRenderableIssueProjection(issues)
+            .filter(issue => issue && issue.isSubIssue)
+            .map(issue => String(issue.id || '')));
+        const entries = plans && typeof plans.entries === 'function' ? [...plans.entries()] : [];
+        return JSON.stringify(entries
+            .filter(([issueId]) => issueIds.has(String(issueId)))
+            .map(([issueId, planDate]) => [String(issueId), String(planDate || '').slice(0, 10)])
+            .sort((a, b) => a[0].localeCompare(b[0])));
+    }
+
+    function wlMetadataBusinessFingerprint(metadata, issues) {
+        const issueIds = new Set(wlRenderableIssueProjection(issues)
+            .filter(issue => issue && issue.isSubIssue)
+            .map(issue => String(issue.id || '')));
+        const entries = metadata && typeof metadata.entries === 'function' ? [...metadata.entries()] : [];
+        return JSON.stringify(entries
+            .filter(([issueId]) => issueIds.has(String(issueId)))
+            .map(([issueId, value]) => [
+                String(issueId),
+                String(value && value.label || ''),
+                Number(value && value.weight) || 0,
+                String(value && value.color || '').toUpperCase()
+            ])
+            .sort((a, b) => a[0].localeCompare(b[0])));
+    }
+
+    function wlBackgroundBusinessFingerprint() {
+        return [
+            wlIssueBusinessFingerprint(wlState.issueSnapshot),
+            wlPlanBusinessFingerprint(wlState.planByIssueId, wlState.issueSnapshot),
+            wlMetadataBusinessFingerprint(wlState.workloadByIssueId, wlState.issueSnapshot)
+        ].join('\n');
+    }
+    // Read every ACTIVE row. Supabase caps a single response at 1000 rows, so we
+    // page with limit/offset until a short page — otherwise the board would
+    // silently miss issues beyond the first 1000.
+    const WL_V2_PAGE_ROWS = 1000;   // PostgREST's server-side max-rows cap
+    function _wlV2IssuesHeaders(withCount) {
+        const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+        // `count=exact` makes PostgREST put the total on Content-Range
+        // ("0-999/2128"), which is what lets every later page go out at once.
+        if (withCount) headers.Prefer = 'count=exact';
+        return headers;
+    }
+    async function _wlV2ReadPage(resp) {
+        if (!resp.ok) throw new Error('Supabase HTTP ' + resp.status);
+        const rows = await resp.json();
+        if (!Array.isArray(rows)) throw new Error('Supabase: unexpected payload');
+        return rows;
+    }
+    /*
+     * ONE ROUND TRIP OF LATENCY, NOT ONE PER PAGE.
+     *
+     * The mirror holds ~2,100 active rows and the server caps a page at
+     * 1,000, so this read used to be three ~660 KB round trips one after
+     * another (~0.65 s each from a datacenter, more from a laptop): the
+     * single largest slice of the Workload cold boot, measured 2026-09-15.
+     * Page 0 now asks for the exact count and every remaining page is
+     * requested in parallel. When the URL booted straight into #workload,
+     * the head script has page 0 in flight already (window.__wlEarlyIssues,
+     * started before this 5 MB document finished parsing); it is adopted
+     * once and cleared so a later refresh never re-reads a stale response.
+     * The source is unchanged: this is still the board's read of
+     * `workload_issues` (test/workload-native-view-contract.js pins it).
+     */
+    async function _wlV2FetchIssues() {
+        const base = CAL_SUPABASE_URL + '/rest/v1/workload_issues?select=*&active=eq.true&order=id.asc&limit=' + WL_V2_PAGE_ROWS + '&offset=';
+        let first = null;
+        try {
+            const early = window.__wlEarlyIssues;
+            if (early && typeof early.then === 'function') {
+                window.__wlEarlyIssues = null;
+                first = await early;
+            }
+        } catch { first = null; }
+        if (!first) first = await fetch(base + '0', { cache: 'no-store', headers: _wlV2IssuesHeaders(true) });
+        let all = await _wlV2ReadPage(first);
+        if (all.length >= WL_V2_PAGE_ROWS) {
+            const range = String(first.headers.get('content-range') || '');
+            const total = Number((range.split('/')[1] || '').trim());
+            const cap = 50 * WL_V2_PAGE_ROWS;                 // hard cap 50k rows
+            if (Number.isFinite(total) && total > all.length) {
+                const offsets = [];
+                for (let offset = WL_V2_PAGE_ROWS; offset < Math.min(total, cap); offset += WL_V2_PAGE_ROWS) offsets.push(offset);
+                const pages = await Promise.all(offsets.map(offset =>
+                    fetch(base + offset, { cache: 'no-store', headers: _wlV2IssuesHeaders(false) }).then(_wlV2ReadPage)));
+                for (const rows of pages) all = all.concat(rows);
+            } else {
+                // No usable count header: the original serial walk, unchanged.
+                for (let offset = WL_V2_PAGE_ROWS, guard = 1; guard < 50; guard++, offset += WL_V2_PAGE_ROWS) {
+                    const rows = await _wlV2ReadPage(await fetch(base + offset, { cache: 'no-store', headers: _wlV2IssuesHeaders(false) }));
+                    all = all.concat(rows);
+                    if (rows.length < WL_V2_PAGE_ROWS) break;
+                }
+            }
+        }
+        return all.map(_wlV2MapRow);
+    }
+
+    /* ===================================================================
+     * WORKLOAD NATIVE SOURCE — step 2 of docs/ops/WORKLOAD_NATIVE_SOURCE.md.
+     *
+     * `?wlnative=1` reads `workload_issues_native_v1` ALONGSIDE the Linear-derived
+     * table and reports the difference. It does NOT change what the board renders,
+     * and that restraint is the design rather than caution:
+     *
+     *   - The scope doc asks step 2 for "both sources readable side by side, so
+     *     the diff is measured on real data instead of argued about", and step 3
+     *     is reconciling that diff to zero. Measurement is the deliverable here.
+     *   - A source SWAP cannot be done safely yet. `public.workload_plan` is
+     *     keyed on the LINEAR issue uuid and `workload-plan`'s
+     *     `requireWritableIssue()` validates every write against
+     *     `workload_issues`. A deliverable that has never been mirrored has no
+     *     Linear uuid at all, so swapping the read would put rows on the board
+     *     whose plan day silently fails to save -- a drag that looks like it
+     *     worked. That is scope §6.1's owner decision plus a key migration, not
+     *     a flag.
+     *
+     * So this reads, compares, and prints. It never touches `wlState`, never
+     * renders, and any failure is logged and dropped.
+     * =================================================================== */
+    const WL_NATIVE_VIEW = 'workload_issues_native_v1';
+    // Deliberately NOT sticky, unlike ?wl2. A kill switch has to survive a
+    // reload; a diagnostic that silently stayed on would keep spending two
+    // reads per board load long after whoever typed it had forgotten.
+    function _wlNativeDiffEnabled() {
+        try {
+            const q = new URLSearchParams(svRoute.search()).get('wlnative');
+            return q === '1' || q === 'true';
+        } catch { return false; }
+    }
+
+    async function _wlNativeFetchRows() {
+        const base = CAL_SUPABASE_URL + '/rest/v1/' + WL_NATIVE_VIEW
+            + '?select=*&active=eq.true&order=id.asc&limit=1000&offset=';
+        const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+        let from = 0, all = [];
+        for (let guard = 0; guard < 50; guard++) {        // same hard cap as the v2 read
+            const resp = await fetch(base + from, { cache: 'no-store', headers });
+            if (!resp.ok) throw new Error('Supabase HTTP ' + resp.status);
+            const rows = await resp.json();
+            if (!Array.isArray(rows)) throw new Error('Supabase: unexpected payload');
+            all = all.concat(rows);
+            if (rows.length < 1000) break;
+            from += 1000;
+        }
+        return all;
+    }
+
+    /* Fields NOT compared, each because the two sources are supposed to differ
+       there. Listed in the report itself so a zero diff is never read as "these
+       are identical" when it means "these agree about what we checked".
+         id / parent_id  -- the identity decision (scope §6.1) is still open, so
+                            the native side answers both and neither is wrong.
+         url             -- points at Linear on both sides today; scope §6.2.
+         assignee_id     -- different namespaces: a Linear user id against a
+                            team_members uuid. The board filters editors by NAME,
+                            so this changes nothing that renders.
+         parent_identifier -- a batch NAME natively, a Linear issue identifier
+                            there. Search text, by design.
+         linear_created_at / linear_updated_at / synced_at -- not displayed, and
+                            the board's own comment excludes them from
+                            renderable comparisons. */
+    const WL_NATIVE_DIFF_EXCLUDED = Object.freeze([
+        'id', 'parent_id', 'url', 'assignee_id', 'parent_identifier',
+        'linear_created_at', 'linear_updated_at', 'synced_at', 'sort_order',
+    ]);
+    const WL_NATIVE_DIFF_FIELDS = Object.freeze([
+        'title', 'status', 'status_type', 'team_key', 'team_name',
+        'assignee_name', 'assignee_email', 'client_name', 'due_date',
+    ]);
+    const WL_NATIVE_DIFF_SAMPLE = 25;
+
+    function _wlNativeCell(row, field) {
+        const raw = row && row[field] != null ? String(row[field]) : '';
+        // `status` is compared case- and space-insensitively on purpose: the
+        // live Linear table holds 'For Client approval' AND 'For Client Approval'
+        // AND 'Tweak Needed ' with a trailing space, and the board itself reads
+        // it through wlNormStatus. A spelling difference is counted separately
+        // rather than reported as drift, because it is the thing the native
+        // source exists to end.
+        if (field === 'status') return raw.trim().toLowerCase();
+        if (field === 'due_date') return raw.slice(0, 10);
+        return raw.trim();
+    }
+
+    /* Pure, so it can be executed by a test over fixtures rather than only read.
+       Takes the two raw row sets and answers what differs. */
+    function _wlNativeDiffReport(linearRows, nativeRows) {
+        const linear = Array.isArray(linearRows) ? linearRows : [];
+        const native = Array.isArray(nativeRows) ? nativeRows : [];
+        const isSub = r => !!(r && (r.is_sub_issue === true || r.is_sub_issue === 'true'));
+
+        const linearSubs = linear.filter(isSub);
+        const nativeSubs = native.filter(isSub);
+
+        /* Keyed on the LINEAR uuid, which is the only identifier both sides
+           share today. A native row without one has never been mirrored and
+           cannot be matched -- that is a finding, not a failure to compare. */
+        const linearById = new Map();
+        for (const row of linearSubs) {
+            const key = row && row.id != null ? String(row.id) : '';
+            if (key) linearById.set(key, row);
+        }
+        const neverMirrored = [];
+        const nativeById = new Map();
+        for (const row of nativeSubs) {
+            const key = row && row.linear_id != null ? String(row.linear_id) : '';
+            if (!key) { neverMirrored.push(String(row && row.identifier || row && row.id || '')); continue; }
+            nativeById.set(key, row);
+        }
+
+        const nativeOnly = [], linearOnly = [], differing = [];
+        let spellingOnly = 0;
+        for (const [key, row] of nativeById) {
+            if (!linearById.has(key)) nativeOnly.push(String(row.identifier || key));
+        }
+        for (const [key, row] of linearById) {
+            if (!nativeById.has(key)) linearOnly.push(String(row.identifier || key));
+        }
+        for (const [key, nativeRow] of nativeById) {
+            const linearRow = linearById.get(key);
+            if (!linearRow) continue;
+            if (String(linearRow.status || '') !== String(nativeRow.status || '')
+                && _wlNativeCell(linearRow, 'status') === _wlNativeCell(nativeRow, 'status')) spellingOnly++;
+            for (const field of WL_NATIVE_DIFF_FIELDS) {
+                const a = _wlNativeCell(linearRow, field);
+                const b = _wlNativeCell(nativeRow, field);
+                if (a !== b) differing.push({ identifier: String(linearRow.identifier || key), field, linear: a, native: b });
+            }
+        }
+
+        // Truncation is REPORTED, never silent: a capped list that looks
+        // complete is how a diff gets called clean.
+        const cap = (list) => ({ count: list.length, sample: list.slice(0, WL_NATIVE_DIFF_SAMPLE), truncated: Math.max(0, list.length - WL_NATIVE_DIFF_SAMPLE) });
+
+        return {
+            linear: { rows: linear.length, subIssues: linearSubs.length, parents: linear.length - linearSubs.length },
+            native: { rows: native.length, subIssues: nativeSubs.length, parents: native.length - nativeSubs.length },
+            // Expected to be non-empty: OPEN_REPAIRS item 95 measured 40 live
+            // deliverables on active-roster clients whose Linear issues were
+            // archived, so the board cannot see them. They are the acceptance
+            // test for step 3, not an incident.
+            nativeOnly: cap(nativeOnly),
+            linearOnly: cap(linearOnly),
+            neverMirrored: cap(neverMirrored),
+            differing: cap(differing),
+            statusSpellingOnly: spellingOnly,
+            comparedFields: WL_NATIVE_DIFF_FIELDS.slice(),
+            excludedFields: WL_NATIVE_DIFF_EXCLUDED.slice(),
+        };
+    }
+
+    /* Reads both sources and prints the report. Exposed on `window` so it can
+       be run by hand without the query flag. Never throws into a caller. */
+    window.wlNativeDiff = async function wlNativeDiff() {
+        if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) {
+            console.warn('[workload native] no Supabase credentials in this browser');
+            return null;
+        }
+        try {
+            const base = CAL_SUPABASE_URL + '/rest/v1/workload_issues?select=*&active=eq.true&order=id.asc&limit=1000&offset=';
+            const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+            let from = 0, linearRows = [];
+            for (let guard = 0; guard < 50; guard++) {
+                const resp = await fetch(base + from, { cache: 'no-store', headers });
+                if (!resp.ok) throw new Error('workload_issues HTTP ' + resp.status);
+                const rows = await resp.json();
+                if (!Array.isArray(rows)) throw new Error('workload_issues: unexpected payload');
+                linearRows = linearRows.concat(rows);
+                if (rows.length < 1000) break;
+                from += 1000;
+            }
+            const nativeRows = await _wlNativeFetchRows();
+            const report = _wlNativeDiffReport(linearRows, nativeRows);
+            console.log('[workload native] source diff', report);
+            return report;
+        } catch (e) {
+            // A missing view is the expected answer until the migration is
+            // applied, and it must read as that rather than as a broken board.
+            const msg = String((e && e.message) || e);
+            console.warn('[workload native] diff unavailable: ' + msg
+                + (/404|PGRST205|Not Found/i.test(msg)
+                    ? ' — apply migrations/2026-09-02-workload-native-view.sql first; the board is unaffected either way.'
+                    : ''));
+            return null;
+        }
+    };
+
+    // Realtime: one global channel on the NATIVE tables the board now reads,
+    // public.deliverables and public.batches. A change coalesces into one
+    // debounced silent refetch. Background work never blanks the calendar.
+    // Both tables are already `replica identity full`, already in the
+    // `supabase_realtime` publication, and already anon-readable under a
+    // `using (true)` policy (migrations/2026-07-06-b1-linear-data-model.sql
+    // :674-680, :694-695, :725-746), so this adds no exposure and needs no
+    // migration.
+    //
+    // The poll behind it is now a SAFETY NET, not the freshness mechanism.
+    // _wlV2CheckWatermark no longer reads a one-row synced_at watermark — it
+    // calls wlRefetchSilent() unconditionally, and each of those is a
+    // workload-plan POST that reads the whole snapshot. At 60s that is a
+    // full-population read every minute per open board against an 8s
+    // WL_PLAN_READ_TIMEOUT_MS. With realtime carrying the updates, 5 minutes
+    // is the catch-up interval for missed events (dropped socket, suspended
+    // tab), not the update path.
+    const WL_V2_WATERMARK_POLL_MS = 5 * 60 * 1000;
+    let _wlV2Channel = null, _wlV2RtTimer = null, _wlV2SubscribedOnce = false;
+    let _wlV2WatermarkTimer = null, _wlV2WatermarkBusy = false;
+    let _wlV2RetryTimer = null, _wlV2RetryAttempt = 0, _wlV2RetrySerial = 0;
+    /* True for an UPDATE whose only change is the comment stamp. Needs the
+       full old image (both tables are `replica identity full`); with a partial
+       one it answers false, which is the safe direction (a refetch). */
+    function _wlV2IsCommentStampOnly(payload) {
+        if (!payload || String(payload.eventType || '') !== 'UPDATE') return false;
+        const n = payload.new, o = payload.old;
+        if (!n || !o || typeof n !== 'object' || typeof o !== 'object') return false;
+        if (!Object.prototype.hasOwnProperty.call(n, 'comments_changed_at')) return false;
+        if (String(n.comments_changed_at || '') === String(o.comments_changed_at || '')) return false;
+        const keys = new Set(Object.keys(n).concat(Object.keys(o)));
+        for (const k of keys) {
+            if (k === 'comments_changed_at') continue;
+            if (!Object.prototype.hasOwnProperty.call(n, k) || !Object.prototype.hasOwnProperty.call(o, k)) return false;
+            if (JSON.stringify(n[k]) !== JSON.stringify(o[k])) return false;
+        }
+        return true;
+    }
+    function _wlV2OnRealtimeChange(payload) {
+        if (!document.querySelector('.workload-view')) return;
+        if (payload && _wlV2IsCommentStampOnly(payload)) return;
+        // Collect: the first event opens the window, the rest ride along.
+        if (_wlV2RtTimer) return;
+        _wlV2RtTimer = setTimeout(function collectTick() {
+            _wlV2RtTimer = null;
+            if (!document.querySelector('.workload-view')) return;
+            // A read already running may have started before these changes;
+            // a save in flight blocks the read. Either way, keep the change.
+            if (_wlV2WatermarkBusy || wlState.loading || wlState.refreshing
+                || _wlPlanWriteInFlight.size || _wlDueWriteInFlight.size) {
+                _wlV2RtTimer = setTimeout(collectTick, WL_V2_RT_COLLECT_MS);
+                return;
+            }
+            _wlV2CheckWatermark();
+        }, WL_V2_RT_COLLECT_MS);
+    }
+    /* RE-SUBSCRIBE AFTER A DROP (2026-10-06 findings, item 5): a channel that
+       reports CHANNEL_ERROR or TIMED_OUT is replaced by a new one after a
+       backoff (1 s, 2 s, 4 s ... 30 s), and at once when the browser is back
+       online. Its SUBSCRIBED runs the usual catch-up refetch. */
+    function _wlV2ScheduleResubscribe(immediate) {
+        if (_wlV2RetryTimer) {
+            if (!immediate) return;
+            clearTimeout(_wlV2RetryTimer);
+            _wlV2RetryTimer = null;
+        }
+        const delay = immediate ? 0 : Math.min(WL_V2_RT_RETRY_MAX_MS, WL_V2_RT_RETRY_BASE_MS * Math.pow(2, _wlV2RetryAttempt++));
+        _wlV2RetryTimer = setTimeout(() => {
+            _wlV2RetryTimer = null;
+            if (!document.querySelector('.workload-view')) return;
+            const old = _wlV2Channel;
+            _wlV2Channel = null;   // its late callbacks are now ignored
+            if (old) {
+                try {
+                    if (_wlV2ClientObj && typeof _wlV2ClientObj.removeChannel === 'function') _wlV2ClientObj.removeChannel(old);
+                    else if (typeof old.unsubscribe === 'function') old.unsubscribe();
+                } catch (e) {}
+            }
+            // subscribedOnce stays true, so the new SUBSCRIBED is a catch-up.
+            _wlV2EnsureSubscribed();
+        }, delay);
+    }
+    try {
+        window.addEventListener('online', () => {
+            if (_wlV2Channel && document.querySelector('.workload-view')) { _wlV2RetryAttempt = 0; _wlV2ScheduleResubscribe(true); }
+        });
+    } catch (e) {}
+    async function _wlV2EnsureSubscribed() {
+        if (!WL_V2_REALTIME) return;            // one-line rollback lever (see note above)
+        if (_wlPlanLive && _wlV2Ready()) _wlPlanLive.ensure();
+        if (!_wlV2Ready() || _wlV2Channel) return;
+        const client = await _wlV2Client();
+        if (!client || !document.querySelector('.workload-view')) return; // left during lib load
+        try {
+            // A replacement after a drop gets a fresh topic: supabase-js hands
+            // back the channel it still holds for a topic.
+            const topic = 'workload_native' + (_wlV2RetrySerial ? '~' + _wlV2RetrySerial : '');
+            _wlV2RetrySerial++;
+            const channel = client
+                .channel(topic)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'deliverables' }, (payload) => _wlV2OnRealtimeChange(payload))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'batches' }, (payload) => _wlV2OnRealtimeChange(payload));
+            _wlV2Channel = channel;
+            channel.subscribe((status) => {
+                    if (_wlV2Channel !== channel) return;   // a replaced or torn-down channel
+                    if (status === 'SUBSCRIBED') {
+                        // A re-subscribe means the socket dropped (suspended tab woke up);
+                        // realtime doesn't replay missed events, so pull a catch-up snapshot.
+                        // Skip the FIRST subscribe — the load that opened the channel is current.
+                        _wlV2RetryAttempt = 0;
+                        if (_wlV2RetryTimer) { clearTimeout(_wlV2RetryTimer); _wlV2RetryTimer = null; }
+                        if (_wlV2SubscribedOnce) _wlV2OnRealtimeChange();
+                        _wlV2SubscribedOnce = true;
+                    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                        console.warn('[Workload v2] realtime status:', status);
+                        if (status !== 'CLOSED') _wlV2ScheduleResubscribe(false);
+                    }
+                });
+        } catch (e) {
+            console.warn('[Workload v2] realtime subscribe failed', e);
+            _wlV2Channel = null;
+        }
+    }
+    async function _wlV2FetchLatestWatermark() {
+        if (!_wlV2Ready()) return '';
+        const url = CAL_SUPABASE_URL + '/rest/v1/workload_issues?select=synced_at&active=eq.true&order=synced_at.desc&limit=1';
+        const resp = await fetch(url, {
+            cache: 'no-store',
+            headers: {
+                apikey: CAL_SUPABASE_ANON_KEY,
+                Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                Accept: 'application/json'
+            }
+        });
+        if (!resp.ok) throw new Error('Workload watermark HTTP ' + resp.status);
+        const rows = await resp.json();
+        return String(Array.isArray(rows) && rows[0] && rows[0].synced_at || '');
+    }
+    async function _wlV2CheckWatermark() {
+        if (_wlV2WatermarkBusy || document.hidden || !document.querySelector('.workload-view')) return;
+        if (wlState.loading || wlState.refreshing || _wlPlanWriteInFlight.size || _wlDueWriteInFlight.size) return;
+        _wlV2WatermarkBusy = true;
+        try { await wlRefetchSilent(); }
+        finally { _wlV2WatermarkBusy = false; }
+    }
+    async function _wlLegacyCheckWatermark() {
+        if (_wlV2WatermarkBusy || document.hidden || !document.querySelector('.workload-view')) return;
+        if (wlState.loading || wlState.refreshing || wlState.planStatus === 'loading' || wlState.planStatus === 'refreshing') return;
+        _wlV2WatermarkBusy = true;
+        try {
+            const latest = await _wlV2FetchLatestWatermark();
+            if (!latest) {
+                wlClearBackgroundRefreshFailure();
+                return;
+            }
+            if (!wlState.sourceSyncedAt) {
+                wlState.sourceSyncedAt = latest;
+                wlClearBackgroundRefreshFailure();
+                return;
+            }
+            if (Date.parse(latest) > Date.parse(wlState.sourceSyncedAt)) {
+                const refreshed = await wlRefetchSilent();
+                if (refreshed === true && (!wlState.sourceSyncedAt || Date.parse(latest) > Date.parse(wlState.sourceSyncedAt))) {
+                    wlState.sourceSyncedAt = latest;
+                }
+            } else {
+                wlClearBackgroundRefreshFailure();
+            }
+        } catch (error) {
+            console.warn('[Workload v2] watermark poll failed', error);
+            wlMarkBackgroundRefreshFailure(error);
+        } finally {
+            _wlV2WatermarkBusy = false;
+        }
+    }
+    function _wlV2EnsureWatermarkPoll() {
+        if (!_wlV2Ready() || _wlV2WatermarkTimer) return;
+        _wlV2WatermarkTimer = setInterval(_wlV2CheckWatermark, WL_V2_WATERMARK_POLL_MS);
+    }
+    function _wlV2Teardown() {
+        if (_wlV2RtTimer) { clearTimeout(_wlV2RtTimer); _wlV2RtTimer = null; }
+        if (_wlV2RetryTimer) { clearTimeout(_wlV2RetryTimer); _wlV2RetryTimer = null; }
+        _wlV2RetryAttempt = 0;
+        if (_wlV2WatermarkTimer) { clearInterval(_wlV2WatermarkTimer); _wlV2WatermarkTimer = null; }
+        _wlV2WatermarkBusy = false;
+        const dropping = _wlV2Channel;
+        _wlV2Channel = null;   // cleared first, so the CLOSED it reports is ignored
+        if (dropping) {
+            try {
+                if (_wlV2ClientObj && typeof _wlV2ClientObj.removeChannel === 'function') _wlV2ClientObj.removeChannel(dropping);
+                else if (typeof dropping.unsubscribe === 'function') dropping.unsubscribe();
+            } catch {}
+        }
+        _wlV2SubscribedOnce = false;
+        if (_wlPlanLive) _wlPlanLive.teardown();
+    }
+
+    /* Plan-day changes reach other open Workload pages in about a second.
+       `workload_plan` is private (not in the realtime publication, no anon or
+       authenticated grants) and must stay that way, so this does NOT stream
+       rows. After a confirmed save, the writer sends a Supabase Realtime
+       BROADCAST carrying only an opaque hint ({kind, at, from}) — no issue id,
+       client, card title or date. Every open board listens and, on a hint that
+       is not its own echo, re-reads through the existing authorized path
+       (_wlV2CheckWatermark -> wlRefetchSilent -> workload-plan), coalesced.
+       Same-browser tabs also get a `storage` hint, since a tab's own broadcast
+       may not loop back to its siblings. The 5-minute poll stays as the net.
+       Pure factory so test/workload-plan-live.js can drive it with mocks. */
+    function wlCreatePlanLive(opts) {
+        const o = opts || {};
+        const debounceMs = o.debounceMs == null ? 600 : o.debounceMs;
+        const sendCoalesceMs = o.sendCoalesceMs == null ? 250 : o.sendCoalesceMs;
+        const storageKey = o.storageKey || 'syncview.workload.plan-live.v1';
+        const from = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+        const st = { channelStatus: 'idle', subscribedOnce: false, lastError: '', sent: 0, sendFailed: 0,
+            received: 0, echoesIgnored: 0, refreshes: 0, catchUps: 0, lastReceivedAt: '',
+            rejected: 0, throttled: 0, busyGaveUp: 0 };
+        let channel = null, client = null, recvTimer = null, sendTimer = null, opening = null;
+        // Broadcast is a PUBLIC channel: anyone with the publishable key can send
+        // to it. So broadcast-triggered re-reads are strictly validated and
+        // rate-limited to one per minRemoteIntervalMs per page; a hint inside the
+        // window schedules exactly one re-read at the window's end. The storage
+        // signal cannot come from outside this browser and is not throttled.
+        const minRemoteIntervalMs = o.minRemoteIntervalMs == null ? 10000 : o.minRemoteIntervalMs;
+        const busyRetryMs = o.busyRetryMs == null ? 2000 : o.busyRetryMs;
+        const busyRetryMax = o.busyRetryMax == null ? 30 : o.busyRetryMax;
+        const clock = typeof o.now === 'function' ? o.now : () => Date.now();
+        let lastRemoteRunAt = -Infinity, dirty = false, busyTries = 0;
+        function runRefresh() {
+            recvTimer = null;
+            // Busy (loading, manual refresh, own write): the existing check would
+            // return early and forget the hint. Keep it dirty and retry, bounded.
+            if (o.canRun && !o.canRun()) {
+                dirty = true;
+                if (busyTries++ < busyRetryMax) recvTimer = setTimeout(runRefresh, busyRetryMs);
+                else { dirty = false; busyTries = 0; st.busyGaveUp++; }
+                return;
+            }
+            dirty = false; busyTries = 0;
+            st.refreshes++;
+            try { const p = o.onRemote && o.onRemote(); if (p && p.catch) p.catch(() => {}); } catch {}
+        }
+        function scheduleRefresh(throttled) {
+            let delay = debounceMs;
+            if (throttled) {
+                const now = clock();
+                const earliest = lastRemoteRunAt + minRemoteIntervalMs;
+                if (now < earliest) {
+                    st.throttled++;
+                    if (recvTimer) return;           // one pending re-read already covers it
+                    delay = Math.max(debounceMs, earliest - now);
+                }
+                lastRemoteRunAt = Math.max(now + delay, lastRemoteRunAt);
+            }
+            if (recvTimer) clearTimeout(recvTimer);
+            busyTries = 0;
+            recvTimer = setTimeout(runRefresh, delay);
+        }
+        function validHint(hint) {
+            if (!hint || typeof hint !== 'object' || Array.isArray(hint)) return false;
+            const keys = Object.keys(hint);
+            if (keys.length !== 3 || keys.some(k => k !== 'kind' && k !== 'at' && k !== 'from')) return false;
+            if (hint.kind !== 'plan') return false;
+            if (typeof hint.at !== 'string' || hint.at.length > 40 || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(hint.at)) return false;
+            if (typeof hint.from !== 'string' || !/^[a-z0-9]{8,40}$/.test(hint.from)) return false;
+            return true;
+        }
+        function receive(msg, viaStorage) {
+            const hint = viaStorage ? msg : (msg && typeof msg === 'object' ? msg.payload : null);
+            if (!validHint(hint)) { st.rejected++; return false; }
+            if (hint.from === from) { st.echoesIgnored++; return false; }
+            st.received++;
+            st.lastReceivedAt = new Date().toISOString();
+            scheduleRefresh(!viaStorage);
+            return true;
+        }
+        function onStorage(event) {
+            if (!event || event.key !== storageKey || !event.newValue) return false;
+            let hint = null;
+            try { hint = JSON.parse(event.newValue); } catch { return false; }
+            return receive(hint, true);
+        }
+        function flush() {
+            sendTimer = null;
+            const hint = { kind: 'plan', at: new Date().toISOString(), from };
+            try {
+                if (o.storage) { o.storage.setItem(storageKey, JSON.stringify(hint)); o.storage.removeItem(storageKey); }
+            } catch {}
+            if (!channel || st.channelStatus !== 'SUBSCRIBED') { st.sendFailed++; return; }
+            try {
+                const r = channel.send({ type: 'broadcast', event: 'plan', payload: hint });
+                st.sent++;
+                if (r && typeof r.then === 'function') {
+                    r.then(res => { if (res && res !== 'ok') { st.sent--; st.sendFailed++; } }, () => { st.sent--; st.sendFailed++; });
+                }
+            } catch { st.sendFailed++; }
+        }
+        // Call ONLY after the server confirmed the save.
+        function announce() {
+            if (sendTimer) return;
+            sendTimer = setTimeout(flush, sendCoalesceMs);
+        }
+        async function ensure() {
+            if (channel || opening) return opening;
+            opening = (async () => {
+                const c = o.getClient ? await o.getClient() : null;
+                if (!c || typeof c.channel !== 'function' || channel) return;
+                if (o.isActive && !o.isActive()) return;
+                client = c;
+                st.channelStatus = 'CONNECTING';
+                try {
+                    channel = c.channel(o.channelName || 'workload-plan', { config: { broadcast: { self: false, ack: false } } })
+                        .on('broadcast', { event: 'plan' }, msg => receive(msg, false))
+                        .subscribe((status, err) => {
+                            st.channelStatus = String(status || '');
+                            if (status === 'SUBSCRIBED') {
+                                st.lastError = '';
+                                // Broadcast does not replay; a re-subscribe after a drop
+                                // re-reads once to catch whatever was missed.
+                                if (st.subscribedOnce) { st.catchUps++; scheduleRefresh(false); }
+                                st.subscribedOnce = true;
+                            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                                st.lastError = String(status) + (err && err.message ? ': ' + err.message : '');
+                            }
+                        });
+                } catch (e) {
+                    st.channelStatus = 'CHANNEL_ERROR';
+                    st.lastError = String(e && e.message || e);
+                    channel = null;
+                }
+            })().finally(() => { opening = null; });
+            return opening;
+        }
+        function teardown() {
+            if (recvTimer) { clearTimeout(recvTimer); recvTimer = null; }
+            // A confirmed save still inside the coalesce window is sent now
+            // (storage signal always; broadcast if the channel is still up).
+            if (sendTimer) { clearTimeout(sendTimer); flush(); }
+            dirty = false; busyTries = 0;
+            if (channel) {
+                try {
+                    if (client && typeof client.removeChannel === 'function') client.removeChannel(channel);
+                    else if (typeof channel.unsubscribe === 'function') channel.unsubscribe();
+                } catch {}
+            }
+            channel = null; client = null;
+            st.channelStatus = 'idle'; st.subscribedOnce = false;
+        }
+        function status() { return Object.assign({ subscribed: st.channelStatus === 'SUBSCRIBED', pendingReread: dirty || !!recvTimer }, st); }
+        return { announce, ensure, teardown, status, onStorage, receive };
+    }
+    const _wlPlanLive = (typeof window !== 'undefined') ? wlCreatePlanLive({
+        getClient: () => _wlV2Client(),
+        isActive: () => !!document.querySelector('.workload-view'),
+        onRemote: () => _wlV2CheckWatermark(),
+        // Mirrors the early returns in _wlV2CheckWatermark, so a hint is kept
+        // (and retried) instead of silently dropped while the page is busy.
+        canRun: () => !_wlV2WatermarkBusy && !document.hidden && !!document.querySelector('.workload-view')
+            && !wlState.loading && !wlState.refreshing && !_wlPlanWriteInFlight.size && !_wlDueWriteInFlight.size,
+        storage: (() => { try { return window.localStorage; } catch { return null; } })()
+    }) : null;
+    if (typeof window !== 'undefined' && _wlPlanLive && !window.__wlPlanLiveWired) {
+        window.__wlPlanLiveWired = true;
+        window.addEventListener('storage', e => { if (document.querySelector('.workload-view')) _wlPlanLive.onStorage(e); });
+    }
+    function wlAnnouncePlanSaved() { try { if (_wlPlanLive) _wlPlanLive.announce(); } catch {} }
+    window.wlPlanLiveStatus = function () { return _wlPlanLive ? _wlPlanLive.status() : null; };
+    window.wlV2Status = function () { return { flag: _wlV2Enabled(), ready: _wlV2Ready(), subscribed: !!_wlV2Channel, polling: !!_wlV2WatermarkTimer, sourceSyncedAt: wlState.sourceSyncedAt, planLive: _wlPlanLive ? _wlPlanLive.status() : null }; };
+
+    function wlIssueClientAllowed(issue) {
+        return issue && issue.workloadSource === 'native'
+            ? issue.nativeClientActive === true : wlIsAllowedClient(issue && issue.clientName);
+    }
+    function wlIssueEditorAllowed(issue) {
+        // Both native rows and explicit rollback/provider rows carry membership
+        // from the authenticated snapshot. Missing membership never revives a
+        // cached or cross-role assignee by display name.
+        if (!issue) return false;
+        if (typeof issue.nativeAssigneeEligible === 'boolean') return issue.nativeAssigneeEligible;
+        return wlIsAllowedEditor(issue.assigneeName, issue.teamKey, issue.teamName);
+    }
+    function wlSnapshotIdentity() {
+        const value = _syncviewStaffIdentityForHeaders();
+        return value ? JSON.stringify([value.key, value.role, value.member && value.member.id]) : '';
+    }
+    /* The exact columns `_prodDeliverableLive` reads; the note explaining why this
+       read exists at all lives inside `_wlFetchArchiveMarkerRows` below, so that
+       test/deliverable-counts-exclude-parents.js attributes every mention of the
+       view to the function that actually queries it. */
+    const WL_ARCHIVE_MARKER_SELECT = 'id,status,raw_issue_archived_at,raw_issue_canceled_at,raw_webhook_delete,raw_deleted,raw_delete,raw_removed,raw_archived';
+    async function _wlFetchArchiveMarkerRows(ids) {
+        /* OPEN_REPAIRS 95 / 224 / 229 / docs/ops/WORKLOAD_NATIVE_SOURCE.md:
+           workload_native_snapshot_v1() excludes a row only when its BATCH is archived
+           (workload_issues_native_v1.active). It carries no per-issue Linear
+           archive/delete state at all, so a deliverable whose own Linear issue was
+           archived -- while its batch stays active -- reaches this board as live work,
+           exactly as Production's mirror was refusing it. Production already has the
+           rule (`_prodDeliverableLive`, src/index/210-production-state-writes.js.part)
+           reading the same markers `production_deliverables_browser_v1` already projects
+           and already grants `anon`/`authenticated` select on -- so this is a second,
+           independent browser-side read of that same public view, filtered server-side
+           to rows carrying any archive/delete marker. No new SQL, no Edge Function change.
+           `_prodDeliverableLive` is called directly rather than reimplemented: every
+           file from 040 through 340 shares one top-level <script>
+           (src/index/manifest.txt), so it is hoisted and callable here even though 210
+           concatenates after 070. Registered in
+           test/deliverable-counts-exclude-parents.js as EXEMPT: callers pass only
+           is_sub_issue rows, so a batch parent never reaches it. */
+        // ids === null: started before the ids are known (wlFetchNativeSnapshot
+        // runs it beside the board read; the URL never depended on them).
+        const wanted = [...new Set((ids || []).map(id => String(id || '').trim()).filter(Boolean))];
+        if ((ids !== null && !wanted.length) || !CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return [];
+        const pageSize = 1000;
+        /* A RUNAWAY GUARD, NOT A ROW BUDGET, and the difference is the whole
+           point of this constant (Codex review, PR 1491 -- PR numbers are
+           written here without a leading hash because a four-digit one reads
+           as a hex colour to test/no-hardcoded-colors.js, which skips only
+           lines whose trimmed text opens with a comment marker, and this
+           file's block comments do not prefix their continuation lines).
+           The former cap of 5
+           pages would have returned the first 5,000 id-ordered markers AS IF
+           THE READ WERE COMPLETE once the marker set outgrew it -- and a
+           marker this read never saw is an archived card the board then shows
+           as live work, which is precisely the defect item 229 exists to fix,
+           reintroduced silently and only past a threshold nobody would be
+           watching. So exhausting these pages with a FULL page throws instead:
+           _wlArchivedNativeIds's catch leaves the board unfiltered and warns,
+           which is the honest, already-documented failure rather than a
+           partial answer wearing a complete one's clothes.
+           The cap costs no latency of its own -- the AbortController below
+           bounds the entire read at WL_PLAN_READ_TIMEOUT_MS no matter how many
+           pages it spans. Today the whole marker set is 278 rows of 6,688, so
+           page two has never been fetched at all. */
+        const maxPages = 25;
+        const url = CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select='
+            + encodeURIComponent(WL_ARCHIVE_MARKER_SELECT)
+            + '&or=(status.eq.archived,raw_issue_archived_at.not.is.null,raw_webhook_delete.is.true,raw_deleted.is.true,raw_delete.is.true,raw_removed.is.true,raw_archived.is.true)'
+            + '&order=id.asc';
+        /* One small marker-only read replaces the former id=in.(...) burst. Keep
+           it bounded so an overloaded/half-open connection still reaches the
+           caller's fail-open catch instead of delaying a cold Workload load.
+
+           PAGING IS THE `Range` HEADER ALONE -- NEVER `Range` PLUS `&limit=`.
+           Measured live against this view on 2026-09-22: with `limit=1000` also
+           in the URL, page one (`Range: 0-999`) answers normally and page two
+           (`Range: 1000-1999`) answers
+           `PGRST103 "Requested range not satisfiable"`, which the !response.ok
+           throw below turns into a whole-board fail-open. Range alone pages
+           correctly, answers `content-range: 0-277/*` for today's 278 marker
+           rows, and returns `200 []` past the end, so the loop terminates on
+           the short-page break either way. The bug is invisible while the
+           marker set fits one page, which is exactly why it is pinned in
+           test/workload-archived-hidden.js. */
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), WL_PLAN_READ_TIMEOUT_MS);
+        const out = [];
+        try {
+            let complete = false;
+            for (let page = 0; page < maxPages; page++) {
+                const headers = { ..._prodHeaders(), Range: (page * pageSize) + '-' + (((page + 1) * pageSize) - 1) };
+                const response = await fetch(url, { cache: 'no-store', headers, signal: controller.signal });
+                if (!response.ok) throw new Error('archive-marker read failed: HTTP ' + response.status);
+                const rows = await response.json();
+                if (!Array.isArray(rows)) throw new Error('archive-marker read returned an unexpected shape');
+                out.push(...rows);
+                // A SHORT PAGE IS THE ONLY PROOF THE ANSWER IS WHOLE.
+                if (rows.length < pageSize) { complete = true; break; }
+            }
+            if (!complete) throw new Error('archive-marker read still had rows after ' + maxPages + ' pages');
+            return out;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    /* Native sub-issue ids whose own Linear issue is archived/deleted, exactly as
+       Production's _prodDeliverableLive refuses them -- independent of the row's
+       BATCH also being archived (workload_issues_native_v1's own `active` gate,
+       which this does not replace or duplicate). A read failure never blanks or
+       shrinks the board: it leaves every row exactly as unfiltered as it was before
+       this check existed, because this guard can only ever HIDE a row, never show
+       one that should stay hidden -- the permissive default AGENTS.md asks for
+       whenever a guard could go either way. */
+    /* markerRead: the same read, already started beside the board read
+       (speed sweep 2026-10-17: it used to start only after the board answered,
+       adding ~0.3 s to every Workload open). Its failure is handled here,
+       exactly like a failure of a read started here. */
+    async function _wlArchivedNativeIds(rows, markerRead) {
+        const ids = (rows || [])
+            .filter(r => r && r.source === 'native' && r.is_sub_issue === true && typeof r.id === 'string' && r.id)
+            .map(r => r.id);
+        if (!ids.length) return new Set();
+        try {
+            const markerRows = await (markerRead || _wlFetchArchiveMarkerRows(ids));
+            const wantedIds = new Set(ids);
+            const archived = new Set();
+            markerRows.forEach(row => {
+                const id = String(row && row.id || '').trim();
+                if (wantedIds.has(id) && !_prodDeliverableLive(row)) archived.add(id);
+            });
+            return archived;
+        } catch (e) {
+            console.warn('[Workload] archive-state check failed; leaving rows as read', e);
+            return new Set();
+        }
+    }
+    /* The fresh-board read the <head> boot script starts IN PARALLEL with
+       key-verify when the page opens on #workload (2026-09-25: it used to wait
+       0.45-0.85 s for the check to answer before it even started). Called only
+       after _syncviewRequireStaffIdentity has passed, and taken at most once.
+       It is used only when it was sent for the exact key, member, actor name
+       and role this page is now verified as, within the last minute; anything
+       else -- including a failed or rejected request -- returns null, and the
+       caller makes its normal read. Nothing from it is shown before the check
+       passes, because nothing reads it before then. */
+    async function _wlTakeEarlySnapshot() {
+        let early = null;
+        try { early = window.__svEarlyWlSnapshot; window.__svEarlyWlSnapshot = null; } catch (e) {}
+        if (!early || !early.response) return null;
+        const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
+        if (!identity || !identity.member) return null;
+        if (early.key !== String(identity.key || '') || early.memberId !== String(identity.member.id || '')
+            || early.actor !== String(identity.member.name || '') || early.role !== String(identity.role || '')) return null;
+        if (!(Date.now() - early.at < 60000)) return null;
+        try {
+            const response = await early.response;
+            // Only a genuine answer is reused; a refusal or a server error is
+            // re-asked through the normal read, with its normal handling.
+            return response && response.ok ? response : null;
+        } catch (e) { return null; }
+    }
+    async function wlFetchNativeSnapshot() {
+        await _syncviewRequireStaffIdentity('workload-plan-read');
+        const owner = wlSnapshotIdentity(), session = _wlPlanSessionGeneration;
+        const readGeneration = _wlPlanWriteGeneration;
+        if (!owner) throw new Error('Staff sign-in is required to load Workload.');
+        const controller = new AbortController();
+        // The snapshot leg gets its own, longer budget -- see
+        // WL_SNAPSHOT_READ_TIMEOUT_MS for the measurement that forced it.
+        const timer = setTimeout(() => controller.abort(), WL_SNAPSHOT_READ_TIMEOUT_MS);
+        // The archive-marker read needs nothing from the board's answer: start
+        // it now, in parallel, and filter with it below (_wlArchivedNativeIds).
+        const markerRead = _wlFetchArchiveMarkerRows(null);
+        markerRead.catch(() => {});
+        try {
+            /* CACHED v2 FIRST (migrations/2026-09-23-workload-native-snapshot-cache.sql).
+               The server serves a prebuilt copy and answers `unchanged` with no
+               body when this page already holds its version. 400 (Edge Function
+               not yet deployed) or 501 (migration not yet applied) falls back to
+               the v1 action for the rest of this page; anything else, including
+               401/403, is answered exactly as before. */
+            const memo = wlState.snapshotMemo && wlState.snapshotMemo.owner === owner ? wlState.snapshotMemo : null;
+            const post = body => fetch(WORKLOAD_PLAN_URL, {
+                method: 'POST', cache: 'no-store', signal: controller.signal,
+                headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
+                body: JSON.stringify(body)
+            });
+            let response = null;
+            if (!wlState.snapshotV2Unavailable && !memo) response = await _wlTakeEarlySnapshot();
+            if (!response && !wlState.snapshotV2Unavailable) {
+                response = await post({ action: 'native_snapshot_v2', if_version: memo ? memo.version : '' });
+                if (response.status === 400 || response.status === 501) {
+                    wlState.snapshotV2Unavailable = true;
+                    response = null;
+                }
+            }
+            if (!response) response = await post({ action: 'native_snapshot' });
+            let value = await response.json(), nextMemo = null;
+            if (response.ok && value && value.unchanged === true) {
+                // Only the version this page sent can come back unchanged.
+                if (!memo || value.version !== memo.version) {
+                    throw new Error('Workload could not load a complete snapshot. Please retry.');
+                }
+                value = memo.value;
+            } else if (response.ok && value && value.contract === 'workload-native-snapshot-v2') {
+                if (typeof value.version !== 'string' || !value.version
+                    || !value.parents || typeof value.parents !== 'object' || !Array.isArray(value.rows)) {
+                    throw new Error('Workload could not load a complete snapshot. Please retry.');
+                }
+                // parent_identifier travels once per parent; put it back on
+                // each row so every reader downstream sees the v1 shape.
+                for (const slimRow of value.rows) {
+                    if (slimRow && slimRow.parent_id != null && !('parent_identifier' in slimRow)
+                        && Object.prototype.hasOwnProperty.call(value.parents, slimRow.parent_id)) {
+                        slimRow.parent_identifier = value.parents[slimRow.parent_id];
+                    }
+                }
+                nextMemo = { owner, version: value.version, value };
+            }
+            if (!response.ok || !value || value.ok !== true || value.complete !== true
+                || !['workload-native-snapshot-v1', 'workload-native-snapshot-v2'].includes(value.contract)
+                || !Array.isArray(value.rows) || !Array.isArray(value.plans)
+                || value.count !== value.rows.length || !Number.isSafeInteger(value.count)
+                || !Array.isArray(value.legacy_teams)
+                || (value.roster != null && !Array.isArray(value.roster))) {
+                const error = new Error('Workload could not load a complete snapshot. Please retry.');
+                error.status = response.status;
+                throw error;
+            }
+            const authority = wlProductionAuthorityValue(value.authority);
+            if (!authority) throw new Error('Workload authority is unavailable.');
+            const roster = Array.isArray(value.roster) ? value.roster : [];
+            const rosterComplete = Array.isArray(value.roster);
+            const rosterIds = new Set();
+            for (const member of roster) {
+                if (!member || typeof member.id !== 'string' || !member.id.trim()
+                    || rosterIds.has(member.id) || typeof member.native_id !== 'string' || !member.native_id.trim()
+                    || typeof member.name !== 'string' || !member.name.trim()
+                    || !['video','graphics'].includes(member.team)) {
+                    throw new Error('Workload editor roster is incomplete.');
+                }
+                rosterIds.add(member.id);
+            }
+            const fingerprint = wlProductionAuthorityFingerprint(authority);
+            // Excluded entirely, before any bucketing -- never folded into the
+            // "no assignee and no work day or deadline" strip or its footer
+            // count (OPEN_REPAIRS 87 / test/workload-excluded-reported.js).
+            // That strip is for rows the board admits and cannot place; an
+            // archived-in-Linear row is not admitted at all.
+            const archivedNativeIds = await _wlArchivedNativeIds(value.rows, markerRead);
+            const rows = archivedNativeIds.size
+                ? value.rows.filter(row => !(row && row.source === 'native' && row.is_sub_issue === true
+                    && archivedNativeIds.has(row.id)))
+                : value.rows;
+            const seen = new Set(), metadata = [], issues = [], unprovableNativeIds = [];
+            for (const row of rows) {
+                if (!row || typeof row.id !== 'string' || !row.id || seen.has(row.id)
+                    || !['native','legacy'].includes(row.source) || typeof row.is_sub_issue !== 'boolean') {
+                    throw new Error('Workload row identities are incomplete.');
+                }
+                seen.add(row.id);
+                const issue = { ..._wlV2MapRow(row), workloadSource: row.source,
+                    linearId: row.source === 'native' ? row.linear_id : row.id,
+                    nativeClientActive: row.native_client_active,
+                    clientSlug: typeof row.client_slug === 'string' ? row.client_slug : '',
+                    nativeAssigneeEligible: row.native_assignee_eligible,
+                    // A legacy row the gateway could bind to a native
+                    // deliverable (`native_plan_id` -- the same client-matched
+                    // id `workload_native_plan_target_v1` resolves, already
+                    // validated by projectNativeSnapshot in workload-plan).
+                    // Kept apart from `nativeId`, which every OTHER
+                    // `workloadSource === 'native'` gate still reads unchanged
+                    // (wlParentUrl, the due/label routes): only the tweak-
+                    // feedback popover reads this one, per plan item 3 in
+                    // LINEAR_EXIT_STEP26_NATIVE_WORKLOAD.md.
+                    legacyBoundNativeId: row.source === 'legacy' && typeof row.native_plan_id === 'string' && row.native_plan_id
+                        ? row.native_plan_id : '' };
+                if (row.source === 'native') {
+                    if (row.is_sub_issue && (typeof row.native_client_active !== 'boolean'
+                        || typeof row.native_assignee_eligible !== 'boolean'
+                        || !['VID','GRA'].includes(row.team_key)
+                        || (rosterComplete && row.native_assignee_eligible && !rosterIds.has(row.assignee_id)))) {
+                        throw new Error('Native Workload membership is incomplete.');
+                    }
+                    issue.nativeId = row.is_sub_issue ? row.id : '';
+                    issue.url = '';
+                    if (row.is_sub_issue && wlIsActiveStatus(issue) && wlIssueClientAllowed(issue)) {
+                        const projected = wlNativeMetadataRow(row.id, row.native_metadata);
+                        const team = wlMetadataTeamBucket(row.team_key, row.team_name);
+                        if (!team || authority[team] !== 'syncview') {
+                            // The snapshot selected this row as native for a
+                            // syncview team; disagreeing about that is a
+                            // contract break, not a data shape, so it still
+                            // fails the whole read.
+                            throw new Error('Native Workload deadlines or weights are incomplete.');
+                        }
+                        if (!projected) {
+                            // ONE row whose deadline/weight cannot be proven is
+                            // withheld, exactly as the metadata reader already
+                            // withholds one — it is never allowed to blank the
+                            // board for everyone. This is the release gate: the
+                            // first deliverable created after the outbound flip
+                            // carries no provider label relation at all, so a
+                            // whole-snapshot throw here is an estate-wide outage
+                            // on a routine create.
+                            unprovableNativeIds.push(row.id);
+                        } else {
+                            metadata.push({ ...projected, due_authority: 'syncview',
+                                due_authority_team: team, due_authority_fingerprint: fingerprint });
+                        }
+                    }
+                }
+                issues.push(issue);
+            }
+            const planIds = new Set();
+            for (const plan of value.plans) {
+                if (!plan || typeof plan.issue_id !== 'string' || !plan.issue_id || planIds.has(plan.issue_id)
+                    || (plan.plan_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(plan.plan_date))) {
+                    throw new Error('Saved work days are incomplete.');
+                }
+                planIds.add(plan.issue_id);
+            }
+            // Provider-authority teams remain explicit compatibility work; they
+            // never substitute for a failed native snapshot or native metadata.
+            const foreign = issues.filter(issue => issue.workloadSource === 'legacy'
+                && issue.isSubIssue && wlIsActiveStatus(issue)
+                && wlMetadataTeamBucket(issue.teamKey, issue.teamName));
+            if (foreign.length) {
+                // Keep the snapshot's explicit provider authority. A second
+                // flag read could mix native weights with an older provider
+                // population during a team transition.
+                //
+                // A legacy row the gateway could bind to a native deliverable
+                // (`legacyBoundNativeId`) reads its due/label metadata from
+                // the native projection instead of the retained provider
+                // route: the bound deliverable's own linear_issue_uuid equals
+                // this row's Linear id (the join workload_native_snapshot_v1
+                // already makes), so wlFetchNativeMetadata finds it directly
+                // and the browser never calls workload-linear for it. Its
+                // WRITE authority stays 'linear' below, unchanged: the team is
+                // still Linear-authoritative, and production-write refuses a
+                // due write for a Linear-authoritative team regardless of a
+                // per-row binding (LINEAR_EXIT_STEP26_NATIVE_WORKLOAD.md,
+                // "what needs code" item 4 -- see the PR's "next slice"). Only
+                // the READ moves; the write route does not.
+                const boundForeign = foreign.filter(issue => issue.legacyBoundNativeId);
+                const unboundForeign = foreign.filter(issue => !issue.legacyBoundNativeId);
+                const [boundRows, unboundRows] = await Promise.all([
+                    wlFetchNativeMetadata(boundForeign.map(issue => issue.id)),
+                    wlFetchForeignLinearMetadata(unboundForeign.map(issue => issue.id))
+                ]);
+                const oldRows = [...boundRows, ...unboundRows];
+                const byId = new Map(oldRows.map(row => [row.issue_id, row]));
+                if (oldRows.length !== foreign.length || byId.size !== foreign.length) {
+                    throw new Error('Legacy Workload metadata is incomplete.');
+                }
+                for (const issue of foreign) {
+                    const row = byId.get(issue.id), team = wlMetadataTeamBucket(issue.teamKey, issue.teamName);
+                    if (!row || authority[team] !== 'linear') throw new Error('Legacy Workload metadata is incomplete.');
+                    row.due_authority = 'linear'; row.due_authority_team = team;
+                    row.due_authority_fingerprint = fingerprint;
+                }
+                metadata.push(...oldRows);
+                if (oldRows.partialFailure) metadata.partialFailure = oldRows.partialFailure;
+            }
+            if (unprovableNativeIds.length) {
+                // Same shape wlFetchLinearMetadata publishes, so wlAdoptLinearMetadata
+                // blanks exactly these due dates, withholds their weights, marks the
+                // metadata stale and shows the withheld-only banner. partitionFailed
+                // is false: the read succeeded and every other row is fully editable.
+                const prior = metadata.partialFailure;
+                metadata.partialFailure = {
+                    message: 'Some Workload due metadata is temporarily unavailable.',
+                    partitionFailed: !!(prior && prior.partitionFailed),
+                    issueIds: [...new Set([...((prior && prior.issueIds) || []), ...unprovableNativeIds])],
+                    nativeIssueIds: [...new Set([...((prior && prior.nativeIssueIds) || []), ...unprovableNativeIds])]
+                };
+            }
+            if (session !== _wlPlanSessionGeneration || owner !== wlSnapshotIdentity()) {
+                throw new Error('Staff session changed while Workload was loading.');
+            }
+            // Remembered only once the whole answer validated, so a refused
+            // copy can never come back as "unchanged".
+            if (nextMemo) wlState.snapshotMemo = nextMemo;
+            return { issues, metadata, plans: { rows: value.plans, readGeneration },
+                roster: roster.map(member => ({ ...member })), rosterComplete,
+                fetchedAt: Date.now(), fromCache: false, legacyTeams: value.legacy_teams,
+                // A dropped plan is a work day somebody DRAGGED and can no longer
+                // see; the card silently reverts to automatic placement, so staff
+                // can plan against the wrong day believing it is current. The
+                // gateway counts them because refusing the whole snapshot over one
+                // drifted row is what took the board down (OPEN_REPAIRS 177) --
+                // but a count nothing reads is the same silence in a new place,
+                // which is what Codex caught on this PR. Carried here so
+                // wlLoadSnapshot can say it out loud.
+                plansDropped: Number.isSafeInteger(value.plans_dropped) && value.plans_dropped > 0
+                    ? value.plans_dropped : 0 };
+        } finally { clearTimeout(timer); }
+    }
+    /* BACKGROUND SNAPSHOT WARM-UP (migrations/2026-09-23-workload-native-snapshot-warm.sql).
+       Measured after the cached snapshot went live: half the full reads were
+       rebuilds paid by whoever opened Workload next (3.9-6.1 s vs 0.7-1.6 s),
+       because the source tables change all day. So the rebuild is asked for
+       here instead, off every save's path:
+       - after a staff SAVE (a successful POST whose action writes; reads that
+         travel as POSTs, e.g. production-write labels_read, never count), one
+         warm-up ~1.5 s later (a burst of saves costs one);
+       - every 2 minutes from one visible tab per browser that has Workload
+         loaded, which covers writes no staff browser makes (system bridges,
+         client links).
+       The observer is installed only once the page is confirmed staff, hands
+       every request and response through untouched (the caller gets the
+       network's own promise), and looks at the status only after the response
+       has already resolved, so it cannot delay or alter a save. The warm-up
+       returns no data. */
+    const WL_WARM_DEBOUNCE_MS = 1500;
+    const WL_WARM_INTERVAL_MS = 120000;
+    const WL_WARM_SHARED_KEY = 'syncview_wlSnapshotWarmAt_v1';
+    const WL_WARM_WRITE_FUNCTIONS = ['production-write', 'production-archive', 'calendar-upsert', 'calendar-reorder'];
+    const _wlWarm = { timer: null, inFlight: false, again: false, off: false, fetch: null };
+    function wlIsSnapshotSourceWrite(url, init) {
+        const method = String((init && init.method) || 'GET').toUpperCase();
+        if (method !== 'POST') return false;
+        const match = /\/functions\/v1\/([a-z0-9-]+)(?:[/?#]|$)/.exec(String(url || ''));
+        if (!match) return false;
+        const body = init && typeof init.body === 'string' ? init.body : '';
+        const action = (/"action"\s*:\s*"([a-z0-9_]+)"/.exec(body) || [])[1] || '';
+        if (match[1] === 'workload-plan') return action === 'set';
+        if (!WL_WARM_WRITE_FUNCTIONS.includes(match[1])) return false;
+        // Reads that travel as POSTs (labels_read, batch_files_read, ...).
+        return !/_(read|list|get)$/.test(action);
+    }
+    function wlScheduleSnapshotWarm(delay) {
+        if (_wlWarm.off) return;
+        if (_wlWarm.inFlight) { _wlWarm.again = true; return; }
+        clearTimeout(_wlWarm.timer);
+        _wlWarm.timer = setTimeout(wlWarmSnapshotNow, delay == null ? WL_WARM_DEBOUNCE_MS : delay);
+    }
+    async function wlWarmSnapshotNow() {
+        _wlWarm.timer = null;
+        if (_wlWarm.off || _wlWarm.inFlight || !_wlWarm.fetch) return;
+        if (typeof _syncviewStaffIdentityForHeaders !== 'function' || !_syncviewStaffIdentityForHeaders()) return;
+        _wlWarm.inFlight = true;
+        try { localStorage.setItem(WL_WARM_SHARED_KEY, String(Date.now())); } catch {}
+        try {
+            const response = await _wlWarm.fetch.call(window, WORKLOAD_PLAN_URL, {
+                method: 'POST', cache: 'no-store', keepalive: true,
+                headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
+                body: JSON.stringify({ action: 'warm_snapshot' })
+            });
+            // Not deployed yet (400/501) or not staff (401/403): stop for this page.
+            if ([400, 401, 403, 501].includes(response.status)) _wlWarm.off = true;
+            else if (response.ok) {
+                const value = await response.json().catch(() => null);
+                // Another rebuild was already running; it may predate our save.
+                if (value && value.reason === 'busy') _wlWarm.again = true;
+            }
+        } catch { /* best effort: the next reader still rebuilds on its own */ }
+        finally {
+            _wlWarm.inFlight = false;
+            if (_wlWarm.again) { _wlWarm.again = false; wlScheduleSnapshotWarm(4000); }
+        }
+    }
+    function wlWrapFetchForSnapshotWarm() {
+        if (_wlWarm.fetch || typeof window.fetch !== 'function') return;
+        const original = window.fetch;
+        _wlWarm.fetch = original;
+        window.fetch = function (input, init) {
+            const pending = original.apply(this, arguments);
+            try {
+                const url = typeof input === 'string' ? input : (input && input.url) || '';
+                if (wlIsSnapshotSourceWrite(url, init)) {
+                    pending.then(response => { if (response && response.ok) wlScheduleSnapshotWarm(); }, () => {});
+                }
+            } catch {}
+            return pending;
+        };
+    }
+    function wlInstallSnapshotWarmer() {
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+        // Wrap only once this page is confirmed staff; client links never are.
+        const waitForStaff = setInterval(() => {
+            if (typeof _syncviewStaffIdentityForHeaders !== 'function' || !_syncviewStaffIdentityForHeaders()) return;
+            clearInterval(waitForStaff);
+            wlWrapFetchForSnapshotWarm();
+        }, 5000);
+        setInterval(() => {
+            if (!_wlWarm.fetch || document.visibilityState !== 'visible' || wlState.fetchedAt == null) return;
+            let last = 0;
+            try { last = Number(localStorage.getItem(WL_WARM_SHARED_KEY)) || 0; } catch {}
+            if (Date.now() - last < WL_WARM_INTERVAL_MS - 5000) return;
+            wlScheduleSnapshotWarm(0);
+        }, WL_WARM_INTERVAL_MS);
+    }
+    wlInstallSnapshotWarmer();
+
+    async function loadLinearIssues(force) {
+        // The public symbol is retained for intake discovery callers. Default,
+        // explicit Refresh and forced post-create discovery share one source.
+        return wlFetchNativeSnapshot();
+    }
+    /* POST-CREATE DISCOVERY -- RETIRED 2026-09-20.
+
+       `wlDiscoverProviderIssues()` used to poll Linear directly for the
+       issues n8n had just created, so `_writeLinearVideoCardsToCalendar`
+       could pair each calendar card to its sub-issue. Every active client is
+       native-enrolled now (`write_ui_reroute_clients`, 43 of 43 measured
+       2026-09-20); a native submission links its calendar cards through
+       `_writeNativeSubmissionCardsToCalendar` from its own create-response
+       IDs and never asks Linear anything. See `_writeLinearVideoCardsToCalendar`
+       below for what happens on the path that can still reach this code
+       without a native enrollment: it holds visibly rather than falling back
+       to this reader. The symbol is removed rather than left reachable, so a
+       future caller cannot wire itself back onto a live Linear read here by
+       mistake. `_wlLegacyLoadLinearIssues` below now has zero callers (this
+       was its only one); it is retained, unreachable, alongside the other
+       leftover legacy mirror readers documented in
+       `LINEAR_EXIT_STEP26_NATIVE_WORKLOAD.md` (Gate 0 item 8 / checks 14-15),
+       rather than deleted piecemeal ahead of that closure step. */
+    async function _wlLegacyLoadLinearIssues(force, options) {
+        const skipCacheWrite = !!(options && options.skipCacheWrite);
+        const cache = wlReadCache();
+        if (cache && !force && wlIsFresh(cache.fetchedAt)) {
+            return { issues: cache.issues, fetchedAt: cache.fetchedAt, fromCache: true };
+        }
+        // Workload v2 (?wl2=1): read the prebuilt workload_issues table from
+        // Supabase (sub-second). ANY failure — or a suspicious empty result —
+        // falls through to the original linear-issues endpoint below, so v2 can
+        // never blank or half-populate the board.
+        // A forced refresh must honor its "from Linear" contract. The mirror
+        // is the fast default read, but it can trail Linear until the upstream
+        // reconcile; only manual refresh and post-create discovery bypass it.
+        if (_wlV2Ready() && !force) {
+            try {
+                const issues = await _wlV2FetchIssues();
+                if (Array.isArray(issues) && issues.length) {
+                    const fetchedAt = Date.now();
+                    if (!skipCacheWrite) wlWriteCache({ issues, fetchedAt });
+                    return { issues, fetchedAt, fromCache: false };
+                }
+                console.warn('[Workload v2] Supabase returned 0 active rows — falling back to linear-issues');
+            } catch (e) {
+                console.warn('[Workload v2] Supabase read failed — falling back to linear-issues', e);
+            }
+        }
+        // When forcing a refresh (e.g. the bulk-create polling loop), bypass
+        // the browser's HTTP cache so a previous 304 doesn't replay stale
+        // data, and append a timestamp so any CDN in front of n8n can't
+        // collapse two back-to-back GETs into the same cached response.
+        const url = force
+            ? (LINEAR_ISSUES_WEBHOOK + (LINEAR_ISSUES_WEBHOOK.includes('?') ? '&' : '?') + 't=' + Date.now())
+            : LINEAR_ISSUES_WEBHOOK;
+        const init = force ? { method: 'GET', cache: 'no-store' } : { method: 'GET' };
+        const resp = await fetch(url, init);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        const issues = Array.isArray(data) ? data : (data.issues || []);
+        const fetchedAt = Date.now();
+        if (!skipCacheWrite) wlWriteCache({ issues, fetchedAt });
+        return { issues, fetchedAt, fromCache: false };
+    }
+
+    // Date helpers — all dates handled as YYYY-MM-DD strings for determinism.
+    const WL_PLAN_READ_TIMEOUT_MS = 8000;
+    /* THE NATIVE SNAPSHOT CANNOT LIVE INSIDE THE 8-SECOND READ BUDGET.
+       Measured 2026-09-21 (function_edge_logs, workload-plan POST): the
+       native_snapshot answer is a 2.0 MB body whose Edge Function execution
+       alone averaged 3.3 to 4.5 s across the day and peaked at 8.2 s -- so an
+       8 s client budget that must also cover downloading 2 MB to a residential
+       connection was already spent before the body finished. Between 23:58 and
+       00:05 UTC every one of six loads was answered 200 by the server and then
+       cancelled by the browser at 8 s, and the console read
+       "Workload fetch failed: AbortError" while the board painted the
+       "Saved work days are unavailable" state with no cards at all
+       (the localStorage warm start only covers LINEAR_ISSUES_TTL_MS).
+       The board is 6,651 rows and grows daily, so this is a limit the estate
+       was always going to reach. The budget has to cover the server peak AND
+       the download: 30 s is about 3.7 times the 8.2 s server peak, and roughly
+       twice an 8 s execution followed by a 2 MB download at 2 Mbps (8 s). A
+       longer budget would only delay the same empty board on a real hang.
+       Only the snapshot fetch reads this constant: the
+       archive-marker chunk reads, the plan list and the popover reads keep
+       WL_PLAN_READ_TIMEOUT_MS. OPEN_REPAIRS 230. */
+    const WL_SNAPSHOT_READ_TIMEOUT_MS = 30000;
+    const WL_PLAN_WRITE_TIMEOUT_MS = 10000;
+    const WL_LINEAR_READ_TIMEOUT_MS = 20000;
+    const WL_LINEAR_WRITE_TIMEOUT_MS = 12000;
+    const WL_NATIVE_DUE_RECEIPT_SIGNAL_KEY = 'syncview_workload_native_due_receipt_v1';
+    const WL_NATIVE_DUE_RECEIPT_SIGNAL_SCHEMA = 'syncview.workload.native-due-receipt.v1';
+    const WL_NATIVE_DUE_RECEIPT_RETRY_DELAYS_MS = Object.freeze([250, 1000, 5000]);
+    const _wlPlanWriteInFlight = new Map();
+    const _wlDueWriteInFlight = new Map();
+    const _wlPlanLastWriteGeneration = new Map();
+    let _wlPlanWriteGeneration = 0;
+    let _wlPlanSessionGeneration = 0;
+    let _wlPlanLoadGeneration = 0;
+    let _wlBackgroundRefreshPromise = null;
+    let _wlBackgroundRefreshMode = null;
+    const _wlPendingNativeDueReceiptByTarget = new Map();
+    let _wlNativeDueReceiptRetryPromise = null;
+    let _wlNativeDueReceiptGeneration = 0;
+    let _wlNativeDueReceiptRetryTimer = null;
+    let _wlNativeDueReceiptRetryAttempt = 0;
+    // Setters for the Workload render module (080). ES module imports are
+    // read-only, so 080 changes these through the functions below instead
+    // of assigning them directly (phase C step C3).
+    function _wlSetBackgroundRefreshPromise(value) { _wlBackgroundRefreshPromise = value; }
+    function _wlSetBackgroundRefreshMode(value) { _wlBackgroundRefreshMode = value; }
+    function _wlSetNativeDueReceiptRetryPromise(value) { _wlNativeDueReceiptRetryPromise = value; }
+    function _wlSetNativeDueReceiptRetryTimer(value) { _wlNativeDueReceiptRetryTimer = value; }
+    function _wlSetNativeDueReceiptRetryAttempt(value) { _wlNativeDueReceiptRetryAttempt = value; }
+    function _wlTakeNativeDueReceiptRetryAttempt() { return _wlNativeDueReceiptRetryAttempt++; }
+    function _wlNextNativeDueReceiptGeneration() { return ++_wlNativeDueReceiptGeneration; }
+    function _wlNextPlanLoadGeneration() { return ++_wlPlanLoadGeneration; }
+    function _wlNextPlanWriteGeneration() { return ++_wlPlanWriteGeneration; }
+
+    function wlPlanEditingEnabled() {
+        return wlState.planStatus === 'ready' && _syncviewStaffCan('workload-plan');
+    }
+    function wlLinearEditingEnabled(issue) {
+        if (!_syncviewStaffCan('workload-linear')) return false;
+        // A mixed-authority refresh can prove one partition while the other is
+        // temporarily unavailable. Keep only rows with an exact current route
+        // editable instead of making native due writes depend on Linear health.
+        return issue ? !!wlDueWriteRoute(issue) : wlState.linearMetadataStatus === 'ready';
+    }
+
+    async function wlFetchPlanRows() {
+        await _syncviewRequireStaffIdentity('workload-plan-read');
+        const sessionGeneration = _wlPlanSessionGeneration;
+        const readGeneration = _wlPlanWriteGeneration;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), WL_PLAN_READ_TIMEOUT_MS);
+        try {
+            const resp = await fetch(WORKLOAD_PLAN_URL, {
+                method: 'POST',
+                cache: 'no-store',
+                signal: controller.signal,
+                headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
+                body: JSON.stringify({ action: 'list' })
+            });
+            let json = null;
+            try { json = await resp.json(); } catch (e) {}
+            if (!resp.ok || !json || json.ok !== true || !Array.isArray(json.plans)) {
+                const error = new Error((json && json.error) || ('HTTP ' + resp.status));
+                error.status = resp.status;
+                throw error;
+            }
+            if (sessionGeneration !== _wlPlanSessionGeneration) throw new Error('staff_session_changed');
+            /* A response can be OK and still carry an INCOMPLETE map: saved days
+               are stored under two ids for the same card and the sidecar
+               reconciles them per answer, so a degraded answer holds every
+               stored day but not every alias. Absent fields mean an older
+               function build, which cannot report either way — read as
+               complete, exactly as this client behaved before they existed. */
+            const aliasMode = String(json.alias_mode || '');
+            const unaliased = Number(json.plans_unaliased);
+            return {
+                rows: json.plans,
+                readGeneration,
+                aliasMode,
+                unaliased: Number.isFinite(unaliased) && unaliased > 0 ? Math.floor(unaliased) : 0
+            };
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    function wlProductionAuthorityValue(value) {
+        if (typeof value === 'string') {
+            try { value = JSON.parse(value); } catch (error) { return null; }
+        }
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const video = String(value.video || '').trim().toLowerCase();
+        const graphics = String(value.graphics || '').trim().toLowerCase();
+        if (!['linear', 'syncview'].includes(video) || !['linear', 'syncview'].includes(graphics)) return null;
+        return { video, graphics };
+    }
+
+    function wlProductionAuthorityFingerprint(authority) {
+        const value = wlProductionAuthorityValue(authority);
+        return value ? `video:${value.video}|graphics:${value.graphics}` : '';
+    }
+
+    async function wlFetchProductionAuthority() {
+        const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.prod_authority&limit=2';
+        const response = await fetch(url, {
+            cache: 'no-store',
+            headers: {
+                apikey: CAL_SUPABASE_ANON_KEY,
+                Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                Accept: 'application/json'
+            }
+        });
+        if (!response.ok) throw new Error('Production authority HTTP ' + response.status);
+        const rows = await response.json();
+        const authority = Array.isArray(rows) && rows.length === 1
+            ? wlProductionAuthorityValue(rows[0] && rows[0].value)
+            : null;
+        if (!authority) throw new Error('Production authority is unavailable.');
+        return authority;
+    }
+
+    // Session memo for the live-Linear weight sweep, paired with the 5-minute
+    // issue cache: an issue's foreign metadata (weight + due) rarely changes,
+    // and the watermark poll + realtime refresh catch changes, so a bounded
+    // 5-minute reuse lets repeated foreground loads skip re-sweeping ids we
+    // already have — shrinking the live api.linear.app round-trips. In-memory
+    // only (never persisted); a full purge clears it.
+    const WL_FOREIGN_METADATA_TTL_MS = 5 * 60 * 1000;
+    const WL_FOREIGN_METADATA_MAX_RETRIES = 3;
+    const _wlForeignMetadataCache = new Map();
+    function wlForeignMetadataCacheClear() {
+        try { _wlForeignMetadataCache.clear(); } catch {}
+    }
+    async function wlFetchForeignLinearMetadata(issueIds) {
+        if (!issueIds.length) return [];
+        // Reuse fresh cached rows (5-min TTL) and only sweep the misses. The
+        // cache is module-level in the app; when this function is unit-extracted
+        // in isolation it is absent, so we transparently fall back to fetching
+        // every id (no behavior change for those tests).
+        const cache = (typeof _wlForeignMetadataCache !== 'undefined' && _wlForeignMetadataCache) || null;
+        const ttl = (typeof WL_FOREIGN_METADATA_TTL_MS !== 'undefined' && WL_FOREIGN_METADATA_TTL_MS) || (5 * 60 * 1000);
+        const maxRetries = (typeof WL_FOREIGN_METADATA_MAX_RETRIES !== 'undefined' && WL_FOREIGN_METADATA_MAX_RETRIES) || 3;
+        const now = Date.now();
+        const rows = [];
+        const toFetch = [];
+        for (const id of issueIds) {
+            const key = String(id || '');
+            const entry = cache && cache.get(key);
+            if (entry && (now - entry.fetchedAt) < ttl) rows.push(entry.row);
+            else toFetch.push(id);
+        }
+        if (!toFetch.length) return rows;
+        const chunks = [];
+        for (let index = 0; index < toFetch.length; index += 100) chunks.push(toFetch.slice(index, index + 100));
+        let cursor = 0;
+        const worker = async () => {
+            while (cursor < chunks.length) {
+                const chunk = chunks[cursor++];
+                // A live Linear sweep can hit rate limits; retry a 429 with
+                // exponential backoff (honoring Retry-After) before failing.
+                for (let attempt = 0; ; attempt++) {
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), WL_LINEAR_READ_TIMEOUT_MS);
+                    let retryDelay = -1;
+                    let chunkRows = null;
+                    try {
+                        const resp = await fetch(WORKLOAD_LINEAR_URL, {
+                            method: 'POST',
+                            cache: 'no-store',
+                            signal: controller.signal,
+                            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_LINEAR_URL),
+                            body: JSON.stringify({ action: 'metadata', issue_ids: chunk })
+                        });
+                        if (resp.status === 429 && attempt < maxRetries) {
+                            const header = resp.headers && resp.headers.get ? Number(resp.headers.get('Retry-After')) : NaN;
+                            retryDelay = Number.isFinite(header) && header > 0
+                                ? Math.min(header * 1000, 8000)
+                                : Math.min(500 * Math.pow(2, attempt), 8000);
+                        } else {
+                            let json = null;
+                            try { json = await resp.json(); } catch (error) {}
+                            if (!resp.ok || !json || json.ok !== true || json.complete !== true || !Array.isArray(json.rows)) {
+                                const error = new Error((json && json.error) || ('HTTP ' + resp.status));
+                                error.status = resp.status;
+                                throw error;
+                            }
+                            chunkRows = json.rows;
+                        }
+                    } finally {
+                        clearTimeout(timeout);
+                    }
+                    if (retryDelay >= 0) {
+                        await new Promise(resolve => setTimeout(resolve, retryDelay));
+                        continue;
+                    }
+                    for (const row of chunkRows) {
+                        rows.push(row);
+                        const key = cache && String(row && row.issue_id || '');
+                        if (cache && key) cache.set(key, { row, fetchedAt: Date.now() });
+                    }
+                    break;
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(6, chunks.length) }, worker));
+        return rows;
+    }
+
+    function wlNativeWorkloadLabel(labels) {
+        let chosen = null;
+        for (const value of Array.isArray(labels) ? labels : []) {
+            const name = String(value && value.name || '');
+            const weight = name === '2× Workload' ? 2 : name === '3× Workload' ? 3 : 0;
+            if (!weight || (chosen && chosen.weight >= weight)) continue;
+            const rawColor = String(value && value.color || '');
+            chosen = {
+                label: name,
+                weight,
+                color: /^#[0-9a-f]{6}$/i.test(rawColor) ? rawColor.toUpperCase() : ''
+            };
+        }
+        return chosen;
+    }
+
+    function wlNativeDueDate(value) {
+        if (value == null) return null;
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+        if (!match) throw new Error('Native Workload due date is malformed.');
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+            throw new Error('Native Workload due date is malformed.');
+        }
+        return String(value);
+    }
+
+    async function wlFetchNativeMetadata(issueIds) {
+        if (!issueIds.length) return [];
+        const rows = [];
+        /* OPEN_REPAIRS item 71. Until F1(video) this partition shared the page
+           with a Linear partition, so a failed read here cost half the board.
+           Post-flip it IS the board, and a single failed 100-id chunk used to
+           throw the whole function -- every due date blanked, every date
+           control disabled, for one bad response out of several. A failed
+           chunk now degrades to exactly what an unprovable ROW already gets:
+           its ids join unavailableIssueIds, their due dates blank and their
+           write routes withhold (fail closed per id), and every other chunk
+           stays fully proven and editable. The one case that still throws is
+           EVERY chunk failing with nothing proven -- that is a failed read,
+           not a degraded one, and the caller's fail-total path (banner, auth
+           handling, sanitize) keeps its exact prior semantics for it. The
+           page banner still names a missing label as the cause for these ids,
+           which is one more entry in the cause-conflation the audit already
+           records against the banner -- copy, not behavior. */
+        const failedChunkIds = [];
+        let firstChunkError = null;
+        let anyChunkSucceeded = false;
+        /* EVERY CHUNK IN FLIGHT AT ONCE. This loop used to await each 100-id
+           chunk before starting the next: ~8 serial round trips for the live
+           board (~0.3 s each from a laptop), all of it AFTER the fast paint and
+           all of it what the user waits through before the Planning… labels
+           settle. Chunks are independent reads, so they go out together and
+           are folded back in index order, which keeps `firstChunkError` (the
+           earliest chunk's failure) and `failedChunkIds` exactly as before. */
+        const chunks = [];
+        for (let index = 0; index < issueIds.length; index += 100) chunks.push(issueIds.slice(index, index + 100));
+        const readChunk = async (chunk) => {
+            const inFilter = '(' + chunk.map(issueId => JSON.stringify(issueId)).join(',') + ')';
+            const readPage = async (table, select, filterField) => {
+                const url = CAL_SUPABASE_URL + '/rest/v1/' + table + '?select=' + select
+                    + '&' + filterField + '=in.' + encodeURIComponent(inFilter)
+                    + '&limit=' + String(chunk.length + 1);
+                const response = await fetch(url, {
+                    cache: 'no-store',
+                    headers: {
+                        apikey: CAL_SUPABASE_ANON_KEY,
+                        Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY,
+                        Accept: 'application/json'
+                    }
+                });
+                const payload = await response.json().catch(() => ({}));
+                return { response, payload };
+            };
+            // A native row (no Linear-born UUID) never matches a
+            // linear_issue_uuid filter, so it used to fall straight into
+            // unavailableIssueIds and lose its due date/write route. This
+            // reads a second, id-keyed branch with the same projection so a
+            // native row can still be proven by its own id, and merges its
+            // rows with the uuid branch used for Linear-born rows.
+            const readBranch = async (filterField) => {
+                try {
+                    let projected = await readPage(
+                        'production_deliverables_browser_v1',
+                        'id,client_slug,team,linear_issue_uuid,due_date,updated_at,workload_labels_complete,workload_labels',
+                        filterField
+                    );
+                    let legacyProjection = false;
+                    if (!projected.response.ok) {
+                        const projectionError = {
+                            status: projected.response.status,
+                            code: String(projected.payload && projected.payload.code || ''),
+                            detail: String(projected.payload && (projected.payload.message || projected.payload.details || projected.payload.hint) || '')
+                        };
+                        if (!_prodBrowserProjectionMissing(projectionError)) {
+                            throw new Error('Native Workload metadata HTTP ' + projected.response.status);
+                        }
+                        // Release transition only. No auth/network/server failure may
+                        // reopen the raw-body path after the safe view exists.
+                        projected = await readPage(
+                            'deliverables',
+                            'id,client_slug,team,linear_issue_uuid,due_date,updated_at,linear_raw',
+                            filterField
+                        );
+                        legacyProjection = true;
+                    }
+                    if (!projected.response.ok) {
+                        throw new Error('Native Workload metadata HTTP ' + projected.response.status);
+                    }
+                    const page = projected.payload;
+                    if (!Array.isArray(page)) throw new Error('Native Workload metadata is malformed.');
+                    page.forEach(row => {
+                        row.__legacy_workload_projection = legacyProjection;
+                        row.__native_metadata_key_field = filterField;
+                    });
+                    return { page };
+                } catch (error) {
+                    return { error };
+                }
+            };
+            const [uuidBranch, idBranch] = await Promise.all([
+                readBranch('linear_issue_uuid'),
+                readBranch('id')
+            ]);
+            // The chunk only fails when BOTH branches fail -- either branch
+            // proving a row is enough, same as the existing per-id degrade
+            // (a bad response here withholds only the ids it touches).
+            if (uuidBranch.error && idBranch.error) {
+                return { error: uuidBranch.error };
+            }
+            return { page: [...(uuidBranch.page || []), ...(idBranch.page || [])] };
+        };
+        const chunkResults = await Promise.all(chunks.map(readChunk));
+        chunkResults.forEach((result, index) => {
+            if (result && result.page) {
+                rows.push(...result.page);
+                anyChunkSucceeded = true;
+            } else {
+                if (!firstChunkError) firstChunkError = result && result.error || new Error('Native Workload metadata read failed.');
+                failedChunkIds.push(...chunks[index]);
+            }
+        });
+        if (firstChunkError && !anyChunkSucceeded) throw firstChunkError;
+        const byIssueId = new Map();
+        const ambiguous = new Set();
+        for (const row of rows) {
+            const keyField = row && row.__native_metadata_key_field === 'id' ? 'id' : 'linear_issue_uuid';
+            const issueId = String(row && row[keyField] || '').trim();
+            if (!issueId) continue;
+            // Two native rows claiming one Linear issue means neither can be
+            // proven. That is confined to this issue id — it says nothing about
+            // the other issues in the read.
+            if (byIssueId.has(issueId)) { ambiguous.add(issueId); continue; }
+            byIssueId.set(issueId, row);
+        }
+        // A row we cannot PROVE degrades on its own. It used to throw, and the
+        // throw failed the whole syncview partition: one unprovable row blanked
+        // every graphics due date on the page and disabled editing for all of
+        // them. That is not fail-closed, it is fail-total — the safety property
+        // worth keeping is only "never apply a weight we cannot prove", and
+        // excluding the row achieves exactly that. Excluded ids are reported so
+        // the caller can mark them unavailable through the existing
+        // partialFailure path, which blanks their due date and withholds their
+        // write route while leaving every proven row alone.
+        const unavailableIssueIds = [...failedChunkIds];
+        const failedChunkIdSet = new Set(failedChunkIds);
+        const mapped = [];
+        for (const issueId of issueIds) {
+            if (failedChunkIdSet.has(issueId)) continue; // already unavailable above
+            const row = ambiguous.has(issueId) ? null : byIssueId.get(issueId);
+            if (!row) { unavailableIssueIds.push(issueId); continue; }
+            const projected = wlNativeMetadataRow(issueId, row);
+            if (!projected) { unavailableIssueIds.push(issueId); continue; }
+            mapped.push(projected);
+        }
+        Object.defineProperty(mapped, 'unavailableIssueIds', {
+            configurable: true,
+            value: unavailableIssueIds
+        });
+        return mapped;
+    }
+
+    /* One native row -> one metadata row, or null when it cannot be proven.
+     * Split out of wlFetchNativeMetadata so an unprovable row is a value the
+     * caller can act on rather than an exception that discards its siblings. */
+    function wlNativeMetadataRow(issueId, row) {
+        try {
+            const nativeId = String(row && row.id || '').trim();
+            const clientSlug = String(row && row.client_slug || '').trim();
+            const team = wlMetadataTeamBucket('', row && row.team);
+            const updatedAt = String(row && row.updated_at || '').trim();
+            if (!nativeId || !clientSlug || !team || !wlValidRfc3339Timestamp(updatedAt)) {
+                throw new Error('Native Workload due target is incomplete.');
+            }
+            let workloadLabels = row && row.workload_labels;
+            if (row && row.__legacy_workload_projection === true) {
+                let raw = row.linear_raw;
+                if (typeof raw === 'string') {
+                    try { raw = JSON.parse(raw); } catch (error) { raw = null; }
+                }
+                const relation = raw && typeof raw === 'object'
+                    && raw.issue && typeof raw.issue === 'object'
+                    && raw.issue.labels && typeof raw.issue.labels === 'object'
+                    ? raw.issue.labels
+                    : null;
+                if (!relation || !Array.isArray(relation.nodes)
+                    || !relation.pageInfo || relation.pageInfo.hasNextPage !== false) {
+                    throw new Error('Native Workload label state is incomplete.');
+                }
+                workloadLabels = relation.nodes;
+                if (Object.prototype.hasOwnProperty.call(raw.issue, 'labelIds')) {
+                    const selectedIds = new Set();
+                    for (const value of Array.isArray(raw.issue.labelIds) ? raw.issue.labelIds : []) {
+                        const labelId = String(value || '').trim();
+                        if (!labelId || selectedIds.has(labelId)) {
+                            throw new Error('Native Workload label state is incomplete.');
+                        }
+                        selectedIds.add(labelId);
+                    }
+                    const relationIds = new Set(workloadLabels.map(label =>
+                        String(label && label.id || '').trim()));
+                    if (!Array.isArray(raw.issue.labelIds)
+                        || selectedIds.size !== relationIds.size
+                        || [...selectedIds].some(labelId => !relationIds.has(labelId))) {
+                        throw new Error('Native Workload label state is incomplete.');
+                    }
+                }
+            } else if (row.workload_labels_complete !== true || !Array.isArray(workloadLabels)) {
+                throw new Error('Native Workload label state is incomplete.');
+            }
+            const nodeIds = new Set();
+            for (const node of workloadLabels) {
+                const nodeId = String(node && node.id || '').trim();
+                const nodeName = String(node && node.name || '').trim();
+                if (!nodeId || !nodeName || nodeIds.has(nodeId)) {
+                    throw new Error('Native Workload label state is incomplete.');
+                }
+                nodeIds.add(nodeId);
+            }
+            return {
+                issue_id: issueId,
+                due_date: wlNativeDueDate(row && row.due_date),
+                workload: wlNativeWorkloadLabel(workloadLabels),
+                native_target: {
+                    id: nativeId,
+                    client_slug: clientSlug,
+                    team,
+                    updated_at: updatedAt
+                }
+            };
+        } catch (error) {
+            // Every proof failure above — missing target fields, an unsound or
+            // paginated label relation, a malformed due date — means the same
+            // thing here: this row is not provable, so it is withheld. It is
+            // never downgraded to a partial weight.
+            return null;
+        }
+    }
+
+    function wlMetadataFailure(error, issueIds) {
+        const failure = error instanceof Error
+            ? error
+            : new Error(String(error || 'Workload metadata could not be loaded.'));
+        failure.workloadMetadataFailure = true;
+        failure.workloadMetadataIssueIds = [...new Set((issueIds || [])
+            .map(issueId => String(issueId || '').trim())
+            .filter(Boolean))];
+        return failure;
+    }
+
+    function wlMetadataTeamBucket(teamKey, teamName) {
+        const key = String(teamKey || '').trim().toUpperCase();
+        const name = String(teamName || '').trim().toLowerCase();
+        const keyBucket = key === 'VID' ? 'video' : key === 'GRA' ? 'graphics' : null;
+        const nameBucket = name === 'video' ? 'video' : name === 'graphics' ? 'graphics' : null;
+        if (keyBucket && nameBucket && keyBucket !== nameBucket) return null;
+        return keyBucket || nameBucket || null;
+    }
+
+    async function wlFetchLinearMetadata(issues) {
+        const activeIssues = (issues || [])
+            .filter(issue => issue && issue.isSubIssue && wlIsActiveStatus(issue) && wlIssueClientAllowed(issue));
+        const activeIds = [...new Set(activeIssues
+            .map(issue => String(issue && issue.id || '').trim())
+            .filter(Boolean))];
+        try {
+            await _syncviewRequireStaffIdentity('workload-linear-read');
+        } catch (error) {
+            throw wlMetadataFailure(error, activeIds);
+        }
+        const sessionGeneration = _wlPlanSessionGeneration;
+        let authority = null;
+        try {
+            authority = await wlFetchProductionAuthority();
+        } catch (error) {
+            // Without a current authority read, no retained feeder metadata has
+            // proven ownership. Fail closed for every active issue.
+            throw wlMetadataFailure(error, activeIds);
+        }
+        const boundLinearIds = [];
+        const unboundLinearIds = [];
+        const nativeIds = [];
+        const teamByIssueId = new Map();
+        const seen = new Set();
+        try {
+            for (const issue of activeIssues) {
+                const issueId = String(issue.id || '').trim();
+                if (!issueId || seen.has(issueId)) continue;
+                seen.add(issueId);
+                const team = wlMetadataTeamBucket(issue.teamKey, issue.teamName);
+                if (!team) throw new Error('Workload issue team authority is unavailable.');
+                teamByIssueId.set(issueId, team);
+                if (authority[team] === 'syncview') nativeIds.push(issueId);
+                else if (authority[team] === 'linear') {
+                    // A legacy row bound to a native deliverable
+                    // (legacyBoundNativeId) reads through the native
+                    // projection, same as the snapshot ingest above -- its
+                    // write authority still tags 'linear' below (the team
+                    // itself is still Linear-authoritative and
+                    // production-write refuses this row regardless of the
+                    // binding), only the read moves off workload-linear.
+                    if (issue.legacyBoundNativeId) boundLinearIds.push(issueId);
+                    else unboundLinearIds.push(issueId);
+                } else throw new Error('Workload issue team authority is unavailable.');
+            }
+        } catch (error) {
+            throw wlMetadataFailure(error, activeIds);
+        }
+        const [linearResult, nativeResult, boundLinearResult] = await Promise.allSettled([
+            wlFetchForeignLinearMetadata(unboundLinearIds),
+            wlFetchNativeMetadata(nativeIds),
+            wlFetchNativeMetadata(boundLinearIds)
+        ]);
+        if (sessionGeneration !== _wlPlanSessionGeneration) {
+            throw wlMetadataFailure(new Error('staff_session_changed'), activeIds);
+        }
+        const authorityFingerprint = wlProductionAuthorityFingerprint(authority);
+        const tag = (row, dueAuthority) => {
+            const issueId = String(row && row.issue_id || '').trim();
+            const team = teamByIssueId.get(issueId) || '';
+            if (!issueId || !team || authority[team] !== dueAuthority) {
+                throw new Error('Workload due authority metadata is inconsistent.');
+            }
+            return {
+                ...row,
+                due_authority: dueAuthority,
+                due_authority_team: team,
+                due_authority_fingerprint: authorityFingerprint
+            };
+        };
+        const partitions = [
+            { authority: 'linear', ids: unboundLinearIds, result: linearResult },
+            { authority: 'syncview', ids: nativeIds, result: nativeResult },
+            { authority: 'linear', ids: boundLinearIds, result: boundLinearResult }
+        ];
+        const rows = [];
+        const failures = [];
+        // Ids a fulfilled partition could not prove ROW BY ROW. They are not
+        // partition failures — the read succeeded and the other rows are good —
+        // but they are still unavailable, so they travel the same reporting
+        // path as a failed partition and end up equally non-editable.
+        const unprovable = [];
+        for (const partition of partitions) {
+            if (!partition.ids.length) continue;
+            if (partition.result.status === 'rejected') {
+                failures.push({ ...partition, error: partition.result.reason });
+                continue;
+            }
+            try {
+                const value = partition.result.value;
+                for (const issueId of (value && value.unavailableIssueIds) || []) {
+                    unprovable.push({ authority: partition.authority, issueId: String(issueId || '').trim() });
+                }
+                rows.push(...value.map(row => tag(row, partition.authority)));
+            } catch (error) {
+                failures.push({ ...partition, error });
+            }
+        }
+        const authFailure = failures.find(failure =>
+            Number(failure.error && failure.error.status) === 401
+            || Number(failure.error && failure.error.status) === 403);
+        if (authFailure) throw wlMetadataFailure(authFailure.error, activeIds);
+        if (failures.length && !rows.length) {
+            throw wlMetadataFailure(failures[0].error, failures.flatMap(failure => failure.ids));
+        }
+        if (failures.length || unprovable.length) {
+            const unprovableIds = unprovable.map(entry => entry.issueId).filter(Boolean);
+            const unprovableNativeIds = unprovable
+                .filter(entry => entry.authority === 'syncview')
+                .map(entry => entry.issueId)
+                .filter(Boolean);
+            Object.defineProperty(rows, 'partialFailure', {
+                configurable: true,
+                value: {
+                    message: 'Some Workload due metadata is temporarily unavailable.',
+                    // Which of the two causes this was. A failed PARTITION is
+                    // broad: the read did not happen and every id in it is
+                    // unavailable. Individually unprovable rows are not — the
+                    // read succeeded and every other row is fully editable.
+                    // The banner says very different things about the two, so
+                    // it cannot be left to infer them from one flag.
+                    partitionFailed: failures.length > 0,
+                    issueIds: [...new Set([...failures.flatMap(failure => failure.ids), ...unprovableIds])],
+                    nativeIssueIds: [...new Set([...failures
+                        .filter(failure => failure.authority === 'syncview')
+                        .flatMap(failure => failure.ids), ...unprovableNativeIds])]
+                }
+            });
+        }
+        return rows;
+    }
+
+    function wlAdoptLinearMetadata(rows, issues, fetchedAt, options) {
+        const next = new Map();
+        const nextDueAuthority = new Map();
+        const nextNativeDueTarget = new Map();
+        const issueById = new Map((issues || []).map(issue => [String(issue && issue.id || ''), issue]));
+        const partialFailure = rows && rows.partialFailure;
+        const failedNativeIds = new Set((partialFailure && partialFailure.nativeIssueIds || [])
+            .map(issueId => String(issueId || '').trim())
+            .filter(Boolean));
+        for (const issueId of failedNativeIds) {
+            const issue = issueById.get(issueId);
+            if (issue) issue.dueDate = null;
+        }
+        for (const row of rows || []) {
+            const issueId = String(row && row.issue_id || '').trim();
+            if (!issueId) continue;
+            const issue = issueById.get(issueId);
+            if (!issue) continue;
+            const team = wlMetadataTeamBucket(issue.teamKey, issue.teamName);
+            const dueAuthority = String(row && row.due_authority || '').trim().toLowerCase();
+            const authorityTeam = String(row && row.due_authority_team || '').trim().toLowerCase();
+            const authorityFingerprint = String(row && row.due_authority_fingerprint || '').trim();
+            if (!team || authorityTeam !== team || !['linear', 'syncview'].includes(dueAuthority)
+                || !authorityFingerprint) {
+                throw new Error('Workload due authority metadata is incomplete.');
+            }
+            nextDueAuthority.set(issueId, {
+                authority: dueAuthority,
+                team,
+                fingerprint: authorityFingerprint
+            });
+            if (dueAuthority === 'syncview') {
+                const target = row && row.native_target;
+                const nativeId = String(target && target.id || '').trim();
+                const clientSlug = String(target && target.client_slug || '').trim();
+                const nativeTeam = String(target && target.team || '').trim().toLowerCase();
+                const updatedAt = String(target && target.updated_at || '').trim();
+                if (!nativeId || !clientSlug || nativeTeam !== team || !wlValidRfc3339Timestamp(updatedAt)) {
+                    throw new Error('Native Workload due target is incomplete.');
+                }
+                nextNativeDueTarget.set(issueId, {
+                    id: nativeId,
+                    clientSlug,
+                    team,
+                    updatedAt
+                });
+            }
+            if (issue) issue.dueDate = row.due_date ? String(row.due_date).slice(0, 10) : null;
+            const workload = row && row.workload;
+            const weight = Number(workload && workload.weight);
+            if ((weight === 2 || weight === 3) && (workload.label === '2× Workload' || workload.label === '3× Workload')) {
+                next.set(issueId, {
+                    label: workload.label,
+                    weight,
+                    color: /^#[0-9a-f]{6}$/i.test(String(workload.color || '')) ? workload.color : ''
+                });
+            }
+        }
+        wlState.workloadByIssueId = next;
+        wlState.dueAuthorityByIssueId = nextDueAuthority;
+        wlState.nativeDueTargetByIssueId = nextNativeDueTarget;
+        wlState.linearMetadataStatus = partialFailure ? 'stale' : 'ready';
+        wlState.linearMetadataError = partialFailure ? partialFailure.message : null;
+        wlState.linearMetadataWithheldOnly = partialFailure && partialFailure.partitionFailed === false
+            ? (partialFailure.issueIds || []).length
+            : 0;
+        if (Array.isArray(issues) && !(options && options.skipIssueCacheWrite)) {
+            wlWriteCache({ issues, fetchedAt: fetchedAt || Date.now() });
+        }
+    }
+
+    function wlSanitizeFailedNativeMetadata(error, issues) {
+        if (!error || error.workloadMetadataFailure !== true) return false;
+        const issueIds = new Set((error.workloadMetadataIssueIds || [])
+            .map(issueId => String(issueId || '').trim())
+            .filter(Boolean));
+        if (!issueIds.size) return false;
+        let changed = false;
+        for (const issueId of issueIds) {
+            if (wlState.workloadByIssueId.delete(issueId)) changed = true;
+            if (wlState.dueAuthorityByIssueId && wlState.dueAuthorityByIssueId.delete(issueId)) changed = true;
+            if (wlState.nativeDueTargetByIssueId && wlState.nativeDueTargetByIssueId.delete(issueId)) changed = true;
+        }
+        const seenRows = new Set();
+        for (const rows of [issues, wlState.issueSnapshot, wlState.allActiveSubs]) {
+            if (!Array.isArray(rows) || seenRows.has(rows)) continue;
+            seenRows.add(rows);
+            for (const issue of rows) {
+                if (!issue || !issueIds.has(String(issue.id || '').trim()) || issue.dueDate == null) continue;
+                issue.dueDate = null;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    function wlMarkLinearMetadataFailure(error, issues) {
+        const sanitized = wlSanitizeFailedNativeMetadata(error, issues);
+        const status = Number(error && error.status) || 0;
+        if (status === 401) _syncviewStaffIdentityClear();
+        if (status === 403) {
+            wlState.workloadByIssueId.clear();
+            if (wlState.dueAuthorityByIssueId) wlState.dueAuthorityByIssueId.clear();
+            if (wlState.nativeDueTargetByIssueId) wlState.nativeDueTargetByIssueId.clear();
+        }
+        wlState.linearMetadataStatus = wlState.workloadByIssueId.size ? 'stale' : 'unknown';
+        wlState.linearMetadataError = (error && error.message) || 'Workload labels could not be loaded.';
+        wlState.linearMetadataWithheldOnly = 0;
+        return sanitized;
+    }
+
+    function wlAdoptPlanRows(snapshot) {
+        const rows = snapshot && Array.isArray(snapshot.rows) ? snapshot.rows : [];
+        const readGeneration = Number(snapshot && snapshot.readGeneration) || 0;
+        const next = new Map();
+        for (const row of rows || []) {
+            const issueId = String(row && row.issue_id || '').trim();
+            const planDate = String(row && row.plan_date || '').slice(0, 10);
+            if (!issueId || !/^\d{4}-\d{2}-\d{2}$/.test(planDate)) continue;
+            next.set(issueId, planDate);
+        }
+        // A list response that raced an optimistic save may contain the old
+        // value. Preserve the exact local value for every issue still saving;
+        // the set response remains authoritative for that issue.
+        for (const issueId of _wlPlanWriteInFlight.keys()) {
+            if (wlState.planByIssueId.has(issueId)) next.set(issueId, wlState.planByIssueId.get(issueId));
+            else next.delete(issueId);
+        }
+        // Also preserve writes that settled after this list request began. A
+        // delayed pre-write response must never move a just-saved card back.
+        for (const [issueId, writeGeneration] of _wlPlanLastWriteGeneration) {
+            if (writeGeneration > readGeneration) {
+                if (wlState.planByIssueId.has(issueId)) next.set(issueId, wlState.planByIssueId.get(issueId));
+                else next.delete(issueId);
+            } else if (!_wlPlanWriteInFlight.has(issueId)) {
+                _wlPlanLastWriteGeneration.delete(issueId);
+            }
+        }
+        wlState.planByIssueId = next;
+        wlState.planHasSnapshot = true;
+        wlState.planStatus = 'ready';
+        wlState.planError = null;
+        wlState.planFetchedAt = Date.now();
+        wlState.planAliasMode = String(snapshot && snapshot.aliasMode || '');
+        wlState.planUnaliased = Number(snapshot && snapshot.unaliased) || 0;
+    }
+
+    function wlMarkPlanReadFailure(error) {
+        const status = Number(error && error.status) || 0;
+        if (status === 401) {
+            _syncviewStaffIdentityClear();
+            return;
+        }
+        if (status === 403) {
+            wlPurgePlanSensitiveState();
+            wlState.planError = 'This staff account cannot access saved work days.';
+            return;
+        }
+        wlState.planStatus = wlState.planHasSnapshot ? 'stale' : 'unknown';
+        wlState.planError = (error && error.message) || 'Saved work days could not be loaded.';
+    }
+
+    function wlPurgePlanSensitiveState() {
+        _wlPlanSessionGeneration++;
+        _wlPlanLoadGeneration++;
+        _wlPlanWriteInFlight.clear();
+        _wlDueWriteInFlight.clear();
+        _wlPlanLastWriteGeneration.clear();
+        _wlPlanWriteGeneration = 0;
+        _wlBackgroundRefreshPromise = null;
+        _wlBackgroundRefreshMode = null;
+        _wlPendingNativeDueReceiptByTarget.clear();
+        _wlNativeDueReceiptRetryPromise = null;
+        _wlNativeDueReceiptGeneration = 0;
+        if (_wlNativeDueReceiptRetryTimer !== null) clearTimeout(_wlNativeDueReceiptRetryTimer);
+        _wlNativeDueReceiptRetryTimer = null;
+        _wlNativeDueReceiptRetryAttempt = 0;
+        wlState.planByIssueId.clear();
+        wlState.planAliasMode = '';
+        wlState.planUnaliased = 0;
+        // Derived from the pins, so it is just as sensitive: a retained "moved
+        // earlier" marker would leak that a pin existed on that day. The
+        // settled-day record the next pass anchors against is derived from the
+        // same placements, so it goes with them.
+        wlState.autoPlacementByIssueId = new Map();
+        wlState.autoPlacementSettled = new Map();
+        wlState.planHasSnapshot = false;
+        wlState.planStatus = 'unknown';
+        wlState.planError = 'Staff sign-in is required to load saved work days.';
+        wlState.planFetchedAt = null;
+        wlState.workloadByIssueId.clear();
+        if (typeof wlForeignMetadataCacheClear === 'function') wlForeignMetadataCacheClear();
+        if (wlState.dueAuthorityByIssueId) wlState.dueAuthorityByIssueId.clear();
+        if (wlState.nativeDueTargetByIssueId) wlState.nativeDueTargetByIssueId.clear();
+        wlState.linearMetadataStatus = 'unknown';
+        wlState.linearMetadataError = 'Staff sign-in is required to load Workload labels.';
+        wlState.linearMetadataWithheldOnly = 0;
+        wlState.backgroundError = null;
+        // No plans are loaded at all now, so "some of them were dropped" is no
+        // longer a true statement about what is on screen.
+        wlState.nativePlansDropped = 0;
+        // The board itself is private too (Vigil's hand test, 2026-09-28): a
+        // signed-out browser showed every card and person behind the sign-in
+        // prompt, even after a reload. Sign-out now drops the board's rows,
+        // its team roster, the saved browser copy and any in-flight early read.
+        wlPurgeBoardData();
+        if (document.querySelector('.workload-view')) {
+            wlClosePopover(false);
+            renderWorkloadAll();
+            // Sign-out purges before it clears the identity, so paint again
+            // once it has: that pass draws the signed-out surface.
+            setTimeout(() => { try { if (document.querySelector('.workload-view')) renderWorkloadAll(); } catch (e) {} }, 0);
+        }
+    }
+
+    /* TEST CLIENTS ON WORKLOAD (Vigil's hand test, 2026-09-28).
+       A test client's cards are never shown to the team by default. A browser
+       that opts in with ?wltest=1 (remembered here; ?wltest=0 clears it) sees
+       them, Backlog included: the test client's work sits almost entirely in
+       Backlog, which the 2026-08-23 ruling keeps off Workload for real
+       clients, so without it there is nothing to hand-test or to move. */
+    const WL_TEST_CLIENTS_KEY = 'syncview_workload_test_clients_v1';
+    function wlTestClientsMode() {
+        try {
+            const q = new URLSearchParams(svRoute.search()).get('wltest');
+            if (q === '1' || q === 'true') { localStorage.setItem(WL_TEST_CLIENTS_KEY, '1'); return true; }
+            if (q === '0' || q === 'false') { localStorage.removeItem(WL_TEST_CLIENTS_KEY); return false; }
+            return localStorage.getItem(WL_TEST_CLIENTS_KEY) === '1';
+        } catch (e) { return false; }
+    }
+    function _wlClientKey(value) {
+        return String(value == null ? '' : value).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    }
+    function wlIsTestClientIssue(issue) {
+        const keys = wlState.testClientKeys;
+        if (!issue || !keys || !keys.size) return false;
+        const slug = _wlClientKey(issue.clientSlug), name = _wlClientKey(issue.clientName);
+        return (!!slug && keys.has(slug)) || (!!name && keys.has(name));
+    }
+    let _wlTestClientsLoading = null;
+    function wlLoadTestClients() {
+        if (wlState.testClientKeysLoaded || _wlTestClientsLoading || !wlStaffMayView()) return _wlTestClientsLoading;
+        _wlTestClientsLoading = (async () => {
+            try {
+                const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,display_name&kind=eq.test';
+                const resp = await fetch(url, { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const rows = await resp.json();
+                const keys = new Set();
+                for (const row of (Array.isArray(rows) ? rows : [])) {
+                    for (const v of [row && row.slug, row && row.display_name]) { const k = _wlClientKey(v); if (k) keys.add(k); }
+                }
+                wlState.testClientKeys = keys;
+                wlState.testClientKeysLoaded = true;
+                if (wlState.issueSnapshot.length && wlStaffMayView()) {
+                    wlApplyData(wlState.issueSnapshot, wlState.fetchedAt);
+                    if (document.querySelector('.workload-view')) renderWorkloadAll({ deferWhilePopoverOpen: true });
+                }
+            } catch (e) {
+                // Test cards stay hidden until this list loads (wlApplyData
+                // holds unclassified rows back), so keep trying.
+                console.warn('[workload] test client list unavailable', e && e.message);
+                setTimeout(() => { try { wlLoadTestClients(); } catch (e2) {} }, 5000);
+            } finally { _wlTestClientsLoading = null; }
+        })();
+        return _wlTestClientsLoading;
+    }
+
+    // True only for a verified staff identity. Workload shows nothing to anyone
+    // else: not the live board, not the in-memory copy, not the browser copy.
+    function wlStaffMayView() {
+        return !!_syncviewStaffIdentityForHeaders();
+    }
+    // No staff identity held at all (signed out), as opposed to one that is
+    // still being verified on boot, which must not throw away the board copy.
+    function wlStaffSignedOut() {
+        if (wlStaffMayView()) return false;
+        try { return !_syncviewStaffIdentityLoad(); } catch (e) { return true; }
+    }
+    function wlPurgeBoardData() {
+        wlDropCache();
+        try { window.__wlEarlyIssues = null; } catch (e) {}
+        wlState.snapshotMemo = null;
+        wlState.cachedBoardAt = null;
+        wlState.editorRoster = [];
+        wlState.editorRosterStatus = 'unknown';
+        wlApplyData([], null);
+        wlState.fetchedAt = null;
+        wlState.loading = false;
+        wlState.refreshing = false;
+    }
+
+    // Issue ids that moved from their fast-paint automatic estimate to a saved
+    // manual plan when plans landed — the bounded set that animates its settle.
+    let _wlSettleAnimIds = null;
+    async function wlLoadSnapshot(force, fallback) {
+        const generation = ++_wlPlanLoadGeneration, session = _wlPlanSessionGeneration;
+        try {
+            const value = await loadLinearIssues(!!force);
+            if (generation !== _wlPlanLoadGeneration || session !== _wlPlanSessionGeneration) return null;
+            wlAdoptPlanRows(value.plans);
+            // A6. The cold-start net is WIRED AT BOTH ENDS or not at all. The
+            // catch below still applies a cached board on a failed first load,
+            // and after the source swap nothing on this path wrote that cache
+            // any more (wlWriteCache was left reachable only from the legacy
+            // loader), so the net silently decayed to whatever the browser last
+            // stored under the old source — or to nothing. The provider
+            // fallback that used to make "v2 can never blank the board" true is
+            // gone for good; this localStorage warm start is the only cold-path
+            // net left, so it gets written.
+            // Roster first: wlAdoptLinearMetadata writes the warm-start cache,
+            // which now carries this roster so the cached first paint has the
+            // Team workload panel's final rows (zero-work editors included).
+            wlState.editorRoster = value.roster;
+            wlState.editorRosterStatus = value.rosterComplete ? 'ready' : 'unavailable';
+            wlAdoptLinearMetadata(value.metadata, value.issues, value.fetchedAt);
+            wlApplyData(value.issues, value.fetchedAt);
+            wlState.nativeLegacyTeams = value.legacyTeams;
+            // Two non-destructive warnings over a board that painted fine, and
+            // they are kept in SEPARATE state on purpose. Writing the
+            // dropped-plan sentence into backgroundError (the previous pass)
+            // put it in a channel the renderer overwrites and a manual refresh
+            // clears, so it never reached anybody. The count is authoritative
+            // per response: a fresh snapshot with nothing dropped clears it.
+            wlState.nativePlansDropped = Number(value.plansDropped) || 0;
+            wlState.backgroundError = value.legacyTeams.length
+                ? 'Some teams still use the legacy Workload source.' : null;
+            wlState.planLoading = false;
+            // The live snapshot has replaced any cached first paint.
+            wlState.cachedBoardAt = null;
+            return value;
+        } catch (error) {
+            if (generation !== _wlPlanLoadGeneration || session !== _wlPlanSessionGeneration) return null;
+            if (Number(error.status) === 401) _syncviewStaffIdentityClear();
+            else if (Number(error.status) === 403) wlPurgePlanSensitiveState();
+            else {
+                // Bounded by the same TTL the legacy loader used. An unbounded
+                // fallback would paint a weeks-old board that looks current,
+                // which is the one failure shape this program keeps calling
+                // worse than an empty one.
+                if (!wlState.issueSnapshot.length && fallback && Array.isArray(fallback.issues)
+                    && wlIsFresh(fallback.fetchedAt)) {
+                    wlApplyData(fallback.issues, fallback.fetchedAt);
+                }
+                wlState.backgroundError = 'Workload could not refresh. Previously loaded work is shown; retry to update it.';
+                wlState.planStatus = wlState.planHasSnapshot ? 'stale' : 'unknown';
+                wlState.linearMetadataStatus = wlState.workloadByIssueId.size ? 'stale' : 'unknown';
+                // Retain the visible last snapshot, but a failed authority /
+                // membership refresh cannot authorize an old deadline route.
+                wlState.dueAuthorityByIssueId.clear();
+            }
+            throw error;
+        }
+    }
+    async function _wlLegacyLoadSnapshot(force, fallback) {
+        const loadGeneration = ++_wlPlanLoadGeneration;
+        let fastPainted = false;
+        /* WHAT THE BOARD IS SHOWING BEFORE THIS LOAD REPLACES IT.
+           The Refresh button is the one read that bypasses the Supabase mirror
+           and goes straight to the Linear webhook, so it is the one read whose
+           payload can come back SHORTER than the board it replaces -- a
+           workspace that errored, a truncated aggregate. Every such sub-issue
+           then disappeared off the calendar with nothing said, pins included:
+           the pin was still saved and still in memory, but the card carrying
+           it was gone until the next reload, which is exactly what a refresh
+           "undoing my work" looks like. Captured here, before the fast paint
+           overwrites allActiveSubs with the new payload. */
+        const priorActiveSubIds = force
+            ? new Set((wlState.allActiveSubs || []).map(sub => String(sub && sub.id || '')).filter(Boolean))
+            : null;
+        wlState.planStatus = wlState.planHasSnapshot ? 'refreshing' : 'loading';
+        wlState.linearMetadataStatus = wlState.workloadByIssueId.size ? 'refreshing' : 'loading';
+        wlState.linearMetadataWithheldOnly = 0;
+        wlState.planError = null;
+        wlState.linearMetadataError = null;
+        if (document.querySelector('.workload-view')) {
+            // Foreground loads deliberately use the calendar-shaped skeleton.
+            // Warm navigation and automatic freshness checks never enter here.
+            renderWorkloadAll();
+        }
+        const issuesPromise = loadLinearIssues(!!force);
+        const plansPromise = wlFetchPlanRows();
+        /*
+         * STALE-WHILE-REVALIDATE FIRST PAINT.
+         *
+         * A page refresh has the last snapshot in localStorage (wlReadCache,
+         * passed in as `fallback`) but used to keep the skeleton up until the
+         * live Linear read returned, using the cache only if that read failed.
+         * The plan read is the fast leg and it is the only fail-closed one, so
+         * as soon as it settles and was NOT refused, the cached issues are
+         * painted with the same loading placement the fast paint below uses
+         * (planLoading=true: automatic estimates, no private pins). The live
+         * read then replaces them in place. If the live read wins the race
+         * there is nothing to do; if the plan read was refused the skeleton
+         * holds, exactly as before, until the auth branch below has run.
+         */
+        const cachedIssues = fallback && Array.isArray(fallback.issues) && fallback.issues.length ? fallback.issues : null;
+        if (cachedIssues && !wlState.planHasSnapshot
+            && typeof _wlFastPaintEnabled === 'function' && _wlFastPaintEnabled()) {
+            const plansSettled = plansPromise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
+            const issuesSettled = issuesPromise.then(() => null, () => null);
+            const early = await Promise.race([plansSettled, issuesSettled]);
+            const earlyRefused = !early || (early.status === 'rejected'
+                && (Number(early.reason && early.reason.status) === 401 || Number(early.reason && early.reason.status) === 403));
+            if (!earlyRefused && loadGeneration === _wlPlanLoadGeneration && !wlState.workloadByIssueId.size) {
+                wlState.planLoading = true;
+                fastPainted = true;
+                wlApplyData(cachedIssues, fallback.fetchedAt);
+                wlState.loading = false;
+                if (document.querySelector('.workload-view')) renderWorkloadAll();
+            }
+        }
+        const [issuesResult, plansResult] = await Promise.allSettled([issuesPromise, plansPromise]);
+
+        let payload = null;
+        if (issuesResult.status === 'fulfilled') payload = issuesResult.value;
+        else if (fallback && Array.isArray(fallback.issues)) {
+            payload = { issues: fallback.issues, fetchedAt: fallback.fetchedAt, fromCache: true, usedFallback: true };
+        } else if (Array.isArray(wlState.issueSnapshot) && wlState.issueSnapshot.length) {
+            payload = { issues: wlState.issueSnapshot, fetchedAt: wlState.fetchedAt, fromCache: true, usedFallback: true };
+        }
+        if (!payload) throw issuesResult.reason || new Error('Failed to load issues from Linear.');
+
+        // Fast first paint. Publish issue rows (NOT role-sensitive — the auth
+        // branch below keeps them while withholding the private projections) and
+        // drop the skeleton NOW, before the live-Linear weight sweep. Plans stay
+        // gated behind the auth check (no early adoption — the fail-closed
+        // contract is unchanged); planLoading places every item at the same
+        // automatic estimate the post-plan board uses, so non-manually-planned
+        // items don't move and only manually-planned items settle when plans
+        // land. Weights show the one-unit fallback until the sweep resolves.
+        /*
+         * A REFUSED PLAN READ MUST NOT BE PAINTED OVER.
+         *
+         * The plan read has already settled here, so its refusal is knowable
+         * before anything is drawn — and the skeleton dropping now would show
+         * an estimated schedule, and on a warm refresh the private pins still
+         * in memory, for as long as the metadata sweep takes (up to its
+         * 20-second timeout) before the auth branch below purges them. The
+         * fail-closed contract is that an auth denial withholds the private
+         * projections, so the fast paint stands down and the skeleton holds
+         * until that branch has run.
+         */
+        const planAuthRefused = plansResult.status === 'rejected'
+            && (Number(plansResult.reason && plansResult.reason.status) === 401
+                || Number(plansResult.reason && plansResult.reason.status) === 403);
+        if (!planAuthRefused
+            && typeof _wlFastPaintEnabled === 'function' && _wlFastPaintEnabled() && loadGeneration === _wlPlanLoadGeneration) {
+            wlState.planLoading = true;
+            fastPainted = true;
+            wlApplyData(payload.issues, payload.fetchedAt);
+            wlState.loading = false;
+            if (document.querySelector('.workload-view')) {
+                renderWorkloadAll();
+            }
+        }
+
+        const [metadataResult] = await Promise.allSettled([wlFetchLinearMetadata(payload.issues)]);
+
+        // Only the newest overlapping refresh may publish plan or issue state.
+        // Older calls can still populate the shared HTTP cache, but they cannot
+        // overwrite a newer saved-plan snapshot or downgrade its status.
+        if (loadGeneration !== _wlPlanLoadGeneration) return null;
+        // Plans/metadata have resolved (or failed): leave the fast-paint
+        // loading estimate. A genuine failure now shows the honest deadline
+        // fallback; success switches to authoritative auto/manual placement.
+        wlState.planLoading = false;
+        const foregroundFailures = [plansResult, metadataResult]
+            .filter(result => result.status === 'rejected')
+            .map(result => result.reason);
+        const foregroundAuthFailure = foregroundFailures.find(error => Number(error && error.status) === 401)
+            || foregroundFailures.find(error => Number(error && error.status) === 403)
+            || null;
+        if (foregroundAuthFailure) {
+            if (metadataResult.status === 'rejected') {
+                wlSanitizeFailedNativeMetadata(metadataResult.reason, payload.issues);
+            }
+            if (Number(foregroundAuthFailure.status) === 401) _syncviewStaffIdentityClear();
+            else wlPurgePlanSensitiveState();
+            // Issue rows are not role-sensitive. Keep the usable calendar,
+            // but never publish either private projection after an auth denial.
+            wlApplyData(payload.issues, payload.fetchedAt);
+            return payload;
+        }
+        if (plansResult.status === 'fulfilled') wlAdoptPlanRows(plansResult.value);
+        else wlMarkPlanReadFailure(plansResult.reason);
+        if (metadataResult.status === 'fulfilled') wlAdoptLinearMetadata(metadataResult.value, payload.issues, payload.fetchedAt);
+        else {
+            wlMarkLinearMetadataFailure(metadataResult.reason, payload.issues);
+            console.warn('[workload] Workload label metadata unavailable; using one unit per item', metadataResult.reason);
+        }
+        if (priorActiveSubIds && !payload.usedFallback) {
+            const incoming = new Set((payload.issues || [])
+                .filter(issue => issue && issue.isSubIssue)
+                .map(issue => String(issue.id || '')));
+            let missing = 0;
+            let missingPinned = 0;
+            for (const issueId of priorActiveSubIds) {
+                if (incoming.has(issueId)) continue;
+                missing++;
+                if (wlState.planByIssueId.has(issueId)) missingPinned++;
+            }
+            wlState.refreshMissing = missing;
+            wlState.refreshMissingPinned = missingPinned;
+            if (missing > 0) wlDropCache();
+        } else if (!force) {
+            // An ordinary load reads the complete mirror, so it supersedes
+            // whatever a short refresh reported.
+            wlState.refreshMissing = 0;
+            wlState.refreshMissingPinned = 0;
+        }
+        wlApplyData(payload.issues, payload.fetchedAt);
+        // If this load fast-painted at automatic estimates, flag the items whose
+        // authoritative day differs from that estimate so the next render can
+        // animate only their bounded settle. Two sources: a manually planned
+        // item whose saved day differs, and an automatic item the capacity pass
+        // moved off a full day (that pass can only run once the plan snapshot
+        // reveals which items are pinned, so it too lands after the fast paint).
+        // Cleared and consumed by the settle pass in initWorkloadView.
+        if (fastPainted && wlState.planHasSnapshot) {
+            const moved = new Set();
+            for (const issue of payload.issues || []) {
+                if (!issue || !issue.isSubIssue) continue;
+                const manual = wlPlanDate(issue);
+                if (manual && manual !== wlAutoPlanDate(issue)) moved.add(String(issue.id || ''));
+            }
+            for (const issueId of wlState.autoPlacementByIssueId.keys()) moved.add(String(issueId));
+            _wlSettleAnimIds = moved.size ? moved : null;
+        }
+        return payload;
+    }
+
+    // Entrance animation for the bounded set of manually planned items that
+    // settle from their fast-paint estimate to their saved column. Runs after
+    // the authoritative render; skipped under reduced-motion. Purely visual.
+    function wlApplySettleAnimation() {
+        const ids = _wlSettleAnimIds;
+        _wlSettleAnimIds = null;
+        if (!ids || !ids.size) return;
+        try {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        } catch {}
+        try {
+            document.querySelectorAll('.workload-view [data-wl-issue-id]').forEach(el => {
+                if (!ids.has(el.getAttribute('data-wl-issue-id') || '')) return;
+                el.classList.add('wl-settle-in');
+                const done = () => { el.classList.remove('wl-settle-in'); el.removeEventListener('animationend', done); };
+                el.addEventListener('animationend', done);
+            });
+        } catch {}
+    }
+
+export {
+  WL_LINEAR_WRITE_TIMEOUT_MS, WL_NATIVE_DUE_RECEIPT_RETRY_DELAYS_MS,
+  WL_NATIVE_DUE_RECEIPT_SIGNAL_KEY, WL_NATIVE_DUE_RECEIPT_SIGNAL_SCHEMA, WL_PLAN_READ_TIMEOUT_MS,
+  WL_PLAN_WRITE_TIMEOUT_MS, _wlBackgroundRefreshMode, _wlBackgroundRefreshPromise,
+  _wlDueWriteInFlight, _wlNativeDiffEnabled, _wlNativeDueReceiptGeneration,
+  _wlNativeDueReceiptRetryAttempt, _wlNativeDueReceiptRetryPromise, _wlNativeDueReceiptRetryTimer,
+  _wlNextNativeDueReceiptGeneration, _wlNextPlanLoadGeneration, _wlNextPlanWriteGeneration,
+  _wlPendingNativeDueReceiptByTarget, _wlPlanLastWriteGeneration, _wlPlanLoadGeneration,
+  _wlPlanSessionGeneration, _wlPlanWriteInFlight, _wlSetBackgroundRefreshMode,
+  _wlSetBackgroundRefreshPromise, _wlSetNativeDueReceiptRetryAttempt,
+  _wlSetNativeDueReceiptRetryPromise, _wlSetNativeDueReceiptRetryTimer,
+  _wlTakeNativeDueReceiptRetryAttempt, _wlV2CheckWatermark, _wlV2Client, _wlV2EnsureSubscribed,
+  _wlV2EnsureWatermarkPoll, _wlV2FetchIssues, _wlV2FetchLatestWatermark, _wlV2Ready, _wlV2Teardown,
+  wlAdoptLinearMetadata, wlAdoptPlanRows, wlAnnouncePlanSaved, wlApplySettleAnimation,
+  wlBackgroundBusinessFingerprint, wlCachedBoardUsable, wlCachedRoster, wlFetchLinearMetadata,
+  wlFetchPlanRows, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
+  wlLoadSnapshot, wlMarkLinearMetadataFailure, wlMetadataTeamBucket, wlNativeDueDate,
+  wlPlanEditingEnabled, wlPurgeBoardData, wlPurgePlanSensitiveState, wlReadCache, wlSnapshotIdentity,
+  wlIsTestClientIssue, wlLoadTestClients, wlStaffMayView, wlStaffSignedOut, wlTestClientsMode
+};

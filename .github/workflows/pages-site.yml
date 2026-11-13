@@ -1,0 +1,193 @@
+name: Pages site
+
+# Builds the folder GitHub Pages publishes from an ALLOWLIST (scripts/pages-site.js)
+# instead of publishing the whole repository, checks it, and, only from main and
+# only once the repository's Pages source is set to "GitHub Actions", publishes it.
+#
+# index.html and js/sv-*.js are NOT committed (since 2026-10-15): the build job
+# builds them from src/index/ first (.github/actions/build-index), then puts the
+# older bundles the live site has always kept back into js/ so a tab left open
+# on an older page still finds its files (scripts/pages-retained-bundles.js).
+# Way back to committed build output: ROLLBACK.md, "Committed build output".
+#
+# Until the owner switches the Pages source (Settings, Pages, Build and
+# deployment, Source: GitHub Actions), this workflow builds and checks and
+# deploys NOTHING, and the branch build keeps serving the site as before.
+#
+# WAY BACK (one setting): Settings, Pages, Source: "Deploy from a branch", main,
+# root. The next run reads the source, sees it is no longer Actions, and skips
+# the deploy. Nothing else needs touching.
+#
+# The build job runs on every pull request and never deploys. The deploy job
+# refuses pull_request runs and any ref but main. Runbook:
+# docs/ops/PAGES_SITE_ALLOWLIST.md
+
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - '404.html'
+      - 'CNAME'
+      - '*.html'
+      - '*.png'
+      - 'js/**'
+      - 'nav-icons/**'
+      - 'thumbnail-styles/**'
+      - 'onboarding-ai/**'
+      - 'onboarding-audio/**'
+      - 'onboarding-video/**'
+      - 'start/**'
+      - 'scripts/pages-site.js'
+      - 'scripts/build-route-stubs.js'
+      # The page is built here from these (index.html and js/ are not
+      # committed); test/pages-build-inputs.js keeps this list complete.
+      - 'src/index/**'
+      - 'scripts/build-index.js'
+      - 'scripts/index-modules.js'
+      - 'scripts/index-split.js'
+      - 'scripts/index-minify.js'
+      - 'scripts/pages-retained-bundles.js'
+      - '.github/actions/build-index/**'
+      - 'test/pages-site-allowlist.js'
+      - 'docs/syncview-design/tests/pages-site-browser.js'
+      - 'qa/staff-gate-seed.js'
+      - '.github/workflows/pages-site.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - '404.html'
+      - 'CNAME'
+      - '*.html'
+      - '*.png'
+      - 'js/**'
+      - 'nav-icons/**'
+      - 'thumbnail-styles/**'
+      - 'onboarding-ai/**'
+      - 'onboarding-audio/**'
+      - 'onboarding-video/**'
+      - 'start/**'
+      - 'scripts/pages-site.js'
+      - 'scripts/build-route-stubs.js'
+      # The page is built here from these (index.html and js/ are not
+      # committed); test/pages-build-inputs.js keeps this list complete.
+      - 'src/index/**'
+      - 'scripts/build-index.js'
+      - 'scripts/index-modules.js'
+      - 'scripts/index-split.js'
+      - 'scripts/index-minify.js'
+      - 'scripts/pages-retained-bundles.js'
+      - '.github/actions/build-index/**'
+      - 'test/pages-site-allowlist.js'
+      - 'docs/syncview-design/tests/pages-site-browser.js'
+      - 'qa/staff-gate-seed.js'
+      - '.github/workflows/pages-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      source: ${{ steps.source.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the retained older bundles are read from history
+          filter: blob:none # fetched in one request by pages-retained-bundles.js (OPEN_REPAIRS 693)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build index.html and js/ from src/index/
+        uses: ./.github/actions/build-index
+
+      - name: Keep the older bundles open tabs may still ask for
+        run: node scripts/pages-retained-bundles.js
+
+      - name: Build the site folder from the allowlist
+        run: node scripts/pages-site.js build --out=.pages-site
+
+      - name: Every address answers as before; source, plans and config do not answer
+        run: node test/pages-site-allowlist.js
+
+      - name: Install Playwright into a temp prefix (package.json untouched)
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+
+      - name: Every staff, client, form and weekly-report address loads in a real browser
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node docs/syncview-design/tests/pages-site-browser.js --site=.pages-site
+
+      - name: Read the Pages source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # "workflow" = the owner switched the source to GitHub Actions;
+          # "legacy" = still "Deploy from a branch"; "unknown" = not readable.
+          # Read it up to three times: one failed API call must not decide
+          # whether main goes live.
+          # Only "workflow" or "legacy" counts as read: on an HTTP error gh prints
+          # the error body (not the --jq value), so anything else is unknown.
+          src=unknown
+          for attempt in 1 2 3; do
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type' 2>/dev/null); then src="$out"; else src=unknown; fi
+            case "$src" in workflow|legacy) break ;; *) src=unknown ;; esac
+            [ "$attempt" = 3 ] || sleep $((attempt * 5))
+          done
+          echo "source=$src" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pages source: \`$src\`"
+            if [ "$src" = workflow ]; then echo "Deploys from main are ON."
+            elif [ "$src" = legacy ]; then echo "Still the branch build. This run built and checked the site and deploys nothing."
+            else echo "Could not read the Pages source, so nothing is deployed."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          # On a push to main an unreadable source used to skip the deploy with
+          # a green run, so a merged fix stayed off the live site and nothing
+          # said so (OPEN_REPAIRS 398; the lane-ticker of 2026-10-09 failed the
+          # same quiet way). On main that is now a red run; a pull request,
+          # which never deploys, only warns.
+          if [ "$src" = unknown ]; then
+            if [ "${{ github.event_name }}" != pull_request ] && [ "${{ github.ref }}" = refs/heads/main ]; then
+              echo "::error::Could not read the Pages source after three tries, so main was NOT deployed. Re-run this workflow; if it repeats, check Settings > Pages."
+              exit 1
+            fi
+            echo "::warning::Could not read the Pages source; the deploy job is skipped."
+          fi
+
+      - name: Upload the site folder (kept one day, never deployed from here)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .pages-site
+          retention-days: 1
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.source == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

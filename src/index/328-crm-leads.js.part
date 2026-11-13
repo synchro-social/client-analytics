@@ -1,0 +1,1812 @@
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { showToast } from './040-shared-briefs.js';
+import {
+  CAL_SUPABASE_URL, _svDateHtml, _svSelectHtml, _svSyncDateControl, _syncviewOfferStaffSignIn, _syncviewStaffCan,
+  _syncviewStaffIdentityForHeaders
+} from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
+    /* ── Leads (CRM step 1) ─────────────────────────────────────────────────
+       Model and plan: docs/features/CRM_LEADS.md. The page lives at /leads
+       (route "leads", 092 navTo) and is linked from Kasper > More > Pipeline
+       & Admin. Every read and write goes through the crm-leads Edge Function
+       with the staff key; the tables have no browser access at all.
+
+       Layout: a side menu (Today, Pipeline, then one entry per sequence)
+       and one view at a time. Today lists only what needs someone (calls to
+       mark Showed / No-show, next steps due, automatic sends in the next 24
+       hours), with no empty groups. Pipeline stacks the stages down the page,
+       each lead one flat line; drag a line onto a stage to change it. Every
+       automation that messages a lead is a sequence with its own screen: our
+       drafted ones (edit, approve, on/off) and the n8n ones (read-only, the
+       exact wording from crm_n8n_sequences). A person panel shows the facts,
+       what happened (each automatic email or text links to its wording),
+       notes and sequences. Nothing on this page sends a message.
+
+       Identity: a sign-out or a change of staff member calls
+       _crmPurgeSensitiveState (100 purge) and _crmOnIdentity (100 chrome), so
+       cached people, notes and drafts are dropped, in-flight reads are
+       ignored (generation token) and the page re-renders for the new person.
+
+       A refused write is reported with _writeUiRecordFailure (surface
+       "leads"), and the person sees what happened and what to do. A save
+       that lost a race (409) takes the newer copy and says so; nothing is
+       retried behind the person's back. */
+    const CRM_EF_URL = CAL_SUPABASE_URL + '/functions/v1/crm-leads';
+    const CRM_STAGES = [
+        ['to_contact', 'To contact'], ['contacted', 'Contacted'], ['replied', 'Replied'],
+        ['call1_booked', 'Call 1 booked'], ['no_show', 'No-show'], ['call1_done', 'Call 1 done'],
+        ['call2_done', 'Call 2 done'], ['nurture', 'Gone quiet'], ['won', 'Won'], ['lost', 'Lost']
+    ];
+    const CRM_LEAD_TYPES = [['dream100', 'Dream 100'], ['ad_lead', 'Ad lead'], ['past_call', 'Past call'], ['email', 'Email list'], ['referral', 'Referral']];
+    const CRM_LOST_REASONS = [['price', 'Price'], ['trust', 'Trust'], ['timing', 'Timing'], ['budget', 'Budget'], ['no_show', 'No-show']];
+    const CRM_OUTCOMES = [['won', 'Won'], ['lost', 'Lost'], ['follow_up', 'Follow-up'], ['pending', 'Pending']];
+    const CRM_TYPE_HINTS = { dream100: 'Someone we picked to reach out to', ad_lead: 'Filled in the form on an ad', past_call: 'Had a call with Kasper before', email: 'On our email list', referral: 'Came to us by word of mouth' };
+    const CRM_TABS = [['today', 'Today'], ['pipeline', 'Leads'], ['report', 'Report']];
+    const CRM_PAGE_NAMES = { today: 'Today', pipeline: 'Leads', report: 'Report', sequences: 'Automations', seq: 'Automations' };
+    const CRM_CHANNELS = { sms: 'Text', email: 'Email', 'email+sms': 'Email and text', 'sms+email': 'Text and email', telegram: 'Telegram', meta_event: 'Meta event', none: 'None' };
+    const CRM_AUDIENCES = { all: '', lost_price: 'If lost on price', lost_trust: 'If lost on trust', lost_other: 'Any other reason' };
+    const CRM_HOLD_REASONS = {
+        sequence_off: 'Sequence is off', not_approved: 'Step not approved', paused: 'Paused', quiet_hours: 'Waits for 8am their time',
+        no_phone: 'No phone number', no_email: 'No email', text_too_long: 'Text too long', bad_channel: 'Unknown channel'
+    };
+    /* Per-person grant for a non-admin (docs/features/CRM_LEADS.md): add the
+       member's display name here AND the same { role, actor } pair to
+       LEADS_MEMBER_GRANTS in supabase/functions/_shared/crm-leads-core.mjs.
+       This list only decides whether the link shows; the function decides
+       access. */
+    const CRM_LEADS_MEMBER_GRANTS = [];
+    /* Members shown the Leads link by roster id (an id, not a name, so it can
+       sit in this public file); the server twin is LEADS_MEMBER_GRANT_HASHES. */
+    const CRM_LEADS_MEMBER_IDS = ['9eab9c80-666a-4fcf-8af7-a671469af2f0'];
+    const CRM_ICON_VIEW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3"/></svg>';
+    const CRM_ICON_SEARCH = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>';
+    const CRM_ICON_X = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+    const _crmState = {
+        tab: 'home', seqKey: '', col: { stage: '', src: '', ad: '', showed: '', outcome: '', niche: '', due: '' }, sort: '', colMenu: '', tempFold: {}, show: 'all', loading: false, loaded: false, error: '', people: [], sources: [], truncated: false,
+        filters: { lead_type: '', niche: '', owner: '', source_id: '', due_this_week: false },
+        openId: '', person: null, events: [], source: null, personLoading: false, personError: '', saving: false,
+        dragId: '', drafts: {}, gen: 0, editing: false,
+        today: null, todayLoading: false, todayError: '',
+        seqs: null, n8n: [], seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
+        enrolments: [], marking: '', search: '',
+        report: null, dupes: null, reportLoading: false, reportError: '', merging: ''
+    };
+    let _crmStepLayer = null;
+    let _crmPanelLayer = null;
+
+    function _crmCanUse() {
+        try {
+            if (_syncviewStaffCan('leads')) return true;
+            const id = _syncviewStaffIdentityForHeaders();
+            const name = String(id && id.member && id.member.name || '').trim().toLowerCase();
+            const mid = String(id && id.member && id.member.id || '').trim();
+            if (mid && CRM_LEADS_MEMBER_IDS.includes(mid)) return true;
+            return !!name && CRM_LEADS_MEMBER_GRANTS.some(n => String(n).trim().toLowerCase() === name);
+        } catch (e) { return false; }
+    }
+    function _crmLabel(list, value) { const hit = list.find(x => x[0] === value); return hit ? hit[1] : (value || ''); }
+    function _crmToday() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function _crmWeek() {
+        const d = new Date(); const day = (d.getDay() + 6) % 7;
+        const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+        const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+        const f = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        return { from: f(mon), to: f(sun) };
+    }
+    function _crmDue(value) {
+        if (!value) return '';
+        const d = new Date(value + 'T12:00:00');
+        if (isNaN(d.getTime())) return value;
+        const t = _crmToday();
+        if (value === t) return 'Today';
+        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    }
+    function _crmWhen(iso) {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    }
+    function _crmOverdue(p) { return !!(p.next_step_due && p.next_step_due < _crmToday() && p.stage !== 'won' && p.stage !== 'lost'); }
+
+    async function _crmCall(action, payload) {
+        const resp = await fetch(CRM_EF_URL, {
+            method: 'POST',
+            headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CRM_EF_URL),
+            body: JSON.stringify(Object.assign({ action }, payload || {}))
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data || data.ok !== true) {
+            const err = new Error((data && data.error) || ('HTTP ' + resp.status));
+            err.status = resp.status;
+            err.code = (data && data.error) || '';
+            err.current = data && data.current || null;
+            throw err;
+        }
+        return data;
+    }
+    function _crmErrorText(e) {
+        const s = e && e.status;
+        if (s === 401) return 'Sign in again to use Leads.';
+        if (s === 403) return 'Leads is open to admins. Ask an admin for access.';
+        if (s === 404 && e.code === 'not_found') return 'That person is no longer in Leads.';
+        if (s === 404 || s === 0 || !s) return 'Leads could not be reached. Check your connection and try again.';
+        return 'Leads did not answer (' + (e.code || ('HTTP ' + s)) + '). Try again in a minute.';
+    }
+
+    // ── Data ─────────────────────────────────────────────────────────────
+    async function _crmLoad(background) {
+        if (_crmState.loading) return;
+        _crmState.loading = true;
+        _crmPaintRefresh();
+        const gen = _crmState.gen;
+        if (!background) { _crmState.error = ''; _crmPaintBoard(); }
+        try {
+            const f = _crmState.filters;
+            const filters = {};
+            ['lead_type', 'niche', 'owner', 'source_id'].forEach(k => { if (f[k]) filters[k] = f[k]; });
+            if (f.due_this_week) filters.due_this_week = true;
+            const data = await _crmCall('list', { filters });
+            if (gen !== _crmState.gen) return;   // the staff identity changed while this read was out
+            _crmState.people = Array.isArray(data.people) ? data.people : [];
+            _crmState.sources = Array.isArray(data.sources) ? data.sources : _crmState.sources;
+            _crmState.truncated = !!data.truncated;
+            _crmState.loaded = true;
+            _crmState.error = '';
+            _crmSaveCache();
+        } catch (e) {
+            if (gen === _crmState.gen) _crmState.error = _crmErrorText(e);
+        } finally {
+            _crmState.loading = false;
+            _crmPaintRefresh();
+            if (gen === _crmState.gen) { _crmPaintBoard(); _crmPaintHome(); _crmPaintResults(); }
+        }
+    }
+    async function _crmOpenPerson(id, opts) {
+        if (!id) return;
+        _crmState.editing = !!(opts && opts.edit);
+        _crmState.personPage = !!(opts && opts.page);
+        _crmState.openId = id;
+        _crmState.person = _crmState.people.find(p => p.id === id) || null;
+        _crmState.events = []; _crmState.source = null; _crmState.personError = ''; _crmState.personLoading = true; _crmState.enrolments = [];
+        _crmPaintPanel();
+        const gen = _crmState.gen;
+        if (!_crmState.seqs) _crmLoadSequences(true);
+        try {
+            const data = await _crmCall('get', { id });
+            if (_crmState.openId !== id || gen !== _crmState.gen) return;
+            _crmState.person = data.person; _crmState.events = data.events || []; _crmState.source = data.source || null;
+            _crmState.enrolments = Array.isArray(data.enrolments) ? data.enrolments : [];
+        } catch (e) {
+            if (_crmState.openId !== id) return;
+            _crmState.personError = _crmErrorText(e);
+        } finally {
+            if (_crmState.openId === id) { _crmState.personLoading = false; _crmPaintPanel(); }
+        }
+    }
+    function _crmMergeCard(person) {
+        const i = _crmState.people.findIndex(p => p.id === person.id);
+        if (i < 0) return;
+        const prev = _crmState.people[i];
+        _crmState.people[i] = Object.assign({}, prev, {
+            stage: person.stage, owner: person.owner || '', next_step: person.next_step || '',
+            next_step_due: person.next_step_due || null, tags: person.tags || prev.tags, state_version: person.state_version,
+            source_ad: person.source_ad || '', call_showed: person.call_showed == null ? null : person.call_showed,
+            call_outcome: person.call_outcome || '', cash_collected: person.cash_collected == null ? null : person.cash_collected
+        });
+    }
+    /* One change. Returns true when it saved. On a lost race (409) the newer
+       copy replaces ours, so the person sees what is really stored. */
+    async function _crmSave(id, patch, note, operation) {
+        const card = _crmState.people.find(p => p.id === id);
+        const current = _crmState.person && _crmState.person.id === id ? _crmState.person : card;
+        if (!current) return false;
+        try {
+            const data = await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' });
+            _crmMergeCard(data.person);
+            if (_crmState.person && _crmState.person.id === id) {
+                _crmState.person = data.person;
+                if (!data.unchanged) _crmRefreshTimeline(id);
+            }
+            return true;
+        } catch (e) {
+            _writeUiRecordFailure('leads', operation || 'update', e, { id: String(id) });
+            if (e.status === 409 && e.current) {
+                _crmMergeCard(e.current);
+                if (_crmState.person && _crmState.person.id === id) { _crmState.person = e.current; _crmState.resetFields = true; }
+                showToast('Someone else changed this person first. Their version is showing now; make your change again if it still applies.');
+            } else {
+                showToast('Not saved. ' + _crmErrorText(e));
+            }
+            return false;
+        } finally {
+            _crmPaintBoard();
+            _crmPaintPanel();
+        }
+    }
+
+    // ── Page ─────────────────────────────────────────────────────────────
+    /* The last lists, kept for this browser tab only, so a reload paints at once
+       and fresh data replaces it quietly. Cleared on sign-out. */
+    const CRM_CACHE_KEY = 'sv_crm_cache_v1';
+    function _crmSaveCache() {
+        try { sessionStorage.setItem(CRM_CACHE_KEY, JSON.stringify({ people: _crmState.loaded ? _crmState.people : null, sources: _crmState.sources, truncated: _crmState.truncated, seqs: _crmState.seqs, n8n: _crmState.n8n, today: _crmState.today })); } catch (e) {}
+    }
+    function _crmReadCache() {
+        if (_crmState.loaded || _crmState.seqs || _crmState.today) return;
+        let c = null; try { c = JSON.parse(sessionStorage.getItem(CRM_CACHE_KEY) || 'null'); } catch (e) { c = null; }
+        if (!c || typeof c !== 'object') return;
+        if (Array.isArray(c.people)) { _crmState.people = c.people; _crmState.sources = Array.isArray(c.sources) ? c.sources : []; _crmState.truncated = !!c.truncated; _crmState.loaded = true; }
+        if (Array.isArray(c.seqs)) { _crmState.seqs = c.seqs; _crmState.n8n = Array.isArray(c.n8n) ? c.n8n : []; }
+        if (c.today && Array.isArray(c.today.due)) _crmState.today = c.today;
+    }
+    function _crmRenderPage(el) {
+        if (!el) return;
+        _crmInjectStyles();
+        if (!_crmCanUse()) {
+            el.innerHTML = '<div class="crm-page"><div class="crm-gate"><h1>Leads</h1><p>Leads holds contact details, so it is open to admins. Sign in with an admin account to see it.</p><button type="button" class="crm-btn crm-btn-primary" onclick="_crmSignIn()">Sign in</button></div></div>';
+            return;
+        }
+        _crmReadCache();
+        const v = _crmViewFromUrl(); if (v) _crmApplyView(v);
+        el.innerHTML = '<div class="crm-page"><div class="crm-top" id="crmTop"></div><div class="crm-app">'
+            + '<nav class="crm-side" id="crmSide" aria-label="Automations"></nav>'
+            + '<div class="crm-main"><div id="crmBody"></div></div></div></div>'
+            + '<div class="crm-panel-scrim" id="crmScrim" hidden onclick="_crmClosePanel()"></div>'
+            + '<aside class="crm-panel" id="crmPanel" role="dialog" aria-modal="false" aria-labelledby="crmPanelTitle" hidden></aside>';
+        _crmPaintSide();
+        _crmPaintTop();
+        _crmPaintBody();
+        try { history.replaceState(Object.assign({}, history.state, { crmView: _crmViewKey(), crmIdx: _crmIdx() }), '', _crmViewUrl(_crmViewKey())); } catch (e) {}
+        if (_crmState.tab === 'person' && _crmState.openId) _crmOpenPerson(_crmState.openId, { page: true });
+        if (!_crmState.loaded) _crmLoad(false); else _crmLoad(true);
+        /* Everything loads at once, so moving between sections never waits. */
+        if (_crmState.tab !== 'seq' && _crmState.tab !== 'sequences' && _crmState.tab !== 'step') _crmLoadSequences(!!_crmState.seqs);
+        if (_crmState.tab !== 'today') _crmLoadToday(!!_crmState.today);
+    }
+    function _crmSignIn() { _syncviewOfferStaffSignIn('leads'); }
+    /* Our drafted sequences, split by whether they can send yet. */
+    function _crmSeqReady(s) { return !!s.active && s.steps.length > 0 && s.steps.every(st => st.approval_state === 'approved'); }
+    function _crmSideItem(key, label, current, extra) {
+        return '<button type="button" class="crm-side-item" data-crm-nav="' + _calEscAttr(key) + '"' + (current ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(key) + ')"><span class="crm-side-label">' + _calEsc(label) + '</span>' + (extra ? '<span class="crm-side-extra">' + _calEsc(extra) + '</span>' : '') + '</button>';
+    }
+    /* Which group an n8n sequence sits in, from its key. */
+    function _crmN8nGroup(key) {
+        if (/^(after_form|didnt_book|left_early)/.test(key)) return ['Filled in the form', /doctors/.test(key) ? 'Doctors' : /educators/.test(key) ? 'Educators' : 'Other calls'];
+        if (/^booked/.test(key)) return ['Booked a call', 'Booked'];
+        if (/^before_call/.test(key)) return ['Booked a call', 'Before the call'];
+        if (/^after_call/.test(key)) return ['Had the call', ''];
+        return ['Became a client', ''];
+    }
+    const CRM_SUB_ORDER = ['Doctors', 'Educators', 'Other calls', 'Booked', 'Before the call', ''];
+    /* Rows of one group; rows that share a sub-group (Doctors, Booked...)
+       go in their own folder, built by wrap(name, rows html, count). */
+    function _crmRuns(items) {
+        const runs = [];
+        items.forEach(x => { const r = runs[runs.length - 1]; if (r && r.sub === x.sub) r.items.push(x); else runs.push({ sub: x.sub, items: [x] }); });
+        return runs;
+    }
+    function _crmWithSubs(items, row, wrap) {
+        return _crmRuns(items).map(r => r.sub ? wrap(r.sub, r.items.map(row).join(''), r.items.length) : r.items.map(row).join('')).join('');
+    }
+    /* Automation folders start closed; the one holding the open automation opens. */
+    function _crmSubFolded(key) {
+        const o = _crmState.treeOpen || {};
+        if (key in o) return !o[key];
+        if (_crmState.tab === 'step' && CRM_STEPS[_crmState.stepIdx] && key === CRM_STEPS[_crmState.stepIdx][0]) return false;
+        const k = _crmState.tab === 'seq' ? _crmState.seqKey : '';
+        return !(k && _crmSeqGroups().some(g => g.items.some(x => x.key === k && (key === g.title || key === g.title + ' / ' + x.sub))));
+    }
+    /* The sequences as groups: n8n ones by when they start, then ours,
+       split by whether they can send yet. */
+    /* The four steps of a lead's story, each with a one-line hint. */
+    const CRM_STEPS = [['Filled in the form', 'Until they book a call'], ['Booked a call', 'Until the call happens'], ['Had the call', 'Follow-ups and no-shows'], ['Became a client', 'Welcome and onboarding']];
+    function _crmStepOf(key) { const g = _crmSeqGroups().find(g => g.items.some(x => x.key === key)); const i = g ? CRM_STEPS.findIndex(x => x[0] === g.title) : -1; return i; }
+    /* Inside a group the group's name is not repeated ("Didn't book: doctors" under Doctors reads "Didn't book"),
+       and a group's automations run in the order a lead meets them. */
+    function _crmShortName(name, sub) { return sub ? String(name).replace(new RegExp('\\s*[:\\u2013-]\\s*' + sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'), '') : name; }
+    const CRM_FLOW = [/^right after/i, /^didn/i, /^left/i];
+    function _crmFlowRank(name) { const i = CRM_FLOW.findIndex(r => r.test(name)); return i < 0 ? 9 : i; }
+    function _crmSeqGroups() {
+        const out = [];
+        const add = (title, items) => { if (items.length) out.push({ title, items }); };
+        const n8n = (_crmState.n8n || []).map(s => ({ key: 'n8n:' + s.key, name: s.name, desc: s.description, count: (s.messages || []).filter(m => m.live !== false).length, live: !!s.active, where: 'n8n', group: _crmN8nGroup(s.key)[0], sub: _crmN8nGroup(s.key)[1] }))
+            .map(x => Object.assign(x, { short: _crmShortName(x.name, x.sub) }))
+            .sort((a, b) => (CRM_SUB_ORDER.indexOf(a.sub) - CRM_SUB_ORDER.indexOf(b.sub)) || (_crmFlowRank(a.name) - _crmFlowRank(b.name)));
+        const own = (_crmState.seqs || []).map(s => ({ key: 'own:' + s.id, name: s.name, desc: s.description, count: s.steps.length, live: _crmSeqReady(s), where: 'SyncView' }));
+        add('Filled in the form', n8n.filter(x => x.group === 'Filled in the form'));
+        add('Booked a call', n8n.filter(x => x.group === 'Booked a call'));
+        add('Had the call', n8n.filter(x => x.group === 'Had the call'));
+        add('Became a client', n8n.filter(x => x.group === 'Became a client'));
+        add('Our follow-ups', own.filter(x => x.live));
+        add('Waiting for Kasper’s OK', own.filter(x => !x.live));
+        return out;
+    }
+    function _crmPaintSide() {
+        const el = document.getElementById('crmSide');
+        if (!el) return;
+        const t = _crmState.tab, k = _crmState.seqKey;
+        const open = true;
+        const inSeq = t === 'seq' || t === 'sequences' || t === 'step';
+        const app = el.closest('.crm-app'); if (app) app.classList.toggle('has-side', inSeq);
+        el.hidden = !inSeq;
+        if (!inSeq) { el.innerHTML = ''; return; }
+        let tree = '';
+        if (open) {
+            if (!_crmState.seqs) tree = _crmState.seqError ? '' : '<div class="crm-side-skel" aria-hidden="true">' + [1, 2, 3, 4].map(() => '<span class="sv-skeleton"></span>').join('') + '</div>';
+            else {
+                tree = '<div class="crm-tree" id="crmSeqTree">'
+                    + _crmSeqGroups().map(g => {
+                        const shut = _crmSubFolded(g.title);
+                        const here = t === 'step' && CRM_STEPS[_crmState.stepIdx] && CRM_STEPS[_crmState.stepIdx][0] === g.title;
+                        return '<div class="crm-tree-g' + (shut ? ' is-folded' : '') + '"><button type="button" class="crm-tree-head" aria-expanded="' + !shut + '"' + (here ? ' aria-current="page"' : '') + ' onclick="_crmFoldGroup(' + _jsAttrArg(g.title) + ')">' + CRM_CHEVRON + '<span>' + _calEsc(g.title) + '</span><span class="crm-tree-n">' + g.items.length + '</span></button>'
+                            + (shut ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + g.title) + '" title="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(g.title) + ')"></button>'
+                            + _crmWithSubs(g.items, x => _crmSideItem(x.key, x.short || x.name, t === 'seq' && k === x.key), (n, html, c) => {
+                                const fk = g.title + ' / ' + n, sh = _crmSubFolded(fk);
+                                return '<div class="crm-tree-g crm-tree-subg' + (sh ? ' is-folded' : '') + '"><button type="button" class="crm-tree-head" aria-expanded="' + !sh + '" onclick="_crmFoldGroup(' + _jsAttrArg(fk) + ')">' + CRM_CHEVRON + '<span>' + _calEsc(n) + '</span><span class="crm-tree-n">' + c + '</span></button>'
+                                    + (sh ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + n) + '" title="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(fk) + ')"></button>' + html + '</div>') + '</div>';
+                            }) + '</div>') + '</div>';
+                    }).join('') + '</div>';
+            }
+        }
+        el.innerHTML = '<div class="crm-side-nav"><div class="crm-side-section"><button type="button" class="crm-side-item crm-side-parent" data-crm-nav="sequences"' + (t === 'sequences' ? ' aria-current="page"' : '') + ' onclick="_crmGo(\'sequences\')"><span class="crm-side-label">All automations</span></button>' + tree + '</div></div>';
+        el.classList.toggle('in-seq', inSeq);
+    }
+    function _crmToggleSeqMenu() { _crmState.seqMenuOpen = _crmState.seqMenuOpen === false; _crmPaintSide(); }
+    /* A sub-group of the Sequences menu folds from its title or its line. */
+    function _crmFoldGroup(title) {
+        const f = _crmState.treeOpen || (_crmState.treeOpen = {}); f[title] = _crmSubFolded(title);
+        const a = document.activeElement, inSeqs = !!(a && a.closest && a.closest('#crmSeqs')), cls = a && a.className, how = a && a.getAttribute && a.getAttribute('onclick');
+        _crmPaintSide();
+        /* Keep keyboard focus on the folder button that was pressed. */
+        if (how) { const box = document.getElementById(inSeqs ? 'crmSeqs' : 'crmSide'); const b = box && Array.from(box.querySelectorAll('button')).find(n => n.getAttribute('onclick') === how && n.className === cls); if (b) b.focus(); }
+    }
+    /* Sequences, all on one screen: each group with one line per sequence. */
+    function _crmPaintSeqOverview() {
+        const el = document.getElementById('crmSeqs');
+        if (!el) return;
+        if (!_crmState.seqs && _crmLoadingOr(el, true, _crmState.seqError, '_crmLoadSequences(false)', 'automations')) return;
+        /* Home-style tiles: one per step of the lead's story (light to dark), then our own
+           follow-ups. A step opens its own page with one tile per automation. */
+        const shade = i => ' style="--crm-tint:' + (16 + i * 9) + '%"';
+        const groups = _crmSeqGroups(), step = _crmState.tab === 'step' ? _crmState.stepIdx : -1;
+        const short = _crmShortName;
+        const autoTile = (x, i, sub) => '<button type="button" class="crm-home-tile crm-auto-tile' + (x.live ? '' : ' is-off') + '"' + shade(i) + ' data-crm-nav="' + _calEscAttr(x.key) + '" onclick="_crmGo(' + _jsAttrArg(x.key) + ')"><span class="crm-tile-name">' + _calEsc(short(x.name, sub)) + '</span>' + (x.desc ? '<span class="crm-tile-desc">' + _calEsc(x.desc) + '</span>' : '') + '<span class="crm-tile-fact"><b>' + (x.count || 0) + '</b><span>' + (x.count === 1 ? 'message' : 'messages') + (x.live ? '' : ', off') + '</span></span></button>';
+        /* A group's automations in the order a lead meets them, as a row joined by a line. */
+        const rank = x => _crmFlowRank(x.name);
+        const runs = (items, i) => _crmRuns(items).map(r => (r.sub ? '<section class="crm-auto-run"><h3 class="crm-auto-title">' + _calEsc(r.sub) + '</h3>' : '<section class="crm-auto-run">')
+            + '<div class="crm-home-tiles crm-auto-tiles crm-auto-flow">' + r.items.slice().sort((a, b) => rank(a) - rank(b)).map(x => autoTile(x, i, r.sub)).join('') + '</div></section>').join('');
+        if (step >= 0) {
+            const g = groups.find(g => g.title === CRM_STEPS[step][0]);
+            el.innerHTML = '<header class="crm-home-head crm-auto-head"><h1>' + _calEsc(CRM_STEPS[step][0]) + '</h1><p>Step ' + (step + 1) + ' of ' + CRM_STEPS.length + '. ' + _calEsc(CRM_STEPS[step][1]) + '.</p></header>'
+                + (g ? runs(g.items, step) : '<div class="crm-empty"><p>Nothing goes out at this step yet.</p></div>');
+            return;
+        }
+        const steps = CRM_STEPS.map((st, i) => [st, i, groups.find(g => g.title === st[0])]).filter(x => x[2]);
+        const rest = groups.filter(g => !CRM_STEPS.some(st => st[0] === g.title));
+        el.innerHTML = '<header class="crm-home-head crm-auto-head"><h1>Automations</h1><p>What a lead gets by itself, step by step.</p></header>'
+            + '<div class="crm-home-tiles crm-auto-tiles crm-auto-flow">' + steps.map(([st, i, g]) => { const off = g.items.filter(x => !x.live).length, n = g.items.length;
+                return '<button type="button" class="crm-home-tile crm-auto-tile"' + shade(i) + ' data-crm-nav="step:' + (i + 1) + '" onclick="_crmGo(\'step:' + (i + 1) + '\')"><span class="crm-auto-step-n">Step ' + (i + 1) + '</span><span class="crm-tile-name">' + _calEsc(st[0]) + '</span><span class="crm-tile-desc">' + _calEsc(st[1]) + '</span><span class="crm-tile-fact"><b>' + n + '</b><span>' + (n === 1 ? 'automation' : 'automations') + (off ? ', ' + off + ' off' : '') + '</span></span></button>'; }).join('') + '</div>'
+            + rest.map(g => '<section class="crm-auto-more"><h3 class="crm-auto-title">' + _calEsc(g.title) + '</h3><div class="crm-home-tiles crm-auto-tiles">' + g.items.map(x => autoTile(x, 0)).join('') + '</div></section>').join('');
+    }
+    /* Sending or not, as a dot and one word; where it runs is in the hover. */
+    function _crmLiveDot(live, where) {
+        return '<span class="crm-live' + (live ? ' is-on' : '') + '" title="' + _calEscAttr(where === 'n8n' ? 'Runs in n8n, changed there' : 'Runs in SyncView') + '"><i aria-hidden="true"></i>' + (live ? 'Sending' : 'Off') + '</span>';
+    }
+    /* One place that moves between views: "today", "pipeline", or a
+       sequence as "n8n:<key>" / "own:<id>". */
+    /* Every view has an address (/leads?v=today), so Back, Forward and a
+       reload land where you were. */
+    function _crmViewKey() {
+        const t = _crmState.tab;
+        return t === 'seq' ? _crmState.seqKey : t === 'step' ? 'step:' + (_crmState.stepIdx + 1) : t === 'person' ? 'person:' + _crmState.openId : t;
+    }
+    function _crmViewUrl(key) { return (!key || key === 'home') ? '?#leads' : '?v=' + encodeURIComponent(key) + '#leads'; }
+    function _crmIdx() { const st = history.state; return st && typeof st.crmIdx === 'number' ? st.crmIdx : 0; }
+    function _crmViewFromUrl() {
+        try { return new URLSearchParams((window.svRoute ? window.svRoute.search() : location.search) || '').get('v') || ''; } catch (e) { return ''; }
+    }
+    function _crmApplyView(key) {
+        if (/^(n8n|own):/.test(key)) { _crmState.tab = 'seq'; _crmState.seqKey = key; return true; }
+        if (/^person:./.test(key)) { _crmState.tab = 'person'; _crmState.openId = key.slice(7); _crmState.personPage = true; return true; }
+        if (/^step:[1-4]$/.test(key)) { _crmState.tab = 'step'; _crmState.stepIdx = Number(key.slice(5)) - 1; return true; }
+        if (key === 'sequences' || key === 'home' || CRM_TABS.some(x => x[0] === key)) { _crmState.tab = key; return true; }
+        return false;
+    }
+    /* Back always goes one level up: an automation to Automations, a person to
+       where they were opened from, a section to Home. */
+    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : 'home'; }
+    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : 'Home'; }
+    function _crmUp() { if (_crmState.tab === 'person') _crmBack(); else _crmGo(_crmUpKey()); }
+    function _crmBack() {
+        if (history.state && history.state.crmView && _crmIdx() > 0) history.back(); else _crmGo('home');
+    }
+    window.addEventListener('popstate', e => {
+        const st = e.state;
+        if (!st || typeof st.crmView !== 'string' || !document.getElementById('crmBody')) return;
+        e.stopImmediatePropagation();
+        _crmGo(st.crmView, { fromHistory: true });
+    }, true);
+    function _crmGo(key, opts) {
+        key = String(key || '');
+        const was = _crmViewKey();
+        if (_crmState.tab === 'person' && key !== was) { _crmState.personPage = false; _crmClosePanel(true); }
+        else if (_crmState.openId && !/^person:/.test(key)) _crmClosePanel(true);
+        if (!_crmApplyView(key)) return;
+        if (_crmState.tab === 'step' && _crmState.treeOpen && CRM_STEPS[_crmState.stepIdx]) delete _crmState.treeOpen[CRM_STEPS[_crmState.stepIdx][0]];
+        if (_crmState.tab === 'seq' && _crmState.treeOpen) _crmSeqGroups().forEach(g => g.items.forEach(x => { if (x.key === key) { delete _crmState.treeOpen[g.title]; delete _crmState.treeOpen[g.title + ' / ' + x.sub]; } }));
+        if (!(opts && opts.fromHistory) && key !== was) {
+            try { const i = _crmIdx() + 1; history.pushState(Object.assign({}, history.state, { crmView: key, crmIdx: i }), '', _crmViewUrl(key)); } catch (e) {}
+        }
+        _crmState.colMenu = '';
+        _crmPaintSide();
+        _crmPaintTop();
+        _crmPaintBody();
+        if (_crmState.tab === 'person') _crmOpenPerson(_crmState.openId, { page: true });
+        if (_crmState.tab === 'seq') { const cur = document.querySelector('#crmSide [aria-current="page"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' }); }
+        if (window.scrollY > 0 && window.innerWidth > 720) window.scrollTo({ top: 0, behavior: 'instant' });
+        const main = document.querySelector('.crm-main'); if (main && main.scrollIntoView && window.innerWidth <= 720) main.scrollIntoView({ block: 'start' });
+    }
+    function _crmSetTab(tab) { _crmGo(tab); }
+    /* Every page but home: a way back home, where you are, and search. */
+    function _crmPaintTop() {
+        const el = document.getElementById('crmTop');
+        if (!el) return;
+        const t = _crmState.tab;
+        el.hidden = false;
+        el.classList.toggle('is-home', t === 'home');
+        const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step'));
+        const up = t === 'home' ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
+        el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + [['home', 'Home']].concat(CRM_HOME_TILES).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
+            + '</nav>' + (t === 'home' ? '' : _crmSearchHtml());
+    }
+    const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];
+    function _crmHomeFact(key) {
+        if (key === 'today') { const t = _crmState.today; if (!t) return null; const n = t.calls.length + t.due.length; return [n, n ? (n === 1 ? 'thing to do' : 'things to do') : 'all caught up']; }
+        if (key === 'pipeline') { if (!_crmState.loaded) return null; const n = _crmState.people.length, o = _crmState.people.filter(_crmOverdue).length; return [n, (n === 1 ? 'person' : 'people') + (o ? ', ' + o + ' overdue' : '')]; }
+        if (key === 'report') { if (!_crmState.loaded) return null; const n = _crmState.people.filter(p => ['call1_booked', 'call1_done', 'call2_done'].includes(p.stage)).length; return [n, n === 1 ? 'call booked or done' : 'calls booked or done']; }
+        if (key === 'sequences') { if (!_crmState.seqs) return null; const n = _crmSeqGroups().reduce((a, g) => a + g.items.filter(x => x.live).length, 0); return [n, 'sending']; }
+        return null;
+    }
+    function _crmPaintHome() {
+        const el = document.getElementById('crmHome');
+        if (!el) return;
+        const keep = document.activeElement && document.activeElement.id === 'crmSearch';
+        const h = new Date().getHours();
+        el.innerHTML = '<header class="crm-home-head"><h1>Leads</h1><p>' + (h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.') + ' Here is where things stand.</p></header>' + _crmSearchHtml()
+            + '<div class="crm-home-tiles">' + CRM_HOME_TILES.map(x => { const f = _crmHomeFact(x[0]); return '<button type="button" class="crm-home-tile crm-c-' + x[0] + '" data-crm-nav="' + x[0] + '" onclick="_crmGo(' + _jsAttrArg(x[0]) + ')"><span class="crm-tile-name">' + _calEsc(x[1]) + '</span><span class="crm-tile-desc">' + _calEsc(x[2]) + '</span><span class="crm-tile-fact">' + (f ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>') + '</span></button>'; }).join('') + '</div>';
+        if (keep) { const n = document.getElementById('crmSearch'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } }
+        _crmPaintResults();
+    }
+    function _crmPaintBody() {
+        const body = document.getElementById('crmBody');
+        if (!body) return;
+        _crmCloseStepEditor(true);
+        if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); return; }
+        if (_crmState.tab === 'today') { body.innerHTML = '<div id="crmToday"></div>'; _crmPaintToday(); _crmLoadToday(!!_crmState.today); return; }
+        if (_crmState.tab === 'seq') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSequences(); _crmLoadSequences(!!_crmState.seqs); return; }
+        if (_crmState.tab === 'report') { body.innerHTML = '<div id="crmReport"></div>'; _crmPaintReport(); _crmLoadReport(!!_crmState.report); return; }
+        if (_crmState.tab === 'person') { body.innerHTML = ''; return; }
+        if (_crmState.tab === 'sequences' || _crmState.tab === 'step') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSeqOverview(); _crmLoadSequences(!!_crmState.seqs); return; }
+        body.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head crm-leads-head"><div><h1>Leads</h1><p class="crm-sub" id="crmSummary">Everyone we might work with.</p></div><div class="crm-seg" id="crmTempSeg" role="group" aria-label="Show"></div></header><div id="crmBoard" class="crm-board-wrap"></div>';
+        _crmPaintBoard();
+    }
+    function _crmPaintRefresh() {
+        const btn = document.getElementById('crmRefresh');
+        if (!btn) return;
+        const busy = !!(_crmState.loading || _crmState.todayLoading || _crmState.seqLoading);
+        btn.classList.toggle('is-busy', busy);
+        btn.setAttribute('aria-busy', String(busy));
+    }
+    function _crmDistinct(key) {
+        const set = new Set();
+        _crmState.people.forEach(p => { if (p[key]) set.add(p[key]); });
+        if (_crmState.filters[key]) set.add(_crmState.filters[key]);
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+    function _crmPaintFilters() {
+        const el = document.getElementById('crmFilters');
+        if (!el) return;
+        const f = _crmState.filters;
+        const all = (label) => [{ value: '', label }];
+        const type = _svSelectHtml('crmFType', all('All lead types').concat(CRM_LEAD_TYPES.map(t => ({ value: t[0], label: t[1] }))), f.lead_type, 'All lead types');
+        const niche = _svSelectHtml('crmFNiche', all('All niches').concat(_crmDistinct('niche').map(n => ({ value: n, label: n }))), f.niche, 'All niches');
+        const batch = _svSelectHtml('crmFBatch', all('Every list').concat(_crmState.sources.map(s => ({ value: s.id, label: _crmSourceName(s.id) || s.name }))), f.source_id, 'Every list');
+        el.innerHTML = '<div class="crm-filter"><span class="crm-filter-label">Type</span>' + type + '</div>'
+            + '<div class="crm-filter"><span class="crm-filter-label">Niche</span>' + niche + '</div>'
+            + '<div class="crm-filter"><span class="crm-filter-label">Where they came from</span>' + batch + '</div>'
+            + '<button type="button" class="crm-toggle" role="switch" aria-checked="' + (!!f.due_this_week) + '" onclick="_crmToggleDue()"><span class="crm-switch-track" aria-hidden="true"><span class="crm-switch-knob"></span></span>Only due this week</button>';
+        // A filter that is on while the menu is shut must not be forgotten: a quiet dot on View says so.
+        const on = Object.keys(f).some(k => f[k]);
+        const btn = document.getElementById('crmViewBtn');
+        if (btn) { btn.classList.toggle('has-filter', on); btn.setAttribute('aria-label', on ? 'View options, a filter is on' : 'View options'); }
+    }
+    function _crmToggleView() {
+        const menu = document.getElementById('crmViewMenu');
+        if (!menu) return;
+        if (!menu.hidden) { _crmCloseView(true); return; }
+        const btn = document.getElementById('crmViewBtn');
+        menu.hidden = false;
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+        svLayerOpen({ key: 'crm-view', region: '#crmView', opener: btn, isOpen: () => { const m = document.getElementById('crmViewMenu'); return !!m && !m.hidden; }, close: () => _crmCloseView(false, true) });
+    }
+    function _crmCloseView(returnFocus, fromLayer) {
+        const menu = document.getElementById('crmViewMenu');
+        const btn = document.getElementById('crmViewBtn');
+        if (!menu || menu.hidden) return true;
+        menu.hidden = true;
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (!fromLayer) svLayerRelease('crm-view', { focus: false });
+        if (returnFocus && btn) btn.focus({ preventScroll: true });
+        return true;
+    }
+    function _crmSetFilter(key, value) {
+        if (!(key in _crmState.filters)) return;
+        _crmState.filters[key] = String(value || '');
+        _crmLoad(false);
+    }
+    function _crmToggleDue() {
+        _crmState.filters.due_this_week = !_crmState.filters.due_this_week;
+        _crmPaintFilters();
+        const t = document.querySelector('#crmFilters .crm-toggle'); if (t) t.focus({ preventScroll: true });
+        _crmLoad(false);
+    }
+    /* Due soon: today or the next two days. Only overdue (red) and due soon
+       (amber) carry colour on this page. */
+    function _crmSoon(p) {
+        if (!p.next_step_due || p.stage === 'won' || p.stage === 'lost' || _crmOverdue(p)) return false;
+        const d = new Date(); d.setDate(d.getDate() + 2);
+        const lim = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        return p.next_step_due <= lim;
+    }
+    function _crmDueHtml(p) {
+        if (!p.next_step_due) return '<span class="crm-due"></span>';
+        const overdue = _crmOverdue(p);
+        return '<span class="crm-due' + (overdue ? ' is-overdue' : _crmSoon(p) ? ' is-soon' : '') + '">' + (overdue ? 'Overdue, ' : '') + _calEsc(_crmDue(p.next_step_due)) + '</span>';
+    }
+    /* Where a lead came from, in plain words: the kind of lead and the list
+       or system that brought them in. */
+    const CRM_STAGE_HINTS = {
+        to_contact: 'We have not reached out yet', contacted: 'We reached out, no answer yet', replied: 'They wrote back',
+        call1_booked: 'First call is on the calendar', no_show: 'Missed their first call', call1_done: 'Had the first call, no second call yet',
+        call2_done: 'Had the second call or got the proposal, not signed', nurture: 'Interested but not ready; we keep in touch until they are',
+        won: 'Signed with us', lost: 'Said no, or not a fit'
+    };
+    /* What happens next when nobody typed a next step, from the stage. */
+    const CRM_AUTO_STEP = {
+        to_contact: 'Reach out', contacted: 'Wait for a reply', replied: 'Answer and offer a call',
+        call1_booked: 'Have the call', no_show: 'Offer a new time', call1_done: 'Book the second call',
+        call2_done: 'Chase the signature', nurture: 'Check in later'
+    };
+    const CRM_SOURCE_NAMES = { 'doctors-ad': 'Doctor ads', 'fathom past calls': 'Kasper\'s Fathom calls' };
+    function _crmSourceName(id) {
+        const src = (_crmState.sources || []).find(x => x.id === id);
+        if (!src || !src.name) return '';
+        const raw = String(src.name).trim();
+        return CRM_SOURCE_NAMES[raw.toLowerCase()] || raw.replace(/^dream 100\s*[-–·:]\s*/i, '');
+    }
+    function _crmFromHtml(p) {
+        const type = _crmLabel(CRM_LEAD_TYPES, p.lead_type);
+        const src = _crmSourceName(p.source_id);
+        return '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(p.lead_type || '') + '"><span class="crm-from-type" title="' + _calEscAttr(CRM_TYPE_HINTS[p.lead_type] || '') + '">' + _calEsc(type) + '</span>'
+            + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>';
+    }
+    function _crmMoney(v) {
+        if (v == null || v === '' || isNaN(Number(v))) return '';
+        return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    function _crmLeadHtml(p) {
+        const overdue = _crmOverdue(p);
+        return '<div class="crm-lead' + (overdue ? ' is-overdue' : '') + '" role="listitem" draggable="true" tabindex="0" data-crm-card="' + _calEscAttr(p.id) + '" aria-label="' + _calEscAttr(_crmName(p) + ', ' + _crmLabel(CRM_STAGES, p.stage) + (overdue ? ', overdue' : '')) + '">'
+            + '<span class="crm-lead-name">' + _calEsc(_crmName(p)) + '</span>'
+            + '<span class="crm-lead-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '" title="' + _calEscAttr(CRM_STAGE_HINTS[p.stage] || '') + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span>'
+            + _crmFromHtml(p)
+            + '<span class="crm-lead-ad" title="' + _calEscAttr(p.source_ad || '') + '">' + _calEsc(p.source_ad || '') + '</span>'
+            + '<span class="crm-lead-showed">' + _calEsc(p.call_showed === true ? 'Yes' : p.call_showed === false ? 'No' : '') + '</span>'
+            + '<span class="crm-lead-outcome">' + _calEsc(p.call_outcome ? _crmLabel(CRM_OUTCOMES, p.call_outcome) : '') + '</span>'
+            + '<span class="crm-lead-cash">' + _calEsc(_crmMoney(p.cash_collected)) + '</span>'
+            + '<span class="crm-lead-niche">' + _calEsc(p.niche || '') + '</span>'
+            + (p.next_step ? '<span class="crm-lead-step" title="' + _calEscAttr(p.next_step) + '">' + _calEsc(p.next_step) + '</span>'
+                : '<span class="crm-lead-step is-auto" title="Suggested from the stage; set your own in the person panel">' + _calEsc(p.next_step_due ? 'Next step' : (CRM_AUTO_STEP[p.stage] || '')) + '</span>')
+            + _crmDueHtml(p) + '</div>';
+    }
+    /* Which stage sections are folded, remembered on this browser only. */
+    function _crmFolded() {
+        if (!_crmState.folded) { try { _crmState.folded = JSON.parse(localStorage.getItem('sv_crm_folded') || '[]'); } catch (e) { _crmState.folded = []; } if (!Array.isArray(_crmState.folded)) _crmState.folded = []; }
+        return _crmState.folded;
+    }
+    /* Cold: people we picked and never talked to. Warm: everyone who came to us or already met us. */
+    const CRM_TEMPS = [['cold', 'Cold leads', 'People we picked to reach out to, no contact from them yet'], ['warm', 'Warm leads', 'Ad leads, past calls, the email list and referrals']];
+    function _crmTemp(p) { return p.lead_type === 'dream100' ? 'cold' : 'warm'; }
+    function _crmShowTemp(v) { _crmState.show = v; _crmState.tempFold = {}; _crmPaintBoard(); const b = document.querySelector('#crmTempSeg [data-crm-show="' + v + '"]'); if (b) b.focus({ preventScroll: true }); }
+    function _crmPaintTempSeg() {
+        const el = document.getElementById('crmTempSeg'); if (!el) return;
+        const cur = _crmState.show || 'all';
+        el.innerHTML = [['all', 'All'], ['cold', 'Cold'], ['warm', 'Warm']].map(x => '<button type="button" class="crm-seg-btn' + (cur === x[0] ? ' is-on' : '') + '" data-crm-show="' + x[0] + '" aria-pressed="' + (cur === x[0]) + '" onclick="_crmShowTemp(' + _jsAttrArg(x[0]) + ')">' + x[1] + '</button>').join('');
+    }
+    function _crmToggleTemp(t) { _crmState.tempFold[t] = !_crmState.tempFold[t]; _crmPaintBoard(); const b = document.querySelector('[data-crm-temp="' + t + '"] .crm-stage-toggle'); if (b) b.focus({ preventScroll: true }); }
+    /* Column headers: Stage, Where they came from and Niche filter; Name and Due sort. */
+    const CRM_COLS = [['name', 'Name', 'sort'], ['stage', 'Stage', 'filter'], ['src', 'Where they came from', 'filter'], ['ad', 'Source ad', 'filter'], ['showed', 'Showed', 'filter'], ['outcome', 'Outcome', 'filter'], ['cash', 'Cash', ''], ['niche', 'Niche', 'filter'], ['step', 'Next step', ''], ['due', 'Due', 'filter']];
+    function _crmColValue(p, key) {
+        if (key === 'stage') return p.stage || '';
+        if (key === 'src') return p.source_id || ('type:' + (p.lead_type || ''));
+        if (key === 'niche') return p.niche || 'none:';
+        if (key === 'ad') return p.source_ad || 'none:';
+        if (key === 'showed') return p.call_showed === true ? 'yes' : p.call_showed === false ? 'no' : 'unknown';
+        if (key === 'outcome') return p.call_outcome || 'none:';
+        if (key === 'due') return _crmOverdue(p) ? 'overdue' : _crmSoon(p) ? 'soon' : p.next_step_due ? 'later' : 'none';
+        return '';
+    }
+    function _crmColLabel(key, v) {
+        if (key === 'stage') return _crmLabel(CRM_STAGES, v);
+        if (key === 'src') return v.startsWith('type:') ? _crmLabel(CRM_LEAD_TYPES, v.slice(5)) || 'Unknown' : (_crmSourceName(v) || 'Unknown');
+        if (key === 'showed') return { yes: 'Yes', no: 'No', unknown: 'Not known' }[v] || v;
+        if (key === 'outcome') return v === 'none:' ? 'Not set' : _crmLabel(CRM_OUTCOMES, v);
+        if (key === 'ad' && v === 'none:') return 'Not set';
+        if (key === 'due') return { overdue: 'Overdue', soon: 'Due in the next 2 days', later: 'Due later', none: 'No date' }[v] || v;
+        return (v && v !== 'none:') ? v : 'None';
+    }
+    function _crmColChoices(key) {
+        const seen = new Map();
+        _crmState.people.forEach(p => { const v = _crmColValue(p, key); seen.set(v, (seen.get(v) || 0) + 1); });
+        let vals = Array.from(seen.keys());
+        if (key === 'stage') vals.sort((a, b) => CRM_STAGES.findIndex(x => x[0] === a) - CRM_STAGES.findIndex(x => x[0] === b));
+        else if (key === 'showed') vals.sort((a, b) => ['yes', 'no', 'unknown'].indexOf(a) - ['yes', 'no', 'unknown'].indexOf(b));
+        else if (key === 'due') vals.sort((a, b) => ['overdue', 'soon', 'later', 'none'].indexOf(a) - ['overdue', 'soon', 'later', 'none'].indexOf(b));
+        else vals.sort((a, b) => _crmColLabel(key, a).localeCompare(_crmColLabel(key, b)));
+        return vals.map(v => ({ v, n: seen.get(v) }));
+    }
+    function _crmColClick(key) {
+        const c = CRM_COLS.find(x => x[0] === key);
+        if (!c) return;
+        if (c[2] === 'sort') { _crmState.sort = _crmState.sort === key ? key + ':desc' : _crmState.sort === key + ':desc' ? '' : key; _crmPaintBoard(); _crmFocusCol(key); return; }
+        if (c[2] !== 'filter') return;
+        _crmState.colMenu = _crmState.colMenu === key ? '' : key;
+        _crmPaintBoard();
+        if (_crmState.colMenu) {
+            const menu = document.getElementById('crmColMenu');
+            const first = menu && menu.querySelector('button'); if (first) first.focus({ preventScroll: true });
+            svLayerOpen({ key: 'crm-col', region: '#crmColMenu', opener: document.querySelector('[data-crm-col="' + key + '"]'), isOpen: () => !!_crmState.colMenu, close: () => { _crmState.colMenu = ''; _crmPaintBoard(); } });
+        } else { svLayerRelease('crm-col', { focus: false }); _crmFocusCol(key); }
+    }
+    function _crmFocusCol(key) { const b = document.querySelector('[data-crm-col="' + key + '"]'); if (b) b.focus({ preventScroll: true }); }
+    function _crmColPick(key, v) {
+        _crmState.col[key] = v;
+        _crmState.colMenu = '';
+        svLayerRelease('crm-col', { focus: false });
+        _crmPaintBoard();
+        _crmFocusCol(key);
+    }
+    function _crmColHeadHtml() {
+        return '<div class="crm-cols" role="row">' + CRM_COLS.map(c => {
+            const on = c[2] === 'filter' ? !!_crmState.col[c[0]] : c[2] === 'sort' ? _crmState.sort.split(':')[0] === c[0] : false;
+            const label = c[2] === 'filter' && _crmState.col[c[0]] ? _crmColLabel(c[0], _crmState.col[c[0]]) : c[1];
+            const arrow = c[2] === 'sort' && on ? (_crmState.sort.endsWith(':desc') ? ' \u2193' : ' \u2191') : '';
+            const inner = c[2] ? '<button type="button" class="crm-col-btn' + (on ? ' is-on' : '') + '" data-crm-col="' + c[0] + '"' + (c[2] === 'filter' ? ' aria-haspopup="listbox" aria-expanded="' + (_crmState.colMenu === c[0]) + '"' : '') + ' title="' + _calEscAttr(c[2] === 'sort' ? 'Sort by ' + c[1].toLowerCase() : 'Filter by ' + c[1].toLowerCase()) + '" onclick="_crmColClick(' + _jsAttrArg(c[0]) + ')">' + _calEsc(label + arrow) + '</button>' : '<span class="crm-col-label">' + _calEsc(c[1]) + '</span>';
+            const menu = _crmState.colMenu === c[0] ? '<div class="crm-col-menu" id="crmColMenu" role="listbox" aria-label="' + _calEscAttr('Filter by ' + c[1].toLowerCase()) + '">'
+                + '<button type="button" class="crm-col-opt' + (!_crmState.col[c[0]] ? ' is-on' : '') + '" role="option" aria-selected="' + !_crmState.col[c[0]] + '" onclick="_crmColPick(' + _jsAttrArg(c[0]) + ',\'\')">Everyone</button>'
+                + _crmColChoices(c[0]).map(o => '<button type="button" class="crm-col-opt' + (_crmState.col[c[0]] === o.v ? ' is-on' : '') + '" role="option" aria-selected="' + (_crmState.col[c[0]] === o.v) + '" onclick="_crmColPick(' + _jsAttrArg(c[0]) + ',' + _jsAttrArg(o.v) + ')"><span>' + _calEsc(_crmColLabel(c[0], o.v)) + '</span><span class="crm-col-n">' + o.n + '</span></button>').join('') + '</div>' : '';
+            return '<span class="crm-col crm-col-' + c[0] + '" role="columnheader">' + inner + menu + '</span>';
+        }).join('') + '</div>';
+    }
+    function _crmClearCols() { Object.keys(_crmState.col).forEach(k => { _crmState.col[k] = ''; }); _crmPaintBoard(); }
+    function _crmToggleStage(stage) {
+        const f = _crmFolded();
+        const i = f.indexOf(stage);
+        if (i >= 0) f.splice(i, 1); else f.push(stage);
+        try { localStorage.setItem('sv_crm_folded', JSON.stringify(f)); } catch (e) {}
+        _crmPaintBoard();
+    }
+    const CRM_CHEVRON = '<svg class="crm-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
+    function _crmPaintBoard() {
+        const board = document.getElementById('crmBoard');
+        const summary = document.getElementById('crmSummary');
+        _crmPaintRefresh();
+        if (!board) return;
+        _crmPaintTempSeg();
+        const col = _crmState.col;
+        const people = _crmState.people.filter(p => Object.keys(col).every(k => !col[k] || _crmColValue(p, k) === col[k]));
+        const overdue = people.filter(_crmOverdue).length;
+        const filtered = Object.keys(col).some(k => col[k]);
+        if (summary && _crmState.loaded) {
+            summary.innerHTML = _calEsc(people.length + (people.length === 1 ? ' person' : ' people') + (overdue ? ', ' + overdue + ' overdue' : '') + (_crmState.truncated ? ' (showing the first ' + people.length + ')' : ''))
+                + (filtered ? ' <button type="button" class="crm-link" onclick="_crmClearCols()">Show everyone</button>' : '');
+        }
+        if (_crmState.error && !_crmState.loaded) {
+            board.innerHTML = '<div class="crm-empty"><p>' + _calEsc(_crmState.error) + '</p><button type="button" class="crm-btn" onclick="_crmLoad(false)">Try again</button></div>';
+            return;
+        }
+        if (!_crmState.loaded) { board.innerHTML = _svLoadingSkeletonHtml('leads', { view: 'pipeline' }); return; }
+        if (!_crmState.people.length) { board.innerHTML = '<div class="crm-empty"><p>No leads yet. Import a CSV with scripts/crm-import.js to fill this list.</p></div>'; return; }
+        const restore = (() => { const a = document.activeElement; const id = a && a.getAttribute && a.getAttribute('data-crm-card'); return id || ''; })();
+        const rank = st => CRM_STAGES.findIndex(x => x[0] === st);
+        const [sk, sd] = _crmState.sort.split(':');
+        const dir = sd === 'desc' ? -1 : 1;
+        const order = (a, b) => sk === 'name' ? dir * _crmName(a).localeCompare(_crmName(b))
+            : (rank(a.stage) - rank(b.stage)) || String(a.next_step_due || '9999').localeCompare(String(b.next_step_due || '9999')) || _crmName(a).localeCompare(_crmName(b));
+        /* All: everyone in one list, what is due first. Cold or Warm: just that group. */
+        const show = _crmState.show || 'all';
+        const allOrder = (a, b) => sk ? order(a, b) : String(a.next_step_due || '9999').localeCompare(String(b.next_step_due || '9999')) || (rank(a.stage) - rank(b.stage)) || _crmName(a).localeCompare(_crmName(b));
+        board.innerHTML = '<div class="crm-sheet crm-board' + (_crmState.loading ? ' is-refreshing' : '') + '" role="table" aria-label="Leads">'
+            + _crmColHeadHtml()
+            + (people.length ? (show === 'all' ? '<div class="crm-stage-body" role="rowgroup" data-crm-temp="all">' + people.slice().sort(allOrder).map(_crmLeadHtml).join('') + '</div>' : CRM_TEMPS.filter(t => t[0] === show).map(t => {
+                const rows = people.filter(p => _crmTemp(p) === t[0]).sort(order);
+                if (!rows.length) return '';
+                const open = !_crmState.tempFold[t[0]];
+                return '<section class="crm-stage crm-temp' + (open ? '' : ' is-folded') + '" data-crm-temp="' + t[0] + '" aria-label="' + _calEscAttr(t[1] + ', ' + rows.length) + '">'
+                    + '<h2 class="crm-stage-head"><button type="button" class="crm-stage-toggle" aria-expanded="' + open + '" title="' + _calEscAttr(t[2]) + '" onclick="_crmToggleTemp(' + _jsAttrArg(t[0]) + ')">'
+                    + CRM_CHEVRON + '<span class="crm-stage-name">' + _calEsc(t[1]) + '</span><span class="crm-count">' + rows.length + '</span></button></h2>'
+                    + (open ? '<div class="crm-stage-body" role="rowgroup">' + rows.map(_crmLeadHtml).join('') + '</div>' : '') + '</section>';
+            }).join('')) : '<div class="crm-empty"><p>Nobody matches these filters.</p></div>')
+            + '</div>';
+        if (_crmState.error) board.insertAdjacentHTML('afterbegin', '<p class="crm-stale" role="status">' + _calEsc(_crmState.error) + ' Showing the last list.</p>');
+        if (restore) { const el = board.querySelector('[data-crm-card="' + CSS.escape(restore) + '"]'); if (el) el.focus({ preventScroll: true }); }
+    }
+
+    // Board events: one set of listeners on the page, delegated.
+    function _crmBoardClick(ev) {
+        const card = ev.target.closest && ev.target.closest('[data-crm-card]');
+        if (card) _crmOpenPerson(card.getAttribute('data-crm-card'));
+    }
+    function _crmBoardKey(ev) {
+        const card = ev.target.closest && ev.target.closest('[data-crm-card]');
+        if (card && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); _crmOpenPerson(card.getAttribute('data-crm-card')); }
+    }
+    function _crmDragStart(ev) {
+        const card = ev.target.closest && ev.target.closest('[data-crm-card]');
+        if (!card) return;
+        _crmState.dragId = card.getAttribute('data-crm-card');
+        card.classList.add('dragging');
+        try { ev.dataTransfer.setData('text/plain', _crmState.dragId); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {}
+    }
+    function _crmDragEnd() {
+        _crmState.dragId = '';
+        document.querySelectorAll('.crm-lead.dragging, .crm-stage.drop').forEach(n => n.classList.remove('dragging', 'drop'));
+    }
+    function _crmDragOver(ev) {
+        const col = ev.target.closest && ev.target.closest('[data-crm-stage]');
+        if (!col || !_crmState.dragId) return;
+        ev.preventDefault();
+        document.querySelectorAll('.crm-stage.drop').forEach(n => { if (n !== col) n.classList.remove('drop'); });
+        col.classList.add('drop');
+    }
+    async function _crmDrop(ev) {
+        const col = ev.target.closest && ev.target.closest('[data-crm-stage]');
+        const id = _crmState.dragId;
+        _crmDragEnd();
+        if (!col || !id) return;
+        ev.preventDefault();
+        const stage = col.getAttribute('data-crm-stage');
+        const card = _crmState.people.find(p => p.id === id);
+        if (!card || card.stage === stage) return;
+        const before = card.stage;
+        card.stage = stage;              // show the move at once
+        _crmPaintBoard();
+        const ok = await _crmSave(id, { stage }, '', 'status');
+        if (!ok) { const c = _crmState.people.find(p => p.id === id); if (c && c.stage === stage && c.state_version === card.state_version) c.stage = before; _crmPaintBoard(); }
+        else if (stage === 'lost') _crmOpenPerson(id, { edit: true });   // ask why it was lost
+    }
+    // The branded selects fire a bubbling change on their hidden input.
+    const CRM_FILTER_INPUTS = { crmFType: 'lead_type', crmFNiche: 'niche', crmFOwner: 'owner', crmFBatch: 'source_id' };
+    function _crmOnChange(ev) {
+        const id = ev.target && ev.target.id;
+        if (CRM_FILTER_INPUTS[id]) _crmSetFilter(CRM_FILTER_INPUTS[id], ev.target.value);
+        else if (id === 'crmPStage') _crmStageChanged(ev.target.value);
+    }
+    function _crmWire(root) {
+        if (!root || root.dataset.crmWired) return;
+        root.dataset.crmWired = '1';
+        root.addEventListener('click', _crmBoardClick);
+        root.addEventListener('keydown', _crmBoardKey);
+        root.addEventListener('dragstart', _crmDragStart);
+        root.addEventListener('dragend', _crmDragEnd);
+        root.addEventListener('dragover', _crmDragOver);
+        root.addEventListener('drop', _crmDrop);
+        root.addEventListener('change', _crmOnChange);
+    }
+
+    // ── Person panel ─────────────────────────────────────────────────────
+    function _crmEventText(e) {
+        const d = e.detail || {};
+        if (e.kind === 'stage_changed') return 'Moved from ' + _crmLabel(CRM_STAGES, d.from) + ' to ' + _crmLabel(CRM_STAGES, d.to);
+        if (e.kind === 'owner_changed') return d.to ? 'Owner set to ' + d.to : 'Owner cleared';
+        if (e.kind === 'next_step_set') return d.next_step || d.due ? 'Next step: ' + (d.next_step || 'no text') + (d.due ? ', due ' + _crmDue(d.due) : '') : 'Next step cleared';
+        if (e.kind === 'lost_reason_set') return d.to ? 'Why it didn\'t close: ' + _crmLabel(CRM_LOST_REASONS, d.to).toLowerCase() : 'Why it didn\'t close cleared';
+        if (e.kind === 'call_tracking_set') {
+            const c = d.changes || {}, out = [];
+            if (c.source_ad) out.push(c.source_ad.to ? 'Source ad: ' + c.source_ad.to : 'Source ad cleared');
+            if (c.call_showed) out.push(c.call_showed.to === true ? 'Showed: yes' : c.call_showed.to === false ? 'Showed: no' : 'Showed cleared');
+            if (c.call_outcome) out.push(c.call_outcome.to ? 'Outcome: ' + _crmLabel(CRM_OUTCOMES, c.call_outcome.to).toLowerCase() : 'Outcome cleared');
+            if (c.cash_collected) out.push(c.cash_collected.to != null ? 'Cash collected: ' + _crmMoney(c.cash_collected.to) : 'Cash collected cleared');
+            return out.join('. ') || 'Call tracking changed';
+        }
+        if (e.kind === 'tags_changed') return 'Tags: ' + ((d.to || []).join(', ') || 'none');
+        if (e.kind === 'note') return d.text || '';
+        if (e.kind === 'imported') return 'Imported from a list';
+        if (e.kind === 'created') return d.event === 'form_capture' ? 'Started the form on the ad page' : 'Added';
+        if (e.kind === 'message_sent') return (e.channel === 'sms' ? 'Text' : 'Email') + ' sent' + (_crmActorName(e) ? ' by ' + _crmActorName(e) : '');
+        if (e.kind === 'booked') return 'Booked a call' + (d.call_at ? ' for ' + _crmWhen(d.call_at) : '');
+        if (e.kind === 'call_at_set') return d.to ? 'Call set for ' + _crmWhen(d.to) : 'Call time cleared';
+        if (e.kind === 'call') return d.event === 'cancelled' ? 'Cancelled the call' : d.event === 'rescheduled' ? 'Moved the call' : (d.outcome === 'no_show' ? 'Did not show for the call' : d.outcome === 'showed' ? 'Showed for the call' : 'Call');
+        if (e.kind === 'reply' || e.kind === 'sms_reply') return 'Replied' + (d.text ? ': ' + d.text : '');
+        return e.kind.replace(/_/g, ' ');
+    }
+    /* "n8n:Sales — Booking Recovery Dispatch" reads as "Booking Recovery Dispatch". */
+    function _crmActorName(e) {
+        const a = String(e.actor || '');
+        if (!a.startsWith('n8n:')) return '';
+        return a.slice(4).replace(/^(normal |ai |educators )?sales\s*[\u2014-]\s*/i, '').replace(/^n8n:recovery$/i, 'Recovery').trim() || 'n8n';
+    }
+    /* Which n8n sequence an automatic send came from, so its wording can be
+       opened from the timeline. */
+    function _crmN8nKeyFor(e) {
+        if (e.kind !== 'message_sent') return '';
+        const wf = String(e.actor || '').replace(/^n8n:/, '');
+        const cal = String((e.detail || {}).calendar || '');
+        const all = (_crmState.n8n || []).filter(x => x.workflow_name === wf || (wf === 'recovery' && /didnt_book/.test(x.key)));
+        if (!all.length) return '';
+        const want = /educator/.test(cal) ? 'educators' : /consult/.test(cal) ? 'consult' : /doctor/.test(cal) ? 'doctors' : '';
+        const hit = all.find(x => want && x.key.indexOf(want) >= 0 && x.key.indexOf('didnt_book') >= 0) || all.find(x => want && x.key.indexOf(want) >= 0) || all[0];
+        return hit.key;
+    }
+    function _crmReadMessage(key) {
+        _crmClosePanel();
+        _crmGo('n8n:' + key);
+    }
+    function _crmPaintPanel() {
+        const panel = document.getElementById('crmPanel');
+        const scrim = document.getElementById('crmScrim');
+        if (!panel) return;
+        if (!_crmState.openId) { panel.hidden = true; if (scrim) scrim.hidden = true; return; }
+        const p = _crmState.person;
+        const wasOpen = !panel.hidden;
+        const typing = document.activeElement && panel.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) ? document.activeElement.id : '';
+        const keep = {};
+        ['crmPOwner', 'crmPStep', 'crmPNote', 'crmPAd', 'crmPCash'].forEach(id => { const n = document.getElementById(id); if (n && wasOpen) keep[id] = n.value; });
+        if (_crmState.resetFields) { delete keep.crmPOwner; delete keep.crmPStep; delete keep.crmPAd; delete keep.crmPCash; _crmState.resetFields = false; }
+        const asPage = !!_crmState.personPage;
+        panel.classList.toggle('is-page', asPage);
+        panel.setAttribute('role', asPage ? 'region' : 'dialog');
+        panel.hidden = false; if (scrim) scrim.hidden = asPage;
+        const close = asPage ? '<button type="button" class="crm-pill crm-back" onclick="_crmBack()">Back</button>' : '<button type="button" class="crm-x" onclick="_crmClosePanel()" aria-label="Close">' + CRM_ICON_X + '</button>';
+        if (!p) {
+            panel.innerHTML = '<div class="crm-panel-head"><h2 id="crmPanelTitle" class="crm-sr">Lead</h2>' + close + '</div><div class="crm-panel-body">'
+                + (_crmState.personError ? '<p class="crm-muted">' + _calEsc(_crmState.personError) + '</p>' : _svLoadingSkeletonHtml('leads', { view: 'panel' })) + '</div>';
+        } else {
+            const contact = [
+                p.email ? '<a href="mailto:' + _calEscAttr(p.email) + '">' + _calEsc(p.email) + '</a>' : '',
+                p.phone ? '<a href="tel:' + _calEscAttr(p.phone) + '">' + _calEsc(p.phone) + '</a>' : '',
+                p.instagram_handle ? '<a href="https://instagram.com/' + encodeURIComponent(p.instagram_handle) + '" target="_blank" rel="noopener noreferrer">@' + _calEsc(p.instagram_handle) + '</a>' : ''
+            ].filter(Boolean).join('<span class="crm-dotsep" aria-hidden="true">·</span>');
+            const timeline = _crmState.personLoading && !_crmState.events.length ? _svLoadingSkeletonHtml('leads', { view: 'panel' })
+                : (_crmState.events.length ? '<ol class="crm-timeline">' + _crmState.events.map(e => { const k = _crmN8nKeyFor(e); return '<li class="crm-ev crm-ev-' + _calEscAttr(e.kind) + '"><span class="crm-ev-meta">' + _calEsc(_crmWhen(e.occurred_at)) + '</span><span class="crm-ev-text">' + _calEsc(_crmEventText(e)) + '</span>' + (k ? '<button type="button" class="crm-link" onclick="_crmReadMessage(' + _jsAttrArg(k) + ')">Read the message</button>' : '') + (e.actor && !String(e.actor).startsWith('n8n:') && e.kind !== 'imported' ? '<span class="crm-ev-by">' + _calEsc(e.actor) + '</span>' : '') + '</li>'; }).join('') + '</ol>'
+                    : '<p class="crm-muted">' + _calEsc(_crmState.personError || 'Nothing has happened yet.') + '</p>');
+            // One plain sentence for where they are; the fields only show after Edit.
+            const lastTouch = _crmLastTouch(_crmState.events);
+            const facts = [['Stage', _crmLabel(CRM_STAGES, p.stage) + (p.stage !== 'won' && p.lost_reason ? ' (' + _crmLabel(CRM_LOST_REASONS, p.lost_reason).toLowerCase() + ')' : '')],
+                ['Next step', p.next_step || p.next_step_due ? (p.next_step || 'Next step') + (p.next_step_due ? ', ' + (_crmOverdue(p) ? 'overdue since ' : 'due ') + _crmDue(p.next_step_due) : '') : 'None yet'],
+                ['Source ad', p.source_ad || 'Not set'],
+                ['Showed', p.call_showed === true ? 'Yes' : p.call_showed === false ? 'No' : 'Not known'],
+                ['Outcome', p.call_outcome ? _crmLabel(CRM_OUTCOMES, p.call_outcome) : 'Not set'],
+                ['Cash collected', p.cash_collected != null ? _crmMoney(p.cash_collected) : 'None yet'],
+                ['Last touch', lastTouch ? _crmDue(lastTouch.slice(0, 10)) : 'None yet']];
+            const edit = _crmState.editing
+                ? '<form class="crm-form" onsubmit="event.preventDefault();_crmSavePanel()">'
+                + '<label class="crm-field"><span>Stage</span>' + _svSelectHtml('crmPStage', CRM_STAGES.map(s => ({ value: s[0], label: s[1] })), p.stage, 'Stage') + '</label>'
+                + '<label class="crm-field" id="crmLostWrap"' + (CRM_REASON_STAGES.includes(p.stage) ? '' : ' hidden') + '><span>Why it didn\'t close</span>' + _svSelectHtml('crmPLost', [{ value: '', label: 'Not set' }].concat(CRM_LOST_REASONS.map(r => ({ value: r[0], label: r[1] }))), p.lost_reason || '', 'Not set') + '</label>'
+                + '<label class="crm-field crm-field-wide"><span>Next step</span><input id="crmPStep" class="crm-input" maxlength="500" autocomplete="off" placeholder="Send the follow-up DM" value="' + _calEscAttr(keep.crmPStep != null ? keep.crmPStep : (p.next_step || '')) + '"></label>'
+                + '<div class="crm-field"><span>Due</span>' + _svDateHtml('crmPDue', p.next_step_due || '', { placeholder: 'No date' }) + '</div>'
+                + '<label class="crm-field crm-field-wide"><span>Source ad</span><input id="crmPAd" class="crm-input" maxlength="200" autocomplete="off" placeholder="Ad or campaign name" value="' + _calEscAttr(keep.crmPAd != null ? keep.crmPAd : (p.source_ad || '')) + '"></label>'
+                + '<label class="crm-field"><span>Cash collected ($)</span><input id="crmPCash" class="crm-input" inputmode="decimal" autocomplete="off" placeholder="0" value="' + _calEscAttr(keep.crmPCash != null ? keep.crmPCash : (p.cash_collected != null ? String(p.cash_collected) : '')) + '"></label>'
+                + '<div class="crm-form-actions"><button type="button" class="crm-btn" onclick="_crmEditPanel(false)">Cancel</button><button type="submit" class="crm-btn crm-btn-primary"' + (_crmState.saving ? ' disabled' : '') + '>Save changes</button></div>'
+                + '</form>'
+                : '<dl class="crm-facts">' + facts.map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
+                + _crmCallHtml(p)
+                + _crmReasonHtml(p)
+                + '';
+            panel.innerHTML = '<div class="crm-panel-head"><div><h2 id="crmPanelTitle">' + _calEsc(_crmName(p)) + '</h2>'
+                + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || _crmState.source.name) : '') + '</p>'
+                + (contact ? '<p class="crm-contact">' + contact + '</p>' : '') + '</div>'
+                + close + '</div>'
+                + '<div class="crm-panel-body">'
+                + edit
+                + _crmSamePersonHtml(p)
+                + (_crmState.noteOpen || keep.crmPNote || _crmState.drafts[p.id]
+                    ? '<div class="crm-note"><label for="crmPNote" class="crm-sr">Note</label><textarea id="crmPNote" class="crm-input" rows="3" maxlength="4000" placeholder="What happened on a call or in a message, so whoever opens them next knows">' + _calEsc(keep.crmPNote != null ? keep.crmPNote : (_crmState.drafts[p.id] || '')) + '</textarea>'
+                      + '<button type="button" class="crm-btn crm-btn-primary" onclick="_crmAddNote()"' + (_crmState.saving ? ' disabled' : '') + '>Save note</button></div>'
+                    : '<div class="crm-panel-actions">' + (_crmState.editing ? '' : '<button type="button" class="crm-btn crm-btn-soft crm-edit" data-crm-edit onclick="_crmEditPanel(true)" title="Change the stage, next step or due date">Edit</button>') + '<button type="button" class="crm-btn crm-btn-soft" onclick="_crmOpenNote()" title="Write down what happened on a call or in a message, so whoever opens them next knows">Add a note</button></div>')
+                + '<h3 class="crm-section-title">What\u2019s happened</h3>' + timeline
+                + _crmPanelSeqHtml()
+                + '</div>';
+            if (_crmState.editing) _svSyncDateControl('crmPDue');
+        }
+        if (!wasOpen && !asPage) {
+            _crmPanelLayer = svLayerOpen({ key: 'crm-person', region: '#crmPanel', isOpen: () => { const n = document.getElementById('crmPanel'); return !!n && !n.hidden; }, close: () => _crmClosePanel(true) });
+            const first = panel.querySelector('.crm-x'); if (first) first.focus({ preventScroll: true });
+        } else if (typing) { const n = document.getElementById(typing); if (n) n.focus({ preventScroll: true }); }
+    }
+    function _crmOpenNote() {
+        _crmState.noteOpen = true; _crmPaintPanel();
+        const n = document.getElementById('crmPNote'); if (n) n.focus({ preventScroll: false });
+    }
+    /* Kasper's "Why didn't it close": one tap on the person, for anyone who
+       had a call, missed it or went quiet. Tapping the chosen one clears it. */
+    function _crmReasonHtml(p) {
+        if (!CRM_REASON_STAGES.includes(p.stage)) return '';
+        return '<div class="crm-reason" role="group" aria-label="Why it didn\u2019t close"><span class="crm-reason-label">Why it didn\u2019t close</span><div class="crm-reason-opts">'
+            + CRM_LOST_REASONS.map(r => '<button type="button" class="crm-chip-btn" aria-pressed="' + (p.lost_reason === r[0]) + '"' + (_crmState.saving ? ' disabled' : '') + ' onclick="_crmSetReason(' + _jsAttrArg(r[0]) + ')">' + _calEsc(r[1]) + '</button>').join('') + '</div></div>';
+    }
+    /* Booked-call tracking: one tap for Showed and for the outcome. Tapping the
+       chosen one again clears it back to not known / not set. */
+    function _crmCallHtml(p) {
+        const dis = _crmState.saving ? ' disabled' : '';
+        const chip = (label, on, fn) => '<button type="button" class="crm-chip-btn" aria-pressed="' + on + '"' + dis + ' ' + fn + '>' + _calEsc(label) + '</button>';
+        return '<div class="crm-reason" role="group" aria-label="Showed for the call"><span class="crm-reason-label">Showed for the call</span><div class="crm-reason-opts">'
+            + chip('Yes', p.call_showed === true, 'onclick="_crmSetShowed(true)"') + chip('No', p.call_showed === false, 'onclick="_crmSetShowed(false)"') + '</div></div>'
+            + '<div class="crm-reason" role="group" aria-label="Call outcome"><span class="crm-reason-label">Outcome</span><div class="crm-reason-opts">'
+            + CRM_OUTCOMES.map(o => chip(o[1], p.call_outcome === o[0], 'onclick="_crmSetOutcome(' + _jsAttrArg(o[0]) + ')"')).join('') + '</div></div>';
+    }
+    async function _crmSetShowed(value) {
+        const p = _crmState.person;
+        if (!p || _crmState.saving) return;
+        _crmState.saving = true; _crmPaintPanel();
+        const ok = await _crmSave(p.id, { call_showed: p.call_showed === value ? null : value }, '', 'update');
+        _crmState.saving = false; _crmPaintPanel();
+        if (ok) showToast('Saved');
+    }
+    async function _crmSetOutcome(value) {
+        const p = _crmState.person;
+        if (!p || _crmState.saving) return;
+        _crmState.saving = true; _crmPaintPanel();
+        const ok = await _crmSave(p.id, { call_outcome: p.call_outcome === value ? '' : value }, '', 'update');
+        _crmState.saving = false; _crmPaintPanel();
+        if (ok) showToast('Saved');
+    }
+    async function _crmSetReason(reason) {
+        const p = _crmState.person;
+        if (!p || _crmState.saving) return;
+        _crmState.saving = true; _crmPaintPanel();
+        const ok = await _crmSave(p.id, { lost_reason: p.lost_reason === reason ? '' : reason }, '', 'update');
+        _crmState.saving = false; _crmPaintPanel();
+        if (ok) showToast('Saved');
+    }
+    function _crmEditPanel(on) {
+        if (!_crmState.person) return;
+        _crmState.editing = !!on;
+        if (!on) _crmState.resetFields = true;
+        _crmPaintPanel();
+        const n = document.getElementById(on ? 'crmPStageBtn' : 'crmPanel');
+        const target = on ? n : document.querySelector('#crmPanel [data-crm-edit]');
+        if (target) target.focus({ preventScroll: true });
+    }
+    // Kasper's "Why it didn't close": asked of anyone who had a call or went quiet, not only Lost.
+    const CRM_REASON_STAGES = ['no_show', 'call1_done', 'call2_done', 'nurture', 'lost'];
+    function _crmStageChanged(value) {
+        const wrap = document.getElementById('crmLostWrap');
+        if (wrap) wrap.hidden = !CRM_REASON_STAGES.includes(value);
+    }
+    /* Last time we heard from them or reached them: a message, a reply or a call. */
+    function _crmLastTouch(events) {
+        let best = '';
+        for (const e of events || []) if (['message_sent', 'reply', 'call'].includes(e.kind) && e.occurred_at > best) best = e.occurred_at;
+        return best;
+    }
+    function _crmClosePanel(fromLayer) {
+        // Closing never loses typed text: a started note is kept for that person.
+        const note = document.getElementById('crmPNote');
+        if (note && _crmState.openId) _crmState.drafts[_crmState.openId] = note.value;
+        _crmState.openId = ''; _crmState.person = null; _crmState.events = []; _crmState.editing = false; _crmState.noteOpen = false; _crmState.personPage = false;
+        _crmPaintPanel();
+        if (!fromLayer && _crmPanelLayer) svLayerRelease(_crmPanelLayer, { focus: true });
+        _crmPanelLayer = null;
+        return true;
+    }
+    async function _crmSavePanel() {
+        const p = _crmState.person;
+        if (!p || _crmState.saving) return;
+        const val = id => { const n = document.getElementById(id); return n ? n.value : ''; };
+        const patch = { stage: val('crmPStage') || p.stage, next_step: val('crmPStep').trim(), next_step_due: val('crmPDue') || '' };
+        if (CRM_REASON_STAGES.includes(patch.stage)) patch.lost_reason = val('crmPLost') || '';
+        patch.source_ad = val('crmPAd').trim();
+        const cashText = val('crmPCash').replace(/[$,\s]/g, '');
+        if (cashText && !/^\d+(\.\d{1,2})?$/.test(cashText)) { showToast('Cash collected needs a number, like 1500 or 1500.50.'); return; }
+        patch.cash_collected = cashText ? Number(cashText) : null;
+        _crmState.saving = true; _crmPaintPanel();
+        const ok = await _crmSave(p.id, patch, '', 'update');
+        _crmState.saving = false;
+        if (ok) _crmState.editing = false;   // a lost race keeps the fields open on the newer copy
+        _crmPaintPanel();
+        if (ok) showToast('Saved');
+    }
+    async function _crmAddNote() {
+        const p = _crmState.person;
+        const n = document.getElementById('crmPNote');
+        const text = n ? n.value.trim() : '';
+        if (!p || !text || _crmState.saving) return;
+        _crmState.saving = true; _crmPaintPanel();
+        try {
+            const data = await _crmCall('note', { id: p.id, note: text });
+            _crmMergeCard(data.person);
+            delete _crmState.drafts[p.id];
+            // The panel may show someone else by now: only touch it if it is still this person.
+            if (_crmState.openId === p.id && _crmState.person && _crmState.person.id === p.id) {
+                _crmState.person = data.person;
+                const box = document.getElementById('crmPNote'); if (box) box.value = '';
+                _crmState.noteOpen = false;
+                const d = await _crmCall('get', { id: p.id }).catch(() => null);
+                if (d && _crmState.openId === p.id) { _crmState.events = d.events || []; _crmState.enrolments = d.enrolments || _crmState.enrolments; }
+            }
+            showToast('Note added');
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'comment', e, { id: String(p.id) });
+            if (_crmState.openId !== p.id) _crmState.drafts[p.id] = text;   // kept for when they open this person again
+            showToast('Note not added. ' + _crmErrorText(e) + ' Your text is still in the box.');
+        } finally {
+            _crmState.saving = false; _crmPaintPanel();
+        }
+    }
+
+    // ── Shared helpers for Today, Sequences and Systems ──────────────────
+    function _crmIsAdmin() {
+        try { return document.documentElement.getAttribute('data-staff-role') === 'admin'; } catch (e) { return false; }
+    }
+    function _crmName(p) { return p.display_name || (p.instagram_handle ? '@' + p.instagram_handle : 'Unnamed'); }
+    function _crmTime(iso) {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    }
+    function _crmStepWhen(st) {
+        const day = 'Day ' + st.day_offset;
+        if (st.send_hour != null) return day + ', ' + String(st.send_hour).padStart(2, '0') + ':00 their time';
+        if (st.hour_offset) return day + ', ' + st.hour_offset + 'h after they join';
+        return st.day_offset ? day + ', same time they joined' : 'Right away';
+    }
+    function _crmSeqById(id) { return (_crmState.seqs || []).find(s => s.id === id) || null; }
+    async function _crmRefreshTimeline(id) {
+        const gen = _crmState.gen;
+        try {
+            const d = await _crmCall('get', { id });
+            if (_crmState.openId === id && gen === _crmState.gen) { _crmState.events = d.events || []; _crmState.enrolments = d.enrolments || []; _crmPaintPanel(); }
+        } catch (e) {}
+    }
+    function _crmLoadingOr(el, loading, error, retry, view) {
+        if (error) { el.innerHTML = '<div class="crm-empty"><p>' + _calEsc(error) + '</p><button type="button" class="crm-btn" onclick="' + retry + '">Try again</button></div>'; return true; }
+        if (loading) { el.innerHTML = _svLoadingSkeletonHtml('leads', { view: view || 'pipeline' }); return true; }
+        return false;
+    }
+
+    // ── Today ────────────────────────────────────────────────────────────
+    async function _crmLoadToday(background) {
+        if (_crmState.todayLoading) return;
+        _crmState.todayLoading = true;
+        _crmPaintRefresh();
+        const gen = _crmState.gen;
+        if (!background) { _crmState.todayError = ''; _crmPaintToday(); }
+        try {
+            const d = await _crmCall('today', {});
+            if (gen !== _crmState.gen) return;
+            _crmState.today = { due: d.due_people || [], calls: d.calls_passed || [], sends: d.sends_today || [] };
+            _crmState.todayError = '';
+            _crmSaveCache();
+        } catch (e) {
+            if (gen === _crmState.gen && !_crmState.today) _crmState.todayError = _crmErrorText(e);
+        } finally {
+            _crmState.todayLoading = false;
+            if (gen === _crmState.gen) { _crmPaintToday(); _crmPaintHome(); }
+        }
+    }
+    /* Only what needs someone, most urgent first: calls to mark, next steps
+       due (overdue first), then automatic sends of the next 24 hours. A
+       group with nothing in it is not drawn, and no count says zero. */
+    function _crmPaintToday() {
+        const el = document.getElementById('crmToday');
+        _crmPaintRefresh();
+        if (!el) return;
+        const t = _crmState.today;
+        if (!t && _crmLoadingOr(el, true, _crmState.todayError, '_crmLoadToday(false)', 'today')) return;
+        const calls = t.calls.map(p => {
+            const busy = _crmState.marking === p.id;
+            return '<li class="crm-row crm-agenda" data-crm-call="' + _calEscAttr(p.id) + '"><span class="crm-when">' + _calEsc(_crmTime(p.call_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')" title="' + _calEscAttr('Call 1 was ' + _crmWhen(p.call_at)) + '"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">Did they show?</span></button>'
+                + '<span class="crm-row-actions is-always"><button type="button" class="crm-btn crm-btn-ok" data-crm-outcome="showed"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'showed\')">Showed</button>'
+                + '<button type="button" class="crm-btn crm-btn-soft" data-crm-outcome="no_show"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'no_show\')">No-show</button></span></li>';
+        }).join('');
+        const due = t.due.slice().sort((a, b) => (_crmOverdue(b) - _crmOverdue(a)) || String(a.next_step_due || '').localeCompare(String(b.next_step_due || '')))
+            .map(p => '<li class="crm-row crm-agenda' + (_crmOverdue(p) ? ' is-overdue' : '') + '">' + _crmDueHtml(p).replace('class="crm-due', 'class="crm-when crm-due') + '<button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">' + _calEsc(p.next_step || 'Next step') + '</span></button></li>').join('');
+        const sends = t.sends.map(x => {
+            const state = x.state === 'send' ? 'Ready' : x.state === 'wait' ? 'Scheduled' : (CRM_HOLD_REASONS[x.reason] || 'Held');
+            return '<li class="crm-row crm-agenda"><span class="crm-when">' + _calEsc(_crmTime(x.due_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(x.person_id) + ')"><span class="crm-row-name">' + _calEsc(x.display_name || 'Unnamed') + '</span><span class="crm-row-meta">' + _calEsc(x.sequence + ', ' + (CRM_CHANNELS[x.channel] || x.channel)) + '</span></button><span class="crm-tag' + (x.state === 'send' || x.state === 'wait' ? '' : ' is-held') + '">' + _calEsc(state) + '</span></li>';
+        }).join('');
+        const total = t.calls.length + t.due.length;
+        const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+        const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? '' : ', nothing needs you') + '</p></header>';
+        const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' title="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
+        if (!total && !t.sends.length) {
+            const now = _crmToday();
+            const next = (_crmState.people || []).filter(p => p.next_step_due && p.next_step_due > now).sort((a, b) => String(a.next_step_due).localeCompare(String(b.next_step_due))).slice(0, 3);
+            el.innerHTML = '<div class="crm-empty-day"><span class="crm-empty-check" aria-hidden="true">\u2713</span><h2>All caught up</h2><p>No calls to mark and no follow-ups due today.</p>'
+                + (next.length ? '<section class="crm-coming" aria-labelledby="crmComing"><h3 id="crmComing">Coming up next</h3>' + next.map(p => '<button type="button" class="crm-coming-row" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')"><span><b>' + _calEsc(_crmName(p)) + '</b> ' + _calEsc(p.next_step || 'Next step') + '</span><span class="crm-coming-when">' + _calEsc(_crmDue(p.next_step_due)) + '</span></button>').join('') + '</section>' : '')
+                + '<div class="crm-empty-btns"><button type="button" class="crm-pill is-main crm-c-pipeline" onclick="_crmGo(\'pipeline\')">Open Leads</button><button type="button" class="crm-pill is-main crm-c-sequences" onclick="_crmGo(\'sequences\')">See automations</button></div></div>';
+            return;
+        }
+        el.innerHTML = head
+            + group('crmTodayCalls', 'Calls to mark', t.calls.length, calls)
+            + group('crmTodayDue', 'Follow up', t.due.length, due)
+            + group('crmTodaySends', 'Sending automatically', t.sends.length, sends, 'Emails and texts going out in the next 24 hours');
+    }
+    function _crmOpenPersonById(id) { if (id) _crmOpenPerson(String(id)); }
+    /* From search: the person's own page, not the side panel. */
+    function _crmOpenProfile(id) { if (!id) return; _crmClearSearch(); _crmGo('person:' + String(id)); }
+    async function _crmMarkCall(id, outcome) {
+        const t = _crmState.today;
+        const p = t && t.calls.find(x => x.id === id);
+        if (!p || _crmState.marking) return;
+        _crmState.marking = id; _crmPaintToday();
+        try {
+            const d = await _crmCall('call_outcome', { id, expected_version: p.state_version, outcome });
+            _crmMergeCard(d.person);
+            t.calls = t.calls.filter(x => x.id !== id);
+            showToast(outcome === 'showed' ? 'Marked as showed. Moved to Call 1 done.' : (d.enrolment ? 'Marked as no-show and added to the No-show sequence.' : 'Marked as no-show.'));
+            _crmLoadToday(true);
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'status', e, { id: String(id) });
+            if (e.status === 409 && e.current) { p.state_version = e.current.state_version; showToast('Someone changed this person first. Check them and mark the call again.'); _crmLoadToday(true); }
+            else showToast('Not marked. ' + _crmErrorText(e));
+        } finally {
+            _crmState.marking = ''; _crmPaintToday();
+        }
+    }
+
+    // ── Sequences ────────────────────────────────────────────────────────
+    async function _crmLoadSequences(background) {
+        if (_crmState.seqLoading) return;
+        _crmState.seqLoading = true;
+        _crmPaintRefresh();
+        const gen = _crmState.gen;
+        if (!background) { _crmState.seqError = ''; _crmPaintSequences(); }
+        try {
+            const d = await _crmCall('sequences', {});
+            if (gen !== _crmState.gen) return;
+            _crmState.seqs = d.sequences || [];
+            _crmState.n8n = Array.isArray(d.n8n) ? d.n8n : [];
+            _crmState.seqError = '';
+            _crmSaveCache();
+        } catch (e) {
+            if (gen === _crmState.gen && !_crmState.seqs) _crmState.seqError = _crmErrorText(e);
+        } finally {
+            _crmState.seqLoading = false;
+            if (gen === _crmState.gen) { _crmPaintHome(); if (_crmState.tab === 'sequences' || _crmState.tab === 'step') _crmPaintSeqOverview(); else if (!_crmState.editStep) _crmPaintSequences(); _crmPaintSide(); _crmPaintPanel(); }
+        }
+    }
+    /* A step reads as one plain line ("Day 2, 09:00 their time · Email ·
+       approved") with its message under it. */
+    /* When a step goes out, as two short lines: the day, then the hour. */
+    function _crmStepDay(st) { return st.day_offset ? 'Day ' + st.day_offset : (st.hour_offset ? 'Day 0' : 'Right away'); }
+    function _crmStepHour(st) {
+        if (st.send_hour != null) { const h = Number(st.send_hour); return (h % 12 || 12) + (h < 12 ? 'am' : 'pm') + ' their time'; }
+        if (st.hour_offset) return st.hour_offset + 'h after it starts';
+        return st.day_offset ? 'Same time it started' : 'As soon as it starts';
+    }
+    function _crmStepLine(st) {
+        const approved = st.approval_state === 'approved';
+        const aud = CRM_AUDIENCES[st.audience] || '';
+        return '<p class="crm-step-line"><span class="crm-step-chan">' + _calEsc(CRM_CHANNELS[st.channel] || st.channel) + '</span>'
+            + (aud ? ', ' + _calEsc(aud.toLowerCase()) : '')
+            + ', <span class="crm-step-state' + (approved ? ' is-ok' : ' is-draft') + '">' + (approved ? 'Approved' + (st.approved_by ? ' by ' + _calEsc(st.approved_by) : '') : 'Waiting for approval') + '</span>'
+            + (st.version > 1 ? ', edited (v' + st.version + ')' : '') + '</p>';
+    }
+    function _crmStepHtml(st, admin) {
+        const editing = _crmState.editStep === st.id;
+        const approved = st.approval_state === 'approved';
+        if (editing) {
+            const dr = _crmState.stepDrafts[st.id] || { subject: st.subject || '', template: st.template };
+            return '<li class="crm-step is-editing" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">' + _crmStepLine(st)
+                + '<div class="crm-step-editor" id="crmStepEditor">'
+                + (st.channel === 'email' ? '<label class="crm-field"><span>Subject</span><input id="crmStepSubject" class="crm-input" maxlength="200" value="' + _calEscAttr(dr.subject) + '"></label>' : '')
+                + '<label class="crm-field"><span>' + (st.channel === 'sms' ? 'Text' : 'Email') + '</span><textarea id="crmStepText" class="crm-input" rows="' + (st.channel === 'sms' ? 4 : 9) + '"' + (st.channel === 'sms' ? ' maxlength="300"' : ' maxlength="4000"') + ' oninput="_crmStepCount()">' + _calEsc(dr.template) + '</textarea></label>'
+                + '<p class="crm-hint"><span id="crmStepCount"></span> Placeholders: {first_name}, {niche}, {rebook_link}, {call2_link}, {case_study_link}, {testimonials_link}, {useful_link}. Saving makes a new draft that needs approving again; texts already sent keep their wording.</p>'
+                + '<div class="crm-step-actions is-always"><button type="button" class="crm-btn" onclick="_crmCloseStepEditor()">Cancel</button><button type="button" class="crm-btn crm-btn-primary" onclick="_crmSaveStep()"' + (_crmState.seqBusy ? ' disabled' : '') + '>Save as draft</button></div>'
+                + '</div></div></li>';
+        }
+        return '<li class="crm-step" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">'
+            + '<div class="crm-step-top">' + _crmStepLine(st)
+            + '<span class="crm-step-actions">'
+            + '<button type="button" class="crm-btn" onclick="_crmEditStep(' + _jsAttrArg(st.id) + ')">Edit</button>'
+            + (!approved && admin ? '<button type="button" class="crm-btn crm-btn-ok" onclick="_crmApproveStep(' + _jsAttrArg(st.id) + ')"' + (_crmState.seqBusy === st.id ? ' disabled' : '') + '>Approve</button>' : '')
+            + '</span></div>'
+            + _crmMsgHtml(st.channel, st.subject, st.template, '') + '</div></li>';
+    }
+    /* A message as the lead sees it: an email card (from, subject, body) or
+       a text bubble. */
+    function _crmMsgHtml(channel, subject, text, from) {
+        if (channel === 'sms') return '<div class="crm-bubble">' + _calEsc(text || '') + '</div>';
+        return '<div class="crm-mail">' + (from ? '<p class="crm-mail-from">From ' + _calEsc(from) + '</p>' : '')
+            + (subject ? '<p class="crm-mail-subject">' + _calEsc(subject) + '</p>' : '')
+            + '<p class="crm-mail-body">' + _calEsc(text || '') + '</p></div>';
+    }
+    function _crmStepWhenHtml(st) { return '<div class="crm-step-when"><span class="crm-step-day">' + _calEsc(_crmStepDay(st)) + '</span><span class="crm-step-hour">' + _calEsc(_crmStepHour(st)) + '</span></div>'; }
+    function _crmSeqFacts(items) {
+        return '<div class="crm-seq-facts">' + items.filter(x => x && x[0] !== '' && x[0] != null).map(x => '<div><span class="crm-fact-num">' + _calEsc(String(x[0])) + '</span><span class="crm-fact-label">' + _calEsc(x[1]) + '</span></div>').join('') + '</div>';
+    }
+    /* The sequence chosen in the side menu, on its own screen. */
+    function _crmPaintSequences() {
+        const el = document.getElementById('crmSeqs');
+        _crmPaintRefresh();
+        if (!el) return;
+        if (!_crmState.seqs && _crmLoadingOr(el, true, _crmState.seqError, '_crmLoadSequences(false)', 'sequences')) return;
+        const key = _crmState.seqKey || '';
+        if (key.startsWith('n8n:')) {
+            const s = (_crmState.n8n || []).find(x => 'n8n:' + x.key === key);
+            if (s) { el.innerHTML = _crmN8nSeqHtml(s); return; }
+        }
+        let s = key.startsWith('own:') ? _crmSeqById(key.slice(4)) : null;
+        if (!s) {
+            const first = (_crmState.n8n || [])[0];
+            if (first) { _crmState.seqKey = 'n8n:' + first.key; _crmPaintSide(); el.innerHTML = _crmN8nSeqHtml(first); return; }
+            s = (_crmState.seqs || [])[0];
+            if (!s) { el.innerHTML = '<div class="crm-empty"><p>No sequences yet.</p></div>'; return; }
+            _crmState.seqKey = 'own:' + s.id; _crmPaintSide();
+        }
+        const admin = _crmIsAdmin();
+        const approved = s.steps.filter(st => st.approval_state === 'approved').length;
+        const n = s.steps.length;
+        const days = s.steps.reduce((m, st) => Math.max(m, Number(st.day_offset) || 0), 0);
+        el.innerHTML = '<article class="crm-seq" data-crm-seq="' + _calEscAttr(s.key) + '">'
+            + '<header class="crm-view-head crm-seq-head"><div><h2' + (s.description ? ' title="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h2></div>'
+            + '<button type="button" class="crm-switch" role="switch" aria-checked="' + (!!s.active) + '" aria-label="' + _calEscAttr(s.name + ' on or off') + '" onclick="_crmToggleSequence(' + _jsAttrArg(s.id) + ')"' + (_crmState.seqBusy === s.id ? ' disabled' : '') + '><span class="crm-switch-label">' + (s.active ? 'Sending' : 'Off') + '</span><span class="crm-switch-track" aria-hidden="true"><span class="crm-switch-knob"></span></span></button></header>'
+            + _crmSeqFacts([[s.people_now || '', 'in it now'], [n, n === 1 ? 'message' : 'messages'], [days ? days : '', days === 1 ? 'day' : 'days'], [n && approved < n ? (n - approved) : '', 'waiting for approval']])
+            + (n ? '<ol class="crm-steps">' + s.steps.map(st => _crmStepHtml(st, admin)).join('') + '</ol>' : '<p class="crm-none">No messages yet.</p>') + '</article>';
+        _crmStepCount();
+    }
+    /* An n8n automation: read-only, with the exact wording it sends. */
+    function _crmN8nSeqHtml(s) {
+        const msgs = Array.isArray(s.messages) ? s.messages : [];
+        const live = msgs.filter(m => m.live !== false).length;
+        /* Same header as the Automations and step pages: big centred title, one line under it. */
+        const st = _crmStepOf('n8n:' + s.key), sub = _crmN8nGroup(s.key)[1];
+        return '<article class="crm-seq is-n8n crm-seq-detail-tint" data-crm-seq="' + _calEscAttr(s.key) + '">'
+            + '<header class="crm-home-head crm-auto-head crm-seq-head"><h1' + (s.description ? ' title="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h1><p>' + (st >= 0 ? _calEsc('Step ' + (st + 1) + ', ' + CRM_STEPS[st][0].toLowerCase() + (sub ? ', ' + sub.toLowerCase() : '') + '. ') : '') + _crmLiveDot(!!s.active, 'n8n') + '</p></header>'
+            + (s.stops_when ? '<p class="crm-seq-stop"><span>Stops when</span> ' + _calEsc(s.stops_when) + '</p>' : '')
+            + '<ol class="crm-steps">' + msgs.map(m => '<li class="crm-step' + (m.live === false ? ' is-off' : '') + '"><div class="crm-step-when"><span class="crm-step-day">' + _calEsc(m.label || (m.channel === 'sms' ? 'Text' : 'Email')) + '</span><span class="crm-step-hour">' + _calEsc(m.when || '') + '</span></div>'
+                + '<div class="crm-step-main">' + _crmMsgHtml(m.channel, m.subject, m.text, m.sender) + '</div></li>').join('') + '</ol>'
+            + '</article>';
+    }
+    function _crmStepCount() {
+        const box = document.getElementById('crmStepText');
+        const out = document.getElementById('crmStepCount');
+        if (!box || !out) return;
+        const st = (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === _crmState.editStep);
+        out.textContent = st && st.channel === 'sms' ? box.value.length + ' of 300 characters.' : '';
+        if (st) _crmState.stepDrafts[st.id] = { template: box.value, subject: (document.getElementById('crmStepSubject') || {}).value || '' };
+    }
+    function _crmEditStep(id) {
+        if (_crmState.editStep && _crmState.editStep !== id) _crmCloseStepEditor(true);
+        _crmState.editStep = id;
+        _crmPaintSequences();
+        const box = document.getElementById('crmStepText');
+        if (box) box.focus({ preventScroll: true });
+        _crmStepLayer = svLayerOpen({ key: 'crm-step-edit', region: '#crmStepEditor', isOpen: () => !!document.getElementById('crmStepEditor'), close: () => _crmCloseStepEditor(true, true) });
+    }
+    /* Closing keeps what was typed (stepDrafts) until it is saved or the
+       person signs out; Cancel throws the draft away. */
+    function _crmCloseStepEditor(keep, fromLayer) {
+        const id = _crmState.editStep;
+        if (!id) return true;
+        if (keep === true) _crmStepCount(); else delete _crmState.stepDrafts[id];
+        _crmState.editStep = '';
+        if (_crmStepLayer && !fromLayer) svLayerRelease(_crmStepLayer, { focus: false });
+        _crmStepLayer = null;
+        _crmPaintSequences();
+        const btn = document.querySelector('[data-crm-step="' + CSS.escape(id) + '"] .crm-step-actions .crm-btn');
+        if (btn && (fromLayer || keep !== true)) btn.focus({ preventScroll: true });
+        return true;
+    }
+    function _crmReplaceStep(step) {
+        (_crmState.seqs || []).forEach(s => {
+            const i = s.steps.findIndex(x => x.step_key === step.step_key && x.sequence_id === step.sequence_id);
+            if (i >= 0 && s.id === step.sequence_id) s.steps[i] = step;
+        });
+    }
+    async function _crmSaveStep() {
+        const id = _crmState.editStep;
+        const st = (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === id);
+        if (!st || _crmState.seqBusy) return;
+        _crmStepCount();
+        const dr = _crmState.stepDrafts[id] || {};
+        const fields = { template: String(dr.template || '').trim() };
+        if (st.channel === 'email') fields.subject = String(dr.subject || '').trim();
+        _crmState.seqBusy = id;
+        try {
+            const d = await _crmCall('step_edit', { step_id: id, fields });
+            delete _crmState.stepDrafts[id];
+            _crmReplaceStep(d.step);
+            _crmState.seqBusy = '';
+            _crmCloseStepEditor(false);
+            showToast('Saved as a draft. It needs approving before it can be sent.');
+        } catch (e) {
+            _crmState.seqBusy = '';
+            _writeUiRecordFailure('leads', 'update', e, { id: String(id) });
+            const why = { text_too_long: 'Texts can be 300 characters at most.', unknown_placeholder: 'One of the {placeholders} is not one we know. Check the spelling.', template_required: 'The message is empty.', bad_subject: 'The email needs a subject.' }[e.code];
+            if (e.status === 409 && e.current) { _crmReplaceStep(e.current); showToast('Someone edited this step first. Their version is showing; your text is kept in the box.'); _crmState.editStep = e.current.id; _crmState.stepDrafts[e.current.id] = dr; _crmPaintSequences(); }
+            else showToast('Not saved. ' + (why || _crmErrorText(e)));
+        }
+    }
+    async function _crmApproveStep(id) {
+        if (_crmState.seqBusy) return;
+        _crmState.seqBusy = id; _crmPaintSequences();
+        try {
+            const d = await _crmCall('step_approve', { step_id: id });
+            _crmReplaceStep(d.step);
+            showToast('Approved');
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'status', e, { id: String(id) });
+            showToast(e.status === 403 ? 'Only an admin can approve a step.' : e.status === 409 ? 'This step changed since you opened it. Read the new version first.' : 'Not approved. ' + _crmErrorText(e));
+            if (e.status === 409) _crmLoadSequences(true);
+        } finally {
+            _crmState.seqBusy = ''; _crmPaintSequences();
+        }
+    }
+    async function _crmToggleSequence(id) {
+        const s = _crmSeqById(id);
+        if (!s || _crmState.seqBusy) return;
+        const next = !s.active;
+        _crmState.seqBusy = id; _crmPaintSequences();
+        try {
+            const d = await _crmCall('sequence_toggle', { sequence_id: id, active: next });
+            s.active = !!d.sequence.active;
+            const approved = s.steps.filter(st => st.approval_state === 'approved').length;
+            showToast(s.active ? (approved ? s.name + ' is on. Approved steps can go out once sending is set up.' : s.name + ' is on, but no step is approved yet, so nothing can go out.') : s.name + ' is off. Nothing from it will be sent.');
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'status', e, { id: String(id) });
+            showToast('Not changed. ' + _crmErrorText(e));
+        } finally {
+            _crmState.seqBusy = ''; _crmPaintSequences();
+            const sw = document.querySelector('[data-crm-seq="' + CSS.escape(s.key) + '"] .crm-switch'); if (sw) sw.focus({ preventScroll: true });
+        }
+    }
+
+    // ── Person panel: sequences ──────────────────────────────────────────
+    function _crmNextStepKey(en) {
+        const s = _crmSeqById(en.sequence_id);
+        const p = _crmState.person || {};
+        if (!s) return '';
+        const done = new Set([...(en.sent_step_keys || []), ...(en.skipped_step_keys || [])]);
+        const fits = st => st.audience === 'all' || (st.audience === 'lost_price' && p.lost_reason === 'price') || (st.audience === 'lost_trust' && p.lost_reason === 'trust') || (st.audience === 'lost_other' && p.lost_reason !== 'price' && p.lost_reason !== 'trust');
+        const next = s.steps.filter(st => fits(st) && !done.has(st.step_key)).sort((a, b) => a.position - b.position)[0];
+        return next ? next.step_key : '';
+    }
+    function _crmPanelSeqHtml() {
+        const ens = _crmState.enrolments || [];
+        const active = ens.filter(e => e.status === 'active');
+        const rows = active.map(en => {
+            const s = _crmSeqById(en.sequence_id);
+            const next = _crmNextStepKey(en);
+            return '<li class="crm-row crm-enrol"><div class="crm-row-main is-static"><span class="crm-row-name">' + _calEsc(s ? s.name : 'Sequence') + '</span><span class="crm-row-meta">' + (en.paused ? 'Paused' : 'Running') + ', ' + (en.sent_step_keys || []).length + ' sent</span></div>'
+                + '<span class="crm-row-actions">'
+                + '<button type="button" class="crm-btn" onclick="_crmEnrolmentOp(' + _jsAttrArg(en.id) + ',' + _jsAttrArg(en.paused ? 'resume' : 'pause') + ')">' + (en.paused ? 'Resume' : 'Pause') + '</button>'
+                + (next ? '<button type="button" class="crm-btn" onclick="_crmEnrolmentOp(' + _jsAttrArg(en.id) + ',\'skip\',' + _jsAttrArg(next) + ')">Skip next</button>' : '')
+                + '<button type="button" class="crm-btn" onclick="_crmEnrolmentOp(' + _jsAttrArg(en.id) + ',\'stop\')">Stop</button></span></li>';
+        }).join('');
+        const inIds = new Set(active.map(e => e.sequence_id));
+        const options = (_crmState.seqs || []).filter(s => !inIds.has(s.id)).map(s => ({ value: s.id, label: s.name }));
+        const add = options.length ? '<div class="crm-enrol-add">' + _svSelectHtml('crmPEnrolSeq', [{ value: '', label: 'Choose a sequence' }].concat(options), '', 'Choose a sequence') + '<button type="button" class="crm-btn crm-btn-soft" onclick="_crmEnrol()">Add</button></div>' : '';
+        return '<h3 class="crm-section-title">Automations</h3>' + (rows ? '<ul class="crm-rows crm-enrols">' + rows + '</ul>' : '<p class="crm-muted crm-gap">Not in an automation.</p>') + add;
+    }
+    async function _crmEnrol() {
+        const p = _crmState.person;
+        const n = document.getElementById('crmPEnrolSeq');
+        const seq = n ? n.value : '';
+        if (!p || !seq) { showToast('Choose a sequence first.'); return; }
+        try {
+            await _crmCall('enrol', { person_id: p.id, sequence_id: seq });
+            showToast('Added to ' + ((_crmSeqById(seq) || {}).name || 'the sequence') + '.');
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'update', e, { id: String(p.id) });
+            showToast(e.status === 409 ? 'They are already in that sequence.' : 'Not added. ' + _crmErrorText(e));
+        }
+        _crmRefreshTimeline(p.id);
+    }
+    async function _crmEnrolmentOp(enrolmentId, op, stepKey) {
+        const p = _crmState.person;
+        if (!p) return;
+        try {
+            await _crmCall('enrolment', { enrolment_id: enrolmentId, op, step_key: stepKey || undefined });
+            showToast({ pause: 'Paused', resume: 'Resumed', skip: 'Skipped the next step', stop: 'Stopped' }[op] || 'Done');
+        } catch (e) {
+            _writeUiRecordFailure('leads', 'update', e, { id: String(p.id) });
+            showToast(e.status === 409 ? 'That sequence has already finished or stopped.' : 'Not changed. ' + _crmErrorText(e));
+        }
+        _crmRefreshTimeline(p.id);
+    }
+
+    // ── Staff identity changes ───────────────────────────────────────────
+    /* Called by _syncviewStaffPurgeSensitiveState (100) on sign-out or a
+       change of staff member: drop everything this page holds about people,
+       and make every read still in flight land nowhere. */
+    function _crmPurgeSensitiveState() {
+        _crmState.gen++;
+        try { sessionStorage.removeItem(CRM_CACHE_KEY); } catch (e) {}
+        if (_crmState.openId) { _crmState.openId = ''; _crmState.person = null; _crmPaintPanel(); if (_crmPanelLayer) { try { svLayerRelease(_crmPanelLayer, { focus: false }); } catch (e) {} _crmPanelLayer = null; } }
+        if (_crmStepLayer) { try { svLayerRelease(_crmStepLayer, { focus: false }); } catch (e) {} _crmStepLayer = null; }
+        Object.assign(_crmState, {
+            loading: false, loaded: false, error: '', people: [], sources: [], truncated: false, events: [], source: null,
+            personLoading: false, personError: '', saving: false, dragId: '', drafts: {}, enrolments: [], editing: false,
+            today: null, todayLoading: false, todayError: '', seqs: null, seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
+            n8n: [], marking: ''
+        });
+        _crmState.filters = { lead_type: '', niche: '', owner: '', source_id: '', due_this_week: false };
+        const host = document.getElementById('crmPage');
+        if (host) host.innerHTML = '';
+    }
+    /* Called by _syncviewStaffRefreshChrome (100): re-render a mounted page
+       for whoever is signed in now (the gate for a non-admin). */
+    function _crmOnIdentity() {
+        const host = document.getElementById('crmPage');
+        if (!host || !host.isConnected) return;
+        const allowed = _crmCanUse();
+        const showingGate = !!host.querySelector('.crm-gate');
+        if (!allowed && !showingGate) { _crmPurgeSensitiveState(); _crmRenderPage(host); }
+        else if (allowed && (showingGate || !host.firstChild)) _crmRenderPage(host);
+    }
+    window._crmPurgeSensitiveState = _crmPurgeSensitiveState;
+    window._crmOnIdentity = _crmOnIdentity;
+    // Retry buttons name these through _crmLoadingOr's string argument.
+    Object.assign(window, { _crmLoadToday, _crmLoadSequences });
+
+    /* Calm, like the Workload "wl-calm" pages: one soft surface per section
+       (never nested), 1px hairlines, flat rows with a hover fill, borderless
+       buttons except one primary per view, colour only for overdue (red) and
+       due soon (amber). */
+    function _crmInjectStyles() {
+        if (document.getElementById('crmStyles')) return;
+        const style = document.createElement('style');
+        style.id = 'crmStyles';
+        style.textContent = ''
+            + '.crm-page{--crm-hair:var(--border-light);--crm-red:var(--wl-overdue-label);--crm-amber:var(--wl-tweaks-label);max-width:1280px;margin:0 auto;padding:4px 0 48px;color:var(--text-primary);min-width:0}'
+            + '.crm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}.crm-head-text{min-width:0}'
+            + '.crm-head h1,.crm-gate h1{margin:0;font-size:1.05rem;font-weight:700;letter-spacing:-0.01em;color:var(--text-primary)}'
+            + '.crm-sub{margin:3px 0 0;color:var(--text-muted);font-size:0.74rem}'
+            + '.crm-head-actions{display:flex;align-items:center;gap:2px;flex-shrink:0}'
+            + '.crm-gate{max-width:440px;margin:60px auto;text-align:center}.crm-gate p{color:var(--text-secondary);font-size:0.8rem;line-height:1.5}'
+            /* Buttons: transparent, no border; one primary per view. */
+            + '.crm-btn,.crm-icon-btn,.crm-view-btn,.crm-toggle{min-height:36px;border:0;border-radius:8px;padding:6px 10px;background:transparent;color:var(--text-secondary);font:inherit;font-size:0.74rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}'
+            + '.crm-btn:hover,.crm-icon-btn:hover,.crm-view-btn:hover,.crm-view-btn[aria-expanded="true"],.crm-toggle:hover{background:var(--surface-hover);color:var(--text-primary)}'
+            + '.crm-btn:disabled{color:var(--disabled-fg);cursor:wait;background:transparent}'
+            + '.crm-btn:focus-visible,.crm-icon-btn:focus-visible,.crm-view-btn:focus-visible,.crm-toggle:focus-visible,.crm-tab:focus-visible,.crm-lead:focus-visible,.crm-x:focus-visible,.crm-row-main:focus-visible,.crm-switch:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}'
+            + '.crm-btn-primary{background:var(--toast-bg);color:var(--toast-color)}.crm-btn-primary:hover{background:var(--toast-bg);color:var(--toast-color);opacity:.88}.crm-btn-soft{background:var(--surface-subtle);color:var(--text-primary)}.crm-btn-ok{background:var(--surface-subtle);color:var(--brief-music-ink)}'
+            + '.crm-btn-primary:disabled{background:var(--surface-subtle);color:var(--disabled-fg)}'
+            + '.crm-icon-btn{width:34px;height:34px;padding:0}.crm-icon-btn svg,.crm-view-btn svg{width:15px;height:15px;flex-shrink:0}'
+            + '.crm-icon-btn.is-busy svg{animation:crm-spin var(--sv-spin-dur) linear infinite}@keyframes crm-spin{to{transform:rotate(360deg)}}'
+            /* View menu (the four filters and the due toggle). */
+            + '.crm-view{position:relative;display:inline-flex}.crm-view[hidden]{display:none}'
+            + '.crm-view-btn{position:relative}.crm-view-btn.has-filter::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--focus-ring);position:absolute;top:5px;right:4px}'
+            + '.crm-view-menu{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:min(320px,calc(100vw - 32px));padding:14px 16px;background:var(--white);border:1px solid var(--crm-hair);border-radius:14px;box-shadow:var(--shadow-lg)}.crm-view-menu[hidden]{display:none}'
+            + '.crm-filters{display:flex;flex-direction:column;gap:12px}.crm-view-menu .sv-select-trigger{border-color:transparent;box-shadow:none;background:var(--bg)}'
+            + '.crm-filter{display:flex;flex-direction:column;gap:5px;min-width:0}.crm-filter .sv-select{width:100%}'
+            + '.crm-filter-label{font-size:0.62rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted)}'
+            + '.crm-toggle{justify-content:flex-start;padding:6px 4px;gap:10px;color:var(--text-primary)}'
+            /* Tabs. */
+            + '.crm-tabs{display:flex;gap:2px;border-bottom:1px solid var(--crm-hair);margin-bottom:14px;overflow-x:auto;scrollbar-width:none}'
+            + '.crm-tab{min-height:38px;border:0;background:transparent;padding:8px 10px;font:inherit;font-size:0.76rem;font-weight:600;color:var(--text-muted);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}'
+            + '.crm-tab:hover{color:var(--text-primary)}.crm-tab[aria-selected="true"]{color:var(--text-primary);border-bottom-color:var(--text-primary)}'
+            /* The one soft surface per section. */
+            + '.crm-sheet{border:1px solid var(--crm-hair);border-radius:14px;background:var(--white);padding:10px 12px 12px;margin-bottom:12px;min-width:0;transition:opacity .2s}'
+            + '.crm-sheet.is-refreshing{opacity:.6}'
+            + '.crm-sheet-title{margin:4px 6px 6px;font-size:0.82rem;font-weight:700;color:var(--text-primary)}'
+            /* Pipeline: stage headings with leads as flat lines under them. */
+            + '.crm-stage{display:block;border-radius:10px;padding:2px 0;transition:background .15s}'
+            + '.crm-stage+.crm-stage{border-top:1px solid var(--crm-hair);border-radius:0}'
+            + '.crm-stage.drop,.crm-stage+.crm-stage.drop{background:var(--surface-subtle);border-radius:10px}.crm-stage.is-empty .crm-stage-toggle{color:var(--text-muted);cursor:default}.crm-stage.is-empty .crm-chev{opacity:0}'
+            + '.crm-stage-head{margin:0;font-size:inherit}.crm-stage-toggle{display:flex;align-items:baseline;gap:8px;width:100%;padding:11px 8px;border:0;background:none;font:inherit;text-align:left;color:var(--text-primary);cursor:pointer;border-radius:8px}.crm-stage-toggle:not(:disabled):hover{background:var(--surface-hover)}.crm-chev{width:12px;height:12px;flex-shrink:0;align-self:center;color:var(--text-muted);transition:transform .15s}.crm-stage-toggle[aria-expanded="true"] .crm-chev{transform:rotate(90deg)}.crm-stage-name{font-size:0.86rem;font-weight:700}.crm-stage-hint{font-size:0.72rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.crm-stage-body{padding:0 0 8px}'
+            + '.crm-count{font-size:0.72rem;font-weight:600;color:var(--text-muted);font-variant-numeric:tabular-nums}.crm-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.35fr) minmax(0,.8fr) minmax(0,1.6fr) 96px;gap:12px;padding:6px 8px 8px 28px;border-bottom:1px solid var(--crm-hair);font-size:0.66rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}.crm-cols-due{text-align:right}'
+            + '.crm-search{margin:0 0 14px}.crm-search .search-bar-pill{width:100%;box-sizing:border-box;padding:0 6px 0 16px}.crm-search .search-bar-input{width:0;padding:8px 0;font-size:0.8rem}.crm-search .search-bar-icon{width:26px;height:26px}'
+            + '.crm-same{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;margin:4px 0 8px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-size:0.78rem;color:var(--text-secondary)}'
+            + '.crm-dup{align-items:center}.crm-dup-names{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;min-width:0;flex:1;font-size:0.8rem}.crm-dup-names .crm-muted{font-size:0.74rem;margin-right:4px}'
+            + '.crm-report{width:100%;border-collapse:collapse;font-size:0.8rem;margin:4px 0 28px}.crm-report th,.crm-report td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--border);font-weight:400}.crm-report thead th{position:sticky;top:60px;background:var(--bg);color:var(--text-secondary);font-size:0.72rem;font-weight:600}.crm-report tbody th{color:var(--text-primary);font-weight:500}.crm-report .crm-num{text-align:right;font-variant-numeric:tabular-nums;width:96px}.crm-report tfoot th,.crm-report tfoot td{font-weight:700;border-bottom:0}'
+            + '.crm-lead{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.35fr) minmax(0,.8fr) minmax(0,1.6fr) 96px;align-items:baseline;gap:12px;padding:8px 8px 8px 28px;border-radius:8px;cursor:pointer;font-size:0.78rem;line-height:1.35}.crm-lead-from{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden;white-space:nowrap}.crm-from-type{font-weight:600;color:var(--crm-tone,var(--text-secondary));flex-shrink:0}.crm-from-src{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis}.crm-lead-from[data-crm-type="dream100"]{--crm-tone:var(--brief-look-ink)}.crm-lead-from[data-crm-type="ad_lead"]{--crm-tone:var(--brief-asks-ink)}.crm-lead-from[data-crm-type="past_call"]{--crm-tone:var(--brief-edit-ink)}.crm-lead-from[data-crm-type="email"]{--crm-tone:var(--brief-music-ink)}.crm-lead-from[data-crm-type="referral"]{--crm-tone:var(--brief-look-ink)}.crm-lead-owner{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crm-lead-owner.is-empty{color:var(--text-muted)}'
+            + '.crm-lead:hover{background:var(--surface-hover)}.crm-lead.dragging{opacity:.45}'
+            + '.crm-lead-name{font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+            + '.crm-lead-niche{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+            + '.crm-lead-step{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crm-lead-step.is-empty{color:var(--text-muted)}'
+            + '.crm-due{font-size:0.72rem;font-weight:600;color:var(--text-muted);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'
+            + '.crm-due.is-overdue{color:var(--crm-red)}.crm-due.is-soon{color:var(--crm-amber)}'
+            + ''
+            + ''
+            + ''
+            + '.crm-empty{text-align:center;padding:44px 16px;color:var(--text-secondary);font-size:0.8rem}'
+            + '.crm-stale{font-size:0.72rem;color:var(--crm-red);margin:0 6px 8px}'
+            /* Skeletons draw the same shapes as the real rows. */
+            + '.crm-skel .sv-skeleton{display:block}.crm-skel .crm-stage-head{gap:10px;margin:6px 6px 10px}.crm-skel .crm-lead{align-items:center;cursor:default}.crm-skel .crm-lead:hover{background:transparent}'
+            + '.crm-skel-row{padding-top:10px;padding-bottom:10px}.crm-skel .crm-row-main{gap:6px}.crm-skel .crm-sheet>.sv-skeleton:first-child{margin:6px 6px 8px}'
+            + '.crm-skel .crm-step,.crm-skel .crm-sys-item{display:flex;flex-direction:column;gap:7px}.crm-skel .crm-seq-title{display:flex;flex-direction:column;gap:7px;flex:1}'
+            + '.crm-skel-panel{display:flex;flex-direction:column;gap:9px}.crm-skel-gap{height:10px}.crm-skel .crm-ev{display:flex;flex-direction:column;gap:6px;padding:0 0 10px}'
+            /* Lists (Today, enrolments). */
+            + '.crm-intro{max-width:72ch;margin:0 0 12px;color:var(--text-muted);font-size:0.74rem;line-height:1.5}'
+            + '.crm-none{margin:4px 6px 8px;font-size:0.74rem;color:var(--text-muted);line-height:1.5}'
+            + '.crm-rows{list-style:none;margin:0;padding:0}'
+            + '.crm-list-label{margin:12px 8px 4px;font-size:0.62rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted)}.crm-list-label:first-child{margin-top:4px}'
+            + '.crm-row{display:flex;align-items:center;gap:10px;padding:0 8px 0 0;border-radius:8px}.crm-row:hover,.crm-row:focus-within{background:var(--surface-hover)}'
+            + '.crm-row-main{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;border:0;background:transparent;padding:5px 8px;margin:0;text-align:left;font:inherit;cursor:pointer;border-radius:8px;color:inherit}'
+            + '.crm-row-main.is-static{cursor:default}'
+            + '.crm-row-name{font-size:0.78rem;font-weight:600;color:var(--text-primary);overflow-wrap:anywhere}.crm-row-meta{font-size:0.7rem;color:var(--text-secondary);overflow-wrap:anywhere}'
+            + '.crm-row-actions,.crm-step-actions{display:flex;flex-wrap:wrap;gap:2px;justify-content:flex-end;flex-shrink:0}'
+            + '.crm-row .crm-btn:hover,.crm-step .crm-btn:hover{background:var(--surface-subtle)}'
+            /* Row actions show on hover or keyboard focus, where there is hover. */
+            + '@media (hover:hover){.crm-row-actions:not(.is-always),.crm-step-actions:not(.is-always){opacity:0;transition:opacity .12s}.crm-row:hover .crm-row-actions,.crm-row:focus-within .crm-row-actions,.crm-step:hover .crm-step-actions,.crm-step:focus-within .crm-step-actions{opacity:1}}'
+            /* Sequences. */
+            + '.crm-seqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;align-items:start}.crm-seqs .crm-sheet{margin-bottom:0;padding:12px 14px 8px}'
+            + '.crm-seq-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:4px}.crm-seq-title{min-width:0}'
+            + '.crm-seq-title h2{margin:0;font-size:0.86rem;font-weight:700;color:var(--text-primary)}.crm-seq-title p{margin:3px 0 0;font-size:0.72rem;color:var(--text-muted);line-height:1.45}'
+            + '.crm-switch,.crm-toggle{-webkit-tap-highlight-color:transparent}'
+            + '.crm-switch{display:inline-flex;align-items:center;gap:8px;min-height:36px;border:0;background:transparent;padding:0 2px;font:inherit;font-size:0.72rem;font-weight:600;color:var(--text-muted);cursor:pointer;flex-shrink:0;border-radius:8px}'
+            + '.crm-switch-track{position:relative;flex-shrink:0;width:32px;height:18px;border-radius:99px;background:var(--border);transition:background .15s}.crm-switch-knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--white);transition:transform .15s}'
+            + '.crm-switch[aria-checked="true"] .crm-switch-track,.crm-toggle[aria-checked="true"] .crm-switch-track{background:var(--brief-music-ink)}.crm-switch[aria-checked="true"] .crm-switch-knob,.crm-toggle[aria-checked="true"] .crm-switch-knob{transform:translateX(14px)}.crm-switch[aria-checked="true"]{color:var(--text-primary)}.crm-switch:disabled{cursor:wait}'
+            + '.crm-steps{list-style:none;margin:0;padding:0}'
+            + '.crm-step{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--crm-hair)}.crm-step-when{display:flex;flex-direction:column;gap:2px;padding-top:1px}.crm-step-day{font-size:0.8rem;font-weight:700;color:var(--text-primary)}.crm-step-hour{font-size:0.7rem;color:var(--text-secondary);line-height:1.35}.crm-step-main{min-width:0}'
+            + '.crm-step-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.crm-step-top .crm-step-actions{margin:-9px 0 -9px}'
+            + '.crm-step-line{margin:0;font-size:0.72rem;color:var(--text-secondary);line-height:1.5}.crm-step-chan{font-weight:700;color:var(--crm-tone,var(--text-primary))}.crm-step-state.is-draft{color:var(--crm-amber);font-weight:600}.crm-step-state.is-ok{color:var(--brief-music-ink);font-weight:600}'
+            + '.crm-step-subject{margin:5px 0 0;font-size:0.76rem;font-weight:600;color:var(--text-primary)}'
+            + '.crm-step-text{margin:4px 0 0;font-size:0.76rem;line-height:1.55;color:var(--text-secondary);white-space:pre-wrap;overflow-wrap:anywhere;max-width:68ch}'
+            + '.crm-step-editor{display:flex;flex-direction:column;gap:8px;margin-top:8px}.crm-step-editor .crm-step-actions{margin-top:2px}.crm-hint{margin:0;font-size:0.66rem;color:var(--text-muted);line-height:1.45}'
+            /* App layout: side menu and one view. */
+            + '.crm-app{display:flex;gap:28px;align-items:flex-start}'
+            + '.crm-side{width:232px;flex-shrink:0;position:sticky;top:var(--crm-top,72px);max-height:calc(100vh - var(--crm-top,72px) - 136px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:4px 0}.crm-side-nav{display:contents}'
+            + '.crm-tree-sub{margin:8px 10px 2px;font-size:0.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}.crm-seq-sub{display:flex;align-items:center;gap:8px;width:100%;padding:12px 8px 6px;border:0;border-bottom:1px solid var(--crm-hair);background:none;font:inherit;font-size:0.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);cursor:pointer;text-align:left}.crm-seq-sub:hover{color:var(--text-primary)}.crm-seq-sub .crm-chev{width:10px;height:10px;transform:rotate(90deg);transition:transform .15s}.crm-seq-sub[aria-expanded="false"] .crm-chev{transform:none}.crm-seq-subg>.crm-rows{border-top:0;padding-left:18px}.crm-lead-step.is-auto{color:var(--text-muted);font-style:italic}'
+            + '.crm-side-title{margin:0 10px 12px;font-size:1.05rem;font-weight:700;color:var(--text-primary)}'
+            + '.crm-side-group{margin:16px 10px 4px;font-size:0.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary)}'
+            + '.crm-side-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;width:100%;border:0;border-radius:8px;background:transparent;padding:7px 10px;font:inherit;font-size:0.78rem;font-weight:500;text-align:left;color:var(--text-secondary);cursor:pointer}'
+            + '.crm-side-item:hover{background:var(--surface-hover);color:var(--text-primary)}.crm-side-item[aria-current="page"]{background:var(--surface-subtle);color:var(--text-primary);font-weight:700}.crm-side-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}'
+            + '.crm-side-extra{font-size:0.68rem;color:var(--text-secondary)}.crm-side-skel{display:flex;flex-direction:column;gap:12px;padding:8px 10px}.crm-side-skel .sv-skeleton{display:block;height:12px;border-radius:6px}'
+            + '.crm-main{flex:1;min-width:0;position:relative}.crm-main>.crm-head-actions{position:absolute;top:0;right:0;z-index:5}'
+            + '.crm-view-head{margin:0 0 18px;padding-right:96px}.crm-view-head h2{margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.01em;color:var(--text-primary)}.crm-view-head .crm-sub{margin:4px 0 0;font-size:0.82rem;color:var(--text-secondary);max-width:70ch}'
+            + '.crm-kicker{margin:0 0 4px;font-size:0.7rem;font-weight:600;color:var(--text-secondary)}'
+            + '.crm-group{margin:0 0 22px}.crm-group-title{margin:0 0 6px;padding:0 8px;font-size:0.9rem;font-weight:700;color:var(--text-primary)}.crm-group .crm-rows{border-top:1px solid var(--crm-hair)}.crm-group .crm-row{border-radius:0;border-bottom:1px solid var(--crm-hair)}'
+            /* A sequence on its own screen. */
+            + '.crm-seq-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}'
+            + '.crm-seq-facts{display:flex;flex-wrap:wrap;gap:36px;margin:0 0 18px}.crm-seq-facts>div{display:flex;flex-direction:column}.crm-fact-num{font-size:1.5rem;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums}.crm-fact-label{font-size:0.72rem;color:var(--text-secondary)}'
+            + '.crm-seq-stop{margin:0 0 18px;font-size:0.8rem;color:var(--text-secondary);line-height:1.5;max-width:80ch}.crm-seq-stop span{font-weight:700;color:var(--text-primary);margin-right:4px}'
+            + '.crm-seq .crm-step{grid-template-columns:180px minmax(0,1fr);padding:18px 0}.crm-step.is-off{opacity:.6}'
+            + '.crm-mail{margin-top:8px;max-width:680px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--crm-hair);padding:16px 20px}'
+            + '.crm-mail-from{margin:0 0 4px;font-size:0.7rem;color:var(--text-secondary)}.crm-mail-subject{margin:0 0 8px;font-size:0.86rem;font-weight:700;color:var(--text-primary)}'
+            + '.crm-mail-body{margin:0;font-size:0.8rem;line-height:1.6;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere}'
+            + '.crm-bubble{margin-top:8px;max-width:420px;border-radius:18px 18px 18px 4px;background:var(--surface-subtle);border:1px solid var(--crm-hair);padding:12px 16px;font-size:0.8rem;line-height:1.5;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere}'
+            /* Person panel facts. */
+            + '.crm-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:0 0 14px;padding:4px 0 14px;border-bottom:1px solid var(--crm-hair)}.crm-facts dt{font-size:0.66rem;color:var(--text-secondary)}.crm-facts dd{margin:2px 0 0;font-size:0.8rem;font-weight:600;color:var(--text-primary);overflow-wrap:anywhere}'
+            + '.crm-panel-actions{display:flex;gap:6px;margin:0 0 14px}'
+            + '.crm-link{border:0;background:none;padding:2px 0;font:inherit;font-size:0.72rem;font-weight:600;color:var(--focus-ring);cursor:pointer;text-align:left}.crm-link:hover{text-decoration:underline}.crm-link:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}'
+            + '.crm-ev .crm-link{display:block;min-height:0;margin:1px 0 0}.crm-main:has(#crmView[hidden]) .crm-view-head{padding-right:0}.crm-ev-by{display:block;font-size:0.66rem;color:var(--text-secondary)}'
+            + '.crm-side-section{display:flex;flex-direction:column;gap:2px;margin-top:2px}.crm-side-parent{font-weight:600;color:var(--text-primary)}.crm-side-chev{display:inline-flex;width:28px;height:28px;margin:-6px -6px -6px 0;align-items:center;justify-content:center;border-radius:6px;color:var(--text-secondary)}.crm-side-chev:hover{background:var(--surface-subtle)}.crm-side-chev .crm-chev{transition:transform .15s}.crm-side-parent[aria-expanded="true"] .crm-chev{transform:rotate(90deg)}'
+            + '.crm-tree,.crm-tree-body{position:relative;display:flex;flex-direction:column;gap:1px}.crm-tree{margin:2px 0 0 10px;padding-left:12px}.crm-tree-body{padding-left:14px;margin-left:5px}'
+            + '.crm-tree-line{position:absolute;left:0;top:2px;bottom:2px;width:12px;margin-left:-5px;border:0;padding:0;background:transparent;cursor:pointer}.crm-tree-line::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:1px;background:var(--crm-hair);transition:background .12s,width .12s}.crm-tree-line:hover::before,.crm-tree-line:focus-visible::before{width:2px;background:var(--text-secondary)}.crm-tree-line:focus-visible{outline:none}'
+            + '.crm-tree .crm-side-item{min-height:32px;font-size:0.76rem}'
+            + '.crm-tree-head{display:flex;align-items:center;gap:6px;width:100%;margin-top:10px;padding:4px 6px 4px 0;border:0;background:transparent;font:inherit;font-size:0.62rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-secondary);cursor:pointer;text-align:left;border-radius:6px}.crm-tree-g:first-of-type .crm-tree-head{margin-top:4px}.crm-tree-head:hover{color:var(--text-primary)}.crm-tree-head:focus-visible{outline:2px solid var(--focus-ring)}'
+            + '.crm-tree-head .crm-chev{width:10px;height:10px;transform:rotate(90deg);transition:transform .15s}.crm-tree-g.is-folded .crm-chev{transform:none}.crm-tree-n{margin-left:auto;font-weight:600;letter-spacing:0}'
+            + '.crm-seq-line .crm-row-name{font-weight:600}.crm-seq-count{font-size:0.7rem;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}'
+            + '.crm-live{display:inline-flex;align-items:center;gap:6px;min-width:72px;font-size:0.7rem;font-weight:600;color:var(--text-muted);white-space:nowrap}.crm-live i{width:7px;height:7px;border-radius:50%;background:var(--text-muted);opacity:.5}.crm-live.is-on{color:var(--text-primary)}.crm-live.is-on i{background:var(--wl-proximity-green);opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--wl-proximity-green) 22%,transparent)}'
+            + '.crm-seq-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.crm-view-head.crm-seq-head{padding-right:0}.crm-seq-head h2{margin:0}'
+            + '.crm-group-n{margin-left:8px;font-size:0.72rem;font-weight:600;color:var(--text-muted);font-variant-numeric:tabular-nums}'
+            + '.crm-day .crm-group-title{font-size:0.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:8px}.crm-day{margin-bottom:28px}'
+            + '.crm-agenda{gap:14px;padding-left:8px}.crm-agenda .crm-row-main{padding-left:0;min-height:52px}.crm-when{flex:0 0 116px;font-size:0.74rem;font-weight:600;color:var(--text-secondary);text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}.crm-agenda .crm-row-name{font-size:0.84rem}'
+            + '.crm-tag{font-size:0.68rem;font-weight:600;color:var(--text-muted);white-space:nowrap}.crm-tag.is-held{color:var(--crm-amber)}'
+            + '.crm-board.crm-sheet{border:0;border-radius:0;background:transparent;padding:0}.crm-cols{position:sticky;top:60px;z-index:4;background:var(--bg)}'
+            + '.crm-reason{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}.crm-reason-label{font-size:0.66rem;color:var(--text-secondary)}.crm-reason-opts{display:flex;flex-wrap:wrap;gap:6px}.crm-chip-btn{min-height:34px;border:0;border-radius:999px;padding:6px 12px;background:var(--surface-subtle);color:var(--text-primary);font:inherit;font-size:0.74rem;font-weight:600;cursor:pointer}.crm-chip-btn:hover{background:var(--surface-hover)}.crm-chip-btn[aria-pressed="true"]{background:var(--toast-bg);color:var(--toast-color)}.crm-chip-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}.crm-chip-btn:disabled{cursor:wait;opacity:.7}'
+            + '.crm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}'
+            /* Person panel: one flat side panel. */
+            + '.crm-panel-scrim{position:fixed;inset:0;background:var(--overlay);z-index:880}'
+            + '.crm-panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--white);border-left:1px solid var(--crm-hair);z-index:890;display:flex;flex-direction:column;color:var(--text-primary)}'
+            + '.crm-panel[hidden],.crm-panel-scrim[hidden]{display:none}'
+            + '.crm-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid var(--crm-hair)}.crm-panel-head>div{min-width:0}'
+            + '.crm-panel-head h2{margin:0;font-size:1.02rem;font-weight:700;color:var(--text-primary);overflow-wrap:anywhere}'
+            + '.crm-x{flex-shrink:0;width:36px;height:36px;margin:-6px -8px 0 0;border:0;background:transparent;color:var(--text-muted);cursor:pointer;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}.crm-x svg{width:16px;height:16px}.crm-x:hover{color:var(--text-primary);background:var(--surface-hover)}'
+            + '.crm-panel-body{padding:14px 20px 28px;overflow-y:auto;flex:1}'
+            + '.crm-muted{margin:2px 0 0;color:var(--text-secondary);font-size:0.72rem;line-height:1.45}'
+            + '.crm-contact{margin:6px 0 0;font-size:0.74rem;line-height:1.6}.crm-contact a{color:var(--text-secondary);text-decoration:none;font-weight:600;overflow-wrap:anywhere}.crm-contact a:hover{color:var(--text-primary);text-decoration:underline}'
+            + '.crm-dotsep{margin:0 6px;color:var(--text-muted)}'
+            + '.crm-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--crm-hair)}'
+            + '.crm-field{display:flex;flex-direction:column;gap:4px;font-size:0.66rem;font-weight:600;color:var(--text-muted);min-width:0}.crm-field-wide{grid-column:1/-1}.crm-field[hidden]{display:none}'
+            + '.crm-input{width:100%;box-sizing:border-box;min-height:36px;padding:8px 10px;border:1px solid var(--crm-hair);border-radius:8px;background:var(--field-bg);color:var(--text-primary);font:inherit;font-size:0.78rem;font-weight:500}'
+            + '.crm-input:focus{outline:none;border-color:var(--field-border-focus);background:var(--field-bg-focus)}'
+            + 'textarea.crm-input{resize:vertical;min-height:56px;line-height:1.45}'
+            + '.crm-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px}'
+            + '.crm-note{display:flex;flex-direction:column;gap:4px;align-items:flex-end;margin-bottom:14px}'
+            + '.crm-section-title{display:block;margin:0 0 8px;font-size:0.62rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted)}'
+            + '.crm-timeline{list-style:none;margin:0 0 18px;padding:0 0 0 14px;border-left:1px solid var(--crm-hair)}'
+            + '.crm-ev{position:relative;padding:0 0 12px 4px}.crm-timeline .crm-ev::before{content:"";position:absolute;left:-18px;top:6px;width:7px;height:7px;border-radius:50%;background:var(--border)}'
+            + '.crm-timeline .crm-ev-note::before{background:var(--text-secondary)}'
+            + '.crm-ev-text{display:block;font-size:0.78rem;color:var(--text-primary);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}'
+            + '.crm-ev-meta{display:block;font-size:0.66rem;color:var(--text-secondary);margin-bottom:2px}'
+            + '.crm-enrols{margin:0 -8px 8px}'
+            + '.crm-enrol-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:18px}.crm-enrol-add>*:first-child{flex:1;min-width:180px}.crm-gap{margin-bottom:8px}'
+            /* Phone. */
+            + '/* Round 5: home, full width, one table. */.crm-page{max-width:none;padding:4px 8px 48px}.crm-app:not(.has-side) .crm-side{display:none}.crm-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px;flex-wrap:wrap}.crm-top[hidden]{display:none}.crm-top .crm-search{width:min(360px,100%);margin:0}.crm-crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap}.crm-crumb{min-height:34px;border:0;border-radius:8px;background:transparent;padding:6px 10px;font:inherit;font-size:0.78rem;font-weight:500;color:var(--text-secondary);cursor:pointer}.crm-crumb:hover{background:var(--surface-hover);color:var(--text-primary)}.crm-crumb.is-here{color:var(--text-primary);font-weight:700}.crm-crumb:focus-visible{outline:2px solid var(--focus-ring)}.crm-crumb-sep{color:var(--text-muted);padding:0 4px 0 0}.crm-home-head h1{margin:8px 0 16px;font-size:1.6rem;font-weight:700;letter-spacing:-0.02em}#crmHome>.crm-search{max-width:640px;margin:0 0 28px}#crmHome>.crm-search .search-bar-pill{min-height:48px}.crm-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;margin:0 0 18px}.crm-home-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.crm-tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:92px;padding:16px 18px;border:1px solid var(--crm-hair);border-radius:14px;background:var(--surface-subtle);font:inherit;text-align:left;color:var(--text-primary);cursor:pointer;transition:background .12s,border-color .12s}.crm-tile:hover{background:var(--surface-hover);border-color:var(--border-medium,var(--crm-hair))}.crm-tile:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.crm-home-tile{min-height:132px}.crm-tile-name{font-size:0.95rem;font-weight:700}.crm-home-tile .crm-tile-name{font-size:1.15rem}.crm-tile-desc{font-size:0.76rem;color:var(--text-secondary);line-height:1.4}.crm-tile-fact{margin-top:auto;font-size:0.74rem;font-weight:600;color:var(--text-primary)}.crm-tile-foot{display:flex;align-items:center;gap:12px;margin-top:auto}.crm-menu-group{margin:0 0 26px}.crm-menu-group .crm-group-title{padding:0;margin:0 0 10px;font-size:1rem}.crm-menu-group .crm-seq-sub{display:block;width:auto;padding:4px 0 8px;border:0;cursor:default}.crm-search{position:relative}.crm-results{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:min(70vh,560px);overflow:auto;padding:6px;border:1px solid var(--crm-hair);border-radius:14px;background:var(--white);box-shadow:var(--shadow-lg)}.crm-results[hidden]{display:none}.crm-result{display:flex;flex-direction:column;gap:3px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:transparent;font:inherit;text-align:left;color:var(--text-primary);cursor:pointer}.crm-result+.crm-result{margin-top:2px}.crm-result:hover,.crm-result:focus-visible{background:var(--surface-hover);outline:none}.crm-result-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.crm-result-name{font-size:0.86rem;font-weight:700}.crm-result-stage{font-size:0.7rem;font-weight:600;color:var(--text-secondary);white-space:nowrap}.crm-result-meta{display:flex;gap:12px;font-size:0.74rem;min-width:0}.crm-result-niche{color:var(--text-muted)}.crm-result-contact,.crm-result-step{font-size:0.72rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crm-results-none,.crm-results-more{margin:0;padding:10px 12px;font-size:0.76rem;color:var(--text-secondary)}.crm-results-skel{display:flex;flex-direction:column;gap:10px;padding:10px}.crm-results-skel .sv-skeleton{display:block;height:14px;border-radius:6px}.crm-cols{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.5fr) 150px;gap:0;padding:0 0 0 28px;align-items:stretch}.crm-lead{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.5fr) 150px;gap:0;border-radius:0;padding:0 0 0 28px;align-items:stretch}.crm-lead>*{padding:9px 12px;min-width:0;border-left:1px solid color-mix(in srgb,var(--text-primary) 6%,transparent)}.crm-lead>:first-child{border-left:0;padding-left:0}.crm-col{position:relative;display:flex;align-items:center;min-width:0;padding:0 4px;border-left:1px solid color-mix(in srgb,var(--text-primary) 6%,transparent)}.crm-col:first-child{border-left:0;padding-left:0}.crm-col-btn,.crm-col-label{display:block;width:100%;min-height:34px;border:0;border-radius:6px;background:transparent;padding:6px 8px;font:inherit;font-size:0.66rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-col-label{cursor:default}.crm-col:first-child .crm-col-btn{padding-left:0}.crm-col-btn:hover{background:var(--surface-hover);color:var(--text-primary)}.crm-col-btn.is-on{color:var(--text-primary)}.crm-col-btn:focus-visible{outline:2px solid var(--focus-ring)}.crm-col-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;min-width:220px;max-height:340px;overflow:auto;padding:6px;border:1px solid var(--crm-hair);border-radius:12px;background:var(--white);box-shadow:var(--shadow-lg)}.crm-col-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:34px;border:0;border-radius:8px;background:transparent;padding:6px 10px;font:inherit;font-size:0.78rem;text-align:left;color:var(--text-primary);cursor:pointer;text-transform:none;letter-spacing:0}.crm-col-opt:hover,.crm-col-opt:focus-visible{background:var(--surface-hover);outline:none}.crm-col-opt.is-on{font-weight:700}.crm-col-n{color:var(--text-muted);font-size:0.7rem;font-variant-numeric:tabular-nums}.crm-stage-body>.crm-lead:nth-child(even){background:color-mix(in srgb,var(--text-primary) 2.5%,transparent)}.crm-stage-body>.crm-lead:hover{background:var(--surface-hover)}.crm-lead-stage{font-weight:600;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-lead .crm-due{text-align:right;padding-right:12px}.crm-col-label{display:flex;align-items:center}.crm-col-due .crm-col-btn{text-align:right;padding-right:12px}.crm-temp+.crm-temp{margin-top:10px}'
+            + '/* Round 6: colour start menu. */.crm-top{justify-content:center;flex-direction:column;align-items:stretch;gap:12px}.crm-top .crm-crumbs{justify-content:center;padding:0 0 12px;border-bottom:1px solid var(--crm-hair)}.crm-top:not(.is-home) .crm-search{align-self:center}.crm-crumb{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 15px;font-size:0.84rem;font-weight:600}.crm-crumb.is-here{background:var(--surface-hover)}.crm-dot{width:8px;height:8px;border-radius:50%;background:var(--crm-c)}.crm-c-today{--crm-c:var(--crm-c-today)}.crm-c-pipeline{--crm-c:var(--crm-c-leads)}.crm-c-report{--crm-c:var(--crm-c-report)}.crm-c-sequences{--crm-c:var(--crm-c-auto)}.crm-home-head{text-align:center;padding:40px 0 0}.crm-home-head h1{margin:0;font-size:2.6rem;font-weight:800}.crm-home-head p{margin:8px 0 0;color:var(--text-secondary)}#crmHome>.crm-search{max-width:620px;margin:24px auto 36px}.crm-home-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:18px;max-width:1120px;margin:0 auto}.crm-home-tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:200px;padding:24px;border:0;border-radius:20px;font:inherit;text-align:left;cursor:pointer;color:var(--crm-on-c);background:linear-gradient(140deg,var(--crm-c),color-mix(in srgb,var(--crm-c) 55%,black));transition:transform .12s,filter .12s}.crm-home-tile:hover{transform:translateY(-2px);filter:brightness(1.06)}.crm-home-tile:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}.crm-home-tile .crm-tile-name{font-size:1.35rem;font-weight:700}.crm-home-tile .crm-tile-desc{color:inherit;opacity:.85;font-size:0.84rem}.crm-home-tile .crm-tile-fact{margin-top:auto;display:flex;flex-direction:column;color:inherit;font-weight:500;font-size:0.8rem}.crm-tile-fact b{font-size:2.1rem;font-weight:800;line-height:1.1}.crm-fact-skel{display:block;width:70px;height:34px;border-radius:8px;opacity:.5}.crm-empty-day{text-align:center;padding:56px 0 24px}.crm-empty-check{display:grid;place-items:center;width:88px;height:88px;margin:0 auto 20px;border-radius:50%;font-size:2.4rem;color:var(--crm-c-report);background:radial-gradient(circle,color-mix(in srgb,var(--crm-c-report) 28%,transparent),transparent 70%)}.crm-empty-day h2{margin:0;font-size:1.8rem;font-weight:700}.crm-empty-day>p{margin:8px 0 0;color:var(--text-secondary)}.crm-coming{max-width:640px;margin:32px auto 0;text-align:left}.crm-coming h3{margin:0 0 6px;font-size:0.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}.crm-coming-row{display:flex;justify-content:space-between;gap:16px;width:100%;padding:13px 4px;border:0;border-bottom:1px solid var(--crm-hair);background:transparent;font:inherit;font-size:0.86rem;color:var(--text-primary);text-align:left;cursor:pointer}.crm-coming-row:hover{background:var(--surface-hover)}.crm-coming-when{color:var(--text-secondary);white-space:nowrap}.crm-empty-btns{display:flex;gap:10px;justify-content:center;margin-top:28px}.crm-pill{min-height:40px;padding:8px 18px;border:1px solid var(--crm-hair);border-radius:999px;background:transparent;font:inherit;font-size:0.84rem;font-weight:600;color:var(--text-primary);cursor:pointer}.crm-pill.is-main{background:var(--crm-c-today);border-color:var(--crm-c-today);color:var(--crm-on-c)}'
+            + '/* Round 7: fixed menu row, profile page, calmer automations. */.crm-page>.crm-top{margin:0 0 18px}.crm-top:not(.is-home) .crm-search{width:min(520px,100%)}.crm-pill.is-main.crm-c-pipeline,.crm-pill.is-main.crm-c-sequences{background:var(--crm-c);border-color:var(--crm-c);color:var(--crm-on-c)}.crm-pill.is-main:hover{filter:brightness(1.08)}.crm-results:not([hidden]),.crm-col-menu{animation:crmPop .14s ease-out}@keyframes crmPop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.crm-results:not([hidden]),.crm-col-menu{animation:none}}.crm-panel.is-page{position:static;width:auto;max-width:760px;margin:0 auto 48px;border:0;background:transparent;z-index:auto}.crm-panel.is-page .crm-panel-head{padding:8px 0 18px;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:16px}.crm-panel.is-page .crm-panel-head h2{font-size:1.9rem;font-weight:800}.crm-panel.is-page .crm-panel-body{padding:18px 0 0;overflow:visible}.crm-leads-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-right:0}.crm-seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-subtle)}.crm-seg-btn{min-height:32px;padding:5px 14px;border:0;border-radius:999px;background:transparent;font:inherit;font-size:0.8rem;font-weight:600;color:var(--text-secondary);cursor:pointer}.crm-seg-btn:hover{color:var(--text-primary)}.crm-seg-btn.is-on{background:var(--crm-c-leads);color:var(--crm-on-c)}.crm-seg-btn:focus-visible{outline:2px solid var(--focus-ring)}.crm-auto-head{padding:12px 0 28px}.crm-auto-head h1{font-size:2.1rem}.crm-auto-group{max-width:1120px;margin:0 auto 30px}.crm-auto-group .crm-group-title{font-size:1.05rem;font-weight:700;color:var(--text-primary)}.crm-auto-group .crm-seq-sub{font-size:0.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);font-weight:700}.crm-auto-group .crm-tiles{gap:10px}.crm-seq-tile{border:0;border-left:3px solid var(--crm-c-auto);border-radius:12px;background:color-mix(in srgb,var(--crm-c-auto) 9%,transparent);min-height:84px}.crm-seq-tile:hover{background:color-mix(in srgb,var(--crm-c-auto) 16%,transparent)}.crm-seq-tile.is-off{border-left-color:var(--text-muted);background:var(--surface-subtle)}'
+            + '/* Round 8: timeline automations, back button, quiet hovers. */.crm-auto-head{padding:12px 0 36px;max-width:1120px;margin:0 auto}.crm-auto-line{list-style:none;margin:0 auto 40px;padding:0;max-width:1120px;display:grid;grid-template-columns:repeat(var(--crm-steps),minmax(0,340px));gap:48px;position:relative}.crm-auto-line::before{content:"";position:absolute;left:0;right:0;top:15px;height:1px;background:var(--crm-hair)}.crm-auto-step{position:relative;min-width:0}.crm-auto-pin{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--crm-c-auto);background:var(--white);color:var(--crm-c-auto);font-size:0.8rem;font-weight:700}.crm-auto-title{margin:16px 0 12px;font-size:1.1rem;font-weight:700;letter-spacing:-0.01em;color:var(--text-primary)}.crm-auto-sub{margin:14px 0 4px;font-size:0.74rem;font-weight:600;color:var(--text-muted)}.crm-auto-item{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:calc(100% + 20px);margin:0 -10px;padding:9px 10px;border:0;border-radius:8px;background:transparent;font:inherit;text-align:left;color:var(--text-primary);cursor:pointer;transition:background-color .15s ease-out}.crm-auto-item:hover{background:color-mix(in srgb,var(--crm-c-auto) 8%,transparent)}.crm-auto-item:focus-visible{outline:2px solid var(--focus-ring)}.crm-auto-name{font-size:0.9rem;font-weight:600;min-width:0}.crm-auto-item.is-off .crm-auto-name{font-weight:500;color:var(--text-muted)}.crm-auto-n{font-size:0.76rem;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}.crm-auto-more{max-width:1120px;margin:0 auto 32px;padding-top:24px;border-top:1px solid var(--crm-hair)}.crm-auto-more .crm-auto-title{margin-top:0}.crm-auto-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));column-gap:40px}@media (max-width:800px){.crm-auto-line{grid-template-columns:minmax(0,1fr);gap:24px}.crm-auto-line::before{display:none}}.crm-up{display:inline-flex;align-items:center;gap:6px;min-height:34px;margin-right:8px;padding:6px 12px 6px 8px;border:1px solid var(--crm-hair);border-radius:999px;background:transparent;font:inherit;font-size:0.78rem;font-weight:600;color:var(--text-primary);cursor:pointer;transition:background-color .15s ease-out}.crm-up:hover{background:var(--surface-hover)}.crm-up:focus-visible{outline:2px solid var(--focus-ring)}.crm-up svg{width:14px;height:14px}.crm-stage-toggle{width:auto;padding:8px 10px;margin-left:-2px;transition:background-color .15s ease-out}.crm-sheet .crm-stage-head{display:flex}.crm-skel-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.5fr) 150px;padding:10px 0 10px 28px;gap:0}.crm-skel-cols>*{margin-right:24px}.crm-skel .crm-auto-line{margin-top:8px}.crm-auto-tiles{margin:0 auto 12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}.crm-auto-tile{color:var(--text-primary);background:linear-gradient(150deg,color-mix(in srgb,var(--crm-c-auto) var(--crm-tint,20%),var(--white)),color-mix(in srgb,var(--crm-c-auto) calc(var(--crm-tint,20%) + 10%),var(--white)))}.crm-auto-tile:hover{filter:none;background:color-mix(in srgb,var(--crm-c-auto) calc(var(--crm-tint,20%) + 14%),var(--white))}.crm-auto-tile .crm-tile-desc{opacity:1;color:var(--text-secondary)}.crm-auto-tile .crm-auto-step-n{color:color-mix(in srgb,var(--crm-c-auto) 70%,var(--text-primary));opacity:1}.crm-auto-tile.is-off{background:var(--surface-subtle);color:var(--text-muted)}.crm-auto-step-n{font-size:0.78rem;font-weight:700;opacity:.85}.crm-auto-tile .crm-tile-fact b{font-size:1.9rem;font-weight:700;line-height:1.1}.crm-auto-more{border-top:0;padding-top:28px}.crm-tree-head,.crm-tree-sub{text-transform:none;letter-spacing:0}'
+            + '/* Round 9: one style everywhere. */.crm-auto-run{max-width:1120px;margin:0 auto 28px}.crm-auto-run .crm-auto-title{margin:0 0 12px}.crm-auto-flow{position:relative}.crm-auto-flow>.crm-auto-tile{position:relative;min-height:170px}.crm-auto-flow>.crm-auto-tile+.crm-auto-tile::before{content:"";position:absolute;left:-18px;top:50%;width:18px;height:2px;background:color-mix(in srgb,var(--crm-c-auto) 45%,transparent)}.crm-cols .crm-col:first-child .crm-col-btn{padding-left:8px;margin-left:-8px;width:calc(100% + 8px)}.crm-seq-detail-tint{max-width:1120px;margin:0 auto}.crm-seq-detail-tint .crm-seq-head{display:block;text-align:center}.crm-seq-detail-tint .crm-seq-head p{display:flex;justify-content:center;align-items:center;gap:6px}.crm-seq-detail-tint .crm-seq-stop{text-align:center;padding-left:0}.crm-seq-detail-tint .crm-mail,.crm-seq-detail-tint .crm-bubble{background:color-mix(in srgb,var(--crm-c-auto) 10%,var(--white));border-color:color-mix(in srgb,var(--crm-c-auto) 22%,transparent)}.crm-home-tile,.crm-auto-tile{transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .18s ease-out,filter .18s ease-out}.crm-main>#crmBody>*{animation:crmFade .18s ease-out}@keyframes crmFade{from{opacity:0}to{opacity:1}}@media (prefers-reduced-motion:reduce){.crm-main>#crmBody>*{animation:none}}'
+            + '/* Round 10: one look for every section. */.crm-page [class*="crm-"]{text-transform:none!important;letter-spacing:normal}.crm-view-head.crm-home-head{padding-right:0;text-align:center}.crm-view-head.crm-home-head h1{margin:8px 0 6px}/* Report stage colours. */.crm-c-auto{--crm-c:var(--crm-c-auto)}.crm-c-leads{--crm-c:var(--crm-c-leads)}.crm-report .crm-dot{display:inline-block;margin-right:6px;vertical-align:middle}.crm-report thead th{white-space:nowrap}.crm-report td.crm-rep-auto{background:color-mix(in srgb,var(--crm-c-auto) 7%,transparent)}.crm-report td.crm-rep-leads{background:color-mix(in srgb,var(--crm-c-leads) 7%,transparent)}.crm-report td.crm-rep-today{background:color-mix(in srgb,var(--crm-c-today) 7%,transparent)}.crm-report td.crm-rep-report{background:color-mix(in srgb,var(--crm-c-report) 7%,transparent)}.crm-report .crm-rep-total{font-weight:700}/* Round 11: calm hover (lift and shadow, colour never changes) and current step in the side list. */.crm-page .crm-tile,#crmToday .crm-row.crm-agenda{transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s cubic-bezier(.2,.8,.2,1)}.crm-page .crm-tile:hover,#crmToday .crm-row.crm-agenda:hover{filter:none;transform:translateY(-2px);box-shadow:0 10px 24px -14px color-mix(in srgb,var(--text-primary) 45%,transparent)}.crm-page .crm-tile:not(.crm-home-tile):not(.crm-auto-tile):not(.crm-seq-tile):hover{background:var(--surface-subtle)}.crm-page .crm-auto-tile:hover{background:linear-gradient(150deg,color-mix(in srgb,var(--crm-c-auto) var(--crm-tint,20%),var(--white)),color-mix(in srgb,var(--crm-c-auto) calc(var(--crm-tint,20%) + 10%),var(--white)))}.crm-page .crm-auto-tile.is-off:hover{background:var(--surface-subtle)}.crm-page .crm-seq-tile:hover{background:color-mix(in srgb,var(--crm-c-auto) 9%,transparent)}@media (prefers-reduced-motion:reduce){.crm-page .crm-tile:hover,#crmToday .crm-row.crm-agenda:hover{transform:none}}.crm-tree-head[aria-current="page"]{background:var(--surface-subtle);color:var(--text-primary);padding-left:6px;margin-left:-6px;width:calc(100% + 6px)}.crm-view-head.crm-home-head .crm-sub{display:block;margin:0 auto;padding:0;text-align:center;max-width:none}.crm-leads-head.crm-home-head{display:flex;flex-direction:column;align-items:center;gap:14px}.crm-col-btn,.crm-col-label{font-size:0.74rem;font-weight:600}.crm-page .crm-group-title,.crm-page .crm-panel-sec h3,.crm-page .crm-sec-title{font-size:0.95rem;font-weight:700;color:var(--text-primary)}#crmToday .crm-day{max-width:1120px;margin:0 auto 28px;padding:0;border:0}#crmToday .crm-day .crm-group-title{margin:0 0 12px;padding:0;font-size:1.05rem;border:0}#crmToday .crm-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px;border:0;margin:0;padding:0}#crmToday .crm-row.crm-agenda{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:150px;padding:20px 22px;border:0;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--crm-c-today) 12%,var(--white)),color-mix(in srgb,var(--crm-c-today) 20%,var(--white)));transition:background-color .18s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}#crmToday .crm-row.crm-agenda:hover{transform:translateY(-2px)}#crmToday .crm-row.crm-agenda .crm-when{order:3;flex:none;margin-top:auto;font-size:0.8rem}#crmToday .crm-row.crm-agenda .crm-row-main{order:1;width:100%;min-height:0;padding:0;background:transparent;text-align:left}#crmToday .crm-row.crm-agenda .crm-row-main:hover{background:transparent}#crmToday .crm-row.crm-agenda .crm-row-name{font-size:1.1rem;font-weight:700}#crmToday .crm-row.crm-agenda .crm-row-meta{font-size:0.82rem;color:var(--text-secondary)}#crmToday .crm-row-actions.is-always{order:2;margin:0;display:flex;gap:8px}#crmToday .crm-row .crm-tag{order:4;position:absolute;right:18px;bottom:18px}#crmToday .crm-day:nth-of-type(3) .crm-row.crm-agenda{background:var(--surface-subtle)}'
+            + '/* Round 12: booked-call columns. */.crm-cols{grid-template-columns:minmax(0,1.2fr) minmax(0,.75fr) minmax(0,1.1fr) minmax(0,1fr) 84px minmax(0,.8fr) 84px minmax(0,.7fr) minmax(0,1.3fr) 130px}.crm-lead{grid-template-columns:minmax(0,1.2fr) minmax(0,.75fr) minmax(0,1.1fr) minmax(0,1fr) 84px minmax(0,.8fr) 84px minmax(0,.7fr) minmax(0,1.3fr) 130px}.crm-skel-cols{grid-template-columns:minmax(0,1.2fr) minmax(0,.75fr) minmax(0,1.1fr) minmax(0,1fr) 84px minmax(0,.8fr) 84px minmax(0,.7fr) minmax(0,1.3fr) 130px}.crm-lead-ad,.crm-lead-outcome,.crm-lead-showed,.crm-lead-cash{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary)}.crm-lead-cash{font-variant-numeric:tabular-nums}@media (max-width:1280px){.crm-cols,.crm-lead,.crm-skel-cols{grid-template-columns:minmax(0,1.2fr) minmax(0,.75fr) minmax(0,1.1fr) minmax(0,1fr) 84px minmax(0,.8fr) 84px minmax(0,1.3fr) 130px}.crm-col-niche,.crm-lead-niche{display:none}}'
+            + '@media (max-width:720px){'
+            + '.crm-app{flex-direction:column;align-items:stretch;gap:10px}.crm-main{width:100%}.crm-side{position:static;width:100%;flex-direction:column;gap:8px}.crm-side .crm-search{width:100%;margin:0}.crm-side .crm-search .search-bar-pill{min-height:40px}.crm-side-nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}.crm-side-nav::-webkit-scrollbar{display:none}.crm-report .crm-num{width:52px}.crm-report thead th{position:static}.crm-side-title,.crm-side-group,.crm-side-skel,.crm-tree-head,.crm-tree-line,.crm-side-chev{display:none}.crm-side{max-height:none;overflow:visible}.crm-side-section,.crm-tree,.crm-tree-g,.crm-tree-body{display:flex;flex-direction:row;margin:0;padding:0;border:0;gap:4px}.crm-cols{position:static}.crm-side-parent:not([aria-current]){font-weight:500;color:var(--text-secondary)}.crm-side-item{width:auto;min-height:34px;flex-shrink:0;white-space:nowrap;border-radius:999px;padding:6px 12px}.crm-view-head{padding-right:84px}.crm-seq .crm-step{grid-template-columns:1fr}.crm-seq-facts{gap:20px}'
+            + '.crm-step{grid-template-columns:1fr;gap:4px}.crm-step-when{flex-direction:row;gap:8px;align-items:baseline}.crm-sys-table,.crm-sys-table tbody,.crm-sys-table tr,.crm-sys-table td{display:block;width:auto}.crm-sys-table thead{display:none}.crm-sys-table tr{padding:10px 4px;border-top:1px solid var(--crm-hair)}.crm-sys-table tbody tr:first-child{border-top:0}.crm-sys-table td{border:0;padding:3px 4px}.crm-sys-table td:not(.crm-sys-c-name)::before{content:attr(data-label);display:block;font-size:0.62rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}'
+            + '.crm-cols{display:none}.crm-lead{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name due" "from from" "step step";row-gap:2px;column-gap:10px;padding:9px 8px}.crm-stage-hint{display:none}'
+            + '.crm-lead-name{grid-area:name}.crm-due{grid-area:due}.crm-lead-from{grid-area:from;font-size:0.7rem}.crm-lead-step{grid-area:step;font-size:0.7rem}'
+            + '.crm-lead-niche,.crm-lead-owner,.crm-lead-ad,.crm-lead-showed,.crm-lead-outcome,.crm-lead-cash{display:none}'
+            + '.crm-sheet{padding:8px 6px 10px}.crm-panel{width:100vw;border-left:0}.crm-form{grid-template-columns:1fr}'
+            + '.crm-row{flex-wrap:wrap;padding:0 4px 4px 0}.crm-row-actions.is-always{width:100%;justify-content:flex-start;padding-left:4px}.crm-row-actions .crm-btn{min-height:40px}'
+            + '.crm-row>.crm-due{padding-right:4px}.crm-when{flex-basis:76px;white-space:normal}.crm-agenda{gap:10px}.crm-row-actions.is-always{margin-top:-8px}'
+            + '.crm-app.has-side .crm-side{display:none}.crm-top .crm-search{width:100%}.crm-crumbs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}.crm-crumb{white-space:nowrap}.crm-lead>*{border-left:0;padding:0}.crm-lead{padding:9px 8px;grid-template-areas:"name due" "stage stage" "from from" "step step"}.crm-lead-stage{grid-area:stage;font-size:0.7rem}.crm-home-head h1{font-size:2rem}}'
+            + '@media (prefers-reduced-motion:reduce){.crm-switch-track,.crm-switch-knob,.crm-sheet,.crm-stage,.crm-row-actions,.crm-step-actions{transition:none}}';
+        document.head.appendChild(style);
+    }
+
+
+    /* Search: every word has to appear somewhere in the person's name,
+       contact details, niche or where they came from. */
+    function _crmSearchText(p) {
+        return [p.display_name, p.email, p.phone, p.instagram_handle, p.niche, _crmSourceName(p.source_id), _crmLabel(CRM_LEAD_TYPES, p.lead_type)]
+            .filter(Boolean).join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    }
+    function _crmSearchHit(p, q) {
+        const hay = _crmSearchText(p);
+        const digits = hay.replace(/[^0-9]/g, '');
+        return q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean)
+            .every(w => hay.includes(w.replace(/^@/, '')) || (/^[0-9+()\-. ]{4,}$/.test(w) && digits.includes(w.replace(/[^0-9]/g, ''))));
+    }
+    function _crmSearchHtml() {
+        return '<div class="search-bar-wrap crm-search" id="crmSearchWrap"><div class="search-bar-pill"><input class="search-bar-input" id="crmSearch" type="search" placeholder="Search people" aria-label="Search people by name, email, phone, handle or niche" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" value="' + _calEscAttr(_crmState.search) + '" oninput="_crmSetSearch(this.value)" onkeydown="_crmSearchKey(event)">'
+            + '<button class="search-bar-icon" type="button" tabindex="-1" aria-hidden="true" onclick="document.getElementById(\'crmSearch\')?.focus()">' + CRM_ICON_SEARCH + '</button></div><div class="crm-results" id="crmResults" role="listbox" aria-label="People found" hidden onkeydown="_crmResultsKey(event)"></div></div>';
+    }
+    function _crmPaintResults() {
+        const el = document.getElementById('crmResults');
+        if (!el) return;
+        const q = _crmState.search.trim();
+        if (!q) { el.hidden = true; el.innerHTML = ''; return; }
+        el.hidden = false;
+        if (!_crmState.loaded) { el.innerHTML = '<div class="crm-results-skel" aria-hidden="true"><span class="sv-skeleton"></span><span class="sv-skeleton"></span></div>'; return; }
+        const hits = _crmState.people.filter(p => _crmSearchHit(p, q));
+        if (!hits.length) { el.innerHTML = '<p class="crm-results-none">Nobody matches \u201c' + _calEsc(q) + '\u201d.</p>'; return; }
+        el.innerHTML = hits.slice(0, 8).map(p => {
+            const contact = [p.email, p.phone, p.instagram_handle ? '@' + p.instagram_handle : ''].filter(Boolean).join(', ');
+            return '<button type="button" class="crm-result" role="option" onclick="_crmOpenProfile(' + _jsAttrArg(p.id) + ')">'
+                + '<span class="crm-result-top"><span class="crm-result-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-result-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span></span>'
+                + '<span class="crm-result-meta">' + _crmFromHtml(p) + (p.niche ? '<span class="crm-result-niche">' + _calEsc(p.niche) + '</span>' : '') + '</span>'
+                + (contact ? '<span class="crm-result-contact">' + _calEsc(contact) + '</span>' : '')
+                + (p.next_step ? '<span class="crm-result-step">Next: ' + _calEsc(p.next_step) + (p.next_step_due ? ', ' + _calEsc(_crmDue(p.next_step_due)) : '') + '</span>' : '')
+                + '</button>';
+        }).join('') + (hits.length > 8 ? '<p class="crm-results-more">' + (hits.length - 8) + ' more. Keep typing to narrow it down.</p>' : '');
+    }
+    function _crmSetSearch(v) {
+        _crmState.search = String(v || '');
+        _crmPaintResults();
+        if (!_crmState.search.trim() && _crmState.resultsLayer) { _crmState.resultsLayer = false; svLayerRelease('crm-results', { focus: false }); }
+        if (_crmState.search.trim() && !_crmState.resultsLayer) {
+            _crmState.resultsLayer = true;
+            svLayerOpen({ key: 'crm-results', region: '#crmSearchWrap', opener: document.getElementById('crmSearch'), isOpen: () => !!_crmState.search.trim(), close: () => { _crmState.resultsLayer = false; _crmClearSearch(); } });
+        }
+    }
+    function _crmSearchKey(ev) {
+        const box = document.getElementById('crmResults');
+        const hits = box ? Array.from(box.querySelectorAll('.crm-result')) : [];
+        if (ev.key === 'Enter' && hits.length) { ev.preventDefault(); hits[0].click(); }
+        else if (ev.key === 'ArrowDown' && hits.length) { ev.preventDefault(); hits[0].focus(); }
+    }
+    function _crmResultsKey(ev) {
+        const t = ev.target; if (!t || !t.classList || !t.classList.contains('crm-result')) return;
+        const hits = Array.from(document.querySelectorAll('#crmResults .crm-result')), i = hits.indexOf(t);
+        if (ev.key === 'ArrowDown' && i < hits.length - 1) { ev.preventDefault(); hits[i + 1].focus(); }
+        else if (ev.key === 'ArrowUp') { ev.preventDefault(); (i > 0 ? hits[i - 1] : document.getElementById('crmSearch')).focus(); }
+    }
+    function _crmClearSearch() {
+        _crmState.search = '';
+        const n = document.getElementById('crmSearch'); if (n) n.value = '';
+        _crmPaintResults();
+    }
+
+    /* Same person twice: two entries with the same full name. Email, phone
+       and Instagram are already unique, so the name is what is left. */
+    function _crmNameKey(v) { return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+    function _crmSamePerson(p) {
+        const k = _crmNameKey(p.display_name);
+        if (k.length < 4 || k.indexOf(' ') < 0) return [];
+        return (_crmState.people || []).filter(o => o.id !== p.id && _crmNameKey(o.display_name) === k);
+    }
+    function _crmSamePersonHtml(p) {
+        const others = _crmSamePerson(p);
+        if (!others.length) return '';
+        return others.map(o => '<div class="crm-same"><span>Also in Leads as <button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc([_crmLabel(CRM_LEAD_TYPES, o.lead_type), _crmSourceName(o.source_id)].filter(Boolean).join(' · ')) + '</span></span>'
+            + '<button type="button" class="crm-btn crm-btn-soft" title="Keeps this person and moves the other one’s history, contact details and tags here"' + (_crmState.merging ? ' disabled' : '') + ' onclick="_crmMerge(' + _jsAttrArg(p.id) + ',' + _jsAttrArg(o.id) + ')">' + (_crmState.mergeArm === o.id ? 'Yes, merge' : 'Merge') + '</button></div>').join('');
+    }
+    async function _crmMerge(keep, drop) {
+        if (_crmState.merging) return;
+        // First tap asks, second tap merges (no browser pop-up).
+        if (_crmState.mergeArm !== drop) {
+            _crmState.mergeArm = drop;
+            _crmPaintPanel(); _crmPaintReport();
+            setTimeout(() => { if (_crmState.mergeArm === drop) { _crmState.mergeArm = ''; _crmPaintPanel(); _crmPaintReport(); } }, 5000);
+            return;
+        }
+        _crmState.mergeArm = '';
+        _crmState.merging = drop;
+        _crmPaintPanel(); _crmPaintReport();
+        try {
+            await _crmCall('merge', { keep, drop });
+            _crmState.people = (_crmState.people || []).filter(x => x.id !== drop);
+            if (_crmState.dupes) _crmState.dupes = _crmState.dupes.map(g => g.filter(x => x.id !== drop)).filter(g => g.length > 1);
+            showToast('Merged');
+            if (_crmState.openId === drop) _crmOpenPerson(keep);
+            else if (_crmState.openId === keep) _crmRefreshTimeline(keep);
+            _crmLoad(true);
+        } catch (e) {
+            showToast(_crmErrorText(e));
+        } finally {
+            _crmState.merging = '';
+            _crmPaintPanel(); _crmPaintReport();
+        }
+    }
+
+    /* Report: where people came from, and how far each source got them. */
+    async function _crmLoadReport(background) {
+        if (_crmState.reportLoading) return;
+        _crmState.reportLoading = true;
+        const gen = _crmState.gen;
+        if (!background) { _crmState.reportError = ''; _crmPaintReport(); }
+        try {
+            const [r, d] = await Promise.all([_crmCall('report', {}), _crmCall('duplicates', {}).catch(() => null)]);
+            if (gen !== _crmState.gen) return;
+            _crmState.report = { rows: Array.isArray(r.rows) ? r.rows : [], sources: Array.isArray(r.sources) ? r.sources : [] };
+            if (d && Array.isArray(d.groups)) _crmState.dupes = d.groups;
+            _crmState.reportError = '';
+        } catch (e) {
+            if (gen === _crmState.gen) _crmState.reportError = _crmErrorText(e);
+        } finally {
+            _crmState.reportLoading = false;
+            if (gen === _crmState.gen) _crmPaintReport();
+        }
+    }
+    function _crmReportSource(row) {
+        if (!row.source_id) return 'No source';
+        const src = ((_crmState.report && _crmState.report.sources) || []).find(x => x.id === row.source_id);
+        if (!src) return 'Unknown source';
+        return CRM_SOURCE_NAMES[String(src.name).trim().toLowerCase()] || String(src.name).replace(/^dream 100\s*[-–·:]\s*/i, 'Dream 100: ');
+    }
+    function _crmPct(n, of) { return of ? Math.round(n * 100 / of) + '%' : ''; }
+    function _crmPaintReport() {
+        const el = document.getElementById('crmReport');
+        if (!el) return;
+        if (!_crmState.report && _crmLoadingOr(el, true, _crmState.reportError, '_crmLoadReport(false)', 'report')) return;
+        const rows = _crmState.report.rows;
+        const tot = rows.reduce((a, r) => ({ people: a.people + r.people, form: a.form + (r.form || 0), booked: a.booked + r.booked, showed: a.showed + r.showed, won: a.won + r.won }), { people: 0, form: 0, booked: 0, showed: 0, won: 0 });
+        // Stages left to right, each with its own colour; Total sits last.
+        const cols = [['form', 'Filled in the form', 'auto', 'filled in the form', 'Sent the form, or came from an ad form'], ['booked', 'Booked', 'leads', 'booked a call', 'Booked a call at some point'], ['showed', 'Showed up', 'today', 'had a call', 'Had at least one call'], ['won', 'Signed', 'report', 'signed', 'Became a client']];
+        const cell = (n, of, c) => '<td class="crm-num crm-rep-' + c[2] + '"' + (n && of ? ' title="' + _calEscAttr(_crmPct(n, of) + ' of the people from here ' + c[3]) + '"' : '') + '>' + (n ? n : '') + '</td>';
+        const line = r => cols.map(c => cell(r[c[0]] || 0, r.people, c)).join('') + '<td class="crm-num crm-rep-total">' + r.people + '</td>';
+        const dupes = (_crmState.dupes || []).filter(g => g.length > 1);
+        el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Report</h1><p class="crm-sub">Where people came from, and how far they got.</p></header>'
+            + '<table class="crm-report"><thead><tr><th scope="col">Where they came from</th>' + cols.map(c => '<th scope="col" class="crm-num" title="' + _calEscAttr(c[4]) + '"><i class="crm-dot crm-c-' + c[2] + '" aria-hidden="true"></i>' + _calEsc(c[1]) + '</th>').join('') + '<th scope="col" class="crm-num">Total</th></tr></thead><tbody>'
+            + rows.map(r => '<tr><th scope="row">' + _calEsc(_crmReportSource(r)) + '</th>' + line(r) + '</tr>').join('')
+            + '</tbody><tfoot><tr><th scope="row">All</th>' + line(tot) + '</tr></tfoot></table>'
+            + (dupes.length ? '<section class="crm-group"><h3 class="crm-group-title">Same person twice?</h3><ul class="crm-rows">'
+                + dupes.map(g => '<li class="crm-row crm-dup"><span class="crm-dup-names">' + g.map(o => '<button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc(_crmSourceName(o.source_id) || _crmLabel(CRM_LEAD_TYPES, o.lead_type)) + '</span>').join('<span class="crm-dotsep" aria-hidden="true">+</span>') + '</span>'
+                + '<button type="button" class="crm-btn crm-btn-soft"' + (_crmState.merging ? ' disabled' : '') + ' title="Keeps the first one and moves the other’s history, contact details and tags into it" onclick="_crmMerge(' + _jsAttrArg(g[0].id) + ',' + _jsAttrArg(g[1].id) + ')">' + (_crmState.mergeArm === g[1].id ? 'Yes, merge' : 'Merge') + '</button></li>').join('') + '</ul></section>' : '');
+    }
+    function _crmMount(el) { _crmRenderPage(el); _crmWire(el); }
+    window._crmMountPage = _crmMount;
+    // A reload on /leads can reach navTo('leads') before this file has run: fill the empty shell now.
+    {
+        const lateShell = document.getElementById('crmPage');
+        if (lateShell && !lateShell.firstChild) _crmMount(lateShell);
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _crmAddNote, _crmApproveStep, _crmBack, _crmClearCols, _crmClosePanel, _crmCloseStepEditor,
+        _crmColClick, _crmColPick, _crmEditPanel, _crmEditStep, _crmEnrol, _crmEnrolmentOp, _crmFoldGroup,
+        _crmGo, _crmLoad, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById, _crmOpenProfile,
+        _crmReadMessage, _crmResultsKey, _crmSavePanel, _crmSaveStep, _crmSearchKey, _crmSetOutcome,
+        _crmSetReason, _crmSetSearch, _crmSetShowed, _crmShowTemp, _crmSignIn, _crmStepCount, _crmToggleDue,
+        _crmToggleSequence, _crmToggleTemp, _crmUp
+    });

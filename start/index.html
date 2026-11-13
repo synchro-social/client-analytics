@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SyncView, start here</title>
+<meta name="description" content="Start here with SyncView: how to review your content and how to upload footage for Synchro Social.">
+<meta name="theme-color" content="#F3F3F0">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/start/assets/syncview-eye.png">
+<link rel="preload" href="/start/assets/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/start/start.css">
+<script src="/start/start.js" defer></script>
+</head>
+<body data-path="review">
+<a class="skip" href="#start">Skip to the videos</a>
+
+<header class="top">
+  <a class="brand" href="/start/" aria-label="SyncView, start here">
+    <img src="/start/assets/syncview-eye.png" width="32" height="32" alt="">
+    <span>SyncView</span>
+  </a>
+  <div class="who" role="group" aria-label="I am a">
+    <span>I'm a</span>
+    <button type="button" data-who="review" aria-pressed="true">client</button>
+    <span aria-hidden="true">or</span>
+    <button type="button" data-who="upload" aria-pressed="false">videographer</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="start" aria-labelledby="hero-h" data-path="review">
+    <div class="haze" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-in">
+      <div class="hero-text">
+        <h1 id="hero-h">Start here</h1>
+        <div class="switch" role="tablist" aria-label="What do you want to do?">
+          <button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="true" data-path="review">Review content</button>
+          <button role="tab" id="tab-upload" aria-controls="panel-upload" aria-selected="false" data-path="upload" tabindex="-1">Upload content</button>
+        </div>
+        <div class="hero-copy only-review">
+          <p>See every post Synchro Social makes for you before it goes out. This video shows how: watch it, approve it or ask for a change, and message your team.</p>
+          <p class="len">1 min 19 s</p>
+        </div>
+        <div class="hero-copy only-upload">
+          <p>Put the footage in Google Drive, sorted like this so the editors find everything straight away. Then send us the links with the upload form.</p>
+          <a class="cta" href="/?intake=1" target="_blank" rel="noopener">Open the upload form <span aria-hidden="true">&rarr;</span></a>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div id="panel-review" class="panel" role="tabpanel" aria-labelledby="tab-review">
+          <div class="player" data-player data-duration="79" tabindex="0" role="group" aria-label="Video player: reviewing your content">
+            <video controls src="https://embed-ssl.wistia.com/deliveries/8063b5cf9b2c2243a3413066c91feddb140a3352/file.mp4" poster="/start/assets/poster-review-2.webp" preload="none" playsinline aria-label="Video: reviewing your content in SyncView"></video>
+          </div>
+        </div>
+
+        <div id="panel-upload" class="panel has-video" role="tabpanel" aria-labelledby="tab-upload">
+          <div class="player" data-player data-duration="69" tabindex="0" role="group" aria-label="Video player: uploading your content">
+            <video controls src="https://embed-ssl.wistia.com/deliveries/720c8ce14c972e8829aca32c5dbada52ea48879c/file.mp4" poster="/start/assets/poster-upload.webp" preload="none" playsinline aria-label="Video: sorting your footage and sending it with the upload form"></video>
+          </div>
+          <div class="folders">
+            <ol class="rules" aria-label="How to sort the footage">
+              <li tabindex="0" data-hl="script"><b>One folder per script.</b></li>
+              <li tabindex="0" data-hl="inner"><b>Three folders inside it:</b> Main Camera, Side Camera, Audio.</li>
+              <li tabindex="0" data-hl="clip"><b>One clip per folder.</b></li>
+              <li tabindex="0" data-hl="skip"><b>No side camera or audio?</b> Skip that folder.</li>
+              <li tabindex="0" data-hl="name"><b>Keep the folder names exactly like this.</b></li>
+            </ol>
+            <figure class="tree" aria-label="Example: Script 1 holds Main Camera, Side Camera and Audio, one clip in each. Script 2 holds Main Camera and Audio; it has no side camera, so that folder is skipped.">
+              <div class="tree-bar" aria-hidden="true"><i></i><i></i><i></i><span>Your shared folder</span></div>
+              <ul class="tree-list" aria-hidden="true">
+                <li class="t-dir lv0" data-k="script"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Script 1</span></li>
+                <li class="t-dir lv1" data-k="inner"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Main Camera</span></li>
+                <li class="t-file lv2" data-k="clip"><svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M6.5 6v4l3.5-2z"/></svg><span>clip.mp4</span></li>
+                <li class="t-dir lv1" data-k="inner"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Side Camera</span></li>
+                <li class="t-file lv2" data-k="clip"><svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M6.5 6v4l3.5-2z"/></svg><span>clip.mp4</span></li>
+                <li class="t-dir lv1" data-k="inner"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Audio</span></li>
+                <li class="t-file lv2" data-k="clip"><svg viewBox="0 0 16 16"><path d="M3 6v4M6 4v8M9 2.5v11M12 5v6"/></svg><span>audio.wav</span></li>
+                <li class="t-dir lv0" data-k="script"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Script 2</span></li>
+                <li class="t-dir lv1" data-k="inner"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Main Camera</span></li>
+                <li class="t-file lv2" data-k="clip"><svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M6.5 6v4l3.5-2z"/></svg><span>clip.mp4</span></li>
+                <li class="t-skip lv1" data-k="skip"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Side Camera</span><em>none filmed, skipped</em></li>
+                <li class="t-dir lv1" data-k="inner"><svg viewBox="0 0 20 16"><path d="M1.5 3.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="nm">Audio</span></li>
+                <li class="t-file lv2" data-k="clip"><svg viewBox="0 0 16 16"><path d="M3 6v4M6 4v8M9 2.5v11M12 5v6"/></svg><span>audio.wav</span></li>
+              </ul>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="what" id="what" aria-labelledby="what-h">
+    <h2 id="what-h">What you can do in SyncView</h2>
+    <p class="what-sub">One private page, opened from a link. Nothing to install, no password.</p>
+    <div class="shots">
+      <figure class="shot">
+        <figcaption><span class="tag">Review</span><b>Go through what is waiting for you.</b> Watch each video, look at the thumbnail and read the caption. Approve it in one click, or ask for a change and message your team.</figcaption>
+        <picture>
+          <source media="(max-width:700px)" srcset="/start/assets/shot-review-phone.webp" width="780" height="1310">
+          <img src="/start/assets/shot-review.webp" width="2400" height="1500" alt="The Review page with handwritten notes: switch views at the top, the posts waiting for you, the video in the middle with Video, Thumbnail and Caption steps above it, Approve and Ask for a change under it, and the conversation with your team on the right." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+      <figure class="shot">
+        <figcaption><span class="tag">Sheet</span><b>See every post side by side.</b> Each post is a card with its picture, date, caption and call to action, and where each part stands.</figcaption>
+        <picture>
+          <source media="(max-width:700px)" srcset="/start/assets/shot-sheet-phone.webp" width="780" height="1310">
+          <img src="/start/assets/shot-sheet.webp" width="2400" height="1500" alt="The Sheet with handwritten notes: every post as a card with its picture, date, caption and call to action, coloured labels showing where each part stands, and Organize and zoom at the top." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+      <figure class="shot">
+        <figcaption><span class="tag">Month</span><b>See what is coming.</b> Every post on the day it goes out. Click one to open it.</figcaption>
+        <picture>
+          <source media="(max-width:700px)" srcset="/start/assets/shot-month-phone.webp" width="780" height="1310">
+          <img src="/start/assets/shot-month.webp" width="2400" height="1650" alt="The Month calendar with handwritten notes: every post on the day it goes out, today marked, green labels for approved posts, and arrows to move between months." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+    </div>
+  </section>
+
+  <section class="ask" aria-labelledby="ask-h">
+    <h2 id="ask-h">Questions?</h2>
+    <p>Message your team inside SyncView, or ask your Synchro Social contact.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <img src="/start/assets/synchro-social.webp" width="120" height="77" alt="Synchro Social" loading="lazy">
+  <p>SyncView is made by Synchro Social.</p>
+</footer>
+</body>
+</html>

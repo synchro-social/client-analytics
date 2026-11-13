@@ -1,0 +1,735 @@
+import { svAreaRegister } from './040-shared-briefs.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _kasperGotoTab, _kasperOpenLightbox, _kasperState } from './305-core-kasper-shared.js';
+import { _hpPurgeSensitiveState } from './310-sales-intake-hiring.js';
+import {
+  _ccCloseModal, _ccExpanded, _ccOpenModalNow, _ccRevTeardown, _ccRevealed, _ccState,
+  _kasperCloseLightbox, _kasperFallbackToReviewNow, _kasperGotoTabNow, _kasperLoadFilming,
+  _kasperOpenLightboxNow, _kasperRenderOnboarding, _kasperRenderTab, _kasperRestorePendingSubtab,
+  _kasperTeardown, _svStaffPageRender, _svStaffPageShell, mountKasperView, renderKasperView
+} from './321-kasper-dashboard-replies.js';
+import {
+  _caPurgeSensitiveState, _kasperMarkRepliesRead, _kasperRepliesDraftInput, _kasperRepliesReply,
+  _kasperRepliesToggleAll
+} from './323-kasper-dashboard-tail.js';
+import {
+  _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
+  _kasperDismiss, _kasperHistoryThumbFallback, _kasperLoadEditors, _kasperLoadReview,
+  _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperRequestTweakComp, _kasperSetEditorsAvg,
+  _kasperToggleCard, _kasperToggleHistory, _kedToggleInfo
+} from './330-kasper-review-history.js';
+    function _kedPaint() {
+        const data = _kasperState.editorsData;
+        const body = document.getElementById('kedBody');
+        if (!body || !data) return;
+        // Historical attribution must retain inactive/removed roster identity.
+        // This view is history, not a current staffing picker.
+        const editors = Array.isArray(data.editors) ? data.editors : [];
+        const unattributed = data.unattributed || {};
+        const unknown = Number(unattributed.unknown || 0);
+        const unassigned = Number(unattributed.unassigned || 0);
+        const attributionNote = (unknown || unassigned)
+            ? `<div class="ked-empty-sub">${unknown ? `${unknown} status ${unknown === 1 ? 'change has' : 'changes have'} no event-time assignee proof and ${unknown === 1 ? 'is' : 'are'} not credited.` : ''}${unknown && unassigned ? ' ' : ''}${unassigned ? `${unassigned} ${unassigned === 1 ? 'change was' : 'changes were'} unassigned at the event and ${unassigned === 1 ? 'is' : 'are'} not credited.` : ''}</div>`
+            : '';
+
+        const weekEl = document.getElementById('kedWeekLabel');
+        if (weekEl) weekEl.textContent = data.weekLabel || 'Last week';
+
+        if (!editors.length) {
+            body.innerHTML = `<div class="ked-empty-msg">No editor deliveries with event-time attribution last week.${attributionNote}</div>`;
+            return;
+        }
+
+        // Shared y-axis across all editors so per-day bars are visually comparable.
+        let globalDailyMax = 1;
+        for (const ed of editors) {
+            const perDay = _kedEditorStats(ed).perDay;
+            for (const k of Object.keys(perDay)) {
+                if (perDay[k] > globalDailyMax) globalDailyMax = perDay[k];
+            }
+        }
+        const weekDates = _kedWeekDateKeys(data.weekStart);
+        const anyWeekendActivity = editors.some(ed => {
+            const pd = _kedEditorStats(ed).perDay;
+            const sat = weekDates[5] && pd[weekDates[5].key];
+            const sun = weekDates[6] && pd[weekDates[6].key];
+            return (sat || 0) + (sun || 0) > 0;
+        });
+
+        const rows = editors.map(ed => _kedRow(ed, weekDates, globalDailyMax, anyWeekendActivity)).join('');
+        body.innerHTML = `<div class="ked-list">${rows}</div>${attributionNote}`;
+    }
+
+    function _kedWeekDateKeys(weekStartISO) {
+        // weekStartISO is UTC midnight that corresponds to Chicago Monday.
+        // We want the 7 date keys in America/Chicago (Mon..Sun) so they
+        // match the keys that the server stamps onto perDay.
+        const TZ = 'America/Chicago';
+        const labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+        const start = new Date(weekStartISO);
+        const out = [];
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(start.getTime() + i * 86400000);
+            const key = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+            out.push({ key, label: labels[i], date: d });
+        }
+        return out;
+    }
+
+    function _kedInitials(name) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return '?';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function _kedDayLong(short) {
+        return { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' }[short] || short;
+    }
+
+    // ── Editor work model ───────────────────────────────────────────
+    // "How much did an editor ship?" is counted in DELIVERIES. A delivery is
+    // the editor handing a video off for review: a transition whose TARGET is
+    // a review column (For SMM / Kasper / Client approval) and whose PREVIOUS
+    // state was one the editor was holding the video in (In Progress, Todo,
+    // Backlog, Tweak Needed).
+    //   • from Tweak Needed  → a tweak round (re-work delivered)
+    //   • from anything else → a first cut   (new work delivered)
+    // Reviewer / pipeline moves are NOT deliveries and never count as editor
+    // work: review→review (SMM→Kasper, Kasper→Client), review→Tweak Needed
+    // (reviewer asking for changes), →Approved/Posted (sign-off), Todo→In
+    // Progress (just picking it up). Finishes (reached Approved/Posted) and
+    // work-in-progress (started, not yet delivered) are tracked separately as
+    // outcomes — they are not folded into the work number.
+    //
+    // Real Linear statuses carry quirks — trailing spaces ("Tweak Needed ")
+    // and mixed case ("For SMM approval" vs "For Client Approval") — so every
+    // comparison normalises through _kedNorm first.
+    function _kedNorm(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+
+    // Target of a delivery. Loose keyword match (robust to "For SMM approval"
+    // and future "SMM Approval" style renames). Only meaningful paired with the
+    // from-is-a-work-state check below — on its own it also matches a reviewer
+    // moving a video INTO a review column.
+    function _kedReviewTarget(norm) {
+        if (/smm/.test(norm))           return 'smm';
+        if (/kasper|casper/.test(norm)) return 'kasper';
+        if (/client/.test(norm))        return 'client';
+        return null;
+    }
+    function _kedIsTweakState(norm) {
+        return norm === 'tweak needed' || norm === 'tweaks needed';
+    }
+    // States the editor holds a video in; a move OUT of one INTO a review
+    // column is the editor delivering.
+    function _kedIsWorkState(norm) {
+        return norm === 'in progress'
+            || norm === 'todo' || norm === 'to do'
+            || norm === 'backlog'
+            || _kedIsTweakState(norm);
+    }
+    function _kedIsFinishState(norm) {
+        return norm === 'approved' || norm === 'posted';
+    }
+
+    // The deliveries for one video, de-bounced. Status-flip noise (a video
+    // toggled in and out of a review column several times the same day) is
+    // collapsed to at most one delivery per (day, kind), so a couple of stray
+    // clicks don't read as extra rounds. Memoised on the video object.
+    function _kedVideoDeliveries(v) {
+        if (v && v._kedDeliveries) return v._kedDeliveries;
+        const trs = ((v && v.transitions) || []).slice()
+            .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        const seen = new Set();
+        const out = [];
+        for (const t of trs) {
+            if (!_kedReviewTarget(_kedNorm(t.status))) continue; // must land in a review column
+            const from = _kedNorm(t.from);
+            if (!_kedIsWorkState(from)) continue;                // must come from an editor-held state
+            const dayKey = t.dayKey || String(t.at || '').slice(0, 10);
+            const kind = _kedIsTweakState(from) ? 'tweak' : 'firstcut';
+            const key = dayKey + '|' + kind;
+            if (seen.has(key)) continue;                         // de-bounce same (day, kind)
+            seen.add(key);
+            out.push({ at: t.at, dayKey, kind });
+        }
+        if (v) { try { Object.defineProperty(v, '_kedDeliveries', { value: out, enumerable: false }); } catch (e) { v._kedDeliveries = out; } }
+        return out;
+    }
+    function _kedVideoFinished(v) {
+        return ((v && v.transitions) || []).some(t => _kedIsFinishState(_kedNorm(t.status)));
+    }
+    // Started but not delivered: has an In Progress transition, no delivery
+    // this week, and never reached a finish state.
+    function _kedVideoIsWip(v) {
+        if (_kedVideoDeliveries(v).length) return false;
+        if (_kedVideoFinished(v)) return false;
+        return ((v && v.transitions) || []).some(t => _kedNorm(t.status) === 'in progress');
+    }
+
+    // "In his court" = the ball is with the editor: actively editing (In
+    // Progress) or owing a fix (Tweaks Needed). Waiting on a reviewer, done,
+    // or sitting in Todo is NOT his court.
+    function _kedIsCourtState(norm) {
+        return norm === 'in progress' || _kedIsTweakState(norm);
+    }
+    // How long a video sat in his court during the week — the "load" signal.
+    // Reconstructed from the transition timeline: the state before the first
+    // in-window event holds from weekStart; each event flips the state until
+    // weekEnd. editingMs (In Progress) and tweakMs (Tweaks Needed) are the time
+    // the ball was with him; endInCourt = still parked on him at week's end.
+    // (Only sees videos that had ≥1 in-window transition — a video that sat
+    // untouched all week isn't in the payload at all; richer once the server
+    // selection widens.)
+    function _kedVideoCourt(v, weekStartMs, weekEndMs) {
+        const trs = ((v && v.transitions) || []).slice()
+            .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        if (!trs.length || !(weekEndMs > weekStartMs)) return { editingMs: 0, tweakMs: 0, endInCourt: false };
+        let editingMs = 0, tweakMs = 0, cursor = weekStartMs, state = _kedNorm(trs[0].from);
+        const add = (st, fromMs, toMs) => {
+            const dur = Math.min(toMs, weekEndMs) - Math.max(fromMs, weekStartMs);
+            if (dur <= 0) return;
+            if (st === 'in progress') editingMs += dur;
+            else if (_kedIsTweakState(st)) tweakMs += dur;
+        };
+        for (const t of trs) {
+            const tMs = Date.parse(t.at);
+            if (!isNaN(tMs)) { add(state, cursor, tMs); cursor = tMs; }
+            state = _kedNorm(t.status);
+        }
+        add(state, cursor, weekEndMs);
+        return { editingMs, tweakMs, endInCourt: _kedIsCourtState(state) };
+    }
+
+    // Roll a video list up into the numbers a row renders. All headline numbers
+    // are VIDEO counts. On his plate = loadVideos (every video he worked on),
+    // split into newVideos + tweakVideos + inProgVideos (which add up to it).
+    // finishes = reached Approved/Posted; stillOpen = still in his court at
+    // week's end. perDay counts sends per Chicago day for the bars. Per-video
+    // rework (how many times a video was re-sent) is shown in the drill-down,
+    // not here — see _kedVideoCard.
+    function _kedSplitVideos(videos, weekStartMs, weekEndMs) {
+        let firstCuts = 0, tweakRounds = 0, finishes = 0, wip = 0, touched = 0;
+        let loadVideos = 0, newVideos = 0, tweakVideos = 0, inProgVideos = 0, stillOpen = 0;
+        const perDay = {};
+        for (const v of (videos || [])) {
+            const ds = _kedVideoDeliveries(v);
+            const fin = _kedVideoFinished(v);
+            const isWip = _kedVideoIsWip(v);
+            for (const d of ds) {
+                if (d.kind === 'tweak') tweakRounds++; else firstCuts++;
+                perDay[d.dayKey] = (perDay[d.dayKey] || 0) + 1;
+            }
+            if (fin) finishes++;
+            else if (isWip) wip++;
+            const court = _kedVideoCourt(v, weekStartMs, weekEndMs);
+            const worked = court.editingMs > 0 || court.tweakMs > 0 || ds.length > 0;
+            if (worked) {
+                loadVideos++;
+                // Every worked-on video is exactly one of: new (delivered a
+                // first cut), tweak (only tweak fixes), or in progress (not
+                // sent yet). The three add up to loadVideos.
+                if (ds.length) { if (ds.some(d => d.kind === 'firstcut')) newVideos++; else tweakVideos++; }
+                else inProgVideos++;
+            }
+            if (worked || fin) touched++;
+            if (court.endInCourt) stillOpen++;
+        }
+        return { firstCuts, tweakRounds, finishes, wip, touched, perDay,
+                 loadVideos, newVideos, tweakVideos, inProgVideos, stillOpen };
+    }
+
+    // Per-editor stats, memoised on the editor object so _kedPaint (shared
+    // y-axis) and _kedRow (bars + headline) compute them once.
+    function _kedEditorStats(ed) {
+        if (ed && ed._kedStats) return ed._kedStats;
+        const data = _kasperState.editorsData || {};
+        const wsMs = Date.parse(data.weekStart), weMs = Date.parse(data.weekEnd);
+        const s = _kedSplitVideos((ed && ed.videos) || [], wsMs, weMs);
+        if (ed) { try { Object.defineProperty(ed, '_kedStats', { value: s, enumerable: false }); } catch (e) { ed._kedStats = s; } }
+        return s;
+    }
+
+    // Plain-English hover copy for each number — explains what it counts, for
+    // someone who doesn't know the internal vocabulary. Same in either view.
+    const _KED_TIPS = {
+        plate:    "Videos this editor worked on last week: new edits, tweak fixes and unfinished ones.",
+        finished: "Videos fully approved or posted last week.",
+        open:     "Videos still on this editor’s plate at the end of the week.",
+        newCut:   "First cuts this editor sent for review.",
+        tweakFix: "Videos that came back with tweaks, were fixed and were sent again.",
+        inProg:   "Videos still being edited, not yet sent for review.",
+    };
+
+    function _kedRow(ed, weekDates, globalDailyMax, showWeekend) {
+        const key = ed.id || ed.email || ed.name;
+        const expanded = !!_kasperState.editorsExpanded[key];
+        const dayFilter = _kasperState.editorsDayFilter[key] || null;
+        const days = showWeekend ? weekDates : weekDates.slice(0, 5);
+        const stats = _kedEditorStats(ed);
+        const avatarHtml = ed.avatarUrl
+            ? `<img loading="lazy" src="${_calEscAttr(ed.avatarUrl)}" alt="" onerror="this.replaceWith(_kedAvatarFallback(${_jsAttrArg(ed.name || '')}))">`
+            : _calEsc(_kedInitials(ed.name));
+        const bars = days.map(d => {
+            const count = stats.perDay[d.key] || 0;
+            const pct = Math.max(0, Math.min(1, count / globalDailyMax));
+            const heightPct = count > 0 ? Math.max(0.12, pct) * 100 : 0;
+            const seg = count > 0 ? `<div class="ked-bar-seg" style="height:${heightPct.toFixed(2)}%;"></div>` : '';
+            const isSel = dayFilter === d.key;
+            const stackCls = ['ked-bar-stack', count === 0 ? 'is-empty' : 'is-clickable', isSel ? 'is-selected' : ''].filter(Boolean).join(' ');
+            const dayLong = _kedDayLong(d.label);
+            const sentLbl = `${count} video${count === 1 ? '' : 's'} sent for review`;
+            const tipText = count === 0
+                ? `${dayLong}: nothing sent for review`
+                : isSel
+                    ? `${dayLong}: ${sentLbl}. Click to clear.`
+                    : `${dayLong}: ${sentLbl}. Click to view.`;
+            const onclickAttr = count > 0
+                ? ` onclick="event.stopPropagation();_kasperToggleEditorDay('${_calEscAttr(key)}','${d.key}')"`
+                : '';
+            return `<div class="ked-bar">
+                <div class="ked-bar-count${count === 0 ? ' is-empty' : ''}">${count || '·'}</div>
+                <div class="${stackCls}" data-tip="${_calEscAttr(tipText)}"${onclickAttr}>
+                    ${seg}
+                </div>
+                <div class="ked-bar-label">${d.label}</div>
+            </div>`;
+        }).join('');
+
+        const avg = !!_kasperState.editorsAvgMode;        // Totals vs Per-day toggle
+        const tipAttr = k => ` data-tip="${_calEscAttr(_KED_TIPS[k])}"`;
+        const perWk = n => avg ? Math.round(n / 5) : n;   // per-workday average (rounded) when toggled
+
+        // ON HIS PLATE — every video he worked on, split new / tweaks / still in
+        // progress. The three add up to the plate number.
+        const loadParts = [];
+        if (stats.newVideos)    loadParts.push(`<span${tipAttr('newCut')}>${perWk(stats.newVideos)} new</span>`);
+        if (stats.tweakVideos)  loadParts.push(`<span${tipAttr('tweakFix')}>${perWk(stats.tweakVideos)} tweaks</span>`);
+        if (stats.inProgVideos) loadParts.push(`<span${tipAttr('inProg')}>${perWk(stats.inProgVideos)} in progress</span>`);
+        if (!loadParts.length)  loadParts.push('—');
+        const loadSub = loadParts.join(' <span class="ked-id-sep">·</span> ');
+        const loadBig = perWk(stats.loadVideos);
+        const loadLabel = avg ? 'on his plate / day' : 'on his plate';
+
+        // FINISHED and STILL OPEN are outcome counts — always weekly totals.
+        const finBig = stats.finishes;
+        const openBig = stats.stillOpen;
+
+        const videosBlock = expanded ? _kedVideos(ed.videos || [], dayFilter, ed.weekStart || (_kasperState.editorsData && _kasperState.editorsData.weekStart), ed.weekEnd || (_kasperState.editorsData && _kasperState.editorsData.weekEnd), key, days) : '';
+        return `<div class="ked-row${expanded ? ' expanded' : ''}${dayFilter ? ' is-day-filtered' : ''}" data-ked-key="${_calEscAttr(key)}">
+            <div class="ked-row-head" onclick="_kasperToggleEditor(${_jsAttrArg(key)})">
+                <div class="ked-avatar">${avatarHtml}</div>
+                <div class="ked-id">
+                    <div class="ked-name">${_calEsc(ed.name || 'Unknown')}</div>
+                </div>
+                <div class="ked-row-stats">
+                    <div class="ked-stat is-load">
+                        <span class="ked-stat-val">${loadBig}</span>
+                        <span class="ked-stat-label"${tipAttr('plate')}>${loadLabel}</span>
+                        <div class="ked-stat-sub">${loadSub}</div>
+                    </div>
+                    <div class="ked-stat-sep"></div>
+                    <div class="ked-stat is-finished">
+                        <span class="ked-stat-val">${finBig}</span>
+                        <span class="ked-stat-label"${tipAttr('finished')}>finished</span>
+                    </div>
+                    <div class="ked-stat-sep"></div>
+                    <div class="ked-stat is-open">
+                        <span class="ked-stat-val">${openBig}</span>
+                        <span class="ked-stat-label"${tipAttr('open')}>still open</span>
+                    </div>
+                </div>
+                <svg class="ked-row-chev" width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l4 4 4-4"/></svg>
+            </div>
+            <div class="ked-bars${showWeekend ? ' with-weekend' : ''}">${bars}</div>
+            ${videosBlock}
+        </div>`;
+    }
+
+    // Map a Linear state name to a stable slug used for the colour palette.
+    function _kedStatusSlug(name) {
+        const n = String(name || '').toLowerCase().trim();
+        if (!n) return 'other';
+        if (/^in\s*progress/.test(n))     return 'in-progress';
+        if (/smm/.test(n))                return 'smm';
+        if (/kasper/.test(n))             return 'kasper';
+        if (/client/.test(n))             return 'client';
+        if (/tweak\s*needed/.test(n))     return 'tweak-needed';
+        if (/^approved/.test(n))          return 'approved';
+        if (/^posted/.test(n))            return 'posted';
+        if (/^todo|^to do|^triage/.test(n)) return 'todo';
+        if (/^backlog/.test(n))           return 'backlog';
+        if (/^cancel|^duplicate/.test(n)) return 'canceled';
+        return 'other';
+    }
+    const _KED_STATUS_LABELS = {
+        'in-progress':   'In Progress',
+        'smm':           'For SMM',
+        'kasper':        'For Kasper',
+        'client':        'For Client',
+        'tweak-needed':  'Tweak Needed',
+        'approved':      'Approved',
+        'posted':        'Posted',
+        'todo':          'Todo',
+        'backlog':       'Backlog',
+        'canceled':      'Canceled',
+        'other':         '—'
+    };
+
+    // Classify each status by how it should render on the timeline strip:
+    //   work     — coloured time-occupying segment
+    //   instant  — thin marker at the transition point (no time width)
+    //   terminal — small cap at the transition point; line ends here
+    //   hidden   — not rendered at all (the strip just doesn't exist for that span)
+    function _kedClassifyKind(slug) {
+        if (slug === 'todo' || slug === 'backlog')                           return 'hidden';
+        if (slug === 'in-progress')                                          return 'work';
+        if (slug === 'approved' || slug === 'posted' || slug === 'canceled') return 'terminal';
+        return 'marker';
+    }
+
+    // Build the render-ready segments. Hidden states are dropped (creating
+    // a gap on the strip). Work segments stretch from their actual start
+    // to the next visible segment's start, so they visually abut the next
+    // marker — no awkward empty time between them. Markers/terminals are
+    // returned with widthPct = 0; the CSS sets their visual width.
+    function _kedBuildSegments(transitions, weekStartMs, weekEndMs) {
+        if (!transitions || !transitions.length) return [];
+        const total = weekEndMs - weekStartMs;
+        if (total <= 0) return [];
+        const raw = [];
+        const first = transitions[0];
+        const firstMs = Math.max(weekStartMs, Math.min(weekEndMs, Date.parse(first.at)));
+        if (first.from && firstMs > weekStartMs) {
+            raw.push({ status: first.from, startMs: weekStartMs, endMs: firstMs });
+        }
+        for (let i = 0; i < transitions.length; i++) {
+            const t = transitions[i];
+            const start = Math.max(weekStartMs, Math.min(weekEndMs, Date.parse(t.at)));
+            const end = i < transitions.length - 1
+                ? Math.max(weekStartMs, Math.min(weekEndMs, Date.parse(transitions[i + 1].at)))
+                : weekEndMs;
+            raw.push({ status: t.status, startMs: start, endMs: end });
+        }
+
+        // Drop hidden states (Todo/Backlog don't count as workload).
+        const visible = raw
+            .map(s => ({ ...s, slug: _kedStatusSlug(s.status), kind: _kedClassifyKind(_kedStatusSlug(s.status)) }))
+            .filter(s => s.kind !== 'hidden');
+
+        const segs = [];
+        for (let i = 0; i < visible.length; i++) {
+            const s = visible[i];
+            const startPct = ((s.startMs - weekStartMs) / total) * 100;
+            if (s.kind === 'terminal') {
+                segs.push({ status: s.status, slug: s.slug, kind: 'terminal', startMs: s.startMs, endMs: s.startMs, startPct, widthPct: 0 });
+                break; // line ends at the terminal cap
+            }
+            if (s.kind === 'marker') {
+                segs.push({ status: s.status, slug: s.slug, kind: 'marker', startMs: s.startMs, endMs: s.startMs, startPct, widthPct: 0 });
+                continue;
+            }
+            // work — extend to the next visible segment's start (or the end of the week)
+            const next = visible[i + 1];
+            const visualEndMs = next ? next.startMs : weekEndMs;
+            const widthPct = Math.max(0.4, ((visualEndMs - s.startMs) / total) * 100);
+            segs.push({ status: s.status, slug: s.slug, kind: 'work', startMs: s.startMs, endMs: visualEndMs, startPct, widthPct });
+        }
+        return segs;
+    }
+
+    // Per-client per-day breakdown for the day-filter summary chips: the
+    // deliveries (first cuts / tweak rounds) that landed on the selected day.
+    // Same delivery model as the bars, so `Σ chip counts === bar count`.
+    function _kedClientDaySummary(videos, dayKey) {
+        let firstCuts = 0, tweakRounds = 0;
+        for (const v of (videos || [])) {
+            for (const d of _kedVideoDeliveries(v)) {
+                if (d.dayKey !== dayKey) continue;
+                if (d.kind === 'tweak') tweakRounds++; else firstCuts++;
+            }
+        }
+        return { firstCuts, tweakRounds };
+    }
+
+    // A video is "in the day's filter" iff it had a delivery on that day —
+    // i.e. it contributed to that day's bar count.
+    function _kedVideoContributedOnDay(v, dayKey) {
+        return _kedVideoDeliveries(v).some(d => d.dayKey === dayKey);
+    }
+
+    function _kedClientIsExpanded(editorKey, clientName, defaultExpanded) {
+        const ed = _kasperState.editorsClientExpanded[editorKey];
+        if (!ed || !(clientName in ed)) return defaultExpanded;
+        return !!ed[clientName];
+    }
+
+    function _kedVideos(videos, dayFilter, weekStartISO, weekEndISO, editorKey, days) {
+        if (!videos || !videos.length) {
+            return `<div class="ked-vid-empty">No videos to show.</div>`;
+        }
+        const weekStartMs = Date.parse(weekStartISO);
+        const weekEndMs = Date.parse(weekEndISO);
+
+        // When a day is selected, show only the sub-issues that contributed
+        // to that day's bar count. The selected bar in the chart above acts
+        // as the visual filter indicator — click it again to clear.
+        const filtered = dayFilter
+            ? videos.filter(v => _kedVideoContributedOnDay(v, dayFilter))
+            : videos;
+
+        const dayLabelsHtml = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+            .map((lbl, i) => `<span class="ked-vid-axis-day" style="left:${((i + 0.5) / 7) * 100}%;">${lbl}</span>`)
+            .join('');
+
+        // Always group by client. Whole-week view defaults each group to
+        // expanded (Kasper wants to see the strips immediately). Day-filter
+        // view defaults each group to collapsed with a summary chip row so
+        // the page reads as a compact "who/what" table.
+        const defaultExpanded = !dayFilter;
+        const groups = new Map();
+        for (const v of filtered) {
+            const c = v.clientName || 'No client';
+            if (!groups.has(c)) groups.set(c, []);
+            groups.get(c).push(v);
+        }
+        const sortedClients = Array.from(groups.keys()).sort((a, b) => {
+            if (a === 'No client') return 1;
+            if (b === 'No client') return -1;
+            return a.localeCompare(b);
+        });
+
+        // "Expand all / Collapse all" depends on what proportion of clients
+        // are currently expanded. If they're all expanded, the toggle
+        // collapses everything; otherwise it expands everything.
+        const expandedCount = sortedClients.reduce((n, c) =>
+            n + (_kedClientIsExpanded(editorKey, c, defaultExpanded) ? 1 : 0), 0);
+        const allExpanded = expandedCount === sortedClients.length;
+        const toolbarHtml = sortedClients.length > 1 ? `
+            <div class="ked-vid-toolbar">
+                <span class="ked-vid-toolbar-meta">${sortedClients.length} client${sortedClients.length === 1 ? '' : 's'}${dayFilter ? ' · ' + _kedDayLong((days || []).find(d => d.key === dayFilter)?.label || '') : ''}</span>
+                <button type="button" class="ked-vid-toolbar-btn" onclick="_kasperToggleAllClients(${_jsAttrArg(editorKey)})">
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        ${allExpanded
+                            ? '<path d="M2 7l4-3 4 3"/><path d="M2 10l4-3 4 3"/>'
+                            : '<path d="M2 5l4 3 4-3"/><path d="M2 2l4 3 4-3"/>'}
+                    </svg>
+                    ${allExpanded ? 'Collapse all' : 'Expand all'}
+                </button>
+            </div>` : '';
+
+        const bodyHtml = sortedClients.map(c => {
+            const vids = groups.get(c);
+            vids.sort((a, b) => String(b.latestAt).localeCompare(String(a.latestAt)));
+            const expanded = _kedClientIsExpanded(editorKey, c, defaultExpanded);
+            let summaryHtml = '';
+            if (dayFilter) {
+                const sum = _kedClientDaySummary(vids, dayFilter);
+                const chips = [];
+                if (sum.firstCuts)   chips.push(`<span class="ked-group-chip" data-tip="First cuts sent for review that day"><span class="ked-chip-n">${sum.firstCuts}</span> first cut${sum.firstCuts === 1 ? '' : 's'}</span>`);
+                if (sum.tweakRounds) chips.push(`<span class="ked-group-chip" data-tip="Fixed tweaks sent back for review that day"><span class="ked-chip-n">${sum.tweakRounds}</span> tweak${sum.tweakRounds === 1 ? '' : 's'}</span>`);
+                summaryHtml = chips.length ? `<div class="ked-group-summary">${chips.join('')}</div>` : '';
+            }
+            const headCls = expanded ? 'ked-vid-group-head is-expanded' : 'ked-vid-group-head';
+            const bodyContent = expanded
+                ? `<div class="ked-vid-group-body">${vids.map(v => _kedVideoCard(v, weekStartMs, weekEndMs, dayFilter)).join('')}</div>`
+                : '';
+            return `<div class="ked-vid-group${expanded ? ' is-expanded' : ''}">
+                <button type="button" class="${headCls}" onclick="_kasperToggleClient(${_jsAttrArg(editorKey)},${_jsAttrArg(c)})">
+                    <svg class="ked-group-chev" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5l4 3.5-4 3.5"/></svg>
+                    <span class="ked-group-name">${_calEsc(c)}</span>
+                    <span class="ked-vid-group-count">${vids.length}</span>
+                    ${summaryHtml}
+                </button>
+                ${bodyContent}
+            </div>`;
+        }).join('');
+
+        return `<div class="ked-vid-list">
+            ${toolbarHtml}
+            <div class="ked-vid-axis">
+                <div class="ked-vid-axis-track">${dayLabelsHtml}</div>
+            </div>
+            ${bodyHtml}
+        </div>`;
+    }
+
+    function _kedVideoCard(v, weekStartMs, weekEndMs, dayFilter) {
+        const segs = _kedBuildSegments(v.transitions || [], weekStartMs, weekEndMs);
+        const segHtml = segs.length
+            ? segs.map(s => {
+                const labelName = _KED_STATUS_LABELS[s.slug] || s.status;
+                const style = s.kind === 'work'
+                    ? `left:${s.startPct.toFixed(3)}%;width:${s.widthPct.toFixed(3)}%;`
+                    : `left:${s.startPct.toFixed(3)}%;`;
+                return `<div class="ked-strip-seg" data-status="${s.slug}" data-kind="${s.kind}" data-tip="${_calEscAttr(labelName)}" style="${style}"></div>`;
+            }).join('')
+            : '';
+        const clientHtml = v.clientName
+            ? `<div class="ked-vid-client">${_calEsc(v.clientName)}</div>`
+            : '';
+        const titleHtml = v.url
+            ? `<a class="ked-vid-title" href="${_calEscAttr(v.url)}" target="_blank" rel="noopener">${_calEsc(v.title || 'Untitled')}</a>`
+            : `<span class="ked-vid-title">${_calEsc(v.title || 'Untitled')}</span>`;
+        // Per-video rework: how many times it was sent on for review. Only the
+        // grinders (2+) get a badge, so a one-and-done video stays clean.
+        const rounds = _kedVideoDeliveries(v).length;
+        const roundsHtml = rounds >= 2
+            ? `<span class="ked-vid-rounds" data-tip="Sent for review ${rounds} times last week. It kept coming back with tweaks.">${rounds} rounds</span>`
+            : '';
+        return `<article class="ked-vid">
+            <div class="ked-vid-meta">
+                ${clientHtml}
+                ${titleHtml}
+                ${roundsHtml}
+            </div>
+            <div class="ked-vid-strip">
+                <div class="ked-strip-track">${segHtml}</div>
+            </div>
+        </article>`;
+    }
+
+    // Editor-tab tooltips (day bars, strip segments, the Load/Deliveries
+    // stats) ride the shared global tooltip — see setupGlobalTooltip. The old
+    // bespoke .ked-tip handler was removed: it also fired on [data-tip], so
+    // every editor tooltip was painting twice (once here, once globally).
+
+    function _kedAvatarFallback(name) {
+        const span = document.createElement('span');
+        span.textContent = _kedInitials(name);
+        return span;
+    }
+
+    function _kasperToggleEditor(key) {
+        const wasOpen = !!_kasperState.editorsExpanded[key];
+        _kasperState.editorsExpanded[key] = !wasOpen;
+        if (wasOpen) _kasperState.editorsDayFilter[key] = null;
+        _kedPaint();
+    }
+    function _kasperToggleEditorDay(key, dayKey) {
+        const current = _kasperState.editorsDayFilter[key] || null;
+        if (current === dayKey) {
+            // Clicking the same day twice clears the filter (stays expanded).
+            _kasperState.editorsDayFilter[key] = null;
+        } else {
+            _kasperState.editorsDayFilter[key] = dayKey;
+            _kasperState.editorsExpanded[key] = true;
+        }
+        // Switching between whole-week and day-filter views resets the
+        // per-client expanded state so each view starts at its natural
+        // default (whole-week → all expanded; day-filter → all collapsed
+        // with summary chips).
+        _kasperState.editorsClientExpanded[key] = {};
+        _kedPaint();
+    }
+    function _kasperClearEditorDay(key) {
+        _kasperState.editorsDayFilter[key] = null;
+        _kasperState.editorsClientExpanded[key] = {};
+        _kedPaint();
+    }
+    function _kasperToggleClient(editorKey, clientName) {
+        const inDayFilter = !!_kasperState.editorsDayFilter[editorKey];
+        const defaultExpanded = !inDayFilter;
+        const ed = _kasperState.editorsClientExpanded[editorKey] = _kasperState.editorsClientExpanded[editorKey] || {};
+        const curr = (clientName in ed) ? ed[clientName] : defaultExpanded;
+        ed[clientName] = !curr;
+        _kedPaint();
+    }
+    function _kasperToggleAllClients(editorKey) {
+        const data = _kasperState.editorsData;
+        if (!data) return;
+        const ed = (data.editors || []).find(e => (e.email || e.name) === editorKey);
+        if (!ed) return;
+        const inDayFilter = !!_kasperState.editorsDayFilter[editorKey];
+        const defaultExpanded = !inDayFilter;
+        const filtered = inDayFilter
+            ? (ed.videos || []).filter(v => _kedVideoContributedOnDay(v, _kasperState.editorsDayFilter[editorKey]))
+            : (ed.videos || []);
+        const clients = Array.from(new Set(filtered.map(v => v.clientName || 'No client')));
+        const explicit = _kasperState.editorsClientExpanded[editorKey] || {};
+        const allExpanded = clients.every(c => (c in explicit) ? explicit[c] : defaultExpanded);
+        const next = {};
+        for (const c of clients) next[c] = !allExpanded;
+        _kasperState.editorsClientExpanded[editorKey] = next;
+        _kedPaint();
+    }
+
+    // Expose handlers called from inline HTML.
+    window._kasperGotoTab = _kasperGotoTab;
+    window._kasperLoadReview = _kasperLoadReview;
+    window._kasperToggleCard = _kasperToggleCard;
+    window._kasperApproveComp = _kasperApproveComp;
+    window._kasperRequestTweakComp = _kasperRequestTweakComp;
+    window._kasperAddCommentComp = _kasperAddCommentComp;
+    window._kasperApproveAfterTweaksComp = _kasperApproveAfterTweaksComp;
+    window._kasperOnPanelDraftInput = _kasperOnPanelDraftInput;
+    window._kasperDismiss = _kasperDismiss;
+    window._kasperClose = _kasperClose;
+    window._kasperMarkRepliesRead = _kasperMarkRepliesRead;
+    window._kasperRepliesReply = _kasperRepliesReply;
+    window._kasperRepliesToggleAll = _kasperRepliesToggleAll;
+    window._kasperRepliesDraftInput = _kasperRepliesDraftInput;
+    window._kasperOpenLightbox = _kasperOpenLightbox;
+    window._kasperCloseLightbox = _kasperCloseLightbox;
+    window._kasperToggleHistory = _kasperToggleHistory;
+    window._kasperHistoryThumbFallback = _kasperHistoryThumbFallback;
+    window._kasperLoadEditors = _kasperLoadEditors;
+    window._kasperToggleEditor = _kasperToggleEditor;
+    window._kasperToggleEditorDay = _kasperToggleEditorDay;
+    window._kasperClearEditorDay = _kasperClearEditorDay;
+    window._kasperToggleClient = _kasperToggleClient;
+    window._kasperToggleAllClients = _kasperToggleAllClients;
+    window._kedAvatarFallback = _kedAvatarFallback;
+    window._kedToggleInfo = _kedToggleInfo;
+    window._kasperSetEditorsAvg = _kasperSetEditorsAvg;
+
+    // Kasper (310-340, and its sales intake and hiring pages) is an on-demand
+    // area; this is its last fragment, so everything it names has run by now.
+    // Outside code reaches it through here (040 svAreaApi / svArea / svWithArea)
+    // or through the stand-ins in core 305.
+    svAreaRegister('kasper', {
+        render: renderKasperView,
+        mount: mountKasperView,
+        teardown: _kasperTeardown,
+        staffPageShell: _svStaffPageShell,
+        staffPageRender: _svStaffPageRender,
+        renderTab: _kasperRenderTab,
+        restorePendingSubtab: _kasperRestorePendingSubtab,
+        renderOnboarding: _kasperRenderOnboarding,
+        loadFilming: _kasperLoadFilming,
+        paintReview: _kasperPaintReviewNow,
+        loadReview: _kasperLoadReview,   // a re-read after a reload during a save (195, OPEN_REPAIRS 626)
+        openLightbox: _kasperOpenLightboxNow,
+        gotoTab: _kasperGotoTabNow,
+        fallbackToReview: _kasperFallbackToReviewNow,
+        ccOpenModal: _ccOpenModalNow,
+        // Sign-out / identity change: drop every credential, hiring and client
+        // record this area holds, and close anything showing them.
+        purgeSensitiveState() {
+            try { _hpPurgeSensitiveState(); } catch (e) {}
+            try { _caPurgeSensitiveState(); } catch (e) {}
+            try { _ccCloseModal(); } catch (e) {}
+            try { _ccRevTeardown(); } catch (e) {}
+            try {
+                _ccState.kasper.credentials = [];
+                _ccState.kasper.error = null;
+                _ccState.kasper.loaded = false;
+                _ccState.kasper.loading = false;
+                _ccState.modal.credentials = [];
+                _ccState.modal.error = null;
+                _ccState.modal.loaded = false;
+                _ccState.modal.loading = false;
+                _ccState.modal.open = false;
+                _ccState.modal.client = '';
+            } catch (e) {}
+            try { _ccRevealed.clear(); } catch (e) {}
+            try { _ccExpanded.clear(); } catch (e) {}
+        },
+    });
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _kasperToggleAllClients, _kasperToggleClient, _kasperToggleEditor, _kasperToggleEditorDay,
+        _kedAvatarFallback
+    });
+export { _kedPaint };

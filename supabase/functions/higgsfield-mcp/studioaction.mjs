@@ -1,0 +1,119 @@
+// The connector's studio_action tool: ONE tool for every studio feature, so a
+// new studio feature is a new action here and never a new tool (a new tool
+// needs every teammate to press "Refresh tool list"; lessons rule 4).
+//
+//   studio_action(action, args)
+//
+// Each action has a name, a plain English line saying what it does, its
+// arguments, and run(deps, args). An unknown or missing action answers with
+// the list (and is logged as not done: the reply opens with "Unknown " or
+// "Give ", both refusal openings in who.mjs). Plain JavaScript with no Deno
+// parts, so a unit test can run it; index.ts passes in each action's deps.
+
+import { videoCards } from "./videocards.mjs";
+import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
+import { trialReels } from "./trialreels.mjs";
+import { watchVideo } from "./watchvideo.mjs";
+import { makeMusic } from "./music.mjs";
+
+export const STUDIO_ACTIONS = {
+  review_notes: {
+    does: "Everything needed to do a client's tweaks, read from SyncView: per video its batch, number, title, brief (usually the script), status, every note and change request (Frame.io ones with the time in the video), the latest edit link, the raw footage folder, the filming plan Doc, card links and a download link for the latest edit. Read only.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      videos: "the video numbers, e.g. [7, 8, 12] (optional; leave out for the whole newest batch)",
+      batch: "which batch, by words from its name or date (e.g. \"19 Oct\") or \"latest\" (optional)",
+      frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
+    },
+    run: (deps, args) => videoCards(deps.reviewNotes(), args),
+  },
+  tool_save: {
+    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
+    args: {
+      name: "short lowercase name, e.g. kit-<client> (required)",
+      what: "one line saying what it is (required)",
+      use: "when and how to use it (required)",
+      client: "the client it is for (optional)",
+      bundle: "the tool's text, up to 20,000 characters (required)",
+    },
+    run: (deps, args) => toolSave(deps.tools(), args),
+  },
+  tool_list: {
+    does: "List the shared tools and client kits: name, what it is, when to use it, client, who made it, status, when. Read only.",
+    args: { client: "only tools for this client (optional)", offset: "start from this number when the list says there are more (optional)" },
+    run: (deps, args) => toolList(deps.tools(), args),
+  },
+  tool_get: {
+    does: "Get one shared tool's full text (the latest version). Read only.",
+    args: { name: "the tool's name from tool_list (required)" },
+    run: (deps, args) => toolGet(deps.tools(), args),
+  },
+  trial_reels: {
+    does: "Trial reels: one finished video becomes versions with different text hooks, all posted as Instagram trial reels. step \"guide\" gives the steps (start there); \"log\" saves the versions, one row each; \"list\" shows them; \"update\" sets a version's status or its 24 hour numbers. Never posts anything.",
+    args: {
+      step: "guide, log, list or update (default guide)",
+      rows: "log: the versions from trial_reels.py rows",
+      client: "list: the client",
+      batch: "list: the batch (optional)",
+      video: "list: the video number (optional)",
+      id: "update: the version's id from list",
+      status: "update: waiting, approved, change asked, dropped, on trial, winner, lost or no clear winner",
+      views: "update: 24 hour numbers, also watch_time_s, shares, saves, follows (optional)",
+    },
+    run: (deps, args) => trialReels(deps.trials(), args),
+  },
+  make_music: {
+    does: "Make a music track with ElevenLabs Music. Only when the person says yes (Music Bank stays the default). First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",
+    args: {
+      prompt: "what the music should feel like: style, mood, instruments (required)",
+      seconds: "length in seconds, 3 to 300 (optional, default 30)",
+      instrumental: "false to allow vocals (optional, default true: no singing)",
+      go: "true only after the person said go (optional)",
+    },
+    run: (deps, args) => makeMusic(deps.music(), args),
+  },
+  watch_video: {
+    does: "Google's Gemini Flash-Lite watches and hears a video and answers about it: feedback on an edit, what is said and shown, timings. Costs about 2 cents per 10 minutes of video, logged and inside a monthly Gemini cap. Use it to check your own edits too.",
+    args: {
+      video: "link to the video: get_upload_link's public_url, a Drive or Dropbox link shared as anyone with the link, a Frame.io download link, or a YouTube link (required)",
+      question: "what to look for or ask (optional; default is full edit feedback with times)",
+      detail: "\"high\" to read small on-screen text better, at about 3 times the price (optional)",
+      client: "the client it is for (optional, for the log)",
+    },
+    run: (deps, args) => watchVideo(deps.watch(), args),
+  },
+};
+
+export const ACTION_NAMES = Object.keys(STUDIO_ACTIONS);
+
+// "Review notes", "review-notes" -> "review_notes".
+export function actionName(raw) {
+  return String(raw == null ? "" : raw).trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+// args may arrive as an object or, from some chat apps, as JSON text.
+export function actionArgs(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try { const v = JSON.parse(raw); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch { /* below */ }
+  }
+  return {};
+}
+
+export function actionList() {
+  return ACTION_NAMES.map((n) => {
+    const a = STUDIO_ACTIONS[n];
+    return `- ${n}: ${a.does}\n  args: ${Object.entries(a.args).map(([k, v]) => `${k} (${v})`).join("; ")}`;
+  }).join("\n");
+}
+
+export const TOOL_DESCRIPTION = "One tool for the Synchro video studio's features: pass action (which feature) and args (its arguments). New studio features are added here as actions, so no tool list refresh is needed. Actions:\n" + actionList() + "\nAn unknown action answers with this list.";
+
+export async function studioAction(deps, rawAction, rawArgs) {
+  const name = actionName(rawAction);
+  const args = actionArgs(rawArgs);
+  if (!name) return `Give an action. Studio actions:\n${actionList()}`;
+  const action = Object.prototype.hasOwnProperty.call(STUDIO_ACTIONS, name) ? STUDIO_ACTIONS[name] : null;
+  if (!action) return `Unknown studio action "${String(rawAction).trim().slice(0, 60)}". Studio actions:\n${actionList()}`;
+  return await action.run(deps, args);
+}

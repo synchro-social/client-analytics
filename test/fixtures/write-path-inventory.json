@@ -1,0 +1,563 @@
+{
+  "_about": "Every place the page sends something other than a plain read, and how its refusals reach the failed-saves log. Checked by test/write-path-refusal-coverage.js. Keys are fragment|function|target|method.",
+  "sites": {
+    "005-head-boot.html.part|(top level)|svBase|POST": {
+      "status": "read",
+      "note": "Boot-time sign-in and client-link checks (key-verify, token verify). They answer \"who is this\", they save nothing."
+    },
+    "005-head-boot.html.part|(top level)|'https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/clien|POST": {
+      "status": "read",
+      "note": "Client link's early link check (client-token-verify), started while the page parses; the same read _syncviewPreflightClientEntry sends. It answers \"is this link valid\", it saves nothing."
+    },
+    "040-shared-briefs.js.part|abortForClientEntry|TAB_SUMMARY_WEBHOOK|POST": {
+      "status": "read",
+      "note": "Reads the tab summary by POST."
+    },
+    "040-shared-briefs.js.part|addHookToLibrary|HOOK_LIBRARY_WEBHOOK|POST": {
+      "status": "reports",
+      "within": [
+        "addHookToLibrary"
+      ],
+      "note": "Hook library add (n8n webhook). Wrapped: a refused or failed request is recorded as hook_library_add."
+    },
+    "040-shared-briefs.js.part|promise|CAL_SUPABASE_URL|POST": {
+      "status": "read",
+      "note": "analytics-read: reads analytics rows through the function."
+    },
+    "050-market-briefs.js.part|_tplFlush|writeUrl|POST": {
+      "status": "reports",
+      "within": [
+        "_tplFlush"
+      ],
+      "note": "Templates save (templates-save). Recorded as templates_save."
+    },
+    "050-market-briefs.js.part|abortForClientEntry|CONTENT_SUMMARY_WEBHOOK|POST": {
+      "status": "read",
+      "note": "Reads the content summary by POST."
+    },
+    "050-market-briefs.js.part|sendWeeklySlackUpdate|WEEKLY_SLACK_WEBHOOK|POST": {
+      "status": "reports",
+      "within": [
+        "sendWeeklySlackUpdate"
+      ],
+      "note": "Weekly Slack update (n8n webhook). Recorded as weekly_slack_update."
+    },
+    "060-templates-filming.js.part|_fpPostPlan|FILMING_PLANS_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_fpPostPlan"
+      ],
+      "note": "Filming plans save (filming-plans). Recorded as filming_plan_save."
+    },
+    "060-templates-filming.js.part|send|url|POST": {
+      "status": "reports",
+      "within": [
+        "_tplBrainPost"
+      ],
+      "note": "Templates > brain. Only the \"change\" action is a save and is recorded as templates_brain_change; read and folders are reads."
+    },
+    "067-workload-board-source.js.part|wlFetchNativeSnapshot|WORKLOAD_PLAN_URL|POST": {
+      "status": "read",
+      "note": "Workload board snapshot read."
+    },
+    "067-workload-board-source.js.part|wlFetchPlanRows|WORKLOAD_PLAN_URL|POST": {
+      "status": "read",
+      "note": "Workload plan list read."
+    },
+    "067-workload-board-source.js.part|worker|WORKLOAD_LINEAR_URL|POST": {
+      "status": "read",
+      "note": "Workload metadata read (action metadata)."
+    },
+    "080-workload-render.js.part|_wlDueWriteRequest|PROD_WRITE_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_wlDueWriteRequest"
+      ],
+      "note": "Workload due date through the write gateway. Recorded as workload_due_save (the gateway also records its own refusal)."
+    },
+    "080-workload-render.js.part|_wlDueWriteRequest|WORKLOAD_LINEAR_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_wlDueWriteRequest"
+      ],
+      "note": "Workload due date, legacy route. Recorded as workload_due_save."
+    },
+    "080-workload-render.js.part|_wlPlanWriteRequest|WORKLOAD_PLAN_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_wlPlanWriteRequest"
+      ],
+      "note": "Workload plan date save. Recorded as workload_plan_save."
+    },
+    "090-workload-popovers.js.part|_wlNativeTweakComments|url|POST": {
+      "status": "read",
+      "note": "Reads the tweak comments."
+    },
+    "100-onboarding-staff-controls.js.part|_obDraftBeacon|ONBOARDING_FALLBACK_URL|BEACON": {
+      "status": "public-form",
+      "note": "The public onboarding form saves a draft copy when the visitor leaves. Visitors are not signed in, so a report from that page would be labelled as a staff page; the form has its own backup capture and thank-you or failure screen."
+    },
+    "100-onboarding-staff-controls.js.part|_obDraftBeacon|ONBOARDING_FALLBACK_URL|POST": {
+      "status": "public-form",
+      "note": "Same draft copy, sent by fetch when a beacon is unavailable."
+    },
+    "100-onboarding-staff-controls.js.part|_obPost|url|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_siSubmit"
+      ],
+      "note": "Shared form post. The staff Sales Intake submit records its failure as sales_intake_submit; the public onboarding form (visitors are not signed in) has its own backup capture and failure screen and is not recorded."
+    },
+    "100-onboarding-staff-controls.js.part|_syncviewVerifyStaffIdentity|STAFF_KEY_VERIFY_URL|POST": {
+      "status": "read",
+      "note": "Staff key verification: answers who is signing in, saves nothing."
+    },
+    "112-smm-weekly-reports.js.part|send|url|VAR": {
+      "status": "reports",
+      "within": [
+        "_srpApi"
+      ],
+      "note": "SMM weekly reports. Reads (GET) are not recorded; a submit or sync is recorded as weekly_report_<action>."
+    },
+    "120-calendar-flags-write-repair.js.part|_syncviewIssueClientShareUrl|CLIENT_REVIEW_LINK_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_syncviewIssueClientShareUrl"
+      ],
+      "note": "Issuing a client share link (staff only). Recorded as client_link_issue."
+    },
+    "120-calendar-flags-write-repair.js.part|_writeRefusalBeacon|WRITE_REFUSAL_BEACON_URL|POST": {
+      "status": "the-log",
+      "note": "This is the failed-saves log beacon itself."
+    },
+    "120-calendar-flags-write-repair.js.part|_writeUiGatewayPost|WRITE_UI_PRODUCTION_WRITE_URL|POST": {
+      "status": "client-transport",
+      "callers": [
+        "_writeUiReportFailure"
+      ],
+      "note": "The gateway transport the client approve and request-changes buttons use. Not modified (test/client-review-requests-unchanged-browser.js); its callers record refusals through _writeUiReportFailure / _writeUiRecordFailure."
+    },
+    "125-title-name-rule.js.part|_renamePropPoke|CAL_SUPABASE_URL|POST": {
+      "status": "background",
+      "note": "Nudges the rename-propagation drain; best effort by design. The rename itself is a gateway write, recorded as title."
+    },
+    "125-title-name-rule.js.part|_renamePropRetry|CAL_SUPABASE_URL|POST": {
+      "status": "background",
+      "note": "\"Retry\" for a rename that did not reach the sub-issues; the server drain already logs the failure and the page keeps its own ring entry."
+    },
+    "140-calendar-legacy-outbox.js.part|_calCheckQueuedUrgent|WRITE_UI_PRODUCTION_WRITE_URL|POST": {
+      "status": "read",
+      "note": "Asks the gateway whether a queued urgent ping was delivered (native_urgent_status)."
+    },
+    "140-calendar-legacy-outbox.js.part|showUnknown|WRITE_UI_PRODUCTION_WRITE_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_calUrgentSlackDispatch"
+      ],
+      "note": "Sending an urgent ping through the gateway. A ping that went out and did not come back confirmed is recorded as urgent_ping."
+    },
+    "140-calendar-legacy-outbox.js.part|showUnknown|spec.url(|POST": {
+      "status": "background",
+      "note": "The pre-gateway urgent webhook path; its send is retired (B2) and only fails closed. The gateway path above is the live one."
+    },
+    "160-calendar-organize-ui.js.part|_calFillComponentSubmit|PROD_WRITE_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_calFillComponentSubmit"
+      ],
+      "note": "Calendar component fill. Already recorded (component_fill)."
+    },
+    "160-calendar-organize-ui.js.part|_calFrameFolderEnsure|url|POST": {
+      "status": "read",
+      "note": "Calendar Frame folder button: reads the client's saved Frame folder (brain, action folders). Nothing is saved."
+    },
+    "160-calendar-organize-ui.js.part|_calResolveThumbnailFolder|THUMBNAIL_FOLDER_RESOLVE_EF_URL|POST": {
+      "status": "read",
+      "note": "Looks up a thumbnail folder."
+    },
+    "160-calendar-organize-ui.js.part|_thumbCompareDiscoverAvailability|THUMBNAIL_REVISION_READ_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads thumbnail revisions."
+    },
+    "160-calendar-organize-ui.js.part|_thumbCompareLoad|THUMBNAIL_REVISION_READ_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads thumbnail revisions."
+    },
+    "170-calendar-links-status.js.part|current|url|POST": {
+      "status": "read",
+      "note": "Reads the editor options for the intake picker."
+    },
+    "180-calendar-native-post-media.js.part|_calCancelCaptionJob|CAPTION_JOB_UPDATE_URL|POST": {
+      "status": "background",
+      "note": "\"Cancel\" for a caption job; the page settles the job locally if it fails."
+    },
+    "180-calendar-native-post-media.js.part|_calCapJobStart|CAPTION_GENERATE_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_calCapJobSettle"
+      ],
+      "note": "Starts a caption generation on the caption-generate function (every client; the n8n fallback was removed 2026-10-16). A job that ends in error is recorded once as caption_generate, where the job settles."
+    },
+    "180-calendar-native-post-media.js.part|_calCapJobsPoll|CAPTION_JOB_UPDATE_URL|POST": {
+      "status": "background",
+      "note": "Stand-down message for a caption job that timed out; the job already ends in error and is recorded there."
+    },
+    "180-calendar-native-post-media.js.part|_calSaveCaptionPrompt|writeUrl|POST": {
+      "status": "reports",
+      "within": [
+        "_calSaveCaptionPrompt"
+      ],
+      "note": "Caption prompt save (caption-prompts-save). Recorded as caption_prompt_save."
+    },
+    "180-calendar-native-post-media.js.part|_calSaveCaptionPrompt|ctaUrl|POST": {
+      "status": "reports",
+      "within": [
+        "_calSaveCaptionPrompt"
+      ],
+      "note": "Call to action choices save (caption-generate, action cta_save), sent after the prompt save. Recorded as caption_cta_save."
+    },
+    "180-calendar-native-post-media.js.part|_calSaveThumbTitlePrompt|url|POST": {
+      "status": "reports",
+      "within": [
+        "_calSaveThumbTitlePrompt"
+      ],
+      "note": "Thumbnail title prompt save (thumbnail-title-prompts, action save). Recorded as thumbnail_title_prompt_save."
+    },
+    "180-calendar-native-post-media.js.part|_calThumbTitlePromptCall|url|POST": {
+      "status": "read",
+      "note": "Reads one client's thumbnail title prompt by POST (thumbnail-title-prompts, action get). Saves nothing."
+    },
+    "180-calendar-native-post-media.js.part|persistCalReorder|url|POST": {
+      "status": "reports",
+      "within": [
+        "persistCalReorder"
+      ],
+      "note": "Calendar drag order (calendar-reorder). Recorded as calendar_reorder."
+    },
+    "191-carousel-preview.js.part|settle|THUMBNAIL_FOLDER_RESOLVE_EF_URL|POST": {
+      "status": "read",
+      "note": "Asks the server for the first image of a Drive folder (carousel preview, folder_preview). A read: it saves nothing."
+    },
+    "200-intake-data-startup.js.part|_linearIntakeLogSubmissionRequest|LOG_SUBMISSION_WEBHOOK|POST": {
+      "status": "telemetry",
+      "note": "Same submission log."
+    },
+    "200-intake-data-startup.js.part|_linearIntakeSendTelemetry|LOG_SUBMISSION_WEBHOOK|POST": {
+      "status": "telemetry",
+      "note": "Fire-and-forget submission log to a sheet; not a save the person waits on."
+    },
+    "200-intake-data-startup.js.part|_runNativeIntakeJob|PROD_WRITE_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_linearSavedSend",
+        "_submitLinearFormRoutedOnce"
+      ],
+      "note": "Intake create through the gateway. Already recorded (intake_create and the queue kinds) by its callers."
+    },
+    "210-production-state-writes.js.part|_prodArchiveRequest|PROD_ARCHIVE_EF_URL|POST": {
+      "status": "read",
+      "note": "Archive repair viewer: the only actions it sends are list and issue."
+    },
+    "210-production-state-writes.js.part|_prodEnsureAssets|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads assets."
+    },
+    "210-production-state-writes.js.part|_prodEnsureAssigneeOptions|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads assignee options."
+    },
+    "210-production-state-writes.js.part|_prodEnsureBatchFiles|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads batch files."
+    },
+    "210-production-state-writes.js.part|_prodEnsureLabels|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads the label catalogue."
+    },
+    "230-production-create-comments.js.part|_prodGatewayWrite|PROD_WRITE_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_prodRunPickerWrite",
+        "_prodRunLabelsWrite",
+        "_prodSubmitComment",
+        "_prodCommentLifecycle",
+        "_prodSaveDescription",
+        "_prodSaveAsset",
+        "_prodTitleEditCommit"
+      ],
+      "note": "The Production gateway write (status, assignee, due, labels, comments, title, description). Recorded by each caller."
+    },
+    "230-production-create-comments.js.part|_prodLoadCreateOptions|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads the create options."
+    },
+    "230-production-create-comments.js.part|_prodPostCreatePayload|PROD_WRITE_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_prodSubmitCreate"
+      ],
+      "note": "Production create. Recorded as create by its callers."
+    },
+    "230-production-create-comments.js.part|load|PROD_COMMENTS_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads comments."
+    },
+    "240-production-description.js.part|_prodDescriptionPostImage|PROD_DESCRIPTION_IMAGE_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_prodDescriptionUploadImage"
+      ],
+      "note": "Description image upload. Recorded as description_image by its caller."
+    },
+    "240-production-description.js.part|_prodEnsureDescription|PROD_WRITE_EF_URL|POST": {
+      "status": "read",
+      "note": "Reads a description."
+    },
+    "255-production-thumbnail-titles.js.part|_prodTtCall|THUMBNAIL_TITLES_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_prodTtStart",
+        "_prodTtAction"
+      ],
+      "note": "Production thumbnail title buttons (thumbnail-titles: run, decide, retry, pick_tab, cancel). A refused start is recorded as thumbnail_titles_run, a refused decision or retry as thumbnail_titles_<action>; the status reads that poll a run record nothing."
+    },
+    "260-production-refresh-boot.js.part|_syncviewPreflightClientEntry|CLIENT_TOKEN_VERIFY_URL|POST": {
+      "status": "read",
+      "note": "Client link check at boot."
+    },
+    "270-samples-model.js.part|_sxrFillComponentSubmit|PROD_WRITE_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_sxrFillComponentSubmit"
+      ],
+      "note": "Samples component fill. Already recorded (component_fill)."
+    },
+    "270-samples-model.js.part|_sxrUpsertFetchPinned|url|POST": {
+      "status": "client-transport",
+      "note": "Pinned Samples upsert transport (status writes, including the client approve path). Not modified."
+    },
+    "290-samples-writes-review.js.part|_writeUiReadRepairReceipt|WRITE_UI_PRODUCTION_WRITE_URL|POST": {
+      "status": "read",
+      "note": "Reads a repair receipt."
+    },
+    "299-instagram-upload.js.part|ctrl|cmint.json.upload_url|PUT": {
+      "status": "reports",
+      "within": [
+        "_igSubmit"
+      ],
+      "note": "Instagram cover image upload to Post For Me storage. Recorded as instagram_cover_put."
+    },
+    "299-instagram-upload.js.part|ctrl|mint.json.upload_url|PUT": {
+      "status": "reports",
+      "within": [
+        "_igSubmit"
+      ],
+      "note": "Instagram video upload to Post For Me storage. Recorded as instagram_storage_put."
+    },
+    "299-instagram-upload.js.part|ctrl|url|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "svPostSourceCopy"
+      ],
+      "note": "From a card (P1, OPEN_REPAIRS 651): the post-source copy, recorded as post_source_copy; the same helper also reads Frame's small copy from frameio-view (a read). Writes no table."
+    },
+    "299-instagram-upload.js.part|send|IG_FUNCTION_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_igCall"
+      ],
+      "note": "Instagram upload function (mint, create, list, cancel). Create and cancel are recorded as instagram_create and instagram_cancel; list and mint are reads of state."
+    },
+    "300-tiktok-upload.js.part|_tkCancelRow|TIKTOK_UPLOAD_CANCEL_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_tkCancelRow"
+      ],
+      "note": "TikTok cancel. Recorded as tiktok_cancel."
+    },
+    "300-tiktok-upload.js.part|_tkFn|TIKTOK_UPLOAD_FN_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_tkCreateViaFunction",
+        "_tkSubmitDirect",
+        "_tkSubmitPhotoCarousel"
+      ],
+      "note": "TikTok upload function (mint, create, list, status) once the tab runs off n8n (OPEN_REPAIRS 362). Create is recorded as tiktok_upload, mint as tiktok_upload_prepare or tiktok_photo_upload; list and status are reads of state."
+    },
+    "300-tiktok-upload.js.part|_tkFinishDirectSubmit|TIKTOK_UPLOAD_DIRECT_WEBHOOK|POST": {
+      "status": "reports",
+      "within": [
+        "_tkFinishDirectSubmit"
+      ],
+      "note": "TikTok post creation after a direct upload. Recorded as tiktok_upload."
+    },
+    "300-tiktok-upload.js.part|_tkFinishPhotoSubmit|TIKTOK_UPLOAD_DIRECT_WEBHOOK|POST": {
+      "status": "reports",
+      "within": [
+        "_tkFinishPhotoSubmit"
+      ],
+      "note": "TikTok photo post creation. Recorded as tiktok_upload."
+    },
+    "300-tiktok-upload.js.part|_tkPutDirect|uploadUrl|PUT": {
+      "status": "reports",
+      "within": [
+        "_tkPutDirect"
+      ],
+      "note": "TikTok video upload to storage. Recorded as tiktok_storage_put."
+    },
+    "300-tiktok-upload.js.part|_tkRetryRow|TIKTOK_UPLOAD_FN_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_tkRetryRow"
+      ],
+      "note": "TikTok retry through the upload function (OPEN_REPAIRS 362). Recorded as tiktok_retry."
+    },
+    "300-tiktok-upload.js.part|_tkRetryRow|TIKTOK_UPLOAD_STATUS_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_tkRetryRow"
+      ],
+      "note": "TikTok retry. Recorded as tiktok_retry."
+    },
+    "300-tiktok-upload.js.part|_tkSubmitPhotoCarousel|TIKTOK_UPLOAD_URL_WEBHOOK|PUT": {
+      "status": "reports",
+      "within": [
+        "_tkSubmitPhotoCarousel"
+      ],
+      "note": "TikTok photo upload address. Recorded as tiktok_photo_upload."
+    },
+    "300-tiktok-upload.js.part|_tkSubmitPhotoCarousel|mint.upload_url|PUT": {
+      "status": "reports",
+      "within": [
+        "_tkSubmitPhotoCarousel"
+      ],
+      "note": "TikTok photo upload to storage. Recorded as tiktok_photo_upload."
+    },
+    "300-tiktok-upload.js.part|idempotencyKey|TIKTOK_UPLOAD_WEBHOOK|POST": {
+      "status": "reports",
+      "within": [
+        "_tkSubmit"
+      ],
+      "note": "TikTok upload, multipart. Recorded as tiktok_upload."
+    },
+    "310-sales-intake-hiring.js.part|send|HIRING_APPLICATIONS_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_hpCall"
+      ],
+      "note": "Hiring. list and detail are reads; every other action is recorded as hiring_<action>."
+    },
+    "328-crm-leads.js.part|_crmCall|CRM_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_crmSave",
+        "_crmAddNote",
+        "_crmMarkCall",
+        "_crmSaveStep",
+        "_crmApproveStep",
+        "_crmToggleSequence",
+        "_crmEnrol",
+        "_crmEnrolmentOp"
+      ],
+      "note": "Leads CRM. list, get, today, sequences and systems are reads; update is recorded as status (drag) or update (panel), note as comment, call_outcome / step_approve / sequence_toggle as status, step_edit / enrol / enrolment as update."
+    },
+    "321-kasper-dashboard-replies.js.part|_spLoad|SP_EF_URL|POST": {
+      "status": "read",
+      "note": "The save-problems page reading the log itself."
+    },
+    "321-kasper-dashboard-replies.js.part|send|CC_EDGE_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_ccApi"
+      ],
+      "note": "Client credentials. list and history are reads; every other action is recorded as credentials_<action>."
+    },
+    "323-kasper-dashboard-tail.js.part|send|CA_WRITE_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_caEditPost"
+      ],
+      "note": "Client profile edit, manager change (assign_manager), status and refresh, recorded as client_profile_<action>. list_managers and history are reads sent as POST and are not recorded."
+    },
+    "323-kasper-dashboard-tail.js.part|stale|CA_READ_URL|POST": {
+      "status": "read",
+      "note": "Client profile read."
+    },
+    "326-core-messages-inbox.js.part|_msgCall|MSG_URL|POST": {
+      "status": "background",
+      "note": "Messages inbox: 'inbox' lists conversations (a read) and 'inbox_mark' stores only this person's read mark, never card data; a failed mark leaves the conversation unread. A reply is saved by _calAppendComment, which reports."
+    },
+    "186-archived-restore.js.part|_arxGatewayMove|url|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_arxFail"
+      ],
+      "note": "Restore moves a work item back through the guarded production-write route. Its caller _arxRestore records a failed move through _arxFail, which reports to the log (surface calendar or sxr, operation status)."
+    },
+    "186-archived-restore.js.part|_arxRestore|CALENDAR_REORDER_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_arxFail"
+      ],
+      "note": "Restore position write. A failure is caught in _arxRestore and recorded through _arxFail (step order)."
+    },
+    "270-samples-model.js.part|_sxrReorderFetch|SXR_REORDER_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_sxrReorderFetch"
+      ],
+      "note": "Samples drag order (sample-review-reorder), behind the saving-on check. Recorded as sample_reorder."
+    },
+    "270-samples-model.js.part|_sxrUpsertFetchClientLink|SXR_UPSERT_EF_URL|POST": {
+      "status": "client-transport",
+      "note": "Samples upsert transport for the client review link (approve and request changes). Always the sample-review-upsert function with the link token (n8n exit step K); test/samples-client-approve-function-browser.js proves it."
+    },
+    "270-samples-model.js.part|_sxrUpsertFetchGuarded|SXR_UPSERT_EF_URL|POST": {
+      "status": "client-transport",
+      "note": "Staff Samples upsert behind the saving-on check (n8n exit PR 4). Each staff save that uses it records its own failure (sample_archive, sample_link_adopt, kasper_sample_save, urgent_marker_save)."
+    },
+    "324-client-onboarding-panel.js.part|send|url|POST": {
+      "status": "reports",
+      "within": [
+        "_cbPost"
+      ],
+      "note": "Onboarding checklist and HubSpot refresh. A checklist step change is recorded as client_onboarding_set_step; the checklist read and the HubSpot refresh are reads sent as POST and are not recorded."
+    },
+    "187-frame-viewer.js.part|ctrl|FRAMEIO_VIEW_EF_URL|POST": {
+      "status": "read",
+      "note": "Watch here: asks the frameio-view function for a video address and comments. A POST only to carry the link; it reads from Frame.io and saves nothing."
+    },
+    "160-calendar-organize-ui.js.part|_notifyClientCall|CLIENT_REVIEW_ALERT_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_notifyClientCall"
+      ],
+      "note": "The Notify client button: status, send and preview calls to client-review-alert (staff only). Recorded as client_alert."
+    },
+    "189-trial-reels-card.js.part|svTrialCall|TRIAL_REELS_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "svTrialCall"
+      ],
+      "note": "Trial reels (trial-reels function): the switch, a version link (from the card or from Production's Assets), a drop, the trial, the winner and its Undo. A refused write is recorded as trial_reels_<action> on the calendar or production surface; list and read are reads."
+    },
+    "189-trial-reels-card.js.part|svTrialImportList|TRL_FRAME_VIEW_URL|POST": {
+      "status": "read",
+      "note": "Trial reels Import from Frame: asks the frameio-view function for the videos in a Frame folder (part list). A POST only to carry the link; it reads from Frame.io and saves nothing. The import itself goes through svTrialCall (versions_import)."
+    },
+    "189-trial-reels-card.js.part|_trlSetCardLink|TRL_PROD_WRITE_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_trlSetCardLink"
+      ],
+      "note": "Trial reels: the card's one link through today's Production attach (production-write attachment, unchanged). Recorded as trial_reels_card_link."
+    },
+    "299-instagram-upload.js.part|_svAcctPost|SV_ACCT_URL|POST": {
+      "status": "reports",
+      "within": [
+        "_svAcctPost"
+      ],
+      "note": "Post tab account pick (OPEN_REPAIRS 712, post_account_pick_v1): the account list is a read sent as a POST; saving the picked account as the client's default records a refusal as post_account_pick."
+    }
+  }
+}
