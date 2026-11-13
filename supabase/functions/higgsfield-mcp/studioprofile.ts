@@ -9,6 +9,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, findClient, gh } from "./clientinfo.ts";
+import { brainConfigured } from "../_shared/brain-repo.mjs";
 import { NO_LOOK_NOTE, PROFILE_FILE, PROFILE_MAX_CHARS, draftReply, mergeProfile, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, stampProfile } from "./profile.mjs";
 
 async function readProfile(folder: string): Promise<{ text?: string; missing?: boolean; error?: string }> {
@@ -55,7 +56,7 @@ async function readPendingProfile(folder: string): Promise<unknown | null> {
 // client_brain adds it to every client answer so a new session starts with it.
 export async function savedProfileText(db: SupabaseClient, client: string): Promise<string> {
   try {
-    if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "";
+    if (!brainConfigured()) return "";
     const found = await findClient(db, client);
     if (!found.plan) return "";
     const where = await brainFolder(found.plan.client_slug, found.plan.client_name);
@@ -69,7 +70,7 @@ export async function savedProfileText(db: SupabaseClient, client: string): Prom
 }
 
 export async function studioProfile(db: SupabaseClient, client: string): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const p = found.plan;
@@ -102,7 +103,7 @@ export async function studioProfile(db: SupabaseClient, client: string): Promise
 }
 
 export async function studioProfileSave(db: SupabaseClient, client: string, profile: unknown, replace: boolean, member: string): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const problems = profileProblems(profile);
   if (problems.length) return `Fix these before saving:\n${problems.map((x) => `- ${x}`).join("\n")}`;
   const found = await findClient(db, client);

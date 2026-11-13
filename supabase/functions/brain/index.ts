@@ -19,9 +19,11 @@
 //
 // Required env:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY   (staff-key auth helper)
-//   BRAIN_GITHUB_TOKEN                        (fine-grained, synchro-brain only)
+//   BRAIN_GITLAB_TOKEN (preferred, GitLab project token) or BRAIN_GITHUB_TOKEN
+//   (old GitHub path); see ../_shared/brain-repo.mjs
 // Optional env:
-//   BRAIN_REPO   default "sidney-afk/synchro-brain"
+//   BRAIN_GITLAB_PROJECT default "synchro-social/synchro-brain"
+//   BRAIN_REPO   default "sidney-afk/synchro-brain" (GitHub fallback only)
 //   BRAIN_BRANCH default "main"
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
@@ -32,6 +34,7 @@ import {
 } from "../_shared/browser-write-auth.ts";
 import { findClientFolder, parseAudience, parseBrainFacts, parseBrief } from "./parse.mjs";
 import { recordChange as recordBrainChange } from "./change.mjs";
+import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -51,19 +54,9 @@ function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
+// The brain repository through GitLab (BRAIN_GITLAB_TOKEN) or, without it, GitHub; GitHub-shaped either way.
 function gh(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = Deno.env.get("BRAIN_GITHUB_TOKEN") || "";
-  const repo = Deno.env.get("BRAIN_REPO") || "sidney-afk/synchro-brain";
-  return fetch(`https://api.github.com/repos/${repo}/${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "syncview-brain",
-      ...(init.headers || {}),
-    },
-  });
+  return brainFetch(path, init, "", "syncview-brain");
 }
 
 async function clientFolders(): Promise<string[]> {
@@ -170,7 +163,7 @@ Deno.serve(async (req) => {
     const principal = await authorizeBrowserWrite(db, req, slug, "brain");
 
     if (body.action === "folders") return json(await recentFolders(db, slug));
-    if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return json({ ok: false, error: "brain_not_configured" }, 503);
+    if (!brainConfigured()) return json({ ok: false, error: "brain_not_configured" }, 503);
     if (body.action === "read") return json(await readClient(slug));
     if (body.action === "change") return await recordChange(slug, body, principal);
     return json({ ok: false, error: "unknown_action" }, 400);

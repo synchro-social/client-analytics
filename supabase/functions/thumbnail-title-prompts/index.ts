@@ -11,7 +11,7 @@
 // A client with no row yet is seeded on first read (see ../thumbnail-titles/seed.ts).
 //
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, a staff role key secret,
-// BRAIN_GITHUB_TOKEN (for the default; without it the default is the plain n8n instruction).
+// BRAIN_GITLAB_TOKEN or BRAIN_GITHUB_TOKEN (for the default; without it the default is the plain n8n instruction).
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import {

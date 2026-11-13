@@ -396,7 +396,7 @@ const team = { member: OWNER, via: 'team', client_slug: 'clienta', target: 'test
   ok(deps.includes('from("fp_feedback_notes").insert(row)'), 'notes are inserted');
   ok(/brainGh\(`zipball\/\$\{commit\}`/.test(deps) && /createSignedUrl\(zipName\(commit\), seconds/.test(deps), 'the snapshot is GitHub\'s zipball, cached, handed out as a signed link');
   ok(!/getPublicUrl/.test(pg), 'never a public link');
-  ok(/BRAIN_GITHUB_TOKEN/.test(deps) && !/json\([^)]*BRAIN_GITHUB_TOKEN/.test(pg), 'the GitHub token is used server side and never answered');
+  ok(/brainConfigured\(\)/.test(deps) && !/json\([^)]*BRAIN_(GITHUB|GITLAB)_TOKEN/.test(pg), 'the brain token is used server side (shared adapter) and never answered');
   eq(store.SNAPSHOT_BUCKET, 'brain-snapshots', 'the snapshot bucket');
 
   // ---- Toolkits: name routing and the studio alias unchanged --------------------

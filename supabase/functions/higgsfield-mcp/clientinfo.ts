@@ -9,6 +9,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { findClientFolder, parseAudience, parseBrainFacts } from "../brain/parse.mjs";
 import { b64, MAX_CHANGE_CHARS, changePath, recordChange } from "../brain/change.mjs";
+import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { handbookChangeReply, handbookChangeText, handbookPagesIn, handbookPageName, handbookPath, handbookReply } from "./handbook.mjs";
 import { brainView } from "./brainview.mjs";
 import { checkQuestionId, markAnswered, questionFor, reopenQuestion } from "./questions.mjs";
@@ -114,25 +115,17 @@ export async function filmingPlan(db: SupabaseClient, client: string, month: str
   return `${p.client_name} filming plan, tab ${pick.n} (${pick.month})${labelled.length > 1 ? `. Other tabs:\n${list}\n` : ""}\n\n${pick.text.slice(0, PLAN_MAX_CHARS)}${cut ? "\n\n[cut here]" : ""}`;
 }
 
+// The brain repository through GitLab (BRAIN_GITLAB_TOKEN) or, without it,
+// GitHub; GitHub-shaped either way (../_shared/brain-repo.mjs).
 export function gh(path: string, raw = false, init: RequestInit = {}): Promise<Response> {
-  const repo = Deno.env.get("BRAIN_REPO") || "sidney-afk/synchro-brain";
-  return fetch(`https://api.github.com/repos/${repo}/${path}`, {
-    ...init,
-    headers: {
-      ...(init.headers as Record<string, string> || {}),
-      Authorization: `Bearer ${Deno.env.get("BRAIN_GITHUB_TOKEN") || ""}`,
-      Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "syncview-higgsfield-mcp",
-    },
-  });
+  return brainFetch(path, init, raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "syncview-higgsfield-mcp");
 }
 
 // The written voice and title facts for one client slug, or the reason there
 // are none. Shared with the thumbnail-titles functions, which seed each
 // client's thumbnail title prompt from the same facts this connector shows.
 export async function titleStyleFacts(clientSlug: string, clientName = "", exclude: RegExp | null = null): Promise<{ text: string; reason: string; facts: Array<{ file: string; heading: string; body: string }> }> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return { text: "", reason: "brain_not_connected", facts: [] };
+  if (!brainConfigured()) return { text: "", reason: "brain_not_connected", facts: [] };
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
   const list = await gh(`contents/clients?ref=${ref}`);
   if (!list.ok) return { text: "", reason: `brain_unreadable_${list.status}`, facts: [] };
@@ -155,7 +148,7 @@ export async function titleStyleFacts(clientSlug: string, clientName = "", exclu
 }
 
 export async function clientStyle(db: SupabaseClient, client: string): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const style = await titleStyleFacts(found.plan.client_slug, found.plan.client_name);
@@ -210,7 +203,7 @@ async function readQuestionsFile(folder: string): Promise<{ text: string; sha: s
 }
 
 export async function clientBrain(db: SupabaseClient, client: string, topic = "", asker?: Asker): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const p = found.plan;
@@ -261,7 +254,7 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
 // caller whose claim lands files the answer, so two people answering at once
 // never both file one. If filing then fails, the claim is undone.
 export async function brainChange(db: SupabaseClient, client: string, whatChanged: string, factId: string, member: string, questionId = ""): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const p = found.plan;
@@ -365,7 +358,7 @@ function putQuestions(folder: string, text: string, sha: string, message: string
 // The team handbook (company/handbook-*.md in the brain). Page: a name like
 // "team", "start" for the index, or empty for the index. Read only.
 export async function handbookRead(page: string): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const name = handbookPageName(page);
   if (!name) return `"${page}" is not a handbook page name. Ask for the index (handbook "start") to see the pages.`;
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -381,7 +374,7 @@ export async function handbookRead(page: string): Promise<string> {
 // Files a handbook change like a client change (same inbox, same format). The
 // first line of the filed text says which page and whether it may be applied.
 export async function handbookChange(page: string, whatChanged: string, factId: string, member: string): Promise<string> {
-  if (!Deno.env.get("BRAIN_GITHUB_TOKEN")) return "The Synchro Brain is not connected on the server (BRAIN_GITHUB_TOKEN missing).";
+  if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
   const name = handbookPageName(page);
   if (!name) return `"${page}" is not a handbook page name. Nothing was saved.`;
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");

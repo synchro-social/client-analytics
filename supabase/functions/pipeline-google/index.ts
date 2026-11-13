@@ -53,6 +53,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { PASS_HEADER, isPassToken, passHash } from "./pass.mjs";
 import { SNAPSHOT_BUCKET, STORE_ACTIONS, snapshotName, storeAction } from "./store.mjs";
 import { pipelineGate } from "./users.mjs";
+import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { WRITE_ACTIONS, allowedFiles, companyReadFiles, checkDocsBatch, checkFile, checkSheetsBatch, checkValuesRange, clientFiles, createdTabIds } from "./rules.mjs";
 
 const SCOPES = [
@@ -349,15 +350,8 @@ function readSetting(sb: NonNullable<ReturnType<typeof db>>) {
 // The Synchro Brain repository, read with the same token and settings the
 // connector's client_brain uses. The token never leaves this function.
 function brainGh(path: string, accept: string): Promise<Response> {
-  const repo = clean(Deno.env.get("BRAIN_REPO")) || "sidney-afk/synchro-brain";
-  return fetch(`https://api.github.com/repos/${repo}/${path}`, {
-    headers: {
-      Authorization: `Bearer ${clean(Deno.env.get("BRAIN_GITHUB_TOKEN"))}`,
-      Accept: accept,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "syncview-pipeline-google",
-    },
-  });
+  // GitLab (BRAIN_GITLAB_TOKEN) or GitHub, GitHub-shaped either way (../_shared/brain-repo.mjs).
+  return brainFetch(path, {}, accept, "syncview-pipeline-google");
 }
 
 function storeDeps(sb: NonNullable<ReturnType<typeof db>>) {
@@ -399,7 +393,7 @@ function storeDeps(sb: NonNullable<ReturnType<typeof db>>) {
       return data;
     },
     brainHead: async () => {
-      if (!clean(Deno.env.get("BRAIN_GITHUB_TOKEN"))) throw new Error("the Synchro Brain is not connected on the server");
+      if (!brainConfigured()) throw new Error("the Synchro Brain is not connected on the server");
       const branch = encodeURIComponent(clean(Deno.env.get("BRAIN_BRANCH")) || "main");
       const r = await brainGh(`commits/${branch}`, "application/vnd.github.sha");
       if (!r.ok) throw new Error(`the Synchro Brain answered ${r.status}`);
@@ -412,7 +406,7 @@ function storeDeps(sb: NonNullable<ReturnType<typeof db>>) {
       return hit ? Number((hit.metadata || {}).size) || 0 : null;
     },
     snapshotFetch: async (commit: string) => {
-      // GitHub answers with a redirect to a short-lived download address.
+      // GitHub answers with a redirect to a short-lived download address; GitLab sends the zip itself.
       const r = await brainGh(`zipball/${commit}`, "application/vnd.github+json");
       if (!r.ok) throw new Error(`the Synchro Brain zip answered ${r.status}`);
       return new Uint8Array(await r.arrayBuffer());

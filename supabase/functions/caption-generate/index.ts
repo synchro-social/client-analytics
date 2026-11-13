@@ -34,7 +34,7 @@
 //
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, the staff role key secrets, ANTHROPIC_API_KEY, and for a
 // card with a video REPLICATE_API_TOKEN. Optional: APIFY_TOKEN (the fallback when the direct Frame.io lookup
-// fails), BRAIN_GITHUB_TOKEN / BRAIN_REPO / BRAIN_BRANCH (the voice; without them captions are written without it),
+// fails), BRAIN_GITLAB_TOKEN or BRAIN_GITHUB_TOKEN / BRAIN_BRANCH (the voice; without them captions are written without it),
 // CAPTION_MODEL (default claude-sonnet-4-6, the model n8n uses).
 //
 // Just before the save the card's caption is read again: one typed and saved while the job ran is kept, and the
@@ -47,6 +47,7 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { normalizeBrowserWriteClient } from "../_shared/browser-write-auth.ts";
 import { buildPatch, selectJobs } from "../caption-jobs/jobs.mjs";
 import { findClientFolder, parseBrainFacts } from "../brain/parse.mjs";
+import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import {
   acceptReply, assetKey, buildMessages, duplicateRun, failureUpdate, findTells, FRAME_QUERY, MAX_TOKENS, MODEL,
   normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, TRANSCRIPT_KEEP_MAX,
@@ -211,13 +212,10 @@ async function readCaptionPrompt(job: Job): Promise<string> {
 // the client's folder matched by slug, voice.md parsed into sections.
 let folderCache: { at: number; names: string[] } | null = null;
 async function readVoice(job: Job): Promise<{ source: string; text: string }> {
-  const token = env("BRAIN_GITHUB_TOKEN");
-  if (!token) return { source: "none", text: "" };
-  const repo = env("BRAIN_REPO") || "sidney-afk/synchro-brain";
+  if (!brainConfigured()) return { source: "none", text: "" };
   const ref = encodeURIComponent(env("BRAIN_BRANCH") || "main");
-  const gh = (path: string, accept: string) => fetchT(`https://api.github.com/repos/${repo}/${path}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "syncview-caption-generate" },
-  }, 15000);
+  // GitLab (BRAIN_GITLAB_TOKEN) or GitHub, GitHub-shaped either way (../_shared/brain-repo.mjs).
+  const gh = (path: string, accept: string) => brainFetch(path, { signal: AbortSignal.timeout(15000) }, accept, "syncview-caption-generate");
   try {
     if (!folderCache || Date.now() - folderCache.at > 3 * 60 * 1000) {
       const r = await gh(`contents/clients?ref=${ref}`, "application/vnd.github+json");

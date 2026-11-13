@@ -1,0 +1,230 @@
+// The Synchro Brain repository, reached through GitLab or GitHub.
+//
+// Since 10 Nov 2026 the brain lives on GitLab (the GitHub account was
+// suspended). Every caller was written against the GitHub REST API, so this
+// adapter answers GitHub-shaped requests ("contents/<path>?ref=", "commits?path=",
+// "commits/<ref>", "zipball/<ref>", PUT "contents/<path>") with GitHub-shaped
+// responses, served from GitLab when BRAIN_GITLAB_TOKEN is set and from the old
+// GitHub path otherwise. Callers keep their parsing unchanged.
+//
+// Env: BRAIN_GITLAB_TOKEN (preferred), BRAIN_GITLAB_PROJECT (default
+// "synchro-social/synchro-brain"), BRAIN_GITLAB_API (default
+// "https://gitlab.com/api/v4"); fallback BRAIN_GITHUB_TOKEN and BRAIN_REPO.
+//
+// Concurrency: a GitHub PUT carries the blob sha it read. GitLab's blob_id is
+// the same git blob sha, so an update is refused with 409 when the file's
+// current blob_id differs, and the commit itself carries last_commit_id so
+// GitLab refuses a write that lands between our read and our commit (also 409).
+// A PUT without sha on an existing file answers 422, as GitHub does.
+
+const env = (k) => {
+  try {
+    const v = globalThis.Deno ? globalThis.Deno.env.get(k) : globalThis.process?.env?.[k];
+    return String(v || "").trim();
+  } catch (_e) {
+    return "";
+  }
+};
+
+export function brainBackend() {
+  if (env("BRAIN_GITLAB_TOKEN")) return "gitlab";
+  if (env("BRAIN_GITHUB_TOKEN")) return "github";
+  return "";
+}
+
+export function brainConfigured() {
+  return brainBackend() !== "";
+}
+
+const jsonResponse = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+
+function headerOf(init, name) {
+  const h = init && init.headers;
+  if (!h) return "";
+  if (typeof h.get === "function") return h.get(name) || "";
+  const k = Object.keys(h).find((x) => x.toLowerCase() === name.toLowerCase());
+  return k ? String(h[k]) : "";
+}
+
+// GitHub path (relative to /repos/<repo>/) -> Response, GitHub-shaped.
+// accept overrides the Accept header in init when given.
+export function brainFetch(path, init = {}, accept = "", userAgent = "syncview-brain") {
+  const mime = accept || headerOf(init, "Accept") || "application/vnd.github+json";
+  if (brainBackend() === "gitlab") return gitlabFetch(path, init, mime);
+  const repo = env("BRAIN_REPO") || "sidney-afk/synchro-brain";
+  const headers = { ...(init.headers || {}) };
+  for (const k of Object.keys(headers)) if (k.toLowerCase() === "accept") delete headers[k];
+  return fetch(`https://api.github.com/repos/${repo}/${path}`, {
+    ...init,
+    headers: {
+      ...headers,
+      Authorization: `Bearer ${env("BRAIN_GITHUB_TOKEN")}`,
+      Accept: mime,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": userAgent,
+    },
+  });
+}
+
+function gl(rest, init = {}) {
+  const api = env("BRAIN_GITLAB_API") || "https://gitlab.com/api/v4";
+  const project = encodeURIComponent(env("BRAIN_GITLAB_PROJECT") || "synchro-social/synchro-brain");
+  return fetch(`${api}/projects/${project}/${rest}`, {
+    ...init,
+    headers: { ...(init.headers || {}), "PRIVATE-TOKEN": env("BRAIN_GITLAB_TOKEN") },
+  });
+}
+
+// Pass a GitLab failure through with its status (403/404 stay visible to callers and logs).
+async function passFailure(r, what) {
+  const text = await r.text().catch(() => "");
+  if (r.status !== 404) console.warn(`[brain-repo] GitLab ${what} answered ${r.status}: ${text.slice(0, 200)}`);
+  return jsonResponse({ message: text.slice(0, 500) || `gitlab_${r.status}` }, r.status);
+}
+
+function splitPath(path) {
+  const q = path.indexOf("?");
+  const base = q < 0 ? path : path.slice(0, q);
+  const params = new URLSearchParams(q < 0 ? "" : path.slice(q + 1));
+  return { base, params };
+}
+
+const encFile = (p) => encodeURIComponent(decodeURIComponent(p).replace(/^\/+|\/+$/g, ""));
+
+async function listTree(dir, ref, recursive = false, signal = undefined) {
+  const out = [];
+  for (let page = 1; page <= 50; page++) {
+    const q = new URLSearchParams({ path: dir, ref, per_page: "100", page: String(page) });
+    if (recursive) q.set("recursive", "true");
+    const r = await gl(`repository/tree?${q}`, { signal });
+    if (!r.ok) return { response: r };
+    const items = await r.json();
+    out.push(...items);
+    const next = r.headers.get("x-next-page");
+    if (!next || items.length < 100) break;
+  }
+  return { items: out };
+}
+
+async function fileMeta(filePath, ref, signal = undefined) {
+  const r = await gl(`repository/files/${encFile(filePath)}?ref=${encodeURIComponent(ref)}`, { signal });
+  if (!r.ok) return { response: r };
+  return { meta: await r.json() };
+}
+
+async function gitlabFetch(path, init, mime) {
+  const signal = init.signal || undefined;
+  const method = String(init.method || "GET").toUpperCase();
+  const { base, params } = splitPath(path);
+  const ref = params.get("ref") || env("BRAIN_BRANCH") || "main";
+
+  if (base.startsWith("contents/") || base === "contents") {
+    const filePath = decodeURIComponent(base.slice("contents".length).replace(/^\/+/, ""));
+    if (method === "PUT") return gitlabPut(filePath, init);
+    if (method !== "GET") return jsonResponse({ message: "unsupported" }, 405);
+    if (/raw/.test(mime)) {
+      const r = await gl(`repository/files/${encFile(filePath)}/raw?ref=${encodeURIComponent(ref)}`, { signal });
+      if (!r.ok) return passFailure(r, `raw ${filePath}`);
+      return new Response(r.body, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    // JSON: a file (base64 content and sha) or a directory listing.
+    const f = await fileMeta(filePath, ref, signal);
+    if (f.meta) {
+      const m = f.meta;
+      return jsonResponse({
+        type: "file", encoding: "base64", name: m.file_name, path: m.file_path, sha: m.blob_id,
+        size: m.size, content: m.content, last_commit_id: m.last_commit_id,
+      });
+    }
+    if (f.response.status !== 404 && f.response.status !== 400) return passFailure(f.response, `file ${filePath}`);
+    await f.response.body?.cancel();
+    const t = await listTree(filePath, ref, false, signal);
+    if (t.response) return passFailure(t.response, `tree ${filePath}`);
+    if (!t.items.length) return jsonResponse({ message: "Not Found" }, 404);
+    return jsonResponse(t.items.map((i) => ({
+      name: i.name, path: i.path, sha: i.id, type: i.type === "tree" ? "dir" : i.type === "blob" ? "file" : i.type,
+    })));
+  }
+
+  // commits?path=<p>&sha=<ref>&per_page=N -> [{ sha, commit: { committer: { date }, message } }]
+  if (base === "commits" && method === "GET") {
+    const q = new URLSearchParams({ ref_name: params.get("sha") || ref, per_page: params.get("per_page") || "20" });
+    if (params.get("path")) q.set("path", params.get("path"));
+    const r = await gl(`repository/commits?${q}`, { signal });
+    if (!r.ok) return passFailure(r, "commits");
+    const list = await r.json();
+    return jsonResponse(list.map((c) => ({
+      sha: c.id,
+      commit: {
+        message: c.message,
+        author: { name: c.author_name, date: c.authored_date },
+        committer: { name: c.committer_name, date: c.committed_date },
+      },
+    })));
+  }
+
+  // commits/<ref>: the commit sha (plain text when the sha media type is asked for).
+  if (base.startsWith("commits/") && method === "GET") {
+    const r = await gl(`repository/commits/${encodeURIComponent(decodeURIComponent(base.slice(8)))}`, { signal });
+    if (!r.ok) return passFailure(r, "commit");
+    const c = await r.json();
+    if (/sha/.test(mime)) return new Response(c.id, { status: 200, headers: { "Content-Type": "text/plain" } });
+    return jsonResponse({ sha: c.id, commit: { message: c.message, committer: { date: c.committed_date } } });
+  }
+
+  // zipball/<ref>: the repository archive as a zip.
+  if (base.startsWith("zipball/") && method === "GET") {
+    const r = await gl(`repository/archive.zip?sha=${encodeURIComponent(decodeURIComponent(base.slice(8)))}`, { signal });
+    if (!r.ok) return passFailure(r, "archive");
+    return new Response(r.body, { status: 200, headers: { "Content-Type": "application/zip" } });
+  }
+
+  return jsonResponse({ message: `brain-repo: unsupported ${method} ${base}` }, 501);
+}
+
+// GitHub "create or update file contents" on GitLab's commits API.
+async function gitlabPut(filePath, init) {
+  let body;
+  try {
+    body = JSON.parse(String(init.body || "{}"));
+  } catch (_e) {
+    return jsonResponse({ message: "bad body" }, 400);
+  }
+  const branch = String(body.branch || env("BRAIN_BRANCH") || "main");
+  const f = await fileMeta(filePath, branch);
+  let exists = false;
+  let lastCommit = "";
+  if (f.meta) {
+    exists = true;
+    lastCommit = f.meta.last_commit_id || "";
+    if (!body.sha) return jsonResponse({ message: "sha wasn't supplied" }, 422);
+    if (String(body.sha) !== f.meta.blob_id) return jsonResponse({ message: "file has changed" }, 409);
+  } else if (f.response.status !== 404) {
+    return passFailure(f.response, `file ${filePath}`);
+  } else {
+    await f.response.body?.cancel();
+    if (body.sha) return jsonResponse({ message: "file no longer exists" }, 409);
+  }
+  const action = {
+    action: exists ? "update" : "create",
+    file_path: filePath,
+    content: String(body.content || "").replace(/\s+/g, ""),
+    encoding: "base64",
+  };
+  if (exists && lastCommit) action.last_commit_id = lastCommit;
+  const r = await gl("repository/commits", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ branch, commit_message: String(body.message || "SyncView brain write"), actions: [action] }),
+  });
+  if (!r.ok) {
+    const text = await r.text().catch(() => "");
+    // GitLab says 400 for "already exists" / "has been modified" races: GitHub's 409.
+    if (r.status === 400 && /already exists|modified|changed|conflict/i.test(text)) return jsonResponse({ message: text.slice(0, 300) }, 409);
+    console.warn(`[brain-repo] GitLab commit answered ${r.status}: ${text.slice(0, 200)}`);
+    return jsonResponse({ message: text.slice(0, 500) || `gitlab_${r.status}` }, r.status);
+  }
+  const c = await r.json();
+  return jsonResponse({ content: { path: filePath }, commit: { sha: c.id, html_url: c.web_url } }, exists ? 200 : 201);
+}
