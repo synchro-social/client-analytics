@@ -7,7 +7,7 @@
  * Usage (from .gitlab-ci.yml only):
  *   node scripts/gitlab-ef-deploy.js bom-check
  *   node scripts/gitlab-ef-deploy.js auto      # push to main: functions changed by the push
- *   node scripts/gitlab-ef-deploy.js manual    # FUNCTIONS="a b,c": a named list
+ *   node scripts/gitlab-ef-deploy.js manual    # .gitlab/deploy-functions.txt, or FUNCTIONS="a b,c"
  *   node scripts/gitlab-ef-deploy.js auto --plan-only   # no secret, no deploy
  *
  * Environment: CI_COMMIT_SHA, CI_COMMIT_BEFORE_SHA (auto), FUNCTIONS (manual),
@@ -28,6 +28,7 @@ const { functionDependencies } = require('./ef-deploy-manifest');
 const ROOT = path.resolve(__dirname, '..');
 const FN_DIR = path.join(ROOT, 'supabase', 'functions');
 const DRIFT_WINDOW = 40;
+const REQUEST_FILE = path.join(ROOT, '.gitlab', 'deploy-functions.txt');
 
 // Refused by this lane, in both modes. The reason is printed.
 function refusal(slug) {
@@ -136,8 +137,17 @@ function selectAuto(sha) {
 }
 
 function selectManual() {
-  const raw = String(process.env.FUNCTIONS || '').trim();
-  if (!raw) fail('FUNCTIONS is empty: set it to a space- or comma-separated list of function names');
+  // The project forbids user-defined CI variables (pipeline variables minimum role:
+  // no one), so the usual source is the committed request file; FUNCTIONS wins
+  // only where variables are allowed.
+  let raw = String(process.env.FUNCTIONS || '').trim();
+  let source = 'FUNCTIONS';
+  if (!raw && fs.existsSync(REQUEST_FILE)) {
+    raw = fs.readFileSync(REQUEST_FILE, 'utf8').split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean).join(' ');
+    source = path.relative(ROOT, REQUEST_FILE);
+  }
+  if (!raw) fail(`no functions named: list them in ${path.relative(ROOT, REQUEST_FILE)} (one per line) and merge, or set FUNCTIONS`);
+  console.log(`Manual list from ${source}.`);
   const list = [...new Set(raw.split(/[\s,]+/).filter(Boolean))];
   const known = new Set(slugs());
   const bad = list.filter(s => !/^[a-z0-9][a-z0-9-]*$/.test(s) || !known.has(s));

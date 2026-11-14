@@ -41,11 +41,15 @@ the GitLab project's `main`.
 There is no Slack page and no "last successful run" catch-up: a red or held run
 leaves its functions undeployed until someone runs the manual job.
 
-**Run it by hand**: GitLab, client-analytics, Build, Pipelines, open the newest
-`main` pipeline, press play on `deploy-functions-manual`, add the variable
-`FUNCTIONS` = the names separated by spaces or commas (for example
-`higgsfield-mcp caption-generate`), and Run. The same gates apply; a list that
-names a refused function deploys nothing.
+**Run it by hand**: the project forbids user-defined CI variables (Settings,
+CI/CD, Variables: minimum role to use pipeline variables is "no one"), and GitLab
+applies that to a manual job's variables too (a play with `FUNCTIONS` returns
+403). So the list lives in `.gitlab/deploy-functions.txt`, one name per line.
+Merge a change to that file, then in GitLab, client-analytics, Build, Pipelines,
+open the newest `main` pipeline and press play on `deploy-functions-manual`
+(no variables). If variables are ever allowed again, `FUNCTIONS` (names
+separated by spaces or commas) overrides the file. The same gates apply; a list
+that names a refused function deploys nothing.
 
 Since 2026-10-16 (session Conveyor) a change to an Edge Function goes live when it
 merges to `main`. Nobody presses Run workflow for an ordinary change, and Sidney
