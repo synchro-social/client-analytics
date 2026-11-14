@@ -1,0 +1,50 @@
+# GitLab interim lane for Edge Functions (docs/ops/EF_AUTO_DEPLOY.md, "GitLab interim lane").
+# GitHub Actions cannot run since the GitHub account was suspended (10 Nov 2026).
+#
+# - bom-check:              every merge request and every push to main; no secret.
+# - deploy-functions:       push to main only; deploys the functions the push changed.
+# - deploy-functions-manual: main only, run by hand with FUNCTIONS="a b c".
+#
+# SUPABASE_ACCESS_TOKEN is a protected, masked, hidden project variable, so it only
+# reaches pipelines on main. Never echo it and never turn on shell tracing here.
+
+stages:
+  - check
+  - deploy
+
+default:
+  image: node:22.12.0-bookworm
+  interruptible: false
+
+variables:
+  SUPABASE_CLI_VERSION: "2.109.0"
+  GIT_DEPTH: "0"
+  NPM_CONFIG_UPDATE_NOTIFIER: "false"
+
+bom-check:
+  stage: check
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - node scripts/gitlab-ef-deploy.js bom-check
+
+deploy-functions:
+  stage: deploy
+  resource_group: supabase-edge-functions
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+  script:
+    - node scripts/gitlab-ef-deploy.js auto
+
+deploy-functions-manual:
+  stage: deploy
+  resource_group: supabase-edge-functions
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
+      when: manual
+      allow_failure: true
+  variables:
+    FUNCTIONS: ""
+  script:
+    - node scripts/gitlab-ef-deploy.js manual
