@@ -1,5 +1,52 @@
 # Edge Functions on merge
 
+## GitLab interim lane
+
+Since 10 Nov 2026 GitHub Actions cannot run (account suspended), so the GitHub
+lanes below are **paused**; their safety rules still stand. Until a full port,
+`.gitlab-ci.yml` with `scripts/gitlab-ef-deploy.js` deploys Edge Functions from
+the GitLab project's `main`.
+
+**What it does**
+
+- `bom-check` (every merge request and every push to `main`, no secret): fails
+  if any file under `supabase/functions` starts with a byte-order mark.
+- `deploy-functions` (every push to `main`): picks every function whose folder,
+  or any file it imports (the import walk of `scripts/ef-deploy-manifest.js`,
+  which covers `_shared`), changed between the push's previous and new tip. Then,
+  reading live state only: skips it if live already runs this commit's source;
+  holds it if live `verify_jwt` is not `false`, if `supabase/config.toml` says
+  `true`, or if live is not one of the last 40 `main` versions of that function
+  (drift guard: never overwrite unmerged live work). It deploys the rest one at
+  a time with Supabase CLI `2.109.0`, `--no-verify-jwt --use-api`, stops at the
+  first failure, and attests each deployed function with
+  `scripts/ef-fingerprint.js` (live source equals the commit, `verify_jwt=false`).
+  A push that adds a migration without the `functions-cope-without-this` marker
+  holds its functions.
+- The token (`SUPABASE_ACCESS_TOKEN`, a protected project variable) only reaches
+  `main` pipelines. The lane never prints it or the project ref.
+
+**What it refuses** (printed as `REFUSED`, never deployed)
+
+- `calendar-upsert` and `sample-review-upsert`: frozen.
+- `production-write`, `deliverable-write`, `batch-write`: Section 4 needs the
+  sealed-bundle lane, which is not ported. A push that changes one goes red.
+- `linear-inbound`, `linear-outbound`: retired.
+- `client-token-verify`: deliberately manual.
+- `notify`, `production-comments`, `production-archive`, `client-onboarding`,
+  `client-hubspot-sync`, `frameio-token`, `pto`, `hiring-applications`,
+  `hiring-automation`: their GitHub lanes run a database safeguard first, which
+  is not ported.
+
+There is no Slack page and no "last successful run" catch-up: a red or held run
+leaves its functions undeployed until someone runs the manual job.
+
+**Run it by hand**: GitLab, client-analytics, Build, Pipelines, open the newest
+`main` pipeline, press play on `deploy-functions-manual`, add the variable
+`FUNCTIONS` = the names separated by spaces or commas (for example
+`higgsfield-mcp caption-generate`), and Run. The same gates apply; a list that
+names a refused function deploys nothing.
+
 Since 2026-10-16 (session Conveyor) a change to an Edge Function goes live when it
 merges to `main`. Nobody presses Run workflow for an ordinary change, and Sidney
 runs nothing on his own machine.
