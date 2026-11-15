@@ -2,11 +2,14 @@
 
 **Every session: read `docs/STATE_OF_THINGS.md` first.** It is the live-verified list of what is open, dormant and done, outranks older plans, and opens with the owner's priority order.
 
-index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the Pages publish and CI build them
+index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
 
 Single-file SPA (`index.html`, built from `src/index/`) + Supabase Edge Functions + Postgres migrations,
-built and deployed to `syncview.synchrosocial.com` by `pages-site.yml` on every push to `main`;
-Edge Functions deploy on merge too (above).
+built and deployed to `syncview.synchrosocial.com` (Netlify) by the GitLab job `site-deploy` in
+`.gitlab-ci.yml` on every push to `main` that touches the site (since 15 Nov 2026; GitHub
+Actions and `pages-site.yml` cannot run since the GitHub account was suspended on 10 Nov;
+runbook `docs/ops/PAGES_SITE_ALLOWLIST.md`, "GitLab and Netlify").
+Edge Functions deploy from GitLab too (`docs/ops/EF_AUTO_DEPLOY.md`, "GitLab interim lane").
 `AGENTS.md` is the house standard and outranks this file; `REPO_MAP.md` is the
 directory map. This file exists for the things a session needs in the first
 minute and would otherwise ask the owner for — again.

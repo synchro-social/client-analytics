@@ -48,3 +48,74 @@ deploy-functions-manual:
     FUNCTIONS: ""
   script:
     - node scripts/gitlab-ef-deploy.js manual
+
+# ---- SyncView site (syncview.synchrosocial.com) on Netlify -------------------
+# Replaces .github/workflows/pages-site.yml: same build (npm run build:index, the
+# allowlisted folder from scripts/pages-site.js), same checks, then a Netlify
+# production deploy. NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID are protected, masked,
+# hidden variables, so only main pipelines get them. Runbook:
+# docs/ops/PAGES_SITE_ALLOWLIST.md, "GitLab and Netlify".
+.site-deploy:
+  stage: deploy
+  image: mcr.microsoft.com/playwright:v1.56.1-noble
+  resource_group: netlify-site
+  timeout: 30m
+  variables:
+    NETLIFY_CLI_VERSION: "27.14.2"
+    PLAYWRIGHT_VERSION: "1.56.1"
+  script:
+    - node --version
+    - npm run build:index
+    - test -s index.html
+    - node scripts/pages-site.js build --out=.pages-site
+    - node test/pages-site-allowlist.js
+    - |
+      # The browser gates need the playwright package matching the image's browsers.
+      if npm install --no-save --no-package-lock --no-audit --no-fund --prefix /tmp/pw "playwright@${PLAYWRIGHT_VERSION}" >/tmp/pw-install.log 2>&1 \
+         && NODE_PATH=/tmp/pw/node_modules node -e "require('playwright').chromium.launch().then(b => b.close())"; then
+        export NODE_PATH=/tmp/pw/node_modules
+        node docs/syncview-design/tests/prod-write-gateway-browser.js
+        node docs/syncview-design/tests/pages-site-browser.js --site=.pages-site
+      else
+        echo "SKIPPED the browser gates (prod-write-gateway-browser, pages-site-browser): this image could not install or launch Playwright ${PLAYWRIGHT_VERSION}."
+        tail -n 5 /tmp/pw-install.log || true
+      fi
+    - node scripts/netlify-site-deploy.js deploy --dir=.pages-site
+
+site-deploy:
+  extends: .site-deploy
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+      changes:
+        - index.html
+        - 404.html
+        - CNAME
+        - "*.html"
+        - "*.png"
+        - js/**/*
+        - nav-icons/**/*
+        - thumbnail-styles/**/*
+        - onboarding-ai/**/*
+        - onboarding-audio/**/*
+        - onboarding-video/**/*
+        - start/**/*
+        - src/index/**/*
+        - scripts/pages-site.js
+        - scripts/build-route-stubs.js
+        - scripts/build-index.js
+        - scripts/index-modules.js
+        - scripts/index-split.js
+        - scripts/index-minify.js
+        - scripts/netlify-site-deploy.js
+        - test/pages-site-allowlist.js
+        - docs/syncview-design/tests/pages-site-browser.js
+        - docs/syncview-design/tests/prod-write-gateway-browser.js
+        - qa/staff-gate-seed.js
+        - .gitlab-ci.yml
+
+site-deploy-manual:
+  extends: .site-deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
+      when: manual
+      allow_failure: true
