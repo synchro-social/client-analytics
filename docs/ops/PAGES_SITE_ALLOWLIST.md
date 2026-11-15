@@ -125,11 +125,15 @@ Pipelines, newest `main` pipeline, play `site-deploy-manual`.
 3. `node scripts/netlify-site-deploy.js deploy`:
    - **Carry-over instead of `pages-retained-bundles.js`.** GitLab history starts at a
      snapshot that never tracked `index.html`, so that script adds nothing there. This
-     step reads the current production deploy's file list from the Netlify API (read
-     only) and copies into the folder every `js/sv-*.js` bundle the new build lacks, so
-     a tab open on the previous page still finds its files. An older `js/sv-full-*.js`
-     is carried only if the live `index.html` names it (OPEN_REPAIRS 720 rule). Each
-     carried file is checked against the SHA-1 Netlify lists.
+     step reads the file lists of the last 5 production deploys from the Netlify API
+     (read only; every page of each list, since Netlify returns 100 entries a page) and
+     copies into the folder every `js/sv-*.js` bundle the new build lacks, read from
+     that deploy's own address, so a tab open on an earlier page still finds its files.
+     An older `js/sv-full-*.js` is carried only if the page being replaced names it
+     (OPEN_REPAIRS 720 rule). Each carried file is checked against the SHA-1 Netlify
+     lists. Netlify reports paths in lower case, so paths are compared ignoring case.
+     The first run (15 Nov 2026) read only the first 100 live files, so it carried
+     nothing; reading 5 deploys back lets the next run put back anything it missed.
    - `netlify deploy --prod --dir .pages-site --site $NETLIFY_SITE_ID` with
      netlify-cli `27.14.2` (pinned).
    - Verifies the live `index.html` equals the built one and its `sv-full` chunk answers
