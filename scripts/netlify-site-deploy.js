@@ -99,11 +99,36 @@ async function deployFiles(id) {
     .map(f => ({ rel: String(f.path || f.id).replace(/^\//, ''), sha: f.sha }));
 }
 
+// Returns the file's bytes, or null (with the reason logged) when that deploy's
+// own address will not serve it. Netlify can protect older deploy addresses
+// (401 seen on 15 Nov 2026); carry-over is best effort, so that is a warning,
+// never a reason to block the deploy. Wrong bytes are still fatal (below).
+let siteName = null;
+async function bases(deploy) {
+  if (siteName === null) {
+    const site = await api(`/sites/${encodeURIComponent(env('NETLIFY_SITE_ID'))}`);
+    siteName = /^[a-z0-9-]+$/.test(String(site.name || '')) ? site.name : '';
+  }
+  const out = [];
+  if (siteName && /^[0-9a-f]{24}$/.test(String(deploy.id))) out.push(`https://${deploy.id}--${siteName}.netlify.app`);
+  const listed = String(deploy.deploy_ssl_url || '').replace(/\/$/, '');
+  if (/^https:\/\//.test(listed) && !out.includes(listed)) out.push(listed);
+  return out;
+}
+
 async function fetchFrom(deploy, rel) {
-  const base = String(deploy.deploy_ssl_url || deploy.ssl_url || '').replace(/\/$/, '');
-  if (!/^https:\/\//.test(base)) fail('a Netlify deploy has no https address to read files from');
-  const r = await fetch(`${base}/${rel}`);
-  if (r.status !== 200) fail(`could not read ${rel} from an earlier deploy (status ${r.status})`);
+  const tries = await bases(deploy);
+  if (!tries.length) { console.log(`WARN: deploy ${deploy.id} has no https address; ${rel} not carried.`); return null; }
+  let r;
+  for (const base of tries) {
+    r = await fetch(`${base}/${rel}`);
+    if (r.status === 200) break;
+  }
+  if (r.status !== 200) {
+    const why = [r.headers.get('www-authenticate'), r.headers.get('x-nf-request-id') && 'nf-request'].filter(Boolean).join(', ');
+    console.log(`WARN: ${rel} from deploy ${deploy.id} (created ${deploy.created_at || '?'}, context ${deploy.context || '?'}) answered ${r.status}${why ? ` [${why}]` : ''}; not carried.`);
+    return null;
+  }
   return Buffer.from(await r.arrayBuffer());
 }
 
@@ -126,7 +151,8 @@ async function carryOver() {
   if (!deploys.length) { console.log('No earlier production deploy: nothing to carry over.'); return; }
   // An older sv-full is carried only if the page being replaced (the newest deploy) names it.
   const current = deploys[0];
-  const currentIndex = (await fetchFrom(current, 'index.html')).toString('utf8');
+  const currentIndexBody = await fetchFrom(current, 'index.html');
+  const currentIndex = currentIndexBody ? currentIndexBody.toString('utf8') : '';
   const namedFull = new Set((currentIndex.match(/js\/sv-full-[0-9a-f]{12}\.js/g) || []));
   const seen = new Map();
   for (const d of deploys) {
@@ -137,13 +163,17 @@ async function carryOver() {
   }
   const candidates = [...seen.values()];
   const wanted = candidates.filter(f => BUNDLE.test(f.rel) && (!FULL.test(f.rel) || namedFull.has(f.rel)));
+  let carried = 0;
+  const unreadable = [];
   for (const f of wanted) {
     const body = await fetchFrom(f.deploy, f.rel);
+    if (!body) { unreadable.push(f.rel); continue; }
     if (f.sha && sha1(body) !== f.sha) fail(`carried file ${f.rel} does not match the SHA-1 Netlify lists for it`);
     if (!DRY) fs.writeFileSync(path.join(DIR, f.rel), body);
+    carried++;
   }
   const dropped = candidates.filter(f => !wanted.includes(f));
-  console.log(`Read the last ${deploys.length} production deploy(s) (newest has ${(await deployFiles(current.id)).length} files). New build: ${builtList.length} files. Carried over ${wanted.length} older bundle(s).`);
+  console.log(`Read the last ${deploys.length} production deploy(s) (newest has ${(await deployFiles(current.id)).length} files). New build: ${builtList.length} files. Carried over ${carried} of ${wanted.length} older bundle(s)${unreadable.length ? `; ${unreadable.length} could not be read (WARN lines above)` : ''}.`);
   if (dropped.length) {
     console.log(`Not carried over (${dropped.length}): ${dropped.slice(0, 20).map(f => f.rel).join(', ')}${dropped.length > 20 ? ', ...' : ''}`);
   }
