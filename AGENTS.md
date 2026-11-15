@@ -55,8 +55,9 @@
 > be re-gated: STOP and ASK THE OWNER FIRST — do not proceed until they say yes.** Full incident
 > in `EXECUTION_LOG.md` (2026-07-15) and the F35 row of `ROLLBACK.md`.
 
-This repo is a single-file SyncView app served by GitHub Pages from `index.html`, which
-`.github/workflows/pages-site.yml` builds from `src/index/` on every push to `main`.
+This repo is a single-file SyncView app served from Netlify (`syncview.synchrosocial.com`) from `index.html`,
+which the GitLab job `site-deploy` (`.gitlab-ci.yml`) builds from `src/index/` on every push to `main` that touches
+the site (since 15 Nov 2026; `.github/workflows/pages-site.yml` is paused with the rest of GitHub Actions).
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly.
 It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md (they are in

@@ -101,3 +101,43 @@ emergency exit, not a resting state.
 - Test client: nothing here writes or reads client data. Every backend call is
   answered empty and addresses use invented names, so no client name or slug
   appears in the change.
+
+## GitLab and Netlify (since 15 Nov 2026)
+
+GitHub Actions cannot run since the GitHub account was suspended (10 Nov 2026), so
+`pages-site.yml` is paused. The site is now served by **Netlify** (the custom domain
+points there) and published from GitLab by the `site-deploy` job in `.gitlab-ci.yml`.
+
+**When it runs:** on every push to `main` that touches the site's inputs (the same path
+list as `pages-site.yml`, plus `scripts/netlify-site-deploy.js` and `.gitlab-ci.yml`).
+`site-deploy-manual` is the same job, run by hand: GitLab, client-analytics, Build,
+Pipelines, newest `main` pipeline, play `site-deploy-manual`.
+
+**What it does, in order** (any failure stops it before the deploy):
+
+1. `npm run build:index`, then `node scripts/pages-site.js build --out=.pages-site`
+   (the same allowlist; nothing outside it is published).
+2. `node test/pages-site-allowlist.js`, then, when the image can launch Playwright
+   (it is `mcr.microsoft.com/playwright:v1.56.1-noble`), the offline browser gates
+   `docs/syncview-design/tests/prod-write-gateway-browser.js` and
+   `docs/syncview-design/tests/pages-site-browser.js`. If Playwright cannot start, the
+   log says `SKIPPED the browser gates` and why.
+3. `node scripts/netlify-site-deploy.js deploy`:
+   - **Carry-over instead of `pages-retained-bundles.js`.** GitLab history starts at a
+     snapshot that never tracked `index.html`, so that script adds nothing there. This
+     step reads the current production deploy's file list from the Netlify API (read
+     only) and copies into the folder every `js/sv-*.js` bundle the new build lacks, so
+     a tab open on the previous page still finds its files. An older `js/sv-full-*.js`
+     is carried only if the live `index.html` names it (OPEN_REPAIRS 720 rule). Each
+     carried file is checked against the SHA-1 Netlify lists.
+   - `netlify deploy --prod --dir .pages-site --site $NETLIFY_SITE_ID` with
+     netlify-cli `27.14.2` (pinned).
+   - Verifies the live `index.html` equals the built one and its `sv-full` chunk answers
+     200 with the built bytes; red otherwise.
+
+`NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` are protected, masked, hidden project
+variables: only `main` pipelines get them, and the job never prints either.
+
+**Way back:** Netlify keeps every deploy. In the Netlify site's Deploys list, open the
+previous deploy and choose "Publish deploy". To stop automatic deploys, remove the
+`site-deploy` job from `.gitlab-ci.yml` (the manual job can stay).
