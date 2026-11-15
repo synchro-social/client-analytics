@@ -134,6 +134,11 @@ Pipelines, newest `main` pipeline, play `site-deploy-manual`.
      lists. Netlify reports paths in lower case, so paths are compared ignoring case.
      The first run (15 Nov 2026) read only the first 100 live files, so it carried
      nothing; reading 5 deploys back lets the next run put back anything it missed.
+     A file is read from `https://<deploy id>--<site name>.netlify.app`, then from the
+     deploy's listed address. If neither serves it (an older deploy's address answered
+     401 on 15 Nov 2026), the log prints a `WARN` line with the deploy, its date and the
+     status, and that file is skipped: carry-over never blocks a deploy. A file whose
+     bytes do not match Netlify's SHA-1 still fails the job.
    - `netlify deploy --prod --dir .pages-site --site $NETLIFY_SITE_ID` with
      netlify-cli `27.14.2` (pinned).
    - Verifies the live `index.html` equals the built one and its `sv-full` chunk answers
