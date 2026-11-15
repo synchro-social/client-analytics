@@ -38,6 +38,8 @@ const API = 'https://api.netlify.com/api/v1';
 const ORIGIN = 'https://' + fs.readFileSync(path.join(ROOT, 'CNAME'), 'utf8').trim();
 const BUNDLE = /^js\/sv-[a-z0-9-]+-[0-9a-f]{12}\.js$/;
 const FULL = /^js\/sv-full-[0-9a-f]{12}\.js$/;
+// Bundles are carried over from this many most recent production deploys.
+const CARRY_DEPLOYS = 5;
 
 const args = process.argv.slice(2);
 const opt = name => { const a = args.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
@@ -70,20 +72,39 @@ async function api(p, raw) {
   return raw ? Buffer.from(await r.arrayBuffer()) : r.json();
 }
 
-async function liveFiles() {
-  const site = encodeURIComponent(env('NETLIFY_SITE_ID'));
+// Netlify pages its lists at 100 entries whatever per_page asks for, so read
+// until a page comes back empty (the first run stopped after page 1 and saw
+// 100 of the live files).
+async function paged(p) {
   const all = [];
-  for (let page = 1; page < 200; page++) {
-    const batch = await api(`/sites/${site}/files?page=${page}&per_page=500`);
+  for (let page = 1; page < 500; page++) {
+    const batch = await api(`${p}${p.includes('?') ? '&' : '?'}page=${page}&per_page=100`);
+    if (!Array.isArray(batch) || !batch.length) break;
     all.push(...batch);
-    if (batch.length < 500) break;
   }
-  return all.map(f => ({ rel: String(f.path || f.id).replace(/^\//, ''), sha: f.sha }));
+  return all;
 }
 
-async function rawFile(rel) {
+// Netlify reports file paths in lower case; compare paths case-insensitively.
+const key = rel => rel.toLowerCase();
+
+async function recentDeploys() {
   const site = encodeURIComponent(env('NETLIFY_SITE_ID'));
-  return api(`/sites/${site}/files/${rel.split('/').map(encodeURIComponent).join('/')}`, true);
+  const list = await api(`/sites/${site}/deploys?production=true&state=ready&page=1&per_page=${CARRY_DEPLOYS}`);
+  return list.filter(d => d && d.id && d.state === 'ready').slice(0, CARRY_DEPLOYS);
+}
+
+async function deployFiles(id) {
+  return (await paged(`/deploys/${encodeURIComponent(id)}/files`))
+    .map(f => ({ rel: String(f.path || f.id).replace(/^\//, ''), sha: f.sha }));
+}
+
+async function fetchFrom(deploy, rel) {
+  const base = String(deploy.deploy_ssl_url || deploy.ssl_url || '').replace(/\/$/, '');
+  if (!/^https:\/\//.test(base)) fail('a Netlify deploy has no https address to read files from');
+  const r = await fetch(`${base}/${rel}`);
+  if (r.status !== 200) fail(`could not read ${rel} from an earlier deploy (status ${r.status})`);
+  return Buffer.from(await r.arrayBuffer());
 }
 
 function listDir(dir) {
@@ -99,18 +120,30 @@ function listDir(dir) {
 }
 
 async function carryOver() {
-  const built = new Set(listDir(DIR));
-  const live = await liveFiles();
-  const liveIndex = live.find(f => f.rel === 'index.html') ? (await rawFile('index.html')).toString('utf8') : '';
-  const namedFull = new Set((liveIndex.match(/js\/sv-full-[0-9a-f]{12}\.js/g) || []));
-  const wanted = live.filter(f => !built.has(f.rel) && BUNDLE.test(f.rel) && (!FULL.test(f.rel) || namedFull.has(f.rel)));
+  const builtList = listDir(DIR);
+  const built = new Set(builtList.map(key));
+  const deploys = await recentDeploys();
+  if (!deploys.length) { console.log('No earlier production deploy: nothing to carry over.'); return; }
+  // An older sv-full is carried only if the page being replaced (the newest deploy) names it.
+  const current = deploys[0];
+  const currentIndex = (await fetchFrom(current, 'index.html')).toString('utf8');
+  const namedFull = new Set((currentIndex.match(/js\/sv-full-[0-9a-f]{12}\.js/g) || []));
+  const seen = new Map();
+  for (const d of deploys) {
+    for (const f of await deployFiles(d.id)) {
+      if (built.has(key(f.rel)) || seen.has(key(f.rel))) continue;
+      seen.set(key(f.rel), { ...f, deploy: d });
+    }
+  }
+  const candidates = [...seen.values()];
+  const wanted = candidates.filter(f => BUNDLE.test(f.rel) && (!FULL.test(f.rel) || namedFull.has(f.rel)));
   for (const f of wanted) {
-    const body = await rawFile(f.rel);
+    const body = await fetchFrom(f.deploy, f.rel);
     if (f.sha && sha1(body) !== f.sha) fail(`carried file ${f.rel} does not match the SHA-1 Netlify lists for it`);
     if (!DRY) fs.writeFileSync(path.join(DIR, f.rel), body);
   }
-  const dropped = live.filter(f => !built.has(f.rel) && !wanted.includes(f));
-  console.log(`Live deploy: ${live.length} files. New build: ${built.size} files. Carried over ${wanted.length} older bundle(s) from live.`);
+  const dropped = candidates.filter(f => !wanted.includes(f));
+  console.log(`Read the last ${deploys.length} production deploy(s) (newest has ${(await deployFiles(current.id)).length} files). New build: ${builtList.length} files. Carried over ${wanted.length} older bundle(s).`);
   if (dropped.length) {
     console.log(`Not carried over (${dropped.length}): ${dropped.slice(0, 20).map(f => f.rel).join(', ')}${dropped.length > 20 ? ', ...' : ''}`);
   }
