@@ -523,8 +523,9 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.hover(sel.row(1)); await page.click(sel.row(1) + ' .trl-ico[aria-label^="Bring back"]'); await sleep(1500);
       await inv(page, P + '.restore-main', `${sz} bring A back`, { open: true, n0: m.n0, writes: 1 });
 
-      // A15b. A v2 card (step 2, round 10 M7): its own version (A) offers no Drop until step 5's swap; B still does. A
-      // Drop pressed on A anyway (an older render) is said, and touches neither the version nor the card's link.
+      // A15b. A v2 card (step 2, round 10 M7): its own version (A) has no Drop icon on the row (it lives in the Versions
+      // menu); B still has one. Since step 5 part 3 a Drop on A is the drop swap: it asks first (Q-T), and a cancel
+      // touches neither the version nor the card's link. The swap itself: trial-step5-swaps-browser.js.
       W.v2 = true;
       await page.close();
       page = await openCal(w, h);
@@ -535,11 +536,11 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       await page.hover(sel.row(2)); await sleep(300); await shotV2('hover-b');
       ok(P + '.v2.drop-b', (await page.$$(sel.row(2) + ' .trl-ico[aria-label^="Drop Video"]')).length === 1, `${sz} v2: B keeps its Drop`);
       m = mark();
-      await page.evaluate(pid => svTrialDrop(pid, 'A', false), PID); await sleep(800);
-      const saidV2 = await notices(page);
-      ok(P + '.v2.said', /Dropping the version on the card arrives with the next update/.test(saidV2), `${sz} v2: a Drop on A says why (${saidV2.slice(0, 120)})`);
-      await dismiss(page);
-      await inv(page, P + '.v2.drop-a', `${sz} v2: a Drop on A writes nothing`, { open: true, n0: m.n0, writes: 0, a0: m.a0, attaches: 0 });
+      await page.evaluate(pid => { svTrialDrop(pid, 'A', false); }, PID); await sleep(800);
+      const askV2 = await page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active') ? document.getElementById('confirmMsg').textContent : '');
+      ok(P + '.v2.said', /Dropping Version A makes Version B the primary version/.test(askV2), `${sz} v2: a Drop on A asks first (${askV2.slice(0, 120)})`);
+      await page.evaluate(() => dismissConfirm()); await sleep(600);
+      await inv(page, P + '.v2.drop-a', `${sz} v2: a cancelled Drop on A writes nothing`, { open: true, n0: m.n0, writes: 0, a0: m.a0, attaches: 0 });
       ok(P + '.v2.a-live', V('A').status !== 'dropped', `${sz} v2: A stays live`);
       W.v2 = false;
       await page.close();

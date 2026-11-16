@@ -2049,8 +2049,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const v = shape && _trlFind(shape, letter);
         if (!v) return;
         const what = _trlW() + letter;
-        // A v2 card's own version is not dropped until step 5's swap: the page offers no Drop there, and this says why
-        // if one is pressed anyway (an older render), before the card's link is touched.
         // Step 5 (Q-T): on a v2 card, dropping the card's own version is the Drop swap.
         if (!restore && _trlV2CardLetter(shape) === letter) return svTrialDropCard(pid, letter);
         if (!restore && v.on_card) {
