@@ -103,6 +103,24 @@ import { _prodRender } from './260-production-refresh-boot.js';
             // Never read: today's row, unchanged, and the failure under it.
             return failNote ? { letter: '', label: 'Deliverable file', extra: '', before: '', after: failNote } : null;
         }
+        /* Trial version card, step 4 (3.5, Q-V; Sidney, 6 Nov: "Production mirrors the Calendar"): on a v2 trial card a
+           sub-issue shows no overall status of its own; it shows each version's own: the video sub-issue each version's
+           video part, the thumbnail sub-issue each version's thumbnail part, a lifecycle word (Trial, Not chosen,
+           Dropped) in place of a part word. Its column on boards is only the placement value trial-reels keeps. */
+        const v2 = shape.rules === 'v2';
+        const lineHtml = part => {
+            const live = shape.versions.filter(v => v.status !== 'dropped').length;
+            const word = v => {
+                const w = (v.parts && v.parts[part]) || '';
+                return w === 'on trial' ? 'Trial' : w === 'lost' ? 'Not chosen' : w === 'dropped' ? 'Dropped' : w === 'no clear winner' ? 'No winner' : w === 'winner' ? 'Winner' : w;
+            };
+            return '<div class="prod-asset-row trl-prod-line" data-trl-line="' + part + '"><span class="prod-asset-label">Trial · ' + live + (live === 1 ? ' version' : ' versions') + '</span>'
+                + '<span class="prod-asset-value trl-prod-words">' + shape.versions.map(v => '<span class="trl-prod-w" data-l="' + _calEscAttr(word(v)) + '"><b>' + _calEsc(v.letter) + '</b> · ' + _calEsc(word(v) || 'In Progress') + '</span>').join('') + '</span><span></span><span></span></div>';
+        };
+        if (h.graphics) {
+            if (!v2 || !shape.graphic_deliverable_id || String(shape.graphic_deliverable_id) !== String(issue.id)) return null;
+            return { letter: '', label: 'Deliverable file', extra: '', before: lineHtml('thumbnail'), after: failNote };
+        }
         // Only on the card's own video sub-issue: any other task of the card keeps today's row.
         if (String(shape.video_deliverable_id || '') !== String(issue.id)) return null;
         const vs = shape.versions;
@@ -142,7 +160,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             letter: main.letter,
             label: 'Deliverable file · ' + W + main.letter,
             extra: labelHtml(main) + (main.status === 'winner' ? '' : ' <span class="trl-oncard">on the card</span>'),
-            before: vs.slice(0, at).map(rowHtml).join(''),
+            before: (v2 ? lineHtml('video') : '') + vs.slice(0, at).map(rowHtml).join(''),
             after: vs.slice(at + 1).map(rowHtml).join('') + failNote,
         };
     }

@@ -2027,8 +2027,15 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         function _prodActivity(events) {
             if (!events || !events.length) return '<div class="prod-act-empty">No activity yet.</div>';
             return events.slice(0, 12).map(e => {
-                const actor = e.actor || e.role || e.source || 'system';
-                const label = e.action === 'status_change'
+                /* Trial version card, step 4 (round 15 L1, round 16 M1): a move trial-reels pushed (its request id starts
+                   trial-route:) names no person; the people are on the version rows and the trial ledger. */
+                const out = e.payload && e.payload.outbound ? e.payload.outbound : {};
+                const rid = String(out.dedup_key || '').replace(/^write-ui:status:deliverable:[^:]+:/, '');
+                const trial = e.action === 'status_change' && rid.indexOf('trial-route:') === 0;
+                const actor = trial ? 'SyncView trial' : (e.actor || e.role || e.source || 'system');
+                const label = trial
+                    ? 'moved the column from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status) + ' (the versions\' statuses are on the trial)'
+                    : e.action === 'status_change'
                     ? 'changed status from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status)
                     : String(e.action || 'updated').replace(/_/g, ' ');
                 return '<div class="prod-act"><span>' + _prodAvatar(null, 16) + '</span><span class="prod-act-text"><b>' + _calEsc(actor) + '</b> ' + _calEsc(label) + ' <span class="prod-act-time">- ' + _calEsc(_prodFmtDate(e.ts)) + '</span></span></div>';

@@ -2745,7 +2745,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         gateAttrs: editable ? _prodWriteGateAttrs(issue, operation, { tip: 'Add or replace the file of this version' }) : ''
                     })
                     : null;
-                return (trial ? trial.before : '')
+                /* Trial version card, step 4 (3.5): the thumbnail sub-issue of a v2 trial card shows each version's own
+                   thumbnail status above today's row, which stays exactly today's. */
+                const trialLine = spec.key === 'deliverable_file' && graphics
+                    ? svTrialProdRows(issue, { mainUrl: url, readOnly: true, stateLabel: _prodAssetStateLabel, linkLabel: _prodFileLinkLabel, gateAttrs: '', graphics: true })
+                    : null;
+                return (trial ? trial.before : '') + (trialLine ? trialLine.before : '')
                     + '<div class="prod-asset-row' + (trial ? ' trl-prod-v' : '') + '" data-prod-asset-slot="' + _calEscAttr(spec.key) + '"' + (trial ? ' data-trl-slot="' + _calEscAttr(trial.letter) + '"' : '') + '>'
                     + '<span class="prod-asset-label">' + _calEsc(trial ? trial.label : (graphics && spec.graphicsLabel ? spec.graphicsLabel : spec.label)) + '</span>'
                     + '<span class="prod-asset-value">' + value + (trial ? trial.extra : '') + '</span>'
@@ -2754,7 +2759,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
                     + rowEditor + '</div>'
                     + (state.editing === spec.key ? editorHTML(spec) : '')
-                    + (trial ? trial.after : '');
+                    + (trial ? trial.after : '') + (trialLine ? trialLine.after : '');
             }).join('');
             /* Attach is no longer graphics-only. The database learned the video
                projection (2026-08-30-artifact-video-projection.sql: file_url

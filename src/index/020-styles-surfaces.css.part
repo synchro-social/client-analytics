@@ -1891,6 +1891,11 @@
         /* Trial version card, step 4: On trial reads Trial on the tab, Month and Week (3.4). */
         .trl-tab[data-tone="trial"] .trl-tab-d, .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
         .trl-tab .trl-tab-w { font-size: 10px; font-weight: 700; color: var(--cal-status-scheduled-fg); background: var(--cal-status-scheduled-bg); border-radius: 4px; padding: 0 4px; line-height: 15px; }
+        /* Step 4 (3.5, Q-V): Production's per-version line on a v2 trial card's sub-issue. */
+        .trl-prod-line .trl-prod-words { display: flex; flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
+        .trl-prod-w { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+        .trl-prod-w b { color: var(--text-primary); font-weight: 700; }
+        .trl-prod-w[data-l="Tweaks Needed"] { color: var(--cal-status-tweaks-needed-fg); }
         /* Step 4: the card-wide trial strip, the selected version's part pills and the grid (plan 3.1, 4). */
         .trl-v2 { display: grid; gap: 7px; width: 100%; min-width: 0; }
         .trl-strip { display: grid; gap: 5px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field-bg); min-width: 0; }
