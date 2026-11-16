@@ -183,14 +183,15 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await sleep(500);
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-link-input') === 1 && await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-v:not(.trl-add)') === 0,
       `${label}: Add opens only the paste row`);
-    // The menu on the card's version: Drop is greyed with the reason.
+    // The menu on the card's version: Drop is offered (part 3: it runs the drop swap behind the Q-T confirm,
+    // covered in trial-step5-swaps-browser.js).
     await page.keyboard.press('Escape');
     await page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: 'A' }).last().click();
     await sleep(400);
     await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
     await sleep(300);
     const items2 = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')));
-    ok(items2.includes('Drop Version A (off)'), `${label}: the version on the card cannot be dropped from the menu (${items2.join(' | ')})`);
+    ok(items2.includes('Drop Version A'), `${label}: the version on the card offers Drop (the drop swap) (${items2.join(' | ')})`);
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${label}: no sideways scroll`);
     await page.close();
   }

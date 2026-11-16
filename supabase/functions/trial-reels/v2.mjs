@@ -738,7 +738,7 @@ export function kasperMemberIds(flagValue) {
  * swap_record: {attempt_id, direction (pick | clear), state (pending | done), started_at, by, target, before: {card_letter},
  * steps_done: [...]}. One attempt at a time: a new one starts only on an empty or done record.
  */
-export const SWAP_DIRECTIONS = ["pick", "clear"];
+export const SWAP_DIRECTIONS = ["pick", "clear", "drop", "settle", "off"];
 export const SWAP_STEPS = ["fields_filed", "link", "fields", "card_save", "versions", "reconciled"];
 export const swapPending = (sw) => !!(sw && sw.swap_record && typeof sw.swap_record === "object" && sw.swap_record.state === "pending");
 /** "Did not finish" is offered only after about two minutes without progress (16.3). */
@@ -768,14 +768,59 @@ export function swapBeginCheck(versions, sw, { direction, letter, attemptId, by,
     if (!clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
     const parts = Object.fromEntries(PARTS.map((p) => [p, partWord(v, p, vs, { cardLetter: cl, current })]));
     if (!PARTS.every((p) => parts[p] === "Approved")) return { error: "not_all_approved", part: PARTS.find((p) => parts[p] !== "Approved") };
-  } else {
+  } else if (direction === "clear") {
     const rec = sw && sw.swap_record;
     if (!clean(sw && sw.winner_letter, 1)) return { error: "no_winner" };
     if (!rec || rec.direction !== "pick" || rec.state !== "done") return { error: "clear_needs_pick" };
   }
+  let target = direction === "pick" ? letter : null;
+  if (["drop", "settle", "off"].includes(direction) && (clean(sw && sw.winner_letter, 1) || vs.some((v) => v.status === STATUS.winner))) return { error: "winner_picked" };
+  if (direction === "drop") {
+    // Q-T (Sidney, 6 Nov): dropping the card's version makes the first other live counted version with a link the card;
+    // on a Scheduled card it must also have all three parts approved.
+    if (letter !== cl) return { error: "not_card_version" };
+    const next = nextCardVersion(vs, cl, { scheduled: !!(sw && sw.scheduled_at), current });
+    if (next.error) return next;
+    target = next.letter;
+  } else if (direction === "settle") {
+    if (!settleDue(vs, sw)) return { error: "settle_not_due" };
+    target = cl;
+  } else if (direction === "off") {
+    // 23.1: the version that stays on the card when the trial is switched off (default: the card's own).
+    const v = vs.find((x) => x.letter === letter);
+    if (!v || !live(v)) return { error: "version_not_found" };
+    if (!clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
+    if (sw && sw.scheduled_at && !PARTS.every((p) => partWord(v, p, vs, { cardLetter: cl, current }) === "Approved")) return { error: "not_all_approved" };
+    target = letter;
+  }
   const before = direction === "clear" ? clean(sw.swap_record.before && sw.swap_record.before.card_letter, 1) || "A" : cl;
+  if (direction === "clear") target = before;
+  const settled = !!(sw && sw.swap_record && sw.swap_record.settled) || direction === "settle";
   return { record: { attempt_id: clean(attemptId, 64), direction, state: "pending", started_at: now, progress_at: now, by: clean(by, 80),
-    target: direction === "pick" ? letter : before, before: { card_letter: before, winner_letter: clean(sw && sw.winner_letter, 1) || null }, steps_done: [] } };
+    target, dropping: direction === "drop" ? letter : null, settled,
+    before: { card_letter: before, winner_letter: clean(sw && sw.winner_letter, 1) || null }, steps_done: [] } };
+}
+
+/* Q-T: the version that becomes the card when the card's version is dropped: the first other live counted version, in
+   letter order, with a link; on a Scheduled card it must have all three parts approved. */
+export function nextCardVersion(versions, cardLetter, { scheduled, current } = {}) {
+  const vs = [...(versions || [])].sort((a, b) => a.letter.localeCompare(b.letter));
+  const others = vs.filter((v) => v.letter !== cardLetter && counted(v) && ![STATUS.winner, STATUS.lost].includes(v.status) && clean(v.frame_url, 2048));
+  if (!others.length) return { error: "no_next_card_version" };
+  // The first one is the one; on a Scheduled card it is refused until it is approved ("Version B is not approved yet").
+  const first = others[0];
+  if (scheduled && !PARTS.every((p) => partWord(first, p, vs, { cardLetter, current }) === "Approved")) return { error: "next_not_approved", letter: first.letter };
+  return { letter: first.letter };
+}
+
+/* The one-time settle (2.2, round 7 H2): a card the old Drop moved (its version is not A) whose Version A row has none of
+   its own thumbnail, caption or call to action, and that was never settled. */
+export function settleDue(versions, sw) {
+  if (!sw || sw.rules !== "v2") return false;
+  const cl = clean(sw.card_letter, 1) || "A";
+  if (cl === "A" || (sw.swap_record && sw.swap_record.settled)) return false;
+  const a = (versions || []).find((v) => v.letter === "A");
+  return !!a && !own(a, "thumbnail_url") && !own(a, "caption") && !own(a, "cta");
 }
 
 /*
