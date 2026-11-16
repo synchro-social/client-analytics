@@ -1098,6 +1098,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             else if (!date) line = 'Scheduled. Give the card a date, or press Start trial.';
             else if (date <= today) line = shape.start_on ? 'Starts now: the date has passed.' : 'The date has come; the trial starts once Start trial is switched on.';
             else line = 'Goes on trial on the morning of ' + _trlDateWords(date) + '.';
+            // Step 8 (16.2): a send-back that needs the client's OK again holds the trial until the client approves.
+            const okWait = live.filter(v => TRL_PARTS.some(([pp]) => _trlPartWord(v, pp) === 'Client Approval')).map(v => 'Version ' + v.letter);
+            if (okWait.length) { line = 'Waiting for the client\'s OK on ' + okWait.join(' and ') + '.'; tone = 'info'; }
         } else {
             const noDate = !date;
             const why = !gateOk ? gateWords : noDate ? 'Give the card a date first.' : posted ? 'This post is already Posted.' : '';
@@ -1210,11 +1213,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v || !TRL_STATUS_WORDS.includes(status) || !TRL_PART_NAME[part]) return;
         const want = status === 'In Progress' || status === 'For SMM Approval' ? (part === 'video' && !v.frame_url ? 'In Progress' : 'For SMM Approval') : status;
         if (want === _trlPartWord(v, part)) return;
+        /* Step 8 (16.2): sending a part back on a Scheduled card asks whether the client must approve the fix again (off:
+           the team's fix ends at Approved; on: the client sees Approve on that version only, once the team approved it). */
+        if (want === 'Tweaks Needed' && shape.rules === 'v2' && _trlScheduledV2(post, shape) && !arguments[4]) {
+            showConfirm('Send Version ' + letter + '\'s ' + TRL_PART_NAME[part] + ' back?', 'The team fixes it and approves it again. The card stays scheduled.',
+                needsClient => svTrialPartPick(pid, letter, part, status, { needsClient: !!needsClient }), 'Send back', 'Needs the client\'s OK again');
+            return;
+        }
+        const nc = arguments[4] && arguments[4].needsClient === true;
         return _trlOptimistic(pid, s => {
             const x = _trlFind(s, letter);
             if (x) { x.part_words = Object.assign({}, x.part_words || x.parts || {}, { [part]: want }); if (!['on trial'].includes(x.status)) x.parts = Object.assign({}, x.parts || {}, { [part]: want }); }
             return s;
-        }, () => _trlRun(pid, 'status-' + letter + '-' + part, { action: 'version_status_set', letter, part, status }, 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]));
+        }, () => _trlRun(pid, 'status-' + letter + '-' + part, Object.assign({ action: 'version_status_set', letter, part, status }, nc ? { needs_client: true } : {}), 'Version ' + letter + '\'s ' + TRL_PART_NAME[part]));
+    }
+    // A v2 card that is Scheduled or Posted (trial-reels' `scheduled`, written before the card's status says so).
+    function _trlScheduledV2(post, shape) {
+        if (shape && shape.scheduled === true) return true;
+        const st = String((post && post.video_status) || '').trim();
+        return st === 'Scheduled' || st === 'Posted';
     }
     /* Schedule and Unschedule (3.4). Schedule confirms the card's date (it is the card's own; the Calendar's date chip
        changes it). The function holds the gate; a refusal says why on the strip. */

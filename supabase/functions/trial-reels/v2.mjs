@@ -356,6 +356,10 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // Step 4: each part's own word under a lifecycle word too (an On-trial version's part pills on the card, the Post
     // tab's "all three parts approved"); `parts` keeps the lifecycle word where a surface shows one word per version.
     if (!client) Object.assign(out, { cta: v.cta || null, part_words: real, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
+    // Step 8 (16.2, 16.3): the client link says "Your team is updating Version C" for a live, counted version that does
+    // not wait on the client yet but will (one of its own parts still needs the client's OK and is with the team).
+    else out.updating = routed && counted(v) && !life && !waits.client
+      && own.some((p) => { const r = partRecord(v, p); return r.client_needed && !r.client_ok_at; });
     return out;
   });
   const countedRows = vs.filter((v) => counted(v) && !lifecycleOf(v));
@@ -460,9 +464,13 @@ export function explicitParts(v) {
 }
 /* A part starts again through the SMM (16.1, 21.3): its stamps, change and approved value go, its rev goes up; the
    route is the full one again (Kasper back on it, the client at the end). */
+/* Step 8 (16.2): a restart keeps where the part's route ends. A staff send-back on a Scheduled card is "team only" unless
+   the sender ticked "Needs the client's OK again" (change.needs_client), so its restart ends at Approved after the team,
+   never waiting on a client who cannot act; with no change record the part keeps its own choice. */
 export function restartPart(parts, part) {
   const was = parts[part] || emptyPart();
-  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1 }) });
+  const clientNeeded = was.change ? was.change.needs_client !== false : was.client_needed !== false;
+  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1, client_needed: clientNeeded }) });
 }
 const withStatus = (v, versions, parts, opts, extra) => {
   const after = Object.assign({}, v, { parts });
@@ -543,7 +551,7 @@ export function newCutPatchV2(versions, letter, part, opts) {
  * version's own parts, or on `part` alone. Approved anchors the values as they are now (21.3). The client's pass goes,
  * as on v1 ("ask again", 21.8).
  */
-export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink }, now) {
+export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient }, now) {
   const words = ["In Progress", "For SMM Approval", "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
   const word = clean(status, 40);
   if (!words.includes(word)) return { error: "status_invalid" };
@@ -565,7 +573,7 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
     else if (word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
     else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
     else if (word === "Approved") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
-    else r.change = { by: "smm", note: null, at: now, needs_client: true };
+    else r.change = { by: "smm", note: null, at: now, needs_client: needsClient !== false };
     if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = word === "Kasper Approval" || word === "Client Approval" ? valueKey(p, cur[p]) : null;
     parts[p] = r;
   }

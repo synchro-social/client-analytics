@@ -786,6 +786,13 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   const sentBack = await step({ action: "answer", post_id: "ps1", kind: "approve", letter: "B", part: "video" }, "client-token");
   ok(sentBack.body.ok === true && !!((at("B").parts as Record<string, Row>).video.client_ok_at),
     "Q1: the client's Approve on the version sent back to them goes through (" + sentBack.status + " " + sentBack.body.error + ")");
+  // Step 8 (16.2): on this Scheduled card a staff send-back is team only unless "Needs the client's OK again" is ticked.
+  const teamOnly = await step({ action: "answer", post_id: "ps1", kind: "change", letter: "A", part: "thumbnail", stage: "smm", note: "Brighter" });
+  const tw = (at("A").parts as Record<string, Row>).thumbnail.change as Row;
+  ok(teamOnly.body.ok === true && !!tw && tw.needs_client === false, "step 8: a staff send-back on a Scheduled card is team only by default (" + teamOnly.status + " " + JSON.stringify(tw) + ")");
+  const toClient = await step({ action: "answer", post_id: "ps1", kind: "change", letter: "A", part: "caption", stage: "smm", note: "Shorter", needs_client: true });
+  const cw = (at("A").parts as Record<string, Row>).caption.change as Row;
+  ok(toClient.body.ok === true && !!cw && cw.needs_client === true, "step 8: with \"Needs the client's OK again\" ticked it ends at the client (" + toClient.status + " " + JSON.stringify(cw) + ")");
 }
 
 // Step 4 (plan 3.4, 16.6), through the real function: Schedule, Unschedule and Start trial on a v2 card with the gate

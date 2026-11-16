@@ -494,6 +494,35 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
       'swap: "did not finish" only after about two minutes without progress');
   }
 
+  // ---- step 8 (16.2): a staff send-back after Scheduled: "team only" unless the client's OK is asked for again ----
+  {
+    const C = v('C', Object.assign({ parts: approved() }, ownFields));
+    const back = (needsClient) => V.answerPatchesV2([v('A', { parts: approved() }), C], { stage: 'smm', kind: 'change', letter: 'C', note: 'Shorter', part: 'video', needsClient, cardLetter: 'A' }, NOW).patches[0].patch;
+    const off = back(false), on = back(true);
+    eq([off.parts.video.change.needs_client, on.parts.video.change.needs_client], [false, true], 'step 8: the send-back stores the sender\'s choice on the part\'s change');
+    // The new cut restarts the part: team only ends at Approved after the team; with the box ticked, at the client.
+    const cut = (parts) => V.restartPart(parts, 'video').video;
+    const route = (pv) => { const x = Object.assign({}, C, { parts: Object.assign({}, approved(), { video: Object.assign(pv, { smm_ok_at: T0, kasper_ok_at: T0 }) }) }); return V.partWord(x, 'video', [x]); };
+    eq([cut(off.parts).client_needed, route(cut(off.parts))], [false, 'Approved'], 'step 8: team only: after the SMM and Kasper the part is Approved, never waiting on the client');
+    eq([cut(on.parts).client_needed, route(cut(on.parts))], [true, 'Client Approval'], 'step 8: "Needs the client\'s OK again": the route ends at the client');
+    eq(V.restartPart({ video: part({ client_needed: false }) }, 'video').video.client_needed, false, 'step 8: a restart with no change record keeps the part\'s own choice');
+    eq(V.restartPart({ video: part() }, 'video').video.client_needed, true, 'step 8: by default a part still ends at the client (before Scheduled)');
+    // The card's status menu, Tweaks Needed on a Scheduled card.
+    eq(V.statusPatchV2([v('A', { parts: approved() }), C], { letter: 'C', status: 'Tweaks Needed', part: 'video', cardLetter: 'A', needsClient: false }, NOW).patch.parts.video.change.needs_client, false,
+      'step 8: the status menu\'s Tweaks Needed carries the same choice');
+    // The client read: "Your team is updating Version C" while C is with the team and will come to the client.
+    const withTeam = Object.assign({}, C, { status: 'waiting', parts: Object.assign({}, approved(), { video: part({ smm_ok_at: T0 }) }) });
+    const vs = [v('A', { parts: approved() }), withTeam];
+    const base = L.readShape(vs, { client: true, mainLink: vs[0].frame_url, cardStatus: null, card: {} });
+    const sh = V.readShapeV2(base, vs, { client: true, cardLetter: 'A', card: {} });
+    const rowC = sh.versions.find((x) => x.letter === 'C');
+    ok(rowC && rowC.updating === true && rowC.ready === false, 'step 8: the client read marks C "updating" while it is with the team and will come to the client');
+    const teamOnly = Object.assign({}, withTeam, { parts: Object.assign({}, approved(), { video: part({ smm_ok_at: T0, client_needed: false }) }) });
+    const vs2 = [v('A', { parts: approved() }), teamOnly];
+    const sh2 = V.readShapeV2(L.readShape(vs2, { client: true, mainLink: vs2[0].frame_url, cardStatus: null, card: {} }), vs2, { client: true, cardLetter: 'A', card: {} });
+    ok(sh2.versions.find((x) => x.letter === 'C').updating === false, 'step 8: a team-only fix is not shown to the client as coming to them');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
