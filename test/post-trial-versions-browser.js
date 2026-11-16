@@ -28,6 +28,8 @@ const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
 const TEST_CLIENT = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '070-core-client-names.js.part'), 'utf8').match(/'[^']+'/g) || [])
   .map(q => q.slice(1, -1)).find(n => n.toLowerCase().replace(/[^a-z]/g, '') === 'sidneylaruel');
+// post-source finds the card by the calendar's slug, not the display name the picker shows.
+const TEST_SLUG = String(TEST_CLIENT).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
 assert.ok(TEST_CLIENT, 'the test client is on the roster');
 const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
 const CLIENTS_CSV = ['client_name,postforme_account_id,postforme_instagram_account_id,postforme_facebook_account_id',
@@ -152,9 +154,9 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
       await notice(page, /2 of 3 went\. Press again to send the rest/);
       const firstCopies = log.copies.slice(copiesBefore);
       assert.deepEqual(firstCopies, [
-        { client: TEST_CLIENT, post_id: 'p_trial', side: 'instagram', letter: 'A' },
-        { client: TEST_CLIENT, post_id: 'p_trial', side: 'instagram' },
-        { client: TEST_CLIENT, post_id: 'p_trial', side: 'instagram', letter: 'D' },
+        { client: TEST_SLUG, post_id: 'p_trial', side: 'instagram', letter: 'A' },
+        { client: TEST_SLUG, post_id: 'p_trial', side: 'instagram' },
+        { client: TEST_SLUG, post_id: 'p_trial', side: 'instagram', letter: 'D' },
       ]); checks++;
       const [a, b, d] = log.creates;
       const base0 = a.idempotencyKey.slice(0, -2);
@@ -170,7 +172,7 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
       await page.click('#igSubmit');
       await notice(page, /Sent 3 trial reels/);
       const again = log.copies.slice(copiesBefore + 3);
-      assert.deepEqual(again, [{ client: TEST_CLIENT, post_id: 'p_trial', side: 'instagram', letter: 'D' }]); checks++;
+      assert.deepEqual(again, [{ client: TEST_SLUG, post_id: 'p_trial', side: 'instagram', letter: 'D' }]); checks++;
       assert.equal(log.creates.length, 4); checks++;
       assert.equal(log.creates[3].idempotencyKey, base0 + '_D'); checks++;
       ok(await page.locator('#igTrialVersions').count() === 0, 'after the press the card and its versions are cleared');
