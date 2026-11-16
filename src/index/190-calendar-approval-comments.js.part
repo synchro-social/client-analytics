@@ -50,7 +50,7 @@ import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComme
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
@@ -3041,8 +3041,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         compThreads.sort((a, b) => String(a.root.created_at || '').localeCompare(String(b.root.created_at || '')));
         // Resolved threads (done change-requests) are history — hidden from the
         // live feed unless the user opens history via the top-right icon.
-        const resolvedCount = compThreads.filter(e => e.root.done).length;
-        const visibleThreads = _calShowResolved ? compThreads : compThreads.filter(e => !e.root.done);
+        // Trial version card step 6 (plan 5): on a v2 card with a version chosen, only that version's notes (and the
+        // Frame.io comments, which already follow the version on screen); Whole post lists every note.
+        const notesFor = svTrialNotesFilter(post);
+        const versionThreads = notesFor ? compThreads.filter(e => e.root._fio || svTrialNotesIsFor(notesFor, e.root.body)) : compThreads;
+        const resolvedCount = versionThreads.filter(e => e.root.done).length;
+        const visibleThreads = _calShowResolved ? versionThreads : versionThreads.filter(e => !e.root.done);
         const trialLetter = svTrialNotesLetter(post);
         const postName = _calEsc(post.name || 'Untitled post') + (trialLetter ? ' · ' + svTrialWord(post) + _calEsc(trialLetter) : '');
         // A trial card says so, in one quiet word (Sidney, 2026-10-27: "it should say that it's a trial video").
@@ -3143,7 +3147,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">Nothing here</div>No resolved items.</div>`
             : (resolvedCount
                 ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes — resolved items are in history (top right).</div>`
-                : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation — type below.</div>`);
+                : notesFor && compThreads.length
+                    // Step 6: other versions (or the whole post) have notes; say where they are.
+                    ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes on ${_calEsc(svTrialWord(post) + notesFor)} yet</div>Whole post shows every note.</div>`
+                    : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation — type below.</div>`);
         // While the Frame.io comments are on their way, rows shaped like the final ones stand in for them; no box.
         let fioTail = '';
         // Without the player (staff) nothing stands in while they load (Notes paints as it
@@ -3523,8 +3530,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const comp = parentId
             ? _calFindCompForCommentId(post, parentId)
             : (_calComponentsFor(post).indexOf(_calComposeComp) >= 0 ? _calComposeComp : 'video');
-        // Trial reels (189): a new note about the video names the version on screen ("Video C: ...").
-        if (!parentId && comp === 'video') body = svTrialNotesBody(post, body);
+        // Trial reels (189): a new note about the video names the version on screen ("Video C: ..."); on a v2 card a
+        // thumbnail or caption note too ("Version C, thumbnail: ..."), and none under Whole post (step 6).
+        if (!parentId && (comp === 'video' || svTrialNotesFilter(post))) body = svTrialNotesBody(post, body, comp);
         const gate = _prodCanonicalCommentGate(post, comp);
         if (((gate.linked && !gate.ready) || _calCommentSendPending(post, gate)) && !_calNotesStillLoading(post, gate)) {
             showNotify('Notes are still loading', 'Retry the canonical thread before sending.');
