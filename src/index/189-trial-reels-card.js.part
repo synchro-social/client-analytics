@@ -899,7 +899,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         let pill = '', line = '', tone = 'info';
         if (running) {
             pill = '<span class="trl-spill" data-l="trial">Trial</span>';
-            line = 'Trial running. The winner is picked from the version once Pick the winner arrives (next update).';
+            line = 'Trial running. Every version stays editable until the winner is picked.';
         } else if (scheduled) {
             pill = '<span class="trl-spill" data-l="scheduled">Scheduled</span>';
             if (!posted) acts.push(btn('', 'Unschedule', true, '', 'unschedule', 'onclick="event.stopPropagation();svTrialSchedule(\'' + p + '\',false)"'));

@@ -185,6 +185,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     v = await view(page);
     ok(v && v.stripPill === 'Trial' && v.tabs.length === 3 && v.tabs.every((t) => /Trial$/.test(t)), `${label}: the strip reads Trial and every tab says Trial (${v && [v.stripPill, v.tabs.join(',')].join(' | ')})`);
     ok(v && v.cardPills === 0 && v.pills.length === 3, `${label}: still no card status pill; the version's part pills stay`);
+    if (process.env.TRIAL_STEP4_SHOTS) await page.locator('.cal-card[data-pid="p_t1"]').last().screenshot({ path: path.join(process.env.TRIAL_STEP4_SHOTS, 'step4-card-' + ENGINE + '-' + w + '.png') }).catch(() => {});
     ok(v && !v.wide, `${label}: the page never scrolls sideways`);
     await page.close();
   }
