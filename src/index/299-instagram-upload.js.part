@@ -466,7 +466,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
     }
     // One version's copy: the version on the card goes as the card; any other by its letter (post-source, P4).
     async function _igTrialCopy(client, cardId, v) {
-        const body = { client, post_id: cardId, side: 'instagram' };
+        const body = { client: calClientSlug(client), post_id: cardId, side: 'instagram' };
         if (!v.on_card) body.letter = v.letter;
         const res = await _svPostSourceAsk(SV_POST_SOURCE_URL, body, SV_POST_SOURCE_TIMEOUT_MS);
         if (res.status === 200 && res.json && res.json.ok && res.json.media_url) return { ok: true, data: res.json };
@@ -730,7 +730,8 @@ import { svTrialListShared } from './189-trial-reels-card.js';
     }
     // One copy: { ok, data } or { ok:false, message }. Nothing is changed on the card.
     async function svPostSourceCopy(client, cardId, side) {
-        const res = await _svPostSourceAsk(SV_POST_SOURCE_URL, { client, post_id: cardId, side }, SV_POST_SOURCE_TIMEOUT_MS);
+        // The picker holds the client's display name; the server finds the card by the calendar's slug (calendar_posts.client).
+        const res = await _svPostSourceAsk(SV_POST_SOURCE_URL, { client: calClientSlug(client), post_id: cardId, side }, SV_POST_SOURCE_TIMEOUT_MS);
         if (res.status === 200 && res.json && res.json.ok && res.json.media_url) return { ok: true, data: res.json };
         _igRecordFailure('post_source_copy', res.status || 0, !res.status);
         return { ok: false, message: _svPostSourceFail(res) };
