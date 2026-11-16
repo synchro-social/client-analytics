@@ -898,6 +898,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
         // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
         const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
+        if (pop) _trlPopInstall();
         return '<span class="trl-mk' + (week ? ' trl-mk-w' : '') + '" role="img" aria-label="' + _calEscAttr(say) + '"' + (pop ? '' : ' data-tip="' + _calEscAttr(say) + '"') + pop + '>'
             + live.map(v => '<span class="trl-mk-v" data-tone="' + _trlTabTone(v) + '"><i class="trl-tab-d"></i>' + (week ? _calEsc(v.letter) + (v.status === 'on trial' ? ' Trial' : '') : '') + '</span>').join('') + '</span>';
     }
@@ -931,20 +932,34 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid;
         _trlPop.hidden = false;
-        const r = pill.getBoundingClientRect(), w = _trlPop.offsetWidth, h = _trlPop.offsetHeight;
+        _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
+        _trlPopPlace();
+    }
+    // Under the pill (above it when there is no room below); a scroll moves it with the pill, and hides it once the
+    // pill has left the screen.
+    function _trlPopPlace() {
+        if (!_trlPop || !_trlPopFor) return;
+        const r = _trlPopFor.getBoundingClientRect();
+        if (!_trlPopFor.isConnected || r.bottom < 0 || r.top > window.innerHeight) { _trlPopHide(); return; }
+        const w = _trlPop.offsetWidth, h = _trlPop.offsetHeight;
         const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
         const top = r.bottom + 6 + h <= window.innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6);
         _trlPop.style.left = left + 'px'; _trlPop.style.top = top + 'px';
-        _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
     }
-    if (!_isClientLink && typeof document !== 'undefined') {
+    /* Installed on the first v2 mark drawn (a staff page), never while the modules load: _isClientLink is declared in a
+       later module. */
+    let _trlPopOn = false;
+    function _trlPopInstall() {
+        if (_trlPopOn) return;
+        _trlPopOn = true;
         const pillOf = t => t && t.closest ? t.closest('.cal-month-pill, .cal-week-card') : null;
-        document.addEventListener('mouseover', e => { const pill = pillOf(e.target); if (pill && pill !== _trlPopFor) { _trlPopHide(); _trlPopShow(pill); } });
-        document.addEventListener('mouseout', e => { const pill = pillOf(e.target); if (pill && pill === _trlPopFor && !pill.contains(e.relatedTarget)) _trlPopHide(); });
+        // Capture: the Month view's own pill handlers may stop these events on their way up.
+        document.addEventListener('mouseover', e => { const pill = pillOf(e.target); if (pill && pill !== _trlPopFor) { _trlPopHide(); _trlPopShow(pill); } }, true);
+        document.addEventListener('mouseout', e => { const pill = pillOf(e.target); if (pill && pill === _trlPopFor && !pill.contains(e.relatedTarget)) _trlPopHide(); }, true);
         document.addEventListener('focusin', e => { const pill = pillOf(e.target); if (pill) { _trlPopHide(); _trlPopShow(pill); } });
         document.addEventListener('focusout', e => { if (pillOf(e.target) === _trlPopFor) _trlPopHide(); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && _trlPopFor) _trlPopHide(); });
-        window.addEventListener('scroll', _trlPopHide, true);
+        window.addEventListener('scroll', _trlPopPlace, true);
     }
     /* The phone's sheet: the grid at full width, a row picks that version; Close, Escape or a tap outside closes it and
        focus goes back to the pips. */
@@ -958,7 +973,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         wrap.className = 'trl-sheet-wrap'; wrap.id = 'trlGridSheet'; wrap.dataset.pid = pid;
         wrap.innerHTML = '<div class="trl-sheet" role="dialog" aria-modal="true" aria-labelledby="trlGridSheetH"><div class="trl-sheet-head"><span id="trlGridSheetH">Every version\'s parts</span>'
             + '<button type="button" class="trl-sheet-x" onclick="svTrialGridSheetClose()">Close</button></div>' + grid + '</div>';
-        wrap.addEventListener('click', e => { if (e.target === wrap) svTrialGridSheetClose(); else if (e.target.closest && e.target.closest('.trl-grid-v')) setTimeout(svTrialGridSheetClose, 0); });
+        // Capture: a row's own button stops its click from bubbling (it picks the version on the card).
+        wrap.addEventListener('click', e => { if (e.target === wrap) svTrialGridSheetClose(); else if (e.target.closest && e.target.closest('.trl-grid-v')) setTimeout(svTrialGridSheetClose, 0); }, true);
         wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); svTrialGridSheetClose(); } });
         document.body.appendChild(wrap);
         const x = wrap.querySelector('.trl-sheet-x');
@@ -2427,12 +2443,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         TRL_NOTES_WHOLE, svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd,
-        svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialImportAdd, svTrialImportBack,
-        svTrialImportClose, svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey,
-        svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu,
-        svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart,
-        svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish, svTrialSwapPutBack, svTrialTab,
-        svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
+        svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet, svTrialGridSheetClose,
+        svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
+        svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
+        svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
+        svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
+        svTrialSwapPutBack, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,

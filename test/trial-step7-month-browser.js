@@ -68,6 +68,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const page = await S.newPage();
     await page.setViewportSize({ width: w, height: h });
     await S.openCalendar(page);
+    // The view is remembered across pages: start every page on the card list.
+    await page.evaluate(() => { if (calState.view !== 'organizer') onCalViewChange('organizer'); });
     await sleep(1800);
     return page;
   };
@@ -93,34 +95,20 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const label = w + 'px ' + ENGINE;
     T.winner = null; T.n = 3;
     let page = await open(w, h);
-    for (const v of ['month', 'week']) {
-      await toView(page, v);
-      const m = await marks(page);
-      ok(m && m.tones.join(',') === 'ok,chg,ok' && /Version B change asked/.test(m.name), `${label} ${v}: a dot per version by its least-advanced part (B's video needs tweaks), named in words (${JSON.stringify(m)})`);
-      if (w >= 600) {
-        await page.hover(pillSel);
-        await sleep(400);
-        let p = await pop(page);
-        ok(p && p.rows.length === 3 && /^B .*Tweaks/.test(p.rows[1]) && p.buttons === 0 && p.described && p.inView, `${label} ${v}: hovering the pill opens the grid in a popover, read only, on screen (${JSON.stringify(p)})`);
-        await page.mouse.move(2, 2); await sleep(300);
-        ok(!(await pop(page)), `${label} ${v}: moving away closes the popover`);
-      }
-      await page.evaluate((sel) => document.querySelector(sel).focus(), pillSel);
-      await sleep(300);
-      let p = await pop(page);
-      ok(p && p.rows.length === 3 && p.described, `${label} ${v}: focusing the pill opens the popover (keyboard)`);
-      await page.keyboard.press('Escape'); await sleep(200);
-      ok(!(await pop(page)), `${label} ${v}: Escape closes the popover`);
-      ok(!(await wide(page)), `${label} ${v}: no sideways scroll`);
-    }
-    await page.evaluate(() => onCalViewChange('organizer')); await sleep(1200);
+    // A phone's card list may open as a grid of tiles: its List view shows the cards themselves.
+    const listBtn = await page.$('[data-thumb-display="list"]');
+    if (listBtn) { await listBtn.click(); await sleep(800); }
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await sleep(300);
     if (w < 600) {
       // The phone: the grid is one line of pips; it opens the grid in a sheet.
       const pips = await page.evaluate(() => { const g = document.querySelector('.cal-card[data-pid="p_t1"] .trl-v2 > .trl-grid'), p = document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips');
         return { grid: !!(g && g.offsetParent), pips: !!(p && p.offsetParent), versions: p ? p.querySelectorAll('.trl-pips-v').length : 0, name: p ? p.getAttribute('aria-label') : '' }; });
       ok(!pips.grid && pips.pips && pips.versions === 3 && /Version B: Video Tweaks Needed/.test(pips.name), `${label}: the grid is one line of pips, named in words (${JSON.stringify(pips)})`);
+      if (process.env.STEP7_SHOTS) { const c = await page.$('.cal-card[data-pid="p_t1"] .trl-v2'); if (c) await c.screenshot({ path: path.join(process.env.STEP7_SHOTS, 'pips-' + w + '.png') }); }
       await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click();
       await sleep(400);
+      if (process.env.STEP7_SHOTS) await page.screenshot({ path: path.join(process.env.STEP7_SHOTS, 'sheet-' + w + '.png') });
       let sh = await page.evaluate(() => { const d = document.querySelector('#trlGridSheet [role="dialog"]'); return d ? { rows: d.querySelectorAll('tbody tr').length, focus: document.activeElement && document.activeElement.textContent.trim(), fits: d.getBoundingClientRect().width <= window.innerWidth + 1 } : null; });
       ok(sh && sh.rows === 3 && sh.focus === 'Close' && sh.fits, `${label}: the pips open the grid in a sheet, focus on Close (${JSON.stringify(sh)})`);
       await page.locator('#trlGridSheet .trl-grid-v', { hasText: 'C' }).click();
@@ -135,11 +123,38 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       // Five versions: the tabs scroll sideways in their own row; the page does not.
       T.n = 5;
       page = await open(w, h);
+      const list5 = await page.$('[data-thumb-display="list"]');
+      if (list5) { await list5.click(); await sleep(800); }
+      await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
       const tabs = await page.evaluate(() => { const r = document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'); return r ? { n: r.querySelectorAll('.trl-tab').length, scrolls: r.scrollWidth > r.clientWidth || getComputedStyle(r).overflowX === 'auto' } : null; });
       ok(tabs && tabs.n === 5 && tabs.scrolls && !(await wide(page)), `${label}: five tabs scroll sideways in their row, the page does not (${JSON.stringify(tabs)})`);
     } else {
       const g = await page.evaluate(() => { const g = document.querySelector('.cal-card[data-pid="p_t1"] .trl-v2 > .trl-grid'), p = document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips'); return { grid: !!(g && g.offsetParent), pips: !!(p && p.offsetParent) }; });
       ok(g.grid && !g.pips, `${label}: on a wide screen the grid shows, not the pips`);
+    }
+    await page.close();
+    T.n = 3;
+    page = await open(w, h);
+    for (const v of ['month', 'week']) {
+      await toView(page, v);
+      const m = await marks(page);
+      ok(m && m.tones.join(',') === 'ok,chg,ok' && /Version B change asked/.test(m.name), `${label} ${v}: a dot per version by its least-advanced part (B's video needs tweaks), named in words (${JSON.stringify(m)})`);
+      if (w >= 600) {
+        await page.hover(pillSel);
+        await sleep(400);
+        let p = await pop(page);
+        if (process.env.STEP7_SHOTS) await page.screenshot({ path: path.join(process.env.STEP7_SHOTS, 'pop-' + v + '-' + w + '.png') });
+        ok(p && p.rows.length === 3 && /^B .*Tweaks/.test(p.rows[1]) && p.buttons === 0 && p.described && p.inView, `${label} ${v}: hovering the pill opens the grid in a popover, read only, on screen (${JSON.stringify(p)})`);
+        await page.mouse.move(2, 2); await sleep(300);
+        ok(!(await pop(page)), `${label} ${v}: moving away closes the popover`);
+      }
+      await page.evaluate((sel) => document.querySelector(sel).focus(), pillSel);
+      await sleep(300);
+      let p = await pop(page);
+      ok(p && p.rows.length === 3 && p.described, `${label} ${v}: focusing the pill opens the popover (keyboard)`);
+      await page.keyboard.press('Escape'); await sleep(200);
+      ok(!(await pop(page)), `${label} ${v}: Escape closes the popover`);
+      ok(!(await wide(page)), `${label} ${v}: no sideways scroll`);
     }
     ok(!page.errors.length, `${label}: no page errors (${page.errors.join(' | ')})`);
     await page.close();
