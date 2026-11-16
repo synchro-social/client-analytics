@@ -118,15 +118,21 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     T.winner = null; T.rules = 'v2'; T.many = [];
     let page = await open(w, h, '');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    if (process.env.STEP5B_SHOTS) await page.screenshot({ path: path.join(process.env.STEP5B_SHOTS, 'list-' + w + '.png') });
     const rw = await rowWords(page, 'del_vid_1');
     ok(rw && rw.text === 'A OK / B Tweaks / C Trial / D Tweaks', `${label}: the list row shows each version's least-advanced status (${rw && rw.text})`);
     ok(rw && /^Trial · 4 versions: A · Approved, B · Tweaks Needed, C · Trial, D · Tweaks Needed$/.test(rw.tip || ''), `${label}: the row says it in full words on hover and to a screen reader (${rw && rw.tip})`);
+    if (w < 600) {
+      const more = await page.evaluate(() => { const n = document.querySelector('.prod-row[data-prod-row="del_vid_1"] .trl-prod-more'); return n && n.offsetParent ? n.textContent.trim() : ''; });
+      ok(more === '+2', `${label}: a phone row shows two versions and "+2" (${more})`);
+    }
     ok(T.many.length >= 1 && T.many.every((b) => b.readonly === true) && T.many.every((b) => (b.clients || []).filter((c) => c === 'fixtureclient').length === 1),
       `${label}: Production reads the versions with list_many readonly, once per client (${JSON.stringify(T.many.map((b) => [b.readonly, b.clients]))})`);
     ok(!(await wide(page)), `${label}: no sideways scroll on the list`);
     await page.close();
     page = await open(w, h, 'del_vid_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    if (process.env.STEP5B_SHOTS) await page.screenshot({ path: path.join(process.env.STEP5B_SHOTS, 'issue-' + w + '.png') });
     let p = await props(page);
     ok(p.label === 'Trial · 4 versions' && p.words === 'A · Approved / B · Tweaks Needed / C · Trial / D · Tweaks Needed',
       `${label}: the video sub-issue's Status names no overall status and shows each version's video status (${p.label}: ${p.words})`);

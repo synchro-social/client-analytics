@@ -405,7 +405,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
         const c = _trlProdListCard(issue);
         if (!c) return '';
         const vs = c.versions.filter(v => v.status !== 'dropped');
-        const words = vs.map(v => { const w = _trlProdIssueWord(issue, v, 'least'); return '<span class="trl-prod-w" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[w] || w) + '</span>'; });
+        // A phone row shows the first two and "+N" (the full list is the row's title and label).
+        const words = vs.map((v, i) => { const w = _trlProdIssueWord(issue, v, 'least'); return '<span class="trl-prod-w' + (i >= 2 ? ' trl-prod-w-x' : '') + '" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[w] || w) + '</span>'; });
+        if (vs.length > 2) words.push('<span class="trl-prod-more" aria-hidden="true">+' + (vs.length - 2) + '</span>');
         const tip = 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions') + ': ' + vs.map(v => v.letter + ' · ' + _trlProdIssueWord(issue, v, 'least')).join(', ');
         return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" title="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">Trial</span>' + words.join('') + '</span>';
     }
@@ -414,7 +416,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
     function svTrialProdStatusWords(issue, graphics) {
         const c = _trlProdListCard(issue);
         if (!c) return null;
-        const where = issue && issue.parent ? (graphics ? 'thumbnail' : 'video') : 'least';
+        // A parent (it has sub-issues) shows the least-advanced part; the card's thumbnail work item its thumbnail part;
+        // the video work item its video part.
+        const where = issue && issue.isHierarchyParent ? 'least' : graphics ? 'thumbnail' : 'video';
         const vs = c.versions.filter(v => v.status !== 'dropped');
         return {
             label: 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions'),
