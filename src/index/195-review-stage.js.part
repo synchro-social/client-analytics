@@ -18,7 +18,7 @@ import { svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialRevi
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
        of 2026-10-16: no part list on the left (the step bar shows each part's state), the date at the stage's top
@@ -1205,9 +1205,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     const RS_REDO_NOTE = "Not there yet, and there's no one thing to fix. Take a fresh look, find what's holding it back, and bring back a stronger cut.";
     const RS_REDO_ARM_MS = 4000;
     const RS_BAN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M4.1 11.9l7.8-7.8"/></svg>';
-    function _rsRedoArmed(m, k) { const a = R.S.redoArm; return !!(m && a && a.key === m.id + '|' + k && Date.now() < a.until); }
+    /* Step 8 (plan 3.6): on a trial card with version tabs, Redo is keyed by the version on screen (a second click after
+       the page moved to another version arms that one, never sends the first's note to it) and sent on that version. */
+    function _rsRedoLetter(m) { try { const pv = m && m.trial && svTrialReviewPartView(m, R.mode); return pv ? pv.letter : ''; } catch (e) { return ''; } }
+    function _rsRedoKey(m, k) { const l = _rsRedoLetter(m); return m.id + '|' + k + (l ? '|' + l : ''); }
+    function _rsRedoArmed(m, k) { const a = R.S.redoArm; return !!(m && a && a.key === _rsRedoKey(m, k) && Date.now() < a.until); }
     function _rsRedoHtml(x, busy) {
         if (R.mode !== 'kasper') return '';
+        // A v2 trial card: Redo only on the video row (a version's thumbnail or caption takes Ask for a change).
+        if (x.key !== 'video' && _rsCur() && _rsCur().trial && svTrialReviewPartView(_rsCur(), R.mode)) return '';
         const armed = _rsRedoArmed(_rsCur(), x.key), word = armed ? 'Send redo?' : 'Redo';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
             + ' title="Send it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
@@ -3084,10 +3090,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (vw.answer === 'chg') return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + (vw.part === 'thumbnail' || vw.part === 'caption' ? "'s " + vw.part : '') + '</span>'
                 + (vw.part === pw && vw.note ? '<span class="dq" title="' + _re(vw.note) + '">' + _re(vw.note) + '</span>' : '');
             if (vw.answer !== 'wait') return '<span class="dst">' + (vw.answer === 'team' ? 'With the team' : nm + ' is not waiting for you') + '</span>';
+            /* Step 8 (plan 6, Q4): on a v2 card each part answers by itself. A part that waits on this reviewer has its own
+               Approve beside Ask for a change; a part already past them says so. The video row keeps "Approve Version B". */
+            const ps = vw.partState ? vw.partState[pw] : '';
+            if (ps === 'ok') return '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + "'s " + pw + ' approved</span>';
+            if (ps === 'chg') return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + "'s " + pw + '</span>';
+            const okp = busy === 'okp';
+            const partOk = ps === 'wait' ? '<button class="b-ok' + (okp ? ' busy' : '') + '" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + nm + "'s " + pw) + '"' + _rsBusyAttr(busy, okp) + '>'
+                + (okp ? RS_SPIN : RI.check) + _rsLbl('Approve ' + pw, 'Approve') + '</button>' : '';
             // S1: a Scheduled v2 trial card takes notes only from the client (194 svTrialReviewNotesOnly).
-            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return '';
+            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return partOk;
             const chg = busy === 'chg';
-            return '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
+            return partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
@@ -3241,16 +3255,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.querySelectorAll('[data-redo]').forEach(b => b.addEventListener('click', () => {
             const c = cur(), k = b.dataset.redo;
             if (!c || b.disabled) return;
-            if (_rsRedoArmed(c, k)) { R.S.redoArm = null; _rsSendChange(c, k, RS_REDO_NOTE, { where: 'stage' }); return; }
-            const key = c.id + '|' + k, S0 = R.S;
+            if (_rsRedoArmed(c, k)) { const l = R.S.redoArm.letter; R.S.redoArm = null; _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
+            const key = _rsRedoKey(c, k), S0 = R.S;
             // The redraw replaces the button: focus goes to its replacement, so a second Enter or Space confirms (Codex on #2588).
             const refocus = () => { if (!R.root || R.root.activeElement || (document.activeElement && document.activeElement !== document.body && document.activeElement !== R.host)) return; const nb = R.root.querySelector('[data-redo="' + k + '"]'); if (nb) nb.focus({ preventScroll: true }); };
-            R.S.redoArm = { key, until: Date.now() + RS_REDO_ARM_MS };
+            R.S.redoArm = { key, letter: _rsRedoLetter(c), until: Date.now() + RS_REDO_ARM_MS };
             _rsRender({ force: true });
             refocus();
             setTimeout(() => { if (R.S === S0 && S0.redoArm && S0.redoArm.key === key) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
         }));
         el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
+        el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
         el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.again, 'stage')));
         el.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', () => { const f = S.retry[m.id + '|' + b.dataset.retry]; if (f) f(); }));
@@ -3879,6 +3894,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         if (_calApplyAutoStatus(m.id, 'client_added', 'video')) _calFlushCardSave(m.id).then(() => _rsRender(), () => _rsRender({ force: true }));
+    }
+    /* Step 8 (Q4): one part (graphic or caption) of the version on screen, approved by itself through trial-reels answer
+       with its part. When that finishes this reviewer's stage, the card moves on exactly as after "Approve Version B". */
+    function _rsApprovePart(m, comp) {
+        if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption')) return;
+        const part = comp === 'graphic' ? 'thumbnail' : 'caption';
+        R.S.pressed[m.id + '|' + comp] = 'okp';
+        _rsRender({ force: true });
+        Promise.resolve(svTrialReviewApprove(m, R.mode, () => { const cur = _rsModelById(m.id) || m; _rsApprove(cur, 'video', R.mode === 'smm' ? 'kasper' : '', true); }, false,
+            () => _rsTrialToTweaks(_rsModelById(m.id) || m), null, part))
+            .catch(err => { try { showNotify('Not approved', svTrialErrorText(err)); } catch (e) {} })
+            .finally(() => { delete R.S.pressed[m.id + '|' + comp]; _rsRender({ force: true }); });
     }
     function _rsApprove(m, comp, how, trialDone) {
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.

@@ -453,10 +453,26 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     function svTrialReviewNamed(text) { return TRV_NAMED.test(String(text || '')); }
     /* What the stage's parts show for the selected version (null for today's page): its own thumbnail and caption, else
        the card's, whether it is the version on the card (whose caption the stage may edit as today), and its state. */
+    /* Step 8 (plan 6, Q4): where one part of a v2 version stands for this reviewer: 'wait' (it waits on them: its own
+       Approve shows), 'ok' (it is past them), 'chg' (a change is asked on it) or '' (another state, an inherited part,
+       or a v1 card). Read from the part's own word, never from the card's status. */
+    const _TRV_STAGE_WORDS = ['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Approved'];
+    const _TRV_STAGE_AT = { smm: 1, kasper: 2, client: 3 };
+    function _trvPartState(m, v, part, stage) {
+        if (!v || !m.trial || !m.trial.shape || m.trial.shape.rules !== 'v2') return '';
+        if (part === 'caption' && !String(v.caption || '').trim() && !String(v.cta || '').trim() && !v.on_card && v.letter !== 'A') return '';
+        if (part === 'thumbnail' && !String(v.thumbnail_url || '').trim() && !v.on_card && v.letter !== 'A') return '';
+        const w = (v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '';
+        if (w === 'Tweaks Needed') return 'chg';
+        const at = _TRV_STAGE_WORDS.indexOf(w);
+        if (at < 0) return '';
+        return at === _TRV_STAGE_AT[stage] ? 'wait' : at > _TRV_STAGE_AT[stage] ? 'ok' : '';
+    }
     function svTrialReviewPartView(m, mode) {
         if (!_trvTabs(m)) return null;
         const cur = _trvCurOf(m, mode), eff = (cur && cur.effective) || {};
-        return { letter: cur.letter, onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || ''),
+        const stage = _trvStage(mode);
+        return { partState: { thumbnail: _trvPartState(m, cur, 'thumbnail', stage), caption: _trvPartState(m, cur, 'caption', stage) }, letter: cur.letter, onCard: !!cur.on_card, ownCaption: !!String(cur.caption || '').trim() || (eff.caption != null && String(eff.caption) !== String(m.caption || '')), thumb: _trvPicOf(m, cur), caption: eff.caption != null ? String(eff.caption) : String(m.caption || ''),
             answer: _trvAnswer(cur, _trvStage(mode)), status: cur.status, part: cur.status === 'change asked' ? (cur.change_part || 'video') : '', note: String(cur.change_note || '') };
     }
     // The quiet "Trial" chip a trial card carries on the review boards ('' for any other card, or with the switch off).
@@ -636,11 +652,14 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     const _trvJustMoved = m => Date.now() - (_trvMovedAt[m.id] || 0) < TRV_SETTLE_MS;
     // `onAhead(letters)`: the card is already further on, so this answer moved versions only (the SMM's Review tab
     // then marks their own change requests done).
-    async function svTrialReviewApprove(m, mode, proceed, all, toTweaks, onAhead) {
-        if (!all && _trvJustMoved(m)) return;
+    // Step 8 (Q4): with `part` ('thumbnail' or 'caption'), only that part of the version on screen is approved; the
+    // version's one Approve ("Approve Version B") still approves every part of it that waits.
+    async function svTrialReviewApprove(m, mode, proceed, all, toTweaks, onAhead, part) {
+        if (!all && !part && _trvJustMoved(m)) return;
         const letter = _trvCurOf(m, mode).letter, stage = _trvStage(mode), slug = m.trial.slug;
-        const body = all ? { kind: 'approve_all' } : { kind: 'approve', letter };
-        const local = _trvLocal(m, mode, body);
+        const body = all ? { kind: 'approve_all' } : Object.assign({ kind: 'approve', letter }, part ? { part } : {});
+        // One part moves only that part: no local guess of the whole version (the answer redraws it).
+        const local = part ? null : _trvLocal(m, mode, body);
         if (local) {
             // On to the next version still waiting for this reviewer, now.
             const next = local.versions.filter(_trvLive).find(v => _trvAnswer(v, stage) === 'wait');
