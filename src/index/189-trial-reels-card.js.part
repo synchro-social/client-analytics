@@ -1007,7 +1007,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Step 8 (16.3 M4): the version on the card and the swap counter of a v2 trial card, as this page has it (null on any
        other card, or before the trial read is in). Kasper's board keeps it with the card it loaded. */
     function svTrialSwapStamp(post) {
-        const shape = post && _trlShape(post);
+        // Only what this page already has: taking a stamp never starts a read (a Kasper board snapshot is taken for every
+        // card it loads, of every client, listed or not; kasper-roster-race-browser).
+        if (!post) return null;
+        const e = _trlCards[_trlSlug(post.client || '')];
+        const shape = e && e.at && e.cards ? _trlView(e.cards[post.id] || null, post.id) : null;
         if (!shape || !shape.enabled || shape.rules !== 'v2') return null;
         return { letter: shape.card_letter || 'A', count: Number(shape.swap_count || 0) };
     }
