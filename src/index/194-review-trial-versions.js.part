@@ -357,6 +357,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const e = _trv[_trvSlug(m.post.client || '')];
         const shape = e && e.cards && e.cards[m.post.id];
         if (!shape || shape.rules !== 'v2') return false;
+        // Step 4 (#2648): trial-reels says whether the card is scheduled. Schedule writes the switch row's scheduled_at
+        // before the card's status reads Scheduled, so the server's answer is read first; the status stays as before.
+        if (shape.scheduled === true) return true;
         const s = String(m.post.video_status || '').trim();
         return s === 'Scheduled' || s === 'Posted';
     }

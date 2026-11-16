@@ -110,12 +110,15 @@ const handler: Handler = registered.h;
 let passed = 0;
 const failures: string[] = [];
 function ok(c: unknown, m: string) { if (!c) { failures.push(m); console.error("FAIL  " + m); } else { passed++; console.log("  ok  " + m); } }
+// Headers every call carries while a check sets them (the page's roster actor, step 4's Kasper check).
+const extraHeaders: Record<string, string> = {};
 async function call(body: Row, who: "smm" | "admin" | "creative" | "client-token" | "client-none" = "smm") {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (who === "smm") headers["x-syncview-key"] = "fixture-smm-key";
   if (who === "admin") headers["x-syncview-key"] = "fixture-admin-key";
   if (who === "creative") headers["x-syncview-key"] = "fixture-creative-key";
   if (who === "client-token") headers["x-syncview-client-token"] = "fixture-review-token";
+  Object.assign(headers, extraHeaders);
   const res = await handler(new Request("http://fn/trial-reels", { method: "POST", headers, body: JSON.stringify({ client: "fixtureclient", post_id: "p1", ...body }) }));
   return { status: res.status, body: await res.json() as Row };
 }
@@ -754,6 +757,121 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   const sentBack = await step({ action: "answer", post_id: "ps1", kind: "approve", letter: "B", part: "video" }, "client-token");
   ok(sentBack.body.ok === true && !!((at("B").parts as Record<string, Row>).video.client_ok_at),
     "Q1: the client's Approve on the version sent back to them goes through (" + sentBack.status + " " + sentBack.body.error + ")");
+}
+
+// Step 4 (plan 3.4, 16.6), through the real function: Schedule, Unschedule and Start trial on a v2 card with the gate
+// held on the server, the start sub-switch, Kasper's member refused, `scheduled` in every v2 read, and the morning rule.
+{
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const ok4 = (o: Row = {}) => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
+  const all = () => ({ video: ok4(), thumbnail: ok4(), caption: ok4() });
+  const row = (pid: string, l: string, parts: Row, extra: Row = {}) => ({ ...v("A"), id: pid + l, letter: l, post_id: pid, status: "waiting", frame_url: "https://f.io/" + pid + "-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z", ...extra });
+  const card = (pid: string, o: Row = {}) => ({ id: pid, client: "fixtureclient", video_status: "Approved", asset_url: "https://f.io/" + pid + "-a", video_deliverable_id: null,
+    thumbnail_url: null, caption: "Card words", cta: null, scheduled_date: "2026-12-30", ...o });
+  const sw = (pid: string) => tables.trial_reel_cards.find((c) => c.post_id === pid)!;
+  const at = (id: string) => tables.studio_trial_versions.find((r) => r.id === id)!;
+  const on = async (pid: string) => { await step({ action: "switch_set", enabled: true, post_id: pid }); Object.assign(sw(pid), { rules: "v2", card_letter: "A" }); };
+
+  tables.calendar_posts.push(card("pg4"));
+  tables.studio_trial_versions.push(row("pg4", "A", all()), row("pg4", "B", { video: ok4({ smm_ok_at: null }), thumbnail: ok4(), caption: ok4() }));
+  await on("pg4");
+  const r0 = await step({ action: "read", post_id: "pg4" });
+  const g0 = r0.body.gate as Row;
+  ok(r0.body.scheduled === false && g0 && g0.ok === false && g0.reason === "not_approved" && g0.letter === "B" && g0.part === "video" && r0.body.start_on === false,
+    "step 4: a staff read carries scheduled false, the gate's first reason (B's video) and start_on false (" + JSON.stringify(g0) + ")");
+  const ed = await step({ action: "schedule", post_id: "pg4" }, "creative");
+  ok(ed.status === 403 && ed.body.error === "role_not_allowed", "step 4: an editor's key may not Schedule");
+  const s0 = await step({ action: "schedule", post_id: "pg4" });
+  ok(s0.status === 409 && s0.body.error === "not_all_approved" && (s0.body.gate as Row).letter === "B" && !sw("pg4").scheduled_at,
+    "step 4: Schedule with Version B unapproved is refused on the server, with the reason, and writes nothing (" + s0.status + " " + s0.body.error + ")");
+  at("pg4B").parts = all();
+  const ev0 = tables.calendar_post_events.filter((e) => e.post_id === "pg4" && e.action === "trial_schedule").length;
+  const s1 = await step({ action: "schedule", post_id: "pg4" });
+  ok(s1.body.ok === true && !!sw("pg4").scheduled_at && s1.body.scheduled === true && (s1.body.gate as Row).ok === true,
+    "step 4: with every version approved, Schedule writes scheduled_at and answers scheduled (" + s1.status + " " + s1.body.error + ")");
+  ok(tables.calendar_post_events.filter((e) => e.post_id === "pg4" && e.action === "trial_schedule").length === ev0 + 1, "step 4: Schedule writes one history line");
+  ok(tables.calendar_posts.find((c) => c.id === "pg4")!.video_status === "Approved", "step 4: Schedule never writes the card's status (the reconcile places it)");
+  const cr = await step({ action: "read", post_id: "pg4" }, "client-token");
+  ok(cr.body.scheduled === true && !("gate" in cr.body), "step 4 (#2648): the client's read says scheduled from scheduled_at, before the card's status does, and carries no gate");
+  const off0 = await step({ action: "trial_start", post_id: "pg4" });
+  ok(off0.status === 409 && off0.body.error === "start_off" && !tables.studio_trial_versions.some((r) => r.post_id === "pg4" && r.status === "on trial"),
+    "step 4 (16.5): Start trial is refused while trial_versions_v2_start is off, and starts nothing");
+  tables.syncview_runtime_flags.push({ key: "trial_versions_v2_start", value: { clients: ["fixtureclient"] } });
+  tables.team_members = [
+    { id: "0000aaaa-0000-4000-8000-000000000001", name: "Fixture Reviewer", role: "admin", active: true },
+    { id: "0000aaaa-0000-4000-8000-000000000002", name: "Fixture Owner", role: "admin", active: true },
+  ];
+  tables.syncview_runtime_flags.push({ key: "trial_reels_kasper_members", value: { member_ids: ["0000aaaa-0000-4000-8000-000000000001"] } });
+  extraHeaders["x-syncview-actor"] = "Fixture Reviewer";
+  const kStart = await step({ action: "trial_start", post_id: "pg4" }, "admin");
+  const kUn = await step({ action: "unschedule", post_id: "pg4" }, "admin");
+  ok(kStart.status === 403 && kStart.body.error === "kasper_not_allowed" && kUn.status === 403 && kUn.body.error === "kasper_not_allowed" && !!sw("pg4").scheduled_at,
+    "step 4 (10 Nov): Kasper's member, on an admin key, may not Start trial or Unschedule (" + kStart.body.error + ", " + kUn.body.error + ")");
+  extraHeaders["x-syncview-actor"] = "";
+  const noActor = await step({ action: "unschedule", post_id: "pg4" }, "admin");
+  ok(noActor.status === 403 && noActor.body.error === "roster_actor_required", "step 4: with Kasper named, an admin call with no roster actor is refused");
+  extraHeaders["x-syncview-actor"] = "Fixture Owner";
+  const un = await step({ action: "unschedule", post_id: "pg4" }, "admin");
+  ok(un.body.ok === true && !sw("pg4").scheduled_at, "step 4: another admin's Unschedule clears scheduled_at");
+  const st = await step({ action: "trial_start", post_id: "pg4" }, "admin");
+  const onTrial = tables.studio_trial_versions.filter((r) => r.post_id === "pg4" && r.status === "on trial");
+  ok(st.body.ok === true && onTrial.length === 2 && onTrial.every((r) => r.trial_ends_at === null && !!r.posted_at) && !!sw("pg4").scheduled_at,
+    "step 4: Start trial puts both versions On trial with no 24 h end, and sets scheduled_at when it was empty (" + st.status + " " + st.body.error + ")");
+  ok(tables.calendar_post_events.filter((e) => e.post_id === "pg4" && e.action === "trial_trial_start" && e.actor !== "system: trial date").length === 2,
+    "step 4: Start trial writes its history line");
+  const again = await step({ action: "trial_start", post_id: "pg4" }, "admin");
+  ok(again.body.ok === true && (again.body.changed as string[]).length === 0, "step 4: a second Start trial starts nothing twice");
+  const unRun = await step({ action: "unschedule", post_id: "pg4" }, "admin");
+  ok(unRun.status === 409 && unRun.body.error === "trial_running", "step 4: Unschedule is refused once the trial runs");
+
+  // Start on a card whose video is Posted (Q-W). (The roster actor stays set: Kasper is still named.)
+  tables.calendar_posts.push(card("pp4", { video_status: "Posted" }));
+  tables.studio_trial_versions.push(row("pp4", "A", all()), row("pp4", "B", all()));
+  await on("pp4");
+  const posted = await step({ action: "trial_start", post_id: "pp4" }, "admin");
+  const postedS = await step({ action: "schedule", post_id: "pp4" }, "admin");
+  ok(posted.status === 409 && posted.body.error === "card_posted" && postedS.status === 409 && postedS.body.error === "card_posted",
+    "step 4 (Q-W): Start trial and Schedule are refused on a card whose video is Posted (" + posted.body.error + ", " + postedS.body.error + ")");
+
+  // The morning rule (Q-N): from 06:00 US Eastern on the date, any time once it has passed; never before; never when a
+  // person moved the video off Scheduled; the system writes its history line.
+  const V2m = await import("../supabase/functions/trial-reels/v2.mjs");
+  const et = (V2m.easternNow as (n: number) => { date: string })(Date.now()).date;
+  const yesterday = new Date(Date.parse(et + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.parse(et + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+  for (const [pid, date, status] of [["pm1", yesterday, "Scheduled"], ["pm2", tomorrow, "Scheduled"], ["pm3", yesterday, "In Progress"]]) {
+    tables.calendar_posts.push(card(pid, { scheduled_date: date, video_status: status }));
+    tables.studio_trial_versions.push(row(pid, "A", all()), row(pid, "B", all()));
+    await on(pid);
+    sw(pid).scheduled_at = T0;
+  }
+  const m1 = await step({ action: "read", post_id: "pm1" });
+  const m1rows = tables.studio_trial_versions.filter((r) => r.post_id === "pm1");
+  ok(m1.body.ok === true && m1rows.every((r) => r.status === "on trial" && r.trial_ends_at === null),
+    "step 4 (Q-N): a staff read of a card scheduled for a past date starts the trial");
+  ok(tables.calendar_post_events.some((e) => e.post_id === "pm1" && String(e.actor) === "system: trial date"), "step 4 (L8): the morning start's history line is the system's, not the reader's");
+  await step({ action: "list", post_id: "" });
+  ok(tables.studio_trial_versions.filter((r) => r.post_id === "pm2").every((r) => r.status === "waiting"), "step 4: a card scheduled for tomorrow does not start");
+  ok(tables.studio_trial_versions.filter((r) => r.post_id === "pm3").every((r) => r.status === "waiting"), "step 4 (2.2 item 4): a card whose video was moved off Scheduled does not start");
+  tables.calendar_posts.push(card("pm4", { scheduled_date: yesterday, video_status: "Scheduled" }));
+  tables.studio_trial_versions.push(row("pm4", "A", all()), row("pm4", "B", all()));
+  await on("pm4");
+  sw("pm4").scheduled_at = T0;
+  await step({ action: "list", post_id: "" });
+  ok(tables.studio_trial_versions.filter((r) => r.post_id === "pm4").every((r) => r.status === "on trial"), "step 4: the list starts a due trial too (the Calendar's read)");
+  const ro = await call({ action: "list_many", clients: ["fixtureclient"], readonly: true });
+  ok(ro.body.ok === true, "step 4: Production's readonly list still answers");
+
+  // A v1 card has no Schedule.
+  tables.calendar_posts.push(card("pv14"));
+  tables.studio_trial_versions.push(row("pv14", "A", all()), row("pv14", "B", all()));
+  await step({ action: "switch_set", enabled: true, post_id: "pv14" });
+  Object.assign(sw("pv14"), { rules: "v1", card_letter: "A" });
+  const v1s = await step({ action: "schedule", post_id: "pv14" });
+  ok(v1s.status === 409 && v1s.body.error === "not_v2", "step 4: Schedule on a v1 card is refused (not_v2)");
+  delete extraHeaders["x-syncview-actor"];
 }
 
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));

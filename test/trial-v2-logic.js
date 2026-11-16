@@ -411,6 +411,52 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.revisionCheck(Object.assign({}, RV, { parts: restarted }), { part: 'caption', rev: 3 }, { v2: true }), 'conflict', 'revision: a restart raises the part\'s rev, so a write made before it is a conflict');
   }
 
+  // Step 4 (3.4, Q-N, 16.6): the morning rule, Start trial, Schedule and Unschedule, Kasper's member ids.
+  {
+    const at = (iso) => Date.parse(iso);
+    const base = { scheduledAt: '2026-11-10T10:00:00Z', scheduledDate: '2026-11-14', cardStatus: 'Scheduled' };
+    // 14 Nov 2026 is EST (UTC-5): 06:00 ET is 11:00 UTC.
+    eq(V.morningDue({ ...base, nowMs: at('2026-11-14T10:59:00Z') }), false, 'morning (Q-N): 05:59 US Eastern on the date: not yet');
+    eq(V.morningDue({ ...base, nowMs: at('2026-11-14T11:00:00Z') }), true, 'morning (Q-N): 06:00 US Eastern on the date: starts');
+    eq(V.morningDue({ ...base, nowMs: at('2026-11-16T03:00:00Z') }), true, 'morning (L8): any hour once the date has passed ("on or before", never "equals")');
+    eq(V.morningDue({ ...base, nowMs: at('2026-11-13T23:00:00Z') }), false, 'morning: the day before: no');
+    eq(V.morningDue({ ...base, scheduledDate: '2026-07-14', nowMs: at('2026-07-14T10:00:00Z') }), true, 'morning: daylight saving (EDT, UTC-4): 06:00 ET is 10:00 UTC');
+    eq(V.morningDue({ ...base, scheduledAt: null, nowMs: at('2026-11-16T12:00:00Z') }), false, 'morning: not scheduled from the strip: no');
+    eq(V.morningDue({ ...base, cardStatus: 'In Progress', nowMs: at('2026-11-16T12:00:00Z') }), false, 'morning (2.2 item 4): video moved off Scheduled: no');
+    eq(V.morningDue({ ...base, scheduledDate: '14/11/2026', nowMs: at('2026-11-16T12:00:00Z') }), false, 'morning: an unreadable date: no');
+    eq(V.isScheduled({ scheduled_at: 'x' }, { video_status: 'Approved' }), true, 'scheduled (#2648): scheduled_at alone');
+    eq(V.isScheduled({}, { video_status: 'Posted' }), true, 'scheduled: the card Posted');
+    eq(V.isScheduled(null, { video_status: 'Client Approval' }), false, 'scheduled: neither');
+
+    const okP = () => ({ smm_ok_at: 't', kasper_ok_at: 't', client_ok_at: 't', rev: 0 });
+    const allOk = { video: okP(), thumbnail: okP(), caption: okP() };
+    const SA = [v('A', { parts: allOk }), v('B', { parts: allOk }), v('C', { status: 'dropped' })];
+    const st = V.trialStartPatchesV2(SA, { now: 'N', cardLetter: 'A' });
+    eq(st.patches.map((c) => c.letter + ':' + c.patch.status + ':' + c.patch.trial_ends_at), ['A:on trial:null', 'B:on trial:null'], 'start: every counted version On trial, no 24 h end; a dropped one stays dropped');
+    eq(V.trialStartPatchesV2([v('A', { parts: allOk, status: 'on trial' }), v('B', { parts: allOk })], { now: 'N', cardLetter: 'A' }).patches, [], 'start: already on trial: nothing (never started twice)');
+    const one = V.trialStartPatchesV2([v('A', { parts: allOk }), v('B', { status: 'dropped' })], { now: 'N', cardLetter: 'A' });
+    eq([one.error, one.gate.reason], ['needs_two', 'needs_two'], 'start: one counted version is refused (a trial of one is a plain post)');
+    const unap = V.trialStartPatchesV2([v('A', { parts: allOk }), v('B', { caption: 'B own words', parts: { video: okP(), thumbnail: okP(), caption: part({}) } })], { now: 'N', cardLetter: 'A' });
+    eq([unap.error, unap.gate.letter, unap.gate.part], ['not_all_approved', 'B', 'caption'], 'start: an unapproved version is refused, named with its part');
+    const pass = V.trialStartPatchesV2([v('A', { parts: allOk }), v('B', { parts: allOk }), v('C', { parts: allOk, client_pass_at: 't' })], { now: 'N', cardLetter: 'A' });
+    eq([pass.error, pass.gate.reason, pass.gate.letter], ['not_all_approved', 'passed', 'C'], 'start (H1): a version the client passed on blocks until dropped or asked again');
+    eq(V.trialStartPatchesV2([v('A', { parts: allOk, status: 'winner' }), v('B', { parts: allOk })], { now: 'N' }).error, 'winner_picked', 'start: refused after a winner');
+    eq(V.trialStartPatchesV2(SA, { now: 'N', closed: true }).error, 'trial_closed', 'start: refused on a trial ended without a winner');
+
+    const sch = (o) => V.scheduleCheckV2(SA, Object.assign({ schedule: true, sw: {}, card: { video_status: 'Approved' }, cardLetter: 'A', now: 'N' }, o));
+    eq(sch({}).patch, { scheduled_at: 'N' }, 'schedule: the gate passes: scheduled_at is written');
+    eq(sch({ sw: { scheduled_at: 'old' } }).patch, {}, 'schedule: already scheduled: nothing to write');
+    eq(sch({ card: { video_status: 'Posted' } }).error, 'card_posted', 'schedule (Q-W): refused on a Posted card');
+    eq(sch({ sw: { trial_closed_at: 't' } }).error, 'trial_closed', 'schedule: refused on a closed trial');
+    eq(V.scheduleCheckV2([v('A', { parts: allOk }), v('B')], { schedule: true, sw: {}, card: {}, cardLetter: 'A', now: 'N' }).error, 'not_all_approved', 'schedule: held on the server by the gate');
+    eq(sch({ schedule: false, sw: { scheduled_at: 'old' } }).patch, { scheduled_at: null }, 'unschedule: clears scheduled_at');
+    eq(V.scheduleCheckV2([v('A', { parts: allOk, status: 'on trial' }), v('B', { parts: allOk, status: 'on trial' })], { schedule: false, sw: { scheduled_at: 'x' }, card: {}, now: 'N' }).error, 'trial_running', 'unschedule: refused once the trial runs');
+
+    eq(V.kasperMemberIds({ member_ids: ['0000AAAA-0000-4000-8000-000000000001', 'Kasper', 7] }), ['0000aaaa-0000-4000-8000-000000000001'], 'Kasper: member ids only, never a name');
+    eq(V.kasperMemberIds(null), [], 'Kasper: no flag, no ids (no admin is refused)');
+    eq(V.KASPER_ACTIONS.slice().sort(), ['schedule', 'trial_clear', 'trial_start', 'unschedule', 'winner_undo'], 'Kasper: Clear, Schedule, Unschedule and Start (and Clear\'s action name)');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

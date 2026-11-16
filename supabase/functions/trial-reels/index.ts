@@ -89,7 +89,8 @@ type Change = { id: string; letter: string; from: string; patch: JsonMap; from_w
 type Principal = { kind: "staff" | "client"; actor: string; role: string; source: string };
 
 class Refusal extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  // extra: what the page needs to say why (the gate's reason, version and part), never anything about another client.
+  constructor(readonly status: number, readonly code: string, readonly extra: JsonMap | null = null) {
     super(code);
   }
 }
@@ -155,6 +156,7 @@ async function assertSwitchOn(supabase: SupabaseClient, client: string): Promise
    answers it. The cards are read side by side; a card that cannot be read is left out, as before. */
 async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap[], who: Principal, readonly = false): Promise<JsonMap> {
   const flagOn = begun(v2FlagOn(supabase, client));
+  const startOn = begun(v2StartOn(supabase, client));
   const listed = await Promise.all(rows.map(async (sw) => {
     const id = clean(sw.post_id, 120);
     const versionsP = begun(readVersions(supabase, client, id, sw.winner_letter));
@@ -163,13 +165,13 @@ async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap
     const [first, link] = await Promise.all([versionsP, mainLink(supabase, card)]);
     // A readonly list (Production's, plan 3.5, round 9 M5) writes nothing at all: no decision, heal or start.
     const read = readonly ? first : await decideIfDue(supabase, client, id, sw, first, card, link, flagOn);
-    if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(read, { client: who.kind === "client", link, card, sw }) }] as const;
+    if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(read, { client: who.kind === "client", link, card, sw, startOn: await startOn }) }] as const;
     if (who.kind === "staff") await healMain(supabase, client, id, read, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
     // The Posted auto-start is the v1 rule (3.4): a v2 trial starts only by Start trial or the morning rule (step 4).
-    const { versions, winner } = isV2(sw) ? { versions: read, winner: sw.winner_letter }
+    const { versions, winner } = isV2(sw) ? { versions: await startIfMorning(supabase, client, id, read, card, sw, link, startOn), winner: sw.winner_letter }
       : await startIfPosted(supabase, client, id, read, card, who, sw.winner_letter, link);
     return [id, { enabled: true, winner_letter: winner || null,
-      ...shapeFor(versions, { client: who.kind === "client", link, card, sw }) }] as const;
+      ...shapeFor(versions, { client: who.kind === "client", link, card, sw, startOn: await startOn }) }] as const;
   }));
   const cards: JsonMap = {};
   for (const entry of listed) if (entry) cards[entry[0]] = entry[1];
@@ -224,7 +226,7 @@ async function principalFor(supabase: SupabaseClient, req: Request, client: stri
 
 async function readCard(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap> {
   const { data, error } = await supabase.from("calendar_posts")
-    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,thumbnail_url,caption,cta")
+    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
     .eq("client", client).eq("id", postId).maybeSingle();
   if (error) throw new Refusal(503, "card_unreadable");
   if (!data) throw new Refusal(404, "card_not_found");
@@ -306,16 +308,98 @@ function begun<T>(p: Promise<T>): Promise<T> {
    from its version rows and their parts, never from the card's status (v2.mjs readShapeV2); every other card (rules
    v1 or null, 21.5) reads exactly as before. Nothing writes rules = 'v2' until step 2 decides it. */
 const isV2 = (sw: JsonMap | null | undefined) => !!sw && sw.rules === "v2";
-function shapeFor(versions: Version[], o: { client: boolean; link: string; card: JsonMap; sw: JsonMap | null | undefined }): JsonMap {
+function shapeFor(versions: Version[], o: { client: boolean; link: string; card: JsonMap; sw: JsonMap | null | undefined; startOn?: boolean }): JsonMap {
   if (!isV2(o.sw)) return readShape(versions, { client: o.client, mainLink: o.link, cardStatus: o.card.video_status, card: o.card }) as JsonMap;
   const base = readShape(versions, { client: o.client, mainLink: o.link, cardStatus: null, card: o.card });
-  return V2.readShapeV2(base, versions, { client: o.client, cardLetter: clean(o.sw!.card_letter, 1) || null, card: v2Card(o.card), mainLink: o.link }) as JsonMap;
+  const cardLetter = clean(o.sw!.card_letter, 1) || null;
+  const out = V2.readShapeV2(base, versions, { client: o.client, cardLetter, card: v2Card(o.card), mainLink: o.link }) as JsonMap;
+  // Step 4 (#2648): the page's notes-only check reads the server's own answer, so a card with scheduled_at set and its
+  // status not yet Scheduled offers the client no Ask for a change and no "Not this one".
+  out.scheduled = V2.isScheduled(o.sw, o.card) as unknown as boolean;
+  if (!o.client) {
+    // The strip (step 4): the Schedule and Start gate with its one reason, when it was scheduled from the strip,
+    // whether the trial ended without a winner, and whether Start trial is switched on for this client (16.5).
+    out.gate = V2.gate(versions, { cardLetter: cardLetter || "A", current: currentOf(versions, o.card, cardLetter, o.link) }) as unknown as JsonMap;
+    out.scheduled_at = o.sw!.scheduled_at || null;
+    out.trial_closed = !!o.sw!.trial_closed_at;
+    out.start_on = o.startOn === true;
+  }
+  return out;
+}
+/* What each version's parts are now, as the server reads them (v2.mjs currentValues): the gate reads approvals against
+   it, as readShapeV2 does. */
+function currentOf(versions: Version[], card: JsonMap, cardLetter: string | null, link: string): JsonMap {
+  return Object.fromEntries(versions.map((v) => [v.letter, V2.currentValues(v, versions, { card: v2Card(card), cardLetter: cardLetter || "A", mainLink: link })]));
 }
 /* Step 2: is the v2 switch (trial_versions_v2) on for this client? Read once per request. */
 async function v2FlagOn(supabase: SupabaseClient, client: string): Promise<boolean> {
   const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", FIELDS_FLAG_KEY).maybeSingle();
   return !error && flagAllows(data && (data as JsonMap).value, client);
 }
+/* Step 4's own sub-switch (plan 16.5): Start trial and the morning rule run only for a client trial_versions_v2_start
+   lists, until step 5 (the winner) merges. Off, a v2 trial is scheduled but never started. */
+const START_FLAG_KEY = "trial_versions_v2_start";
+async function v2StartOn(supabase: SupabaseClient, client: string): Promise<boolean> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", START_FLAG_KEY).maybeSingle();
+  return !error && flagAllows(data && (data as JsonMap).value, client);
+}
+
+/*
+ * The morning rule (plan 3.4, Q-N): on a staff or client read of a v2 card, from 06:00 US Eastern on its scheduled date
+ * (or any time once the date has passed), every counted version goes On trial, if the gate passes. Never from the
+ * Post tab. Its history line is the system's, not the reader's (review L8). Idempotent: a card already on trial is not
+ * started twice, and a refused write leaves the versions as read (the next read tries again). A failure is logged
+ * server-side with the card id and reason (the watchdog signal step 1a names), never shown to the reader.
+ */
+const SYSTEM: Principal = { kind: "staff", actor: "system: trial date", role: "system", source: FN };
+async function startIfMorning(supabase: SupabaseClient, client: string, postId: string, versions: Version[], card: JsonMap, sw: JsonMap,
+  link: string, startOn: Promise<boolean>): Promise<Version[]> {
+  if (sw.winner_letter || sw.trial_closed_at || sw.enabled !== true) return versions;
+  if (versions.some((v) => v.status === "on trial" || v.status === "winner")) return versions;
+  if (!V2.morningDue({ scheduledAt: sw.scheduled_at, scheduledDate: card.scheduled_date, cardStatus: card.video_status, nowMs: Date.now() })) return versions;
+  if (!(await startOn)) return versions;
+  const cardLetter = clean(sw.card_letter, 1) || "A";
+  const now = new Date().toISOString();
+  const r = V2.trialStartPatchesV2(versions, { now, cardLetter, current: currentOf(versions, card, cardLetter, link) });
+  if (r.error || !(r.patches || []).length) {
+    if (r.error) console.warn(JSON.stringify({ fn: FN, morning: "not_started", post_id: postId, reason: r.error, letter: (r.gate as JsonMap | undefined)?.letter || null }));
+    return versions;
+  }
+  try {
+    await applyChanges(supabase, versions, r.patches as Change[], now);
+  } catch (e) {
+    console.warn(JSON.stringify({ fn: FN, morning: "write_refused", post_id: postId, code: e instanceof Refusal ? e.code : "error" }));
+    return versions;
+  }
+  const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, r.patches as Change[], SYSTEM, now, "trial_start"));
+  if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+  announce(client, postId);
+  return await readVersions(supabase, client, postId, sw.winner_letter);
+}
+
+/* Kasper and Clear, Schedule, Unschedule, Start (decided 10 Nov): refused by roster member id (v2.mjs kasperMemberIds),
+   resolved from the verified staff key's role and the page's actor exactly as the Production gateway resolves it. */
+function normalizeActor(value: unknown): string {
+  let text = clean(value, 200).toLowerCase();
+  try { text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (_e) { /* exact ASCII names still match */ }
+  return text.replace(/[^a-z0-9@.]+/g, "");
+}
+async function assertNotKasper(supabase: SupabaseClient, req: Request, principal: Principal): Promise<void> {
+  if (principal.kind !== "staff") return;
+  const { data: flag, error: flagError } = await supabase.from("syncview_runtime_flags").select("value").eq("key", "trial_reels_kasper_members").maybeSingle();
+  if (flagError) throw new Refusal(503, "switch_unreadable");
+  const ids = V2.kasperMemberIds(flag && (flag as JsonMap).value) as unknown as string[];
+  if (!ids.length) return;
+  const actor = normalizeActor(req.headers.get("x-syncview-actor"));
+  if (!actor) throw new Refusal(403, "roster_actor_required");
+  const { data, error } = await supabase.from("team_members").select("id,name,role,active").eq("active", true);
+  if (error) throw new Refusal(503, "roster_lookup_unavailable");
+  const keyRole = clean(principal.role, 20).toLowerCase();
+  const matches = ((data || []) as JsonMap[]).filter((m) => normalizeActor(m.name) === actor && clean(m.role, 20).toLowerCase() === keyRole);
+  if (matches.length !== 1) throw new Refusal(403, "roster_actor_not_unique");
+  if (ids.includes(clean(matches[0].id, 80).toLowerCase())) throw new Refusal(403, "kasper_not_allowed");
+}
+
 /*
  * Step 2 (plan 2.2, Q-P): a card's rules are decided once, on its first read under the v2 switch, from its state at that
  * moment (v2.mjs decideRules), and written with the conversion's parts in one transaction (trial_rules_decide, only if
@@ -550,6 +634,8 @@ Deno.serve(async (req: Request) => {
     const swP = one ? begun(readSwitch(supabase, client, postId)) : null;
     const rowsP = one ? begun(readVersionRows(supabase, client, postId)) : null;
     const linkP = cardP ? begun(cardP.then((c) => mainLink(supabase, c))) : null;
+    // Step 4's sub-switch, read with everything else so it adds no wait (only a v2 card looks at it).
+    const startOnP = one ? begun(v2StartOn(supabase, client)) : null;
     const listP = one ? null : begun(Promise.resolve(supabase.from("trial_reel_cards").select("*").eq("client", client).eq("enabled", true)));
     principal = await principalP;
     if (principal.kind === "client" && !CLIENT_ACTIONS.includes(action)) throw new Refusal(403, "staff_only");
@@ -613,11 +699,67 @@ Deno.serve(async (req: Request) => {
     const read = await decideIfDue(supabase, client, postId, sw, settleWinner(await rowsP!, sw.winner_letter) as Version[], card, link,
       begun(v2FlagOn(supabase, client)));
     if (principal.kind === "staff") await healMain(supabase, client, postId, read, link, principal, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
-    const auto = isV2(sw) ? { versions: read, winner: sw.winner_letter }
+    const auto = isV2(sw) ? { versions: await startIfMorning(supabase, client, postId, read, card, sw, link, startOnP!), winner: sw.winner_letter }
       : await startIfPosted(supabase, client, postId, read, card, principal, sw.winner_letter, link);
     const versions = auto.versions;
     if (auto.winner !== sw.winner_letter) sw.winner_letter = auto.winner;
-    const shape = () => shapeFor(versions, { client: principal!.kind === "client", link, card, sw });
+    const startOn = isV2(sw) ? await startOnP! : false;
+    const shape = () => shapeFor(versions, { client: principal!.kind === "client", link, card, sw, startOn });
+
+    /*
+     * Step 4 (plan 3.4, 16.6): Schedule, Unschedule and Start trial on a v2 card, from the trial strip (SMM and admin;
+     * never an editor, staffAllows; never Kasper's member, assertNotKasper). The gate is held here, not only by the
+     * button. Schedule and Unschedule write only the switch row's scheduled_at; Start puts every counted version On
+     * trial with no 24 h end and sets scheduled_at in the same request when it is empty (round 21 M2). Start runs only
+     * for a client the sub-switch trial_versions_v2_start lists (16.5). The placement push that follows is the
+     * reconcile's (2.2), not this action's.
+     */
+    if (action === "schedule" || action === "unschedule" || (action === "trial_start" && isV2(sw))) {
+      if (!isV2(sw)) throw new Refusal(409, "not_v2");
+      await assertNotKasper(supabase, req, principal);
+      const cardLetter = clean(sw.card_letter, 1) || "A";
+      const current = currentOf(versions, card, cardLetter, link);
+      let starts: Change[] = [];
+      let swPatch: JsonMap = {};
+      if (action === "trial_start") {
+        if (!startOn) throw new Refusal(409, "start_off");
+        if (clean(card.video_status, 40) === "Posted") throw new Refusal(409, "card_posted");
+        const r = V2.trialStartPatchesV2(versions, { now, cardLetter, current, closed: !!sw.trial_closed_at });
+        if (r.error) throw new Refusal(409, r.error, r.gate ? { gate: r.gate as JsonMap } : null);
+        starts = (r.patches || []) as Change[];
+        if (!sw.scheduled_at) swPatch = { scheduled_at: now };
+      } else {
+        const r = V2.scheduleCheckV2(versions, { schedule: action === "schedule", sw, card, cardLetter, current, now });
+        if (r.error) throw new Refusal(409, r.error, r.gate ? { gate: r.gate as JsonMap } : null);
+        swPatch = (r.patch || {}) as JsonMap;
+      }
+      // The versions first: a version that moved since this read refuses the whole start (conflict), and then the
+      // switch row was never touched.
+      await applyChanges(supabase, versions, starts, now);
+      if (Object.keys(swPatch).length) {
+        const { error } = await supabase.from("trial_reel_cards").update({ ...swPatch, updated_at: now, updated_by: principal.actor })
+          .eq("client", client).eq("post_id", postId);
+        if (error) {
+          await undoWritten(supabase, versions, [...starts], now);
+          throw new Refusal(500, "write_failed");
+        }
+        Object.assign(sw, swPatch);
+      }
+      const ledger = async () => {
+        const rows = starts.length ? ledgerRows(client, postId, starts, principal!, now, "trial_start")
+          : Object.keys(swPatch).length ? [{ client, post_id: postId, ts: now, actor: principal!.actor, role: principal!.role,
+            action: action === "schedule" ? "trial_schedule" : "trial_unschedule", component: "video", source: FN,
+            payload: { scheduled_date: clean(card.scheduled_date, 10) || null } }] : [];
+        if (!rows.length) return;
+        const { error } = await supabase.from("calendar_post_events").insert(rows);
+        if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      };
+      const [after] = await Promise.all([readVersions(supabase, client, postId, sw.winner_letter), ledger()]);
+      outcome = "ok";
+      if (starts.length || Object.keys(swPatch).length) announce(client, postId);
+      return json({ ok: true, changed: starts.map((c) => c.letter), winner_letter: sw.winner_letter || null,
+        ...shapeFor(after, { client: false, link, card, sw, startOn }) });
+    }
 
     if (action === "version_add") {
       const r = addVersion(versions, body.link, link);
@@ -629,7 +771,7 @@ Deno.serve(async (req: Request) => {
       outcome = "ok";
       announce(client, postId);
       return json({ ok: true, changed: [r.letter], winner_letter: sw.winner_letter || null,
-        ...shapeFor(after, { client: principal.kind === "client", link, card, sw }) });
+        ...shapeFor(after, { client: principal.kind === "client", link, card, sw, startOn }) });
     }
 
     if (action === "versions_import") {
@@ -670,7 +812,7 @@ Deno.serve(async (req: Request) => {
       outcome = "ok";
       if (updates.length || added.length) announce(client, postId);
       return json({ ok: true, changed: [...updates, ...added].map((c) => c.letter), restarted: plan.replacesAnswered || [], winner_letter: sw.winner_letter || null,
-        ...shapeFor(after, { client: principal.kind === "client", link, card, sw }) });
+        ...shapeFor(after, { client: principal.kind === "client", link, card, sw, startOn }) });
     }
 
     if (action === "read") {
@@ -789,8 +931,8 @@ Deno.serve(async (req: Request) => {
       if (r.error || !r.patch) throw new Refusal(400, r.error || "version_not_change_asked");
       const v = versions.find((x) => x.letter === letter)!;
       changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
-    } else if (isV2(sw) && ["trial_start", "winner_set", "winner_undo"].includes(action)) {
-      // Start trial, the pick and Clear on a v2 card arrive with steps 4 and 5 (the gate, Schedule, the swap).
+    } else if (isV2(sw) && ["winner_set", "winner_undo"].includes(action)) {
+      // The pick and Clear on a v2 card arrive with step 5 (the swap).
       throw new Refusal(409, "not_available_yet");
     } else if (action === "trial_start") {
       // The trial starts by itself once the card is Posted (above); asked for before that, it is refused.
@@ -830,14 +972,14 @@ Deno.serve(async (req: Request) => {
       if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
     };
     const [after] = await Promise.all([afterP, ledger()]);
-    const fresh = shapeFor(after, { client: principal.kind === "client", link, card, sw });
+    const fresh = shapeFor(after, { client: principal.kind === "client", link, card, sw, startOn });
     outcome = "ok";
     if (changes.length || action === "winner_set" || action === "winner_undo") announce(client, postId);
     return json({ ok: true, changed: changes.map((c) => c.letter), ...extra, ...fresh });
   } catch (e) {
     if (e instanceof Refusal) {
       outcome = "refused:" + e.code;
-      return json({ ok: false, error: e.code }, e.status);
+      return json({ ok: false, error: e.code, ...(e.extra || {}) }, e.status);
     }
     const auth = browserWriteAuthResponse(e);
     if (auth) {

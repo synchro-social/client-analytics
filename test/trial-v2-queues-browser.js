@@ -52,7 +52,7 @@ const TITLE = cards('smm')[0].name;
     thumbnail_url: l === 'A' ? null : 'https://e.example/fixture-v2-' + l + '.jpg', caption: l === 'A' ? null : 'Version ' + l + ' words.', parts });
   const ALL = allP(stamped('smm', 'kasper', 'client'));
 
-  async function run({ mode, cardStatus, versions, rules, width, trialDelayMs }) {
+  async function run({ mode, cardStatus, versions, rules, width, trialDelayMs, scheduled }) {
     const flagValues = { trial_reels_pages: { clients: [SLUG] }, trial_versions_v2: { clients: [SLUG] } };
     const t = await open(browser, origin, Object.assign({ stage: mode === 'client' ? 'client' : mode, flags: 'on', flagValues, linkedParts: true },
       mode !== 'client' ? { staff: STAFF } : {}, width ? { width, height: 844 } : {}));
@@ -69,6 +69,8 @@ const TITLE = cards('smm')[0].name;
       const card = { thumbnail_url: null, caption: 'The card caption.' };
       const base = L.readShape(versions, { client, mainLink: versions[0].frame_url, cardStatus: rules === 'v2' ? null : cardStatus, card });
       const shape = Object.assign({ enabled: true, winner_letter: null }, rules === 'v2' ? V.readShapeV2(base, versions, { client, cardLetter: 'A' }) : base);
+      // Step 4 (#2648): trial-reels says whether a v2 card is scheduled (its switch row's scheduled_at, or the card's status).
+      if (rules === 'v2') shape.scheduled = !!scheduled || ['Scheduled', 'Posted'].includes(cardStatus);
       const reply = (o) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(o) });
       // A slow trial read (live, 10 Nov: about 7 s for every client at once, past Kasper's 4 s wait).
       if (trialDelayMs && (b.action === 'list' || b.action === 'list_many')) await sleep(trialDelayMs);
@@ -142,6 +144,10 @@ const TITLE = cards('smm')[0].name;
     // (The client link shows B alone here, the one version waiting on them, so there are no version tabs to open on.)
     { name: 'client, card Scheduled, B sent back to the client', mode: 'client', cardStatus: 'Scheduled', notesOnly: true,
       versions: [ver('A', ALL), ver('B', allP(stamped('smm', 'kasper'))), ver('C', ALL)], v2: true, v1: null, approve: true },
+    // Step 4 (#2648, found live on 10 Nov): Schedule writes scheduled_at before the card's status says Scheduled. The
+    // client link must read the server's `scheduled`, or it offers a change the server refuses (card_scheduled).
+    { name: 'client, card Approved, scheduled from the strip, B sent back to the client', mode: 'client', cardStatus: 'Approved', scheduled: true, notesOnly: true,
+      versions: [ver('A', ALL), ver('B', allP(stamped('smm', 'kasper'))), ver('C', ALL)], v2: true, v1: null, approve: true },
     { name: 'SMM, card Approved, only B\'s caption restarted (video approved)', mode: 'smm', cardStatus: 'Approved',
       versions: [ver('A', ALL), ver('B', { video: ALL.video, thumbnail: ALL.thumbnail, caption: part() })], v2: true, v1: null, opens: 'B', approve: true },
     { name: 'SMM, card at For SMM Approval, every version past the SMM', mode: 'smm', cardStatus: 'For SMM Approval',
@@ -151,7 +157,7 @@ const TITLE = cards('smm')[0].name;
   try {
     for (const width of [1440, 390]) {
       for (const c of CASES) {
-        const a = await run({ mode: c.mode, cardStatus: c.cardStatus, versions: c.versions, rules: 'v2', width: width === 1440 ? 0 : width, trialDelayMs: c.trialDelayMs });
+        const a = await run({ mode: c.mode, cardStatus: c.cardStatus, versions: c.versions, rules: 'v2', width: width === 1440 ? 0 : width, trialDelayMs: c.trialDelayMs, scheduled: c.scheduled });
         ok(a.listed === c.v2, `${width} v2 ${c.name}: ${c.v2 ? 'listed' : 'not listed'} (${a.listed ? 'listed' : 'not listed'})`);
         if (c.approve) ok(a.approve, `${width} v2 ${c.name}: an Approve is on screen for the waiting part`);
         if (c.notesOnly) ok(!a.ask && !a.pass, `${width} v2 ${c.name}: no Ask for a change and no "Not this one" (ask ${a.ask}, pass ${a.pass})`);
