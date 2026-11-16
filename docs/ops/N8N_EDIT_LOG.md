@@ -592,3 +592,9 @@ Why: the owner rebranded the Client Success role to Account Manager and opened a
 - Sales, Call Booked (iClosed) (`xoPqojySDriQ8Mzh`): before `026224bf-3091-4f0f-8c45-985815a07861`, after `6863e995-53ce-4b9d-8089-7b1c682c5b44` (published). Normalize Booking maps `community-manager-interview` to role `community-manager`.
 - Needs PR #2628 merged and its migration applied before a community manager capture succeeds; until then it fails at the capture step with no alert.
 Undo: restore the two "before" versions.
+
+## 2026-11-16 Shorter Account Manager and Community Manager forms (owner go in the supervisor thread)
+Why: about 55 people per role started the iClosed application and left before finishing; the owner cut both forms to six short questions (AI use, client or community experience, a portfolio link, a 60 second video). The capture gate demanded at least 10 answers for Account Manager and found the video only by the old "Record a 60 to 90 second video" wording, so the shorter form would have been ignored.
+- Hiring, Application Capture (iClosed) (`oi4BPg79dykdet6H`): before `4865c4c8-1f18-48f4-afea-c9ef82f1bbc0`, after `3dab9984-3ad4-4e2a-8b3d-835ce15a2913` (DRAFT; publishing from the session was blocked, the owner presses Publish). Normalize + hard gate: Account Manager and Community Manager need at least 5 answers (Video Editor keeps 10); the video answer is also found by any "Record a ... video" question. Old forms still pass.
+- Order: publish this, then change the two iClosed forms, then send one test application per role (a +hirecheck email) and check it lands in SyncView with Kasper's alert.
+Undo: publish version `4865c4c8`.
