@@ -39,7 +39,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   const T0 = '2026-11-10T10:00:00.000Z';
   const okP = () => Object.assign(V.emptyPart(), { smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0 });
   const tw = () => Object.assign(V.emptyPart(), { change: { by: 'smm', note: 'Shorter', at: T0, needs_client: true }, rev: 1 });
-  const T = { winner: null, calls: [], rules: 'v2', many: [] };
+  const T = { winner: null, calls: [], rules: 'v2', many: [], v2Clients: ['fixtureclient'] };
   const versions = () => {
     const vs = [
       { id: 'vA', letter: 'A', status: 'waiting', parts: { video: okP(), thumbnail: okP(), caption: okP() } },
@@ -57,7 +57,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const raw = u.searchParams.get('key') || '';
     const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
     const rows = keys.filter((k) => k !== 'client_comment_gateway_enabled' && k !== 'calendar_card_write_clients').map((k) => ({ key: k,
-      value: ['trial_reels_pages', 'trial_versions_v2'].includes(k) ? { clients: ['fixtureclient'] }
+      value: k === 'trial_reels_pages' ? { all: true } : k === 'trial_versions_v2' ? { clients: T.v2Clients }
         : k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: ['fixtureclient'] } : { enabled: false } }));
     return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(rows) });
   });
@@ -150,6 +150,15 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     p = await props(page);
     ok(!p.words && p.label !== 'Trial · 4 versions' && !(await rowWords(page, 'del_vid_1')), `${label}: after a winner, today's Status and row (${p.label})`);
     await page.close();
+    // A client not on trial_versions_v2 (trial reels on for every client, as live): Production sends no list_many at
+    // all, exactly as before step 5b (supervisor review of !22).
+    T.v2Clients = ['someotherclient']; T.many = []; T.rules = 'v2';
+    page = await open(w, h, 'del_vid_1');
+    p = await props(page);
+    await sleep(500);
+    ok(T.many.length === 0 && !p.words && !(await rowWords(page, 'del_vid_1')), `${label}: a client not on trial_versions_v2 sends no list_many and keeps today's row and Status (${T.many.length} reads)`);
+    await page.close();
+    T.v2Clients = ['fixtureclient'];
     // A v1 trial card keeps today's row and Status.
     T.winner = null; T.rules = 'v1';
     page = await open(w, h, 'del_vid_1');
