@@ -92,6 +92,7 @@
     "trial-version-fields-migration.js",
     "trial-v2-migration.js",
     "trial-v2-logic.js",
+    "trial-route-gate-source.js",
     "trial-reels-role-matrix.js",
     "trial-version-status-logic.js",
     "trial-version-status-live-check.js",
@@ -2596,6 +2597,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Plan row V3: behind trial_versions_v2 each version shows its own thumbnail and caption (Same as the card when empty, the card's own on the version on the card), a caption or thumbnail saves through version_fields_set for that letter only, an http thumbnail is refused before anything is sent, Escape sends nothing, and a winner's thumbnail and caption go onto the card through today's card save with Undo putting the card's back, at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-version-fields-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-route-gate-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Trial version card step 1b (the route gate): on the client link with trial_versions_v2 on, a client's change-request root on a v2 trial card writes no status while a v1 card still moves to Tweaks Needed; a client's caption edit on a v2 card saves its words and tells the team with no approve, a card that is not v2 is approved once as today; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-route-gate-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

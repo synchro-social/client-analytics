@@ -94,6 +94,16 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     }, 0);
 
     /* The trial shape of one card for the review page, or null for today's page. Samples have no trial. */
+    // Trial version card, step 1b (the route gate, 189 svTrialRouted): does this page's read say the card is a v2 trial card
+    // with no winner? false while unread.
+    function svTrialReviewIsV2(post) {
+        if (!post || !post.id) return false;
+        const e = _trv[_trvSlug(post.client || '')];
+        const s = e && e.cards && e.cards[post.id];
+        return !!(s && s.enabled && s.rules === 'v2' && !s.winner_letter);
+    }
+    // Asked for by name from the core bundle (189), which loads before this chunk and cannot import it.
+    if (typeof window !== 'undefined') window.svTrialReviewIsV2 = svTrialReviewIsV2;
     function svTrialReviewShape(post, mode, item) {
         if (!post || !post.id || (item && item._sxr)) return null;
         const slug = _trvSlug(post.client || (item && item.client) || '');

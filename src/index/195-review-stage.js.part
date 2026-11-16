@@ -18,7 +18,7 @@ import { svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialRevi
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialReviewWanted, svTrialV2Waits } from './189-trial-reels-card.js';
+import { svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
        of 2026-10-16: no part list on the left (the step bar shows each part's state), the date at the stage's top
@@ -3869,6 +3869,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.mode === 'kasper') {
             const it = _rsItem(m);
             if (!it || !it.post || it.post.video_status === 'Tweaks Needed') return;
+            // Step 1b: on a v2 trial card the version's change is in trial-reels; the card moves through the route writer.
+            if (svTrialRouted(it.post)) return;
             it.post.video_status = 'Tweaks Needed';
             it.post.status = computeOverallStatus(it.post);
             _calClearStaleApprovals(it.post, null);
@@ -4008,7 +4010,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 const it = _rsItem(m);
                 if (!it._drafts) it._drafts = { video: '', graphic: '', caption: '' };
                 it._drafts[comp] = text;
-                if (opts.keepStatus) window._kasperRequestTweakComp(m.id, comp, !!opts.aat, { keepStatus: true });
+                // Step 1b: Approve after tweaks on a v2 trial card sends Kasper's note and moves no status (the route
+                // writer does, step 4): the keep-status path, which takes the same note.
+                if (opts.keepStatus || (opts.aat && svTrialRouted(m.post))) window._kasperRequestTweakComp(m.id, comp, !!opts.aat, { keepStatus: true });
                 else if (opts.aat) window._kasperApproveAfterTweaksComp(m.id, comp); else window._kasperRequestTweakComp(m.id, comp);
             }
         } else {
@@ -4416,6 +4420,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 const t0 = Date.now(), pkey = m.id + '|' + k;
                 const approve = () => {
                     if (R.S !== S) return;
+                    // Step 1b: on a v2 trial card the caption is saved and the team is told; the caption part's status
+                    // moves through the route writer (step 4), not from this edit.
+                    if (svTrialRouted(m.post)) return;
                     if (_calReviewState.saving[pkey] && Date.now() - t0 < RS_PRE_MS) { setTimeout(approve, 40); return; }
                     const cur = _rsModelById(m.id);
                     const x = cur && cur.parts.find(p => p.key === k);

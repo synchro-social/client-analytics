@@ -50,7 +50,7 @@ import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComme
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
@@ -4155,6 +4155,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return false;
         if (post.status === 'Posted' || post.status === 'Scheduled') return false;
+        // Step 1b: a v2 trial card's status moves only through the route writer (189 svTrialRouted), never from here.
+        if (svTrialRouted(post)) return false;
         const which = comp || 'video';
         const subKey = which + '_status';
         let next = null;
