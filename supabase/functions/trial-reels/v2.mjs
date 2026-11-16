@@ -631,3 +631,91 @@ export function ledgerPayloadV2(before, change, { part, role } = {}) {
   return out;
 }
 
+
+/*
+ * Step 4 (plan 3.4, 16.6): Schedule, Start trial and the morning rule.
+ *
+ * Is this v2 card scheduled? The server and the page read the same answer (found live on 10 Nov, #2648): the switch
+ * row's scheduled_at, or the card's video already Scheduled or Posted (a status the bridge carried from Production).
+ */
+export function isScheduled(sw, card) {
+  return !!(sw && sw.scheduled_at) || ["Scheduled", "Posted"].includes(clean(card && card.video_status, 40));
+}
+
+/* Today's date and hour in US Eastern (daylight saving from the time zone database), the clock the morning rule and
+   the Posted robot both keep. */
+export function easternNow(nowMs) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(nowMs));
+  const get = (t) => (parts.find((p) => p.type === t) || {}).value || "";
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+}
+
+/* The first hour of the scheduled date at which the morning rule starts a trial (Q-N: 06:00 US Eastern). */
+export const MORNING_HOUR_ET = 6;
+
+/*
+ * The morning rule (3.4, Q-N): a scheduled v2 trial starts on the morning of its date, "on or before today" in US
+ * Eastern, never "equals today": from 06:00 on the date itself, at any hour once the date has passed (so a card
+ * scheduled late starts on the next read, "Starts now: the date has passed"). It needs the card's video to read
+ * Scheduled (2.2 item 4: a person who moved the video off Scheduled holds the start) and the switch row's
+ * scheduled_at. The gate is checked by the caller.
+ */
+export function morningDue({ scheduledAt, scheduledDate, cardStatus, nowMs }) {
+  if (!scheduledAt) return false;
+  if (clean(cardStatus, 40) !== "Scheduled") return false;
+  const date = clean(scheduledDate, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const et = easternNow(nowMs);
+  return date < et.date || (date === et.date && et.hour >= MORNING_HOUR_ET);
+}
+
+/*
+ * Start trial and the morning rule's one write (3.4, 16.1): every counted version that is not already in a lifecycle
+ * state goes On trial, with no 24 h end (trial_ends_at stays empty on v2; the winner can be picked any time, step 5).
+ * The gate is the Schedule gate: every live version approved by its parts or dropped, a passed version blocks, at least
+ * two counted. Already on trial: nothing to do (idempotent, so two reads never start it twice). A picked winner or a
+ * trial that ended without one is refused.
+ */
+export function trialStartPatchesV2(versions, { now, cardLetter, current, closed }) {
+  const vs = versions || [];
+  if (vs.some((v) => v.status === STATUS.winner)) return { error: "winner_picked" };
+  if (closed) return { error: "trial_closed" };
+  if (vs.some((v) => v.status === STATUS.trial)) return { patches: [] };
+  const g = gate(vs, { cardLetter, current });
+  if (!g.ok) return { error: g.reason === "needs_two" ? "needs_two" : "not_all_approved", gate: g };
+  return { patches: vs.filter((v) => counted(v) && !lifecycleOf(v))
+    .map((v) => ({ id: v.id, letter: v.letter, from: v.status, patch: { status: STATUS.trial, posted_at: now, trial_ends_at: null } })) };
+}
+
+/*
+ * Schedule and Unschedule (3.4, 2.2 item 4). Schedule needs the gate and writes only the switch row's scheduled_at;
+ * the card's date is the card's own (the page saves it as today). Unschedule clears scheduled_at, and is refused once
+ * the trial runs. Both are refused on a card whose video is Posted (Q-W: "move it back there first"), after a winner
+ * and on a closed trial. Answers { patch } for the switch row, or { error, gate }.
+ */
+export function scheduleCheckV2(versions, { schedule, sw, card, cardLetter, current, now }) {
+  const vs = versions || [];
+  if (clean(card && card.video_status, 40) === "Posted") return { error: "card_posted" };
+  if (vs.some((v) => v.status === STATUS.winner) || clean(sw && sw.winner_letter, 1)) return { error: "winner_picked" };
+  if (sw && sw.trial_closed_at) return { error: "trial_closed" };
+  if (!schedule) {
+    if (vs.some((v) => v.status === STATUS.trial)) return { error: "trial_running" };
+    return { patch: { scheduled_at: null } };
+  }
+  const g = gate(vs, { cardLetter, current });
+  if (!g.ok) return { error: g.reason === "needs_two" ? "needs_two" : "not_all_approved", gate: g };
+  return { patch: sw && sw.scheduled_at ? {} : { scheduled_at: now } };
+}
+
+/*
+ * Clear, Schedule, Unschedule and Start trial are refused for Kasper (decided 10 Nov, with #2652): he works with an
+ * admin key, so staffAllows cannot tell him from an admin. The verified staff identity's roster member id is compared
+ * with the runtime flag trial_reels_kasper_members ({"member_ids": [...]}); never a name string. No ids listed: no one
+ * is refused (the flag is how the supervisor names him; a missing flag is not a reason to refuse every admin).
+ */
+export const KASPER_ACTIONS = ["schedule", "unschedule", "trial_start", "trial_clear", "winner_undo"];
+export function kasperMemberIds(flagValue) {
+  const ids = flagValue && typeof flagValue === "object" && !Array.isArray(flagValue) && Array.isArray(flagValue.member_ids) ? flagValue.member_ids : [];
+  return ids.map((x) => clean(x, 80).toLowerCase()).filter((x) => /^[0-9a-f-]{8,}$/.test(x));
+}

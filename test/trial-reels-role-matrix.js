@@ -36,6 +36,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   for (const a of ['trial_start', 'trial_clear', 'schedule', 'unschedule']) {
     ok(!L.staffAllows('creative', a), `round 17 L3: an editor's key may not ${a}`);
   }
+  // Kasper (decided 10 Nov, with #2652): there is no Kasper key; he works with an admin key, so staffAllows cannot tell
+  // him from an admin. Clear, Schedule, Unschedule and Start are refused by his roster member id (trial_reels_kasper_members),
+  // never a name string; test/trial-reels-function-deno.ts drives the refusal through the real function.
+  const V2 = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
+  for (const a of ['schedule', 'unschedule', 'trial_start', 'trial_clear']) ok(V2.KASPER_ACTIONS.includes(a), `Kasper's member: ${a} is on the refused list (admin key or not)`);
+  ok(/action === "schedule" \|\| action === "unschedule" \|\| \(action === "trial_start" && isV2\(sw\)\)\) \{[\s\S]{0,120}await assertNotKasper\(supabase, req, principal\)/.test(src),
+    'index.ts asks assertNotKasper before Schedule, Unschedule and Start on a v2 card');
+  ok(/matches\[0\]\.id[\s\S]{0,80}kasper_not_allowed/.test(src) && !/kasper_not_allowed[\s\S]{0,40}name/i.test(src.split('async function assertNotKasper')[1].split('\n}\n')[0].replace(/m\.name/g, '')),
+    'the Kasper check compares the roster member id, not a name');
+
   // The function asks staffAllows before any staff write, so the matrix above is what a key meets.
   ok(/principal\.kind === "staff" && !staffAllows\(principal\.role, action\)\) throw new Refusal\(403, "role_not_allowed"\)/.test(src), 'index.ts refuses a staff key staffAllows does not allow (403 role_not_allowed)');
   ok(/staffAllows\(principal\.role, LIST_MANY_ACTION\)/.test(src), 'list_many asks staffAllows too');
