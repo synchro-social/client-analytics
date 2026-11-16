@@ -21,6 +21,40 @@ const CLIENT_ENTRY_PROTOCOL = "syncview-client-entry-v1";
 
 type JsonMap = Record<string, unknown>;
 
+// Every database call has its own time limit (OPEN_REPAIRS, session Ledgerproof, 2026-11-10). On 2026-11-10 at
+// 16:36:13 UTC one call's audit insert stalled inside a warm worker and never reached the database. The flag read
+// and the token lookup had both answered in 50 ms. Nothing here had a time limit, so the request hung until the
+// platform cut it at 150 s with a 504, while the browser had already given up at 8 s and shown the client "We could
+// not verify this link". The reads are now bounded, so a stall answers 503 (the browser shows Try again) well inside
+// the browser's 8 s. The audit insert is best-effort: when it is slow, the answer is sent anyway and a warning is
+// logged. Budgets: 2.5 s + 2.5 s + 1.5 s = 6.5 s, under the 8 s the browser preflight waits (src/index/260-production-refresh-boot.js.part).
+const READ_TIMEOUT_MS = 2500;
+const AUDIT_TIMEOUT_MS = 1500;
+const SLOW_STAGE_MS = 1000;
+
+class StageTimeout extends Error {
+  constructor(readonly stage: string, readonly ms: number) {
+    super(`client-token-verify ${stage} timed out after ${ms} ms`);
+  }
+}
+
+async function bounded<T>(stage: string, ms: number, run: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+  const ctl = new AbortController();
+  let timer: number | undefined;
+  const t0 = Date.now();
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => { ctl.abort(); reject(new StageTimeout(stage, ms)); }, ms);
+  });
+  try {
+    return await Promise.race([Promise.resolve(run(ctl.signal)), limit]);
+  } finally {
+    clearTimeout(timer);
+    const elapsed = Date.now() - t0;
+    // Stage name and time only: never a slug, a token or a header.
+    if (elapsed >= SLOW_STAGE_MS) console.warn(`client-token-verify slow stage=${stage} ms=${elapsed}`);
+  }
+}
+
 function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), {
     status,
@@ -62,11 +96,12 @@ function userAgentFrom(req: Request): string | null {
 }
 
 async function authMode(supabase: SupabaseClient): Promise<"permissive" | "enforced"> {
-  const { data } = await supabase
+  const { data } = await bounded("auth_mode", READ_TIMEOUT_MS, (signal) => supabase
     .from("syncview_runtime_flags")
     .select("value")
     .eq("key", "auth_enforcement")
-    .maybeSingle();
+    .abortSignal(signal)
+    .maybeSingle());
   const raw = data && typeof data.value === "object" ? data.value as JsonMap : {};
   return clean(raw.mode).toLowerCase() === "enforced" ? "enforced" : "permissive";
 }
@@ -79,15 +114,20 @@ async function logAttempt(
   mode: string,
   reason: string,
 ): Promise<void> {
-  await supabase.from("client_access_events").insert({
-    slug: slug || null,
-    ok,
-    mode,
-    reason,
-    source: "client-token-verify",
-    ip: ipFrom(req),
-    user_agent: userAgentFrom(req),
-  });
+  // Best-effort: a slow or failed audit row never holds or changes the verdict.
+  try {
+    await bounded("audit_insert", AUDIT_TIMEOUT_MS, (signal) => supabase.from("client_access_events").insert({
+      slug: slug || null,
+      ok,
+      mode,
+      reason,
+      source: "client-token-verify",
+      ip: ipFrom(req),
+      user_agent: userAgentFrom(req),
+    }).abortSignal(signal));
+  } catch (e) {
+    console.warn(`client-token-verify audit row skipped: ${e instanceof StageTimeout ? "timeout" : "error"}`);
+  }
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -126,11 +166,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // Resolve the current token and active client in one PostgREST statement so
     // a concurrent deactivation/rotation cannot be split across two snapshots.
-    const { data: access, error } = await supabase
+    const { data: access, error } = await bounded("token_lookup", READ_TIMEOUT_MS, (signal) => supabase
       .from("client_access")
       .select("slug,review_token,client:clients!inner(slug,display_name,active)")
       .eq("slug", slug)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
     if (error) throw error;
 
     const rawClient = (access as JsonMap | null)?.client;
@@ -158,6 +199,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       error: allowed ? undefined : "fresh_link_required",
     }, allowed ? 200 : 410);
   } catch (e) {
+    if (e instanceof StageTimeout) {
+      console.error(`client-token-verify timed out stage=${e.stage} ms=${e.ms}`);
+      // 503: the browser's preflight treats any 5xx as "retry", never as an invalid link.
+      return json({ ok: false, error: "verify_timeout" }, 503);
+    }
     console.error("client-token-verify failed", e);
     return json({ ok: false, error: "verify_failed" }, 500);
   }
