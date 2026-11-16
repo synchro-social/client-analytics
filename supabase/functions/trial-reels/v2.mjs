@@ -728,3 +728,98 @@ export function kasperMemberIds(flagValue) {
   const ids = flagValue && typeof flagValue === "object" && !Array.isArray(flagValue) && Array.isArray(flagValue.member_ids) ? flagValue.member_ids : [];
   return ids.map((x) => clean(x, 80).toLowerCase()).filter((x) => /^[0-9a-f-]{8,}$/.test(x));
 }
+
+/*
+ * Step 5 (plan 3.3, 3.4 point 5, 16.3, 16.7): the swap protocol's server rules. The page writes the card's columns (the
+ * link through Production's attach, the thumbnail, caption and call to action through the card save); trial-reels keeps
+ * the marker (swap_record) and the version rows, and refuses everything else while a marker is pending.
+ *
+ * swap_record: {attempt_id, direction (pick | clear), state (pending | done), started_at, by, target, before: {card_letter},
+ * steps_done: [...]}. One attempt at a time: a new one starts only on an empty or done record.
+ */
+export const SWAP_DIRECTIONS = ["pick", "clear"];
+export const SWAP_STEPS = ["fields_filed", "link", "fields", "card_save", "versions", "reconciled"];
+export const swapPending = (sw) => !!(sw && sw.swap_record && typeof sw.swap_record === "object" && sw.swap_record.state === "pending");
+/** "Did not finish" is offered only after about two minutes without progress (16.3). */
+export const SWAP_STALL_MS = 2 * 60 * 1000;
+export function swapStalled(rec, nowMs) {
+  if (!rec || rec.state !== "pending") return false;
+  const at = Date.parse(rec.progress_at || rec.started_at || "");
+  return Number.isFinite(at) && nowMs - at >= SWAP_STALL_MS;
+}
+
+/*
+ * swap_begin (16.3): may this attempt start? Pick: no winner yet, the target is On trial and all three of its parts read
+ * Approved (the Pick refuses a version whose parts are not all approved, 3.4), with a link. Clear: a winner is picked and
+ * the record is a done pick (never a drop or settle). Answers { record } (pending) or { error }.
+ */
+export function swapBeginCheck(versions, sw, { direction, letter, attemptId, by, now, cardLetter, current }) {
+  if (!SWAP_DIRECTIONS.includes(direction)) return { error: "direction_invalid" };
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(clean(attemptId, 80))) return { error: "attempt_invalid" };
+  if (swapPending(sw)) return { error: "swap_in_progress" };
+  const vs = versions || [];
+  const cl = cardLetter || (sw && sw.card_letter) || "A";
+  if (direction === "pick") {
+    if (clean(sw && sw.winner_letter, 1) || vs.some((v) => v.status === STATUS.winner)) return { error: "winner_picked" };
+    const v = vs.find((x) => x.letter === letter);
+    if (!v) return { error: "version_not_found" };
+    if (v.status !== STATUS.trial) return { error: "version_not_on_trial" };
+    if (!clean(v.frame_url, 2048)) return { error: "version_has_no_link" };
+    const parts = Object.fromEntries(PARTS.map((p) => [p, partWord(v, p, vs, { cardLetter: cl, current })]));
+    if (!PARTS.every((p) => parts[p] === "Approved")) return { error: "not_all_approved", part: PARTS.find((p) => parts[p] !== "Approved") };
+  } else {
+    const rec = sw && sw.swap_record;
+    if (!clean(sw && sw.winner_letter, 1)) return { error: "no_winner" };
+    if (!rec || rec.direction !== "pick" || rec.state !== "done") return { error: "clear_needs_pick" };
+  }
+  const before = direction === "clear" ? clean(sw.swap_record.before && sw.swap_record.before.card_letter, 1) || "A" : cl;
+  return { record: { attempt_id: clean(attemptId, 64), direction, state: "pending", started_at: now, progress_at: now, by: clean(by, 80),
+    target: direction === "pick" ? letter : before, before: { card_letter: before, winner_letter: clean(sw && sw.winner_letter, 1) || null }, steps_done: [] } };
+}
+
+/*
+ * The outgoing card version's four fields, filed into its own row before the card changes (16.3, 3.3): its link stays
+ * its row's link; its thumbnail, caption and call to action are the card's. Written as explicit values on its row so the
+ * version keeps them once another version is the card. Answers the row patch, or null when nothing differs.
+ */
+export function fileCardFieldsPatch(versions, cardLetter, card) {
+  const v = (versions || []).find((x) => x.letter === cardLetter);
+  if (!v) return null;
+  const pick = (s) => (s === null || s === undefined || String(s).trim() === "" ? null : String(s).trim());
+  const patch = {};
+  for (const f of FIELDS) if (pick(card && card[f]) !== pick(v[f])) patch[f] = pick(card && card[f]);
+  return Object.keys(patch).length ? patch : null;
+}
+
+/* The pick (3.4 point 5): the winner becomes 'winner', every other On-trial version 'lost' ("Not chosen"); dropped and
+   passed versions stay as they are. */
+export function winnerPatchesV2(versions, letter) {
+  return (versions || []).flatMap((v) => {
+    if (v.letter === letter) return [{ id: v.id, letter: v.letter, from: v.status, patch: { status: STATUS.winner } }];
+    if (v.status === STATUS.trial) return [{ id: v.id, letter: v.letter, from: v.status, patch: { status: STATUS.lost } }];
+    return [];
+  });
+}
+
+/*
+ * Clear the winner (3.3, Sidney 6 Nov): every version that was in the trial goes back to the start: its lifecycle word
+ * goes and each of its parts restarts at For SMM Approval (the client link then says "Your team is updating Version B"
+ * until the team approves again). Dropped versions stay dropped.
+ */
+export function clearPatchesV2(versions) {
+  return (versions || []).flatMap((v) => {
+    if (![STATUS.winner, STATUS.lost, STATUS.trial, "no clear winner"].includes(v.status)) return [];
+    let parts = explicitParts(v);
+    for (const p of PARTS) parts = restartPart(parts, p);
+    return [{ id: v.id, letter: v.letter, from: v.status, patch: { status: STATUS.waiting, parts, posted_at: null, trial_ends_at: null } }];
+  });
+}
+
+/* End the trial without a winner (16.7): every On-trial version becomes "no clear winner". */
+export function endTrialPatchesV2(versions) {
+  const vs = versions || [];
+  if (vs.some((v) => v.status === STATUS.winner)) return { error: "winner_picked" };
+  const on = vs.filter((v) => v.status === STATUS.trial);
+  if (!on.length) return { error: "trial_not_running" };
+  return { patches: on.map((v) => ({ id: v.id, letter: v.letter, from: v.status, patch: { status: "no clear winner" } })) };
+}

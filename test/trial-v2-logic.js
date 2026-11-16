@@ -469,6 +469,31 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.KASPER_ACTIONS.slice().sort(), ['schedule', 'trial_clear', 'trial_start', 'unschedule', 'winner_undo'], 'Kasper: Clear, Schedule, Unschedule and Start (and Clear\'s action name)');
   }
 
+  // Step 5 (16.3, 3.4 point 5, 16.7): the swap's server rules.
+  {
+    const okP = () => ({ smm_ok_at: 't', kasper_ok_at: 't', client_ok_at: 't', rev: 0 });
+    const allOk = { video: okP(), thumbnail: okP(), caption: okP() };
+    const OT = [v('A', { status: 'on trial', parts: allOk }), v('B', { status: 'on trial', caption: 'B own', parts: allOk }), v('C', { status: 'dropped' })];
+    const b = (o) => V.swapBeginCheck(OT, Object.assign({ card_letter: 'A' }, o.sw || {}), Object.assign({ direction: 'pick', letter: 'B', attemptId: 'att-00000001', by: 'x', now: 'N', cardLetter: 'A' }, o));
+    eq([b({}).record.state, b({}).record.target, b({}).record.before.card_letter], ['pending', 'B', 'A'], 'swap: a pick starts pending, with the outgoing card version');
+    eq(b({ letter: 'C' }).error, 'version_not_on_trial', 'swap: the pick refuses a version not On trial');
+    eq(b({ attemptId: 'x' }).error, 'attempt_invalid', 'swap: an attempt id must be 8 to 64 safe characters');
+    eq(b({ sw: { swap_record: { state: 'pending' } } }).error, 'swap_in_progress', 'swap: never over a pending marker');
+    eq(b({ sw: { winner_letter: 'A' } }).error, 'winner_picked', 'swap: no second pick');
+    eq(V.swapBeginCheck([v('A', { status: 'on trial', parts: allOk }), v('B', { status: 'on trial', caption: 'B', parts: { video: okP(), thumbnail: okP(), caption: part({}) } })], { card_letter: 'A' },
+      { direction: 'pick', letter: 'B', attemptId: 'att-00000001', now: 'N', cardLetter: 'A' }).error, 'not_all_approved', 'swap: the pick refuses a version whose parts are not all approved (an edit during the trial)');
+    eq(b({ direction: 'clear', sw: { winner_letter: 'B', swap_record: { state: 'done', direction: 'pick', before: { card_letter: 'A' } } } }).record.target, 'A', 'swap: Clear starts from a done pick and returns to the card\'s earlier version');
+    eq(b({ direction: 'clear', sw: { winner_letter: 'B', swap_record: { state: 'done', direction: 'drop' } } }).error, 'clear_needs_pick', 'swap: a drop record is never cleared');
+    eq(V.fileCardFieldsPatch(OT, 'A', { thumbnail_url: 'https://e/a.jpg', caption: 'Card', cta: null }), { thumbnail_url: 'https://e/a.jpg', caption: 'Card' }, 'swap: the outgoing card version\'s fields are filed where they differ');
+    eq(V.winnerPatchesV2(OT, 'B').map((c) => c.letter + ':' + c.patch.status), ['A:lost', 'B:winner'], 'pick: the winner and Not chosen; a dropped version stays');
+    const cl = V.clearPatchesV2([v('A', { status: 'lost', parts: allOk }), v('B', { status: 'winner', parts: allOk }), v('C', { status: 'dropped' })]);
+    eq(cl.map((c) => c.letter + ':' + c.patch.status + ':' + c.patch.parts.video.rev), ['A:waiting:1', 'B:waiting:1'], 'Clear: every trial version back in review, each part restarted');
+    eq(V.endTrialPatchesV2(OT).patches.map((c) => c.patch.status), ['no clear winner', 'no clear winner'], 'End without a winner: On trial versions become no clear winner');
+    eq(V.endTrialPatchesV2([v('A')]).error, 'trial_not_running', 'End: refused when nothing is on trial');
+    ok(V.swapStalled({ state: 'pending', progress_at: '2026-11-16T10:00:00Z' }, Date.parse('2026-11-16T10:02:01Z')) && !V.swapStalled({ state: 'pending', progress_at: '2026-11-16T10:00:00Z' }, Date.parse('2026-11-16T10:01:00Z')),
+      'swap: "did not finish" only after about two minutes without progress');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
