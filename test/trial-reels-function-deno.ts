@@ -795,6 +795,33 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   ok(toClient.body.ok === true && !!cw && cw.needs_client === true, "step 8: with \"Needs the client's OK again\" ticked it ends at the client (" + toClient.status + " " + JSON.stringify(cw) + ")");
 }
 
+// Step 8 (plan 3.6), through the real function: deleting a change comment withdraws that change (change_withdraw). Own
+// card id pw1, a v2 card at Client Approval: the client's own change can be withdrawn by the client, the team's not.
+{
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const p = (o: Row) => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, ...o });
+  const row = (l: string, parts: Row) => ({ ...v("A"), id: "pw1" + l, letter: l, post_id: "pw1", status: "waiting", frame_url: "https://f.io/pw1-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z" });
+  tables.calendar_posts.push({ id: "pw1", client: "fixtureclient", video_status: "Client Approval", asset_url: "https://f.io/pw1-a", video_deliverable_id: null,
+    thumbnail_url: null, caption: "Card words", cta: null });
+  tables.studio_trial_versions.push(row("A", { video: p({}), thumbnail: p({}), caption: p({}) }),
+    row("B", { video: p({ change: { by: "client", note: "Shorter hook", at: T0, needs_client: true } }), thumbnail: p({}), caption: p({ change: { by: "smm", note: "Team words", at: T0, needs_client: true } }) }));
+  await step({ action: "switch_set", enabled: true, post_id: "pw1" });
+  Object.assign(tables.trial_reel_cards.find((c) => c.post_id === "pw1")!, { rules: "v2", card_letter: "A" });
+  const at = (l: string) => tables.studio_trial_versions.find((r) => r.id === "pw1" + l)!;
+  const notMine = await step({ action: "change_withdraw", post_id: "pw1", letter: "B", part: "caption", note: "Team words" }, "client-token");
+  ok(notMine.status === 403 && notMine.body.error === "not_yours" && !!(at("B").parts as Record<string, Row>).caption.change,
+    "step 8: a client cannot withdraw the team's change (" + notMine.status + " " + notMine.body.error + ")");
+  const older = await step({ action: "change_withdraw", post_id: "pw1", letter: "B", part: "video", note: "Something else" }, "client-token");
+  ok(older.status === 409 && older.body.error === "change_moved", "step 8: a comment that is not the open change withdraws nothing (" + older.status + ")");
+  const mine = await step({ action: "change_withdraw", post_id: "pw1", letter: "B", part: "video", note: "Shorter hook" }, "client-token");
+  ok(mine.body.ok === true && (at("B").parts as Record<string, Row>).video.change === null,
+    "step 8: the client's own deleted change comment reopens B's video (" + mine.status + " " + mine.body.error + ")");
+  const team = await step({ action: "change_withdraw", post_id: "pw1", letter: "B", part: "caption", note: "Team words" });
+  ok(team.body.ok === true && (at("B").parts as Record<string, Row>).caption.change === null, "step 8: staff withdraw the team's change (" + team.status + ")");
+}
+
 // Step 4 (plan 3.4, 16.6), through the real function: Schedule, Unschedule and Start trial on a v2 card with the gate
 // held on the server, the start sub-switch, Kasper's member refused, `scheduled` in every v2 read, and the morning rule.
 {

@@ -1222,6 +1222,14 @@ Deno.serve(async (req: Request) => {
         : answerPatches(versions, { stage, kind, letter, note: body.note, cardStatus: statusFor(card, sw), part: body.part }, now);
       if (r.error) throw new Refusal(400, r.error);
       changes = r.patches as Change[];
+    } else if (action === "change_withdraw") {
+      // Step 8 (plan 3.6): a deleted change comment reopens that part (v2 only; a client only their own change).
+      if (!isV2(sw)) throw new Refusal(409, "v2_only");
+      const r = V2.withdrawPatchV2(versions, { letter, part: changePart(body.part).part || "video", note: body.note == null ? null : String(body.note),
+        by: principal.kind === "client" ? "client" : "staff", cardLetter: clean(sw.card_letter, 1) || "A" });
+      if (r.error) throw new Refusal(r.error === "not_yours" ? 403 : r.error === "change_moved" || r.error === "no_change" ? 409 : 400, r.error);
+      const v = versions.find((x) => x.letter === letter)!;
+      changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
     } else if (action === "version_status_set") {
       // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
       if (isV2(sw)) {

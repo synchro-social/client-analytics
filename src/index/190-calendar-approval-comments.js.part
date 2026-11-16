@@ -50,7 +50,7 @@ import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComme
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
@@ -3914,6 +3914,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             if (canonicalGate.linked) {
                 const receipt = await _writeUiCommitCardCommentLifecycle('calendar', post, comp, target, 'delete');
                 if (receipt) await _writeUiPersistCanonicalCommentProjection('calendar', post, comp);
+                // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
+                if (receipt) svTrialChangeWithdraw(post, comp, target);
                 if (postId && svRsCalOn()) svRsCalSync();
                 return;
             }
@@ -3948,6 +3950,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             if (postId && svRsCalOn()) svRsCalSync();
             // OPEN_REPAIRS 690: the Production copy the client's add made goes too.
             _writeUiClientFrontDoorDelete('calendar', post, comp, target);
+            // Trial version card step 8 (3.6): a deleted change comment reopens that part of its version.
+            svTrialChangeWithdraw(post, comp, target);
         };
         if (confirmed === true) run();
         else showConfirm('Delete tweak?', msg, run, 'Delete');

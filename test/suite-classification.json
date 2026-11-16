@@ -2612,6 +2612,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step8c-withdraw-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 8 part 3: deleting a version's change note asks trial-reels change_withdraw for that part with its words (a plain note asks nothing); the stale-board guard refuses a card-field save after a swap or during one; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step8c-withdraw-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8b-boards-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
