@@ -39,12 +39,14 @@ GitHub's history. So GitLab's commits must be replayed on top of GitHub `main`, 
 ## 3. Hosting and DNS
 
 - [ ] SyncView site: moved from GitHub Pages to Netlify (site `cerulean-meerkat-bdbf73`) on 10 Nov; DNS `syncview` CNAME points at Netlify. GitLab deploys it to Netlify on merge. On return: re-enable GitHub Pages for client-analytics, point the `syncview` CNAME back, wait for its certificate, then stop the Netlify site.
-- [ ] Website (synchrosocial.com): moved to Netlify (site `gentle-gumdrop-0be1c0`); the apex and `www` records at the domain registrar point at Netlify. Email records (Gmail and its verifications) were not touched. It is **not** auto-deployed from GitLab. On return: point apex and `www` back to GitHub Pages, keep the email records as they are.
+- [ ] Website (synchrosocial.com): moved to Netlify (site `gentle-gumdrop-0be1c0`); the apex and `www` records at the domain registrar point at Netlify. Email records (Gmail and its verifications) were not touched. On return: point apex and `www` back to GitHub Pages, keep the email records as they are.
+- [ ] Website deploys from GitLab (synchrosocial MR !1, Sidney's go 16 Nov): `.gitlab-ci.yml` (jobs `build`, `deploy`, `deploy-manual`) publishes `dist/` to Netlify on every push to `main`, using the synchrosocial project's masked, hidden, protected CI variables `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`. To stop it at once: delete those two variables. To undo it: delete `.gitlab-ci.yml` and `scripts/netlify-deploy.mjs` and the README section "GitLab and Netlify" in synchrosocial, re-enable `.github/workflows/deploy.yml` (GitHub Pages, Source = GitHub Actions), point DNS back (line above), then stop the Netlify site.
 - [ ] Old app bundles: three part bundles from 13 Nov could not be carried over to Netlify (accepted). Nothing to do.
 
 ## 4. Secrets and tokens to revoke or move
 
 - [ ] GitLab CI variables on client-analytics (masked, hidden, protected): `SUPABASE_ACCESS_TOKEN` (Edge Functions read-write, one project, 90 days from 14 Nov), `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`. Revoke the Supabase and Netlify tokens at their source once GitHub's lanes work again.
+- [ ] GitLab CI variables on synchrosocial (masked, hidden, protected, `main` only): `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` (website deploy, section 3). Revoke that Netlify token at its source once GitHub Pages serves the website again.
 - [ ] Supabase secret `BRAIN_GITLAB_TOKEN` (section 2).
 - [ ] The GitLab token the cloud sessions use (`GITLAB_TOKEN`, user "Synchro House") in the cloud environment settings.
 - [ ] GitHub's own `production` Environment token: check it has not expired while the account was suspended.
