@@ -280,7 +280,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
   ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)/.test(code), 'the function never writes the card (no status, no link)');
-  ok(!/\.from\("deliverables"\)\s*\.(update|insert|upsert)/.test(code) && !/production-write|production_artifact_write/.test(code), 'the function never writes the sub-issue or calls a Section 4 function');
+  // Step 4 (plan 2.2 item 1): the placement reconcile calls production-write's status operation, server to server, with its
+  // compare-and-set; that is the only call to it. The function still never writes the sub-issue's row itself, never
+  // attaches, and never touches production_artifact_write.
+  const pwCalls = code.match(/production-write/g) || [];
+  ok(!/\.from\("deliverables"\)\s*\.(update|insert|upsert)/.test(code) && !/production_artifact_write/.test(code)
+    && pwCalls.length === 1 && /\/functions\/v1\/production-write"[\s\S]{0,600}operation: "status"[\s\S]{0,300}expected_status: item\.status, expected_updated_at: item\.updated_at/.test(code)
+    && !/operation: "attachment"/.test(code),
+    'the function never writes the sub-issue itself; its one production-write call is the reconcile\'s status push with the compare-and-set');
   // Since OPEN_REPAIRS 554 the reads start together, so they are not all awaited where they are made: every one still
   // names a winner letter, and the rows read with the card are settled against the card's own.
   ok((code.match(/readVersions\(supabase, client, (postId|id),/g) || []).length >= 3 && !/readVersions\(supabase, client, (postId|id)\)/.test(code)

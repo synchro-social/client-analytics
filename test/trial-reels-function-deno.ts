@@ -12,6 +12,7 @@ const tables: Record<string, Row[]> = {
     { id: "p9", client: "otherclient", video_status: "In Progress", asset_url: "", video_deliverable_id: null },
   ],
   deliverables: [{ id: "11111111-1111-4111-8111-111111111111", file_url: "https://f.io/fixture-a" }],
+  deliverable_events: [],
   studio_trial_versions: ["A", "B", "C", "D", "E"].map((l, i) => ({
     id: "v" + l, client: "fixtureclient", batch: "Fixture batch", video: "7", letter: l, hook: "Fictional hook " + l, status: "waiting",
     post_id: "p1", frame_url: l === "E" ? null : "https://f.io/fixture-" + l.toLowerCase(), revision: 0,
@@ -40,7 +41,13 @@ function ilike(val: string, pattern: string): boolean {
 function matches(row: Row, params: URLSearchParams): boolean {
   for (const [k, v] of params) {
     if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(k)) continue;
-    const val = String(row[k] ?? "");
+    // A JSON path filter (route_written->>rv, payload->>receipt_id), as PostgREST reads it.
+    const path = k.split("->>");
+    let cell: unknown = row[path[0]];
+    if (path.length > 1) { const o = cell && typeof cell === "object" ? cell as Row : null; cell = o ? o[path[1]] : null; }
+    if (v === "is.null") { if (cell !== null && cell !== undefined) return false; continue; }
+    if (v.startsWith("gt.")) { if (!(Number(cell) > Number(v.slice(3)))) return false; continue; }
+    const val = String(cell ?? "");
     if (v.startsWith("eq.") && val !== v.slice(3)) return false;
     if (v.startsWith("ilike.") && !ilike(val, v.slice(6))) return false;
     if (v.startsWith("in.(") && !v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).includes(val)) return false;
@@ -53,6 +60,10 @@ const moved = { id: "" };
 const refuse: Record<string, number> = {};
 const W_on = () => tables.studio_trial_versions.some((r) => r.status === "on trial");
 const broadcasts: Row[] = [];
+// The placement pushes production-write received (step 4), how it answers them, and the receipts' id counter.
+const pushes: { body: Row; headers: Record<string, string> }[] = [];
+const pushAnswer: { code: string } = { code: "" };
+let eventSeq = 100;
 // Each answer of the stand-in database can be made to take this long (the speed checks at the end).
 const latency = { ms: 0 };
 const realServe = Deno.serve.bind(Deno);
@@ -62,6 +73,22 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   const t = u.pathname.replace(/^\/rest\/v1\//, "");
   // Realtime's broadcast endpoint (the function says each change to the staff pages that have the client open).
   if (u.pathname === "/realtime/v1/api/broadcast" && req.method === "POST") { broadcasts.push(await req.json()); return new Response("{}", { status: 202 }); }
+  // production-write's status operation, as the placement reconcile calls it (step 4): recorded, answered by the check.
+  if (u.pathname === "/functions/v1/production-write" && req.method === "POST") {
+    const body = await req.json();
+    pushes.push({ body, headers: Object.fromEntries(req.headers) });
+    const item = tables.deliverables.find((d) => d.id === body.id);
+    const code = pushAnswer.code;
+    if (code) return new Response(JSON.stringify({ ok: false, error: code }), { status: 409, headers: { "content-type": "application/json" } });
+    if (!item || item.status !== body.expected_status || item.updated_at !== body.expected_updated_at) {
+      return new Response(JSON.stringify({ ok: false, error: "write_conflict" }), { status: 409, headers: { "content-type": "application/json" } });
+    }
+    const from = item.status;
+    item.status = body.status; item.updated_at = new Date(Date.now() + pushes.length).toISOString();
+    tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: body.id, action: "status_change", from_status: from, to_status: body.status, actor: "Fixture Admin",
+      payload: { outbound: { dedup_key: "write-ui:status:deliverable:" + body.id + ":" + body.request_id } } });
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   const rows = tables[t];
   if (!rows) return new Response(JSON.stringify({ message: "no table " + t }), { status: 404 });
   const single = (req.headers.get("accept") || "").includes("vnd.pgrst.object");
@@ -98,6 +125,8 @@ Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fixture-service-key");
 Deno.env.set("ROLE_KEY_SMM", "fixture-smm-key");
 Deno.env.set("ROLE_KEY_ADMIN", "fixture-admin-key");
 Deno.env.set("ROLE_KEY_CREATIVE", "fixture-creative-key");
+Deno.env.set("SUPABASE_ANON_KEY", "fixture-anon-key");
+Deno.env.set("CALENDAR_AUTO_POSTED_ACTOR", "Fixture Admin");
 
 type Handler = (req: Request) => Promise<Response>;
 const registered: { h: Handler | null } = { h: null };
@@ -872,6 +901,121 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   const v1s = await step({ action: "schedule", post_id: "pv14" });
   ok(v1s.status === 409 && v1s.body.error === "not_v2", "step 4: Schedule on a v1 card is refused (not_v2)");
   delete extraHeaders["x-syncview-actor"];
+}
+
+// Step 4 part 3 (plan 2.2): the placement reconcile, through the real function. Own card pr4 with its own work item.
+{
+  const settle = async (ms = 400) => { await new Promise((r) => setTimeout(r, ms)); };
+  const until = async (fn: () => boolean, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end && !fn()) await settle(50); return fn(); };
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const okp = () => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null });
+  const wait = () => ({ smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null });
+  const DID = "22222222-2222-4222-8222-222222222222";
+  tables.deliverables.push({ id: DID, status: "in_progress", updated_at: "2026-11-15T10:00:00.000Z", file_url: "https://f.io/pr4-a" });
+  tables.deliverable_events.push({ id: 7, deliverable_id: DID, action: "status_change", from_status: "backlog", to_status: "in_progress", actor: "Someone", payload: {} });
+  tables.calendar_posts.push({ id: "pr4", client: "fixtureclient", video_status: "In Progress", asset_url: "https://f.io/pr4-a", video_deliverable_id: DID,
+    graphic_deliverable_id: null, thumbnail_url: null, caption: "Card words", cta: null, scheduled_date: "2026-12-30" });
+  const row = (l: string, parts: Row) => ({ ...v("A"), id: "pr4" + l, letter: l, post_id: "pr4", status: "waiting", frame_url: "https://f.io/pr4-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z" });
+  tables.studio_trial_versions.push(row("A", { video: wait(), thumbnail: okp(), caption: okp() }), row("B", { video: wait(), thumbnail: okp(), caption: okp() }));
+  await step({ action: "switch_set", enabled: true, post_id: "pr4" });
+  const sw4 = () => tables.trial_reel_cards.find((c) => c.post_id === "pr4")!;
+  Object.assign(sw4(), { rules: "v2", card_letter: "A" });
+  const item = () => tables.deliverables.find((d) => d.id === DID)!;
+  const rw = () => sw4().route_written as Row | null;
+
+  // 1. The first staff read seeds: nothing from before is judged, the column stands (no push).
+  const p0 = pushes.length;
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => !!rw());
+  ok(rw() && (rw()!.rv === 1) && ((rw()!.video as Row).judged_id === 7) && ((rw()!.video as Row).yield === "For SMM Approval") && pushes.length === p0,
+    "reconcile (2.2 item 6): the first read seeds route_written (judged_id the newest receipt, yield the computed value) and pushes nothing (" + JSON.stringify(rw()) + ")");
+  await step({ action: "read", post_id: "pr4" }); await settle();
+  ok(pushes.length === p0, "reconcile: while the computed value equals what was yielded, nothing is pushed over the column");
+
+  // 2. A version changes (A's video asked to change): the computed value moves, so it is pushed, with the compare-and-set.
+  const a = tables.studio_trial_versions.find((r) => r.id === "pr4A")!;
+  (a.parts as Row).video = { ...wait(), change: { by: "smm", note: "Shorter", at: T0, needs_client: true }, rev: 1 }; a.status = "change asked"; a.updated_at = "2026-11-09T09:30:00.000Z";
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => pushes.length > p0);
+  const push1 = pushes[p0];
+  ok(push1 && push1.body.operation === "status" && push1.body.status === "tweak" && push1.body.expected_status === "in_progress" && push1.body.expected_updated_at === "2026-11-15T10:00:00.000Z"
+    && /^trial-route:pr4:video:[a-z0-9]{8,16}$/.test(String(push1.body.request_id)) && /^[a-zA-Z0-9][a-zA-Z0-9:_-]{7,199}$/.test(String(push1.body.request_id)),
+    "reconcile: a version change pushes the placement (Tweaks Needed) with production-write's compare-and-set and a trial-route: request id (" + JSON.stringify(push1 && push1.body) + ")");
+  ok(push1 && push1.headers["x-syncview-key"] === "fixture-admin-key" && push1.headers["x-syncview-actor"] === "Fixture Admin" && push1.body.surface === "calendar",
+    "reconcile (2.2 item 1): the push carries the admin role key and the roster actor CALENDAR_AUTO_POSTED_ACTOR, surface calendar");
+  await settle(300);
+  ok(item().status === "tweak" && pushes.length === p0 + 1, "reconcile: once the column is the computed value, the next pass pushes nothing more");
+  const p1 = pushes.length;
+  await step({ action: "read", post_id: "pr4" }); await settle();
+  ok(pushes.length === p1 && (rw()!.video as Row).yield === null, "reconcile (2.2 item 2 (b)): our own receipt is never read as a person's move (no yield, no push)");
+  ok(tables.calendar_posts.find((c) => c.id === "pr4")!.video_status === "In Progress", "reconcile: trial-reels never writes the card itself (the status bridge carries Production onto it)");
+
+  // 3. A person drags the sub-issue out of Tweaks Needed with exactly one version waiting: that version is marked fixed,
+  //    and the column lands at For SMM Approval (2.2: the mapping is a version change).
+  const dragId = ++eventSeq;
+  tables.deliverable_events.push({ id: dragId, deliverable_id: DID, action: "status_change", from_status: "tweak", to_status: "in_progress", actor: "Fixture Editor", payload: { outbound: { dedup_key: "write-ui:status:deliverable:" + DID + ":ui-drag-12345678" } } });
+  Object.assign(item(), { status: "in_progress", updated_at: "2026-11-16T09:00:00.000Z" });
+  const p2 = pushes.length;
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => pushes.length > p2);
+  const fixed = tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed");
+  ok(fixed.length === 1 && (fixed[0].payload as Row).letter === "A" && (fixed[0].payload as Row).receipt_id === dragId && fixed[0].actor === "Fixture Editor",
+    "reconcile (exactly one): the editor's drag marks Version A fixed, logged with the receipt and the editor (" + JSON.stringify(fixed.map((f) => f.payload)) + ")");
+  ok(((a.parts as Row).video as Row).change === null && pushes[p2] && pushes[p2].body.status === "smm_approval", "reconcile: A's video goes back to the SMM, and the column is pushed to For SMM Approval");
+  await step({ action: "read", post_id: "pr4" }); await settle();
+  ok(tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed").length === 1, "reconcile (round 19 L3): the same receipt never maps twice");
+
+  // 4. Two versions waiting: a drag changes no version and sticks (yield), across several staff reads.
+  for (const l of ["A", "B"]) { const r = tables.studio_trial_versions.find((x) => x.id === "pr4" + l)!; (r.parts as Row).video = { ...wait(), change: { by: "smm", note: "Again", at: T0, needs_client: true }, rev: 3 }; r.status = "change asked"; r.updated_at = "2026-11-16T09:30:0" + l.charCodeAt(0) % 10 + ".000Z"; }
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => item().status === "tweak");
+  tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: DID, action: "status_change", from_status: "tweak", to_status: "in_progress", actor: "Fixture Editor", payload: {} });
+  Object.assign(item(), { status: "in_progress", updated_at: "2026-11-16T10:00:00.000Z" });
+  const p3 = pushes.length;
+  for (let i = 0; i < 3; i++) { await step({ action: "read", post_id: "pr4" }); await settle(200); }
+  ok(pushes.length === p3 && item().status === "in_progress" && (rw()!.video as Row).yield === "Tweaks Needed"
+    && tables.calendar_post_events.filter((e) => e.post_id === "pr4" && e.action === "trial_marked_fixed").length === 1,
+    "reconcile (two waiting): the drag changes no version and stays across three staff reads; yield is Tweaks Needed");
+
+  // 5. A push refused by the compare-and-set changes nothing; a missing secret pushes nothing and says so in the log.
+  const b = tables.studio_trial_versions.find((r) => r.id === "pr4B")!;
+  (b.parts as Row).video = okp(); b.status = "waiting"; b.updated_at = "2026-11-16T11:00:00.000Z";
+  const a2 = tables.studio_trial_versions.find((r) => r.id === "pr4A")!;
+  (a2.parts as Row).video = { ...okp(), smm_ok_at: null }; a2.status = "waiting"; a2.updated_at = "2026-11-16T11:00:01.000Z";
+  pushAnswer.code = "write_conflict";
+  const p4 = pushes.length;
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => pushes.length > p4);
+  await settle(300);
+  ok(item().status === "in_progress" && pushes.length >= p4 + 1, "reconcile: a push refused by the compare-and-set leaves the column as the person put it");
+  pushAnswer.code = "";
+  Deno.env.delete("CALENDAR_AUTO_POSTED_ACTOR");
+  const warn = console.warn; const warned: string[] = []; console.warn = (m: string) => { warned.push(String(m)); };
+  const p5 = pushes.length;
+  await step({ action: "read", post_id: "pr4" }); await settle(400);
+  console.warn = warn;
+  Deno.env.set("CALENDAR_AUTO_POSTED_ACTOR", "Fixture Admin");
+  ok(pushes.length === p5 && warned.some((m) => /route_secret_missing/.test(m) && /pr4/.test(m)), "reconcile: with the actor secret missing nothing is pushed, and the log names the card and the code");
+  await step({ action: "read", post_id: "pr4" });
+  await until(() => item().status === "smm_approval");
+  ok(item().status === "smm_approval", "reconcile: the next staff read pushes the current value (For SMM Approval)");
+
+  // 6. Schedule: the computed value is Scheduled.
+  for (const l of ["A", "B"]) { const r = tables.studio_trial_versions.find((x) => x.id === "pr4" + l)!; r.parts = { video: okp(), thumbnail: okp(), caption: okp() }; r.status = "approved"; r.updated_at = "2026-11-16T12:00:0" + (l === "A" ? 1 : 2) + ".000Z"; }
+  extraHeaders["x-syncview-actor"] = "Fixture Owner";
+  const sch = await step({ action: "schedule", post_id: "pr4" }, "admin");
+  delete extraHeaders["x-syncview-actor"];
+  await until(() => item().status === "scheduled");
+  ok(sch.body.ok === true && item().status === "scheduled", "reconcile: Schedule moves the work item to Scheduled through the push (" + sch.body.error + ", " + item().status + ")");
+
+  // 7. A v1 card and a card out of scope are never pushed.
+  const p6 = pushes.length;
+  Object.assign(sw4(), { rules: "v1" });
+  await step({ action: "read", post_id: "pr4" }); await settle();
+  ok(pushes.length === p6, "reconcile: a v1 card is never reconciled");
+  Object.assign(sw4(), { rules: "v2" });
 }
 
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));

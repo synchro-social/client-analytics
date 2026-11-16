@@ -24,11 +24,14 @@
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import * as V2mod from "./v2.mjs";
+import * as RouteMod from "./route.mjs";
 /* The v2 rules (trial version card plan) are plain JavaScript; this is their one typed boundary in this file. */
 type V2Result = { error?: string; patch?: JsonMap | null; patches?: Change[]; restarted?: unknown; updates?: Change[];
   rules?: string; card_letter?: string | null; parts?: JsonMap; [k: string]: unknown };
 const V2 = V2mod as unknown as Record<string, (...args: unknown[]) => V2Result>;
 const V2_LETTERS = (V2mod as unknown as { V2_LETTERS: string[] }).V2_LETTERS;
+// deno-lint-ignore no-explicit-any
+const Route = RouteMod as any;
 import {
   authorizeBrowserWrite,
   BrowserWriteAuthError,
@@ -206,7 +209,10 @@ async function listMany(supabase: SupabaseClient, req: Request, body: JsonMap): 
   }
   const readonly = body.readonly === true;
   const answers = await Promise.all(allowed.map(async (slug) => [slug, await listCards(supabase, slug, byClient[slug], principal, readonly)] as const));
-  for (const [slug, cards] of answers) clients[slug] = { cards };
+  for (const [slug, cards] of answers) {
+    clients[slug] = { cards };
+    if (!readonly) routeLater(supabase, slug, Object.keys(cards).filter((id) => (cards[id] as JsonMap).rules === "v2"));
+  }
   return json({ ok: true, clients });
 }
 
@@ -226,7 +232,7 @@ async function principalFor(supabase: SupabaseClient, req: Request, client: stri
 
 async function readCard(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap> {
   const { data, error } = await supabase.from("calendar_posts")
-    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
+    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
     .eq("client", client).eq("id", postId).maybeSingle();
   if (error) throw new Refusal(503, "card_unreadable");
   if (!data) throw new Refusal(404, "card_not_found");
@@ -599,6 +605,166 @@ async function undoWritten(supabase: SupabaseClient, versions: Version[], writte
   }
 }
 
+/*
+ * THE PLACEMENT RECONCILE (plan 2.2 items 1 to 7, step 4; rules in route.mjs). Only trial-reels moves a v2 trial card's
+ * work items, server to server with the admin role key and the roster actor CALENDAR_AUTO_POSTED_ACTOR, exactly as
+ * calendar-auto-posted does (no new secret, no Section 4 change: a call to the Production gateway's status operation with its
+ * compare-and-set, never a change to it). It runs after the caller has its answer (keepRunning), on every call that can
+ * change a version or the switch row and on every staff read and list that is not readonly. Judge, compute, push, in that
+ * order; every write to route_written is conditional on its rv; a push refused by the compare-and-set changes nothing,
+ * so a person's move made after the read is never overwritten: it is judged by the next reconcile and then yields.
+ * At most three passes: after a push the card is reconciled again at once, so two answers a second apart converge in
+ * the calls themselves. A failure is logged with the card id and code, never shown to the caller.
+ */
+const ROUTE_PASSES = 3;
+async function reconcileCard(supabase: SupabaseClient, client: string, postId: string): Promise<void> {
+  for (let pass = 0; pass < ROUTE_PASSES; pass++) {
+    let pushed = false;
+    try { pushed = await reconcileOnce(supabase, client, postId); }
+    catch (e) { console.warn(JSON.stringify({ fn: FN, route: "failed", post_id: postId, code: e instanceof Refusal ? e.code : "error" })); return; }
+    if (!pushed) return;
+  }
+}
+// A conditional write of route_written: on its rv, or (the first) on it being null. True when this write landed.
+async function writeRoute(supabase: SupabaseClient, client: string, postId: string, before: JsonMap | null, next: JsonMap): Promise<boolean> {
+  let q = supabase.from("trial_reel_cards").update({ route_written: next }).eq("client", client).eq("post_id", postId);
+  q = before ? q.eq("route_written->>rv", String(Number(before.rv) || 0)) : q.is("route_written", null);
+  const { data, error } = await q.select("post_id");
+  return !error && Array.isArray(data) && data.length === 1;
+}
+async function pushPlacement(deliverableId: string, status: string, item: JsonMap, requestId: string): Promise<{ ok: boolean; error?: string }> {
+  const url = clean(Deno.env.get("SUPABASE_URL"), 300).replace(/\/$/, "");
+  const anon = clean(Deno.env.get("SUPABASE_ANON_KEY"), 400);
+  const adminKey = clean(Deno.env.get("ROLE_KEY_ADMIN"), 400);
+  const actor = clean(Deno.env.get("CALENDAR_AUTO_POSTED_ACTOR"), 200);
+  if (!url || !anon || !adminKey || !actor) return { ok: false, error: "route_secret_missing" };
+  try {
+    const res = await fetch(url + "/functions/v1/production-write", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: anon, Authorization: "Bearer " + anon, "x-syncview-key": adminKey,
+        "x-syncview-actor": actor, "x-syncview-source": FN },
+      body: JSON.stringify({ operation: "status", surface: "calendar", entity: "deliverable", id: deliverableId, status: Route.CAL_TO_SLUG[status],
+        request_id: requestId, source_edited_at: new Date().toISOString(), expected_status: item.status, expected_updated_at: item.updated_at }),
+      signal: AbortSignal.timeout(30000),
+    });
+    const body = await res.json().catch(() => ({})) as JsonMap;
+    if (!res.ok || body.ok !== true) return { ok: false, error: clean(body.error || body.code, 80) || "http_" + res.status };
+    return { ok: true };
+  } catch (_e) {
+    return { ok: false, error: "gateway_unreachable" };
+  }
+}
+const nonce = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(36).padStart(2, "0")).join("").slice(0, 12);
+/*
+ * The exactly-one mapping (2.2): that version's "Fixed / New cut ready", logged with the receipt id; refused when a
+ * "marked fixed" row for that receipt already exists, so an old drag can never map a later send-back (round 19 L3).
+ * True when the version is now fixed (or was by this receipt already); false when it could not be written.
+ */
+async function markFixed(supabase: SupabaseClient, client: string, postId: string, versions: Version[], sw: JsonMap, map: { letter: string; part: string },
+  receipt: { id: number; actor?: unknown }): Promise<boolean> {
+  const { data: seen, error: seenError } = await supabase.from("calendar_post_events").select("id").eq("client", client).eq("post_id", postId)
+    .eq("action", "trial_marked_fixed").eq("payload->>receipt_id", String(receipt.id)).limit(1);
+  if (seenError) return false;
+  if (Array.isArray(seen) && seen.length) return true;
+  const r = V2.newCutPatchV2(versions, map.letter, map.part, { cardLetter: clean(sw.card_letter, 1) || "A" });
+  if (r.error || !r.patch) return true;
+  const v = versions.find((x) => x.letter === map.letter)!;
+  const now = new Date().toISOString();
+  try { await applyChanges(supabase, versions, [{ id: v.id, letter: map.letter, from: v.status, patch: r.patch as JsonMap }], now); }
+  catch (_e) { return false; }
+  const { error } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: clean(receipt.actor, 80) || "production",
+    role: "system", action: "trial_marked_fixed", component: map.part === "thumbnail" ? "graphic" : "video", source: FN,
+    payload: { letter: map.letter, part: map.part, receipt_id: receipt.id, words: "Version " + map.letter + " marked fixed in Production" } });
+  if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+  announce(client, postId);
+  return true;
+}
+async function reconcileOnce(supabase: SupabaseClient, client: string, postId: string): Promise<boolean> {
+  const sw = await readSwitch(supabase, client, postId);
+  if (!sw || !isV2(sw)) return false;
+  let versions = await readVersions(supabase, client, postId, sw.winner_letter);
+  if (!Route.inScope(sw, versions)) return false;
+  // While a swap is pending only its own step pushes (round 18 L1; step 5).
+  if (sw.swap_record && (sw.swap_record as JsonMap).state === "pending") return false;
+  const { data: cardRow, error: cardError } = await supabase.from("calendar_posts")
+    .select("id,client,video_status,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta").eq("client", client).eq("id", postId).maybeSingle();
+  if (cardError || !cardRow) return false;
+  const card = cardRow as JsonMap;
+  const link = await mainLink(supabase, card);
+  const items: { component: string; id: string; item: JsonMap; events: JsonMap[] }[] = [];
+  for (const [component, key] of Route.COMPONENTS as [string, string][]) {
+    const id = clean(card[key], 80);
+    if (!id) continue;
+    const { data: item, error } = await supabase.from("deliverables").select("id,status,updated_at,file_url").eq("id", id).maybeSingle();
+    if (error || !item) continue;
+    const state = Route.compState(sw.route_written, component);
+    const { data: events, error: evError } = await supabase.from("deliverable_events").select("id,action,from_status,to_status,actor,payload")
+      .eq("deliverable_id", id).eq("action", "status_change").gt("id", state.judged_id).order("id", { ascending: true }).limit(200);
+    if (evError) continue;
+    items.push({ component, id, item: item as JsonMap, events: (events || []) as JsonMap[] });
+  }
+  if (!items.length) return false;
+  const computedOf = (component: string) => Route.computedFor(versions, sw, component, currentOf(versions, card, clean(sw.card_letter, 1) || "A", link));
+  let rw = (sw.route_written && typeof sw.route_written === "object" ? sw.route_written : null) as JsonMap | null;
+  // The first reconcile seeds every component (2.2 item 6): nothing from before is judged, the column stands.
+  if (!rw) {
+    const seed: JsonMap = { rv: 1 };
+    for (const it of items) seed[it.component] = Route.seedComp({ events: it.events, W: Route.slugToCal(it.item.status), computed: computedOf(it.component) });
+    await writeRoute(supabase, client, postId, null, seed);
+    return false;
+  }
+  let pushed = false;
+  for (const it of items) {
+    const W = Route.slugToCal(it.item.status);
+    let state = Route.compState(rw, it.component);
+    let computed = computedOf(it.component);
+    const j = Route.judge(state, it.events, computed);
+    let judgedId = j.judged_id;
+    if (j.person) {
+      const scheduled = !!sw.scheduled_at || versions.some((v) => v.status === "on trial");
+      const map = Route.exactlyOne(j.person, versions, it.component, { scheduled });
+      if (map) {
+        const last = it.events.filter((e) => !Route.isOurs(e)).pop() || {};
+        // A mapping that could not be written leaves the receipt unjudged: the next reconcile tries again (round 18 M4).
+        if (!(await markFixed(supabase, client, postId, versions, sw, map, { id: j.person.id, actor: (last as JsonMap).actor }))) judgedId = state.judged_id;
+      }
+    }
+    if (judgedId !== state.judged_id || j.yield !== state.yield) {
+      const comp = { judged_id: judgedId, yield: j.yield, blocked: state.blocked };
+      const next = Route.nextRouteWritten(rw, it.component, comp);
+      if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
+      rw = next;
+      state = comp;
+    }
+    versions = await readVersions(supabase, client, postId, sw.winner_letter);
+    computed = computedOf(it.component);
+    const candidateHash = Route.urlHash(clean(it.item.file_url, 2048) || clean(card.thumbnail_url, 2048));
+    if (!Route.shouldPush({ W, computed, state, candidateHash })) continue;
+    // Claim, then push (round 18 M1): only one reconcile per rv pushes, and the claim clears yield and blocked.
+    const claimed = { judged_id: state.judged_id, yield: null, blocked: null };
+    const next = Route.nextRouteWritten(rw, it.component, claimed);
+    if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
+    rw = next;
+    const res = await pushPlacement(it.id, computed, it.item, Route.requestIdFor(postId, it.component, nonce()));
+    pushed = true;
+    if (!res.ok) {
+      console.warn(JSON.stringify({ fn: FN, route: "push_refused", post_id: postId, component: it.component, code: res.error }));
+      if (res.error === "artifact_not_resolvable") {
+        const blocked = Route.nextRouteWritten(rw, it.component, Object.assign({}, claimed, { blocked: { code: res.error, candidate_url_hash: candidateHash } }));
+        if (await writeRoute(supabase, client, postId, rw, blocked)) rw = blocked;
+      }
+      if (res.error === "route_secret_missing") return false;
+    }
+  }
+  return pushed;
+}
+// The cards a request leaves for the reconcile (after its answer).
+function routeLater(supabase: SupabaseClient, client: string, ids: string[]): void {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return;
+  keepRunning(Promise.all(uniq.map((id) => reconcileCard(supabase, client, id))).catch(() => null));
+}
+
 Deno.serve(async (req: Request) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -614,6 +780,7 @@ Deno.serve(async (req: Request) => {
   const postId = clean(body.post_id, 120);
   let outcome = "error";
   let principal: Principal | null = null;
+  let routeAfter = "";
   const supabase = db();
 
   try {
@@ -649,12 +816,15 @@ Deno.serve(async (req: Request) => {
       if (error) throw new Refusal(503, "switch_row_unreadable");
       const cards = await listCards(supabase, client, (rows || []) as JsonMap[], principal);
       outcome = "ok";
+      if (principal.kind === "staff") routeLater(supabase, client, Object.keys(cards).filter((id) => (cards[id] as JsonMap).rules === "v2"));
       return json({ ok: true, cards });
     }
 
     const card = await cardP!;
     const sw = await swP!;
     const now = new Date().toISOString();
+    // The placement reconcile follows every call on a v2 card but a client's read (2.2 item 1), after the answer.
+    routeAfter = isV2(sw) && !(principal.kind === "client" && action === "read") ? postId : "";
 
     if (action === "switch_set") {
       const enabled = body.enabled === true;
@@ -820,6 +990,8 @@ Deno.serve(async (req: Request) => {
       if (principal.kind === "staff") {
         // Production draws the versions only on the card's own video sub-issue.
         out.video_deliverable_id = card.video_deliverable_id || null;
+        // Step 4 (3.5): the thumbnail sub-issue shows each version's thumbnail part.
+        if (isV2(sw)) out.graphic_deliverable_id = card.graphic_deliverable_id || null;
         if (body.probe === true) {
           const rows = out.versions as JsonMap[];
           const checks = rows.map((r) => probeLink(clean(r.frame_url, 2048)));
@@ -989,6 +1161,7 @@ Deno.serve(async (req: Request) => {
     outcome = "error";
     return json({ ok: false, error: "request_failed" }, 500);
   } finally {
+    if (routeAfter) routeLater(supabase, client, [routeAfter]);
     console.log(JSON.stringify({ fn: FN, action, client, post_id: postId, who: principal ? principal.role : null, outcome, ms: Date.now() - started }));
   }
 });
