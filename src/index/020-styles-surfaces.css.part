@@ -1888,6 +1888,38 @@
         .trl-mk-v[data-tone="client"] .trl-tab-d { background: var(--cal-status-client-approval-bg); }
         .trl-mk-v[data-tone="kasper"] .trl-tab-d { background: var(--cal-status-kasper-approval-bg); }
         .trl-mk-v[data-tone="smm"] .trl-tab-d { background: var(--cal-status-for-smm-approval-bg); }
+        /* Trial version card, step 4: On trial reads Trial on the tab, Month and Week (3.4). */
+        .trl-tab[data-tone="trial"] .trl-tab-d, .trl-mk-v[data-tone="trial"] .trl-tab-d { background: var(--cal-status-scheduled-bg); box-shadow: 0 0 0 1.5px var(--cal-status-scheduled-fg); }
+        .trl-tab .trl-tab-w { font-size: 10px; font-weight: 700; color: var(--cal-status-scheduled-fg); background: var(--cal-status-scheduled-bg); border-radius: 4px; padding: 0 4px; line-height: 15px; }
+        /* Step 4: the card-wide trial strip, the selected version's part pills and the grid (plan 3.1, 4). */
+        .trl-v2 { display: grid; gap: 7px; width: 100%; min-width: 0; }
+        .trl-strip { display: grid; gap: 5px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field-bg); min-width: 0; }
+        .trl-strip-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+        .trl-strip-lbl { font-size: 12px; font-weight: 700; color: var(--text-primary); }
+        .trl-spill { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 6px; }
+        .trl-spill[data-l="scheduled"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
+        .trl-spill[data-l="trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); box-shadow: inset 0 0 0 1.5px var(--cal-status-scheduled-fg); }
+        .trl-strip-acts { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: auto; }
+        .trl-sbtn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .trl-sbtn:hover:not([disabled]) { border-color: var(--text-secondary); }
+        .trl-sbtn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        .trl-sbtn[disabled] { opacity: 0.5; cursor: not-allowed; }
+        .trl-sbtn-primary:not([disabled]) { background: var(--text-primary); color: var(--bg, #fff); border-color: var(--text-primary); }
+        .trl-sbtn-trial:not([disabled]) { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); border-color: transparent; }
+        .trl-strip-line { font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
+        .trl-strip-line[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
+        .trl-parts { display: grid; gap: 4px; }
+        .trl-grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+        .trl-grid th, .trl-grid td { padding: 3px 4px; text-align: left; border-top: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .trl-grid thead th { border-top: 0; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+        .trl-grid thead th:first-child { width: 30%; }
+        .trl-grid tr.on th, .trl-grid tr.on td { background: var(--field-bg); }
+        .trl-grid-v { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text-primary); cursor: pointer; max-width: 100%; }
+        .trl-grid-v:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; border-radius: 3px; }
+        .trl-grid-life { font-size: 9.5px; font-weight: 600; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+        .trl-grid td[data-l="approved"] { color: var(--cal-status-approved-fg); }
+        .trl-grid td[data-l="tweaks-needed"] { color: var(--cal-status-tweaks-needed-fg); font-weight: 700; }
+        .trl-grid-a { margin-left: 2px; color: var(--text-muted); font-size: 9.5px; }
         .trl-tabs.trl-tabs-row { display: flex; gap: 18px; padding: 0 2px; margin: 2px 0 6px; border-bottom: 1px solid var(--border); }
         .trl-tabs.trl-tabs-row .trl-tab { height: 32px; font-size: 13px; }
         .trl-tabs.trl-tabs-row .trl-tab::after { bottom: -1px; }

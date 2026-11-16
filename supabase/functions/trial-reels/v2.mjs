@@ -173,7 +173,8 @@ export function routeStatusFor(versions, card) {
 
 /** May the client answer this part of this version now (stage order on parts; never from the card's status)? */
 export function clientMayAnswer(v, part, versions, opts) {
-  if (!counted(v) || lifecycleOf(v)) return false;
+  // An On-trial version a staff edit sent back to the client may be approved by them (16.1, Q1); no other lifecycle.
+  if (!counted(v) || (lifecycleOf(v) && lifecycleOf(v) !== STATUS.trial)) return false;
   if (inherits(v, part, opts && opts.cardLetter)) return false;
   return ownPartWord(v, part) === "Client Approval";
 }
@@ -336,10 +337,14 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     const v = byId.get(row.id);
     if (!v) return row;
     const life = lifecycleOf(v);
-    const words = Object.fromEntries(PARTS.map((p) => [p, life || partWord(v, p, vs, opts)]));
+    const real = Object.fromEntries(PARTS.map((p) => [p, partWord(v, p, vs, opts)]));
+    const words = life ? Object.fromEntries(PARTS.map((p) => [p, life])) : real;
     const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
+    // Step 4 (16.1): On trial is a lifecycle state, not an approval: an On-trial version stays editable, and a part an
+    // edit restarted waits on its reviewer again (the SMM tab, Kasper, Today), the version staying On trial.
+    const routed = !life || life === STATUS.trial;
     const waits = Object.fromEntries(Object.entries(WAIT_WORD).map(([stage, ws]) =>
-      [stage, !life && counted(v) && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
+      [stage, routed && counted(v) && own.some((p) => ws.includes(ownPartWord(v, p, current[v.letter][p])))]));
     const least = life || (passed(v) ? "client_dropped" : PLACE_OF_WORD[leastWord(PARTS.map((p) => words[p]))] || "smm");
     // Each part's rev, which a part-scoped write sends back as expected_revision {part, rev} (16.6, round 9 M3).
     const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
@@ -347,7 +352,9 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     if (!hasWinner) out.effective = effectiveFields(v, ctx);
     // A version's own call to action, beside its own thumbnail and caption (the base row's), so the staff card can show
     // and edit it on the version's tab (step 3). The client link reads only the effective one.
-    if (!client) Object.assign(out, { cta: v.cta || null, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
+    // Step 4: each part's own word under a lifecycle word too (an On-trial version's part pills on the card, the Post
+    // tab's "all three parts approved"); `parts` keeps the lifecycle word where a surface shows one word per version.
+    if (!client) Object.assign(out, { cta: v.cta || null, part_words: real, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
     return out;
   });
   const countedRows = vs.filter((v) => counted(v) && !lifecycleOf(v));

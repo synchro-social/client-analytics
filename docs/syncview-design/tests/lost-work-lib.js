@@ -63,7 +63,11 @@ if (!window.supabase) window.supabase = { createClient: function () {
 async function createEnv(opts = {}) {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true, executablePath: opts.executablePath });
+  // opts.engine ('webkit', 'firefox') runs the same harness in another engine (trial version card step 4, for WebKit);
+  // Chromium stays the default and the only one that takes an executablePath.
+  const browser = opts.engine && opts.engine !== 'chromium'
+    ? await require('playwright')[opts.engine].launch({ headless: true })
+    : await chromium.launch({ headless: true, executablePath: opts.executablePath });
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' }, opts.context || {}));
   let tick = 0;
   const T0 = Date.parse('2026-10-01T09:00:00.000Z');

@@ -252,6 +252,28 @@ const notice = (page, re) => page.waitForFunction((src) => new RegExp(src).test(
       ok(!errors.length, 'v2 versions: no page errors (' + errors.join(' | ') + ')');
       await context.close();
     }
+    // ---- 5c. step 4 (3.4, 16.6): an On-trial version stays on the Post tab while its three parts read Approved
+    // (part_words under the lifecycle word); one an edit restarted is not offered until it is approved again
+    {
+      const W = (w) => ({ video: w[0], thumbnail: w[1], caption: w[2] });
+      const life = { video: 'on trial', thumbnail: 'on trial', caption: 'on trial' };
+      const tv = (letter, words, extra) => v(letter, 'on trial', Object.assign({ parts: life, part_words: W(words), waits: { smm: false, kasper: false, client: false } }, extra || {}));
+      const card = { enabled: true, rules: 'v2', versions: [
+        tv('A', ['Approved', 'Approved', 'Approved'], { on_card: true }),
+        tv('B', ['Approved', 'Approved', 'For SMM Approval']),
+        tv('C', ['Approved', 'Approved', 'Approved']) ] };
+      for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+        const { context, page, errors } = await newPage(browser, { cards: { p_trial: card }, viewport });
+        await openCard(page, base, 'p_trial');
+        await trialOn(page);
+        await page.waitForSelector('[data-ig-trv-row]');
+        const rows = await page.locator('[data-ig-trv-row]').evaluateAll(els => els.map(e => e.getAttribute('data-ig-trv-row')));
+        ok(rows.join() === 'A,C', viewport.width + ' step 4: the On-trial versions whose parts read Approved are offered, not B whose caption an edit restarted (' + rows.join() + ')');
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        ok(!wide && !errors.length, viewport.width + ' step 4: no sideways scroll, no page errors (' + errors.join(' | ') + ')');
+        await context.close();
+      }
+    }
     // ---- 6. not a trial card, and Trial reel off: one post, as before
     {
       const { context, page, log, errors } = await newPage(browser);

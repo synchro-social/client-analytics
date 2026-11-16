@@ -2601,6 +2601,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step4-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 4: on a v2 trial card the staff card shows the trial strip, the selected version's part pills and the grid instead of the card's status pills; Schedule with its gate and date confirm, Start trial, Trial on the tabs; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step4-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-route-gate-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

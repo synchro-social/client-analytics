@@ -454,6 +454,18 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
 
     eq(V.kasperMemberIds({ member_ids: ['0000AAAA-0000-4000-8000-000000000001', 'Kasper', 7] }), ['0000aaaa-0000-4000-8000-000000000001'], 'Kasper: member ids only, never a name');
     eq(V.kasperMemberIds(null), [], 'Kasper: no flag, no ids (no admin is refused)');
+    // 16.1 (step 4 part 2): an On-trial version an edit restarted waits on the SMM again; its part words are read under
+    // the lifecycle word; the client may approve its part once it reaches them.
+    {
+      const LT = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
+      const OT = [v('A', { status: 'on trial', parts: allOk }), v('B', { status: 'on trial', caption: 'B own', parts: { video: okP(), thumbnail: okP(), caption: part({}) } })];
+      const RS = V.readShapeV2(LT.readShape(OT, { client: false, mainLink: OT[0].frame_url, cardStatus: null, card: {} }), OT, { client: false, cardLetter: 'A', card: {}, mainLink: OT[0].frame_url });
+      const B = RS.versions.find((x) => x.letter === 'B');
+      eq([B.parts.caption, B.part_words.caption, B.waits.smm], ['on trial', 'For SMM Approval', true], 'on trial (16.1): the restarted caption waits on the SMM; part_words carries its word under the lifecycle');
+      const atClient = [OT[0], v('B', { status: 'on trial', caption: 'B own', parts: { video: okP(), thumbnail: okP(), caption: part({ smm_ok_at: 't', kasper_ok_at: 't' }) } })];
+      eq(V.clientMayAnswer(atClient[1], 'caption', atClient, { cardLetter: 'A' }), true, 'on trial (Q1): the client may approve the On-trial version\'s part that reached them');
+      eq(V.clientMayAnswer(v('C', { status: 'lost', parts: allOk }), 'caption', atClient, { cardLetter: 'A' }), false, 'a Not chosen version: never');
+    }
     eq(V.KASPER_ACTIONS.slice().sort(), ['schedule', 'trial_clear', 'trial_start', 'unschedule', 'winner_undo'], 'Kasper: Clear, Schedule, Unschedule and Start (and Clear\'s action name)');
   }
 
