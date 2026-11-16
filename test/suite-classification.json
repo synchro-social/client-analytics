@@ -2612,6 +2612,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step5-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 5: Pick the winner (marker, link, fields, versions in order), the card ordinary after the pick, Clear winner (the reverse), End without a winner; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step5-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step4-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

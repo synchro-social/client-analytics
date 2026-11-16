@@ -1018,6 +1018,92 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   Object.assign(sw4(), { rules: "v2" });
 }
 
+// Step 5 (16.3, 3.4 point 5, 16.7): the swap protocol, through the real function. Own card pw5 with its own work item.
+{
+  const settle = async (ms = 300) => { await new Promise((r) => setTimeout(r, ms)); };
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const okp = () => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null });
+  const DID = "33333333-3333-4333-8333-333333333333";
+  tables.deliverables.push({ id: DID, status: "scheduled", updated_at: "2026-11-15T10:00:00.000Z", file_url: "https://f.io/pw5-a" });
+  tables.calendar_posts.push({ id: "pw5", client: "fixtureclient", video_status: "Scheduled", asset_url: "https://f.io/pw5-a", video_deliverable_id: DID, graphic_deliverable_id: null,
+    thumbnail_url: "https://e.example/pw5-card.jpg", caption: "Card words, A", cta: "Link in bio", scheduled_date: "2026-12-30" });
+  const row = (l: string, st: string) => ({ ...v("A"), id: "pw5" + l, letter: l, post_id: "pw5", status: st, frame_url: "https://f.io/pw5-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: T0,
+    trial_ends_at: null, thumbnail_url: null, caption: l === "B" ? "B words" : null, cta: null, parts: { video: okp(), thumbnail: okp(), caption: okp() }, updated_at: "2026-11-09T09:00:00.000Z" });
+  tables.studio_trial_versions.push(row("A", "on trial"), row("B", "on trial"), row("C", "dropped"));
+  extraHeaders["x-syncview-actor"] = "Fixture Owner";
+  await step({ action: "switch_set", enabled: true, post_id: "pw5" }, "admin");
+  const sw5 = () => tables.trial_reel_cards.find((c) => c.post_id === "pw5")!;
+  Object.assign(sw5(), { rules: "v2", card_letter: "A", scheduled_at: T0, swap_count: 0 });
+  const at = (l: string) => tables.studio_trial_versions.find((r) => r.id === "pw5" + l)!;
+  const item = () => tables.deliverables.find((d) => d.id === DID)!;
+  await step({ action: "read", post_id: "pw5" }, "admin"); await settle(500);   // the reconcile seeds
+
+  const ed = await step({ action: "swap_begin", post_id: "pw5", direction: "pick", letter: "B", attempt_id: "att-pick-0001" }, "creative");
+  ok(ed.status === 403, "step 5: an editor's key may not start a pick");
+  const notOn = await step({ action: "swap_begin", post_id: "pw5", direction: "pick", letter: "C", attempt_id: "att-pick-0001" }, "admin");
+  ok(notOn.status === 409 && notOn.body.error === "version_not_on_trial", "step 5: the pick refuses a version that is not On trial (" + notOn.body.error + ")");
+  const b0 = await step({ action: "swap_begin", post_id: "pw5", direction: "pick", letter: "B", attempt_id: "att-pick-0001" }, "admin");
+  const rec = () => sw5().swap_record as Row;
+  ok(b0.body.ok === true && rec().state === "pending" && rec().direction === "pick" && rec().target === "B" && (rec().steps_done as string[]).includes("fields_filed"),
+    "step 5 (16.3): swap_begin writes the pending marker (" + JSON.stringify(b0.body.error || rec()) + ")");
+  ok(at("A").thumbnail_url === "https://e.example/pw5-card.jpg" && at("A").caption === "Card words, A" && at("A").cta === "Link in bio",
+    "step 5 (16.3): the outgoing card version's thumbnail, caption and call to action are filed into its own row first");
+  ok(((b0.body.swap as Row) || {}).state === "pending", "step 5: a staff read carries the marker for the strip");
+  const busy = await step({ action: "answer", post_id: "pw5", kind: "approve", letter: "B", stage: "smm" }, "admin");
+  const twice = await step({ action: "swap_begin", post_id: "pw5", direction: "pick", letter: "A", attempt_id: "att-pick-0002" }, "admin");
+  ok(busy.status === 409 && busy.body.error === "swap_in_progress" && twice.status === 409 && twice.body.error === "swap_in_progress",
+    "step 5 (16.3): while pending, version writes and a second attempt are refused (swap_in_progress)");
+  const stepOk = await step({ action: "swap_step", post_id: "pw5", attempt_id: "att-pick-0001", step: "link" }, "admin");
+  ok(stepOk.body.ok === true && (rec().steps_done as string[]).includes("link"), "step 5: swap_step records a step");
+  const wrong = await step({ action: "winner_set", post_id: "pw5", attempt_id: "att-pick-9999" }, "admin");
+  ok(wrong.status === 409 && wrong.body.error === "attempt_not_current", "step 5: the winner write checks the attempt id");
+  const pushes0 = pushes.length;
+  const win = await step({ action: "winner_set", post_id: "pw5", attempt_id: "att-pick-0001" }, "admin");
+  ok(win.body.ok === true && at("B").status === "winner" && at("A").status === "lost" && at("C").status === "dropped" && sw5().winner_letter === "B" && sw5().card_letter === "B" && sw5().swap_count === 1,
+    "step 5 (3.4): the pick makes B the winner, A Not chosen, C stays dropped; winner_letter and card_letter B (" + win.body.error + ")");
+  ok(rec().state === "done" && (rec().steps_done as string[]).includes("reconciled") && item().status === "posted" && pushes.length > pushes0,
+    "step 5 (2.2 item 7): the pick's own reconcile pushes Posted inline, then the marker is done (" + item().status + ")");
+  await step({ action: "read", post_id: "pw5" }, "admin"); await settle(300);
+  ok(item().status === "posted", "step 5: after the winner nothing reconciles the card again (21.9 L8)");
+
+  // Clear: Kasper's member refused; then back to the start.
+  extraHeaders["x-syncview-actor"] = "Fixture Reviewer";
+  const kc = await step({ action: "swap_begin", post_id: "pw5", direction: "clear", attempt_id: "att-clr-0001" }, "admin");
+  ok(kc.status === 403 && kc.body.error === "kasper_not_allowed", "step 5: Kasper's member may not Clear the winner");
+  extraHeaders["x-syncview-actor"] = "Fixture Owner";
+  const c0 = await step({ action: "swap_begin", post_id: "pw5", direction: "clear", attempt_id: "att-clr-0001" }, "admin");
+  ok(c0.body.ok === true && rec().direction === "clear" && rec().target === "A", "step 5: Clear starts with the version that was the card before (A)");
+  const clr = await step({ action: "winner_undo", post_id: "pw5", attempt_id: "att-clr-0001" }, "admin");
+  const words = (l: string) => JSON.stringify(((clr.body.versions as Row[]) || []).find((x) => x.letter === l)?.parts);
+  ok(clr.body.ok === true && at("A").status === "waiting" && at("B").status === "waiting" && at("C").status === "dropped" && !sw5().winner_letter && sw5().card_letter === "A" && !sw5().scheduled_at && sw5().swap_count === 2,
+    "step 5 (3.3): Clear: no winner, the card's version back to A, unscheduled, every trial version back in review (" + clr.body.error + ")");
+  ok(/For SMM Approval/.test(words("A")) && /For SMM Approval/.test(words("B")) && !/Approved/.test(words("B")), "step 5 (3.3): every part restarts at For SMM Approval (" + words("B") + ")");
+  ok(item().status === "smm_approval" && rec().state === "done", "step 5: Clear's own reconcile takes the item from Posted to For SMM Approval (" + item().status + ")");
+
+  // Put back: a pick begun and put back leaves the versions as they were.
+  for (const l of ["A", "B"]) { const r = at(l); r.parts = { video: okp(), thumbnail: okp(), caption: okp() }; r.status = "on trial"; r.updated_at = "2026-11-16T09:00:0" + (l === "A" ? 1 : 2) + ".000Z"; }
+  Object.assign(sw5(), { scheduled_at: T0 });
+  await step({ action: "swap_begin", post_id: "pw5", direction: "pick", letter: "A", attempt_id: "att-pick-0003" }, "admin");
+  const pb = await step({ action: "swap_putback", post_id: "pw5", attempt_id: "att-pick-0003" }, "admin");
+  ok(pb.body.ok === true && rec().state === "done" && rec().direction === "put_back" && at("A").status === "on trial" && !sw5().winner_letter,
+    "step 5 (16.3): Put back ends the marker and leaves the versions on trial");
+  ok(tables.calendar_post_events.some((e) => e.post_id === "pw5" && e.action === "trial_put_back"), "step 5: Put back writes its history line");
+
+  // End the trial without a winner (16.7).
+  const end = await step({ action: "trial_end", post_id: "pw5" }, "admin");
+  ok(end.body.ok === true && at("A").status === "no clear winner" && at("B").status === "no clear winner" && !!sw5().trial_closed_at,
+    "step 5 (16.7): End the trial without a winner: no clear winner, trial_closed_at set");
+  const end2 = await step({ action: "trial_end", post_id: "pw5" }, "admin");
+  ok(end2.status === 409 && end2.body.error === "trial_not_running", "step 5: a second End is refused");
+
+  // Q-W: a v2 card with a winner cannot be switched back on.
+  Object.assign(sw5(), { winner_letter: "B", trial_closed_at: null, enabled: false });
+  const back = await step({ action: "switch_set", enabled: true, post_id: "pw5" }, "admin");
+  ok(back.status === 409 && back.body.error === "winner_picked", "step 5 (Q-W): a v2 card with a winner is not switched back on (" + back.body.error + ")");
+  delete extraHeaders["x-syncview-actor"];
+}
+
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));
 await db.shutdown();
 if (failures.length) Deno.exit(1);

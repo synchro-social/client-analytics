@@ -169,7 +169,7 @@ async function listCards(supabase: SupabaseClient, client: string, rows: JsonMap
     // A readonly list (Production's, plan 3.5, round 9 M5) writes nothing at all: no decision, heal or start.
     const read = readonly ? first : await decideIfDue(supabase, client, id, sw, first, card, link, flagOn);
     if (readonly) return [id, { enabled: true, winner_letter: sw.winner_letter || null, ...shapeFor(read, { client: who.kind === "client", link, card, sw, startOn: await startOn }) }] as const;
-    if (who.kind === "staff") await healMain(supabase, client, id, read, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
+    if (who.kind === "staff" && !V2.swapPending(sw)) await healMain(supabase, client, id, read, link, who, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
     // The Posted auto-start is the v1 rule (3.4): a v2 trial starts only by Start trial or the morning rule (step 4).
     const { versions, winner } = isV2(sw) ? { versions: await startIfMorning(supabase, client, id, read, card, sw, link, startOn), winner: sw.winner_letter }
       : await startIfPosted(supabase, client, id, read, card, who, sw.winner_letter, link);
@@ -329,6 +329,11 @@ function shapeFor(versions: Version[], o: { client: boolean; link: string; card:
     out.scheduled_at = o.sw!.scheduled_at || null;
     out.trial_closed = !!o.sw!.trial_closed_at;
     out.start_on = o.startOn === true;
+    const rec = o.sw!.swap_record as JsonMap | null;
+    out.swap = rec && typeof rec === "object" ? { state: rec.state, direction: rec.direction, attempt_id: rec.attempt_id, target: rec.target || null,
+      started_at: rec.started_at || null, progress_at: rec.progress_at || null, before: rec.before || null, steps_done: rec.steps_done || [],
+      stalled: V2.swapStalled(rec, Date.now()) } : null;
+    out.swap_count = Number(o.sw!.swap_count) || 0;
   }
   return out;
 }
@@ -361,6 +366,8 @@ const SYSTEM: Principal = { kind: "staff", actor: "system: trial date", role: "s
 async function startIfMorning(supabase: SupabaseClient, client: string, postId: string, versions: Version[], card: JsonMap, sw: JsonMap,
   link: string, startOn: Promise<boolean>): Promise<Version[]> {
   if (sw.winner_letter || sw.trial_closed_at || sw.enabled !== true) return versions;
+  // Every write made inside a read is skipped while a swap is pending (16.3, round 7 M5).
+  if (V2.swapPending(sw)) return versions;
   if (versions.some((v) => v.status === "on trial" || v.status === "winner")) return versions;
   if (!V2.morningDue({ scheduledAt: sw.scheduled_at, scheduledDate: card.scheduled_date, cardStatus: card.video_status, nowMs: Date.now() })) return versions;
   if (!(await startOn)) return versions;
@@ -617,10 +624,10 @@ async function undoWritten(supabase: SupabaseClient, versions: Version[], writte
  * the calls themselves. A failure is logged with the card id and code, never shown to the caller.
  */
 const ROUTE_PASSES = 3;
-async function reconcileCard(supabase: SupabaseClient, client: string, postId: string): Promise<void> {
+async function reconcileCard(supabase: SupabaseClient, client: string, postId: string, own = false): Promise<void> {
   for (let pass = 0; pass < ROUTE_PASSES; pass++) {
     let pushed = false;
-    try { pushed = await reconcileOnce(supabase, client, postId); }
+    try { pushed = await reconcileOnce(supabase, client, postId, own); }
     catch (e) { console.warn(JSON.stringify({ fn: FN, route: "failed", post_id: postId, code: e instanceof Refusal ? e.code : "error" })); return; }
     if (!pushed) return;
   }
@@ -679,13 +686,15 @@ async function markFixed(supabase: SupabaseClient, client: string, postId: strin
   announce(client, postId);
   return true;
 }
-async function reconcileOnce(supabase: SupabaseClient, client: string, postId: string): Promise<boolean> {
+async function reconcileOnce(supabase: SupabaseClient, client: string, postId: string, own = false): Promise<boolean> {
   const sw = await readSwitch(supabase, client, postId);
   if (!sw || !isV2(sw)) return false;
   let versions = await readVersions(supabase, client, postId, sw.winner_letter);
-  if (!Route.inScope(sw, versions)) return false;
+  // `own`: the pick's or Clear's own reconcile (2.2 item 7), the one push a card with a winner gets (Posted), and the one
+  // that takes a cleared card back from Posted; it pushes over any yield (a forced claim).
+  if (!own && !Route.inScope(sw, versions)) return false;
   // While a swap is pending only its own step pushes (round 18 L1; step 5).
-  if (sw.swap_record && (sw.swap_record as JsonMap).state === "pending") return false;
+  if (!own && sw.swap_record && (sw.swap_record as JsonMap).state === "pending") return false;
   const { data: cardRow, error: cardError } = await supabase.from("calendar_posts")
     .select("id,client,video_status,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta").eq("client", client).eq("id", postId).maybeSingle();
   if (cardError || !cardRow) return false;
@@ -739,7 +748,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     versions = await readVersions(supabase, client, postId, sw.winner_letter);
     computed = computedOf(it.component);
     const candidateHash = Route.urlHash(clean(it.item.file_url, 2048) || clean(card.thumbnail_url, 2048));
-    if (!Route.shouldPush({ W, computed, state, candidateHash })) continue;
+    if (!Route.shouldPush({ W, computed, state, candidateHash, force: own })) continue;
     // Claim, then push (round 18 M1): only one reconcile per rv pushes, and the claim clears yield and blocked.
     const claimed = { judged_id: state.judged_id, yield: null, blocked: null };
     const next = Route.nextRouteWritten(rw, it.component, claimed);
@@ -823,11 +832,20 @@ Deno.serve(async (req: Request) => {
     const card = await cardP!;
     const sw = await swP!;
     const now = new Date().toISOString();
+    // Step 5 (16.3): while a swap is pending, version writes are refused (swap_in_progress), except the steps that carry
+    // that attempt's id; reads go on, and the writes a read would make are skipped.
+    const SWAP_FREE = ["read", "list", "swap_step", "swap_putback", "winner_set", "winner_undo"];
+    if (isV2(sw) && V2.swapPending(sw) && !SWAP_FREE.includes(action)
+      && !(action === "switch_set" && clean(body.attempt_id, 64) === clean((sw!.swap_record as JsonMap).attempt_id, 64))) throw new Refusal(409, "swap_in_progress");
     // The placement reconcile follows every call on a v2 card but a client's read (2.2 item 1), after the answer.
     routeAfter = isV2(sw) && !(principal.kind === "client" && action === "read") ? postId : "";
 
     if (action === "switch_set") {
       const enabled = body.enabled === true;
+      // Q-W (step 5): a v2 card that is Posted, or has a winner, cannot be switched back on.
+      if (enabled && isV2(sw) && sw!.enabled !== true && (clean(card.video_status, 40) === "Posted" || clean(sw!.winner_letter, 1))) {
+        throw new Refusal(409, clean(sw!.winner_letter, 1) ? "winner_picked" : "card_posted");
+      }
       const row = { client, post_id: postId, enabled, updated_at: now, updated_by: principal.actor };
       const { error } = sw
         ? await supabase.from("trial_reel_cards").update(row).eq("client", client).eq("post_id", postId)
@@ -868,7 +886,7 @@ Deno.serve(async (req: Request) => {
     const link = await linkP!;
     const read = await decideIfDue(supabase, client, postId, sw, settleWinner(await rowsP!, sw.winner_letter) as Version[], card, link,
       begun(v2FlagOn(supabase, client)));
-    if (principal.kind === "staff") await healMain(supabase, client, postId, read, link, principal, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
+    if (principal.kind === "staff" && !V2.swapPending(sw)) await healMain(supabase, client, postId, read, link, principal, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
     const auto = isV2(sw) ? { versions: await startIfMorning(supabase, client, postId, read, card, sw, link, startOnP!), winner: sw.winner_letter }
       : await startIfPosted(supabase, client, postId, read, card, principal, sw.winner_letter, link);
     const versions = auto.versions;
@@ -929,6 +947,117 @@ Deno.serve(async (req: Request) => {
       if (starts.length || Object.keys(swPatch).length) announce(client, postId);
       return json({ ok: true, changed: starts.map((c) => c.letter), winner_letter: sw.winner_letter || null,
         ...shapeFor(after, { client: false, link, card, sw, startOn }) });
+    }
+
+    /*
+     * Step 5 (16.3, 3.4 point 5, 16.7): the swap protocol on a v2 card. The page drives the card's own writes; these
+     * actions keep the marker and the version rows.
+     *   swap_begin    {direction: pick | clear, letter, attempt_id}: a checked write of the pending marker (only over an
+     *                 empty or done record), then the outgoing card version's four fields filed into its own row.
+     *   swap_step     {attempt_id, step}: the page says a step is done (link, fields, card_save); progress_at moves.
+     *   winner_set    {attempt_id} (pick): the winner and Not chosen, winner_letter and card_letter, then its own
+     *                 reconcile (Posted, inline), then the marker done.
+     *   winner_undo   {attempt_id} (clear): every trial version back to For SMM Approval, no winner, the card's version
+     *                 back, Unscheduled; its own reconcile; the marker done.
+     *   swap_putback  {attempt_id}: the page has put the card back; the marker done, the versions untouched.
+     *   trial_end     End the trial without a winner: On trial -> no clear winner, trial_closed_at.
+     * Clear, like Schedule and Start, is refused for Kasper's member.
+     */
+    if (isV2(sw) && ["swap_begin", "swap_step", "swap_putback", "trial_end"].includes(action)) {
+      const rec = (sw!.swap_record || null) as JsonMap | null;
+      const cardLetter = clean(sw!.card_letter, 1) || "A";
+      const writeSwitch = async (patch: JsonMap, cond: (q: any) => any) => {
+        let q = supabase.from("trial_reel_cards").update({ ...patch, updated_at: now, updated_by: principal!.actor }).eq("client", client).eq("post_id", postId);
+        q = cond(q);
+        const { data, error } = await q.select("post_id");
+        if (error) throw new Refusal(500, "write_failed");
+        if (!Array.isArray(data) || data.length !== 1) throw new Refusal(409, "swap_in_progress");
+      };
+      const sameAttempt = (q: any) => q.eq("swap_record->>attempt_id", clean(body.attempt_id, 64)).eq("swap_record->>state", "pending");
+      if (action === "swap_begin") {
+        const direction = clean(body.direction, 10).toLowerCase();
+        if (direction === "clear") await assertNotKasper(supabase, req, principal);
+        const r = V2.swapBeginCheck(versions, sw, { direction, letter: clean(body.letter, 1).toUpperCase(), attemptId: body.attempt_id, by: principal.actor,
+          now, cardLetter, current: currentOf(versions, card, cardLetter, link) }) as JsonMap;
+        if (r.error) throw new Refusal(409, String(r.error), r.part ? { part: r.part } : null);
+        await writeSwitch({ swap_record: r.record }, (q: any) => (rec ? q.eq("swap_record->>attempt_id", clean(rec.attempt_id, 64)).eq("swap_record->>state", "done") : q.is("swap_record", null)));
+        // The outgoing card version's thumbnail, caption and call to action go into its own row first (16.3).
+        let filed: Change[] = [];
+        if (direction === "pick") {
+          const patch = V2.fileCardFieldsPatch(versions, cardLetter, v2Card(card)) as unknown as JsonMap | null;
+          const v = versions.find((x) => x.letter === cardLetter);
+          if (patch && v) {
+            filed = [{ id: v.id, letter: v.letter, from: v.status, patch }];
+            try { await applyChanges(supabase, versions, filed, now); }
+            catch (e) {
+              await writeSwitch({ swap_record: rec }, sameAttempt).catch(() => null);
+              throw e;
+            }
+          }
+          await writeSwitch({ swap_record: { ...(r.record as JsonMap), steps_done: ["fields_filed"] } }, sameAttempt);
+        }
+        const { error } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: principal.actor, role: principal.role,
+          action: direction === "pick" ? "trial_pick_begin" : "trial_clear_begin", component: "video", source: FN,
+          payload: { letter: (r.record as JsonMap).target, attempt_id: (r.record as JsonMap).attempt_id } });
+        if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      } else if (action === "swap_step") {
+        if (!rec || rec.state !== "pending" || clean(rec.attempt_id, 64) !== clean(body.attempt_id, 64)) throw new Refusal(409, "attempt_not_current");
+        const step = clean(body.step, 20);
+        if (!["link", "fields", "card_save"].includes(step)) throw new Refusal(400, "step_invalid");
+        const steps = [...new Set([...((rec.steps_done as string[]) || []), step])];
+        await writeSwitch({ swap_record: { ...rec, steps_done: steps, progress_at: now } }, sameAttempt);
+      } else if (action === "swap_putback") {
+        if (!rec || rec.state !== "pending" || clean(rec.attempt_id, 64) !== clean(body.attempt_id, 64)) throw new Refusal(409, "attempt_not_current");
+        await writeSwitch({ swap_record: { ...rec, state: "done", direction: rec.direction === "pick" ? "put_back" : rec.direction, done_at: now } }, sameAttempt);
+        const { error } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: principal.actor, role: principal.role,
+          action: "trial_put_back", component: "video", source: FN, payload: { attempt_id: rec.attempt_id } });
+        if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      } else {
+        const r = V2.endTrialPatchesV2(versions) as JsonMap;
+        if (r.error) throw new Refusal(409, String(r.error));
+        const ends = (r.patches || []) as Change[];
+        await applyChanges(supabase, versions, ends, now);
+        const { error } = await supabase.from("trial_reel_cards").update({ trial_closed_at: now, updated_at: now, updated_by: principal.actor }).eq("client", client).eq("post_id", postId);
+        if (error) { await undoWritten(supabase, versions, [...ends], now); throw new Refusal(500, "write_failed"); }
+        const { error: le } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, ends, principal, now, "trial_end"));
+        if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      }
+      const fresh = await readSwitch(supabase, client, postId);
+      if (fresh) Object.assign(sw!, fresh);
+      const after = await readVersions(supabase, client, postId, sw!.winner_letter);
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, changed: [], winner_letter: sw!.winner_letter || null, ...shapeFor(after, { client: false, link, card, sw, startOn }) });
+    }
+
+    if (isV2(sw) && (action === "winner_set" || action === "winner_undo")) {
+      const rec = (sw!.swap_record || null) as JsonMap | null;
+      const want = action === "winner_set" ? "pick" : "clear";
+      if (!rec || rec.state !== "pending" || rec.direction !== want || clean(rec.attempt_id, 64) !== clean(body.attempt_id, 64)) throw new Refusal(409, "attempt_not_current");
+      if (action === "winner_undo") await assertNotKasper(supabase, req, principal);
+      const target = clean(rec.target, 1);
+      const changes = (action === "winner_set" ? V2.winnerPatchesV2(versions, target) : V2.clearPatchesV2(versions)) as unknown as Change[];
+      await applyChanges(supabase, versions, changes, now);
+      const swPatch: JsonMap = action === "winner_set"
+        ? { winner_letter: target, card_letter: target, swap_count: (Number(sw!.swap_count) || 0) + 1 }
+        : { winner_letter: null, card_letter: clean((rec.before as JsonMap || {}).card_letter, 1) || "A", scheduled_at: null, trial_closed_at: null, swap_count: (Number(sw!.swap_count) || 0) + 1 };
+      const steps = [...new Set([...((rec.steps_done as string[]) || []), "versions"])];
+      const { data: wrote, error } = await supabase.from("trial_reel_cards").update({ ...swPatch, swap_record: { ...rec, steps_done: steps, progress_at: now }, updated_at: now, updated_by: principal.actor })
+        .eq("client", client).eq("post_id", postId).eq("swap_record->>attempt_id", clean(rec.attempt_id, 64)).eq("swap_record->>state", "pending").select("post_id");
+      if (error || !Array.isArray(wrote) || wrote.length !== 1) { await undoWritten(supabase, versions, [...changes], now); throw new Refusal(error ? 500 : 409, error ? "write_failed" : "swap_in_progress"); }
+      // Its own reconcile, inline (2.2 item 7): Posted after a pick, the pre-Schedule column after Clear. Then done.
+      await reconcileCard(supabase, client, postId, true);
+      await supabase.from("trial_reel_cards").update({ swap_record: { ...rec, state: "done", steps_done: [...steps, "reconciled"], progress_at: now, done_at: new Date().toISOString() } })
+        .eq("client", client).eq("post_id", postId).eq("swap_record->>attempt_id", clean(rec.attempt_id, 64));
+      const { error: le } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, changes, principal, now, action));
+      if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      routeAfter = "";
+      const fresh = await readSwitch(supabase, client, postId);
+      if (fresh) Object.assign(sw!, fresh);
+      const after = await readVersions(supabase, client, postId, sw!.winner_letter);
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, changed: changes.map((c) => c.letter), winner_letter: sw!.winner_letter || null, ...shapeFor(after, { client: false, link, card, sw, startOn }) });
     }
 
     if (action === "version_add") {
@@ -1103,9 +1232,6 @@ Deno.serve(async (req: Request) => {
       if (r.error || !r.patch) throw new Refusal(400, r.error || "version_not_change_asked");
       const v = versions.find((x) => x.letter === letter)!;
       changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
-    } else if (isV2(sw) && ["winner_set", "winner_undo"].includes(action)) {
-      // The pick and Clear on a v2 card arrive with step 5 (the swap).
-      throw new Refusal(409, "not_available_yet");
     } else if (action === "trial_start") {
       // The trial starts by itself once the card is Posted (above); asked for before that, it is refused.
       if (clean(card.video_status, 40) !== "Posted") throw new Refusal(409, "trial_starts_when_posted");

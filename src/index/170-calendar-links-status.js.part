@@ -47,7 +47,7 @@ import {
 import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { svTrialCardStatusHtml } from './189-trial-reels-card.js';
+import { svTrialCardStatusHtml, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -243,10 +243,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Trial version card, step 4 (189 svTrialCardStatusHtml): a v2 trial card has no status of its own; its trial strip,
         // the selected version's part pills and the grid stand where the card's pills would.
         const trialStatus = (ro || _isClientLink || isBlank) ? null : svTrialCardStatusHtml(p);
+        // Step 5: after a winner the card is ordinary; the strip (Posted, Clear winner) sits above its own pills.
+        const winnerStrip = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
         const statusHtml = ro
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
             : trialStatus !== null ? trialStatus
-            : `${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
+            : `${winnerStrip}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
         const selChk = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}" draggable="${draggable}">
             ${selectable ? `<div class="cal-card-select-overlay" onclick="_calCardSelectClick(event,'${pid}')"><span class="cal-card-select-check">${selChk}</span></div>` : ''}

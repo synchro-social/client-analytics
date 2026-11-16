@@ -97,7 +97,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         trial_running: 'The trial is running, so it cannot be unscheduled.',
         trial_closed: 'This trial has ended.',
         winner_picked: 'A winner is already picked.',
-        kasper_not_allowed: 'Scheduling and starting a trial is the SMM\'s.',
+        kasper_not_allowed: 'Scheduling, starting and clearing a trial is the SMM\'s.',
+        // Step 5 (the swap).
+        swap_in_progress: 'This card is being changed (a winner is being picked or cleared). Wait a moment, then try again.',
+        attempt_not_current: 'Someone else finished or put back this change. Look again.',
+        version_not_on_trial: 'Only a version on trial can win.',
+        clear_needs_pick: 'There is no picked winner to clear.',
+        no_winner: 'There is no winner to clear.',
+        trial_not_running: 'The trial is not running.',
+        card_save_failed: 'The card could not be saved. Try again in a moment.',
         part_inherited: 'This part follows Version A\'s. Change it on Version A, or give this version its own first.',
     };
 
@@ -875,6 +883,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const what = 'Version ' + g.letter + (g.part ? '\'s ' + TRL_PART_NAME[g.part] : '') + (g.borrowed_from ? ' (it follows Version A\'s)' : '');
         return scheduled ? 'Not started: ' + what + ' is not approved.' : 'Schedule needs every version approved or dropped: ' + what + ' is not yet.';
     }
+    /* Step 5 (3.3, 16.3): once a v2 trial card has its winner it is an ordinary card with its own status pills; above
+       them the strip says Posted and offers Clear winner (and Finish / Put back for a Clear that did not finish). '' on
+       every other card. */
+    function svTrialWinnerStripHtml(post) {
+        if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return '';
+        const shape = _trlShape(post);
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || !shape.winner_letter) return '';
+        const p = _calEscAttr(post.id), swap = shape.swap || null, busy = k => _trlBusy.has(post.id + '|' + k);
+        const btn = (cls, label, key, on) => '<button type="button" class="trl-sbtn' + (cls ? ' ' + cls : '') + '"' + (busy(key) ? ' disabled' : '') + ' ' + on + '>' + _calEsc(label) + '</button>';
+        let line = 'Version ' + _calEsc(shape.winner_letter) + ' won the trial and is the card.', acts = '';
+        if (swap && swap.state === 'pending' && swap.direction === 'clear') {
+            line = swap.stalled ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
+            if (swap.stalled) acts = btn('trl-sbtn-primary', 'Finish', 'finish', 'onclick="event.stopPropagation();svTrialSwapFinish(\'' + p + '\')"')
+                + btn('', 'Put back', 'putback', 'onclick="event.stopPropagation();svTrialSwapPutBack(\'' + p + '\')"');
+        } else acts = btn('', 'Clear winner', 'clear', 'onclick="event.stopPropagation();svTrialClear(\'' + p + '\')"');
+        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()"><div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
+            + '<div class="trl-strip-top"><span class="trl-strip-lbl">Trial</span><span class="trl-spill" data-l="posted">Posted</span><span class="trl-strip-acts">' + acts + '</span></div>'
+            + '<div class="trl-strip-line" data-tone="info">' + line + '</div></div></div>';
+    }
     function svTrialCardStatusHtml(post) {
         // Never asks trial-reels for a card that cannot be a v2 trial card here (the switch off for its client, a client
         // link): the read happens only where the trial row reads it anyway.
@@ -897,9 +924,22 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (why ? ' data-tip="' + _calEscAttr(why) + '" aria-label="' + _calEscAttr(label + ': ' + why) + '"' : '') + ' ' + call + '>' + _calEsc(label) + '</button>';
         const acts = [];
         let pill = '', line = '', tone = 'info';
-        if (running) {
+        const swap = shape.swap || null;
+        if (swap && swap.state === 'pending') {
+            // Step 5 (16.3): a swap is on its way; edits are refused until it is done.
+            pill = '<span class="trl-spill" data-l="trial">Trial</span>';
+            const who = 'Version ' + (swap.target || '?');
+            if (swap.stalled) {
+                line = (swap.direction === 'clear' ? 'Clearing the winner' : 'Making ' + who + ' the card') + ' did not finish.';
+                tone = 'warn';
+                acts.push(btn('trl-sbtn-primary', 'Finish', true, '', 'finish', 'onclick="event.stopPropagation();svTrialSwapFinish(\'' + p + '\')"'));
+                acts.push(btn('', 'Put back', true, '', 'putback', 'onclick="event.stopPropagation();svTrialSwapPutBack(\'' + p + '\')"'));
+            } else line = swap.direction === 'clear' ? 'The winner is being cleared…' : who + ' is being made the card…';
+        } else if (running) {
             pill = '<span class="trl-spill" data-l="trial">Trial</span>';
             line = 'Trial running. Every version stays editable until the winner is picked.';
+            acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick', 'onclick="event.stopPropagation();svTrialPickMenu(event,\'' + p + '\',this)"'));
+            acts.push(btn('', 'End without a winner', true, '', 'end', 'onclick="event.stopPropagation();svTrialEnd(\'' + p + '\')"'));
         } else if (scheduled) {
             pill = '<span class="trl-spill" data-l="scheduled">Scheduled</span>';
             if (!posted) acts.push(btn('', 'Unschedule', true, '', 'unschedule', 'onclick="event.stopPropagation();svTrialSchedule(\'' + p + '\',false)"'));
@@ -1021,6 +1061,137 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     /* Schedule and Unschedule (3.4). Schedule confirms the card's date (it is the card's own; the Calendar's date chip
        changes it). The function holds the gate; a refusal says why on the strip. */
+    /* ---- Step 5: Pick the winner, Clear, End without a winner, Finish and Put back (plan 3.3, 3.4 point 5, 16.3, 16.7).
+       The order of 16.3: the marker (trial-reels files the outgoing card version's fields into its own row), then the
+       card's link (Production's attach), then the card's thumbnail, caption and call to action (the card save), then the
+       versions and Posted (trial-reels, which pushes Posted itself). Every step reports itself, so a page closed mid-way
+       leaves a marker the strip turns into Finish / Put back after two minutes. */
+    const _trlAttempt = () => { try { return 'att-' + crypto.randomUUID().replace(/-/g, '').slice(0, 24); } catch (e) { return 'att-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } };
+    const TRL_FIELD_KEYS = ['thumbnail_url', 'caption', 'cta'];
+    // The card's writes of a pick (to the winner) or a Clear (back to the earlier card version), each step reported.
+    async function _trlSwapCardWrites(post, attempt, v) {
+        const pid = post.id;
+        const link = String(v.frame_url || '').trim();
+        if (link && link !== String(post.asset_url || '').trim()) await _trlSetCardLink(post, link);
+        await svTrialCall({ action: 'swap_step', client: _trlSlug(post.client || calState.client), post_id: pid, attempt_id: attempt, step: 'link' });
+        const f = v.effective || { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta };
+        if (!(await _trlSetCardFields(post, { thumbnail_url: f.thumbnail_url || '', caption: f.caption || '', cta: f.cta || '' }, TRL_FIELD_KEYS))) {
+            throw Object.assign(new Error('card_save_failed'), { code: 'card_save_failed' });
+        }
+        await svTrialCall({ action: 'swap_step', client: _trlSlug(post.client || calState.client), post_id: pid, attempt_id: attempt, step: 'fields' });
+    }
+    // Which versions may win now: On trial with all three parts approved (an edit during the trial sends one back).
+    function _trlPickable(shape) {
+        return ((shape && shape.versions) || []).filter(v => v.status === 'on trial' && ['video', 'thumbnail', 'caption'].every(p => _trlPartWord(v, p) === 'Approved') && v.frame_url);
+    }
+    function svTrialPickMenu(event, pid, btn) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        _calCloseStatusMenu();
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape || !btn) return;
+        const can = _trlPickable(shape);
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('Pick the winner') + (shape.versions || []).filter(v => v.status === 'on trial').map(v => {
+            const ok = can.includes(v), l = _calEscAttr(v.letter), pp = _calEscAttr(pid);
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled title="' + _calEscAttr('Version ' + v.letter + ' has a part that is not approved') + '"')
+                + ' onclick="svTrialPickV2(\'' + pp + '\',\'' + l + '\')">Version ' + _calEsc(v.letter) + '</button>';
+        }).join('');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        menu.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - 210)) + 'px';
+        menu.style.top = Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - menu.offsetHeight - 10)) + 'px';
+        menu.style.minWidth = '200px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: pid + '|trial-pick', comp: 'trial', el: menu, triggerEl: btn });
+    }
+    function svTrialPickV2(pid, letter) {
+        _calCloseStatusMenu();
+        return new Promise(res => showConfirm('Make Version ' + letter + ' the winner?',
+            'Version ' + letter + ' becomes the card and the post reads Posted. The other versions end as Not chosen. Clear winner undoes it.',
+            () => res(_trlPickV2Now(pid, letter)), 'Pick Version ' + letter));
+    }
+    async function _trlPickV2Now(pid, letter) {
+        const post = _trlPost(pid);
+        if (!post || _trlBusy.has(pid + '|pick')) return null;
+        const attempt = _trlAttempt();
+        const begun = await _trlRun(pid, 'pick', { action: 'swap_begin', direction: 'pick', letter, attempt_id: attempt }, 'The winner');
+        if (!begun) return null;
+        _trlBusy.add(pid + '|pick'); _trlRepaintField(pid);
+        try {
+            const v = (begun.versions || []).find(x => x.letter === letter);
+            await _trlSwapCardWrites(post, attempt, v);
+        } catch (e) {
+            // The marker stays pending: the strip offers Finish / Put back (after two minutes, or at once here).
+            _trlBusy.delete(pid + '|pick');
+            showNotify('The winner was not finished', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            await _trlFresh(post);
+            return null;
+        }
+        _trlBusy.delete(pid + '|pick');
+        const json = await _trlRun(pid, 'pick-win', { action: 'winner_set', attempt_id: attempt }, 'The winner');
+        if (json) { _trlTabPick[pid] = letter; showToast('Version ' + letter + ' is the winner'); try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
+        return json;
+    }
+    function svTrialClear(pid) {
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape || !shape.winner_letter) return null;
+        const back = (shape.swap && shape.swap.before && shape.swap.before.card_letter) || 'A';
+        return new Promise(res => showConfirm('Clear the winner?',
+            'Version ' + back + ' goes back on the card, every version goes back to the SMM, and the trial can run again. The post leaves Posted.',
+            () => res(_trlClearNow(pid)), 'Clear winner'));
+    }
+    async function _trlClearNow(pid) {
+        const post = _trlPost(pid);
+        if (!post || _trlBusy.has(pid + '|clear')) return null;
+        const attempt = _trlAttempt();
+        const begun = await _trlRun(pid, 'clear', { action: 'swap_begin', direction: 'clear', attempt_id: attempt }, 'Clear winner');
+        if (!begun) return null;
+        const back = (begun.swap && begun.swap.target) || 'A';
+        try {
+            const v = (begun.versions || []).find(x => x.letter === back);
+            // The earlier card version's own fields (filed into its row when the winner was picked).
+            await _trlSwapCardWrites(post, attempt, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
+        } catch (e) {
+            showNotify('Clear winner did not finish', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            await _trlFresh(post);
+            return null;
+        }
+        const json = await _trlRun(pid, 'clear-undo', { action: 'winner_undo', attempt_id: attempt }, 'Clear winner');
+        if (json) { _trlTabPick[pid] = back; showToast('The winner is cleared'); try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
+        return json;
+    }
+    // Finish: take over the stalled attempt and redo its card writes, then its version step.
+    async function svTrialSwapFinish(pid) {
+        const post = _trlPost(pid), shape = post && await _trlFresh(post);
+        const swap = shape && shape.swap;
+        if (!swap || swap.state !== 'pending') return _trlStale(pid);
+        const v = (shape.versions || []).find(x => x.letter === swap.target);
+        if (!v) return null;
+        try {
+            await _trlSwapCardWrites(post, swap.attempt_id, swap.direction === 'clear' ? Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }) : v);
+        } catch (e) { _trlSay(e, 'Finish'); return null; }
+        return _trlRun(pid, 'finish', { action: swap.direction === 'clear' ? 'winner_undo' : 'winner_set', attempt_id: swap.attempt_id }, 'Finish');
+    }
+    // Put back: the card goes back to the version it showed before the attempt; the versions are untouched.
+    async function svTrialSwapPutBack(pid) {
+        const post = _trlPost(pid), shape = post && await _trlFresh(post);
+        const swap = shape && shape.swap;
+        if (!swap || swap.state !== 'pending') return _trlStale(pid);
+        const back = swap.direction === 'clear' ? ((swap.before && swap.before.winner_letter) || '') : ((swap.before && swap.before.card_letter) || 'A');
+        const v = (shape.versions || []).find(x => x.letter === back);
+        try {
+            if (v) await _trlSwapCardWrites(post, swap.attempt_id, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
+        } catch (e) { _trlSay(e, 'Put back'); return null; }
+        return _trlRun(pid, 'putback', { action: 'swap_putback', attempt_id: swap.attempt_id }, 'Put back');
+    }
+    function svTrialEnd(pid) {
+        return new Promise(res => showConfirm('End the trial without a winner?',
+            'Every version on trial ends with no winner. The card keeps its current version, and the client link shows only that one.',
+            () => res(_trlRun(pid, 'end', { action: 'trial_end' }, 'End the trial')), 'End the trial'));
+    }
+
     function svTrialSchedule(pid, on) {
         const post = _trlPost(pid);
         if (!post) return null;
@@ -1503,9 +1674,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* The winner's thumbnail and caption go on the card (its effective fields), through today's card save, as its video
        goes on through today's attach. Undo (the pick's toast, on this page only) puts back the card's own from before. */
     const _trlCardFieldsBefore = {};   // pid -> { before, wrote }: the card's fields before the pick, and what the pick wrote
-    async function _trlSetCardFields(post, f) {
+    async function _trlSetCardFields(post, f, keys) {
         const edits = {};
-        for (const k of ['thumbnail_url', 'caption']) {
+        for (const k of keys || ['thumbnail_url', 'caption']) {
             const next = String((f && f[k]) || '');
             if (next !== String(post[k] || '')) edits[k] = next;
         }
@@ -1984,13 +2155,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svTrialCapKey, svTrialCapSave, svTrialDrop, svTrialEdit, svTrialFieldEdit, svTrialFieldKey,
-        svTrialFieldSave, svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList,
-        svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut,
-        svTrialNotesPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialSchedule,
-        svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialTab, svTrialToggle
+        svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd, svTrialFieldEdit,
+        svTrialFieldKey, svTrialFieldSave, svTrialImportAdd, svTrialImportBack, svTrialImportClose,
+        svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave,
+        svTrialNewCut, svTrialNotesPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick,
+        svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick,
+        svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml
+  svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };
