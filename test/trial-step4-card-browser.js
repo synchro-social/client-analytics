@@ -26,6 +26,13 @@ const LINK = (l) => 'https://f.io/fixture-step4-' + l.toLowerCase();
 const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
 
 (async () => {
+  // Step 7: on a phone the grid is behind its line of pips; a row is then picked in the sheet the pips open.
+  const pickRow = async (page, l) => {
+    const row = page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: l }).last();
+    if (await row.isVisible()) return row.click();
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click();
+    await page.locator('#trlGridSheet .trl-grid-v', { hasText: l }).click();
+  };
   const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
   const V = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
   let S;
@@ -147,7 +154,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(v && v.pills.length === 3 && /^Version A Video: Approved$/.test(v.pills[0]), `${label}: the pills are the selected version's (A) three parts (${v && v.pills.join(' / ')})`);
 
     // A grid row picks that version; B's Caption pill opens its own menu, which stops at Approved.
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: 'B' }).last().click();
+    await pickRow(page, 'B');
     await sleep(400);
     v = await view(page);
     ok(v && /^Version B Caption: For SMM Approval$/.test(v.pills[2] || ''), `${label}: a grid row picks Version B; its Caption pill reads For SMM Approval (${v && v.pills[2]})`);

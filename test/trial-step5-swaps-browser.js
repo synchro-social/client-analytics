@@ -33,6 +33,13 @@ const LINK = (l) => 'https://f.io/fixture-step4-' + l.toLowerCase();
 const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
 
 (async () => {
+  // Step 7: on a phone the grid is behind its line of pips; a row is then picked in the sheet the pips open.
+  const pickRow = async (page, l) => {
+    const row = page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: l }).last();
+    if (await row.isVisible()) return row.click();
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click();
+    await page.locator('#trlGridSheet .trl-grid-v', { hasText: l }).click();
+  };
   const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
   const V = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
   let S;
@@ -197,7 +204,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
     // Drop Version A (the card's) from the Versions menu: Sidney's line, then the swap.
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: 'A' }).last().click();
+    await pickRow(page, 'A');
     await sleep(400);
     await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
     await sleep(300);

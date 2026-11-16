@@ -32,6 +32,13 @@ const LINK = (l) => 'https://f.io/fixture-step4-' + l.toLowerCase();
 const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
 
 (async () => {
+  // Step 7: on a phone the grid is behind its line of pips; a row is then picked in the sheet the pips open.
+  const pickRow = async (page, l) => {
+    const row = page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: l }).last();
+    if (await row.isVisible()) return row.click();
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click();
+    await page.locator('#trlGridSheet .trl-grid-v', { hasText: l }).click();
+  };
   const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
   const V = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
   let S;
@@ -158,7 +165,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list') === 0, `${label}: no versions list on a v2 card`);
     // Version C: its video has a change asked: New cut ready sits on its Video row.
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: 'C' }).last().click();
+    await pickRow(page, 'C');
     await sleep(400);
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-newcut') === 1, `${label}: New cut ready is on Version C's Video row`);
     const n0 = T.calls.length;
@@ -186,7 +193,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // The menu on the card's version: Drop is offered (part 3: it runs the drop swap behind the Q-T confirm,
     // covered in trial-step5-swaps-browser.js).
     await page.keyboard.press('Escape');
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-grid .trl-grid-v', { hasText: 'A' }).last().click();
+    await pickRow(page, 'A');
     await sleep(400);
     await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
     await sleep(300);
