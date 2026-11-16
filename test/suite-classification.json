@@ -2612,6 +2612,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step9-post-today-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data; nothing is posted. Trial version card step 9: the Post tab posts a v2 card with a winner as an ordinary post of the winner (no version rows, one trial reel of the card); Today's quiet line counts the trials running with no winner; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step9-post-today-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8c-withdraw-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

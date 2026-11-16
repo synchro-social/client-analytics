@@ -393,7 +393,9 @@ import { svTrialListShared } from './189-trial-reels-card.js';
             Promise.resolve(slug ? svTrialListShared(slug) : null).then(list => {
                 const c = list && list.cards ? list.cards[want.cardId] : null;
                 const vs = c && c.enabled && Array.isArray(c.versions) ? c.versions : [];
-                want.isTrial = vs.length > 1;
+                // Step 9 (plan 3.3, 6): once a winner is picked the card is an ordinary post of the winner (its video,
+                // thumbnail and caption are the card's now); the other versions are never offered.
+                want.isTrial = vs.length > 1 && !(c && c.winner_letter) && !vs.some(v => v && v.status === 'winner');
                 // Trial version card, step 3 (16.4): on a v2 card a version is approved when every part reads Approved
                 // (the read's part words, where an inherited part follows Version A's approval), never by its stored
                 // status alone; a version the client passed on is not offered. Other cards: today's rule.
