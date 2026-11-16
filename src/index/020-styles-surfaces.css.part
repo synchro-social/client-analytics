@@ -2069,6 +2069,12 @@
         .trl-prod-pw[data-l="Kasper Approval"] { background: var(--cal-status-kasper-approval-bg); color: var(--cal-status-kasper-approval-fg); }
         .prod-asset-row:has(> .trl-prod-fix) { grid-template-columns: minmax(125px, .8fr) minmax(150px, 1.4fr) 112px 150px auto; }
         .trl-prod-fix { white-space: nowrap; justify-self: end; }
+        /* Step 5b part 2: the list row's and the issue page's version words. */
+        .trl-prod-roww { display: inline-flex; align-items: center; gap: 4px 8px; margin-left: 8px; min-width: 0; overflow: hidden; white-space: nowrap; flex: 0 1 auto; }
+        .trl-prod-rowl { font-size: 11px; font-weight: 700; color: var(--cal-status-scheduled-fg); }
+        .trl-prod-roww .trl-prod-w { font-size: 11px; }
+        .trl-prod-props { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+        @media (max-width: 600px) { .trl-prod-roww .trl-prod-w:nth-of-type(n+4) { display: none; } }
         .prod-asset-row:has(> .trl-prod-fix) .prod-asset-state { justify-self: start; }
         .trl-prod-which .prod-asset-value { display: flex; flex-wrap: wrap; gap: 6px; }
         .trl-prod-which .trl-prod-which-v { min-width: 36px; border: 1px solid var(--prod-divider); border-radius: 6px; font-weight: 700; }

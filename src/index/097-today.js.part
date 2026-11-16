@@ -391,8 +391,13 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const card = (by[r.client_slug] || {})[r.card_id];
             // A test client's card is listed only when it is a v2 trial card (the bypass above).
             if (test && test.has(r.client_slug) && !(card && card.rules === 'v2')) return null;
-            const asked = card && card.enabled ? (card.versions || []).filter(v => v.status === 'change asked').map(v => v.letter) : [];
-            return asked.length ? Object.assign({}, r, { status: 'tweak', trialAsk: asked }) : null;
+            // Trial version card step 5b: on a v2 card the editor's list reads by part: a version whose own video part
+            // waits for a fix (a thumbnail or caption change is not the editor's), On trial included.
+            const v2 = !!(card && card.rules === 'v2');
+            const asked = card && card.enabled ? (card.versions || []).filter(v => v2
+                ? !['winner', 'lost', 'dropped'].includes(v.status) && ((v.part_words && v.part_words.video) || (v.parts && v.parts.video)) === 'Tweaks Needed'
+                : v.status === 'change asked').map(v => v.letter) : [];
+            return asked.length ? Object.assign({}, r, { status: 'tweak', trialAsk: asked, trialWord: v2 ? 'Version' : 'Video' }) : null;
         }).filter(Boolean);
     }
 
@@ -518,7 +523,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     function _tdyEditorRow(r, d) {
         const name = d.names[r.client_slug] || r.client_slug || '';
-        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on Video ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on ' + (r.trialWord || 'Video') + ' ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
     }
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
@@ -530,7 +535,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const name = d.names[r.client_slug] || r.client_slug || '';
             return head + `<div class="tdy-deck"><div class="tdy-pile"><b>${today.length}</b><span>cleared today</span></div><div class="tdy-left"><b>${q.length}</b><span>in the deck</span></div>
                 ${q.length > 2 ? '<div class="tdy-cd c3"></div>' : ''}${q.length > 1 ? '<div class="tdy-cd c2"></div>' : ''}
-                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on Video ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div>
+                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${r.status === 'tweak' ? ' · changes asked' + (r.trialAsk ? ' on ' + (r.trialWord || 'Video') + ' ' + _calEsc(r.trialAsk.join(', ')) : '') : ''}</div>
                 ${d.urgent.includes(r.id) ? '<div><span class="tdy-urg">Urgent</span></div>' : ''}${_tdyPipe(r.status)}
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(r.id))}${r.origin === 'calendar' && r.card_id ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})">${_tdyIco('synclinear')}Open in SyncLinear</button>${q.length > 1 ? `<button type="button" class="tdy-b" onclick="_tdySkip(${_calEscAttr(JSON.stringify(r.id))})">Skip for now</button>` : ''}</div></div></div>`
                 + (q.length > 1 ? `<div class="tdy-st">Next in the deck</div><div class="tdy-ls">${q.slice(1, 4).map(x => _tdyEditorRow(x, d)).join('')}</div>` : '')
