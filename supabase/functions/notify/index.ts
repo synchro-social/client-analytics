@@ -89,9 +89,11 @@ Deno.serve(async (req: Request) => {
   const claim = await supabase.rpc("production_notification_claim", { p_limit: limit });
   if (claim.error || !Array.isArray(claim.data)) return json({ ok: false, error: "notification_claim_unavailable" }, 503);
 
-  const counts = { sent: 0, retryable: 0, blocked: 0, unknown: 0, receipt_failed: 0 };
+  const counts = { sent: 0, retryable: 0, blocked: 0, unknown: 0, skipped: 0, receipt_failed: 0 };
   const rows = claim.data as Claim[];
-  const rich = isNotifyVariant(format) ? await richPlan(supabase, rows, format) : new Map<string, RichPlan>();
+  // Trial version card (Q-Z): status intents raised by trial-reels' placement push are checked before posting.
+  const trial = await trialRoutePlan(supabase, rows);
+  const rich = isNotifyVariant(format) ? await richPlan(supabase, rows, format, trial) : new Map<string, RichPlan>();
   const done = new Map<string, { kind: string; messageId?: string; code?: string }>();
   for (const row of rows) {
     let text = clean(row.text);
@@ -116,7 +118,12 @@ Deno.serve(async (req: Request) => {
     // post: it records the same Slack receipt instead of posting again.
     // Any outcome is mirrored, never re-posted: an unknown merged post may
     // already be in the channel, so the partner must not post again.
-    const result = earlier && plan?.skip
+    const trialSkip = trial.skip.get(row.intent_id);
+    const trialLine = trial.lines.get(row.intent_id);
+    if (trialLine && !plan) text = trialLine + ": " + text;
+    const result = trialSkip
+      ? { kind: "skipped" as const, code: trialSkip }
+      : earlier && plan?.skip
       ? (earlier.kind === "sent" ? { kind: "sent" as const, messageId: earlier.messageId as string }
         : { kind: earlier.kind as "retryable" | "blocked" | "unknown", code: earlier.code || "merged_partner_not_sent" })
       : lookupFailed
@@ -137,6 +144,82 @@ Deno.serve(async (req: Request) => {
   const failed = counts.receipt_failed + counts.blocked + counts.unknown;
   return json({ ok: failed === 0, claimed: claim.data.length, ...counts }, failed ? 502 : 200);
 });
+
+/*
+ * TRIAL VERSION CARD, Q-Z (plan 2026-11-trial-version-card, step 4; round 17 M3, round 18 L4): trial-reels moves a v2
+ * trial card's work item with a request id that starts trial-route:. Its status intent is delivered only if the pushed
+ * status still equals the work item's current status AND its receipt is the newest status_change of that item at
+ * delivery time; otherwise it is recorded skipped (a stale or superseded push sends no card, and the re-push of the
+ * current value sends one). It is never merged with a comment (that pairing is by actor, and the push's actor is the
+ * robot admin). A delivered one names the versions it is about ("Version C needs tweaks"), read from the version rows.
+ * Any read that fails leaves every intent as today (no skip, no names): a lookup problem never stops a delivery.
+ */
+type TrialPlan = { skip: Map<string, string>; lines: Map<string, string>; ids: Set<string> };
+const STATUS_KINDS = ["status_smm_approval", "status_tweak"];
+function requestIdOf(event: JsonMap): string {
+  const p = event && typeof event.payload === "object" && event.payload ? event.payload as JsonMap : {};
+  const out = p.outbound && typeof p.outbound === "object" ? p.outbound as JsonMap : {};
+  return clean(out.dedup_key || p.dedup_key || p.request_id).replace(/^write-ui:status:deliverable:[^:]+:/, "");
+}
+// Which versions a pushed status is about: a part with a change open (Tweaks), or a part with a link and no SMM OK yet.
+function trialVersionLine(kind: string, part: string, versions: JsonMap[]): string {
+  const want = kind === "status_tweak" ? "tweak" : "smm";
+  const live = versions.filter(v => !["dropped", "lost", "winner"].includes(clean(v.status)) && !v.client_pass_at);
+  const hit = live.filter(v => {
+    const parts = v.parts && typeof v.parts === "object" ? v.parts as JsonMap : null;
+    const rec = parts && parts[part] && typeof parts[part] === "object" ? parts[part] as JsonMap : null;
+    if (!rec) return want === "tweak" ? clean(v.status) === "change asked" : !v.smm_ok_at && !!clean(v.frame_url);
+    if (want === "tweak") return !!rec.change;
+    return !rec.change && !rec.smm_ok_at && (part !== "video" || !!clean(v.frame_url));
+  }).map(v => clean(v.letter)).filter(Boolean).sort();
+  if (!hit.length) return "";
+  const names = hit.length === 1 ? "Version " + hit[0] : "Versions " + hit.slice(0, -1).join(", ") + " and " + hit[hit.length - 1];
+  return names + (want === "tweak" ? (hit.length === 1 ? " needs tweaks" : " need tweaks") : (hit.length === 1 ? " is ready for SMM approval" : " are ready for SMM approval"));
+}
+async function trialRoutePlan(supabase: Db, claims: Claim[]): Promise<TrialPlan> {
+  const plan: TrialPlan = { skip: new Map(), lines: new Map(), ids: new Set() };
+  try {
+    const ids = claims.filter(c => c.allow_mentions !== true).map(c => c.intent_id);
+    if (!ids.length) return plan;
+    const intents = await supabase.from("production_notification_intents").select("id,kind,deliverable_id,source_event_id,client_slug").in("id", ids);
+    if (intents.error || !Array.isArray(intents.data)) return plan;
+    const status = (intents.data as JsonMap[]).filter(r => STATUS_KINDS.includes(clean(r.kind)) && r.source_event_id != null);
+    if (!status.length) return plan;
+    const evs = await supabase.from("deliverable_events").select("id,deliverable_id,to_status,payload").in("id", status.map(r => r.source_event_id));
+    if (evs.error || !Array.isArray(evs.data)) return plan;
+    const byEvent = new Map((evs.data as JsonMap[]).map(e => [String(e.id), e]));
+    const ours = status.filter(r => { const e = byEvent.get(String(r.source_event_id)); return !!e && requestIdOf(e).startsWith("trial-route:"); });
+    if (!ours.length) return plan;
+    const delIds = [...new Set(ours.map(r => clean(r.deliverable_id)))];
+    const [dels, newest] = await Promise.all([
+      supabase.from("deliverables").select("id,status,kind,card_id,client_slug").in("id", delIds),
+      supabase.from("deliverable_events").select("id,deliverable_id").in("deliverable_id", delIds).eq("action", "status_change").order("id", { ascending: false }).limit(500),
+    ]);
+    if (dels.error || newest.error || !Array.isArray(dels.data) || !Array.isArray(newest.data)) return plan;
+    const del = new Map((dels.data as JsonMap[]).map(d => [clean(d.id), d]));
+    const top = new Map<string, number>();
+    for (const e of newest.data as JsonMap[]) { const k = clean(e.deliverable_id); top.set(k, Math.max(top.get(k) || 0, Number(e.id) || 0)); }
+    for (const r of ours) {
+      const id = clean(r.id), e = byEvent.get(String(r.source_event_id)) as JsonMap, d = del.get(clean(r.deliverable_id));
+      plan.ids.add(id);
+      if (!d) continue;
+      if (clean(d.status) !== clean(e.to_status)) plan.skip.set(id, "trial_route_superseded");
+      else if ((top.get(clean(d.id)) || 0) !== Number(e.id)) plan.skip.set(id, "trial_route_not_newest");
+    }
+    // The versions each delivered card is about, from the version rows of its calendar card.
+    for (const r of ours) {
+      const id = clean(r.id);
+      if (plan.skip.has(id)) continue;
+      const d = del.get(clean(r.deliverable_id));
+      if (!d || !clean(d.card_id)) continue;
+      const vs = await supabase.from("studio_trial_versions").select("letter,status,frame_url,smm_ok_at,client_pass_at,parts").eq("post_id", clean(d.card_id)).ilike("client", clean(d.client_slug).replace(/[\\%_]/g, "\\$&"));
+      if (vs.error || !Array.isArray(vs.data)) continue;
+      const line = trialVersionLine(clean(r.kind), clean(d.kind) === "graphic" ? "thumbnail" : "video", vs.data as JsonMap[]);
+      if (line) plan.lines.set(id, line);
+    }
+  } catch { return { skip: new Map(), lines: new Map(), ids: new Set() }; }
+  return plan;
+}
 
 // The rich urgent layout. Everything shown (client name, card title, who
 // pinged) is read here, at send time, from the rows the claimed intent points
@@ -212,7 +295,7 @@ function inputFor(ctx: NonNullable<Awaited<ReturnType<typeof loadContext>>>, sta
 // A status change and the comment that came with it (same card, same person,
 // within two minutes, both in this batch) become one post, sent on whichever
 // comes first; the other intent records the same Slack receipt.
-async function richPlan(supabase: Db, claims: Claim[], variant: NotifyVariant): Promise<Map<string, RichPlan>> {
+async function richPlan(supabase: Db, claims: Claim[], variant: NotifyVariant, trial?: TrialPlan): Promise<Map<string, RichPlan>> {
   const plans = new Map<string, RichPlan>();
   let ctx;
   try { ctx = await loadContext(supabase, claims.filter(c => c.allow_mentions !== true).map(c => c.intent_id)); } catch { return plans; }
@@ -224,7 +307,8 @@ async function richPlan(supabase: Db, claims: Claim[], variant: NotifyVariant): 
     if (paired.has(id)) continue;
     const row = byId.get(id) as JsonMap;
     const isStatus = clean(row.kind).startsWith("status_");
-    const partner = order.map(o => byId.get(o) as JsonMap).find(o => o !== row && !paired.has(clean(o.id))
+    const inTrial = (r: JsonMap) => !!trial && trial.ids.has(clean(r.id));
+    const partner = inTrial(row) ? undefined : order.map(o => byId.get(o) as JsonMap).find(o => o !== row && !paired.has(clean(o.id)) && !inTrial(o)
       && clean(o.kind).startsWith("status_") !== isStatus && clean(o.deliverable_id) === clean(row.deliverable_id)
       && clean(o.destination_channel_id) === clean(row.destination_channel_id)
       && row.actor_member_id != null && clean(o.actor_member_id) === clean(row.actor_member_id)
@@ -233,6 +317,8 @@ async function richPlan(supabase: Db, claims: Claim[], variant: NotifyVariant): 
     const comment = isStatus ? partner || null : row;
     const input = inputFor(ctx, status, comment);
     if (!input) continue;
+    const line = trial && trial.lines.get(id);
+    if (line) input.versions = line;
     const message = formatNotification(input, variant);
     plans.set(id, { message });
     if (partner) {

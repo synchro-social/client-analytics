@@ -20,6 +20,7 @@ export type NotifyInput = {
   clientSlug?: string | null;
   cardId?: string | null;                // calendar_posts.id when origin is calendar
   comment?: { author?: string | null; body: string } | null;
+  versions?: string | null;              // a trial card's versions this status is about ("Version C needs tweaks")
 };
 export type SlackAttachment = { color: string; fallback: string; blocks: Record<string, unknown>[] };
 // `attachments`, when present, is what is posted: the same blocks wrapped in one
@@ -68,7 +69,9 @@ export function cardColor(input: Pick<NotifyInput, "status">): string { return S
 function prepared(input: NotifyInput) {
   const title = cap(oneLine(slackSafe(input.title)) || "Untitled", TITLE_CAP);
   const client = cap(oneLine(slackSafe(input.clientName || "")), 80);
-  const status = STATUS[input.status || "comment"];
+  const base = STATUS[input.status || "comment"];
+  const versions = input.versions ? cap(oneLine(slackSafe(input.versions)), 120) : "";
+  const status = versions ? { ...base, label: base.label + " · " + versions } : base;
   const body = input.comment ? cap(slackSafe(input.comment.body).trim(), COMMENT_CAP) : "";
   const author = input.comment ? cap(oneLine(slackSafe(input.comment.author || "")) || "Someone", 80) : "";
   const prod = productionUrl(input.deliverableId);
