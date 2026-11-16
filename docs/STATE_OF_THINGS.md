@@ -18,6 +18,14 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (SyncView supervisor, 2026-11-16): everything on GitLab, both sites deploy themselves, two stuck fixes live, trial card step 4 under way
+
+- **Home is GitLab** (group `synchro-social`) since GitHub suspended the account on 10 Nov. Everything changed for the move, and how to undo it, is in `docs/ops/GITHUB_RETURN_CHECKLIST.md`. GitLab CI runs only the deploy checks: sessions run the tests themselves (unit tests through `test/run-all.js` or with `NODE_OPTIONS=--require=test/helpers/single-file-index.js`).
+- **Both sites deploy on merge to main:** SyncView to Netlify (since 15 Nov) and synchrosocial.com to Netlify (since 16 Nov, its own GitLab project). Never hand-upload a `dist`: three 11 Nov hand-deployed website changes were in no repository and were restored from the live pages before the auto-deploy went on.
+- **Live today:** OPEN_REPAIRS 723 (client-token-verify bounds every database call; deployed by hand as v85, deliberate-manual) and 724 (Kasper's change request during a backend stall reaches the Calendar card once). The full unit suite starts again (the Kasper carousel browser test is classified).
+- **Review-board error logging (626, 685) is live** and the 3-hourly watcher reads it again; it had wrongly stopped at a "not live yet" step.
+- **Trial version card:** step 3 parts 6 and 1b part 3 (carried over from GitHub) and step 4 parts 1 and 2 merged; migration `20261116160000_trial_v2_due_skip` applied (the Posted robot skips an open v2 trial); flags `trial_versions_v2_start` (test client) and `trial_reels_kasper_members` set. Still test client only; steps 4 part 3 to 9 in progress (session Trialbuild2). Sidney wants it on for everyone once built and walked.
+
 ## Latest (SyncView supervisor, 2026-11-10): trial version card steps 1b and 1c, held client changes safe, card saver back on for all
 
 - **Live on every client's review link:** a trial change that could not be sent is kept with the version's revision and re-checked before any re-send; a version that moved or a scheduled post drops it with one line, and kept changes are per person (step 1c part 1, #2654; Pages deploy confirmed 10 Nov). Before, a change kept on a phone could undo an approval given meanwhile.
