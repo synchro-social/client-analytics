@@ -437,6 +437,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Approve after tweaks**, which needs a note; after the fix the post goes straight to the client;
   - **Ask for a change**, and **Tweaks are on Frame** (a change with no typing);
   - **Redo** on each part, for "not there yet, no one thing to fix": the first click arms it ("Send redo?" for 4 seconds), the second sends one fixed team-only note and the part goes to Tweaks Needed;
+  - **When a change request reaches the editors but not the Calendar card** (the server slows down mid-save; no switch, since 10 Nov, OPEN_REPAIRS 724): the part shows no "Not saved" and no **Try again**, because sending it again would post the note twice. A message says the note is saved and that SyncView sends the Calendar copy again by itself once the server answers (it tries every minute, when the window is focused and when the page loads). When it lands, "Calendar card updated" shows. If the server refused the move to Tweaks Needed itself, the part still says "Not saved" and asks him to send the change again. Nothing changes on the client link;
   - Message (team only);
   - **Finish reviewing**;
   - **Close card**, which only hides the card;

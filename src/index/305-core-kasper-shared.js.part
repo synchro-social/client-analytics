@@ -383,7 +383,12 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 .filter(ref => ref && ref.key && ref.token)
                 .map(ref => ({ key: ref.key, token: ref.token })),
             companions: JSON.parse(JSON.stringify(Array.isArray(repairContext && repairContext.companions)
-                ? repairContext.companions : []))
+                ? repairContext.companions : [])),
+            // Set only by the background replay (_writeUiReplayJournalGroupOwned): the parts whose status it has
+            // already proven against the server, and the repair lock it holds while it writes (OPEN_REPAIRS 724).
+            settledStatus: (Array.isArray(repairContext && repairContext.settledStatus) ? repairContext.settledStatus : [])
+                .filter(comp => comp === 'video' || comp === 'graphic'),
+            flightOwner: repairContext && repairContext.flightOwner || null
         };
         const run = () => _kasperPersistPostWrite(item, context);
         const chain = (item._persistChain || Promise.resolve()).then(run, run);
@@ -523,6 +528,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         if (!base || overall !== (base.status == null ? '' : String(base.status))) wire.status = overall;
         // The part statuses this write committed natively (the database copies each onto the card at once).
         const pushed = {};
+        /* A status that could not be committed is different from a Calendar copy that did not save (OPEN_REPAIRS 724):
+           the background replay does not send a status again blind (it is not reversible), so only the second heals by
+           itself. The error says which, so the dialog promises a resend only when one will happen. */
+        try {
         for (const comp of ['video', 'graphic']) {
             const statusKey = comp + '_status';
             const current = String(item.post[statusKey] || '');
@@ -530,6 +539,16 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             const companion = companionRepairsForWrite.find(row => row
                 && row.operation === 'status' && row.component === comp) || null;
             if (!current || (base && current === previous && !companion)) continue;
+            /* A STATUS THE REPLAY ALREADY PROVED IS NOT PUSHED AGAIN (OPEN_REPAIRS 724). The background replay runs
+               inside this card's repair lock and has already read this part's status back from the server (its
+               receipt, or the current native row) and put it on the card. Pushing it again asked for that same lock
+               from inside it and waited forever: the lock stayed held, every later replay was skipped, and a
+               committed change request never reached the Calendar card (Kasper, 10 Nov). The proven value rides on
+               the wire as a plain column. */
+            if (repairContext && Array.isArray(repairContext.settledStatus) && repairContext.settledStatus.indexOf(comp) >= 0) {
+                pushed[statusKey] = current;
+                continue;
+            }
             let reconciled = false;
             if (companion) {
                 reconciled = await _writeUiReconcileReplayStatus({ edits: wire, source_at: companion.source_at }, companion.intent, item.post);
@@ -539,7 +558,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 const acknowledgement = await _calPushStatusToLinear(_calLinearUrlFor(item.post, comp), current, {
                     post: item.post, component: comp, sourceEditedAt: companion ? companion.source_at : item.post.updated_at,
                     clientSlug: item.slug, repairLane: 'kasper-calendar', repairEdits: wire,
-                    repairRecord: companion && companion.record
+                    repairRecord: companion && companion.record,
+                    repairFlightOwner: repairContext && repairContext.flightOwner || null
                 });
                 _writeUiAdoptRepairAck(item.post, acknowledgement);
                 _writeUiAppendRepairRef(sourceRepairRefsForWrite, acknowledgement && acknowledgement.source_repair);
@@ -556,6 +576,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 }
             }
             checkpointCommittedSource();
+        }
+        } catch (statusError) {
+            if (statusError && typeof statusError === 'object') statusError._kasperStatusUncommitted = true;
+            throw statusError;
         }
         const resp = await _calUpsertFetch(item.slug, { client: item.slug, post: wire, comments_base_at: String(item.post._baseAt || '') });
         let lastResp = resp;
@@ -811,6 +835,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     function _kasperPaintReview(...args) { return _kasperForward('paintReview', args, false); }
     // Only when Kasper is loaded: the board it re-reads is his (a re-read after a reload during a save, 195).
     function _kasperReloadReview(...args) { return _kasperForward('loadReview', args, false); }
+    // A replayed Calendar copy of a committed note landed (OPEN_REPAIRS 724); only when Kasper is loaded.
+    function _kasperNoteRepairLanded(...args) { return _kasperForward('repairLanded', args, false); }
     function _kasperOpenLightbox(...args) { return _kasperForward('openLightbox', args, true); }
     function _kasperGotoTab(...args) { return _kasperForward('gotoTab', args, true); }
     function _kasperFallbackToReview(...args) { return _kasperForward('fallbackToReview', args, true); }
@@ -826,7 +852,7 @@ export {
   KASPER_CAL_CACHE_TTL, KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect,
   _ccEsc, _ccEscAttr, _ccOpenSelectId, _ccSelectHtml, _ccTogglePasswordField, _kasperCalCacheKey,
   _kasperCalCachePrune, _kasperFallbackToReview, _kasperGotoTab, _kasperIsFinished,
-  _kasperLoadSMMMap, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
+  _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
   _kasperOpenLightbox, _kasperPaintReview, _kasperReloadReview, _kasperPartitionItems, _kasperPatchSnapshot,
   KASPER_FRESH_COLUMNS, _kasperAdoptServerFields, _kasperLocalFlagLive, _kasperUrgentSupersedes,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,

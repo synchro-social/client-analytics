@@ -6,8 +6,8 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeUiFailureSentence, _writeUiNativeId, _writeUiRepairCompanions, _writeUiReportFailure, _writeUiReviewEvent,
-  computeOverallStatus
+  _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeUiReviewEvent, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCapSecMeta, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound,
@@ -2184,31 +2184,54 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 _writeUiReportFailure('calendar', 'comment', e);
             } else {
                 _kasperPersistCache();
-                /* Honest wording, not a promise nothing keeps -- and honest about
-                   WHICH of the two paths got here, because the retry is not
-                   guaranteed to have run. _kasperPersistPostWrite issues it only
-                   when the freshness read comes back with a genuinely newer
-                   stamp; a failed read, or a stamp no newer than our baseline,
-                   is a deliberately supported path that throws the original
-                   conflict without a second attempt. `_calRetryIssued` on the
-                   error says which happened, so this never claims a retry that
-                   did not occur (Codex P2, PR 1493). Either way nothing else
-                   retries it after this point -- the sheet write
-                   stays refused until a person acts. Said "will retry
-                   automatically" here from 2026-07 until this fix, which was
-                   simply false: there is no background sweep that replays a
-                   refused calendar-upsert call, so the card's Calendar row can
-                   sit without this note indefinitely while the dialog told
-                   Kasper to expect it to heal itself. */
-                showNotify('Card sync incomplete', e && e._calRetryIssued
-                    ? 'The native comment is safe. We already retried the Calendar save once and it still did not go through — refresh the calendar, then resend the note if it is still missing.'
-                    : 'The native comment is safe, but the Calendar save did not go through and nothing will retry it — refresh the calendar, then resend the note if it is still missing.');
+                /* THE CALENDAR COPY IS SENT AGAIN BY ITSELF (OPEN_REPAIRS 724). The native comment (and the
+                   status, when it went) is committed and kept in this browser's repair journal, so the background
+                   replay (_writeUiResumeSourceRepairs: every minute, on focus, on coming back online and on the next
+                   page load) writes the Calendar card once the server answers. It could not before: the replay
+                   waited on its own lock forever (OPEN_REPAIRS 724), which is why this dialog used to say nothing
+                   would retry it. The replay re-reads every part from the server before writing, so it never adds a
+                   second comment. When it lands, _kasperNoteRepairLandedNow says so. */
+                showNotify('Card sync incomplete', _kasperCalCopyText(e));
             }
             item._saving[comp] = false;
-            item._errors[comp] = _writeUiFailureSentence(e);
-            _kasperRepaintCard(pid);
-            _kasperNoteSaveFailure(item, e, approveAfterTweaks ? 'Approve after tweaks' : 'Your change request');
+            if (nativeCommentCommitted && !(e && e._kasperStatusUncommitted)) {
+                /* Not a failed part: the note and its status are committed and the editors have them; only the
+                   Calendar copy waits for the replay. No error on the part, so the stage offers no Try again (that
+                   would post the note a second time); the dialog above says what is pending, and
+                   _kasperNoteRepairLandedNow says when it lands. */
+                (item._calCopyPending || (item._calCopyPending = {}))[comp] = true;
+                try { _writeUiQueueDiagnostic('calendar', 'kasper_cal_copy_pending', { kind: 'kasper-source-repair' }); } catch (diagError) {}
+                _kasperRepaintCard(pid);
+                _kasperPaintReview();
+            } else {
+                item._errors[comp] = nativeCommentCommitted ? KASPER_STATUS_PENDING_TEXT : _writeUiFailureSentence(e);
+                _kasperRepaintCard(pid);
+                _kasperNoteSaveFailure(item, e, approveAfterTweaks ? 'Approve after tweaks' : 'Your change request');
+            }
         }
+    }
+    /* What the dialog says when a committed note's Calendar copy did not save (OPEN_REPAIRS 724). */
+    const KASPER_CAL_COPY_PENDING_TEXT = 'Your note is saved and the editors have it, but its copy on the Calendar card did not save yet. SyncView sends it again by itself once the server answers; you do not need to send it again.';
+    /* The status itself did not commit (the server failed it): the replay does not send a status again blind, so this
+       one still needs a person, and says so. */
+    const KASPER_STATUS_PENDING_TEXT = 'The part did not move to Tweaks Needed (the server failed it), though your note reached the editors. Refresh, then send the change again if the part is still waiting.';
+    function _kasperCalCopyText(e) { return e && e._kasperStatusUncommitted ? KASPER_STATUS_PENDING_TEXT : KASPER_CAL_COPY_PENDING_TEXT; }
+    /* The background replay wrote a Kasper card's Calendar copy (OPEN_REPAIRS 724): if this page told Kasper a copy
+       was pending on one of the parts it covered, say once that it has landed. Registered as the Kasper area's repairLanded and reached through 305's forwarder. */
+    function _kasperNoteRepairLandedNow(item, group) {
+        if (!item || !item.post) return;
+        const pending = item._calCopyPending || {};
+        const comps = Array.from(new Set((group && group.intents || []).map(intent => intent && intent.component === 'graphic' ? 'graphic' : 'video')));
+        let cleared = false;
+        comps.forEach(comp => {
+            if (!pending[comp]) return;
+            delete pending[comp];
+            cleared = true;
+        });
+        if (!cleared) return;
+        showNotify('Calendar card updated', 'The note that did not reach the Calendar card earlier is on it now.');
+        _kasperRepaintCard(String(item.post.id));
+        _kasperPaintReview();
     }
 
     /* Append one durable, self-describing record per "Finish reviewing" hand-off to
@@ -2845,7 +2868,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     });
 export {
   _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
-  _kasperDismiss, _kasperHistoryThumbFallback, _kasperLoadEditors, _kasperLoadReview,
+  _kasperDismiss, _kasperHistoryThumbFallback, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
   _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperRenderEditors, _kasperRenderReview,
   _kasperRequestTweakComp, _kasperReviewInFlight, _kasperSetEditorsAvg, _kasperToggleCard,
   _kasperToggleHistory, _kedToggleInfo

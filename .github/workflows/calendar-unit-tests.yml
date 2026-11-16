@@ -784,6 +784,12 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           KASPER_REDO_REQUIRE_WEBKIT: '1'
         run: node test/review-stage-kasper-redo-browser.js
+      - name: Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          KASPER_STALL_REQUIRE_WEBKIT: '1'
+        timeout-minutes: 8
+        run: node test/kasper-tweak-stall-recovery-browser.js
       - name: The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
