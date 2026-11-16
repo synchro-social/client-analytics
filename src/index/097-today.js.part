@@ -339,6 +339,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const inScope = r => scope.has(r.client_slug || r.client);
             const [open, done, posts, capTweaks] = await reads;
             const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
+            const trials = await _tdyTrialsRunning([...scope]).catch(() => 0);
             const upload = await _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id));
             // Clients Info names to { slug, name } for the chips (slug: the
             // avatar colour and the Calendar to open).
@@ -349,7 +350,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also) };
-            return { names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -406,6 +407,22 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
        the item says (In Progress, Scheduled: a send-back after the card is scheduled reaches the SMM); a work item at SMM
        approval whose versions are all past the SMM leaves the list. One list_many read for the clients in scope (the same
        read the review pages use); a failed read leaves the list as the statuses say. Every other card is unchanged. */
+    /* Trial version card step 9 (S3): how many v2 trials are running with no winner picked, for one quiet line ("2 trials
+       running: pick a winner"), not a ping. Read from the same trial lists as the SMM's "To approve" (cached), only for
+       clients on trial_versions_v2; 0 when they cannot be read. */
+    async function _tdyTrialsRunning(slugs) {
+        const on = (slugs || []).filter(s => svTrialReelsOn(s) && svTrialVersionsV2On(s));
+        if (!on.length) return 0;
+        const lists = await svTrialListSharedMany(on, false).catch(() => ({}));
+        let n = 0;
+        for (const s of on) {
+            const cards = (lists[s] && lists[s].cards) || {};
+            for (const c of Object.values(cards)) {
+                if (c && c.enabled && c.rules === 'v2' && !c.winner_letter && !c.trial_closed && (c.versions || []).some(v => v.status === 'on trial')) n++;
+            }
+        }
+        return n;
+    }
     async function _tdyTrialV2Smm(rows, slugs, dsel) {
         // The switch is read once the flags are in: on a cold load svTrialReelsOn is false until then (Codex on #2651).
         await Promise.race([Promise.resolve(svRsFlagsReady()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
@@ -653,7 +670,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const left = jobs.reduce((s, j) => s + j.rows.length, 0);
         const today = _tdyToday(d.done);
         const head = _tdyTop(['Rings', 'Walk-through'], view) + _tdyMeter(today.length, left, d.done.length);
-        const scope = d.notListed ? '<p class="tdy-note" role="note">No clients are listed for you yet. Ask an admin to add yours to the SMM list.</p>' : '';
+        const scope = (d.notListed ? '<p class="tdy-note" role="note">No clients are listed for you yet. Ask an admin to add yours to the SMM list.</p>' : '')
+            // Trial version card step 9 (S3): a quiet line, not a ping.
+            + (d.trials ? '<p class="tdy-note tdy-trials" role="note">' + d.trials + (d.trials === 1 ? ' trial' : ' trials') + ' running: pick a winner</p>' : '');
         if (view === 'Walk-through') {
             const list = _tdyWalkList(d);
             if (!list.length) return head + scope + _tdyClientsHtml(d) + `<div class="tdy-win"><span class="tdy-ok"></span><h2>Every post is ready.</h2><p>Nothing to walk through for the next two weeks.</p></div>`;
