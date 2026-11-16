@@ -1,7 +1,7 @@
 import { showConfirm, svBusyHtml } from './040-shared-briefs.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { svTrialReelsOn } from './188-review-stage-switch.js';
+import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
 import { _prodCanWrite, _prodIssue, _prodToast, _prodWriteGateText } from './220-production-attribution-views.js';
 import { _prodRender } from './260-production-refresh-boot.js';
@@ -387,7 +387,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
     function _trlProdListCard(issue) {
         const raw = (issue && issue.raw) || {};
         const pid = String(raw.card_id || '').trim(), slug = String(raw.client_slug || '').trim();
-        if (!pid || !slug || !svTrialReelsOn(slug)) return null;
+        // Only clients on trial_versions_v2 have v2 cards, the only ones that use this answer: any other client sends
+        // nothing, exactly as before (supervisor review of !22: trial_reels_pages is on for every client).
+        if (!pid || !slug || !svTrialReelsOn(slug) || !svTrialVersionsV2On(slug)) return null;
         _trlProdListAsk(slug);
         const c = _trlProdList[slug] && _trlProdList[slug].cards && _trlProdList[slug].cards[pid];
         if (!c || c.enabled === false || c.rules !== 'v2' || c.winner_letter || c.trial_closed || !Array.isArray(c.versions)) return null;
