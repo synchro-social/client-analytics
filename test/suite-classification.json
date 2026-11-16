@@ -2612,6 +2612,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step6-notes-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 6: the Notes view of a v2 trial card: a Version switch with Whole post that follows the card's tab both ways, each version's notes only (Version or Video prefix, with a part too), unprefixed notes under Whole post, new notes tagged with the version and part, the empty state; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step6-notes-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step5b-list-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

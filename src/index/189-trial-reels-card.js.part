@@ -897,6 +897,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svTrialTab(pid, letter) {
         _trlTabPick[pid] = letter;
+        // Step 6: the Notes switch follows the tab on a v2 card (unless it is on Whole post).
+        if (_trlNotesCur[pid] !== TRL_NOTES_WHOLE && _trlNotesCur[pid] !== letter) { _trlNotesCur[pid] = letter; _trlNotesChanged(pid); }
         _trlRepaintField(pid);
         _trlDress(pid);
     }
@@ -2257,13 +2259,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const linked = vs.filter(v => v.status !== 'dropped' && v.frame_url);
         return linked.length > 1 ? linked : null;
     }
+    /* Trial version card step 6 (plan 5, Q-C): on a v2 card the Notes switch follows the card's selected tab (and the
+       tab follows it), and it has a Whole post choice: the player then plays the version on the card and every note
+       shows. With a version chosen, only that version's notes show ("Version C: ...", "Video C: ..." counts too, with or
+       without a part); a note with no prefix is a Whole post note. */
+    const TRL_NOTES_WHOLE = '*';
+    function _trlNotesV2(post) {
+        const shape = post && _trlShape(post);
+        return !!(shape && shape.rules === 'v2' && _trlTabsOn(post, shape));
+    }
     function _trlNotesCurOf(post, vs) {
+        if (_trlNotesCur[post.id] === TRL_NOTES_WHOLE && _trlNotesV2(post)) return vs.find(x => x.on_card) || vs[0];
         const had = vs.find(v => v.letter === _trlNotesCur[post.id]);
         if (had) return had;
-        const v = vs.find(x => x.on_card) || vs[0];
+        // v2: the version selected on the card's tab, else the one on the card.
+        const tab = _trlNotesV2(post) ? _trlTabsSel(post, _trlShape(post)) : null;
+        const v = (tab && vs.find(x => x.letter === tab.letter)) || vs.find(x => x.on_card) || vs[0];
         _trlNotesCur[post.id] = v.letter;
         return v;
     }
+    const _trlNotesWhole = post => _trlNotesCur[post.id] === TRL_NOTES_WHOLE && _trlNotesV2(post);
     /* A trial card the staff are looking at (any number of versions, before or after the pick): Notes marks it "Trial". */
     function svTrialCardOn(post) {
         if (!_trlStaffOn(post)) return false;
@@ -2273,7 +2288,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* The letter on screen in the Notes view, or '' on every other card. */
     function svTrialNotesLetter(post) {
         const vs = post && _trlNotesVersions(post);
-        return vs ? _trlNotesCurOf(post, vs).letter : '';
+        if (!vs) return '';
+        const v = _trlNotesCurOf(post, vs);
+        return _trlNotesWhole(post) ? '' : v.letter;
+    }
+    /* Step 6: the version whose notes the Notes view lists on a v2 card, or '' for every note (Whole post, a v1 card,
+       any other card). A note is that version's when it starts "Version C:" or "Video C:", with or without a part. */
+    function svTrialNotesFilter(post) {
+        return post && _trlNotesV2(post) ? svTrialNotesLetter(post) : '';
+    }
+    function svTrialNotesIsFor(letter, body) {
+        return !letter || new RegExp('^\\s*(?:Video|Version) ' + letter + '(?:, (?:thumbnail|caption))?:').test(String(body || ''));
     }
     /* The post the Notes player plays: the version on screen's link in place of the card's. */
     function svTrialNotesPost(post) {
@@ -2285,37 +2310,46 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialNotesSwitchHtml(post) {
         const vs = post && _trlNotesVersions(post);
         if (!vs) return '';
-        const cur = _trlNotesCurOf(post, vs), p = _calEscAttr(post.id);
-        return '<div class="trl-notes-sw" role="group" aria-label="Which version plays"><span class="cal-cm-audience-cap">Video</span><div class="cal-cm-aud-seg">'
+        const v2 = _trlNotesV2(post), whole = _trlNotesWhole(post);
+        const cur = whole ? null : _trlNotesCurOf(post, vs), p = _calEscAttr(post.id);
+        return '<div class="trl-notes-sw" role="group" aria-label="' + (v2 ? 'Which version: its video and its notes' : 'Which version plays') + '"><span class="cal-cm-audience-cap">' + (v2 ? 'Version' : 'Video') + '</span><div class="cal-cm-aud-seg">'
             + vs.map(v => {
                 const l = _calEscAttr(v.letter);
                 return '<button type="button" class="cal-cm-aud-btn' + (v === cur ? ' is-active' : '') + '" aria-pressed="' + (v === cur) + '" aria-label="' + _trlW(post) + l + '"'
                     + ' onclick="svTrialNotesPick(\'' + p + '\',\'' + l + '\')">' + l + '</button>';
             }).join('')
+            + (v2 ? '<button type="button" class="cal-cm-aud-btn trl-notes-whole' + (whole ? ' is-active' : '') + '" aria-pressed="' + whole + '" aria-label="Whole post: every note"'
+                + ' onclick="svTrialNotesPick(\'' + p + '\',\'' + TRL_NOTES_WHOLE + '\')">Whole post</button>' : '')
             + '</div></div>';
     }
     function svTrialNotesPick(pid, letter) {
         if (_trlNotesCur[pid] === letter) return;
         _trlNotesCur[pid] = letter;
+        // v2: the card's tab follows the version picked here (Whole post leaves the tab where it is).
+        const post = _trlPost(pid);
+        if (letter !== TRL_NOTES_WHOLE && post && _trlNotesV2(post) && _trlTabPick[pid] !== letter) { _trlTabPick[pid] = letter; _trlRepaintField(pid); _trlDress(pid); }
         _trlNotesChanged(pid);
     }
-    /* A note about the video, written while a version is on screen, names it. */
-    function svTrialNotesBody(post, body) {
+    /* A note written while a version is on screen names it: about the video "Version C: ..."; on a v2 card a thumbnail
+       or caption note too, "Version C, thumbnail: ..." (the boards' own form). Whole post adds nothing. */
+    function svTrialNotesBody(post, body, comp) {
         const l = svTrialNotesLetter(post);
-        return l && !/^(?:Video|Version) [A-G]:/.test(body) ? _trlW(post) + l + ': ' + body : body;
+        if (!l || /^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:/.test(body)) return body;
+        const part = comp === 'graphic' || comp === 'thumbnail' ? ', thumbnail' : comp === 'caption' ? ', caption' : '';
+        return _trlW(post) + l + (part && _trlNotesV2(post) ? part : '') + ': ' + body;
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd, svTrialFieldEdit,
-        svTrialFieldKey, svTrialFieldSave, svTrialImportAdd, svTrialImportBack, svTrialImportClose,
-        svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave,
-        svTrialNewCut, svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu, svTrialPartPick,
-        svTrialPick, svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart, svTrialStatusMenu,
-        svTrialStatusPick, svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle,
-        svTrialVersionsMenu, svTrialVersionsPick
+        TRL_NOTES_WHOLE, svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd,
+        svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialImportAdd, svTrialImportBack,
+        svTrialImportClose, svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey,
+        svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu,
+        svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart,
+        svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish, svTrialSwapPutBack, svTrialTab,
+        svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
+  svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };
