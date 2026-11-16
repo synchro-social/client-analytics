@@ -413,6 +413,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = e && e.cards && e.cards[post.id];
         return !!(shape && shape.enabled && shape.rules === 'v2');
     }
+    /* Trial version card, step 1b (plan 2.2, the one route writer): on a v2 trial card with no winner, the page writes no
+       card or part status, approval stamp or stale-approval clear on the paths that move a card by themselves (a client's
+       change-request root, the SMM resolving the last tweak, the review page's send-back to Tweaks Needed, Kasper's
+       Approve after tweaks, the approve after a client's caption edit). The versions' state is in trial-reels already;
+       the card's columns follow when the route writer pushes (step 4). Until then those paths leave the card where it is,
+       by design. Read from any list this page holds: the staff list, the client link's list, the review page's.
+       false on every other card, and while nothing is read (the caller keeps today's write). Guarded by
+       test/trial-route-gate-source.js. */
+    function svTrialRouted(post) {
+        if (!post || !post.id) return false;
+        const slug = _trlSlug(post.client || calState.client);
+        if (!slug || !svTrialVersionsV2On(slug)) return false;
+        const pick = e => (e && e.cards && e.cards[post.id]) || null;
+        const shape = pick(_trlCards[slug]) || pick(_trlTagCards[slug]);
+        if (shape) return !!(shape.enabled && shape.rules === 'v2' && !shape.winner_letter);
+        return typeof window !== 'undefined' && typeof window.svTrialReviewIsV2 === 'function' ? !!window.svTrialReviewIsV2(post) : false;
+    }
     function svTrialWaitsWith(post, stage) {
         if (!post || !post.id || !_trlStaffOn(post)) return false;
         const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
@@ -1760,6 +1777,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialToggle
     });
 export {
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialWaitsWith,
+  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
   svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml
 };

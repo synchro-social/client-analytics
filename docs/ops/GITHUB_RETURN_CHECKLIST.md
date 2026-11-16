@@ -25,7 +25,7 @@ GitHub's history. So GitLab's commits must be replayed on top of GitHub `main`, 
 
 - [ ] For each project: list GitLab commits after the snapshot commit (`git log <snapshot>..main`), then cherry-pick them, in order, onto a branch from GitHub `main` and open one PR.
 - [ ] client-analytics: renumber any `## N.` OPEN_REPAIRS entry made on GitLab if GitHub has used the same number meanwhile; check for duplicate headers.
-- [ ] Open GitHub PRs frozen on 10 Nov: #2667 and #2674 were brought to GitLab as merge requests (session Restore, 16 Nov); close them on GitHub as carried over. #2670 and #2673 (trial card) are carried into the trial build on GitLab. #2664 was a diagnostic draft (close). #2669, #2671, #2672 had no saved branch.
+- [ ] Open GitHub PRs frozen on 10 Nov: #2667 and #2674 were brought to GitLab as merge requests (session Restore, 16 Nov); close them on GitHub as carried over. #2670 and #2673 (trial card) were re-applied on GitLab `main` as their own merge requests (session Trialbuild2, 16 Nov); close them on GitHub as carried over. #2664 was a diagnostic draft (close). #2669, #2671, #2672 had no saved branch.
 - [ ] Merge requests still open on GitLab: finish or carry over.
 - [ ] Visibility: client-analytics was **public** on GitHub; every GitLab project is **private**. Before pushing GitLab work back to the public repo, run `node scripts/repo-identity-exposure-check.js --diff="origin/main"`: GitLab commits were not gated by that check in CI.
 

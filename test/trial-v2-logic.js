@@ -231,7 +231,11 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   eq(eff('B'), { thumbnail_url: 'https://e.example/b-on-card.jpg', caption: 'B words on the card', cta: 'B link in bio' }, 'readShapeV2 (step 3): the card\'s version reads the card');
   eq(eff('A'), { thumbnail_url: 'https://e.example/a-own.jpg', caption: 'A own words', cta: 'A own call' }, 'readShapeV2 (step 3): A, off the card, reads its own row');
   eq(eff('D'), { thumbnail_url: 'https://e.example/a-own.jpg', caption: 'D own words', cta: 'A own call' }, 'readShapeV2 (step 3): a version\'s own field wins, the rest follow A');
+  // Step 3: the staff read carries each version's own call to action beside its own thumbnail and caption (null when it
+  // has none); the client link carries only the effective one.
+  eq(['A', 'C'].map((l) => (Se.versions.find((x) => x.letter === l) || {}).cta), ['A own call', null], 'readShapeV2 (step 3): a staff read carries each version\'s own call to action, null when it has none');
   const SeC = V.readShapeV2(L.readShape(RVe, { client: true, mainLink: RVe[1].frame_url, cardStatus: null, card: cardB }), RVe, { client: true, cardLetter: 'B', card: cardB });
+  ok(SeC.versions.every((x) => !('cta' in x)), 'readShapeV2 (step 3, client link): no own call to action on a client read, only the effective one');
   eq((SeC.versions.find((x) => x.letter === 'C') || {}).effective, { thumbnail_url: 'https://e.example/a-own.jpg', caption: 'A own words', cta: 'A own call' }, 'readShapeV2 (step 3, client link): the same inheritance');
   // With A on the card, every version that owns nothing reads the card (A's), as today.
   const SeA = V.readShapeV2(L.readShape(RVe, { client: false, mainLink: RVe[0].frame_url, cardStatus: null, card: cardB }), RVe, { client: false, cardLetter: 'A', card: cardB });
