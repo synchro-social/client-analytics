@@ -2455,6 +2455,14 @@
       "ci": "representative"
     },
     {
+      "file": "kasper-tweak-stall-recovery-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium and WebKit; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js plus a local production-write answer that is slow for a status and a card save that never answers), no hosted credentials and no live data. OPEN_REPAIRS 724: a change request Kasper sends during a backend stall commits natively while its Calendar card save gets no answer; the page promises the resend only because one happens, offers no Try again that would post the note twice, and once the server answers the note reaches the card by itself exactly once with no second comment; when the status itself fails, the dialog asks for a resend instead.",
+      "reproduce": "node test/kasper-tweak-stall-recovery-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-curtain-seven-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
