@@ -2455,6 +2455,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-kasper-carousel-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally (the review-stage fixture), no hosted credentials and no live data. A carousel card on Kasper's board says Carousel and opens its Drive folder from the card.",
+      "reproduce": "node test/review-stage-kasper-carousel-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-curtain-seven-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
