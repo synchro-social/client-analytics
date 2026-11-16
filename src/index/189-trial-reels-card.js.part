@@ -816,11 +816,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (v.client_pass_at) return 'mute';
         // Step 4 (3.4, "where Trial shows"): a version on trial reads Trial on its tab, on Month and on Week.
         if (v.status === 'on trial') return 'trial';
+        // Step 7 (plan 4.3): on a v2 card a version's dot is its least-advanced part (the staff read's card_status).
+        const byPart = v.card_status ? TRL_TONE_OF_WORD[v.card_status] : '';
+        if (byPart) return byPart;
         if (['approved', 'winner'].includes(v.status)) return 'ok';
         if (v.status === 'change asked') return 'chg';
         if (!v.frame_url) return 'mute';
         return v.place || (v.kasper_ok_at ? 'client' : v.smm_ok_at ? 'kasper' : 'smm');
     }
+    const TRL_TONE_OF_WORD = { 'Approved': 'ok', 'Tweaks Needed': 'chg', 'Client Approval': 'client', 'Kasper Approval': 'kasper', 'For SMM Approval': 'smm', 'In Progress': 'mute' };
     const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
     function _trlTabsHtml(pid, post, shape) {
         const sel = _trlTabsSel(post, shape);
@@ -892,8 +896,82 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!_trlTabsOn(post, shape)) return '';
         const live = shape.versions.filter(TRL_LIVE);
         const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
-        return '<span class="trl-mk' + (week ? ' trl-mk-w' : '') + '" role="img" aria-label="' + _calEscAttr(say) + '" data-tip="' + _calEscAttr(say) + '">'
+        // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
+        const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
+        return '<span class="trl-mk' + (week ? ' trl-mk-w' : '') + '" role="img" aria-label="' + _calEscAttr(say) + '"' + (pop ? '' : ' data-tip="' + _calEscAttr(say) + '"') + pop + '>'
             + live.map(v => '<span class="trl-mk-v" data-tone="' + _trlTabTone(v) + '"><i class="trl-tab-d"></i>' + (week ? _calEsc(v.letter) + (v.status === 'on trial' ? ' Trial' : '') : '') + '</span>').join('') + '</span>';
+    }
+    /* Step 7: the grid of a v2 card, for the Month and Week popover (read only: its row buttons become plain text) and
+       for the phone's sheet (as on the card: a row picks that version). '' when the card is not a v2 trial card. */
+    function _trlGridOf(pid, readOnly) {
+        const post = _trlPost(pid);
+        const html = post ? svTrialCardStatusHtml(post) : null;
+        if (!html) return '';
+        const box = document.createElement('div');
+        box.innerHTML = html;
+        const grid = box.querySelector('.trl-grid');
+        if (!grid) return '';
+        if (readOnly) grid.querySelectorAll('button.trl-grid-v').forEach(b => { const s = document.createElement('span'); s.className = 'trl-grid-v'; s.innerHTML = b.innerHTML; b.replaceWith(s); });
+        return grid.outerHTML;
+    }
+    let _trlPop = null, _trlPopFor = null;
+    function _trlPopHide() {
+        if (_trlPop) _trlPop.hidden = true;
+        if (_trlPopFor) { _trlPopFor.removeAttribute('aria-describedby'); _trlPopFor = null; }
+    }
+    function _trlPopShow(pill) {
+        const mk = pill && pill.querySelector('.trl-mk[data-trl-pop]');
+        if (!mk) return;
+        const grid = _trlGridOf(mk.getAttribute('data-trl-pop'), true);
+        if (!grid) return;
+        if (!_trlPop) {
+            _trlPop = document.createElement('div');
+            _trlPop.id = 'trlMkPop'; _trlPop.className = 'trl-mk-pop'; _trlPop.setAttribute('role', 'tooltip');
+            document.body.appendChild(_trlPop);
+        }
+        _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid;
+        _trlPop.hidden = false;
+        const r = pill.getBoundingClientRect(), w = _trlPop.offsetWidth, h = _trlPop.offsetHeight;
+        const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+        const top = r.bottom + 6 + h <= window.innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6);
+        _trlPop.style.left = left + 'px'; _trlPop.style.top = top + 'px';
+        _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
+    }
+    if (!_isClientLink && typeof document !== 'undefined') {
+        const pillOf = t => t && t.closest ? t.closest('.cal-month-pill, .cal-week-card') : null;
+        document.addEventListener('mouseover', e => { const pill = pillOf(e.target); if (pill && pill !== _trlPopFor) { _trlPopHide(); _trlPopShow(pill); } });
+        document.addEventListener('mouseout', e => { const pill = pillOf(e.target); if (pill && pill === _trlPopFor && !pill.contains(e.relatedTarget)) _trlPopHide(); });
+        document.addEventListener('focusin', e => { const pill = pillOf(e.target); if (pill) { _trlPopHide(); _trlPopShow(pill); } });
+        document.addEventListener('focusout', e => { if (pillOf(e.target) === _trlPopFor) _trlPopHide(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && _trlPopFor) _trlPopHide(); });
+        window.addEventListener('scroll', _trlPopHide, true);
+    }
+    /* The phone's sheet: the grid at full width, a row picks that version; Close, Escape or a tap outside closes it and
+       focus goes back to the pips. */
+    let _trlSheetBack = null;
+    function svTrialGridSheet(pid, from) {
+        const grid = _trlGridOf(pid, false);
+        if (!grid) return;
+        svTrialGridSheetClose();
+        _trlSheetBack = from || null;
+        const wrap = document.createElement('div');
+        wrap.className = 'trl-sheet-wrap'; wrap.id = 'trlGridSheet'; wrap.dataset.pid = pid;
+        wrap.innerHTML = '<div class="trl-sheet" role="dialog" aria-modal="true" aria-labelledby="trlGridSheetH"><div class="trl-sheet-head"><span id="trlGridSheetH">Every version\'s parts</span>'
+            + '<button type="button" class="trl-sheet-x" onclick="svTrialGridSheetClose()">Close</button></div>' + grid + '</div>';
+        wrap.addEventListener('click', e => { if (e.target === wrap) svTrialGridSheetClose(); else if (e.target.closest && e.target.closest('.trl-grid-v')) setTimeout(svTrialGridSheetClose, 0); });
+        wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); svTrialGridSheetClose(); } });
+        document.body.appendChild(wrap);
+        const x = wrap.querySelector('.trl-sheet-x');
+        if (x) x.focus();
+    }
+    function svTrialGridSheetClose() {
+        const wrap = document.getElementById('trlGridSheet');
+        if (!wrap) return;
+        wrap.remove();
+        const back = _trlSheetBack; _trlSheetBack = null;
+        // A row pick redraws the card, so the pips button may be a new one: focus the card's current pips.
+        const again = back && (back.isConnected ? back : document.querySelector('.trl-v2[data-trl-v2="' + CSS.escape(wrap.dataset.pid || '') + '"] .trl-pips'));
+        if (again) again.focus();
     }
     function svTrialTab(pid, letter) {
         _trlTabPick[pid] = letter;
@@ -1048,7 +1126,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }).join('');
         const grid = '<table class="trl-grid" aria-label="Every version\'s parts"><thead><tr><th scope="col"><span class="sr-only">Version</span></th>'
             + TRL_PARTS.map(([, label]) => '<th scope="col">' + (label === 'Thumbnail' ? 'Thumb' : label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
-        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + pills + grid + '</div>';
+        // Step 7 (plan 4, phone): on a phone the grid is one line of pips (each version's three parts), which opens the
+        // grid in a sheet. Words in the button's name, never colour alone.
+        const pipVs = vs.filter(v => TRL_LIVE(v) || v.client_pass_at);
+        const pipSay = pipVs.map(v => 'Version ' + v.letter + ': ' + TRL_PARTS.map(([part, label]) => label + ' ' + _trlPartWord(v, part)).join(', ')).join('; ');
+        const pips = '<button type="button" class="trl-pips" aria-haspopup="dialog" aria-label="' + _calEscAttr('Every version\'s parts. ' + pipSay) + '" onclick="event.stopPropagation();svTrialGridSheet(\'' + p + '\',this)">'
+            + pipVs.map(v => '<span class="trl-pips-v' + (sel && v.letter === sel.letter ? ' on' : '') + '"><b>' + _calEsc(v.letter) + '</b>'
+                + TRL_PARTS.map(([part]) => '<i class="trl-pip" data-l="' + _calEscAttr(_calStatusSlug(_trlPartWord(v, part))) + '"></i>').join('') + '</span>').join('') + '</button>';
+        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + pills + grid + pips + '</div>';
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {

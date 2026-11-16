@@ -1931,6 +1931,31 @@
         .trl-tabs.trl-tabs-row { display: flex; gap: 18px; padding: 0 2px; margin: 2px 0 6px; border-bottom: 1px solid var(--border); }
         .trl-tabs.trl-tabs-row .trl-tab { height: 32px; font-size: 13px; }
         .trl-tabs.trl-tabs-row .trl-tab::after { bottom: -1px; }
+        /* Step 7 (plan 4, phone): more than four tabs scroll sideways; the grid is one line of pips that opens a sheet. */
+        .trl-tabs.trl-tabs-row { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        .trl-tabs.trl-tabs-row::-webkit-scrollbar { display: none; }
+        .trl-tabs.trl-tabs-row .trl-tab { flex: none; }
+        .trl-pips { display: none; align-items: center; gap: 12px; width: 100%; min-height: 36px; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font: inherit; cursor: pointer; overflow-x: auto; }
+        .trl-pips-v { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 11px; color: var(--text-secondary); }
+        .trl-pips-v.on b { color: var(--text-primary); text-decoration: underline; }
+        .trl-pip { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+        .trl-pip[data-l="approved"] { background: var(--cal-status-approved-bg); }
+        .trl-pip[data-l="tweaks-needed"] { background: var(--cal-status-tweaks-needed-bg); }
+        .trl-pip[data-l="client-approval"] { background: var(--cal-status-client-approval-bg); }
+        .trl-pip[data-l="kasper-approval"] { background: var(--cal-status-kasper-approval-bg); }
+        .trl-pip[data-l="for-smm-approval"] { background: var(--cal-status-for-smm-approval-bg); }
+        .trl-pip[data-l="on-trial"] { background: var(--cal-status-scheduled-bg); }
+        @media (max-width: 600px) { .trl-v2 > .trl-grid { display: none; } .trl-v2 > .trl-pips { display: flex; } }
+        .trl-sheet-wrap { position: fixed; inset: 0; z-index: 1200; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; }
+        .trl-sheet { width: 100%; max-height: 70vh; overflow: auto; background: var(--surface-raised); border-radius: 14px 14px 0 0; padding: 12px 14px 18px; box-shadow: var(--shadow-lg, 0 -4px 20px rgba(0,0,0,.2)); }
+        .trl-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 700; font-size: 14px; color: var(--text-primary); }
+        .trl-sheet-x { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: none; font: inherit; color: var(--text-primary); cursor: pointer; }
+        .trl-sheet .trl-grid { font-size: 13px; }
+        .trl-sheet .trl-grid th, .trl-sheet .trl-grid td { padding: 8px 6px; }
+        /* Step 7 (plan 4.3): the grid in a small popover on Month and Week. */
+        .trl-mk-pop { position: fixed; z-index: 1150; width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--shadow-md, 0 4px 14px rgba(0,0,0,.15)); pointer-events: none; }
+        .trl-mk-pop[hidden] { display: none; }
+        .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }
         .trl-cap-view { display: grid; gap: 3px; padding: 7px 9px; border-radius: 8px; background: var(--field-bg); font-size: 12.5px; line-height: 1.4; color: var(--text-primary); max-height: 7.5em; overflow: auto; overflow-wrap: anywhere; }
         .trl-cap-view .trl-cap-k { font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
