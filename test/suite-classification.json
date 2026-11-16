@@ -2612,6 +2612,22 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step8b-boards-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 8 part 2, the boards (shared review fixture): on a Scheduled v2 card a staff send-back offers Needs the client's OK again (off by default) and sends needs_client only when ticked; none before Scheduled; the client link names a version the team is still updating; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step8b-boards-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-step8b-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 8 part 2, the card (offline harness): Tweaks Needed on a Scheduled v2 card asks with Needs the client's OK again and sends the choice; nothing asked before Scheduled; the strip says Waiting for the client's OK on Version B; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step8b-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8a-parts-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

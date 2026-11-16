@@ -363,6 +363,28 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const s = String(m.post.video_status || '').trim();
         return s === 'Scheduled' || s === 'Posted';
     }
+    /* Step 8 (16.2): is this a v2 trial card that is Scheduled (or Posted)? A staff send-back on it then asks the sender
+       whether the client must approve again ("Needs the client's OK again", off by default: the fix is the team's). */
+    function svTrialReviewScheduledV2(m) {
+        if (!m || !m.post || !m.trial || m.trial.winner) return false;
+        const e = _trv[_trvSlug(m.post.client || '')];
+        const shape = e && e.cards && e.cards[m.post.id];
+        if (!shape || shape.rules !== 'v2') return false;
+        if (shape.scheduled === true) return true;
+        const s = String(m.post.video_status || '').trim();
+        return s === 'Scheduled' || s === 'Posted';
+    }
+    /* Step 8 (16.2, 16.3): the client link names the versions the team is still fixing for them, which they will see once
+       the team has approved them ("Your team is updating Version C."). trial-reels marks them `updating`. */
+    function _trvUpdatingHtml(m, mode) {
+        if (mode !== 'client' || !m || !m.trial || !m.trial.shape) return '';
+        const shown = new Set((m.trial.versions || []).map(v => v.letter));
+        const ls = (m.trial.shape.versions || []).filter(v => v.updating && !shown.has(v.letter)).map(v => v.letter);
+        if (!ls.length) return '';
+        const names = ls.map(l => _trvW(m) + l);
+        const said = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+        return '<div class="trv-upd" role="status">Your team is updating ' + _calEsc(said) + '.</div>';
+    }
     function svTrialReviewCanPass(m, mode) {
         if (mode !== 'client' || !m || !m.trial || m.trial.winner) return false;
         if (svTrialReviewNotesOnly(m, mode)) return false;
@@ -516,9 +538,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         if (!m || !m.trial || m.trial.winner) return '';
         const vs = m.trial.versions, stage = _trvStage(mode), cur = _trvCurOf(m, mode);
         const busy = _trvBusy.has(m.id) ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '';
+        const upd = _trvUpdatingHtml(m, mode);
         const cok = _trvClientOk(cur, stage) ? '<span class="trv-cok" title="The client approved ' + _trvW(m) + _calEscAttr(cur.letter) + '">Client approved</span>' : '';
-        if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + svTrialReviewFieldsHtml(m, mode);
-        if (_trvTabs(m)) return '<div class="trv trv-under trs-under">' + _trvTabsHtml(m, mode, 'data-trv-go') + cok + busy + '</div>';
+        if (vs.length === 1) return TRV_TAG + '<div class="trv trv-under"><span class="trv-n">' + _trvW(m) + _calEsc(cur.letter) + '</span>' + cok + busy + '</div>' + upd + svTrialReviewFieldsHtml(m, mode);
+        if (_trvTabs(m)) return '<div class="trv trv-under trs-under">' + _trvTabsHtml(m, mode, 'data-trv-go') + cok + busy + '</div>' + upd;
         const dots = vs.map(v => {
             const a = _trvAnswer(v, stage);
             return '<button type="button" class="trv-dot' + (v === cur ? ' on' : '') + (a === 'ok' ? ' ok' : a === 'chg' ? ' chg' : a === 'team' ? ' team' : a === 'pass' || a === 'cpass' ? ' pass' : '') + '" data-trv-go="' + _calEscAttr(v.letter) + '" aria-label="Video ' + _calEscAttr(v.letter)
@@ -528,7 +551,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
             + '<span class="trv-swipe" aria-hidden="true">Swipe for the next version</span>'
             + '<span class="trv-n" aria-live="polite">Video ' + _calEsc(cur.letter) + ' <span class="trv-of">of ' + vs.length + '</span></span>'
             + cok
-            + '<span class="trv-dots">' + dots + '</span>' + busy + '</div>' + svTrialReviewFieldsHtml(m, mode);
+            + '<span class="trv-dots">' + dots + '</span>' + busy + '</div>' + upd + svTrialReviewFieldsHtml(m, mode);
     }
     // The two arrows beside the player ('' with one version). They hide on a phone (CSS): there the video is swiped.
     function svTrialReviewArrowsHtml(m, mode) {
@@ -812,7 +835,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         try {
             // V4: the part, only when the page named one (switch on); a write kept from before carries none.
             const json = await svTrialCall(Object.assign({ action: 'answer', client: job.slug, post_id: job.pid, stage: job.stage, kind: job.kind === 'approve' ? 'approve' : 'change', letter: job.letter },
-                job.kind === 'approve' ? {} : { note: job.note }, job.part ? { part: job.part } : {}, job.expect !== undefined ? { expected_revision: job.expect } : {}));
+                job.kind === 'approve' ? {} : { note: job.note }, job.part ? { part: job.part } : {}, job.needs_client ? { needs_client: true } : {}, job.expect !== undefined ? { expected_revision: job.expect } : {}));
             const list = _trvPending(), i = list.indexOf(job);
             if (i >= 0) { list.splice(i, 1); _trvPendingSave(); }
             const e = _trv[job.slug];
@@ -880,13 +903,15 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     /* `asked` is the version the change was asked on (the box remembers it when it opens, and the client's queue keeps
        it with each change): a change sent after a look at another version is still about the one it was asked on
        (Probe bugs 10 and 10b). Without it, the version on screen. */
-    function svTrialReviewChangeText(m, mode, text, frameNote, asked, onLanded, part) {
+    function svTrialReviewChangeText(m, mode, text, frameNote, asked, onLanded, part, needsClient) {
         const had = asked && m.trial.versions.find(v => v.letter === asked);
         const letter = had ? had.letter : _trvCurOf(m, mode).letter;
         // V4: with the switch on, the change names its part (Kasper's "Tweaks are on Frame" is always the video's).
         const pt = svTrialReviewFieldsOn(m) ? (frameNote ? 'video' : _trvPart(part)) : '';
         const job = { slug: m.trial.slug, pid: m.id, stage: _trvStage(mode), letter, note: text, at: Date.now(), onLanded, who: _trvWho(), w: _trvW(m) };
         if (pt) job.part = pt;
+        // Step 8 (16.2): the sender ticked "Needs the client's OK again" on a Scheduled card.
+        if (needsClient === true) job.needs_client = true;
         // The version as the server last gave it (the read, before this page's own marks): step 1c's revision check.
         const read = _trv[m.trial.slug] && _trv[m.trial.slug].cards[m.id];
         const asRead = read && (read.versions || []).find(v => v.letter === letter);
@@ -1111,7 +1136,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trs-acts{display:flex;gap:6px;align-items:center}
 .trv-chip{display:inline-flex;align-items:center;flex:none;font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);white-space:nowrap;vertical-align:middle}
 @media (max-width:600px){.trs-w{display:none}}
+.trv-upd{margin:6px 0 0;font-size:.78rem;color:var(--text-secondary)}
+.nc-row{display:flex;align-items:center;gap:6px;margin:6px 0 2px;font-size:.78rem;color:var(--text-secondary);cursor:pointer}
+.nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  TRV_CSS, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
+  svTrialReviewScheduledV2, TRV_CSS, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
 };

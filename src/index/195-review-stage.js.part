@@ -14,7 +14,7 @@ import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writ
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewScheduledV2, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -1276,6 +1276,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 
     /* ---------- state ---------- */
     function _rsBlankNote() { return { text: '', part: null, where: 'chat', vis: 'team', aat: false, was: '', trialLetter: '', trialPart: '' }; }
+    // Step 8 (16.2): "Needs the client's OK again" ticked for this card's send-back (kept by card, beside the note).
+    function _rsNcOn(m) { return !!(m && R.S && R.S.ncFor && R.S.ncFor[m.id]); }
     /* The client link is often the first page in the tab's history, so Back leaves SyncView: words typed in the change
        box and not sent ask first (Trialeyes E20, 2026-10-29). Staff pages keep their own drafts as before. */
     window.addEventListener('beforeunload', e => {
@@ -3340,7 +3342,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const chip = chg ? '<span class="tochip">' + _rsDot(k) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[k] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" title="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
         // V4: a trial card's change on a version picks its part (Video, Thumbnail, Caption) under the chip (194).
         const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
-        const top = chg ? '<div class="cmp-top">' + chip + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || '<span class="why">' + why + '</span>') + (R.cp ? '</span>' : '') + '</div>' + tparts : '';
+        // Step 8 (16.2): a staff send-back on a Scheduled v2 trial card asks whether the client must approve again (off:
+        // the team's fix ends at Approved; on: it ends at the client, who then sees Approve on that version only).
+        const ncBox = chg && R.mode !== 'client' && m.trial && svTrialReviewScheduledV2(m)
+            ? '<label class="nc-row"><input type="checkbox" id="ncBox"' + (_rsNcOn(m) ? ' checked' : '') + '> Needs the client\'s OK again</label>' : '';
+        const top = chg ? '<div class="cmp-top">' + chip + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || '<span class="why">' + why + '</span>') + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
         const seg = R.mode === 'smm' ? (chg
             ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled title="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
@@ -3750,6 +3756,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         root.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => { S.note.vis = b.dataset.vis; _rsRender({ force: true }); _rsFocusTa(); }));
         const cx = q('chipX'); if (cx) cx.addEventListener('click', () => _rsClearChange(true, false));
         const cc = q('cmpCancel'); if (cc) cc.addEventListener('click', () => _rsClearChange(false, true));
+        // Kept beside the note, by card: the note is rebuilt by redraws and draft restores, the tick must survive them.
+        const ncb = q('ncBox'); if (ncb) ncb.addEventListener('click', () => { const id = _rsCur() && _rsCur().id; if (id) { R.S.ncFor = R.S.ncFor || {}; R.S.ncFor[id] = ncb.checked; } });
         root.querySelectorAll('[data-trv-part]').forEach(b => b.addEventListener('click', () => { R.S.note.trialPart = b.dataset.trvPart; _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); }));
         const nb = q('noteBtn'); if (nb) nb.addEventListener('click', () => _rsSendNote(true));
         const rx = q('reX'); if (rx) rx.addEventListener('click', () => { S.note.re = null; _rsRender({ force: true }); _rsFocusTa(); });
@@ -3996,7 +4004,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 };
                 go();
             };
-            const named = svTrialReviewChangeText(m, R.mode, text, text === RS_FRAME_NOTE, opts.trialLetter, settle, opts.trialPart);
+            const named = svTrialReviewChangeText(m, R.mode, text, text === RS_FRAME_NOTE, opts.trialLetter, settle, opts.trialPart, opts.needsClient === true);
             /* V4: a change on a version's thumbnail or caption goes as today's change request on the card's graphic or
                caption part, so it reaches the designer or the caption's writer, named "Video C, thumbnail: ...". That part
                keeps its status (the version holds the change); the video part moves as for a video change. A card with no
@@ -4101,7 +4109,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (st === 'sending' && cur[letter] === 'sent') return;
         if (st) cur[letter] = st; else if (cur[letter] === 'sending') delete cur[letter];
     }
-    function _rsCpQueueChange(m, k, text, where, letter, part) {
+    function _rsCpQueueChange(m, k, text, where, letter, part, nc) {
         const S = R.S, key = m.id + '|' + k;
         // A trial card's change closes the box once sent, so the next version shows its own Approve and "Not this one";
         // a small "Change sent for Video C" says it went (Trialtest, 2026-10-29: the open box's Cancel read like taking
@@ -4114,7 +4122,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         } else S.note = Object.assign(_rsBlankNote(), { part: k, where: where === 'stage' ? 'stage' : 'chat', was: 'chg' });
         const q = S.chgQ[key] || (S.chgQ[key] = []);
         // A trial card's change keeps the version it was asked on: it may leave after a look at another one.
-        q.push({ id: 'cq' + Date.now() + '_' + q.length, body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' });
+        q.push(Object.assign({ id: 'cq' + Date.now() + '_' + q.length, body: text, created_at: new Date().toISOString(), letter: letter || '', part: part || '' }, nc ? { nc: true } : {}));
         _rsCpQSave(m.id + '|' + k, q);
         if (!q.busy) _rsCpDrain(m, k);
         _rsPersistCur();
@@ -4197,7 +4205,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             inLetter = nx.letter || '';
             _rsCpQSave(key, q);
             delete S.cpBack[key];
-            ck = _rsSendChange(cur, k, nx.body, { where: '', quiet: true, trialLetter: nx.letter || '', trialPart: nx.part || '' }) || k;
+            ck = _rsSendChange(cur, k, nx.body, { where: '', quiet: true, trialLetter: nx.letter || '', trialPart: nx.part || '', needsClient: nx.nc === true }) || k;
             // The save path can decline before it starts (the part moved on meanwhile): the words go back, never lost.
             if (!_rsSaving(_rsModelById(m.id) || cur, ck)) { q.unshift(nx); giveBack('Not sent. Your words are back in the box.'); _rsRender(); return; }
             sent = true;
@@ -4369,8 +4377,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         // Kasper's "Approve after tweaks" is a decision, not one more change: it goes as it always did.
-        if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart); return; }
-        if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart }); return; }
+        const nc = _rsNcOn(m);
+        if (S.ncFor) delete S.ncFor[m.id];
+        if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc); return; }
+        if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, needsClient: nc }); return; }
         // a plain note goes on the part it is about, else the part on stage (every note belongs to a part on a card)
         const comp = (asNote && picked && m.parts.some(p => p.key === picked)) ? picked : reply || (m.parts.some(p => p.key === S.step) ? S.step : (m.parts[0] || { key: 'video' }).key);
         _rsSendNoteTo(m, comp, t, vis, comp === reply ? replyTo : '');

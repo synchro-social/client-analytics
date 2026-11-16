@@ -1213,16 +1213,21 @@ Deno.serve(async (req: Request) => {
         const no = V2.scheduledClientRefusal(versions, { kind, letter, part: cp.part || null, cardLetter: clean(sw.card_letter, 1) || "A" }) as unknown as string | null;
         if (no) throw new Refusal(409, no);
       }
+      // Step 8 (16.2): on a Scheduled v2 card a staff send-back is "team only" unless the sender ticked "Needs the client's
+      // OK again" (needs_client: true); before Scheduled the route ends at the client as always.
+      const scheduledNow = !!sw.scheduled_at || ["Scheduled", "Posted"].includes(clean(card.video_status, 40));
       const r = isV2(sw)
         ? V2.answerPatchesV2(versions, { stage, kind, letter, note: body.note, part: cp.part || null, toClient: body.to_client === true,
-          needsClient: body.needs_client !== false, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link }, now)
+          needsClient: scheduledNow ? body.needs_client === true : true, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link }, now)
         : answerPatches(versions, { stage, kind, letter, note: body.note, cardStatus: statusFor(card, sw), part: body.part }, now);
       if (r.error) throw new Refusal(400, r.error);
       changes = r.patches as Change[];
     } else if (action === "version_status_set") {
       // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
       if (isV2(sw)) {
-        const r = V2.statusPatchV2(versions, { letter, status: body.status, part: changePart(body.part).part || null, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link }, now);
+        const scheduledNow = !!sw.scheduled_at || ["Scheduled", "Posted"].includes(clean(card.video_status, 40));
+        const r = V2.statusPatchV2(versions, { letter, status: body.status, part: changePart(body.part).part || null, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link,
+          needsClient: scheduledNow ? body.needs_client === true : true }, now);
         if (r.error) throw new Refusal(400, r.error);
         const v = versions.find((x) => x.letter === letter)!;
         changes = [{ id: v.id, letter, from: v.status, patch: r.patch, from_word: null, to_word: clean(body.status, 40) } as Change];
