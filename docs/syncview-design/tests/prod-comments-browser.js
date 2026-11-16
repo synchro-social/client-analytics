@@ -61,6 +61,14 @@ function expect(condition, message) {
     // isWriteLikeRequest in prod-test-utils.js.
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/key-verify') return;
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/production-comments') return;
+    // Trial version card step 5b: Production's list reads a trial card's versions with trial-reels list_many and
+    // readonly: true, which the function answers with no write at all (no heal, start, decision or route write).
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/trial-reels') {
+      let body = null;
+      try { body = JSON.parse(request.postData() || 'null'); } catch (e) {}
+      if (body && Object.keys(body).sort().join(',') === 'action,clients,readonly'
+        && body.action === 'list_many' && body.readonly === true && Array.isArray(body.clients)) return;
+    }
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/production-write') {
       let body = null;
       try { body = JSON.parse(request.postData() || 'null'); } catch (e) {}

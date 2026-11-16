@@ -166,6 +166,8 @@ async function shot(page, name) {
       await p0.setViewportSize({ width: 1440, height: 900 });
       await S.openProduction(p0);
       await p0.evaluate(() => { _syncviewStaffIdentityVerified = false; try { localStorage.removeItem('syncview_staff_identity_v1'); } catch (e) {} });
+      // Step 5b: the list may read the versions (readonly) while the page is still signed in; count from the sign-out.
+      await sleep(300); T.calls = [];
       await p0.evaluate(x => _prodOpenDeliverable(x), 'del_vid_1');
       await sleep(2000);
       const r0 = await rows(p0);

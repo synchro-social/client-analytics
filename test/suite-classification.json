@@ -2612,6 +2612,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-step5b-list-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 5b part 2: Production's list row and the issue page's Status on a v2 trial card show each version's own status, read with list_many readonly once per client; today's row and Status after a winner and on a v1 card; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-step5b-list-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step5b-editor-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

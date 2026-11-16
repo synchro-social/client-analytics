@@ -46,7 +46,12 @@ const CORS = { 'access-control-allow-origin': '*' };
           p_v2c: { enabled: true, rules: 'v2', winner_letter: null, versions: [{ letter: 'A', status: 'waiting', waits: w(true) }] },
         } : slug === 'testclient' ? {
           p_testv1: { enabled: true, winner_letter: null, versions: [{ letter: 'A', status: 'approved' }, { letter: 'B', status: 'change asked' }] },
-          p_testv2: { enabled: true, rules: 'v2', winner_letter: null, versions: [{ letter: 'A', status: 'approved', waits: w(false) }, { letter: 'B', status: 'change asked', waits: w(false) }] },
+          p_testv2: { enabled: true, rules: 'v2', winner_letter: null, versions: [{ letter: 'A', status: 'approved', waits: w(false), part_words: { video: 'Approved' } }, { letter: 'B', status: 'change asked', waits: w(false), part_words: { video: 'Tweaks Needed' } }] },
+          // Step 5b: the editor's list reads a v2 card by part: B (On trial) waits for a video fix and is listed; C's
+          // change is on its thumbnail only (the designer's), so it is not.
+          p_testv2part: { enabled: true, rules: 'v2', winner_letter: null, versions: [{ letter: 'A', status: 'on trial', waits: w(false), parts: { video: 'on trial' }, part_words: { video: 'Approved' } },
+            { letter: 'B', status: 'on trial', waits: w(false), parts: { video: 'on trial' }, part_words: { video: 'Tweaks Needed', thumbnail: 'Approved' } },
+            { letter: 'C', status: 'change asked', waits: w(false), parts: { video: 'Approved' }, part_words: { video: 'Approved', thumbnail: 'Tweaks Needed' } }] },
         } : {};
         const body = b.action === 'list_many'
           ? { ok: true, clients: Object.fromEntries((b.clients || []).map(c => [c, { cards: cardsOf(c) }])) }
@@ -121,6 +126,14 @@ const CORS = { 'access-control-allow-origin': '*' };
         return asks.map(a => a.id);
       }).catch(e => ['threw ' + e]);
       ok(test.join() === 't2', `${width}: editor: the test client's v2 trial card's ask is listed, its v1 card's is not (${JSON.stringify(test)})`);
+      const byPart = await page.evaluate(async () => {
+        const asks = await _tdyTrialAsks([{ id: 't3', client_slug: 'testclient', team: 'video', status: 'client_approval', origin: 'calendar', card_id: 'p_testv2part', title: 'Trial card t3' }], new Set(['testclient']));
+        const host = document.getElementById('tdyRoot');
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, { names: { testclient: 'Test client' }, open: asks, done: [], urgent: [] }, 'List');
+        return { asked: asks.map(a => (a.trialAsk || []).join('')), rows: [...host.querySelectorAll('.tdy-rw')].map(n => n.innerText.replace(/\s+/g, ' ').trim()) };
+      }).catch(e => ({ asked: ['threw ' + e], rows: [] }));
+      ok(byPart.asked.join() === 'B' && byPart.rows.length === 1 && /changes asked on Version B/.test(byPart.rows[0]),
+        `${width}: editor (step 5b): a v2 card is read by part: only the version whose video waits for a fix, "changes asked on Version B" (${JSON.stringify(byPart)})`);
       const order = await page.evaluate(() => { const t = String(_tdyTrialV2Smm); return t.indexOf('svRsFlagsReady()') >= 0 && t.indexOf('svRsFlagsReady()') < t.indexOf('svTrialReelsOn(s)'); });
       ok(order, `${width}: SMM: the trial switch is read after the flags are in (a cold load reads them, Codex on #2651)`);
       await context.close();

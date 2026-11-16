@@ -1,7 +1,7 @@
 import { showConfirm, svBusyHtml } from './040-shared-briefs.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { svTrialReelsOn } from './188-review-stage-switch.js';
+import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialCall, svTrialErrorText, svTrialHash, svTrialLabelHtml, svTrialLabelShown, svTrialOnChange } from './189-trial-reels-card.js';
 import { _prodCanWrite, _prodIssue, _prodToast, _prodWriteGateText } from './220-production-attribution-views.js';
 import { _prodRender } from './260-production-refresh-boot.js';
@@ -335,9 +335,103 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return false;
     }
 
+    /* Step 5b part 2 (plan 2.2, 3.5, Q-V, H2; round 9 M5): the Production list rows and the issue page's Status show each
+       version's own status on a v2 trial card, never the placement value as "the status". The versions come from
+       trial-reels list_many with readonly: true, once per listed client (readonly makes no write at all: no heal, start,
+       decision, mapping or route write; only Production sends it), kept 30 s and read again on trial-reels' broadcast for a
+       card it holds. Until a client's first read arrives a row shows what it shows today (whether a card is on trial is
+       not known before it); once a card was read, a failed later read keeps its last answer. On a winner, a closed trial or
+       the switch off, the line is gone and the work item is an ordinary one. */
+    const TRL_PROD_LIST_TTL_MS = 30000;
+    const TRL_PROD_LIST_MAX = 50;
+    const _trlProdList = {};      // client slug -> { at, cards, promise }
+    let _trlProdListWant = null;  // slugs asked for in this draw, read together
+    const TRL_PROD_SHORT = { 'In Progress': 'In prog.', 'For SMM Approval': 'SMM', 'Kasper Approval': 'Kasper', 'Client Approval': 'Client', 'Tweaks Needed': 'Tweaks', 'Approved': 'OK' };
+    function _trlProdListRead(slugs) {
+        let signedIn = false;
+        try { signedIn = !!_syncviewStaffIdentityForHeaders(); } catch (err) { signedIn = false; }
+        if (!signedIn) return;
+        svTrialOnChange(_trlProdListOnChange);
+        for (let i = 0; i < slugs.length; i += TRL_PROD_LIST_MAX) {
+            const chunk = slugs.slice(i, i + TRL_PROD_LIST_MAX);
+            const p = svTrialCall({ action: 'list_many', clients: chunk, readonly: true }, 'production');
+            chunk.forEach(slug => { (_trlProdList[slug] = _trlProdList[slug] || { at: 0, cards: null }).promise = p; });
+            p.then(json => {
+                let changed = false;
+                for (const slug of chunk) {
+                    const e = _trlProdList[slug];
+                    const cards = (json && json.clients && json.clients[slug] && json.clients[slug].cards) || {};
+                    if (JSON.stringify(cards) !== JSON.stringify(e.cards)) changed = true;
+                    e.cards = cards;
+                }
+                if (changed && document.getElementById('prodRoot')) _prodRender();
+            }).catch(() => {}).finally(() => chunk.forEach(slug => { const e = _trlProdList[slug]; if (e && e.promise === p) { e.promise = null; e.at = Date.now(); } }));
+        }
+    }
+    function _trlProdListAsk(slug) {
+        const e = _trlProdList[slug];
+        if (e && (e.promise || Date.now() - e.at < TRL_PROD_LIST_TTL_MS)) return;
+        if (!_trlProdListWant) {
+            _trlProdListWant = new Set();
+            setTimeout(() => { const want = [..._trlProdListWant]; _trlProdListWant = null; _trlProdListRead(want); }, 0);
+        }
+        _trlProdListWant.add(slug);
+    }
+    async function _trlProdListOnChange(h) {
+        for (const slug of Object.keys(_trlProdList)) {
+            const e = _trlProdList[slug];
+            for (const pid of Object.keys((e && e.cards) || {})) if (await svTrialHash(pid) === h) { e.at = 0; _trlProdListAsk(slug); break; }
+        }
+    }
+    // The v2 trial card of a work item, from the readonly list: its shape, or null (not a trial card, or not read yet).
+    function _trlProdListCard(issue) {
+        const raw = (issue && issue.raw) || {};
+        const pid = String(raw.card_id || '').trim(), slug = String(raw.client_slug || '').trim();
+        // Only clients on trial_versions_v2 have v2 cards, the only ones that use this answer: any other client sends
+        // nothing, exactly as before (supervisor review of !22: trial_reels_pages is on for every client).
+        if (!pid || !slug || !svTrialReelsOn(slug) || !svTrialVersionsV2On(slug)) return null;
+        _trlProdListAsk(slug);
+        const c = _trlProdList[slug] && _trlProdList[slug].cards && _trlProdList[slug].cards[pid];
+        if (!c || c.enabled === false || c.rules !== 'v2' || c.winner_letter || c.trial_closed || !Array.isArray(c.versions)) return null;
+        return c;
+    }
+    /* Which word a surface shows for a version (3.5, round 8 H2): the video sub-issue its video part, the thumbnail
+       sub-issue its thumbnail part, the parent and every list row its least-advanced part; a lifecycle word in place. */
+    function _trlProdIssueWord(issue, v, where) {
+        const life = _trlProdWord(v, 'video');
+        if (['Trial', 'Not chosen', 'Dropped', 'No winner', 'Winner'].includes(life)) return life;
+        if (where === 'video' || where === 'thumbnail') return _trlProdWord(v, where) || 'In Progress';
+        return v.card_status || life || 'In Progress';
+    }
+    function svTrialProdRowWords(issue) {
+        const c = _trlProdListCard(issue);
+        if (!c) return '';
+        const vs = c.versions.filter(v => v.status !== 'dropped');
+        // A phone row shows the first two and "+N" (the full list is the row's title and label).
+        const words = vs.map((v, i) => { const w = _trlProdIssueWord(issue, v, 'least'); return '<span class="trl-prod-w' + (i >= 2 ? ' trl-prod-w-x' : '') + '" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> ' + _calEsc(TRL_PROD_SHORT[w] || w) + '</span>'; });
+        if (vs.length > 2) words.push('<span class="trl-prod-more" aria-hidden="true">+' + (vs.length - 2) + '</span>');
+        const tip = 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions') + ': ' + vs.map(v => v.letter + ' · ' + _trlProdIssueWord(issue, v, 'least')).join(', ');
+        return '<span class="trl-prod-roww" data-trl-row="' + _calEscAttr(String(issue.id)) + '" title="' + _calEscAttr(tip) + '" aria-label="' + _calEscAttr(tip) + '"><span class="trl-prod-rowl">Trial</span>' + words.join('') + '</span>';
+    }
+    /* The issue page's Status (parent and sub-issues): "Trial · N versions" in place of the status word, and each
+       version's own word under it. The button still opens today's menu (a person's move: 3.6's exactly-one rule). */
+    function svTrialProdStatusWords(issue, graphics) {
+        const c = _trlProdListCard(issue);
+        if (!c) return null;
+        // A parent (it has sub-issues) shows the least-advanced part; the card's thumbnail work item its thumbnail part;
+        // the video work item its video part.
+        const where = issue && issue.isHierarchyParent ? 'least' : graphics ? 'thumbnail' : 'video';
+        const vs = c.versions.filter(v => v.status !== 'dropped');
+        return {
+            label: 'Trial · ' + vs.length + (vs.length === 1 ? ' version' : ' versions'),
+            html: '<div class="trl-prod-props" data-trl-props="' + _calEscAttr(String(issue.id)) + '">' + vs.map(v => { const w = _trlProdIssueWord(issue, v, where);
+                return '<span class="trl-prod-w" data-l="' + _calEscAttr(w) + '"><b>' + _calEsc(v.letter) + '</b> · ' + _calEsc(w) + '</span>'; }).join('') + '</div>',
+        };
+    }
+
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         svTrialProdCancel, svTrialProdDraft, svTrialProdEdit, svTrialProdMainEdit, svTrialProdNewCut,
         svTrialProdRetry, svTrialProdSave
     });
-export { svTrialProdRows };
+export { svTrialProdRows, svTrialProdRowWords, svTrialProdStatusWords };
