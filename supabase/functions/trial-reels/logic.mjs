@@ -17,9 +17,10 @@ export const STATUS = Object.freeze({
 });
 export const STAGES = ["smm", "kasper", "client"];
 export const TRIAL_MS = 24 * 60 * 60 * 1000;
-export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end"];
+export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw"];
 // What a client review link may do. Everything else needs a staff key.
-export const CLIENT_ACTIONS = ["list", "read", "answer"];
+// change_withdraw: a client deleting their own change comment reopens that part (only their own; v2.mjs withdrawPatchV2).
+export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
 
 /* Many clients' lists in one request (session Trialchange, OPEN_REPAIRS 631). Kasper's queue asked once per client
    (48 at once on 2 Nov), and the platform refused part of such a burst (RATE_LIMIT_EXCEEDED). Staff only: a client link

@@ -1,3 +1,4 @@
+import { showNotify } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
 import {
@@ -365,6 +366,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const s = {};
         for (const k of KASPER_PATCH_SCALARS) s[k] = (post && post[k] != null) ? String(post[k]) : '';
         s.status = (post && post.status != null) ? String(post.status) : '';
+        // Trial version card step 8 (16.3 M4): a v2 trial card's version on the card and swap counter, as this board saw
+        // them, so a save after a swap elsewhere is refused instead of pushing the old version's fields back.
+        try { s._trl = typeof window.svTrialSwapStamp === 'function' ? window.svTrialSwapStamp(post) : null; } catch (e) { s._trl = null; }
         return s;
     }
     // Serialize writes per card. The button locks above are PER-COMPONENT
@@ -526,6 +530,13 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         }
         // overall status rides along only when it actually moved (or no snapshot)
         if (!base || overall !== (base.status == null ? '' : String(base.status))) wire.status = overall;
+        /* Trial version card step 8 (16.3 M4): on a v2 trial card a save that carries the card's link, thumbnail, caption
+           or call to action re-reads the trial first; a swap since this board loaded (another version on the card, or one
+           being made the card) refuses it: "This card is now Version B. Reload." */
+        if (base && base._trl && ['asset_url', 'thumbnail_url', 'caption', 'cta'].some(k => Object.prototype.hasOwnProperty.call(wire, k)) && typeof window.svTrialSwapGuard === 'function') {
+            const no = await window.svTrialSwapGuard(item.post, base._trl);
+            if (no) { try { showNotify('Not saved', no); } catch (e) {} throw _writeUiGatewayError(409, 'trial_swap_moved'); }
+        }
         // The part statuses this write committed natively (the database copies each onto the card at once).
         const pushed = {};
         /* A status that could not be committed is different from a Calendar copy that did not save (OPEN_REPAIRS 724):

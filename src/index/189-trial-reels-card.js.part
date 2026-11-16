@@ -989,6 +989,45 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const again = back && (back.isConnected ? back : document.querySelector('.trl-v2[data-trl-v2="' + CSS.escape(wrap.dataset.pid || '') + '"] .trl-pips'));
         if (again) again.focus();
     }
+    /* Step 8 (plan 3.6): deleting a change comment reopens that part. A root change note named for a version ("Version C:
+       ...", "Video C, thumbnail: ...") on a client of trial_versions_v2 asks trial-reels to withdraw that change, sending
+       the words so only that change goes. Fire and forget: the function refuses anything else (not a v2 card, no open
+       change, another's change), and the delete itself is already done. */
+    function svTrialChangeWithdraw(post, comp, comment) {
+        try {
+            if (!post || !comment || comment.parent_id) return;
+            const slug = _trlSlug(post.client || '');
+            if (!slug || !svTrialVersionsV2On(slug)) return;
+            const m = String(comment.body || '').match(/^\s*(?:Video|Version) ([A-G])(?:, (thumbnail|caption))?:\s*([\s\S]*)$/);
+            if (!m) return;
+            const part = m[2] || (comp === 'graphic' ? 'thumbnail' : comp === 'caption' ? 'caption' : 'video');
+            svTrialCall({ action: 'change_withdraw', client: slug, post_id: post.id, letter: m[1], part, note: m[3].trim() }).catch(() => {});
+        } catch (e) { /* never in the way of the delete */ }
+    }
+    /* Step 8 (16.3 M4): the version on the card and the swap counter of a v2 trial card, as this page has it (null on any
+       other card, or before the trial read is in). Kasper's board keeps it with the card it loaded. */
+    function svTrialSwapStamp(post) {
+        // Only what this page already has: taking a stamp never starts a read (a Kasper board snapshot is taken for every
+        // card it loads, of every client, listed or not; kasper-roster-race-browser).
+        if (!post) return null;
+        const e = _trlCards[_trlSlug(post.client || '')];
+        const shape = e && e.at && e.cards ? _trlView(e.cards[post.id] || null, post.id) : null;
+        if (!shape || !shape.enabled || shape.rules !== 'v2') return null;
+        return { letter: shape.card_letter || 'A', count: Number(shape.swap_count || 0) };
+    }
+    /* Read again before a card-field save: '' to go on, else the reason to refuse. A failed read does not block (the
+       save goes on as before the trial version card); a swap in progress or done since the stamp does. */
+    async function svTrialSwapGuard(post, stamp) {
+        if (!post || !stamp) return '';
+        let json = null;
+        try { json = await svTrialCall({ action: 'read', client: _trlSlug(post.client || ''), post_id: post.id }); } catch (e) { return ''; }
+        if (!json || json.enabled === false || json.rules !== 'v2') return '';
+        if (json.swap && json.swap.state === 'pending') return 'Version ' + (json.swap.target || '') + ' is being made the card. Try again in a moment.';
+        const letter = json.card_letter || 'A';
+        if (letter !== stamp.letter || Number(json.swap_count || 0) !== Number(stamp.count || 0)) return 'This card is now Version ' + letter + '. Reload.';
+        return '';
+    }
+    if (typeof window !== 'undefined') { window.svTrialSwapStamp = svTrialSwapStamp; window.svTrialSwapGuard = svTrialSwapGuard; }
     function svTrialTab(pid, letter) {
         _trlTabPick[pid] = letter;
         // Step 6: the Notes switch follows the tab on a v2 card (unless it is on Whole post).
@@ -2469,5 +2508,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };

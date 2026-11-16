@@ -581,6 +581,27 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
   return { patch: withStatus(v, versions, parts, { cardLetter }, extra) };
 }
 
+/*
+ * Step 8 (plan 3.6): deleting a change comment reopens that part. The part's change record goes and the part reads
+ * where its stamps put it again (a change never clears them). Only the change the comment asked for: with `note`, the
+ * open change must carry those words (a deleted older comment never withdraws a newer change). A client withdraws
+ * only their own change.
+ */
+export function withdrawPatchV2(versions, { letter, part, note, by, cardLetter }) {
+  const v = versions.find((x) => x.letter === letter);
+  if (!v) return { error: "version_not_found" };
+  if (!PARTS.includes(part)) return { error: "part_invalid" };
+  if (!live(v)) return { error: "version_dropped" };
+  const parts = explicitParts(v);
+  const r = Object.assign({}, parts[part]);
+  if (!r.change) return { error: "no_change" };
+  if (by === "client" && r.change.by !== "client") return { error: "not_yours" };
+  if (note != null && clean(note, 4000) && clean(r.change.note, 4000) !== clean(note, 4000)) return { error: "change_moved" };
+  r.change = null;
+  parts[part] = r;
+  return { patch: withStatus(v, versions, parts, { cardLetter }) };
+}
+
 /* Bring back on a v2 version: reviewed again from the start, every part restarted. */
 export function restorePatchV2(versions, letter, opts) {
   const v = versions.find((x) => x.letter === letter);

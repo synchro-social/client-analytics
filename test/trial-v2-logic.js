@@ -523,6 +523,21 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     ok(sh2.versions.find((x) => x.letter === 'C').updating === false, 'step 8: a team-only fix is not shown to the client as coming to them');
   }
 
+  // ---- step 8 (3.6): deleting a change comment reopens that part ----
+  {
+    const B = v('B', Object.assign({ parts: approved({ client_ok_at: null }) }, ownFields));
+    const asked = V.answerPatchesV2([v('A', { parts: approved() }), B], { stage: 'client', kind: 'change', letter: 'B', note: 'Shorter hook', part: 'video', cardLetter: 'A' }, NOW).patches[0].patch;
+    const Bc = Object.assign({}, B, asked);
+    eq(V.partWord(Bc, 'video', [Bc]), 'Tweaks Needed', 'step 8: the client\'s change puts B\'s video at Tweaks Needed');
+    const w = V.withdrawPatchV2([v('A', { parts: approved() }), Bc], { letter: 'B', part: 'video', note: 'Shorter hook', by: 'client', cardLetter: 'A' });
+    const Bw = Object.assign({}, Bc, w.patch);
+    eq([w.patch.parts.video.change, V.partWord(Bw, 'video', [Bw])], [null, 'Client Approval'], 'step 8: deleting that comment reopens the part where it was (waiting on the client again)');
+    eq(V.withdrawPatchV2([Bc], { letter: 'B', part: 'video', note: 'An older note', by: 'client', cardLetter: 'A' }).error, 'change_moved', 'step 8: an older comment never withdraws a newer change');
+    const staffAsked = Object.assign({}, B, V.answerPatchesV2([B], { stage: 'smm', kind: 'change', letter: 'B', note: 'Team note', part: 'caption', cardLetter: 'A' }, NOW).patches[0].patch);
+    eq(V.withdrawPatchV2([staffAsked], { letter: 'B', part: 'caption', by: 'client', cardLetter: 'A' }).error, 'not_yours', 'step 8: a client cannot withdraw the team\'s change');
+    eq(V.withdrawPatchV2([B], { letter: 'B', part: 'video', by: 'staff', cardLetter: 'A' }).error, 'no_change', 'step 8: nothing to withdraw when no change is open');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
