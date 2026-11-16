@@ -61,7 +61,7 @@ import {
   _sxrStringifyComments, _sxrThumbIconSvg
 } from './280-samples-cards-notes.js';
 import {
-  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost,
+  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost,
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
@@ -665,7 +665,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         post._writeUiRetrySourceAt = group.source_at;
         post._writeUiRetryPrincipal = principal;
         if (group.lane === 'kasper-calendar') {
-            await _kasperPersistPost(item, { precommitted: true, refs: group.refs });
+            /* OPEN_REPAIRS 724: the replay above proved every status intent of this card (it throws otherwise), so
+               the write below must not push those statuses again from inside this lock; and it carries the lock's
+               owner for any other push it makes. Before, it waited on its own lock forever and the note never
+               reached the card. */
+            const settledStatus = (group.intents || []).filter(intent => intent && intent.operation === 'status'
+                && intent.native_committed === true).map(intent => intent.component === 'graphic' ? 'graphic' : 'video');
+            await _kasperPersistPost(item, { precommitted: true, refs: group.refs, settledStatus, flightOwner: group._flightOwner || null });
+            try { _kasperNoteRepairLanded(item, group); } catch (e) {}
         } else if (group.lane === 'kasper-sxr') {
             const sourceRepairRefs = group.refs.map(ref => ({ key: ref.key, token: ref.token }));
             await _sxrKasperPersist(item, edits);

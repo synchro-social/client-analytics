@@ -2189,6 +2189,11 @@ import {
         }
         const repair = meta && meta.linearOnly ? null
             : (meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('calendar', 'status', meta));
+        /* A push made from inside a background replay (OPEN_REPAIRS 724) runs under the lock that replay already
+           holds for this card. Without its owner the push asked for the same lock again and waited on itself. */
+        if (repair && meta && meta.repairFlightOwner && !repair._flightOwner) {
+            try { Object.defineProperty(repair, '_flightOwner', { value: meta.repairFlightOwner }); } catch (e) {}
+        }
         const run = async () => {
             // Superseded by a newer push queued behind us — let that one send.
             return _writeUiGatewayWithRepair({
