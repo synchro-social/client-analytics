@@ -25,7 +25,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   const T0 = '2026-11-10T10:00:00.000Z';
   const okP = () => Object.assign(V.emptyPart(), { smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0 });
   const tw = () => Object.assign(V.emptyPart(), { change: { by: 'smm', note: 'Shorter', at: T0, needs_client: true }, rev: 1 });
-  const T = { rules: 'v2' };
+  const T = { rules: 'v2', swap: null };
   const versions = () => [
     { id: 'vA', letter: 'A', status: 'waiting', parts: { video: okP(), thumbnail: okP(), caption: okP() } },
     { id: 'vB', letter: 'B', status: 'change asked', thumbnail_url: 'https://e.example/b.jpg', parts: { video: tw(), thumbnail: V.emptyPart(), caption: okP() } },
@@ -50,7 +50,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const vs = versions();
     const cardF = { thumbnail_url: card.thumbnail_url || null, caption: card.caption || null, cta: null };
     const base = L.readShape(vs, { client: false, mainLink: mainLink(), cardStatus: T.rules === 'v2' ? null : card.video_status, card: cardF });
-    const shape = Object.assign({ enabled: true, winner_letter: null }, T.rules === 'v2' ? V.readShapeV2(base, vs, { client: false, cardLetter: 'A', card: cardF, mainLink: mainLink() }) : base);
+    const shape = Object.assign({ enabled: true, winner_letter: null }, T.rules === 'v2' ? V.readShapeV2(base, vs, { client: false, cardLetter: 'A', card: cardF, mainLink: mainLink() }) : base, { swap: T.swap });
     if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shape } });
     if (b.action === 'read') return reply(Object.assign({ ok: true, video_deliverable_id: 'del_vid_1' }, T.rules === 'v2' ? { graphic_deliverable_id: 'del_gra_1' } : {}, shape,
       b.probe === true ? { link_states: Object.fromEntries(vs.map((v) => [v.letter, { state: 'available', http_status: 200 }])) } : {}));
@@ -97,6 +97,15 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(l.words.join(' / ') === 'A · Approved / B · For SMM Approval / C · Trial', `${label}: the thumbnail sub-issue shows each version's own thumbnail status (${l.words.join(' / ')})`);
     ok(!l.wide, `${label}: no sideways scroll on the thumbnail sub-issue`);
     await page.close();
+    // Step 5 (16.3): while a winner is being picked, both sub-issues' card rows take no edit, and say why.
+    T.swap = { state: 'pending', direction: 'pick', target: 'B' };
+    page = await open(w, h, 'del_vid_1');
+    const lock = await page.evaluate(() => ({ note: ((document.querySelector('.trl-prod-lock') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+      // The card's rows: the Deliverable file row and every version's row (other asset slots keep their Edit).
+      edits: [...document.querySelectorAll('.prod-assets-list [data-prod-asset-slot="deliverable_file"] .prod-asset-edit, .prod-assets-list .trl-prod-v .prod-asset-edit')].filter((e) => e.offsetParent && !e.disabled).length }));
+    ok(/Version B is being made the card: editing is paused/.test(lock.note) && lock.edits === 0, `${label}: while a pick is pending the video sub-issue's rows take no edit (${lock.note}; ${lock.edits} edit buttons)`);
+    await page.close();
+    T.swap = null;
     T.rules = null;
     page = await open(w, h, 'del_vid_1');
     l = await line(page);

@@ -2757,7 +2757,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + (pending
                         ? '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>'
                         : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
-                    + rowEditor + '</div>'
+                    + ((trial && trial.locked) || (trialLine && trialLine.locked) ? '' : rowEditor) + '</div>'
                     + (state.editing === spec.key ? editorHTML(spec) : '')
                     + (trial ? trial.after : '') + (trialLine ? trialLine.after : '');
             }).join('');
