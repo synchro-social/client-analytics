@@ -345,7 +345,9 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
     const out = Object.assign({}, row, { parts: words, waits, revs, ready: client ? waits.client : row.ready });
     if (!hasWinner) out.effective = effectiveFields(v, ctx);
-    if (!client) Object.assign(out, { place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
+    // A version's own call to action, beside its own thumbnail and caption (the base row's), so the staff card can show
+    // and edit it on the version's tab (step 3). The client link reads only the effective one.
+    if (!client) Object.assign(out, { cta: v.cta || null, place: least, card_status: life || passed(v) ? null : leastWord(PARTS.map((p) => words[p])) });
     return out;
   });
   const countedRows = vs.filter((v) => counted(v) && !lifecycleOf(v));
