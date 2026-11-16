@@ -332,7 +332,6 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
   // its own, else Version A's, read from the card while the card's version is A and from A's row otherwise (never the
   // card's while another version is on it). A card with a winner keeps today's reading until step 5 (16.4 L7).
   const ctx = { rules: "v2", card: card || {}, cardLetter: cardLetter || "A", versions: vs };
-  const hasWinner = vs.some((v) => v.status === STATUS.winner);
   const rows = (base.versions || []).map((row) => {
     const v = byId.get(row.id);
     if (!v) return row;
@@ -349,7 +348,9 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // Each part's rev, which a part-scoped write sends back as expected_revision {part, rev} (16.6, round 9 M3).
     const revs = Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p).rev]));
     const out = Object.assign({}, row, { parts: words, waits, revs, ready: client ? waits.client : row.ready });
-    if (!hasWinner) out.effective = effectiveFields(v, ctx);
+    // Step 5 (16.4 L7): after a winner the versions keep reading Version A's row for what they inherit (the card is the
+    // winner's now), so every version has its effective fields, winner or not.
+    out.effective = effectiveFields(v, ctx);
     // A version's own call to action, beside its own thumbnail and caption (the base row's), so the staff card can show
     // and edit it on the version's tab (step 3). The client link reads only the effective one.
     // Step 4: each part's own word under a lifecycle word too (an On-trial version's part pills on the card, the Post

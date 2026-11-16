@@ -399,7 +399,9 @@ import { svTrialListShared } from './189-trial-reels-card.js';
                 // status alone; a version the client passed on is not offered. Other cards: today's rule.
                 // Step 4 (3.4, 16.6): an On-trial version is listed too while its three parts read Approved (part_words
                 // carries them under the lifecycle word); a Post tab send never starts or ends a trial.
-                want.versions = vs.filter(v => v && v.parts && v.waits
+                // Step 5 (16.6 L5): a card whose winner is being picked or cleared is not posted until that is done.
+                want.pending = !!(c && c.swap && c.swap.state === 'pending');
+                want.versions = want.pending ? [] : vs.filter(v => v && v.parts && v.waits
                     ? !v.client_pass_at && ['approved', 'waiting', 'on trial'].includes(v.status)
                         && ['video', 'thumbnail', 'caption'].every(p => (v.status === 'on trial' ? (v.part_words || {})[p] : v.parts[p]) === 'Approved')
                     : v.status === 'approved');

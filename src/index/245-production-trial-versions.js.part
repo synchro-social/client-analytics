@@ -108,6 +108,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
            video part, the thumbnail sub-issue each version's thumbnail part, a lifecycle word (Trial, Not chosen,
            Dropped) in place of a part word. Its column on boards is only the placement value trial-reels keeps. */
         const v2 = shape.rules === 'v2';
+        /* Step 5 (16.3): while a winner is being picked or cleared, the card's rows on both sub-issues take no edit
+           (Production's attach would race the swap); a quiet line says why. */
+        const locked = v2 && !!(shape.swap && shape.swap.state === 'pending');
+        if (locked) h = Object.assign({}, h, { readOnly: true });
+        const lockNote = locked ? '<div class="prod-asset-row trl-prod-v trl-prod-lock" role="status"><span class="prod-asset-label">Trial</span><span class="prod-asset-value"><span>'
+            + _calEsc('Version ' + (shape.swap.target || '') + (shape.swap.direction === 'clear' ? ' is being put back on the card' : ' is being made the card') + ': editing is paused.') + '</span></span><span></span><span></span></div>' : '';
         const lineHtml = part => {
             const live = shape.versions.filter(v => v.status !== 'dropped').length;
             const word = v => {
@@ -119,7 +125,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
         };
         if (h.graphics) {
             if (!v2 || !shape.graphic_deliverable_id || String(shape.graphic_deliverable_id) !== String(issue.id)) return null;
-            return { letter: '', label: 'Deliverable file', extra: '', before: lineHtml('thumbnail'), after: failNote };
+            return { letter: '', label: 'Deliverable file', extra: '', before: lineHtml('thumbnail') + lockNote, after: failNote, locked };
         }
         // Only on the card's own video sub-issue: any other task of the card keeps today's row.
         if (String(shape.video_deliverable_id || '') !== String(issue.id)) return null;
@@ -160,7 +166,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             letter: main.letter,
             label: 'Deliverable file · ' + W + main.letter,
             extra: labelHtml(main) + (main.status === 'winner' ? '' : ' <span class="trl-oncard">on the card</span>'),
-            before: (v2 ? lineHtml('video') : '') + vs.slice(0, at).map(rowHtml).join(''),
+            before: (v2 ? lineHtml('video') + lockNote : '') + vs.slice(0, at).map(rowHtml).join(''),
+            locked,
             after: vs.slice(at + 1).map(rowHtml).join('') + failNote,
         };
     }

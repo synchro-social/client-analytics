@@ -630,6 +630,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const vs = shape.versions || [];
         if (vs.some(v => v.status === 'winner')) return { text: '' };
         if (vs.some(v => v.status === 'on trial')) {
+            // Step 5 (3.4): a v2 trial has no clock; it reads Trial until the winner is picked.
+            if (shape.rules === 'v2') return { text: 'On trial', html: '<span class="trl-state-w">On </span>trial', words: 'On trial' };
             if (_trlTrialUp(shape)) return { trophy: true };
             const ms = Math.max(0, Date.parse(shape.trial_ends_at || '') - Date.now());
             const hrs = Math.max(1, Math.ceil(ms / 3600000)) + ' h left';
@@ -706,8 +708,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const k = pid + '|' + String(post.video_status_at || post.updated_at || '');
             if (!_trlPostedAsked.has(k)) { _trlPostedAsked.add(k); setTimeout(() => _trlPostedFollow(post), 0); }
         }
+        // Step 5 (3.2, 21.7): on a v2 card with its tabs, the old list is gone. Its actions are in the Versions menu, and
+        // the list opens only for the one row being typed (a version's link, or the new version's).
+        const v2tabs = _trlTabsOn(post, shape) && shape.rules === 'v2';
+        const selL = _calEscAttr((_trlTabsSel(post, shape) || {}).letter || '');
         // With no version yet, the list stands open: its only row is where the first link is pasted.
-        const open = _trlOpen.has(pid) || !vs.length;
+        const open = v2tabs ? !!_trlEditing[pid] : (_trlOpen.has(pid) || !vs.length);
         const tiny = _trlTiny(shape);
         // No live version: "Video", never "Video · 0" (Trialeyes E5); the count leaves out dropped versions, as
         // "1/1 approved" beside it does (Trialeyes E8, 2026-10-29).
@@ -735,12 +741,55 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     + (sel ? selState : tiny.html ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '') + '</span></button>')
 
             + (tiny.trophy ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
+            + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
             + '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="svTrialToggle(\'' + p + '\',false)"><i class="trl-sw"></i></button>'
-            + '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>'
+            + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: change a link, add, import, drop or bring back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
+                : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
             + '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>'
             + parts.input + '</div>';
+        if (open && v2tabs) {
+            const ed = _trlEditing[pid];
+            return row + (ed === '+' ? '<div class="trl-list">' + _trlAddHtml(pid, vs) + '</div>' : _trlListHtml(pid, Object.assign({}, shape, { versions: vs.filter(x => x.letter === ed) }), true));
+        }
         return open ? row + _trlListHtml(pid, shape) : row;
+    }
+    /* Step 5: the Versions menu of a v2 card's Video row, the old list's actions in one place (3.2): change the selected
+       version's link, its new cut, drop it or bring a dropped one back, add a version, import from Frame. */
+    function svTrialVersionsMenu(event, pid, btn) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-versions') { _calCloseStatusMenu(); return; }
+        _calCloseStatusMenu();
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape || !btn) return;
+        const vs = shape.versions || [], sel = _trlTabsSel(post, shape);
+        const p = _calEscAttr(pid), cardLetter = shape.card_letter || 'A';
+        const started = vs.some(v => ['winner', 'lost'].includes(v.status)) || (shape.swap && shape.swap.state === 'pending');
+        const items = [];
+        const item = (label, what, letter, off) => {
+            const l = _calEscAttr(letter || '');
+            items.push('<button type="button" role="menuitem" class="cal-fld-status-item"' + (off ? ' disabled title="' + _calEscAttr(off) + '"' : '')
+                + ' onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + l + '\')">' + _calEsc(label) + '</button>');
+        };
+        if (sel) {
+            item((sel.frame_url ? 'Change' : 'Paste') + ' Version ' + sel.letter + '\'s link', 'edit', sel.letter, started ? 'Not while a winner is picked' : '');
+            if (_trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url) item('New cut of Version ' + sel.letter + ' ready', 'newcut', sel.letter);
+            item('Drop Version ' + sel.letter, 'drop', sel.letter, sel.letter === cardLetter ? 'Version ' + sel.letter + ' is the one on the card' : started ? 'Not while a winner is picked' : '');
+        }
+        for (const d of vs.filter(v => v.status === 'dropped')) item('Bring back Version ' + d.letter, 'back', d.letter, started ? 'Not while a winner is picked' : '');
+        if (!vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) && vs.length < 5) item('Add a version', 'add', '');
+        if (_trlImportOn(post, vs)) item('Import from Frame', 'import', '');
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('Versions') + items.join('');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        menu.style.left = Math.max(10, Math.min(rect.right - 220, window.innerWidth - 230)) + 'px';
+        menu.style.top = Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - menu.offsetHeight - 10)) + 'px';
+        menu.style.minWidth = '220px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: pid + '|trial-versions', comp: 'trial', el: menu, triggerEl: btn });
     }
     /* 688 part 2 (Sidney's option B, Quiet look; switch trial_versions_v2): a trial card with two or more live versions
        carries Version A/B/C tabs on its picture, each with its status dot; the selected one underlined. Picking one
@@ -1203,7 +1252,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             'Every version goes on trial on the morning of this date (from 06:00 US Eastern), or earlier with Start trial. Change the date on the card first if it is not right.',
             () => res(go()), 'Schedule'));
     }
-    function _trlListHtml(pid, shape) {
+    function svTrialVersionsPick(pid, what, letter) {
+        _calCloseStatusMenu();
+        if (what === 'edit') return svTrialEdit(pid, letter);
+        if (what === 'add') return svTrialEdit(pid, '+');
+        if (what === 'newcut') return svTrialNewCut(pid, letter);
+        if (what === 'drop' || what === 'back') return svTrialDrop(pid, letter, what === 'back');
+        if (what === 'import') return svTrialImportOpen(pid);
+    }
+    function _trlListHtml(pid, shape, noAdd) {
         const vs = shape.versions || [];
         if (vs.some(v => v.frame_url) && !_isClientLink) setTimeout(() => _trlCheckLinks(pid), 0);
         const p = _calEscAttr(pid);
@@ -1241,7 +1298,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + (v.status === 'dropped' ? '' : _trlFieldsHtml(pid, v) + _trlElsewhereHtml(pid, v.frame_url));
         }).join('');
         // The 24 h start by themselves once the card is Posted (owner, 2026-10-28): no "Start the 24 h" link here.
-        return '<div class="trl-list">' + rows + _trlAddHtml(pid, vs) + '</div>';
+        return '<div class="trl-list">' + rows + (noAdd ? '' : _trlAddHtml(pid, vs)) + '</div>';
     }
     /* The next free letter (A to G), to add a version by pasting its link. Until 2026-10-27 a card listed only the
        versions the AI editor had logged, so a card it had not logged had nowhere to paste a link. Gone once the trial
@@ -2160,7 +2217,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave,
         svTrialNewCut, svTrialNotesPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick,
         svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick,
-        svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle
+        svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle, svTrialVersionsMenu,
+        svTrialVersionsPick
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
