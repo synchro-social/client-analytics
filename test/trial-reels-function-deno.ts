@@ -1104,6 +1104,58 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   delete extraHeaders["x-syncview-actor"];
 }
 
+// Step 5 part 3 (Q-T, 2.2 settle, 23.1), through the real function. Own card pd5.
+{
+  const T0 = "2026-11-08T10:00:00.000Z";
+  const okp = () => ({ smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null });
+  const wait = () => ({ smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null });
+  tables.calendar_posts.push({ id: "pd5", client: "fixtureclient", video_status: "For SMM Approval", asset_url: "https://f.io/pd5-a", video_deliverable_id: null, graphic_deliverable_id: null,
+    thumbnail_url: "https://e.example/pd5-card.jpg", caption: "Card words", cta: null, scheduled_date: "2026-12-30" });
+  const row = (l: string, parts: Row, extra: Row = {}) => ({ ...v("A"), id: "pd5" + l, letter: l, post_id: "pd5", status: "waiting", frame_url: "https://f.io/pd5-" + l.toLowerCase(), revision: 0,
+    smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
+    trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z", ...extra });
+  tables.studio_trial_versions.push(row("A", { video: okp(), thumbnail: okp(), caption: okp() }), row("B", { video: wait(), thumbnail: okp(), caption: okp() }, { caption: "B words" }),
+    row("C", { video: okp(), thumbnail: okp(), caption: okp() }));
+  extraHeaders["x-syncview-actor"] = "Fixture Owner";
+  await step({ action: "switch_set", enabled: true, post_id: "pd5" }, "admin");
+  const sw = () => tables.trial_reel_cards.find((c) => c.post_id === "pd5")!;
+  Object.assign(sw(), { rules: "v2", card_letter: "A", swap_count: 0 });
+  const at = (l: string) => tables.studio_trial_versions.find((r) => r.id === "pd5" + l)!;
+  const rec = () => sw().swap_record as Row;
+
+  // Drop the card's version: B is next in letter order and the card is not scheduled.
+  const notCard = await step({ action: "swap_begin", post_id: "pd5", direction: "drop", letter: "B", attempt_id: "att-drop-0001" }, "admin");
+  ok(notCard.status === 409 && notCard.body.error === "not_card_version", "Q-T: the Drop swap is only for the card's own version");
+  Object.assign(sw(), { scheduled_at: T0 });
+  const sched = await step({ action: "swap_begin", post_id: "pd5", direction: "drop", letter: "A", attempt_id: "att-drop-0001" }, "admin");
+  ok(sched.status === 409 && sched.body.error === "next_not_approved" && sched.body.letter === "B", "Q-T: on a Scheduled card the next version must have all three parts approved (" + sched.body.error + " " + sched.body.letter + ")");
+  Object.assign(sw(), { scheduled_at: null });
+  const d0 = await step({ action: "swap_begin", post_id: "pd5", direction: "drop", letter: "A", attempt_id: "att-drop-0001" }, "admin");
+  ok(d0.body.ok === true && rec().direction === "drop" && rec().target === "B" && rec().dropping === "A" && at("A").thumbnail_url === "https://e.example/pd5-card.jpg" && at("A").caption === "Card words",
+    "Q-T: Drop of A begins with B as the next card version, and A's fields filed into its row (" + (d0.body.error || "") + ")");
+  const fin = await step({ action: "swap_finish", post_id: "pd5", attempt_id: "att-drop-0001" }, "admin");
+  ok(fin.body.ok === true && at("A").status === "dropped" && sw().card_letter === "B" && rec().state === "done", "Q-T: swap_finish drops A, B is the card, the marker is done (" + (fin.body.error || "") + ")");
+  ok(tables.calendar_post_events.some((e) => e.post_id === "pd5" && e.action === "trial_version_drop"), "Q-T: the drop writes its history line");
+
+  // The one-time settle: card_letter B, A's row now has its fields (filed above), so it is not due; empty them to make it due.
+  Object.assign(at("A"), { thumbnail_url: null, caption: null, cta: null, status: "waiting" });
+  const r1 = await step({ action: "read", post_id: "pd5" }, "admin");
+  ok(r1.body.settle_due === true, "settle (2.2): a card whose version is not A, with nothing on A's row, is due");
+  const s0 = await step({ action: "swap_begin", post_id: "pd5", direction: "settle", attempt_id: "att-settle-001" }, "admin");
+  ok(s0.body.ok === true && at("A").thumbnail_url === "https://e.example/pd5-card.jpg" && at("A").caption === "Card words", "settle: the card's thumbnail and caption are filed into A's row (they were A's)");
+  const s1 = await step({ action: "swap_finish", post_id: "pd5", attempt_id: "att-settle-001" }, "admin");
+  ok(s1.body.ok === true && rec().state === "done" && rec().settled === true && s1.body.settle_due === false, "settle: done once, and never due again");
+
+  // Switch off choosing a version (23.1): the marker, then switch_set off with the attempt ends it in one write.
+  const o0 = await step({ action: "swap_begin", post_id: "pd5", direction: "off", letter: "C", attempt_id: "att-off-00001" }, "admin");
+  ok(o0.body.ok === true && rec().direction === "off" && rec().target === "C", "23.1: switching off choosing Version C begins its swap");
+  const plain = await step({ action: "switch_set", enabled: false, post_id: "pd5" }, "admin");
+  ok(plain.status === 409 && plain.body.error === "swap_in_progress", "23.1: a plain switch-off is refused while that swap is pending");
+  const off = await step({ action: "switch_set", enabled: false, post_id: "pd5", attempt_id: "att-off-00001" }, "admin");
+  ok(off.body.ok === true && sw().enabled === false && sw().card_letter === "C" && rec().state === "done", "23.1: switch_set off with the attempt sets enabled false, C as the card, and the marker done in one write");
+  delete extraHeaders["x-syncview-actor"];
+}
+
 console.log(`trial-reels-function-deno: ${passed} checks passed` + (failures.length ? `, ${failures.length} FAILED` : ""));
 await db.shutdown();
 if (failures.length) Deno.exit(1);

@@ -106,6 +106,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         no_winner: 'There is no winner to clear.',
         trial_not_running: 'The trial is not running.',
         card_save_failed: 'The card could not be saved. Try again in a moment.',
+        not_card_version: 'Only the version on the card is dropped this way.',
+        next_not_approved: 'The next version is not approved yet: approve it first, or end the trial.',
+        no_next_card_version: 'No other version can be the card yet: give another version a link, or ask the client again.',
+        settle_not_due: 'This card needs no tidying.',
         part_inherited: 'This part follows Version A\'s. Change it on Version A, or give this version its own first.',
     };
 
@@ -743,7 +747,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (tiny.trophy ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
-            + '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="svTrialToggle(\'' + p + '\',false)"><i class="trl-sw"></i></button>'
+            + '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>'
             + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: change a link, add, import, drop or bring back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
                 : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
             + '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>'
@@ -774,7 +778,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (sel) {
             item((sel.frame_url ? 'Change' : 'Paste') + ' Version ' + sel.letter + '\'s link', 'edit', sel.letter, started ? 'Not while a winner is picked' : '');
             if (_trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url) item('New cut of Version ' + sel.letter + ' ready', 'newcut', sel.letter);
-            item('Drop Version ' + sel.letter, 'drop', sel.letter, sel.letter === cardLetter ? 'Version ' + sel.letter + ' is the one on the card' : started ? 'Not while a winner is picked' : '');
+            item('Drop Version ' + sel.letter, 'drop', sel.letter, started ? 'Not while a winner is picked' : '');
         }
         for (const d of vs.filter(v => v.status === 'dropped')) item('Bring back Version ' + d.letter, 'back', d.letter, started ? 'Not while a winner is picked' : '');
         if (!vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) && vs.length < 5) item('Add a version', 'add', '');
@@ -958,6 +962,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _trlShape(post);
         if (!_trlV2CardOn(post, shape)) return null;
         const pid = post.id, p = _calEscAttr(pid);
+        _trlSettleIfDue(post, shape);
         const vs = shape.versions || [];
         const live = vs.filter(TRL_LIVE);
         const sel = _trlTabsSel(post, shape);
@@ -1235,6 +1240,91 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) { _trlSay(e, 'Put back'); return null; }
         return _trlRun(pid, 'putback', { action: 'swap_putback', attempt_id: swap.attempt_id }, 'Put back');
     }
+    /* Q-T (Sidney, 6 Nov): dropping the version on the card makes the next one the card, by the swap (direction drop):
+       the marker (the dropped version's fields filed into its row), the next version's link and fields onto the card,
+       then swap_finish drops the old one. The confirm says which version becomes the card, in Sidney's words. */
+    function _trlNextCard(shape, letter) {
+        const vs = [...((shape && shape.versions) || [])].sort((a, b) => a.letter.localeCompare(b.letter));
+        return vs.find(v => v.letter !== letter && v.status !== 'dropped' && !v.client_pass_at && !['winner', 'lost'].includes(v.status) && v.frame_url) || null;
+    }
+    function svTrialDropCard(pid, letter) {
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        const next = _trlNextCard(shape, letter);
+        if (!next) { showNotify('Version ' + letter + ' was not dropped', 'No other version can be the card yet: give another version a link, or ask the client again.'); return null; }
+        return new Promise(res => showConfirm('Drop Version ' + letter + '?',
+            'Dropping Version ' + letter + ' makes Version ' + next.letter + ' the primary version (the one on the card).',
+            () => res(_trlDropCardNow(pid, letter)), 'Drop Version ' + letter));
+    }
+    async function _trlSwapRun(pid, key, begin, finish, what) {
+        const post = _trlPost(pid);
+        if (!post) return null;
+        const attempt = _trlAttempt();
+        const begun = await _trlRun(pid, key, Object.assign({ action: 'swap_begin', attempt_id: attempt }, begin), what);
+        if (!begun) return null;
+        const target = (begun.swap && begun.swap.target) || '';
+        try {
+            const v = (begun.versions || []).find(x => x.letter === target);
+            if (v) await _trlSwapCardWrites(post, attempt, v);
+        } catch (e) {
+            showNotify(what + ' did not finish', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            await _trlFresh(post);
+            return null;
+        }
+        return _trlRun(pid, key + '-end', Object.assign({ attempt_id: attempt }, finish), what);
+    }
+    async function _trlDropCardNow(pid, letter) {
+        const json = await _trlSwapRun(pid, 'dropcard', { direction: 'drop', letter }, { action: 'swap_finish' }, 'Drop Version ' + letter);
+        if (json) { _trlTabPick[pid] = json.card_letter || ''; showToast('Version ' + letter + ' dropped; Version ' + (json.card_letter || '') + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
+        return json;
+    }
+    /* The one-time settle (2.2): a card the old Drop moved, whose Version A row is empty. Run once by an SMM or admin page:
+       the card's thumbnail, caption and call to action are filed as Version A's, and the card version's own values (where
+       its row has them) go onto the card. Until then inherited fields read the card's columns as A's. */
+    const _trlSettling = new Set();
+    function _trlSettleIfDue(post, shape) {
+        if (!post || !shape || !shape.settle_due || _trlSettling.has(post.id) || (shape.swap && shape.swap.state === 'pending')) return;
+        let role = '';
+        try { role = String((_syncviewStaffIdentityForHeaders() || {}).role || '').toLowerCase(); } catch (e) { role = ''; }
+        if (role !== 'admin' && role !== 'smm') return;
+        _trlSettling.add(post.id);
+        setTimeout(() => _trlSwapRun(post.id, 'settle', { direction: 'settle' }, { action: 'swap_finish' }, 'Tidying this trial card'), 0);
+    }
+    /* 23.1: switching the trial off asks which version stays on the card (default: the one on it). On a Scheduled card only
+       versions with all three parts approved are offered; the others are greyed with the reason. */
+    function svTrialOffMenu(pid, btn) {
+        _calCloseStatusMenu();
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape || !btn) return;
+        const cardLetter = shape.card_letter || 'A', p = _calEscAttr(pid);
+        const vs = (shape.versions || []).filter(v => v.status !== 'dropped' && v.frame_url);
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('Turn the trial off: which version stays on the card?') + vs.sort((a, b) => (a.letter === cardLetter ? -1 : b.letter === cardLetter ? 1 : a.letter.localeCompare(b.letter))).map(v => {
+            const ok = !shape.scheduled_at || ['video', 'thumbnail', 'caption'].every(x => _trlPartWord(v, x) === 'Approved');
+            const l = _calEscAttr(v.letter);
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (ok ? '' : ' disabled title="Version ' + l + ' is not approved yet"')
+                + ' onclick="svTrialOffPick(\'' + p + '\',\'' + l + '\')">' + (v.letter === cardLetter ? 'Keep Version ' + _calEsc(v.letter) + ' (on the card)' : 'Version ' + _calEsc(v.letter)) + '</button>';
+        }).join('');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        menu.style.left = Math.max(10, Math.min(rect.right - 260, window.innerWidth - 270)) + 'px';
+        menu.style.top = Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - menu.offsetHeight - 10)) + 'px';
+        menu.style.minWidth = '260px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: pid + '|trial-off', comp: 'trial', el: menu, triggerEl: btn });
+    }
+    function svTrialOffPick(pid, letter) {
+        _calCloseStatusMenu();
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape) return null;
+        if (letter === (shape.card_letter || 'A')) return svTrialToggle(pid, false, true);
+        return _trlSwapRun(pid, 'off', { direction: 'off', letter }, { action: 'switch_set', enabled: false }, 'Turning the trial off').then(json => {
+            if (json) { const slug = _trlSlug(post.client || calState.client); const e = _trlCards[slug]; if (e) delete e.cards[pid]; showToast('Trial off: Version ' + letter + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (er) {} }
+            return json;
+        });
+    }
+
     function svTrialEnd(pid) {
         return new Promise(res => showConfirm('End the trial without a winner?',
             'Every version on trial ends with no winner. The card keeps its current version, and the client link shows only that one.',
@@ -1370,9 +1460,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* On: the row and its versions list show at once, the list open by itself so the paste row for the next version is
        right there (owner, 2026-10-27), seeded as the function seeds it (Video A is the card's link); then the one card
        is read, not the whole client's list. Off: today's row at once. A refusal puts the row back and says so. */
-    function svTrialToggle(pid, on, sure) {
+    function svTrialToggle(pid, on, sure, btn) {
         const post = _trlPost(pid);
         if (!post) return Promise.resolve(null);
+        const sh = _trlShape(post);
+        // 23.1: on a v2 card with versions, switching off asks which version stays on the card.
+        if (!on && !sure && sh && sh.rules === 'v2' && (sh.versions || []).filter(TRL_LIVE).length > 1 && !sh.winner_letter) {
+            const el = btn || document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-sw-slot.on');
+            if (el) { svTrialOffMenu(pid, el); return Promise.resolve(null); }
+        }
         /* One click on the switch with versions on the card asks first (Trialeyes E19, 2026-10-29: three approved
            versions vanished at a stray click). The versions are kept and come back if it is turned on again. */
         const had = !on && !sure && ((_trlShape(post) || {}).versions || []).filter(TRL_LIVE).length;
@@ -1955,7 +2051,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const what = _trlW() + letter;
         // A v2 card's own version is not dropped until step 5's swap: the page offers no Drop there, and this says why
         // if one is pressed anyway (an older render), before the card's link is touched.
-        if (!restore && _trlV2CardLetter(shape) === letter) { showNotify(what + ' was not dropped', svTrialErrorText({ code: 'version_is_card_drop' })); return; }
+        // Step 5 (Q-T): on a v2 card, dropping the card's own version is the Drop swap.
+        if (!restore && _trlV2CardLetter(shape) === letter) return svTrialDropCard(pid, letter);
         if (!restore && v.on_card) {
             const next = _trlNextLive(shape.versions, letter);
             if (!next) { showNotify(_trlW() + letter + ' was not dropped', 'It is the only version with a link. Paste another version\'s link first.'); return; }
@@ -2215,10 +2312,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd, svTrialFieldEdit,
         svTrialFieldKey, svTrialFieldSave, svTrialImportAdd, svTrialImportBack, svTrialImportClose,
         svTrialImportList, svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave,
-        svTrialNewCut, svTrialNotesPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick,
-        svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick,
-        svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle, svTrialVersionsMenu,
-        svTrialVersionsPick
+        svTrialNewCut, svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu, svTrialPartPick,
+        svTrialPick, svTrialPickMenu, svTrialPickV2, svTrialSchedule, svTrialStart, svTrialStatusMenu,
+        svTrialStatusPick, svTrialSwapFinish, svTrialSwapPutBack, svTrialTab, svTrialToggle,
+        svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,

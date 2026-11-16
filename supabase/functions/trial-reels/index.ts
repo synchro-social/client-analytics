@@ -334,6 +334,8 @@ function shapeFor(versions: Version[], o: { client: boolean; link: string; card:
       started_at: rec.started_at || null, progress_at: rec.progress_at || null, before: rec.before || null, steps_done: rec.steps_done || [],
       stalled: V2.swapStalled(rec, Date.now()) } : null;
     out.swap_count = Number(o.sw!.swap_count) || 0;
+    // 2.2: the one-time settle a staff page runs on a card the old Drop moved.
+    out.settle_due = V2.settleDue(versions, o.sw) as unknown as boolean;
   }
   return out;
 }
@@ -834,7 +836,7 @@ Deno.serve(async (req: Request) => {
     const now = new Date().toISOString();
     // Step 5 (16.3): while a swap is pending, version writes are refused (swap_in_progress), except the steps that carry
     // that attempt's id; reads go on, and the writes a read would make are skipped.
-    const SWAP_FREE = ["read", "list", "swap_step", "swap_putback", "winner_set", "winner_undo"];
+    const SWAP_FREE = ["read", "list", "swap_step", "swap_putback", "swap_finish", "winner_set", "winner_undo"];
     if (isV2(sw) && V2.swapPending(sw) && !SWAP_FREE.includes(action)
       && !(action === "switch_set" && clean(body.attempt_id, 64) === clean((sw!.swap_record as JsonMap).attempt_id, 64))) throw new Refusal(409, "swap_in_progress");
     // The placement reconcile follows every call on a v2 card but a client's read (2.2 item 1), after the answer.
@@ -847,10 +849,21 @@ Deno.serve(async (req: Request) => {
         throw new Refusal(409, clean(sw!.winner_letter, 1) ? "winner_picked" : "card_posted");
       }
       const row = { client, post_id: postId, enabled, updated_at: now, updated_by: principal.actor };
-      const { error } = sw
-        ? await supabase.from("trial_reel_cards").update(row).eq("client", client).eq("post_id", postId)
-        : await supabase.from("trial_reel_cards").insert({ ...row, created_at: now });
-      if (error) throw new Refusal(500, "write_failed");
+      const offRec = sw && isV2(sw) && !enabled && body.attempt_id ? sw.swap_record as JsonMap | null : null;
+      if (offRec) {
+        // 23.1: a switch-off that chose another version ends its marker here, in the same write as enabled = false.
+        if (offRec.state !== "pending" || offRec.direction !== "off" || clean(offRec.attempt_id, 64) !== clean(body.attempt_id, 64)) throw new Refusal(409, "attempt_not_current");
+        const { data, error } = await supabase.from("trial_reel_cards").update({ ...row, card_letter: clean(offRec.target, 1),
+          swap_record: { ...offRec, state: "done", steps_done: [...new Set([...((offRec.steps_done as string[]) || []), "versions"])], done_at: now } })
+          .eq("client", client).eq("post_id", postId).eq("swap_record->>attempt_id", clean(offRec.attempt_id, 64)).eq("swap_record->>state", "pending").select("post_id");
+        if (error) throw new Refusal(500, "write_failed");
+        if (!Array.isArray(data) || data.length !== 1) throw new Refusal(409, "swap_in_progress");
+      } else {
+        const { error } = sw
+          ? await supabase.from("trial_reel_cards").update(row).eq("client", client).eq("post_id", postId)
+          : await supabase.from("trial_reel_cards").insert({ ...row, created_at: now });
+        if (error) throw new Refusal(500, "write_failed");
+      }
       const event = supabase.from("calendar_post_events").insert({
         client, post_id: postId, ts: now, actor: principal.actor, role: principal.role, action: enabled ? "trial_on" : "trial_off",
         component: "video", source: FN, payload: null,
@@ -963,7 +976,7 @@ Deno.serve(async (req: Request) => {
      *   trial_end     End the trial without a winner: On trial -> no clear winner, trial_closed_at.
      * Clear, like Schedule and Start, is refused for Kasper's member.
      */
-    if (isV2(sw) && ["swap_begin", "swap_step", "swap_putback", "trial_end"].includes(action)) {
+    if (isV2(sw) && ["swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end"].includes(action)) {
       const rec = (sw!.swap_record || null) as JsonMap | null;
       const cardLetter = clean(sw!.card_letter, 1) || "A";
       const writeSwitch = async (patch: JsonMap, cond: (q: any) => any) => {
@@ -979,13 +992,15 @@ Deno.serve(async (req: Request) => {
         if (direction === "clear") await assertNotKasper(supabase, req, principal);
         const r = V2.swapBeginCheck(versions, sw, { direction, letter: clean(body.letter, 1).toUpperCase(), attemptId: body.attempt_id, by: principal.actor,
           now, cardLetter, current: currentOf(versions, card, cardLetter, link) }) as JsonMap;
-        if (r.error) throw new Refusal(409, String(r.error), r.part ? { part: r.part } : null);
+        if (r.error) throw new Refusal(409, String(r.error), r.part || r.letter ? { part: r.part || null, letter: r.letter || null } : null);
         await writeSwitch({ swap_record: r.record }, (q: any) => (rec ? q.eq("swap_record->>attempt_id", clean(rec.attempt_id, 64)).eq("swap_record->>state", "done") : q.is("swap_record", null)));
-        // The outgoing card version's thumbnail, caption and call to action go into its own row first (16.3).
+        // The outgoing card version's thumbnail, caption and call to action go into its own row first (16.3); the settle
+        // files the card's into Version A's row (2.2: they were A's all along).
         let filed: Change[] = [];
-        if (direction === "pick") {
-          const patch = V2.fileCardFieldsPatch(versions, cardLetter, v2Card(card)) as unknown as JsonMap | null;
-          const v = versions.find((x) => x.letter === cardLetter);
+        if (direction !== "clear") {
+          const fileTo = direction === "settle" ? "A" : cardLetter;
+          const patch = V2.fileCardFieldsPatch(versions, fileTo, v2Card(card)) as unknown as JsonMap | null;
+          const v = versions.find((x) => x.letter === fileTo);
           if (patch && v) {
             filed = [{ id: v.id, letter: v.letter, from: v.status, patch }];
             try { await applyChanges(supabase, versions, filed, now); }
@@ -997,7 +1012,7 @@ Deno.serve(async (req: Request) => {
           await writeSwitch({ swap_record: { ...(r.record as JsonMap), steps_done: ["fields_filed"] } }, sameAttempt);
         }
         const { error } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: principal.actor, role: principal.role,
-          action: direction === "pick" ? "trial_pick_begin" : "trial_clear_begin", component: "video", source: FN,
+          action: "trial_" + direction + "_begin", component: "video", source: FN,
           payload: { letter: (r.record as JsonMap).target, attempt_id: (r.record as JsonMap).attempt_id } });
         if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
       } else if (action === "swap_step") {
@@ -1006,6 +1021,26 @@ Deno.serve(async (req: Request) => {
         if (!["link", "fields", "card_save"].includes(step)) throw new Refusal(400, "step_invalid");
         const steps = [...new Set([...((rec.steps_done as string[]) || []), step])];
         await writeSwitch({ swap_record: { ...rec, steps_done: steps, progress_at: now } }, sameAttempt);
+      } else if (action === "swap_finish") {
+        // The last step of a Drop of the card's version (Q-T) and of the one-time settle (2.2).
+        if (!rec || rec.state !== "pending" || clean(rec.attempt_id, 64) !== clean(body.attempt_id, 64) || !["drop", "settle"].includes(String(rec.direction))) throw new Refusal(409, "attempt_not_current");
+        let dropped: Change[] = [];
+        if (rec.direction === "drop") {
+          const old = versions.find((x) => x.letter === clean(rec.dropping, 1));
+          if (old && old.status !== "dropped") dropped = [{ id: old.id, letter: old.letter, from: old.status, patch: { status: "dropped" } }];
+          await applyChanges(supabase, versions, dropped, now);
+        }
+        const swPatch: JsonMap = rec.direction === "drop" ? { card_letter: clean(rec.target, 1) } : {};
+        const steps = [...new Set([...((rec.steps_done as string[]) || []), "versions"])];
+        try { await writeSwitch({ ...swPatch, swap_record: { ...rec, steps_done: steps, progress_at: now } }, sameAttempt); }
+        catch (e) { await undoWritten(supabase, versions, [...dropped], now); throw e; }
+        if (rec.direction === "drop") await reconcileCard(supabase, client, postId, true);
+        await writeSwitch({ swap_record: { ...rec, state: "done", steps_done: [...steps, "reconciled"], done_at: new Date().toISOString() } }, sameAttempt);
+        if (dropped.length) {
+          const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, dropped, principal, now, "version_drop"));
+          if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+        }
+        routeAfter = "";
       } else if (action === "swap_putback") {
         if (!rec || rec.state !== "pending" || clean(rec.attempt_id, 64) !== clean(body.attempt_id, 64)) throw new Refusal(409, "attempt_not_current");
         await writeSwitch({ swap_record: { ...rec, state: "done", direction: rec.direction === "pick" ? "put_back" : rec.direction, done_at: now } }, sameAttempt);
