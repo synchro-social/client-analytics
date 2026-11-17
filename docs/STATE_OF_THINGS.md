@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (SyncView supervisor, 2026-11-17): hiring forms fixed end to end, trial card made to feel like a normal card
+
+- **Hiring:** the short Account Manager form was being refused by hiring-automation (it still demanded 10 answers) and applications with no video were dropped. MR 31 (OPEN_REPAIRS 726) fixed both, its migration is applied and the function is live (hand-deployed: the GitLab lane does not run the hiring contract check yet). The n8n gate change is published (N8N_EDIT_LOG, 17 Nov). One refused real application was replayed. The full +hirecheck test still has to be run.
+- **Trial version card:** after Sidney's click-through, MRs 32 to 34 merged: the first link becomes Version A, a + by the A/B tabs, a compact trial menu instead of the box and grid, no layout shift between tabs, and the Trial reels switch shown only to staff listed in `trial_reels_switch_staff` (Sidney). MR 35 (new versions start like a new card) is next. Still on the test client only.
+- **Sales:** a new client (quarterly) came in on 17 Nov; SMM to be named by Sidney.
+
 ## Latest (SyncView supervisor, 2026-11-16): everything on GitLab, both sites deploy themselves, two stuck fixes live, trial card step 4 under way
 
 - **Home is GitLab** (group `synchro-social`) since GitHub suspended the account on 10 Nov. Everything changed for the move, and how to undo it, is in `docs/ops/GITHUB_RETURN_CHECKLIST.md`. GitLab CI runs only the deploy checks: sessions run the tests themselves (unit tests through `test/run-all.js` or with `NODE_OPTIONS=--require=test/helpers/single-file-index.js`).
