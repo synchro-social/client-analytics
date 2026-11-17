@@ -1903,6 +1903,20 @@
         /* Step 4: the card-wide trial strip, the selected version's part pills and the grid (plan 3.1, 4). */
         .trl-v2 { display: grid; gap: 7px; width: 100%; min-width: 0; }
         .trl-strip { display: grid; gap: 5px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field-bg); min-width: 0; }
+        /* 17 Nov polish (item 3): the strip is one quiet line above the pills, no box; its actions are in its menu. */
+        .trl-v2 .trl-strip { padding: 0 2px; border: 0; background: none; gap: 2px; }
+        .trl-v2 .trl-strip-top { flex-wrap: nowrap; min-height: 22px; }
+        .trl-strip-menu { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 22px; padding: 0 4px 0 0; border: 0; border-radius: 5px; background: none; font: inherit; color: var(--text-secondary); cursor: pointer; }
+        .trl-strip-menu .trl-strip-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .trl-strip-menu svg { width: 10px; height: 10px; flex: none; color: var(--text-muted); }
+        .trl-strip-menu:hover .trl-strip-lbl, .trl-strip-menu[aria-expanded="true"] .trl-strip-lbl { color: var(--text-primary); }
+        .trl-strip-menu:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        .trl-v2 .trl-strip-lbl { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+        .trl-strip-pop .trl-strip-note { padding: 8px 11px 6px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+        .trl-strip-pop .trl-strip-note[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
+        .trl-strip-pop .trl-sbtn { height: auto; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 0; background: none; white-space: normal; text-align: left; }
+        .trl-strip-pop .trl-sbtn[disabled] { opacity: 1; color: var(--text-muted); }
+        .trl-strip-pop .trl-sbtn-why { font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
         .trl-strip-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
         .trl-strip-lbl { font-size: 12px; font-weight: 700; color: var(--text-primary); }
         .trl-spill { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 6px; }
@@ -1966,6 +1980,9 @@
         .trl-cap-view .trl-cap-none { color: var(--text-muted); }
         /* Step 3: the selected version's caption is a box of its own in the card's caption place. */
         .trl-cap-view.trl-cap-ed { max-height: none; overflow: visible; }
+        /* 17 Nov polish (item 5): another version's caption sits in exactly the card caption box's place and height. */
+        .trl-cap-view.trl-cap-ed[style*="height"] { box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+        .trl-cap-view.trl-cap-ed[style*="height"] .trl-cap-in { flex: 1 1 auto; min-height: 0; resize: none; overflow: auto; }
         .trl-cap-in { width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.2em; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; background: transparent; font: inherit; color: inherit; outline: 0; }
         .trl-cap-in:focus { background: var(--field-bg-focus); border-color: var(--field-border-focus); }
         .trl-cap-in::placeholder { color: var(--field-placeholder); }

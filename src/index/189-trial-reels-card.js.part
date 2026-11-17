@@ -731,13 +731,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const ext = selLink || (!(sel && !sel.on_card) && String(post.asset_url || '').trim()) ? parts.extIco : '';
         const p = _calEscAttr(pid);
         // The picked version's state, in the row's own small words (its status is set in its row of the list).
-        const selState = sel ? '<span class="trl-state trl-sel-st" data-tone="' + _trlTabTone(sel) + '">' + _calEsc(sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? 'no link yet' : TRL_TAB_SAY[_trlTabTone(sel)]) + '</span>' : '';
+        // Polish (Sidney, 17 Nov, item 5): the row reads "Version B" alone, as a normal card's reads "Video"; where the
+        // version stands is on its tab's dot and its pills, and in the row's hover and accessible name. The words beside
+        // it were cut off on the narrow card and changed the row from one tab to the next.
+        const selWords = sel ? (sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? 'no link yet' : TRL_TAB_SAY[_trlTabTone(sel)]) : '';
+        const selState = '';
         // The row's parts are sibling buttons, styled as one row: the link (opens the video on the card), the state's
         // trophy once the 24 h are up, a quiet filler, the switch, the arrow and today's pencil.
         const busy = (_trlPending[pid] || []).length ? ' aria-busy="true"' : '';
         const row = '<div class="cal-link-field has-link cal-link-post trl-main' + (open ? ' trl-open' : '') + '" data-pid-wrap="' + p + '" data-fld-wrap="asset_url"' + busy + '>'
             + (sel && !sel.on_card
-                ? (selLink ? '<a class="cal-link-pill-open" href="' + _calEscAttr(selLink) + '" target="_blank" rel="noopener noreferrer" title="Open Version ' + _calEscAttr(sel.letter) + '">' : '<span class="cal-link-pill-open" title="No link yet for Version ' + _calEscAttr(sel.letter) + '">') + ext
+                ? (selLink ? '<a class="cal-link-pill-open" href="' + _calEscAttr(selLink) + '" target="_blank" rel="noopener noreferrer" title="Open Version ' + _calEscAttr(sel.letter) + ' (' + _calEscAttr(selWords) + ')" aria-label="Open Version ' + _calEscAttr(sel.letter) + ', ' + _calEscAttr(selWords) + '">' : '<span class="cal-link-pill-open" title="No link yet for Version ' + _calEscAttr(sel.letter) + '">') + ext
                     + '<span class="cal-link-label"><span class="trl-main-label">' + _calEsc(main) + '</span>' + selState + '</span>' + (selLink ? '</a>' : '</span>')
                 : '<button type="button" class="cal-link-pill-open" onclick="_calOpenLink(\'' + p + '\',\'asset_url\')" title="' + _calEscAttr((ext ? 'Open the video' : 'No video link yet') + (tiny.words ? '. ' + tiny.words : '')) + '"'
                     + (tiny.words ? ' aria-label="' + _calEscAttr(main + '. ' + tiny.words + '. ' + (ext ? 'Open the video' : 'No video link yet')) + '"' : '') + '>' + ext
@@ -879,6 +883,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const typing = document.activeElement;
             if (typing && typing.classList && typing.classList.contains('trl-cap-in') && card.contains(typing)) return;
             card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view').forEach(e => e.remove());
+            // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
+            // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
+            const capBox = card.querySelector('.cal-cap-wrap');
+            if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
             card.classList.toggle('trl-other', !!(sel && !sel.on_card));
             if (!sel) return;
             const thumb = card.querySelector('.cal-card-thumb');
@@ -896,7 +904,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                shows what it uses (Version A's, 16.4) as the box's hint; clearing the box goes back to that. */
             const own = String(sel.caption || '');
             const l = _calEscAttr(sel.letter), id = 'trlCap-' + _calEscAttr(pid) + '-' + l;
-            if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed"><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
+            const capH = Number(card.dataset.trlCapH) || 0;
+            if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed"' + (capH ? ' style="height:' + capH + 'px"' : '') + '><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
                 + '<textarea class="trl-cap-in" id="' + id + '" rows="3" maxlength="4000" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '"'
                 + ' placeholder="' + _calEscAttr(own ? '' : (words ? 'Using Version A\'s caption: ' + words.replace(/\s+/g, ' ').slice(0, 120) : 'No caption yet')) + '"'
                 + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(own) + '</textarea></div>');
@@ -918,9 +927,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     /* Step 7: the grid of a v2 card, for the Month and Week popover (read only: its row buttons become plain text) and
        for the phone's sheet (as on the card: a row picks that version). '' when the card is not a v2 trial card. */
+    const _trlGridCache = {};
     function _trlGridOf(pid, readOnly) {
         const post = _trlPost(pid);
-        const html = post ? svTrialCardStatusHtml(post) : null;
+        const html = post && svTrialCardStatusHtml(post) !== null ? _trlGridCache[pid] || '' : null;
         if (!html) return '';
         const box = document.createElement('div');
         box.innerHTML = html;
@@ -1093,16 +1103,73 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _trlShape(post);
         if (!shape || !shape.enabled || shape.rules !== 'v2' || !shape.winner_letter) return '';
         const p = _calEscAttr(post.id), swap = shape.swap || null, busy = k => _trlBusy.has(post.id + '|' + k);
-        const btn = (cls, label, key, on) => '<button type="button" class="trl-sbtn' + (cls ? ' ' + cls : '') + '"' + (busy(key) ? ' disabled' : '') + ' ' + on + '>' + _calEsc(label) + '</button>';
-        let line = 'Version ' + _calEsc(shape.winner_letter) + ' won the trial and is the card.', acts = '';
+        const btn = (label, key) => ({ label, on: !busy(key), why: '', key });
+        let line = 'Version ' + shape.winner_letter + ' won the trial and is the card.', acts = [], loud = false;
         if (swap && swap.state === 'pending' && swap.direction === 'clear') {
             line = swap.stalled ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
-            if (swap.stalled) acts = btn('trl-sbtn-primary', 'Finish', 'finish', 'onclick="event.stopPropagation();svTrialSwapFinish(\'' + p + '\')"')
-                + btn('', 'Put back', 'putback', 'onclick="event.stopPropagation();svTrialSwapPutBack(\'' + p + '\')"');
-        } else acts = btn('', 'Clear winner', 'clear', 'onclick="event.stopPropagation();svTrialClear(\'' + p + '\')"');
-        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()"><div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
-            + '<div class="trl-strip-top"><span class="trl-strip-lbl">Trial</span><span class="trl-spill" data-l="posted">Posted</span><span class="trl-strip-acts">' + acts + '</span></div>'
-            + '<div class="trl-strip-line" data-tone="info">' + line + '</div></div></div>';
+            loud = true;
+            if (swap.stalled) acts = [btn('Finish', 'finish'), btn('Put back', 'putback')];
+        } else acts = [btn('Clear winner', 'clear')];
+        // Polish (item 3, swept): after a winner the strip is the same one quiet line; Clear winner is in its menu.
+        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">'
+            + _trlStripHtml(post.id, 'Trial · Version ' + shape.winner_letter + ' won', '<span class="trl-spill" data-l="posted">Posted</span>', acts, line, 'info', loud) + '</div>';
+    }
+    /* Polish (Sidney, 17 Nov, item 3: "the Trial box takes a lot of space"): the strip is one quiet line, "Trial · 2
+       versions" with a small arrow and the trial's chip (Scheduled, Trial, Posted). Its actions (Schedule, Start trial,
+       Unschedule, Pick the winner, End, Clear winner, Finish, Put back) are in the menu the line opens; a greyed one
+       says why under it, and the menu opens with what the strip would say. Only a line that needs someone (a hold, a
+       refusal, a step that did not finish, the client's OK awaited) stays on the card, under the line. */
+    const _trlStripActs = {};
+    function _trlStripHtml(pid, label, pill, acts, line, tone, loud) {
+        const p = _calEscAttr(pid);
+        _trlStripActs[pid] = { acts: acts || [], line: line || '', tone: tone || 'info' };
+        const has = (acts || []).length > 0;
+        const say = label + (line ? '. ' + line : '');
+        const head = has
+            ? '<button type="button" class="trl-strip-menu" aria-haspopup="menu" aria-expanded="false" aria-label="' + _calEscAttr(say + '. Trial actions') + '" data-tip="' + _calEscAttr(line || 'Trial actions') + '"'
+                + ' onclick="event.stopPropagation();svTrialStripMenu(event,\'' + p + '\',this)"><span class="trl-strip-lbl">' + _calEsc(label) + '</span>' + TRL_CHEV + '</button>'
+            : '<span class="trl-strip-lbl"' + (line ? ' data-tip="' + _calEscAttr(line) + '"' : '') + '>' + _calEsc(label) + '</span>';
+        return '<div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
+            + '<div class="trl-strip-top">' + head + pill + '</div>'
+            + (line && loud ? '<div class="trl-strip-line" data-tone="' + _calEscAttr(tone) + '">' + _calEsc(line) + '</div>' : '') + '</div>';
+    }
+    function svTrialStripMenu(event, pid, btn) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-strip') { _calCloseStatusMenu(); return; }
+        _calCloseStatusMenu();
+        const st = _trlStripActs[pid];
+        if (!st || !btn) return;
+        const p = _calEscAttr(pid);
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu trl-strip-pop';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('Trial')
+            + (st.line ? '<div class="trl-strip-note" data-tone="' + _calEscAttr(st.tone) + '">' + _calEsc(st.line) + '</div>' : '')
+            + st.acts.map((a, i) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
+                + ' data-tip="' + _calEscAttr(a.why || '') + '" aria-label="' + _calEscAttr(a.label + (a.why ? ': ' + a.why : '')) + '"'
+                + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)"><span class="trl-sbtn-t">' + _calEsc(a.label) + '</span>'
+                + (!a.on && a.why && a.why !== st.line ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>').join('');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        const w = Math.min(280, window.innerWidth - 20);
+        menu.style.width = w + 'px';
+        menu.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - w - 10)) + 'px';
+        const below = window.innerHeight - rect.bottom - 10, h = menu.offsetHeight;
+        menu.style.top = (h <= below || below >= rect.top ? Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - h - 10)) : Math.max(10, rect.top - h - 5)) + 'px';
+        btn.setAttribute('aria-expanded', 'true');
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: pid + '|trial-strip', comp: 'trial', el: menu, triggerEl: btn });
+    }
+    function svTrialStripAct(event, pid, i, el) {
+        const st = _trlStripActs[pid], a = st && st.acts[i];
+        if (!a || !a.on) return;
+        // The action runs where the menu item is (Pick the winner opens its own menu under it).
+        _calCloseStatusMenu();
+        const trig = document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-strip-menu') || el;
+        const run = { schedule: () => svTrialSchedule(pid, true), unschedule: () => svTrialSchedule(pid, false), start: () => svTrialStart(pid),
+            pick: () => svTrialPickMenu(event, pid, trig), end: () => svTrialEnd(pid), clear: () => svTrialClear(pid),
+            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid) }[a.key];
+        if (run) run();
     }
     function svTrialCardStatusHtml(post) {
         // Never asks trial-reels for a card that cannot be a v2 trial card here (the switch off for its client, a client
@@ -1123,8 +1190,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const gateWords = _trlGateWords(shape, scheduled || running);
         const date = String(post.scheduled_date || '').slice(0, 10);
         const today = (() => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } })();
-        const btn = (cls, label, on, why, key, call) => '<button type="button" class="trl-sbtn' + (cls ? ' ' + cls : '') + '"' + (on && !busy(key) ? '' : ' disabled')
-            + (why ? ' data-tip="' + _calEscAttr(why) + '" aria-label="' + _calEscAttr(label + ': ' + why) + '"' : '') + ' ' + call + '>' + _calEsc(label) + '</button>';
+        // Polish (Sidney, 17 Nov, item 3): the strip's actions live in its menu, never as buttons on the card.
+        const btn = (cls, label, on, why, key) => ({ label, on: !!on && !busy(key), why: why || '', key });
         const acts = [];
         let pill = '', line = '', tone = 'info';
         const swap = shape.swap || null;
@@ -1135,18 +1202,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (swap.stalled) {
                 line = (swap.direction === 'clear' ? 'Clearing the winner' : 'Making ' + who + ' the card') + ' did not finish.';
                 tone = 'warn';
-                acts.push(btn('trl-sbtn-primary', 'Finish', true, '', 'finish', 'onclick="event.stopPropagation();svTrialSwapFinish(\'' + p + '\')"'));
-                acts.push(btn('', 'Put back', true, '', 'putback', 'onclick="event.stopPropagation();svTrialSwapPutBack(\'' + p + '\')"'));
+                acts.push(btn('trl-sbtn-primary', 'Finish', true, '', 'finish'));
+                acts.push(btn('', 'Put back', true, '', 'putback'));
             } else line = swap.direction === 'clear' ? 'The winner is being cleared…' : who + ' is being made the card…';
         } else if (running) {
             pill = '<span class="trl-spill" data-l="trial">Trial</span>';
             line = 'Trial running. Every version stays editable until the winner is picked.';
-            acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick', 'onclick="event.stopPropagation();svTrialPickMenu(event,\'' + p + '\',this)"'));
-            acts.push(btn('', 'End without a winner', true, '', 'end', 'onclick="event.stopPropagation();svTrialEnd(\'' + p + '\')"'));
+            acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick'));
+            acts.push(btn('', 'End without a winner', true, '', 'end'));
         } else if (scheduled) {
             pill = '<span class="trl-spill" data-l="scheduled">Scheduled</span>';
-            if (!posted) acts.push(btn('', 'Unschedule', true, '', 'unschedule', 'onclick="event.stopPropagation();svTrialSchedule(\'' + p + '\',false)"'));
-            if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start', 'onclick="event.stopPropagation();svTrialStart(\'' + p + '\')"'));
+            if (!posted) acts.push(btn('', 'Unschedule', true, '', 'unschedule'));
+            if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start'));
             if (!gateOk) { line = gateWords; tone = 'warn'; }
             else if (!date) line = 'Scheduled. Give the card a date, or press Start trial.';
             else if (date <= today) line = shape.start_on ? 'Starts now: the date has passed.' : 'The date has come; the trial starts once Start trial is switched on.';
@@ -1157,28 +1224,30 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } else {
             const noDate = !date;
             const why = !gateOk ? gateWords : noDate ? 'Give the card a date first.' : posted ? 'This post is already Posted.' : '';
-            acts.push(btn('trl-sbtn-primary', 'Schedule', gateOk && !noDate && !posted, why, 'schedule', 'onclick="event.stopPropagation();svTrialSchedule(\'' + p + '\',true)"'));
-            if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start', 'onclick="event.stopPropagation();svTrialStart(\'' + p + '\')"'));
+            acts.push(btn('trl-sbtn-primary', 'Schedule', gateOk && !noDate && !posted, why, 'schedule'));
+            if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start'));
             if (gateWords) { line = gateWords; tone = 'info'; }
             // A card that arrived at Scheduled from Production with a version unapproved (3.4): never started, said here.
             if (String(post.video_status || '') === 'Scheduled' && !gateOk) { line = 'Scheduled in Production, but ' + gateWords.replace(/^Schedule needs every version approved or dropped: /, '').replace(/ is not yet\.$/, ' is not approved') + ': the trial will not start until it is.'; tone = 'warn'; }
         }
         if (shape.trial_closed) { pill = ''; acts.length = 0; line = 'The trial ended without a winner.'; tone = 'info'; }
-        const strip = '<div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
-            + '<div class="trl-strip-top"><span class="trl-strip-lbl">Trial · ' + live.length + (live.length === 1 ? ' version' : ' versions') + '</span>' + pill
-            + '<span class="trl-strip-acts">' + acts.join('') + '</span></div>'
-            + (line ? '<div class="trl-strip-line" data-tone="' + tone + '">' + _calEsc(line) + '</div>' : '') + '</div>';
+        // Only a line that needs someone stays on the card (a hold, a refusal, a step that did not finish, the client's
+        // OK awaited, the trial's end); what the strip's actions would say goes in its menu.
+        const loud = tone === 'warn' || /^Waiting for the client|did not finish|being (made|cleared)|ended without/.test(line);
+        const strip = _trlStripHtml(pid, 'Trial · ' + live.length + (live.length === 1 ? ' version' : ' versions'), pill, acts, line, tone, loud);
         // The selected version's part pills (3.1): each opens its own menu (stops at Approved); an inherited part says it
         // follows Version A's and is changed on Version A (or given its own on the card).
         const sl = sel ? _calEscAttr(sel.letter) : '';
         const pills = sel ? '<div class="cal-card-substatus-row trl-parts" role="group" aria-label="Version ' + _calEscAttr(sel.letter) + ' parts">' + TRL_PARTS.map(([part, label, dot]) => {
             const word = _trlPartWord(sel, part), borrowed = _trlInherits(shape, sel, part);
-            const shown = borrowed ? word + ' · follows A' : word;
+            // Polish (item 2): the pill shows the version's status as a normal card shows its own; "follows A" is
+            // said by the hover and the accessible name only, never squeezed into the pill.
+            const shown = word;
             const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({ card_status: word }, sel)) && !['dropped', 'lost', 'winner'].includes(sel.status);
             return '<div class="cal-fld-substatus-wrap trl-part" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + _calStatusSlug(word) + '"'
                 + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
                 + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
-                + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown) + '">'
+                + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
                 + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
                 + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button></div>';
         }).join('') + '</div>' : '';
@@ -1205,7 +1274,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const pips = '<button type="button" class="trl-pips" aria-haspopup="dialog" aria-label="' + _calEscAttr('Every version\'s parts. ' + pipSay) + '" onclick="event.stopPropagation();svTrialGridSheet(\'' + p + '\',this)">'
             + pipVs.map(v => '<span class="trl-pips-v' + (sel && v.letter === sel.letter ? ' on' : '') + '"><b>' + _calEsc(v.letter) + '</b>'
                 + TRL_PARTS.map(([part]) => '<i class="trl-pip" data-l="' + _calEscAttr(_calStatusSlug(_trlPartWord(v, part))) + '"></i>').join('') + '</span>').join('') + '</button>';
-        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + pills + grid + pips + '</div>';
+        // Polish (Sidney, 17 Nov, item 4): the card shows no grid (the tabs' dots say each version's state); the grid
+        // is kept for the Month and Week popover, which reads it from here.
+        _trlGridCache[pid] = grid;
+        void pips;
+        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + pills + '</div>';
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {
@@ -2583,7 +2656,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
         svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
         svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
-        svTrialSwapPutBack, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
+        svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
