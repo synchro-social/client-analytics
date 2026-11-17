@@ -598,3 +598,9 @@ Why: about 55 people per role started the iClosed application and left before fi
 - Hiring, Application Capture (iClosed) (`oi4BPg79dykdet6H`): before `4865c4c8-1f18-48f4-afea-c9ef82f1bbc0`, after `3dab9984-3ad4-4e2a-8b3d-835ce15a2913` (DRAFT; publishing from the session was blocked, the owner presses Publish). Normalize + hard gate: Account Manager and Community Manager need at least 5 answers (Video Editor keeps 10); the video answer is also found by any "Record a ... video" question. Old forms still pass.
 - Order: publish this, then change the two iClosed forms, then send one test application per role (a +hirecheck email) and check it lands in SyncView with Kasper's alert.
 Undo: publish version `4865c4c8`.
+
+## 2026-11-17 Applications without a video still reach Kasper (owner go in the supervisor thread)
+Why: the owner decided an application must reach Kasper even when the applicant pasted no video link; on 17 Nov a Community Manager applicant typed "-" for the video and was dropped at the gate. The same day a real short-form Account Manager application was refused by hiring-automation (still demanding 10 answers); MR 31 fixed that side (OPEN_REPAIRS 726) and the refused application was replayed.
+- Hiring, Application Capture (iClosed) (`oi4BPg79dykdet6H`): before `3dab9984-3ad4-4e2a-8b3d-835ce15a2913`, after `ebe95605-e43a-478d-b372-86ff4a4035c8` (published by the owner). Normalize + hard gate: the video link is no longer required; a missing or unusable video is sent empty (hiring-automation stores null); a blank answer to a "Record a ... video" question no longer makes the form incomplete; the Telegram alert says "Video: none sent" when there is none. Everything else unchanged.
+- Needs MR 31 live (it is: migration applied, hiring-automation v57) before a no-video capture succeeds.
+Undo: publish version `3dab9984`.
