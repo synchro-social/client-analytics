@@ -1915,6 +1915,9 @@
         .trl-strip-pop .trl-strip-note { padding: 8px 11px 6px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
         .trl-strip-pop .trl-strip-note[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
         .trl-strip-pop .trl-sbtn { height: auto; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 0; background: none; white-space: normal; text-align: left; }
+        /* Supervisor, 17 Nov: the strip's menu reads in sentence case ("Schedule", "Start trial"), never the house menu's capitals. */
+        .trl-strip-pop .trl-sbtn, .trl-strip-pop .trl-sbtn-why { text-transform: none; letter-spacing: 0; }
+        .trl-strip-pop .trl-sbtn { font-size: 13px; font-weight: 600; }
         .trl-strip-pop .trl-sbtn[disabled] { opacity: 1; color: var(--text-muted); }
         .trl-strip-pop .trl-sbtn-why { font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
         .trl-strip-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }

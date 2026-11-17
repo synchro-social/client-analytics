@@ -53,7 +53,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
     await sleep(400);
     const menu = await page.evaluate(() => ({ items: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => (b.querySelector('.trl-sbtn-t') || b).textContent.trim() + (b.disabled ? ' (off)' : '')),
-      note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim() }));
+      note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim(),
+      shown: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => b.innerText.trim()),
+      whys: document.querySelectorAll('.trl-strip-pop .trl-sbtn-why').length }));
+    // Supervisor, 17 Nov: the reason is said once, at the top; the items read "Schedule" and "Start trial", not in capitals.
+    ok(menu.whys === 0 && menu.shown.join('|') === 'Schedule|Start trial', `${label}: the reason is said once, and the items read in sentence case (${JSON.stringify(menu.shown)}, ${menu.whys} repeated reasons)`);
     ok(menu.items.includes('Schedule (off)') && menu.items.includes('Start trial (off)') && /Version A's video/.test(menu.note),
       `${label}: the line's menu holds Schedule and Start trial, greyed, and says why (${JSON.stringify(menu)})`);
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
