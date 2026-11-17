@@ -290,6 +290,24 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.strictEqual(who.activityRow({ member: 'Pat', tool: 'studio_action', args: {}, ok: false }).summary, '[no action]');
   assert.strictEqual(who.activityRow({ member: 'Pat', tool: 'client_brain', args: { summary: 'x' }, ok: true }).summary, 'x', 'other tools unchanged');
 
+  // The database returns at most 1000 rows a request: every page is read, so a client with
+  // thousands of cards still has its cards found (the bug: Video 1 to 4 of the test client).
+  {
+    const all = Array.from({ length: 2500 }, (_, i) => ({ id: 'c' + String(i).padStart(5, '0') }));
+    let calls = 0;
+    const ok = await v.readAllPages(async (from, to) => { calls++; return { data: all.slice(from, Math.min(to + 1, from + 1000)), error: null }; });
+    assert.strictEqual(ok.data.length, 2500, 'all 2500 rows read');
+    assert.strictEqual(calls, 3, 'three pages');
+    calls = 0;
+    const exact = await v.readAllPages(async (from, to) => { calls++; return { data: all.slice(from, to + 1).slice(0, from >= 2000 ? 0 : 1000).slice(0, 1000), error: null }; });
+    assert.strictEqual(exact.data.length, 2000, 'a full last page is followed by an empty one');
+    const bad = await v.readAllPages(async (from) => (from === 0 ? { data: all.slice(0, 1000), error: null } : { data: null, error: { message: 'boom' } }));
+    assert.strictEqual(bad.data, null, 'an error on any page is an error');
+    assert.strictEqual(bad.error.message, 'boom');
+    const index2 = read('index.ts');
+    assert.ok(!/\.limit\(5000\)/.test(index2.slice(index2.indexOf('function videoCardDeps()'), index2.indexOf('// One fp_settings value'))), 'no silent 1000 row cut in the review_notes reads');
+  }
+
   // Wiring: studio_action is listed and routed, video_cards is not a tool, read only, and reuses the Frame.io lookup.
   const index = read('index.ts');
   assert.ok(/name: "studio_action"/.test(index), 'tool listed');

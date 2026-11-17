@@ -25,6 +25,7 @@ import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
+import { readAllPages } from "./videocards.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
@@ -1739,20 +1740,20 @@ function videoCardDeps() {
       return data || [];
     },
     deliverables: async (slug: string) => {
-      const { data, error } = await db().from("deliverables").select("id,batch_id,kind,title,brief,status,status_at,file_url,card_id,updated_at").eq("client_slug", slug).eq("kind", "video").limit(5000);
+      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,kind,title,brief,status,status_at,file_url,card_id,updated_at").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
       if (error) throw fail("the work items", error);
       return data || [];
     },
     cards: async (slug: string) => {
-      const { data, error } = await db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_tweaks,tweaks,video_deliverable_id,scheduled_date,updated_at").eq("client", slug).limit(5000);
+      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_tweaks,tweaks,video_deliverable_id,scheduled_date,updated_at").eq("client", slug).order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
       return data || [];
     },
     comments: async (ids: string[]) => {
       if (!ids.length) return [];
-      const { data, error } = await db().from("production_comments")
+      const { data, error } = await readAllPages((from, to) => db().from("production_comments")
         .select("id,native_comment_id,deliverable_id,parent_id,author_name,role,body,audience,component,is_tweak,round,resolved_at,deleted_at,source_created_at,created_at")
-        .in("deliverable_id", ids).is("deleted_at", null).limit(5000);
+        .in("deliverable_id", ids).is("deleted_at", null).order("id").range(from, to));
       if (error) throw fail("the notes", error);
       return data || [];
     },
