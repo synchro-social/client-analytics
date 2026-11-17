@@ -2636,6 +2636,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-polish-version-a-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js over the offline Calendar harness), no hosted credentials and no live data. Trial card polish items 1 and 6: the link pasted with the Video pencil is Version A and Add then asks for Version B; a card link no version carries goes in as Version A first; the pencil edits the version on show; the Versions menu has no link change and no Add; a + after the tabs adds the next letter; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-polish-version-a-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8b-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

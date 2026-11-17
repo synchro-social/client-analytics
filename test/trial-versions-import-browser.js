@@ -92,7 +92,7 @@ const SHARE = 'https://f.io/fixture-folder';
     await sleep(500);
     return page;
   };
-  const importBtn = (page) => page.evaluateHandle(() => [...document.querySelectorAll('.trl-add .trl-addbtn')].find((b) => b.offsetParent && /Import from Frame/.test(b.textContent)) || null);
+  const importBtn = (page) => page.evaluateHandle(() => [...document.querySelectorAll('.trl-add .trl-addbtn')].find((b) => b.offsetParent && /Add from a Frame\.io folder/.test(b.textContent)) || null);
   const sheetText = (page) => page.$eval('#trlImportOverlay.open .trl-imp', (n) => n.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
   // The pickers are the house select (100 _svSelectHtml): its value sits in a hidden input, its options are buttons.
   const picks = (page) => page.$$eval('#trlImportOverlay .trl-imp-pick', (ns) => ns.map((n) => ({
@@ -121,7 +121,7 @@ const SHARE = 'https://f.io/fixture-folder';
       T.flagOn = true; fresh(); T.calls = []; T.lists = [];
       page = await open(w, h);
       const btn = (await importBtn(page)).asElement();
-      ok(!!btn, `${label}: switch on, "Import from Frame" beside "+ Add version"`);
+      ok(!!btn, `${label}: switch on, "Add from a Frame.io folder" (the import) beside "+ Add version"`);
       await btn.click();
       await sleep(300);
       ok(/Import versions from Frame/.test(await sheetText(page)) && !!(await page.$('#trlImportOverlay .trl-imp-back')), `${label}: step 1 opens, with a Back button`);

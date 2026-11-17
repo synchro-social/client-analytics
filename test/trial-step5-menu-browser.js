@@ -177,16 +177,17 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
     await sleep(300);
     const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')));
-    ok(items.includes("Change Version C's link") && items.includes('Drop Version C') && items.includes('Bring back Version D') && items.includes('Add a version'),
-      `${label}: the Versions menu has the old list's actions (${items.join(' | ')})`);
+    // 17 Nov polish (item 6): the link is the row's pencil and Add is the + after the tabs, so neither is in this menu.
+    ok(!items.some((t) => /link/.test(t)) && items.includes('Drop Version C') && items.includes('Bring back Version D') && !items.includes('Add a version'),
+      `${label}: the Versions menu has Drop and Bring back, no link change and no Add (${items.join(' | ')})`);
     const n1 = T.calls.length;
     await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Bring back Version D$/ }).last().click();
     await sleep(900);
     ok(T.calls.slice(n1).some((c) => c.action === 'version_restore' && c.letter === 'D'), `${label}: Bring back sends version_restore for D`);
-    // Add a version: only the paste row opens, never the whole list.
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-vmenu').last().click();
-    await sleep(300);
-    await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^Add a version$/ }).last().click();
+    // Add (the + after the tabs): only the paste row opens, never the whole list.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add').last().click();
     await sleep(500);
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-link-input') === 1 && await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-v:not(.trl-add)') === 0,
       `${label}: Add opens only the paste row`);

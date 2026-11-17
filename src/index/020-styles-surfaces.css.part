@@ -1871,6 +1871,10 @@
         .trl-tabs .trl-tab:hover, .trl-tabs .trl-tab.on { color: var(--text-primary); }
         .trl-tabs .trl-tab.on::after { background: var(--text-primary); }
         .trl-tabs .trl-tab:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 3px; }
+        /* The + after the tabs (17 Nov polish, item 6): a quiet square the height of a tab, never a pill. */
+        .trl-tabs .trl-tab.trl-tab-add { width: 22px; justify-content: center; padding: 0; font-size: 15px; font-weight: 500; color: var(--text-muted); }
+        .trl-tabs .trl-tab.trl-tab-add:hover { color: var(--text-primary); }
+        .trl-tabs .trl-tab.trl-tab-add::after { display: none; }
         .trl-tab-d { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-muted); }
         .trl-tab[data-tone="ok"] .trl-tab-d { background: var(--cal-status-approved-bg); }
         .trl-tab[data-tone="chg"] .trl-tab-d { background: var(--cal-status-tweaks-needed-bg); }

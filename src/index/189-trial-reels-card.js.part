@@ -748,9 +748,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
             + '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>'
-            + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: change a link, add, import, drop or bring back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
+            + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop, bring back or import from a Frame.io folder" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
                 : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
-            + '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>'
+            + (shape.rules === 'v2' && _trlFieldsOn(post)
+                ? '<button type="button" class="cal-link-edit trl-pencil" onclick="event.stopPropagation();svTrialPencil(\'' + p + '\')" title="' + _calEscAttr(_trlPencilWords(post, shape)) + '" aria-label="' + _calEscAttr(_trlPencilWords(post, shape)) + '">' + parts.pencil + '</button>'
+                : '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>')
             + parts.input + '</div>';
         if (open && v2tabs) {
             const ed = _trlEditing[pid];
@@ -775,14 +777,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             items.push('<button type="button" role="menuitem" class="cal-fld-status-item"' + (off ? ' disabled title="' + _calEscAttr(off) + '"' : '')
                 + ' onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + l + '\')">' + _calEsc(label) + '</button>');
         };
+        // Polish (Sidney, 17 Nov, item 6): the link is changed with the row's pencil and a version is added with the +
+        // beside the tabs, so neither is repeated here.
         if (sel) {
-            item((sel.frame_url ? 'Change' : 'Paste') + ' Version ' + sel.letter + '\'s link', 'edit', sel.letter, started ? 'Not while a winner is picked' : '');
             if (_trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url) item('New cut of Version ' + sel.letter + ' ready', 'newcut', sel.letter);
             item('Drop Version ' + sel.letter, 'drop', sel.letter, started ? 'Not while a winner is picked' : '');
         }
         for (const d of vs.filter(v => v.status === 'dropped')) item('Bring back Version ' + d.letter, 'back', d.letter, started ? 'Not while a winner is picked' : '');
-        if (!vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) && vs.length < 5) item('Add a version', 'add', '');
-        if (_trlImportOn(post, vs)) item('Import from Frame', 'import', '');
+        // Import does what the pencil cannot: it reads a Frame.io folder or review link and adds (or updates) several
+        // versions at once, each with its latest cut.
+        if (_trlImportOn(post, vs)) item(TRL_IMPORT_WORDS, 'import', '');
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
@@ -836,7 +840,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + ' aria-label="Version ' + l + ', ' + _calEscAttr(tone) + '" data-tip="Version ' + l + ': ' + _calEscAttr(tone) + '"'
                 + ' onclick="event.stopPropagation();svTrialTab(\'' + p + '\',\'' + l + '\')"><i class="trl-tab-d"></i>' + _calEsc(v.letter)
                 + (v.status === 'on trial' ? '<span class="trl-tab-w">Trial</span>' : '') + '</button>';
-        }).join('') + '</div>';
+        }).join('') + _trlTabAddHtml(pid, post, shape) + '</div>';
+    }
+    /* Polish (Sidney, 17 Nov, item 6): "Add a version" is a small + right after the tabs, never in a menu. Only while a
+       version can still be added (no trial started, fewer than five on a v2 card). */
+    function _trlTabAddHtml(pid, post, shape) {
+        const vs = shape.versions || [];
+        if (shape.rules !== 'v2' || vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) || vs.length >= 5) return '';
+        const next = _trlNextLetter(post, vs);
+        if (!next) return '';
+        return '<button type="button" class="trl-tab trl-tab-add" aria-label="Add Version ' + next + '" data-tip="Add Version ' + next + '"'
+            + ' onclick="event.stopPropagation();svTrialEdit(\'' + _calEscAttr(pid) + '\',\'+\')"><span aria-hidden="true">+</span></button>';
     }
     function _trlTabPic(post, v) {
         const th = String((v.effective && v.effective.thumbnail_url) || v.thumbnail_url || '').trim();
@@ -1571,14 +1585,70 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _trlErrHtml(pid, dr) {
         return dr ? '<div class="trl-link-err" id="trl-err-' + _calEscAttr(pid) + '" role="alert">' + _calEsc(dr.err) + '</div>' : '';
     }
+    /* Polish (Sidney, 17 Nov, item 1: "the link already pasted IS Version A"). On a v2 card with no live version, a link
+       the card already carries (pasted before the trial was on, or with the Video pencil) is Version A: it is added
+       first, and "+ Add version" asks for the letter after it. '' when there is none (the card has no link, a version
+       carries it already, or the page would refuse it). */
+    function _trlCardLinkIsA(post, vs) {
+        if (!post || !_trlFieldsOn(post) || (vs || []).some(v => v.status !== 'dropped')) return '';
+        const link = String(post.asset_url || '').trim();
+        if (!link || _trlLinkError(link) || (vs || []).some(v => String(v.frame_url || '') === link)) return '';
+        return link;
+    }
+    function _trlNextLetter(post, vs) {
+        const used = new Set((vs || []).map(v => v.letter));
+        const free = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].filter(l => !used.has(l));
+        return (_trlCardLinkIsA(post, vs) ? free[1] : free[0]) || '';
+    }
+    // What the v2 row's pencil does, in words (its tooltip and accessible name).
+    function _trlPencilWords(post, shape) {
+        const vs = (shape && shape.versions) || [];
+        const live = vs.filter(TRL_LIVE);
+        const sel = _trlTabsSel(post, shape) || (live.length === 1 ? live[0] : null);
+        if (sel) return (sel.frame_url ? 'Change' : 'Paste') + ' Version ' + sel.letter + '\'s link';
+        return 'Paste Version ' + (_trlNextLetter(post, vs) || 'A') + '\'s link';
+    }
+    /* The v2 row's pencil (Sidney, 17 Nov, items 1 and 6): it edits the link of the version on show, exactly where a
+       normal card's pencil edits the card's link; on a card with no version yet the link pasted becomes Version A. */
+    function svTrialPencil(pid) {
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape) return;
+        const vs = shape.versions || [];
+        const live = vs.filter(TRL_LIVE);
+        const sel = _trlTabsSel(post, shape) || (live.length === 1 ? live[0] : null);
+        // With one version or none the versions list is where the field opens, so it opens too.
+        if (!_trlTabsOn(post, shape)) _trlOpen.add(pid);
+        if (sel) return svTrialEdit(pid, sel.letter);
+        // A link on the card that is not a version yet: it becomes Version A first, then the pencil edits it.
+        const cardA = _trlCardLinkIsA(post, vs);
+        if (cardA) {
+            return Promise.resolve(_trlSeedCardA(post)).then(() => {
+                const sh = _trlShape(post), one = sh && (sh.versions || []).filter(TRL_LIVE);
+                if (one && one.length === 1) svTrialEdit(pid, one[0].letter);
+            });
+        }
+        return svTrialEdit(pid, '+');
+    }
+    // The card's own link added as its first version (version_add with the link the card carries: the function takes it).
+    async function _trlSeedCardA(post) {
+        const pid = post.id, link = _trlCardLinkIsA(post, (_trlShape(post) || {}).versions || []);
+        if (!link) return null;
+        return _trlOptimistic(pid, s => {
+            const out = s || { enabled: true, winner_letter: null, versions: [] };
+            out.versions = out.versions || [];
+            const used = new Set(out.versions.map(v => v.letter));
+            const letter = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].find(l => !used.has(l));
+            if (letter && !out.versions.some(x => x.frame_url === link)) out.versions.push({ letter, status: 'waiting', frame_url: link, on_card: true, _saving: true });
+            return out;
+        }, () => _trlRun(pid, 'link', { action: 'version_add', link }, 'Version A'));
+    }
     function _trlAddHtml(pid, vs) {
         if (vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status))) return '';
-        const used = new Set(vs.map(v => v.letter));
-        const next = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].find(l => !used.has(l));
+        const next = _trlNextLetter(_trlPost(pid), vs);
         const p = _calEscAttr(pid);
         // V2 (switch trial_versions_v2): "Import from Frame" beside it, once the card has its first version. It stays when
         // all seven letters are taken: an import can still give existing versions their new cuts (Codex on #2545).
-        const impBtn = _trlImportOn(_trlPost(pid), vs) ? '<button type="button" class="trl-paste trl-addbtn" onclick="svTrialImportOpen(\'' + p + '\')">Import from Frame</button>' : '';
+        const impBtn = _trlImportOn(_trlPost(pid), vs) ? '<button type="button" class="trl-paste trl-addbtn" onclick="svTrialImportOpen(\'' + p + '\')">' + TRL_IMPORT_WORDS + '</button>' : '';
         if (!next) return impBtn ? '<div class="trl-v trl-add">' + impBtn + '</div>' : '';
         if (_trlEditing[pid] === '+') {
             const dr = _trlDraft[pid] && _trlDraft[pid].letter === '+' ? _trlDraft[pid] : null;
@@ -1790,6 +1860,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const bad = _trlLinkError(link) || (vs.some(x => String(x.frame_url || '') === link) ? 'link_used_by_another_version' : '') || (letter ? '' : 'no_letter_left');
         if (bad && input && bad !== 'no_letter_left') return _trlRefuse(input, pid, '+', link, bad);
         if (bad) { _trlSay({ code: bad }, what); _trlRepaintField(pid); return; }
+        // The card's own link is Version A (item 1): added first, so the link pasted here is the next letter.
+        if (_trlCardLinkIsA(post, vs) && _trlCardLinkIsA(post, vs) !== link) {
+            return Promise.resolve(_trlSeedCardA(post)).then(json => {
+                const sh = json && _trlShape(post);
+                if (!sh || !(sh.versions || []).some(x => x.status !== 'dropped')) return null;
+                return _trlAdd(post, sh, link, null);
+            });
+        }
         const first = !vs.some(x => x.status !== 'dropped');
         return _trlOptimistic(pid, s => {
             const out = s || { enabled: true, winner_letter: null, versions: [] };
@@ -2010,6 +2088,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        written until "Add"; then every link goes in one write (trial-reels versions_import), all or nothing. The version
        on the card changes from its own row, never here. Staff only, like pasting a link. */
     const TRL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const TRL_IMPORT_WORDS = 'Add from a Frame.io folder';
     const TRL_FRAME_VIEW_URL = CAL_SUPABASE_URL + '/functions/v1/frameio-view';
     let _trlImp = null;   // { pid, step: 'link' | 'list', link, busy, err, name, videos, truncated, picks: { file_id: letter } }
     function _trlImportOn(post, vs) {
@@ -2502,7 +2581,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet, svTrialGridSheetClose,
         svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
-        svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
+        svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
         svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
         svTrialSwapPutBack, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
