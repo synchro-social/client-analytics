@@ -754,6 +754,23 @@ export function scheduleCheckV2(versions, { schedule, sw, card, cardLetter, curr
  * is refused (the flag is how the supervisor names him; a missing flag is not a reason to refuse every admin).
  */
 export const KASPER_ACTIONS = ["schedule", "unschedule", "trial_start", "trial_clear", "winner_undo"];
+
+/*
+ * Who may turn a card's trial on or off (Sidney, 17 Nov 2026: "I don't want other people to play around with the old
+ * or the new version"): the runtime flag trial_reels_switch_staff, {"staff": [member id or full name, ...]} or
+ * {"all": true}, the same shape as the page's staff switches. `member` is the verified staff member ({id, name}).
+ * Missing, unreadable or wrongly shaped: nobody. A "*" entry is not a wildcard. Names compare trimmed and lower-cased,
+ * as the page does.
+ */
+export function switchStaffAllows(flagValue, member) {
+  const v = flagValue && typeof flagValue === "object" && !Array.isArray(flagValue) ? flagValue : null;
+  if (!v || !member) return false;
+  const id = clean(member.id, 80).toLowerCase(), name = clean(member.name, 200).toLowerCase();
+  if (!id && !name) return false;
+  if (v.all === true) return true;
+  const list = Array.isArray(v.staff) ? v.staff.filter((x) => typeof x === "string" && x.trim() && x.trim() !== "*").map((x) => x.trim().toLowerCase()) : [];
+  return (!!id && list.includes(id)) || (!!name && list.includes(name));
+}
 export function kasperMemberIds(flagValue) {
   const ids = flagValue && typeof flagValue === "object" && !Array.isArray(flagValue) && Array.isArray(flagValue.member_ids) ? flagValue.member_ids : [];
   return ids.map((x) => clean(x, 80).toLowerCase()).filter((x) => /^[0-9a-f-]{8,}$/.test(x));

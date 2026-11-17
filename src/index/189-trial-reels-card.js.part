@@ -9,7 +9,7 @@ import { _calDeriveThumb, _calFmtDateShort, _calLinkFieldHtml, _calRenderBody, o
 import {
   _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
-import { svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svTrialReelsOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
 
@@ -98,6 +98,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         trial_closed: 'This trial has ended.',
         winner_picked: 'A winner is already picked.',
         kasper_not_allowed: 'Scheduling, starting and clearing a trial is the SMM\'s.',
+        switch_not_allowed: 'Turning Trial reels on or off is not open to you yet.',
         // Step 5 (the swap).
         swap_in_progress: 'This card is being changed (a winner is being picked or cleared). Wait a moment, then try again.',
         attempt_not_current: 'Someone else finished or put back this change. Look again.',
@@ -692,7 +693,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        it says what it is without a hover (Trialeyes E5, Supervisor's call, 2026-10-29: phones have no hover). '' when the page
        switch does not list the client, on a client link, or before the switch read is in. */
     function svTrialSwitchHtml(pid, post) {
-        if (!_trlStaffOn(post)) return '';
+        // Item 7 (Sidney, 17 Nov): only the staff listed on trial_reels_switch_staff see the switch, on every client.
+        if (!_trlStaffOn(post) || !svTrialSwitchStaffOn()) return '';
         const shape = _trlShape(post);
         if (shape && shape.enabled) return '';
         const p = _calEscAttr(pid);
@@ -751,7 +753,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (tiny.trophy ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
-            + '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>'
+            // Item 7: a trial card keeps working for everyone; only the listed staff may switch it off.
+            + (svTrialSwitchStaffOn() ? '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>' : '')
             + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop, bring back or import from a Frame.io folder" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
                 : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
             + (shape.rules === 'v2' && _trlFieldsOn(post)
@@ -1564,6 +1567,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         const post = _trlPost(pid), shape = post && _trlShape(post);
         if (!shape) return null;
+        if (!svTrialSwitchStaffOn()) return null;
         if (letter === (shape.card_letter || 'A')) return svTrialToggle(pid, false, true);
         return _trlSwapRun(pid, 'off', { direction: 'off', letter }, { action: 'switch_set', enabled: false }, 'Turning the trial off').then(json => {
             if (json) { const slug = _trlSlug(post.client || calState.client); const e = _trlCards[slug]; if (e) delete e.cards[pid]; showToast('Trial off: Version ' + letter + ' is on the card'); try { _calRenderBody({ preserveScroll: true }); } catch (er) {} }
@@ -1764,7 +1768,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        is read, not the whole client's list. Off: today's row at once. A refusal puts the row back and says so. */
     function svTrialToggle(pid, on, sure, btn) {
         const post = _trlPost(pid);
-        if (!post) return Promise.resolve(null);
+        if (!post || !svTrialSwitchStaffOn()) return Promise.resolve(null);
         const sh = _trlShape(post);
         // 23.1: on a v2 card with versions, switching off asks which version stays on the card.
         if (!on && !sure && sh && sh.rules === 'v2' && (sh.versions || []).filter(TRL_LIVE).length > 1 && !sh.winner_letter) {
