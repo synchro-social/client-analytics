@@ -150,3 +150,11 @@ variables: only `main` pipelines get them, and the job never prints either.
 **Way back:** Netlify keeps every deploy. In the Netlify site's Deploys list, open the
 previous deploy and choose "Publish deploy". To stop automatic deploys, remove the
 `site-deploy` job from `.gitlab-ci.yml` (the manual job can stay).
+
+### Batched site deploys (17 Nov 2026)
+
+To save GitLab compute minutes and Netlify credits (each production deploy costs about 15 credits; 31 SyncView deploys in the first six days used half the month's credits), a push to main no longer deploys the site by itself:
+
+- **Scheduled:** the GitLab pipeline schedule "SyncView site, batched" runs `site-deploy-scheduled` three times a day. It first runs `scripts/netlify-site-changed.js`, which compares the commit Netlify is serving with main over the site's paths, and skips the build when nothing changed.
+- **Now:** put `[site-now]` in the merge commit message (the MR title works with squash merges) and the push deploys at once, as before.
+- **By hand:** run `site-deploy-manual` on the main pipeline.

@@ -24,6 +24,8 @@ variables:
 bom-check:
   stage: check
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "main"
   script:
@@ -82,10 +84,14 @@ deploy-functions-manual:
       fi
     - node scripts/netlify-site-deploy.js deploy --dir=.pages-site
 
+# Batched deploys (17 Nov 2026): a push no longer deploys the site by itself.
+# The site goes live from the scheduled pipeline (site-deploy-scheduled, a few
+# times a day, and only when something on the site changed), or at once when the
+# merge commit message contains [site-now], or by hand with site-deploy-manual.
 site-deploy:
   extends: .site-deploy
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_MESSAGE =~ /\[site-now\]/
       changes:
         - index.html
         - 404.html
@@ -119,3 +125,16 @@ site-deploy-manual:
     - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
       when: manual
       allow_failure: true
+
+site-deploy-scheduled:
+  extends: .site-deploy
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main"
+  script:
+    - |
+      set +e
+      node scripts/netlify-site-changed.js
+      code=$?
+      set -e
+      if [ "$code" = "3" ]; then exit 0; fi
+    - !reference [.site-deploy, script]
