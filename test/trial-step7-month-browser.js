@@ -6,8 +6,8 @@
  *     is a Tweaks dot even though its overall status says nothing), named in words;
  *   - hovering or focusing the pill opens the grid in a small popover (read only, no buttons), Escape closes it;
  *   - after a winner the card is an ordinary card: no dots, no popover;
- *   - on a phone the grid is one line of pips that opens the grid in a sheet (focus on Close, a row picks that version
- *     and closes it, focus back on the pips; Escape closes); five tabs scroll sideways inside their row;
+ *   - the card itself shows no grid and no pips (17 Nov polish, item 4: the tabs' dots say each version's state); five
+ *     tabs scroll sideways inside their row on a phone;
  *   at 1440 and 390, no sideways page scroll, no page errors. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('path');
@@ -101,24 +101,10 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
     await sleep(300);
     if (w < 600) {
-      // The phone: the grid is one line of pips; it opens the grid in a sheet.
-      const pips = await page.evaluate(() => { const g = document.querySelector('.cal-card[data-pid="p_t1"] .trl-v2 > .trl-grid'), p = document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips');
-        return { grid: !!(g && g.offsetParent), pips: !!(p && p.offsetParent), versions: p ? p.querySelectorAll('.trl-pips-v').length : 0, name: p ? p.getAttribute('aria-label') : '' }; });
-      ok(!pips.grid && pips.pips && pips.versions === 3 && /Version B: Video Tweaks Needed/.test(pips.name), `${label}: the grid is one line of pips, named in words (${JSON.stringify(pips)})`);
-      if (process.env.STEP7_SHOTS) { const c = await page.$('.cal-card[data-pid="p_t1"] .trl-v2'); if (c) await c.screenshot({ path: path.join(process.env.STEP7_SHOTS, 'pips-' + w + '.png') }); }
-      await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click();
-      await sleep(400);
-      if (process.env.STEP7_SHOTS) await page.screenshot({ path: path.join(process.env.STEP7_SHOTS, 'sheet-' + w + '.png') });
-      let sh = await page.evaluate(() => { const d = document.querySelector('#trlGridSheet [role="dialog"]'); return d ? { rows: d.querySelectorAll('tbody tr').length, focus: document.activeElement && document.activeElement.textContent.trim(), fits: d.getBoundingClientRect().width <= window.innerWidth + 1 } : null; });
-      ok(sh && sh.rows === 3 && sh.focus === 'Close' && sh.fits, `${label}: the pips open the grid in a sheet, focus on Close (${JSON.stringify(sh)})`);
-      await page.locator('#trlGridSheet .trl-grid-v', { hasText: 'C' }).click();
-      await sleep(600);
-      sh = await page.evaluate(() => ({ open: !!document.getElementById('trlGridSheet'), tab: ((document.querySelector('.cal-card[data-pid="p_t1"] .trl-tab.on') || {}).textContent || '').trim().slice(0, 1),
-        focus: !!(document.activeElement && document.activeElement.classList.contains('trl-pips')) }));
-      ok(!sh.open && sh.tab === 'C' && sh.focus, `${label}: a row in the sheet picks that version and closes it, focus back on the pips (${JSON.stringify(sh)})`);
-      await page.locator('.cal-card[data-pid="p_t1"] .trl-pips').click(); await sleep(300);
-      await page.keyboard.press('Escape'); await sleep(300);
-      ok(!(await page.$('#trlGridSheet')), `${label}: Escape closes the sheet`);
+      // 17 Nov polish (item 4): the card shows no grid and no line of pips on a phone either; the tabs' dots say it.
+      const pips = await page.evaluate(() => ({ grid: !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-grid'), pips: !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips'),
+        tabs: [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tab:not(.trl-tab-add)')].map((t) => t.getAttribute('aria-label')).join(' | ') }));
+      ok(!pips.grid && !pips.pips && /Version B, change asked/.test(pips.tabs), `${label}: no grid and no pips on the card; B's tab says change asked (${JSON.stringify(pips)})`);
       await page.close();
       // Five versions: the tabs scroll sideways in their own row; the page does not.
       T.n = 5;
@@ -130,7 +116,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       ok(tabs && tabs.n === 5 && tabs.scrolls && !(await wide(page)), `${label}: five tabs scroll sideways in their row, the page does not (${JSON.stringify(tabs)})`);
     } else {
       const g = await page.evaluate(() => { const g = document.querySelector('.cal-card[data-pid="p_t1"] .trl-v2 > .trl-grid'), p = document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips'); return { grid: !!(g && g.offsetParent), pips: !!(p && p.offsetParent) }; });
-      ok(g.grid && !g.pips, `${label}: on a wide screen the grid shows, not the pips`);
+      ok(!g.grid && !g.pips, `${label}: on a wide screen the card shows no grid and no pips (17 Nov polish, item 4)`);
     }
     await page.close();
     T.n = 3;
