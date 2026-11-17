@@ -97,6 +97,7 @@
     "trial-route-logic.js",
     "trial-v2-logic.js",
     "trial-switch-staff-logic.js",
+    "trial-polish-normal-start-logic.js",
     "trial-route-gate-source.js",
     "trial-reels-role-matrix.js",
     "trial-version-status-logic.js",
@@ -2676,6 +2677,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js over the offline Calendar harness), no hosted credentials and no live data. Trial card polish item 7: the Trial reels switch shows only to staff listed on trial_reels_switch_staff (by member id); someone not listed, or a missing flag row, sees no switch while a trial card that is on keeps its versions; a switch_not_allowed refusal is said in words; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-polish-switch-gate-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-polish-normal-start-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js answers trial-reels with v2.mjs, startParts included), no hosted credentials and no live data. Trial card polish item 2: Version A's part pills read what the card's own did, a new Version B starts In Progress, and its Video pill moves to For SMM Approval and back to In Progress, sent as chosen; nothing cut off; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-polish-normal-start-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

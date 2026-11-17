@@ -37,7 +37,7 @@ const PART_FIELD = Object.freeze({ thumbnail: "thumbnail_url", caption: "caption
 
 /** One part's record, normalised. A missing record (parts null, or the part absent) has rev 0 (round 10 L6). */
 export function emptyPart() {
-  return { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null };
+  return { smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, kasper_skipped: false, client_needed: true, change: null, rev: 0, approved_value: null, held: false };
 }
 function normPart(p) {
   const e = emptyPart();
@@ -47,6 +47,7 @@ function normPart(p) {
     kasper_skipped: p.kasper_skipped === true, client_needed: p.client_needed !== false,
     change: p.change && typeof p.change === "object" ? p.change : null,
     rev: Number.isInteger(p.rev) && p.rev >= 0 ? p.rev : 0, approved_value: p.approved_value == null ? null : String(p.approved_value),
+    held: p.held === true,
   };
 }
 const hasParts = (v) => !!(v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts));
@@ -90,6 +91,9 @@ export function ownPartWord(v, part, current) {
   }
   const p = partRecord(v, part);
   if (p.change) return TWEAKS;
+  // Polish (Sidney, 17 Nov, item 2: "it behaves exactly the same as a normal card"): a part someone set to In Progress,
+  // or a new version's part, reads In Progress until a person moves it on, as a card's status does.
+  if (p.held) return "In Progress";
   if (part === "video" && !hasLink(v)) return "In Progress";
   if (!p.smm_ok_at) return "For SMM Approval";
   // A value that changed since the SMM's stamp goes back to the SMM before anyone later on the route sees it: Kasper and
@@ -98,6 +102,33 @@ export function ownPartWord(v, part, current) {
   if (!p.kasper_ok_at && !p.kasper_skipped) return "Kasper Approval";
   if (!p.client_ok_at && p.client_needed) return "Client Approval";
   return "Approved";
+}
+
+/*
+ * Polish (Sidney, 17 Nov, item 2: "it's just like four cards inside of one"): where a new version's parts start.
+ *   - The card's own version (the first live one, Version A): exactly where the card's own status pills stand, so turning
+ *     the trial on changes nothing the team sees. `card` carries video_status, graphic_status and caption_status, and
+ *     what each part is now (current: {video, thumbnail, caption}, as currentValues reads it) for an approval's anchor.
+ *   - Every later version: In Progress on each of its parts, as a new card starts. A part it takes from Version A
+ *     (16.4) still reads Version A's word; these records only count once it has its own.
+ */
+const CARD_STATUS_COLUMN = Object.freeze({ video: "video_status", thumbnail: "graphic_status", caption: "caption_status" });
+export function startParts({ first, card, current }) {
+  const out = {};
+  for (const p of PARTS) {
+    const r = emptyPart();
+    const word = first ? clean(card && card[CARD_STATUS_COLUMN[p]], 40) || "In Progress" : "In Progress";
+    const at = new Date(0).toISOString();
+    const key = () => valueKey(p, (current && current[p]) || "");
+    if (word === "In Progress") r.held = true;
+    else if (word === "Kasper Approval") Object.assign(r, { smm_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
+    else if (word === "Client Approval") Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
+    else if (["Approved", "Scheduled", "Posted"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
+    else if (word === TWEAKS) r.change = { by: "smm", note: null, at, needs_client: true };
+    // "For SMM Approval" (or anything unknown) is the empty record: it waits on the SMM.
+    out[p] = r;
+  }
+  return out;
 }
 
 /** Does this version's thumbnail or caption part follow Version A's (16.4)? Never for A, never for the video. */
@@ -278,6 +309,8 @@ export function answerParts(v, { stage, kind, parts, note, toClient, needsClient
   for (const p of which) {
     const r = next[p];
     const word = ownPartWord(v, p);
+    // A reviewer's answer moves the part on, as it would a card's status (item 2): it is no longer held at In Progress.
+    r.held = false;
     if (kind === "change") {
       r.change = { by: stage, note: clean(note, 4000), at: now, needs_client: needsClient !== false };
       r.rev += 1;
@@ -470,7 +503,8 @@ export function explicitParts(v) {
 export function restartPart(parts, part) {
   const was = parts[part] || emptyPart();
   const clientNeeded = was.change ? was.change.needs_client !== false : was.client_needed !== false;
-  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1, client_needed: clientNeeded }) });
+  // A part held at In Progress stays there (item 2): a new link or cut is not a person moving it on.
+  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1, client_needed: clientNeeded, held: was.held === true }) });
 }
 const withStatus = (v, versions, parts, opts, extra) => {
   const after = Object.assign({}, v, { parts });
@@ -569,6 +603,8 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
   for (const p of which) {
     const r = Object.assign({}, parts[p]);
     const stamps = (s, k, c) => Object.assign(r, { smm_ok_at: s ? r.smm_ok_at || now : null, kasper_ok_at: k ? r.kasper_ok_at || now : null, client_ok_at: c ? r.client_ok_at || now : null, change: null });
+    // Item 2: In Progress is a place of its own, as on a card; every other word moves the part off it.
+    r.held = word === "In Progress";
     if (word === "In Progress" || word === "For SMM Approval") stamps(false, false, false);
     else if (word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
     else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
