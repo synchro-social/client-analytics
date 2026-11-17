@@ -24,8 +24,9 @@ async function createTrialEnv(opts = {}) {
   let n = 0;
   const T = {
     enabled: false, versions: [], scheduled_at: null, startOn: true, calls: [], flags: {},
-    // The staff switch list (item 7): null leaves the flag row missing.
-    switchStaff: opts.switchStaff === undefined ? null : opts.switchStaff,
+    // Who sees the Trial reels switch (item 7, trial_reels_switch_staff): undefined is { all: true }, a list is
+    // { staff: [...] }, null leaves the flag row missing.
+    switchStaff: opts.switchStaff,
     refuse: null,
     row(letter, link, extra) {
       return Object.assign({ id: 'v' + letter + (++n), letter, status: 'waiting', frame_url: link === undefined ? LINK(letter) : link, revision: 0, updated_at: T0,
@@ -98,7 +99,7 @@ async function createTrialEnv(opts = {}) {
     const rows = keys.filter((k) => k !== 'client_comment_gateway_enabled' && k !== 'calendar_card_write_clients')
       .filter((k) => k !== 'trial_reels_switch_staff' || T.switchStaff !== null)
       .map((k) => ({ key: k, value: k in T.flags ? T.flags[k]
-        : k === 'trial_reels_switch_staff' ? { staff: T.switchStaff }
+        : k === 'trial_reels_switch_staff' ? (T.switchStaff === undefined ? { all: true } : { staff: T.switchStaff })
           : ['trial_reels_pages', 'trial_versions_v2'].includes(k) ? { clients: ['fixtureclient'] }
             : k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: ['fixtureclient'] } : { enabled: false } }));
     return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(rows) });

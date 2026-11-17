@@ -219,7 +219,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
     const raw = u.searchParams.get('key') || '';
     const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
     const rows = keys.filter(k => k !== 'client_comment_gateway_enabled' && k !== 'calendar_card_write_clients').map(k => ({ key: k,
-      value: k === 'trial_reels_pages' ? { clients: W.flagClients.length ? W.flagClients : ['someotherclient'] }
+      value: k === 'trial_reels_switch_staff' ? { all: true } : k === 'trial_reels_pages' ? { clients: W.flagClients.length ? W.flagClients : ['someotherclient'] }
         : k === 'frame_viewer_clients' ? { all: true }
         : k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: ['fixtureclient'] } : { enabled: false } }));
     return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(rows) });

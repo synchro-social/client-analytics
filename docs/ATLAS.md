@@ -299,7 +299,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Trial reels on the card
 - **What it is:** one video posted as several versions (Video A to G) that differ in the text hook. Each version goes out as an Instagram trial reel, and the winner is kept after 24 h.
 - **On the card:**
-  - A faint **Trial reels** switch sits in the Video row.
+  - A faint **Trial reels** switch sits in the Video row, for the staff `trial_reels_switch_staff` lists only (since 17 Nov 2026; everyone else sees no switch, and a trial card that is on works for them as before).
   - When it's on, the row shows "Video · N", a short state ("2/4 approved", "On trial · 17 h left") and an arrow to open the versions.
   - Each version has: paste its Frame.io link, change link, "New cut ready", **Drop this version** / Bring back, and, once the 24 h are over, a trophy (**Make this the winner**). Its "Video C is the winner · Undo" toast shows on the click; if the pick is refused, the toast goes and the page says why.
   - The client can say "Not this one" on a version; the team then sees "Client dropped" and drops it.
@@ -1012,6 +1012,7 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `post_account_pick_v1` | Post tab: each network names the account it posts to and lets staff pick one when several belong to the client (OPEN_REPAIRS 712) | Off until set; staff only, by roster name or id in `{"staff": [...]}` (Sidney's account first) |
 | `trial_reels_pages` | Trial reels on the card, in Production, on review pages and the client link | Every client (`"all": true`) since 2 Nov 2026 |
 | `trial_versions_v2` | Trial versions as copies of the card: each version's status picker (V1), Import from Frame (V2) and its own thumbnail and caption (V3) on the staff card; on the review page (V4), each version's thumbnail and caption, one Approve covering its parts, and a change that picks its part | Off until set; the test client first, by its slug in `{"clients": [...]}` |
+| `trial_reels_switch_staff` | Who sees a card's **Trial reels** switch (turning a trial on or off), on every client; trial-reels refuses `switch_set` to anyone else by the same list. A trial card that is on keeps working for everyone (reviews, approvals, Post) | Off until set (nobody sees the switch): staff by roster name or id in `{"staff": [...]}`, the same identities as `post_account_pick_v1` (Sidney, 17 Nov 2026) |
 | `trial_versions_v2_start` | Trial version card step 4: Start trial and the 06:00 US Eastern start of a scheduled v2 trial (until step 5, the winner, merges) | Off until set; the test client only |
 | `trial_reels_kasper_members` | Trial version card: the roster member ids (`{"member_ids": [...]}`) refused Schedule, Unschedule, Start trial and Clear on a v2 trial card (Kasper works with an admin key) | Off until set (no one refused) |
 | `post_sources_v1` | Post tab: "From Content Calendar" (the default) on every side (the card's video copied from Frame.io on the server; P1), and a dropped folder (P2) | Off until set; the test client first, by its slug in `{"clients": [...]}`; `{"staff": [...]}` (member id or full name) gives it to those signed-in staff members on every client (OPEN_REPAIRS 717) |

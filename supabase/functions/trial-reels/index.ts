@@ -415,6 +415,25 @@ async function assertNotKasper(supabase: SupabaseClient, req: Request, principal
   if (ids.includes(clean(matches[0].id, 80).toLowerCase())) throw new Refusal(403, "kasper_not_allowed");
 }
 
+/* Item 7 (Sidney, 17 Nov 2026): only the staff listed on trial_reels_switch_staff turn a card's trial on or off, on
+   every client (v2.mjs switchStaffAllows). The verified staff key's role and the page's actor resolve to one roster
+   member exactly as assertNotKasper resolves it; anything else is refused. Every other action is unchanged, so a trial
+   card that is on keeps working for everyone. */
+async function assertSwitchStaff(supabase: SupabaseClient, req: Request, principal: Principal): Promise<void> {
+  if (principal.kind !== "staff") throw new Refusal(403, "switch_not_allowed");
+  const { data: flag, error: flagError } = await supabase.from("syncview_runtime_flags").select("value").eq("key", "trial_reels_switch_staff").maybeSingle();
+  if (flagError) throw new Refusal(503, "switch_unreadable");
+  const value = flag && (flag as JsonMap).value;
+  const actor = normalizeActor(req.headers.get("x-syncview-actor"));
+  if (!actor) throw new Refusal(403, "roster_actor_required");
+  const { data, error } = await supabase.from("team_members").select("id,name,role,active").eq("active", true);
+  if (error) throw new Refusal(503, "roster_lookup_unavailable");
+  const keyRole = clean(principal.role, 20).toLowerCase();
+  const matches = ((data || []) as JsonMap[]).filter((m) => normalizeActor(m.name) === actor && clean(m.role, 20).toLowerCase() === keyRole);
+  if (matches.length !== 1) throw new Refusal(403, "roster_actor_not_unique");
+  if (!V2.switchStaffAllows(value, { id: matches[0].id, name: matches[0].name })) throw new Refusal(403, "switch_not_allowed");
+}
+
 /*
  * Step 2 (plan 2.2, Q-P): a card's rules are decided once, on its first read under the v2 switch, from its state at that
  * moment (v2.mjs decideRules), and written with the conversion's parts in one transaction (trial_rules_decide, only if
@@ -843,6 +862,7 @@ Deno.serve(async (req: Request) => {
     routeAfter = isV2(sw) && !(principal.kind === "client" && action === "read") ? postId : "";
 
     if (action === "switch_set") {
+      await assertSwitchStaff(supabase, req, principal);
       const enabled = body.enabled === true;
       // Q-W (step 5): a v2 card that is Posted, or has a winner, cannot be switched back on.
       if (enabled && isV2(sw) && sw!.enabled !== true && (clean(card.video_status, 40) === "Posted" || clean(sw!.winner_letter, 1))) {

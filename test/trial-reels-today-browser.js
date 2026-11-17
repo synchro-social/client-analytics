@@ -28,7 +28,7 @@ const CORS = { 'access-control-allow-origin': '*' };
         const u = new URL(route.request().url());
         const raw = u.searchParams.get('key') || '';
         const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
-        const rows = keys.map(k => ({ key: k, value: k === 'trial_reels_pages' ? { clients: ['fixtureclient', 'testclient'] } : k === 'trial_versions_v2' ? { clients: ['fixtureclient', 'testclient'] } : /_clients$/.test(k) ? { clients: [] } : { enabled: false } }));
+        const rows = keys.map(k => ({ key: k, value: k === 'trial_reels_switch_staff' ? { all: true } : k === 'trial_reels_pages' ? { clients: ['fixtureclient', 'testclient'] } : k === 'trial_versions_v2' ? { clients: ['fixtureclient', 'testclient'] } : /_clients$/.test(k) ? { clients: [] } : { enabled: false } }));
         return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(rows) });
       });
       await context.route('**/functions/v1/trial-reels', route => {

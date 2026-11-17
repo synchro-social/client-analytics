@@ -90,6 +90,13 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     members by id or full name (the same helper as every staff switch; { "all": true }
                                     would reach every signed-in staff member, never the client link). Missing,
                                     unreadable or the wrong shape: the step exactly as it was.
+         trial_reels_switch_staff   { "staff": [...] } (session Trialpolish, 17 Nov 2026, Sidney: "I don't want other people to play
+                                    around with the old or the new version"): who sees a card's Trial reels switch, to turn a trial
+                                    on or off, on every client. "staff" lists staff members by id or full name (the same helper as
+                                    every staff switch; { "all": true } is every signed-in staff member, never the client link). The
+                                    trial-reels function refuses switch_set to anyone else by the same list. A trial card already on
+                                    keeps working for everyone (reviews, approvals, Post). Missing, unreadable or the wrong shape:
+                                    nobody sees the switch.
          sheet_fit_v1               { "staff": [...], "clients": [...] } and/or { "all": true }: the Calendar Sheet fits
                                     the window (session Sheetzoom, 2026-10-31; 160 and 020 under html.sv-sheet-fit): the
                                     Sheet fills the window under the toolbar with no empty page scroll, tighter spacing,
@@ -103,14 +110,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     { "hidden": true } or any other shape: Analytics is hidden (owner, 2026-10-17
                                     23:20, session Curtain Seven). Read at boot, in the same request as the switches.
        The lists live only in the database, never in this repository. */
-    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1'];
+    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff'];
     const RS_FLAG_TIMEOUT_MS = 4000;
     const RS_FLAG_RETRY_MS = 30000;
     let _rsFlags = _rsFlagsOff();
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), fitAll: false, fitStaff: n(), fit: new Set(), help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -163,6 +170,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             pnAll: okObj(pnv) && pnv.all === true,
             pn: new Set(pnMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             apk: _rsStaffSwitch(apv),
+            trs: _rsStaffSwitch(by.trial_reels_switch_staff),
             fitAll: okObj(fitv) && fitv.all === true,
             fitStaff: _rsStaffSwitch(fitv),
             fit: new Set(fitMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
@@ -355,6 +363,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     /* The account pick on every Post tab network (post_account_pick_v1): a listed staff member only, never the client link. Off until the read is in. */
     function svPostAccountPickOn() { return _rsStaffOn(_rsFlags.apk); }
+    /* The Trial reels switch on a card (trial_reels_switch_staff): a listed staff member only, never the client link. Off
+       until the read is in, and off when the row is missing or wrongly shaped. */
+    function svTrialSwitchStaffOn() { return _rsStaffOn(_rsFlags.trs); }
     // Does post_networks_v1 list anyone? The Post tab's YouTube and LinkedIn buttons sit above the client picker, so they
     // show when the switch lists any client (OPEN_REPAIRS 687); each side then checks the picked client itself. null
     // until the read is in, so a caller can tell "not yet known" from "no" (Codex on PR 2580).
@@ -883,4 +894,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn };
+export { svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };
