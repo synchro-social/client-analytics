@@ -128,6 +128,7 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
         : !!(tb && gb && gb.left >= tb.left - 0.5 && gb.right <= tb.right + 0.5 && gb.bottom <= tb.bottom + 0.5 && gb.top >= tb.top - 0.5),
       row: row ? row.innerText.replace(/\s+/g, ' ').trim() : '',
       href: open && open.tagName === 'A' ? open.getAttribute('href') : '',
+      rowName: open ? open.getAttribute('aria-label') || '' : '',
       img: img ? img.getAttribute('src') : '',
       capShown: !!(cap && cap.offsetParent), capVal: cap ? cap.value : null,
       // Step 3: the selected version's caption is a box of its own (its words, or with none of its own, its hint).
@@ -168,7 +169,8 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
       await shot('b');
       V = await view(page);
       ok(V && V.tabs[1].on && !V.tabs[0].on && V.tabs[1].line !== V.tabs[0].line, `${label}: B is now the underlined tab`);
-      ok(V && /^Version B\b/.test(V.row) && /with SMM|For SMM Approval/.test(V.row) && V.href === LINK('B'), `${label}: the row says Version B with its status and opens B's link ("${V && V.row}", ${V && V.href})`);
+      // 17 Nov polish (item 5): the row reads "Version B" alone; its status is in the row's name and hover, and on B's tab.
+      ok(V && V.row === 'Version B' && /with SMM|For SMM Approval/.test(V.rowName) && V.href === LINK('B'), `${label}: the row says Version B (its status in its name) and opens B's link ("${V && V.row}", "${V && V.rowName}", ${V && V.href})`);
       ok(V && /fixture-tabs-b\.jpg/.test(V.img), `${label}: B's own picture shows over the card's (${V && V.img})`);
       ok(V && !V.capShown && /Version B caption/.test(V.capView) && /Version B words, fixture\./.test(V.capView), `${label}: B's caption shows in place of the card's box, in a box of its own ("${V && V.capView}")`);
       // Step 3 (plan 3.1): typing in that box saves to Version B only, never to the card.
