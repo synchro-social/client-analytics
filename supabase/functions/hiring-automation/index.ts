@@ -150,6 +150,36 @@ function optionalUrl(body: JsonMap, key: string): string | null {
   }
 }
 
+// The applicant video is optional (Sidney, 17 Nov): an application reaches
+// Kasper even without one. A bare link ("loom.com/...", "www....") or an
+// http:// link is made https, the same way the n8n gate does; anything else
+// that is not a usable https link ("-", "no", empty) is stored as null and
+// never refuses the application.
+function optionalVideoUrl(body: JsonMap, key: string): string | null {
+  const raw = clean(body[key]);
+  if (!raw || raw.length > 4_000) return null;
+  const value = /^https:\/\//i.test(raw)
+    ? raw
+    : /^http:\/\/[^\s]+$/i.test(raw)
+    ? "https://" + raw.slice(7)
+    : (!/^[a-z][a-z0-9+.-]*:/i.test(raw) && /^[^\s\/]+\.[^\s\/]+(\/[^\s]*)?$/.test(raw))
+    ? "https://" + raw
+    : raw;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !url.hostname.includes(".") || /\s/.test(value)) return null;
+    return url.href;
+  } catch (_error) {
+    return null;
+  }
+}
+
+// Minimum answers per role (Sidney, 16 Nov): the Account Manager and Community
+// Manager forms were shortened to about 6 or 7 answers; Video Editor keeps 10.
+function minimumAnswersFor(body: JsonMap): number {
+  return clean(body.role).toLowerCase() === "video-editor" ? 10 : 5;
+}
+
 function requiredEmail(body: JsonMap, key: string): string {
   const email = requiredText(body, key, 320).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -237,12 +267,8 @@ async function captureApplication(client: SupabaseClient, body: JsonMap): Promis
     p_email: requiredEmail(body, "email"),
     p_location: optionalText(body, "location", 2_000),
     p_when_can_start: optionalText(body, "whenCanStart", 2_000),
-    // The Community Manager form is shorter than the other two (5+ answers).
-    p_answers: normalizedAnswers(
-      body.answers,
-      clean(body.role).toLowerCase() === "community-manager" ? 5 : 10,
-    ),
-    p_video_url: requiredUrl(body, "videoUrl"),
+    p_answers: normalizedAnswers(body.answers, minimumAnswersFor(body)),
+    p_video_url: optionalVideoUrl(body, "videoUrl"),
     p_iclosed_preview_url: optionalUrl(body, "previewUrl"),
     p_submitted_at: requiredTimestamp(body, "submittedAt"),
     p_source_updated_at: requiredTimestamp(body, "sourceUpdatedAt"),

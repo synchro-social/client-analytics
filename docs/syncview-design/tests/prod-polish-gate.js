@@ -38,6 +38,7 @@ const suites = [
   ['fast', 'Production layout polish', 'docs/syncview-design/tests/prod-layout-polish.js'],
   ['fast', 'TikTok preview placeholder clearance', 'test/tiktok-preview-empty-clearance-browser.js'],
   ['fast', 'Kasper hiring reload', 'test/kasper-hiring-reload-browser.js'],
+  ['fast', 'Kasper hiring without a video', 'test/kasper-hiring-no-video-browser.js'],
   ['heavy', 'Production wired behavior', 'docs/syncview-design/tests/behav-wired.js'],
   ['heavy', 'Production pixel parity', 'docs/syncview-design/tests/pixel-wired.js'],
 ].filter(([group]) => lane === 'all' || group === lane);
