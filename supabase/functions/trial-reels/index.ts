@@ -232,7 +232,7 @@ async function principalFor(supabase: SupabaseClient, req: Request, client: stri
 
 async function readCard(supabase: SupabaseClient, client: string, postId: string): Promise<JsonMap> {
   const { data, error } = await supabase.from("calendar_posts")
-    .select("id,client,video_status,video_status_at,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
+    .select("id,client,video_status,video_status_at,graphic_status,caption_status,asset_url,video_deliverable_id,graphic_deliverable_id,thumbnail_url,caption,cta,scheduled_date")
     .eq("client", client).eq("id", postId).maybeSingle();
   if (error) throw new Refusal(503, "card_unreadable");
   if (!data) throw new Refusal(404, "card_not_found");
@@ -477,12 +477,22 @@ const statusFor = (card: JsonMap, sw: JsonMap | null | undefined) => (isV2(sw) ?
 /* A version row SyncView adds itself (addVersion). The studio's table keys a row by (client, batch, video, letter), so a
    row made here takes the card's id as its batch and "card" as its video; post_id is what every read goes by. */
 // Answers once the row is in, with the ledger line still on its way: the caller waits for it alongside its read-back.
-async function insertVersion(supabase: SupabaseClient, client: string, card: JsonMap, postId: string, letter: string, link: string, principal: Principal, now: string): Promise<{ ledger: Promise<void> }> {
+/* Item 2 (Sidney, 17 Nov): on a v2 card (or a card not yet decided, of a client on trial_versions_v2) a new version's
+   parts start where a card starts (v2.mjs startParts): the first live one at the card's own statuses, every later one at
+   In Progress. Elsewhere: null, today's rows. */
+function startPartsFor(v2: boolean, first: boolean, card: JsonMap, link: string): JsonMap | null {
+  if (!v2) return null;
+  const c = v2Card(card);
+  const current = { video: clean(link, 2048), thumbnail: clean(c.thumbnail_url, 2048), caption: String(c.caption || "") + "|" + String(c.cta || "") };
+  return V2.startParts({ first, card, current }) as unknown as JsonMap;
+}
+async function insertVersion(supabase: SupabaseClient, client: string, card: JsonMap, postId: string, letter: string, link: string, principal: Principal, now: string, parts: JsonMap | null = null): Promise<{ ledger: Promise<void> }> {
   if (postId.length > 80) throw new Refusal(400, "post_id_too_long");
   const { error } = await supabase.from("studio_trial_versions").insert({
     id: crypto.randomUUID(), client, batch: postId, video: "card", letter, post_id: postId,
     deliverable_id: deliverableUuid(card.video_deliverable_id), frame_url: link, status: "waiting", revision: 0,
     member: clean(principal.actor, 80) || "syncview", created_at: now, updated_at: now,
+    ...(parts ? { parts } : {}),
   });
   // Two staff adding at once reach the same letter: the table's unique key refuses the second.
   if (error) throw (error as { code?: string }).code === "23505" ? new Refusal(409, "conflict") : new Refusal(500, "write_failed");
@@ -896,7 +906,8 @@ Deno.serve(async (req: Request) => {
         try {
           const had = await rowsP!;
           const first = cleanLink(await linkP!).link;
-          if (!had.length && first) await (await insertVersion(supabase, client, card, postId, "A", first, who, now)).ledger;
+          const v2 = (!sw || !sw.rules || isV2(sw)) && await v2FlagOn(supabase, client);
+          if (!had.length && first) await (await insertVersion(supabase, client, card, postId, "A", first, who, now, startPartsFor(v2, true, card, first))).ledger;
         } catch (_e) {
           console.warn(JSON.stringify({ fn: FN, seed: "skipped", post_id: postId }));
         }
@@ -1120,7 +1131,8 @@ Deno.serve(async (req: Request) => {
       if (r.error || !r.letter || !r.link) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error || "version_has_no_link");
       // Adding stops at E on a v2 card (Q17); old F and G rows stay valid and readable.
       if (isV2(sw) && !V2_LETTERS.includes(r.letter)) throw new Refusal(400, "no_letter_left_v2");
-      const { ledger } = await insertVersion(supabase, client, card, postId, r.letter, r.link, principal, now);
+      const v2 = isV2(sw) || (!sw.rules && await v2FlagOn(supabase, client));
+      const { ledger } = await insertVersion(supabase, client, card, postId, r.letter, r.link, principal, now, startPartsFor(v2, !versions.some((x) => x.status !== "dropped"), card, r.link));
       const [after] = await Promise.all([readVersions(supabase, client, postId, sw.winner_letter), ledger]);
       outcome = "ok";
       announce(client, postId);
@@ -1144,7 +1156,10 @@ Deno.serve(async (req: Request) => {
       const inserts = (plan.inserts || []) as { letter: string; link: string }[];
       await applyChanges(supabase, versions, updates, now);
       if (inserts.length) {
-        const rows = inserts.map((x) => ({
+        const v2 = isV2(sw) || (!sw.rules && await v2FlagOn(supabase, client));
+        const noneLive = !versions.some((x) => x.status !== "dropped");
+        const rows = inserts.map((x, i) => ({
+          ...(startPartsFor(v2, noneLive && i === 0, card, x.link) ? { parts: startPartsFor(v2, noneLive && i === 0, card, x.link) } : {}),
           id: crypto.randomUUID(), client, batch: postId, video: "card", letter: x.letter, post_id: postId,
           deliverable_id: deliverableUuid(card.video_deliverable_id), frame_url: x.link, status: "waiting", revision: 0,
           member: clean(principal!.actor, 80) || "syncview", created_at: now, updated_at: now,

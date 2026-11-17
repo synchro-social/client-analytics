@@ -34,6 +34,9 @@ async function createTrialEnv(opts = {}) {
     },
   };
   const mainLink = () => String(vid.file_url || card.asset_url || '');
+  // Where a new version's parts start, as the function decides it (v2.mjs startParts; null before item 2 existed).
+  const startParts = (first, link) => (typeof V.startParts === 'function'
+    ? V.startParts({ first, card, current: { video: link, thumbnail: card.thumbnail_url || '', caption: (card.caption || '') + '|' + (card.cta || '') } }) : null);
   const cardF = () => ({ thumbnail_url: card.thumbnail_url || null, caption: card.caption || null, cta: null });
   const shape = () => {
     const vs = T.versions.map((v) => Object.assign({}, v));
@@ -53,13 +56,13 @@ async function createTrialEnv(opts = {}) {
     if (T.refuse && T.refuse(b, actor)) return refusal(route, 403, T.refuse(b, actor));
     if (b.action === 'switch_set') {
       T.enabled = b.enabled === true;
-      if (T.enabled && !T.versions.length && mainLink()) T.versions.push(T.row('A', mainLink()));
+      if (T.enabled && !T.versions.length && mainLink()) T.versions.push(T.row('A', mainLink(), { parts: startParts(true, mainLink()) }));
       return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, enabled: T.enabled }) });
     }
     if (b.action === 'version_add') {
       const a = L.addVersion(T.versions, b.link, mainLink());
       if (a.error) return refusal(route, a.error === 'attach_first' ? 409 : 400, a.error);
-      T.versions.push(T.row(a.letter, a.link));
+      T.versions.push(T.row(a.letter, a.link, { parts: startParts(!T.versions.some((x) => x.status !== 'dropped'), a.link) }));
     } else if (b.action === 'version_link_set') {
       const v = T.versions.find((x) => x.letter === b.letter);
       if (v) v.frame_url = b.link;

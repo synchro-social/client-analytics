@@ -1340,7 +1340,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = post && _trlShape(post);
         const v = shape && _trlFind(shape, letter);
         if (!v || !TRL_STATUS_WORDS.includes(status) || !TRL_PART_NAME[part]) return;
-        const want = status === 'In Progress' || status === 'For SMM Approval' ? (part === 'video' && !v.frame_url ? 'In Progress' : 'For SMM Approval') : status;
+        // Polish (Sidney, 17 Nov, item 2): In Progress is a place of its own, as on a card (it used to read For SMM
+        // Approval as soon as the version had a link). Only a video with no link cannot leave In Progress.
+        const want = status === 'For SMM Approval' && part === 'video' && !v.frame_url ? 'In Progress' : status;
         if (want === _trlPartWord(v, part)) return;
         /* Step 8 (16.2): sending a part back on a Scheduled card asks whether the client must approve the fix again (off:
            the team's fix ends at Approved; on: the client sees Approve on that version only, once the team approved it). */
