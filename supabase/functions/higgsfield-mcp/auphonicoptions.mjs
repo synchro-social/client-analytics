@@ -53,13 +53,22 @@ export const GROUP_OF = {
 
 // The person's settings as an object (or JSON text) -> { algorithms } to lay over the preset, or { error }.
 export function parseOptions(raw) {
-  if (raw === undefined || raw === null || raw === "") return { algorithms: {} };
+  if (raw === undefined || raw === null || raw === "") return { algorithms: {}, preset: "" };
   let o = raw;
   if (typeof o === "string") { try { o = JSON.parse(o); } catch { return { error: "options must be an object like {\"denoiseamount\": 24, \"leveler\": true}." }; } }
   if (!o || typeof o !== "object" || Array.isArray(o)) return { error: "options must be an object like {\"denoiseamount\": 24, \"leveler\": true}." };
   const algorithms = {};
+  let preset = "";
   for (const [name, value] of Object.entries(o)) {
     const key = String(name).trim().toLowerCase();
+    // "preset": the name (or id) of a preset in the Auphonic account, such as the web preset
+    // "Studio Voice Beta (keep music)". Auphonic applies it itself; settings given beside it win over it.
+    if (key === "preset") {
+      const t = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+      if (!t || t.length > 80 || /[\u0000-\u001f]/.test(t)) return { error: "preset must be the name of an Auphonic preset, such as \"Studio Voice Beta (keep music)\"." };
+      preset = t;
+      continue;
+    }
     const spec = Object.prototype.hasOwnProperty.call(AUPHONIC_OPTIONS, key) ? AUPHONIC_OPTIONS[key] : null;
     if (!spec) return { error: `"${String(name).slice(0, 40)}" is not an Auphonic setting I can set. Settings: ${Object.keys(AUPHONIC_OPTIONS).join(", ")}.` };
     if (spec.t === "bool") {
@@ -74,11 +83,12 @@ export function parseOptions(raw) {
   for (const [child, group] of Object.entries(GROUP_OF)) {
     if (child in algorithms && !(group in algorithms)) algorithms[group] = true;
   }
-  return { algorithms };
+  return { algorithms, preset };
 }
 
 // One line for the price card.
-export function optionsText(algorithms) {
+export function optionsText(algorithms, preset) {
   const e = Object.entries(algorithms || {});
+  if (preset) e.unshift(["preset", `"${preset}"`]);
   return e.length ? e.map(([k, v]) => `${k} ${v}`).join(", ") : "";
 }

@@ -204,6 +204,29 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.ok(!('options' in (v.VOICE_TOOL.inputSchema.required || [])) && v.VOICE_TOOL.inputSchema.properties.options.type === 'object');
   }
 
+  // ---- Options.preset: an Auphonic account preset (the website's Studio Voice Beta) ----
+  {
+    const PRESET = 'Studio Voice Beta (keep music)';
+    assert.deepStrictEqual(v.auphonicAlgorithms('', {}, PRESET), {}, 'nothing of ours under a preset');
+    assert.strictEqual(v.productionBody('', FILE, 'abcdefgh-1', {}, PRESET).preset, PRESET);
+    assert.ok(!('preset' in v.productionBody('studio', FILE, 'abcdefgh-1', {})), 'no preset key without one');
+    const h = harness();
+    const card = await v.voiceCleanup({ file: FILE, options: { preset: PRESET } }, h.d);
+    assert.ok(card.includes('Auphonic preset: "' + PRESET + '"') && /same as Auphonic's website/.test(card), card);
+    const go = await v.voiceCleanup({ file: FILE, options: { preset: PRESET, loudnesstarget: -16 }, go: true }, h.d);
+    assert.ok(go.includes('job_id:'), go);
+    const sent = JSON.parse(h.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body);
+    assert.strictEqual(sent.preset, PRESET);
+    assert.deepStrictEqual(sent.algorithms, { loudnesstarget: -16, normloudness: true });
+    assert.strictEqual(h.calls.reserve[0].params.preset, PRESET);
+    assert.ok(h.calls.reserve[0].idemKey.includes('Studio Voice'));
+    for (const bad of [{ preset: '' }, { preset: 5 }, { preset: 'x'.repeat(81) }]) {
+      const g = harness();
+      const t = await v.voiceCleanup({ file: FILE, options: bad, go: true }, g.d);
+      assert.ok(/preset must be/.test(t), t); assert.strictEqual(g.calls.reserve.length, 0);
+    }
+  }
+
   // ---- Refusals before any spending ----
   {
     const h = harness({ file: wav({ seconds: 400 }) });
