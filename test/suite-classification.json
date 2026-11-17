@@ -358,6 +358,7 @@
     "hiring-applications-auth.js",
     "hiring-applications-contract.js",
     "hiring-automation-contract.js",
+    "hiring-automation-capture-function.js",
     "hiring-process-ui.js",
     "identifier-team-move-repair.js",
     "import-from-linear-sealed.js",
@@ -1735,6 +1736,23 @@
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the test client's calendar rows and a stand-in for supabase-js realtime), no hosted credentials and no live data.",
       "reproduce": "node test/kasper-board-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
+    },
+    {
+      "file": "kasper-hiring-no-video-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally with fixture applicants, no hosted credentials and no live data.",
+      "reproduce": "node test/kasper-hiring-no-video-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "hiring-video-optional-postgres.js",
+      "route": "isolated_postgres",
+      "postgres_major": 16,
+      "required_inputs": "Fresh disposable PostgreSQL with PG* pointing at it and SHEETS_MIRROR_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY; creates and drops its own database",
+      "reproduce": "SHEETS_MIRROR_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY PGHOST=127.0.0.1 PGPORT=PORT PGUSER=postgres node test/hiring-video-optional-postgres.js",
+      "ci": "not_run_by_unit_ci",
+      "required_for_release": true
     },
     {
       "file": "kasper-hiring-reload-browser.js",

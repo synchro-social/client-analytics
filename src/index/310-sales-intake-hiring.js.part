@@ -513,7 +513,7 @@ import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
             return `<button type="button" class="hp-row${active ? ' active' : ''}" aria-current="${active ? 'true' : 'false'}" data-hp-id="${_hpEsc(id)}" onclick="_hpSelect(this.dataset.hpId)">
                 <span class="hp-row-top"><span class="hp-name">${_hpEsc(name)}</span><span class="hp-row-time">${_hpEsc(_hpShortDate(item && item.submitted_at))}</span></span>
                 <span class="hp-email">${_hpEsc(email)}</span>
-                <span class="hp-status ${_hpEsc(status)}">${_hpEsc(_hpStatusLabel(status))}</span>
+                <span class="hp-row-tags"><span class="hp-status ${_hpEsc(status)}">${_hpEsc(_hpStatusLabel(status))}</span>${item && item.video_present === false ? '<span class="hp-no-video-tag">No video</span>' : ''}</span>
             </button>`;
         }).join('');
     }
@@ -587,7 +587,7 @@ import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
             <div class="hp-section">
                 <div class="hp-section-title">Application</div>
                 <div class="hp-person-meta">Submitted ${_hpEsc(submitted)}${detail.when_can_start ? ' · Can start: ' + _hpEsc(detail.when_can_start) : ''}${recordUrl ? ' · <a class="hp-link" href="' + _hpEsc(recordUrl) + '" target="_blank" rel="noopener noreferrer">Open in iClosed</a>' : ''}</div>
-                ${videoUrl ? `<a class="hp-video" href="${_hpEsc(videoUrl)}" target="_blank" rel="noopener noreferrer">Open applicant video</a>` : ''}
+                ${videoUrl ? `<a class="hp-video" href="${_hpEsc(videoUrl)}" target="_blank" rel="noopener noreferrer">Open applicant video</a>` : '<span class="hp-no-video" id="hpNoVideo">No video</span>'}
                 <div class="hp-actions">
                     ${!deliveryPending && !['rejected', 'withdrawn', 'interview_booked'].includes(status) && status !== 'reviewing' ? '<button type="button" class="hp-action" onclick="_hpSetStatus(\'reviewing\')"' + actionDisabled + '>Mark in review</button>' : ''}
                     ${!deliveryPending && !['rejected', 'withdrawn', 'interview_booked'].includes(status) && status !== 'hold' ? '<button type="button" class="hp-action" onclick="_hpSetStatus(\'hold\')"' + actionDisabled + '>Put on hold</button>' : ''}

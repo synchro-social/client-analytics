@@ -52,12 +52,14 @@ ok(/APPLICATION_EVENT_SLUG = "client-success-content-manager-application"/.test(
   && /function interviewEventSlugFor\(body: JsonMap\)/.test(SOURCE)
   && /role === "video-editor"/.test(SOURCE),
   'application and booking writes are pinned to one of exactly two dedicated iClosed events per role, chosen from a fixed constant, never from a browser-supplied slug');
-ok(/normalizedAnswers\(\s*body\.answers,\s*clean\(body\.role\)\.toLowerCase\(\) === "community-manager" \? 5 : 10,\s*\)/.test(SOURCE)
+ok(/normalizedAnswers\(body\.answers, minimumAnswersFor\(body\)\)/.test(SOURCE)
+  && /=== "video-editor" \? 10 : 5/.test(SOURCE)
   && /value\.length < minimum/.test(SOURCE)
   && /minimum = 10/.test(SOURCE)
-  && /requiredUrl\(body, "videoUrl"\)/.test(SOURCE)
+  && /p_video_url: optionalVideoUrl\(body, "videoUrl"\)/.test(SOURCE)
+  && !/requiredUrl\(body, "videoUrl"\)/.test(SOURCE)
   && /requiredTimestamp\(body, "sourceUpdatedAt"\)/.test(SOURCE),
-  'capture rejects partial submissions before reaching the database RPC (10 answers, 5 for the shorter Community Manager form)');
+  'capture rejects partial submissions before reaching the database RPC (10 answers for Video Editor, 5 for the shorter Account Manager and Community Manager forms); the video link is optional (stored as null when missing or unusable)');
 ok(/hiring_capture_application_v1/.test(SOURCE)
   && /hiring_claim_next_invite_v1/.test(SOURCE)
   && /hiring_authorize_invite_send_v1/.test(SOURCE)

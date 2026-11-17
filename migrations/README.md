@@ -8,6 +8,14 @@ executes these files (see `README.md` › Repository layout).
 
 ## How to read this folder
 
+- **`2026-11-17-hiring-video-optional.sql`** is source-only until applied
+  (OPEN_REPAIRS 726). The applicant video becomes optional: it patches
+  `hiring_capture_application_v1` from its live definition at three anchored
+  lines so a blank video is stored as null instead of raising, and a re-submit
+  without a video keeps the stored link. `hiring-automation` needs it (no cope
+  marker), so its deploy is held until it is applied.
+  `test/hiring-video-optional-postgres.js` measures it.
+
 - **`2026-11-09-hiring-community-manager-role.sql`** is source-only until
   applied. Adds the Community Manager hiring role (application and interview
   events) to the three hiring checks and RPCs, patching each RPC from its live
