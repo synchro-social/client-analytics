@@ -42,6 +42,17 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(!L.parseRequest({ client: 'c', postId: 'p', transcript: 'x'.repeat(L.TRANSCRIPT_MAX + 1) }).ok, 'a transcript over the limit is refused, not cut');
   eq(L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME, jobId: 'j'.repeat(200) }).jobId.length, 120, 'the job id is cut at 120, like n8n');
 
+  // --- a trial card's version (Sidney, 18 Nov: each version has its own Generate): one letter, A to G
+  eq(L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME, version: 'b' }).version, 'B', 'a version letter is taken (and upper-cased)');
+  eq([L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME }).version, L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME, version: 'H' }).version,
+    L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME, version: 'AB' }).version, L.parseRequest({ client: 'c', postId: 'p', assetUrl: FRAME, version: { a: 1 } }).version],
+    ['', '', '', ''], 'no version, or anything that is not one letter A to G, is no version (an old page works unchanged)');
+  ok(/if \(job\.redo \|\| job\.version\) \{[\s\S]{0,700}?status: "done", stage: "done", caption: job\.caption[\s\S]{0,40}?return;/.test(HANDLER)
+    && HANDLER.indexOf('if (job.redo || job.version) {') < HANDLER.indexOf('const onCard = await savedCaption(job);'),
+    'a version\'s caption ends on its row before the card is ever read or saved');
+  ok(/failureUpdate\(job\.jobId, msg, job\.redo \|\| job\.version \? "" : job\.caption\)/.test(HANDLER), 'a failed version run hands no caption back');
+  ok(/accepted: true, jobId: job\.jobId, \.\.\.\(job\.version \? \{ version: job\.version \} : \{\}\)/.test(HANDLER), 'the answer echoes the version, so the page can tell an older function');
+
   // --- duplicate guard, same rule as n8n "Check duplicate run"
   const NOW = Date.parse('2026-10-09T12:00:00Z');
   const row = (jobId, status, agoMs) => ({ jobId, status, updated_at: new Date(NOW - agoMs).toISOString() });

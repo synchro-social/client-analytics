@@ -71,6 +71,14 @@ async function createTrialEnv(opts = {}) {
       if (r2 && r2.error) return refusal(route, 409, r2.error);
       const v = T.versions.find((x) => x.letter === b.letter);
       if (v && r2.patch) Object.assign(v, r2.patch);
+    } else if (b.action === 'version_fields_set') {
+      const v = T.versions.find((x) => x.letter === b.letter);
+      if (v) for (const k of ['caption', 'thumbnail_url', 'cta']) if (k in b) v[k] = b[k] || null;
+    } else if (b.action === 'versions_import') {
+      for (const it of b.items || []) {
+        const v = T.versions.find((x) => x.letter === it.letter);
+        if (v) v.frame_url = it.link; else T.versions.push(T.row(it.letter, it.link, { parts: startParts(false, it.link) }));
+      }
     } else if (b.action === 'version_drop' || b.action === 'version_restore') {
       const v = T.versions.find((x) => x.letter === b.letter);
       if (v) v.status = b.action === 'version_drop' ? 'dropped' : 'waiting';

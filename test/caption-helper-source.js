@@ -144,10 +144,11 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/from\("caption_cta_options"\)\.select\("options"\)\.eq\("client_slug", job\.client\)/.test(HANDLER), 'the client\'s call-to-action list is read from caption_cta_options');
   ok(/if \(error\) \{\s*console\.warn\("\[caption-generate\] cta options read failed; writing without a list"[\s\S]{0,40}return \[\];/.test(HANDLER), 'a failed list read means no list, never a failed caption');
   const runBody = HANDLER.slice(HANDLER.indexOf('async function run('), HANDLER.indexOf('addEventListener("beforeunload"'));
-  const redoAt = runBody.indexOf('if (job.redo) {');
+  // Since 18 Nov the same early return serves a trial version's caption (job.version): neither touches the card.
+  const redoAt = runBody.indexOf('if (job.redo || job.version) {');
   ok(redoAt > runBody.indexOf('await checkCancel(job);', runBody.indexOf('writeCaption(job')) && redoAt < runBody.indexOf('await savedCaption(job)') && redoAt < runBody.indexOf('saveCaption(job)'), 'a redo returns before the card is read or saved: it never writes to the card');
-  ok(/if \(job\.redo\) \{[^}]*patchJob\(job, \{ status: "done", stage: "done", caption: job\.caption \}\);\s*return;/.test(runBody), 'a redo ends with the new caption on the job row');
-  ok(/failureUpdate\(job\.jobId, msg, job\.redo \? "" : job\.caption\)/.test(runBody), 'a failed redo hands back no caption (the page would otherwise save it)');
+  ok(/if \(job\.redo \|\| job\.version\) \{[^}]*patchJob\(job, \{ status: "done", stage: "done", caption: job\.caption \}\);\s*return;/.test(runBody), 'a redo ends with the new caption on the job row');
+  ok(/failureUpdate\(job\.jobId, msg, job\.redo \|\| job\.version \? "" : job\.caption\)/.test(runBody), 'a failed redo hands back no caption (the page would otherwise save it)');
   ok(!/extras|titles|parseModelOutput|extrasFrom/.test(HANDLER.replace(/^\/\/.*$/gm, '')), 'the generator writes no extras and parses no titles');
   // The kept words: written by a Generate, read by a later redo for the same post, never sent to a page.
   ok(/from\("caption_jobs"\)\.update\(\{ transcript: kept, transcript_asset: assetKey\(job\.assetUrl\) \}\)\.eq\("job_id", job\.jobId\)/.test(HANDLER), 'a Generate keeps the video\'s words (or the pasted ones) on its job row');

@@ -11,13 +11,17 @@
 //     caption and nothing else: no title ideas, no separate hashtags (hashtags only when the client's prompt asks);
 //   - a transcript a person pastes in: the only source when the card has no Frame.io link, an extra otherwise.
 //
-//   POST { client, postId, assetUrl?, transcript?, captionPrompt?, jobId, cta?, platform?, note?, redo? }
+//   POST { client, postId, assetUrl?, transcript?, captionPrompt?, jobId, cta?, platform?, note?, redo?, version? }
 //     cta       one keyword from the client's list (caption_cta_options); empty = the model chooses
 //     platform  instagram (default) | tiktok | youtube
 //     note      a short note from the team, sent to the model apart from the transcript
 //     redo      { caption }: re-run from the current caption plus the note.
 //               A redo needs no video, never saves to the card (the page applies it if the box is unchanged) and
 //               ends with the new caption on its row.
+//     version   one letter, A to G: the caption is for that version of a trial card (assetUrl is that version's
+//               video). Like a redo it never reads or saves the card's caption and ends with the caption on its row;
+//               the page saves it to the version through trial-reels. The answer echoes the letter, so a page can
+//               tell this function from an older one that would have saved to the card.
 //     -> { ok: true, accepted: true, jobId }   the work continues in the background; the page polls caption-jobs
 //     -> { ok: false, error }                  refused before anything ran (nothing written)
 //
@@ -97,6 +101,7 @@ type Job = {
   platform: string;
   note: string;
   redo: { caption: string } | null;
+  version: string;
   forward: Record<string, string>;
   startedAt: number;
   caption: string;
@@ -388,9 +393,11 @@ async function run(job: Job) {
     if (job.mode !== "transcript") await patchJob(job, { stage: "writing" });   // a transcript-only row starts at writing
     job.caption = await writeCaption(job, videoTranscript);
     await checkCancel(job);                       // n8n "Cancel check 2": a cancelled caption is never saved
-    if (job.redo) {
+    if (job.redo || job.version) {
       // A redo never touches the card. The page applies the new caption only if the box still holds the caption the
       // redo started from, so a caption typed or edited meanwhile is never overwritten.
+      // A trial version's caption never touches the card either: the page saves it to that version (trial-reels
+      // version_fields_set), and only while the version's caption box is still empty.
       await patchJob(job, { status: "done", stage: "done", caption: job.caption });
       return;
     }
@@ -404,7 +411,7 @@ async function run(job: Job) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     // A redo's failure never hands a caption back: the page would take an error row with a caption as a caption to save.
-    const { cancelled, update } = failureUpdate(job.jobId, msg, job.redo ? "" : job.caption);
+    const { cancelled, update } = failureUpdate(job.jobId, msg, job.redo || job.version ? "" : job.caption);
     console.warn("[caption-generate] job ended", cancelled ? "cancelled" : "error");
     await patchJob(job, update);
   } finally {
@@ -415,7 +422,7 @@ async function run(job: Job) {
 // If the platform stops this worker anyway, leave no row saying "running".
 addEventListener("beforeunload", () => {
   for (const job of active.values()) {
-    patchJob(job, { status: "error", stage: "error", error: "The caption run was stopped by the server. Try again.", ...(job.caption ? { caption: job.caption } : {}) });
+    patchJob(job, { status: "error", stage: "error", error: "The caption run was stopped by the server. Try again.", ...(job.caption && !job.version ? { caption: job.caption } : {}) });
   }
 });
 
@@ -547,7 +554,7 @@ Deno.serve(async (req) => {
     transcript: String(parsed.transcript || ""), captionPrompt: String(parsed.captionPrompt || ""),
     mode: parsed.mode === "video" ? "video" : parsed.mode === "redo" ? "redo" : "transcript", forward, startedAt: Date.now(), caption: "",
     cta: String(parsed.cta || ""), platform: String(parsed.platform || "instagram"), note: String(parsed.note || ""),
-    redo: parsed.redo || null,
+    redo: parsed.redo || null, version: String(parsed.version || ""),
   };
   // n8n "Progress scraping": the row the page's poller confirms the job by. A card with no video starts at writing.
   // An INSERT, not an upsert: a job id that already exists is refused, so a re-post can never clear a cancel or
@@ -566,5 +573,5 @@ Deno.serve(async (req) => {
   const work = run(job);
   const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
   if (rt && typeof rt.waitUntil === "function") rt.waitUntil(work);
-  return json({ ok: true, accepted: true, jobId: job.jobId });
+  return json({ ok: true, accepted: true, jobId: job.jobId, ...(job.version ? { version: job.version } : {}) });
 });
