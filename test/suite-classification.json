@@ -2688,6 +2688,22 @@
       "ci": "representative"
     },
     {
+      "file": "trial-minimal-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js over the offline Calendar harness), no hosted credentials and no live data. Trial card, 18 Nov feedback items 1 and 3: a switched-on v2 card shows the tabs and their + and no versions list; switched off it is the normal card again; the + opens Paste a link and Every video in a Frame.io folder; the Versions menu keeps only Drop and Bring back; another version's own thumbnail is set in the Thumbnail row; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-minimal-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-version-caption-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js; the caption function and its jobs list are answered by the suite), no hosted credentials and no live data. Trial card, 18 Nov feedback item 4: each version's caption box has the card's Generate pill; the caption is written from that version's video and saved to that version only, never the card; an older caption function is cancelled at once; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-version-caption-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8b-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
