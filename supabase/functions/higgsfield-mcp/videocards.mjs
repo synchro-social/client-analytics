@@ -26,6 +26,24 @@ import { SAVE_REMINDER } from "./profile.mjs";
 export const MAX_VIDEOS = 30;
 export const MAX_FRAMEIO = 8;
 export const MAX_CHARS = 60_000;
+// The database answers at most 1000 rows per request, whatever .limit() asks for, so a
+// client with more calendar cards than that lost the rest without any error (the test
+// client has about 18,000 cards: its Video 1 to 4 cards were never read, and review_notes
+// said the work items and cards did not point at each other). Read every page, in a
+// stable order. `page(from, to)` returns a query for that row range.
+export const PAGE_ROWS = 1000;
+export const MAX_PAGES = 100;
+export async function readAllPages(page) {
+  const rows = [];
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const { data, error } = await page(i * PAGE_ROWS, (i + 1) * PAGE_ROWS - 1);
+    if (error) return { data: null, error };
+    const got = data || [];
+    rows.push(...got);
+    if (got.length < PAGE_ROWS) return { data: rows, error: null };
+  }
+  return { data: null, error: { message: "more rows than can be read in one call" } };
+}
 export const SYNCVIEW = "https://syncview.synchrosocial.com";
 
 const clean = (v) => String(v == null ? "" : v).trim();
