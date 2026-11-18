@@ -83,6 +83,9 @@ function world({ linked = true, crosswalkInFlight = false, unlooked = false } = 
     _prodComments: { readCanonical: async () => {} },
     _prodProjectCanonicalCardComments: async () => { state.projections = (state.projections || 0) + 1; state.looked = true; view = reload(); return true; },
     _calNotesWarm: () => ctx._prodProjectCanonicalCardComments('calendar', 'card-1'),
+    // Trial version card step 8: a deleted change note asks trial-reels to withdraw that change. Fire and forget, and
+    // a no-op on a card that is not a v2 trial card (this one), so the stub only counts the calls.
+    svTrialChangeWithdraw: () => { state.withdrawCalls = (state.withdrawCalls || 0) + 1; },
   };
   ctx.window = ctx;
   vm.createContext(ctx);

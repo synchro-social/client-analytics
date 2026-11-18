@@ -1933,7 +1933,7 @@
         .trl-sbtn:hover:not([disabled]) { border-color: var(--text-secondary); }
         .trl-sbtn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
         .trl-sbtn[disabled] { opacity: 0.5; cursor: not-allowed; }
-        .trl-sbtn-primary:not([disabled]) { background: var(--text-primary); color: var(--bg, #fff); border-color: var(--text-primary); }
+        .trl-sbtn-primary:not([disabled]) { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .trl-sbtn-trial:not([disabled]) { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); border-color: transparent; }
         .trl-strip-line { font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
         .trl-strip-line[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
@@ -1967,14 +1967,14 @@
         .trl-pip[data-l="for-smm-approval"] { background: var(--cal-status-for-smm-approval-bg); }
         .trl-pip[data-l="on-trial"] { background: var(--cal-status-scheduled-bg); }
         @media (max-width: 600px) { .trl-v2 > .trl-grid { display: none; } .trl-v2 > .trl-pips { display: flex; } }
-        .trl-sheet-wrap { position: fixed; inset: 0; z-index: 1200; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; }
-        .trl-sheet { width: 100%; max-height: 70vh; overflow: auto; background: var(--surface-raised); border-radius: 14px 14px 0 0; padding: 12px 14px 18px; box-shadow: var(--shadow-lg, 0 -4px 20px rgba(0,0,0,.2)); }
+        .trl-sheet-wrap { position: fixed; inset: 0; z-index: 1200; background: var(--trl-scrim); display: flex; align-items: flex-end; }
+        .trl-sheet { width: 100%; max-height: 70vh; overflow: auto; background: var(--surface-raised); border-radius: 14px 14px 0 0; padding: 12px 14px 18px; box-shadow: var(--shadow-lg); }
         .trl-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 700; font-size: 14px; color: var(--text-primary); }
         .trl-sheet-x { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: none; font: inherit; color: var(--text-primary); cursor: pointer; }
         .trl-sheet .trl-grid { font-size: 13px; }
         .trl-sheet .trl-grid th, .trl-sheet .trl-grid td { padding: 8px 6px; }
         /* Step 7 (plan 4.3): the grid in a small popover on Month and Week. */
-        .trl-mk-pop { position: fixed; z-index: 1150; width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--shadow-md, 0 4px 14px rgba(0,0,0,.15)); pointer-events: none; }
+        .trl-mk-pop { position: fixed; z-index: 1150; width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--shadow-md); pointer-events: none; }
         .trl-mk-pop[hidden] { display: none; }
         .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }

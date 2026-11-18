@@ -534,6 +534,25 @@ jobs:
           Trial reels timing: the winner toast shows on the click, and a card set to Posted shows On trial in about a second|node test/trial-reels-timing-browser.js
           Trial reels switched on for everyone: non-trial cards unchanged on the client link, and Kasper's queue not held back by the trial reads|node test/trial-reels-everyone-browser.js
           Trial reels, many clients in one read: one Kasper queue load makes one trial-reels request, an old function falls back to one per client, and a 429 is retried after Retry-After|node test/trial-reels-batch-browser.js
+          A carousel on Kasper's board says so and opens in Drive from the card|node test/review-stage-kasper-carousel-browser.js
+          Trial card polish (items 3, 4, 5): one quiet trial line, compact rows (1440 and 390)|node test/trial-polish-compact-browser.js
+          Trial card polish (item 2): a trial starts from the card's own In Progress pills|node test/trial-polish-normal-start-browser.js
+          Trial card polish (item 7): the Trial reels switch shows only to the listed staff|node test/trial-polish-switch-gate-browser.js
+          Trial card polish (items 1 and 6): the card's own link is Version A|node test/trial-polish-version-a-browser.js
+          Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
+          Trial version card (step 4): Production mirrors the Calendar per version|node test/trial-step4-production-browser.js
+          Trial version card (step 5): pick the winner, each step reported, then winner_set|node test/trial-step5-card-browser.js
+          Trial version card (step 5 part 2): the Video row's Versions menu|node test/trial-step5-menu-browser.js
+          Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
+          Trial version card (step 5b): the editor's and designer's side in Production|node test/trial-step5b-editor-browser.js
+          Trial version card (step 5b part 2): Production list rows show each version's status|node test/trial-step5b-list-browser.js
+          Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
+          Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
+          Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
+          Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
+          Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js
+          Trial version card (step 8 part 3): deleting a change note withdraws that change|node test/trial-step8c-withdraw-browser.js
+          Trial version card (step 9): Post tab and Today treat a picked winner as an ordinary post|node test/trial-step9-post-today-browser.js
           LANES
 
 

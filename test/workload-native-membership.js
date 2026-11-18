@@ -6,6 +6,7 @@ const {pathToFileURL}=require('node:url');
 const {execFileSync}=require('node:child_process');
 const {extractFunction}=require('./helpers/extract-function');
 const root=path.resolve(__dirname,'..'), html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const {pinnedShow}=require('./helpers/pinned-source');
 const extract=(source,name)=>(source.includes('async function '+name+'(')?'async ':'')+extractFunction(source,name);
 let checks=0;
 function ok(value,message){assert.ok(value,message);checks++;}
@@ -489,9 +490,13 @@ const CACHED_ROW={id:'warm',isSubIssue:true,workloadSource:'native',
   ok(!/saved work day/i.test(clean.context.planStatusEl.textContent),
    'and nothing about missing work days is rendered');
   // 5. THE COUNTERFACTUAL, against the actual pre-fix source. Same drift, same
-  //    state, the renderer as it shipped at 996d61f5 -- and the sentence the
+  //    state, the renderer as it shipped before the fix -- and the sentence the
   //    board showed instead. This is the negative control for the whole block.
-  const prefix=execFileSync('git',['show','996d61f5:index.html'],{cwd:root,encoding:'utf8',maxBuffer:8e6});
+  //    It was pinned at branch commit 996d61f5, which main squashed (87283f927)
+  //    and which did not survive the move to GitLab; 14fb430a is that squash's
+  //    parent on main, the renderer as it shipped. pinnedShow reads git when the
+  //    commit is in the clone and test/fixtures/pinned-source otherwise.
+  const prefix=pinnedShow('14fb430afd82471ba6f875ccd460ca304fa0721f','index.html');
   const before={wlState:{backgroundError:null,planStatus:'ready',linearMetadataStatus:'ready',
    linearMetadataWithheldOnly:0,excluded:null},
    el:{hidden:true,className:'',textContent:''},Number,String};
@@ -603,7 +608,7 @@ const CACHED_ROW={id:'warm',isSubIssue:true,workloadSource:'native',
   await assert.rejects(stale.context.wlLoadSnapshot(false,{issues:[{id:'ancient'}],fetchedAt:1}));checks++;
   ok(stale.state.issueSnapshot.length===0,'A6: an out-of-TTL cached board is never presented as current');
  }
- const baseline=execFileSync('git',['show','99d31c815de3e1a46deeb01c45c09bf2937040ad:index.html'],{cwd:root,encoding:'utf8',maxBuffer:8e6});
+ const baseline=pinnedShow('99d31c815de3e1a46deeb01c45c09bf2937040ad','index.html');
  const baselineCalls=[];const old={wlReadCache:()=>null,_wlV2Ready:()=>true,LINEAR_ISSUES_WEBHOOK:'https://fixture.invalid/legacy',wlWriteCache:()=>{},Date,
  fetch:async url=>{baselineCalls.push(url);return {ok:true,json:async()=>({issues:[]})};}};
  vm.createContext(old);vm.runInContext(extract(baseline,'loadLinearIssues'),old);await old.loadLinearIssues(true);

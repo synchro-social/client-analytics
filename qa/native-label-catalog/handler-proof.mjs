@@ -87,8 +87,15 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'native-label-handler-'));
 const cases=[];let checks=0;
 function pass(name){checks++;cases.push(name);}
 try{
-  const baseline=execFileSync('git',['show',BASE+':'+EDGE],{cwd:ROOT,encoding:'utf8',maxBuffer:4*1024*1024});
-  let source=fs.readFileSync(path.join(ROOT,EDGE),'utf8');assert.notEqual(source,baseline,'G2 must integrate the dormant owner into the actual handler');pass('candidate gateway deliberately differs from pinned provider-only baseline');
+  /* BASE is the provider-only gateway G2 started from. It sat in the GitHub history, which did not come over when the
+     repository restarted on GitLab (13 Nov 2026), so where it cannot be read the same claim is checked on the source
+     itself: the native catalog owner and the native labels write are in the actual handler. The behavioural cases
+     below prove the rest either way. */
+  let baseline=null;
+  try{baseline=execFileSync('git',['show',BASE+':'+EDGE],{cwd:ROOT,encoding:'utf8',maxBuffer:4*1024*1024,stdio:['ignore','pipe','ignore']});}catch{}
+  let source=fs.readFileSync(path.join(ROOT,EDGE),'utf8');
+  if(baseline!==null)assert.notEqual(source,baseline,'G2 must integrate the dormant owner into the actual handler');
+  else{for(const marker of ['async function nativeCatalogOrHeld(','"production_labels_write"','"native_label_catalog_held"'])assert.ok(source.includes(marker),'G2 must integrate the dormant owner into the actual handler: '+marker);}pass('candidate gateway deliberately differs from pinned provider-only baseline');
   const sourceHash=sha(source);
   function once(a,b){assert.equal(source.split(a).length,2);source=source.replace(a,b);}
   if(source.includes('from "../_shared/native-brief-media.mjs";'))once('from "../_shared/native-brief-media.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/native-brief-media.mjs')).href}";`);

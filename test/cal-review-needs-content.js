@@ -404,6 +404,7 @@ const ALL_EXEMPT = {
   _writeUiAdoptReplayStatus: "adopts the gateway's CURRENT native row into the card shadow -- authoritative state, not a person's choice",
   _writeUiApplyJournalEdits: 'replays edits that were gated when they were staged -- KNOWN GAP for entries journaled before the gate existed, a finite historical population',
   _writeUiLegacyReconcileCommittedTweak: 'restores gate.intended_status recorded by a gated path after the gateway confirmed it',
+  _calPillBadgeHtml: "renders the card's status badge; sets video_status to N/A only on a throwaway Object.assign copy (an image carousel has no video) to compute the label, and writes nothing to the card",
 };
 ok(allWriters.size >= Object.keys(GATED).length + Object.keys(ALL_EXEMPT).length - 2,
   'the prefix-free roster actually found the writers (' + allWriters.size + ')');

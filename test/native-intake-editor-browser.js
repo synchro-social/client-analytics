@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {extractFunction}=require('./helpers/extract-function');
+const {pinnedShow}=require('./helpers/pinned-source');
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const base='69ae5d338486bd8084e6bbdbe65be1c44f63dbe1';
 /*
@@ -21,13 +22,31 @@ const base='69ae5d338486bd8084e6bbdbe65be1c44f63dbe1';
  * longer history.
  */
 const gatewayBase='8a63649b261f09dcf140dd9c0de6e0d5c8fdd6f8';
-const oldHtml=execFileSync('git',['show',base+':index.html'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
-const oldGateway=execFileSync('git',['show',base+':supabase/functions/production-write/index.ts'],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024});
-const gatewaySymbolSource=execFileSync('git',['show',gatewayBase+':supabase/functions/production-write/index.ts'],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024});
+/*
+ * `base` and the two native-attribution commits below were commits of one feature branch that main squashed
+ * (87283f927). They were reachable on GitHub and did not come over when the repository restarted on GitLab
+ * (13 Nov 2026), and the history backup holds only what was on a branch, so their bytes are gone. Where they
+ * cannot be read, the comparisons that need them are made against the GitLab snapshot instead (db3bf24, the
+ * tree of GitHub main at f227e6ae1, on which this suite ran green). That is a whole-symbol equality with no
+ * accounted regions, so it is stricter, not looser; every accounted block below is still found exactly once.
+ * The other pins are read through test/helpers/pinned-source.js (git, or a committed extract).
+ */
+const SNAPSHOT='db3bf2419';
+let historicBase=true;
+try{pinnedShow(base,'supabase/functions/production-write/index.ts');pinnedShow('ecb6db5f76ce142193ae589dc6ccb55e4693c11e','supabase/functions/production-write/index.ts');}catch{historicBase=false;}
+const oldHtml=historicBase?pinnedShow(base,'index.html'):null;
+const oldGateway=historicBase?pinnedShow(base,'supabase/functions/production-write/index.ts'):null;
+const snapshotGateway=historicBase?null:execFileSync('git',['show',SNAPSHOT+':supabase/functions/production-write/index.ts'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
+const gatewaySymbolSource=pinnedShow(gatewayBase,'supabase/functions/production-write/index.ts');
 const gateway=fs.readFileSync(path.join(root,'supabase/functions/production-write/index.ts'),'utf8');
 let checks=0;
 function pass(label){checks++;console.log('ok '+label);}
-assert.equal(extractFunction(html,'_calLegacyVideoEditorPool').replace('_calLegacyVideoEditorPool','_calNativeVideoEditorPool'),extractFunction(oldHtml,'_calNativeVideoEditorPool'));
+if(historicBase){
+ assert.equal(extractFunction(html,'_calLegacyVideoEditorPool').replace('_calLegacyVideoEditorPool','_calNativeVideoEditorPool'),extractFunction(oldHtml,'_calNativeVideoEditorPool'));
+}else{
+ const snapshotFragment=execFileSync('git',['show',SNAPSHOT+':src/index/170-calendar-links-status.js.part'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
+ assert.equal(extractFunction(html,'_calLegacyVideoEditorPool'),extractFunction(snapshotFragment,'_calLegacyVideoEditorPool'));
+}
 pass('provider browser loader body remains exact');
 for(const symbol of ['intakeAssigneePool','assertEligibleAssignee']) {
  assert.equal(extractFunction(gateway,symbol),extractFunction(gatewaySymbolSource,symbol));pass(symbol+' remains exact');
@@ -199,7 +218,7 @@ assert.equal(currentIntake.split(legacyGuard).length,2);
 // Account for its exact three handler additions, retaining the whole-handler
 // equality check around them rather than waiving unrelated intake drift.
 const namingRelease='70715496a44e7120f0b819deafdb84cd62d78f9b';
-const namedGateway=execFileSync('git',['show',namingRelease+':supabase/functions/production-write/index.ts'],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024});
+const namedGateway=pinnedShow(namingRelease,'supabase/functions/production-write/index.ts');
 const namedIntake=extractFunction(namedGateway,'handleIntakeCreate');
 function pinnedSlice(start,end){const a=namedIntake.indexOf(start),b=namedIntake.indexOf(end,a);assert(a>=0&&b>a);return namedIntake.slice(a,b);}
 let intakeWithoutNaming=currentIntake;
@@ -227,8 +246,7 @@ intakeWithoutNaming=intakeWithoutNaming.replace(namedIntent,namedIntent.replace(
 const thumbnailRelease='2c87a9430805ff74e24bccdb4ed2d04b34c6b1a0';
 const preThumbnailRelease='b42f7025189344aad1bef5acab6b91973c5ae34c';
 function pinnedIntake(sha){
- return extractFunction(execFileSync('git',['show',sha+':supabase/functions/production-write/index.ts'],
-  {cwd:root,encoding:'utf8',maxBuffer:4*1024*1024}),'handleIntakeCreate');
+ return extractFunction(pinnedShow(sha,'supabase/functions/production-write/index.ts'),'handleIntakeCreate');
 }
 const thumbnailIntake=pinnedIntake(thumbnailRelease),preThumbnailIntake=pinnedIntake(preThumbnailRelease);
 function boundedSlice(source,start,end){
@@ -256,9 +274,9 @@ function attributionCallLine(sha){
  assert.equal(lines.length,1,'native attribution call-site must be unique');
  return lines[0];
 }
-const nativeAttributionAfter=attributionCallLine(nativeAttributionRelease);
-const nativeAttributionBefore=attributionCallLine(preNativeAttributionRelease);
-assert.notEqual(nativeAttributionAfter,nativeAttributionBefore);
+const nativeAttributionAfter=historicBase?attributionCallLine(nativeAttributionRelease):null;
+const nativeAttributionBefore=historicBase?attributionCallLine(preNativeAttributionRelease):null;
+if(historicBase)assert.notEqual(nativeAttributionAfter,nativeAttributionBefore);
 // New native rows have a known empty label set. Account for this exact bounded
 // initialization while retaining whole-handler equality for every other line.
 const nativeLabelInitialization=`      linear_raw: {
@@ -266,9 +284,11 @@ const nativeLabelInitialization=`      linear_raw: {
         ...(nativeEpochByTeam[team] ? { issue: { labelIds: [], labels: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } : {}),
       },`;
 assert.equal(intakeWithoutNaming.split(nativeLabelInitialization).length,2);
-intakeWithoutNaming=intakeWithoutNaming.replace(nativeLabelInitialization,nativeAttributionAfter);
-assert.equal(intakeWithoutNaming.split(nativeAttributionAfter).length,2);
-intakeWithoutNaming=intakeWithoutNaming.replace(nativeAttributionAfter,nativeAttributionBefore);
+if(historicBase){
+ intakeWithoutNaming=intakeWithoutNaming.replace(nativeLabelInitialization,nativeAttributionAfter);
+ assert.equal(intakeWithoutNaming.split(nativeAttributionAfter).length,2);
+ intakeWithoutNaming=intakeWithoutNaming.replace(nativeAttributionAfter,nativeAttributionBefore);
+}
 // OPEN_REPAIRS 254: after each native commit the gateway links the EXISTING
 // card's empty deliverable slots itself (card-link.mjs). Account for exactly
 // those lines, each present once, and keep the rest of the handler frozen.
@@ -304,8 +324,9 @@ for(const [now,was] of [
  assert.equal(intakeWithoutNaming.split(now).length,2,'"Not assigned" block must appear exactly once: '+now.slice(0,60));
  intakeWithoutNaming=intakeWithoutNaming.replace(now,was);
 }
-assert.equal(intakeWithoutNaming.replace(materializationBlock,'').replace(materializationField,'')
+if(historicBase)assert.equal(intakeWithoutNaming.replace(materializationBlock,'').replace(materializationField,'')
  .replace(legacyParameter,'').replace(legacyGuard,''),extractFunction(oldGateway,'handleIntakeCreate'));
+else assert.equal(extractFunction(gateway,'handleIntakeCreate'),extractFunction(snapshotGateway,'handleIntakeCreate'),'handleIntakeCreate equals the GitLab snapshot exactly');
 pass('#1361 survives the lift as an accounted block, with the whole-handler equality check intact around it');
 const intentSelector=currentIntake.slice(currentIntake.indexOf('  const intakeFields'),currentIntake.indexOf('  const rootManifest'))
  .replace('(input: JsonMap, keys: string[]): JsonMap','(input, keys)');
@@ -344,8 +365,10 @@ for(const [label,teams,epochs,items,count] of [
 // Existing-card options gained a separate capability after the intake picker.
 // Keep its entire old authorization prefix and response contract pinned; only
 // the reviewed capability lookup and eligible-roster provider are different.
-const oldOptions=extractFunction(oldGateway,'handleAssigneeOptions');
 const currentOptions=extractFunction(gateway,'handleAssigneeOptions');
+if(!historicBase)assert.equal(currentOptions,extractFunction(snapshotGateway,'handleAssigneeOptions'),'handleAssigneeOptions equals the GitLab snapshot exactly');
+const oldOptions=historicBase?extractFunction(oldGateway,'handleAssigneeOptions'):null;
+if(historicBase){
 const capabilityStart=currentOptions.indexOf('  const assignment = await existingAssignmentContext(');
 const oldResponse=oldOptions.indexOf('  return json({');
 const currentResponse=currentOptions.indexOf('  return json({');
@@ -354,6 +377,7 @@ assert.equal(currentOptions.slice(0,capabilityStart),oldOptions.slice(0,oldRespo
 assert.equal(currentOptions.slice(currentResponse).replace(
  'existingAssignmentOptions(supabase, team, clean(assignment.epoch))',
  'mappedCreateAssignees(supabase, team)'),oldOptions.slice(oldResponse));
+}
 pass('existing-card options preserve exact authorization and response around the separate assignment capability');
 function world(result) {
  const context={console,Set,Number,JSON,Error,CAL_SUPABASE_URL:'https://synthetic.invalid',CAL_SUPABASE_ANON_KEY:'synthetic',
