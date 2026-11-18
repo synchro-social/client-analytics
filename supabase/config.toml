@@ -284,3 +284,6 @@ verify_jwt = false
 # Weekly analytics snapshot (step 3): posts each built message in the client's private Slack channel; OFF by default (runtime flag analytics_weekly_slack_post); x-analytics-collect-key checked in code; pg_cron on Mondays.
 [functions.analytics-weekly-slack-post]
 verify_jwt = false
+
+[functions.read-feed]
+verify_jwt = false
