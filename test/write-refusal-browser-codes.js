@@ -57,22 +57,7 @@ function ok(condition, message) {
   const sql = fs.readFileSync(path.join(ROOT, 'migrations/2026-09-24-refusal-receipt-browser-codes.sql'), 'utf8');
   const listed = [...sql.match(/check \(code in \(([\s\S]+?)\)\);/)[1].matchAll(/'([a-z0-9_]+)'/g)].map(m => m[1]).sort();
   const want = [...new Set([...REFUSAL_CODES, ...BROWSER_REFUSAL_CODES])].sort();
-  /* Later migrations widen the rule by OR-ing single codes onto it rather than
-     re-typing the list (20260928060000 added network_failure, which is on
-     neither list on purpose; 20261118120000 the two trial version card codes).
-     The admitted set is the 09-24 list plus every such widening, and it must be
-     exactly gateway + browser codes, plus network_failure. */
-  const smDir = path.join(ROOT, 'supabase/migrations');
-  const widened = [];
-  for (const f of fs.readdirSync(smDir).filter(f => f.endsWith('.sql')).sort()) {
-    const s = fs.readFileSync(path.join(smDir, f), 'utf8');
-    if (!/receipts_v1_code_check/.test(s)) continue;
-    for (const m of s.matchAll(/\) or code = ''([a-z0-9_]+)''\)/g)) widened.push(m[1]);
-  }
-  const NOT_LISTED = ['network_failure'];
-  const admitted = [...new Set([...listed, ...widened])].sort();
-  ok(JSON.stringify(admitted) === JSON.stringify([...new Set([...want, ...NOT_LISTED])].sort()),
-    `the migrations admit exactly gateway + browser codes (+ ${NOT_LISTED.join(', ')})`);
+  ok(JSON.stringify(listed) === JSON.stringify(want), 'the migration admits exactly gateway + browser codes');
   const original = fs.readFileSync(path.join(ROOT,
     'supabase/migrations/20260913044451_write_refusal_diagnostics_preparation.sql'), 'utf8');
   const before = [...original.match(/code = any\(array\[([^\]]+)\]/)[1].matchAll(/'([a-z0-9_]+)'/g)].map(m => m[1]);
