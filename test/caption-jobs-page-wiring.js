@@ -23,9 +23,9 @@ for (const f of ['src/index/100-onboarding-staff-controls.js.part', 'src/index/1
 const reads = C180.match(/fetch\(CAPTION_JOB_STATUS_URL[^\n]*\n/g) || [];
 ok(reads.length === 1, 'one status read');
 ok(/cache: 'no-store'/.test(reads[0]) && /_syncviewEfHeaders\(\{ Accept: 'application\/json' \}, CAPTION_JOB_STATUS_URL\)/.test(reads[0]) && !/_t=/.test(reads[0]), 'the status read is uncached, carries the staff headers and has no cache-buster');
-// cancel: three places, all with staff headers and the same body
+// cancel: four places (the fourth, 18 Nov: a trial version's job an older function took), all with staff headers and the same body
 const posts = C180.match(/fetch\(CAPTION_JOB_UPDATE_URL[\s\S]{0,260}?cancel_requested: true \}\)/g) || [];
-ok(posts.length === 3, 'three cancel sends (user cancel, cancel grace, stale timeout), got ' + posts.length);
+ok(posts.length === 4, 'four cancel sends (a version job an older function took, user cancel, cancel grace, stale timeout), got ' + posts.length);
 for (const p of posts) ok(/_syncviewEfHeaders\(\{ 'Content-Type': 'application\/json' \}, CAPTION_JOB_UPDATE_URL\)/.test(p) && /JSON\.stringify\(\{ jobId: job\.jobId, cancel_requested: true \}\)/.test(p), 'a cancel send keeps its body and carries the staff headers');
 ok(!/CAPTION_JOB_UPDATE_URL, \{ method: 'POST', headers: \{ 'Content-Type'/.test(C180), 'no cancel send is left with bare headers');
 ok(/_syncviewEfHeaders/.test(C180.split('\n').slice(0, 30).join('\n')), 'the header helper is imported from the flags fragment');
