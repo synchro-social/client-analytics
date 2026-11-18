@@ -176,6 +176,14 @@ const backgroundRedraw = page => page.evaluate(() => {
     expect(await page.locator('.prod-detail-title').count() === 1 && !(await page.locator('.prod-title-input').count()), 'Escape closes the box and stays on the issue');
     expect(/Video 1 — Slow typed name/.test(await page.locator('.prod-detail-title').innerText()), 'and the old name is back');
 
+    // The same with no redraw in between (the page skips a redraw whose markup has not changed).
+    await page.click('.prod-detail-title');
+    await page.waitForSelector('.prod-title-input');
+    await page.keyboard.type('y');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    expect(!(await page.locator('.prod-title-input').count()) && (await page.locator('.prod-detail-title').innerText()).trim() === 'Video 1 — Slow typed name', 'Escape with no redraw in between also puts the whole title back');
+
     // Clicking out still saves (the person's own blur is a save).
     await page.click('.prod-detail-title');
     await page.waitForSelector('.prod-title-input');

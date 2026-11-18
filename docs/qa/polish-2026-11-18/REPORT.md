@@ -134,7 +134,8 @@ Not touched: the trial-version card and "Video 2 — TEST2".
 
 ### Review boards
 
-**15. Kasper's board with an empty queue: the list is cut off at the top and jumps side to side. Broken (layout).**
+**15. Kasper's board with an empty queue: the list is cut off at the top. Broken (layout).**
+- Correction, phase 2: the "jumps side to side" part below was a misreading of two side-by-side screenshots. The list does not move; only the cut-off top is real.
 - Did: opened Kasper's board while it said "0 cards to review". Chromium, desktop.
 - Saw: a tall white list of recent cards is centred in a space a third of its height, so its top
   starts 526 px above the page and can never be scrolled into view; the first rows are simply
@@ -158,7 +159,7 @@ Not touched: the trial-version card and "Video 2 — TEST2".
 ## Top 10, in order
 
 1. Issue rename saves a half-typed name (1).
-2. Kasper's empty board: list cut off at the top and jumping (15).
+2. Kasper's empty board: list cut off at the top (15).
 3. Right-click on a comment offers to delete the issue (2).
 4. Notify client button moves after a view switch (9).
 5. Month view opens with today off the screen (10).
@@ -178,3 +179,9 @@ test issue VID-13366.
 
 About 75 minutes of wall-clock and roughly 80 tool calls on Fable 5.2 at medium effort. WebKit was
 not in the container and was installed for this session (browser plus system libraries).
+
+## Phase 2 (same day): what was fixed
+
+The supervisor picked findings 1 to 6 (wording: the tab label, "Native comment", the feedback sentence), 9 to 12 and 15.
+All are built on branch `polish-fixes` and described in `docs/ops/OPEN_REPAIRS.md` entry 727, with three browser tests
+that fail on `main`. Left alone: the client link's "Sheet" tab name (14, Sidney decides), and 7, 8, 13, 16, 17, 18.

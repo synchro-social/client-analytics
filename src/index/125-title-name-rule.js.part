@@ -275,6 +275,11 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         if (!edit) return;
         _prodTitleEdit = null;
         _prodTitleEditCommit(edit.id, save ? edit.value : null);
+        /* Put the title back by hand as well. The page skips a redraw whose
+           markup equals the last one it drew, and the box was painted over
+           that markup: with no redraw in between, cancelling (or saving an
+           unchanged name) left "Video 1 —" and an empty box on screen. */
+        _prodTitlePaint(edit.id);
     }
     function _prodTitleEditKey(ev, input) {
         ev.stopPropagation();
