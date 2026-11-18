@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 73 |
-| Main-push plus manual-dispatch paths | 68 |
+| Deployable function slugs | 74 |
+| Main-push plus manual-dispatch paths | 69 |
 | Manual-dispatch-only paths | 3 |
 | No CI deploy path | 4 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -76,6 +76,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `pto` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-pto](../../.github/workflows/deploy-pto-edge-functions.yml) | main push (auto, in order)<br>workflow_dispatch | `_shared/staff-role-auth.ts` | `pto/policy.js` |
 | `quiz-capture` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
 | `quiz-leads-list` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
+| `read-feed` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `read-feed/logic.mjs` |
 | `roster-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `roster-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `sample-review-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
