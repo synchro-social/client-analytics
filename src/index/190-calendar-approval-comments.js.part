@@ -1599,14 +1599,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const dateStr = p.scheduled_date
             ? _calParseIso(String(p.scheduled_date).slice(0, 10)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
             : 'Unscheduled';
-        const linkify = (u) => {
+        /* Polish audit 18 Nov 2026, finding 12: a link reads "Open video", not
+           the raw address (the address is the tooltip); a field with nothing in
+           it is left out instead of shown as a dash; the button names the view
+           by the name on its tab ("Sheet", not "Organizer"). */
+        const linkRow = (label, u, text) => {
             const v = String(u || '').trim();
-            if (!v) return '<span class="empty">—</span>';
-            return `<a href="${_calEscAttr(v)}" target="_blank" rel="noopener">${_calEsc(v)}</a>`;
+            if (!v) return '';
+            return `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val"><a href="${_calEscAttr(v)}" target="_blank" rel="noopener" title="${_calEscAttr(v)}">${text}</a></div></div>`;
         };
-        const valOrEmpty = (v) => {
-            const s = String(v || '').trim();
-            return s ? _calEsc(s) : '<span class="empty">—</span>';
+        const textRow = (label, v) => {
+            const t = String(v || '').trim();
+            return t ? `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${_calEsc(t)}</div></div>` : '';
         };
         box.innerHTML = `
             ${thumb ? `<div class="cal-preview-thumb"><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
@@ -1617,15 +1621,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 </div>
                 <div class="cal-preview-meta">${_calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
                 ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                <div class="cal-preview-row"><div class="cal-preview-label">Asset URL</div><div class="cal-preview-val">${linkify(p.asset_url)}</div></div>
-                <div class="cal-preview-row"><div class="cal-preview-label">Thumbnail URL</div><div class="cal-preview-val">${linkify(p.thumbnail_url)}</div></div>
-                <div class="cal-preview-row"><div class="cal-preview-label">Caption</div><div class="cal-preview-val">${valOrEmpty(p.caption)}</div></div>
-                <div class="cal-preview-row"><div class="cal-preview-label">CTA</div><div class="cal-preview-val">${valOrEmpty(p.cta)}</div></div>
+                ${linkRow('Video', p.asset_url, 'Open video')}
+                ${linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
+                ${textRow('Caption', p.caption)}
+                ${textRow('Call to action', p.cta)}
             </div>
             <div class="cal-preview-foot">
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview();openCalComments('${_calEscAttr(p.id)}')">Notes${_calOpenCommentCount(p) ? ` · ${_calOpenCommentCount(p)} open` : ''}</button>
-                <button class="cal-btn cal-btn-primary" onclick="editInOrganizerFromPreview('${_calEscAttr(p.id)}')">Edit in Organizer</button>
+                <button class="cal-btn cal-btn-primary" onclick="editInOrganizerFromPreview('${_calEscAttr(p.id)}')">Open in Sheet</button>
             </div>
         `;
         ovl.classList.add('open');

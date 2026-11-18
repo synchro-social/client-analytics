@@ -675,6 +675,7 @@
     "qa-drag-to-front-reorders.js",
     "qa-harness-routes-like-production.js",
     "read-fallbacks-retired.js",
+    "read-feed.js",
     "reconcile-tolerates-deleted-issue.js",
     "repo-identity-exposure-moved-lines.js",
     "repo-identity-exposure.js",
@@ -2133,6 +2134,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks the second Kasper review layout behind its own switch: switch off, naming someone else, wrong shape, narrow windows are today's page; on, the list on the left with counts and bubbles and keyboard navigation, every part on stage with its own decisions, vertical and wide videos, Finish reviewing and Close card on the top row.",
       "reproduce": "node test/review-stage-kasper-layout2-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "polish-calendar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Polish audit 18 Nov 2026: the staff Calendar toolbar keeps its order after a view switch, Month opens with today on screen, the view is kept when the client's address is opened again, and the Month preview shows short links, no empty rows and Open in Sheet.",
+      "reproduce": "node test/polish-calendar-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "polish-kasper-empty-board-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Polish audit 18 Nov 2026: Kasper's board with nothing to review and 30 cards with the editors starts its card at the top and scrolls; a short list stays centred.",
+      "reproduce": "node test/polish-kasper-empty-board-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

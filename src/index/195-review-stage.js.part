@@ -502,8 +502,12 @@ svg{display:block;flex-shrink:0}
 .justnote{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;font-size:.76rem;font-weight:600;color:var(--text-secondary);transition:background .14s,color .14s}
 .justnote svg{width:12px;height:12px}
 .justnote:hover{background:var(--fill);color:var(--text-primary)}
-.recap{height:100%;display:flex;align-items:center;justify-content:center;padding:24px 0}
-.rc-card{width:min(100%,560px);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:36px 32px 28px;background:var(--deck);border:1px solid var(--deck-line);border-radius:18px;box-shadow:var(--shadow-stage);animation:rise .24s var(--ease)}
+/* The card is centred with auto margins, not align-items: a card taller than the space (Kasper's empty board lists
+   every card that is with the editors, 30 rows on 18 Nov 2026) used to be centred anyway, so its top third, the "All
+   caught up" heading included, sat above the page where no scroll could reach it. Auto margins centre it when there
+   is room and start it at the top when there is not, and the space scrolls. */
+.recap{height:100%;display:flex;padding:24px 0;overflow-y:auto;min-height:0;box-sizing:border-box}
+.rc-card{margin:auto;width:min(100%,560px);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:36px 32px 28px;background:var(--deck);border:1px solid var(--deck-line);border-radius:18px;box-shadow:var(--shadow-stage);animation:rise .24s var(--ease)}
 .rc-card .ei{width:52px;height:52px;border-radius:50%;background:var(--ok-soft-2);color:var(--ok-ink);display:flex;align-items:center;justify-content:center}
 .rc-card .ei svg{width:24px;height:24px}
 .rc-card h3{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:-.015em;text-wrap:balance}

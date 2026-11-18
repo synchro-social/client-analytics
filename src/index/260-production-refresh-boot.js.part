@@ -29,7 +29,7 @@ import {
 import { _ptoPrimeFlag } from './110-time-off.js';
 import { _srpState } from './112-smm-weekly-reports.js';
 import { _writeUiRefreshAuthority } from './120-calendar-flags-write-repair.js';
-import { _prodDetailTitleHtml } from './125-title-name-rule.js';
+import { _prodDetailTitleHtml, _prodTitleEditAfterRender, _prodTitleEditBeforeRender } from './125-title-name-rule.js';
 import { _calSetFocusRequest, _calSetPendingDeepLink, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
@@ -787,6 +787,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                Refresh buttons, the comment composer, the sidebar -- is covered
                by the general snapshot below. */
             const focusSnapshot = _prodCaptureFocus(root);
+            const titleEditFocus = _prodTitleEditBeforeRender(root, _prodState.view === 'detail' ? _prodOpenRowId() : null);
             _prodEnsureOverlays();
             _prodHideTip();
             _prodCaptureListScroll(root);
@@ -821,6 +822,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 root.__prodKey = prodKey;
             } finally {
                 _prodListRowBudget = Infinity;
+                _prodTitleEditAfterRender(root, titleEditFocus);
             }
             const list = root.querySelector('.prod-listwrap');
             if (list && _prodListDeferred.length) _prodListFill(list, _prodListDeferred);
@@ -1061,7 +1063,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     + navBtn(prev, 'prev', 'Previous sub-issue')
                     + navBtn(next, 'next', 'Next sub-issue');
             }
-            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodSetView(' + _jsAttrArg('list') + ')" title="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb" data-phone-issue-label="' + _calEscAttr(d ? _prodIssueDisplayLabel(d) : _prodState.view === 'batch' ? 'Batch' : 'Card') + '">'
+            return '<div class="prod-topbar prod-detail-top"><button class="prod-icon-btn" type="button" onclick="_prodLeaveDetail()" title="Back" data-prod-tip="Back">' + _prodIcon('back') + '</button><div class="prod-detail-crumb" data-phone-issue-label="' + _calEscAttr(d ? _prodIssueDisplayLabel(d) : _prodState.view === 'batch' ? 'Batch' : 'Card') + '">'
                 + '<button class="prod-crumb-link" type="button" data-prod-crumb-client="' + _calEscAttr(clientSlug) + '" data-prod-crumb-project="' + _calEscAttr(clientSlug) + '" onclick="_prodOpenProject(' + _jsAttrArg(clientSlug) + ')" data-prod-tip="Open project"><span style="font-size:12px">' + _prodProjectGlyph(clientSlug) + '</span><span>' + _calEsc(_prodDisplayClient(clientSlug)) + '</span></button>'
                 + (showParent ? '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">Issue</span><button class="prod-crumb-link" type="button" data-prod-crumb-batch="' + _calEscAttr(parent.id) + '" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodParentNameHTML(parent) + '</button>' : '')
                 + '<span class="prod-crumb-sep">' + _prodIcon('chevR') + '</span><span class="prod-crumb-kind">' + currentKind + '</span>' + currentId + '<span class="prod-crumb-title"' + _prodTitleAttrs(title) + '>' + _calEsc(title) + '</span></div>' + _prodOpenInCalendarHTML(d) + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + siblingNav + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenContextMenu(event,' + _jsAttrArg(ctxKind) + ',' + _jsAttrArg(ctxId) + ')" data-prod-tip="More options">' + _prodIcon('dots') + '</button></div>';

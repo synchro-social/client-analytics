@@ -17,13 +17,17 @@ const end = index.indexOf('function closeCalPreview()', start);
 const preview = start >= 0 && end > start ? index.slice(start, end) : '';
 
 ok(preview.length > 0, 'Calendar month/week preview is present');
+// Since the 18 Nov 2026 polish pass the preview shows a short link ("Open thumbnail", the address in the
+// tooltip) through linkRow, which escapes the address for the href and the title, and leaves an empty field out.
 ok(
-  /cal-preview-label">Thumbnail URL<\/div><div class="cal-preview-val">\$\{linkify\(p\.thumbnail_url\)\}/.test(preview),
+  /linkRow\('Thumbnail', p\.thumbnail_url, 'Open thumbnail'\)/.test(preview)
+    && /href="\$\{_calEscAttr\(v\)\}" target="_blank" rel="noopener" title="\$\{_calEscAttr\(v\)\}"/.test(preview),
   'Calendar month/week preview shows thumbnail_url through the safe clickable-link renderer'
 );
 ok(
-  preview.indexOf('linkify(p.asset_url)') < preview.indexOf('linkify(p.thumbnail_url)'),
-  'Thumbnail URL appears directly after Asset URL'
+  preview.indexOf("linkRow('Video', p.asset_url") > 0 && preview.indexOf("linkRow('Video', p.asset_url") < preview.indexOf("linkRow('Thumbnail', p.thumbnail_url"),
+  'the thumbnail link appears directly after the video link'
 );
+ok(/>Open in Sheet<\/button>/.test(preview) && !/Edit in Organizer/.test(preview), 'the button names the view as its tab does: Sheet');
 
 if (!process.exitCode) console.log('calendar-preview-thumbnail-link checks passed');

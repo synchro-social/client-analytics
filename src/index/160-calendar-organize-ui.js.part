@@ -231,7 +231,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const picker = !!mid.closest('.cal-toolbar.is-picker-shell');
             const phoneMore = _calPhoneClient() && document.getElementById('pocketCalMoreBody');
             if (phoneMore) phoneMore.prepend(node);
-            else mid.insertBefore(node, mid.querySelector('.cal-client-links') || mid.querySelector(picker ? '.cal-zoom' : '.cal-view-toggle'));
+            else {
+                /* The shell draws Organize FIRST, ahead of Notify client. Put
+                   back anywhere else, the row re-ordered itself after a trip to
+                   Month and the Notify client button moved 130px under the
+                   pointer (polish audit 18 Nov 2026, finding 9). */
+                let lead = document.getElementById('calNotifyClientBtn') || mid.querySelector('.cal-card-status');
+                while (lead && lead.parentElement !== mid) lead = lead.parentElement;
+                mid.insertBefore(node, lead || mid.querySelector('.cal-client-links') || mid.querySelector(picker ? '.cal-zoom' : '.cal-view-toggle'));
+            }
         }
     }
     /* ── Card status filter (STATE_OF_THINGS D3) ─────────────────────────
@@ -2465,6 +2473,31 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         calState.selected = new Set();
         calState.lastSel = null;
     }
+    /* Month opens with today's week on screen (polish audit 18 Nov 2026,
+       finding 10: the unscheduled strip filled the first screen and today sat
+       1278px down a 900px page). Once per entry into Month, only if the person
+       has not scrolled, and only as far as needed to show today's row; the
+       strip above it stays reachable by scrolling back up. It moves on the
+       first grid drawn, the loading skeleton included (the skeleton has the
+       loaded shape), so nothing moves again when the posts land. */
+    let _calMonthRevealSeq = 0;
+    function _calMonthRevealToday() {
+        const seq = ++_calMonthRevealSeq;
+        let tries = 0;
+        const step = () => {
+            if (seq !== _calMonthRevealSeq || calState.view !== 'month') return;
+            const cell = document.querySelector('#calBody .cal-month-cell.today');
+            if (!cell) {
+                if (++tries < 240) requestAnimationFrame(step);
+                return;
+            }
+            if ((window.scrollY || 0) > 2) return;
+            const r = cell.getBoundingClientRect();
+            const over = r.bottom + 12 - window.innerHeight;
+            if (over > 0) window.scrollBy(0, Math.ceil(over));
+        };
+        requestAnimationFrame(step);
+    }
     function onCalViewChange(v) {
         if (!['review','smmreview','organizer','month','week'].includes(v)) return;
         calState.view = v;
@@ -2492,6 +2525,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calRefreshOrganize();
         _calApplyZoom();
         _calRenderBody();
+        if (v === 'month') _calMonthRevealToday();
     }
 
     /* Append cache-busting tokens so a thumbnail re-fetches when its link (or the
@@ -4477,7 +4511,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         onCalTabRemove, onCalViewChange
     });
 export {
-  onCalClientChange, _notifyClientBtnHtml,
+  onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calRestoreLiveUi, _calRestoreScroll,
   _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calBlankPost,

@@ -587,7 +587,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
         }
         expect(m.over <= 0, `${tag}: overflows by ${m.over}px`);
         expect(!m.outside.length, `${tag}: tabs cut off: ${m.outside.join(',')}`);
-        const want = compactCase ? {} : { navFilmingPlans: ['Filming', 'Filming Plans'], navTiktokUpload: ['Post', 'Post'], navProd: ['Linear', 'SyncLinear'] };
+        const want = compactCase ? {} : { navFilmingPlans: ['Filming', 'Filming Plans'], navTiktokUpload: ['Post', 'Post'], navProd: ['Production', 'SyncLinear'] };
         for (const [id, [text, full]] of Object.entries(want)) {
           const s = m.short[id];
           expect(s.text === text, `${tag}: ${id} reads "${s.text}", expected "${text}"`);
