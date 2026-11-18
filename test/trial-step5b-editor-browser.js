@@ -6,7 +6,7 @@
  *   - the video sub-issue (Sidney, 18 Nov: "separate the trial from Assets"): Assets holds the normal assets only (its
  *     Deliverable file row is today's); right after it a small block headed "Trial" has one row per version (its
  *     letter, its link, its own video status); a row whose video waits for a fix carries "New cut ready", which sends
- *     version_new_cut for that version's video; "Which version did you fix? B · D" offers exactly the rows' own action;
+ *     version_new_cut for that version's video; each waiting row has its own (no "Which version did you fix?" line since 18 Nov);
  *     saving the same link says "Same link: press New cut ready" and writes nothing; Edit on the card's approved row
  *     asks first;
  *   - the thumbnail sub-issue gets a row per version for the designer: its own thumbnail status, "New thumbnail ready"
@@ -135,18 +135,19 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       `${label}: every version row shows its own video status (${rs.map((r) => r.slot + '=' + r.word).join(', ')})`);
     ok(by('B').buttons.includes('New cut ready') && by('D').buttons.includes('New cut ready') && !by('A').buttons.includes('New cut ready') && !by('C').buttons.includes('New cut ready'),
       `${label}: New cut ready only on the rows waiting for a video fix (B, D)`);
-    const which = await page.evaluate(() => { const n = document.querySelector('.trl-prod-which'); return n && n.offsetParent ? { text: n.textContent.replace(/\s+/g, ' ').trim(), btns: [...n.querySelectorAll('button')].map((b) => b.textContent.trim()) } : null; });
-    ok(which && /Which version did you fix\?/.test(which.text) && which.btns.join(',') === 'B,D', `${label}: "Which version did you fix?" offers B and D (${which && which.text})`);
+    // Sidney, 18 Nov: no "Which version did you fix?" line; each waiting row's own New cut ready is the one way.
+    const which = await page.evaluate(() => document.querySelectorAll('.trl-prod-which').length + (/Which version did you fix/.test((document.querySelector('.trl-prod-block') || {}).innerText || '') ? 1 : 0));
+    ok(which === 0, `${label}: the Trial block has no "Which version did you fix?" line (${which})`);
     T.calls = [];
     await page.locator('.prod-assets-list [data-trl-slot="B"] button', { hasText: 'New cut ready' }).click();
     await sleep(900);
     ok(T.calls.length === 1 && T.calls[0].action === 'version_new_cut' && T.calls[0].letter === 'B' && T.calls[0].part === 'video',
       `${label}: New cut ready on B's row sends version_new_cut B video (${JSON.stringify(T.calls.map((c) => [c.action, c.letter, c.part]))})`);
     T.calls = [];
-    await page.locator('.trl-prod-which button', { hasText: 'D' }).click();
+    await page.locator('.prod-assets-list [data-trl-slot="D"] button', { hasText: 'New cut ready' }).click();
     await sleep(900);
     ok(T.calls.length === 1 && T.calls[0].action === 'version_new_cut' && T.calls[0].letter === 'D' && T.calls[0].part === 'video',
-      `${label}: "Which version did you fix?" D is the row's own action (${JSON.stringify(T.calls.map((c) => [c.action, c.letter, c.part]))})`);
+      `${label}: New cut ready on D's row sends version_new_cut D video (${JSON.stringify(T.calls.map((c) => [c.action, c.letter, c.part]))})`);
     // Same link: says so, writes nothing.
     T.calls = [];
     await page.locator('.prod-assets-list [data-trl-slot="B"] .prod-asset-edit').click();

@@ -144,22 +144,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 + '<div class="prod-assets-head"><span class="prod-assets-title">Trial</span><span class="trl-prod-count">' + live + (live === 1 ? ' version' : ' versions') + '</span></div>'
                 + '<div class="prod-assets-list">' + rows + '</div></section>';
         };
-        /* Step 5b: a row's own status and the editor's action ("New cut ready", "New thumbnail ready"), and, when more than
-           one version waits for a fix, "Which version did you fix?" whose buttons are exactly the rows' own actions (L4). */
+        /* Step 5b: a row's own status and the editor's action ("New cut ready", "New thumbnail ready"). The line "Which
+           version did you fix?" (L4) was taken out on 18 Nov (Sidney): each waiting row's own action is the one way. */
         const pillHtml = (v, part) => v2 ? ' <span class="trl-prod-pw" data-l="' + _calEscAttr(_trlProdWord(v, part)) + '">' + _calEsc(_trlProdWord(v, part) || 'In Progress') + '</span>' : '';
         const fixWord = part => part === 'thumbnail' ? 'New thumbnail ready' : 'New cut ready';
         // Every v2 row keeps a cell for the action, empty where there is none, so the columns line up down the list.
         const fixHtml = (v, part) => !v2 ? '' : !(!h.readOnly && _trlProdWaitsFix(v, part)) ? '<span class="trl-prod-fix" aria-hidden="true"></span>'
             : '<button class="prod-assets-action trl-prod-fix" type="button" data-trl-fix="' + _calEscAttr(part + ':' + v.letter) + '"' + (e.fixing ? ' disabled' : '')
                 + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ',' + _jsAttrArg(part) + ')">' + fixWord(part) + '</button>';
-        const whichHtml = part => {
-            const waiting = v2 && !h.readOnly ? shape.versions.filter(v => _trlProdWaitsFix(v, part)) : [];
-            if (waiting.length < 2) return '';
-            return '<div class="prod-asset-row trl-prod-which" role="group" aria-label="Which version did you fix?"><span class="prod-asset-label">Which version did you fix?</span><span class="prod-asset-value">'
-                + waiting.map(v => '<button class="prod-assets-action trl-prod-which-v" type="button" aria-label="' + _calEscAttr(fixWord(part) + ': Version ' + v.letter) + '"' + (e.fixing ? ' disabled' : '')
-                    + ' onclick="return svTrialProdNewCut(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ',' + _jsAttrArg(part) + ')">' + _calEsc(v.letter) + '</button>').join('')
-                + '</span><span></span><span></span></div>';
-        };
         const cardL = shape.card_letter || ((shape.versions.find(v => v.on_card) || {}).letter) || 'A';
         if (h.graphics) {
             if (!v2 || !shape.graphic_deliverable_id || String(shape.graphic_deliverable_id) !== String(issue.id)) return null;
@@ -184,7 +176,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 return e.editing === slot ? row + _trlProdEditor(id, e, slot, 'the thumbnail link of Version ' + v.letter, 'Save Version ' + v.letter) : row;
             };
             return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
-                block: mainEdit => blockHtml(lockNote + whichHtml('thumbnail') + shape.versions.map(v => thumbRow(v, mainEdit)).join('') + failNote) };
+                block: mainEdit => blockHtml(lockNote + shape.versions.map(v => thumbRow(v, mainEdit)).join('') + failNote) };
         }
         // Only on the card's own video sub-issue: any other task of the card keeps today's row.
         if (String(shape.video_deliverable_id || '') !== String(issue.id)) return null;
@@ -245,7 +237,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const mainOk = ((main.part_words && main.part_words.video) || '') === 'Approved' && main.status !== 'winner';
             return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
                 editConfirm: mainOk ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
-                block: mainEdit => blockHtml(lockNote + whichHtml('video') + vs.map(v => v2Row(v, mainEdit)).join('') + failNote) };
+                block: mainEdit => blockHtml(lockNote + vs.map(v => v2Row(v, mainEdit)).join('') + failNote) };
         }
         const at = vs.indexOf(main);
         // H7: the card's row says it is the card's ("Version A, on the card"), and asks before an approved video's link

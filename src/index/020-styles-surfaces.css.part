@@ -2128,7 +2128,7 @@
         .trl-prod-v .trl-oncard { flex: none; font-size: 11px; font-weight: 600; color: var(--prod-strong); }
         @media (max-width: 600px) { .prod-asset-row.trl-prod-v { grid-template-columns: 1fr 136px auto; } }
         /* Step 5b: a version's own status on its row, its fix action ("New cut ready", "New thumbnail ready") in a column of
-           its own before Edit, and "Which version did you fix?" whose buttons are the rows' own actions. */
+           its own before Edit. */
         .trl-prod-pw { flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         .trl-prod-pw[data-l="Approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }
@@ -2147,8 +2147,6 @@
         .trl-prod-more { display: none; font-size: 11px; color: var(--text-secondary); }
         @media (max-width: 600px) { .trl-prod-roww .trl-prod-w-x { display: none; } .trl-prod-roww .trl-prod-more { display: inline; } }
         .prod-asset-row:has(> .trl-prod-fix) .prod-asset-state { justify-self: start; }
-        .trl-prod-which .prod-asset-value { display: flex; flex-wrap: wrap; gap: 6px; }
-        .trl-prod-which .trl-prod-which-v { min-width: 36px; border: 1px solid var(--prod-divider); border-radius: 6px; font-weight: 700; }
         @media (max-width: 600px) {
             /* On a phone the action takes its own line under the link (the state pill and Edit keep the first). */
             .prod-asset-row:has(> .trl-prod-fix) { grid-template-columns: 1fr auto auto; }

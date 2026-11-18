@@ -12,7 +12,7 @@
  * (docs/syncview-design/tests/lost-work-lib.js; fictional data). On a v2 trial card:
  *   - the video sub-issue's Assets box: every version row shows that version's own video status; the card's row reads
  *     "Deliverable file · Version A, on the card"; a row whose video waits for a fix carries "New cut ready", which sends
- *     version_new_cut for that version's video; "Which version did you fix? B · D" offers exactly the rows' own action;
+ *     version_new_cut for that version's video; each waiting row has its own (no "Which version did you fix?" line since 18 Nov);
  *     saving the same link says "Same link: press New cut ready" and writes nothing; Edit on the card's approved row
  *     asks first;
  *   - the thumbnail sub-issue gets a row per version for the designer: its own thumbnail status, "New thumbnail ready"
