@@ -113,7 +113,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       if (list5) { await list5.click(); await sleep(800); }
       await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
       const tabs = await page.evaluate(() => { const r = document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'); return r ? { n: r.querySelectorAll('.trl-tab').length, scrolls: r.scrollWidth > r.clientWidth || getComputedStyle(r).overflowX === 'auto' } : null; });
-      ok(tabs && tabs.n === 5 && tabs.scrolls && !(await wide(page)), `${label}: five tabs scroll sideways in their row, the page does not (${JSON.stringify(tabs)})`);
+      // Six buttons: the five versions and the + (18 Nov: with five versions it still offers the Frame.io folder, which gives existing versions their new cuts).
+      ok(tabs && tabs.n === 6 && tabs.scrolls && !(await wide(page)), `${label}: five tabs and the + scroll sideways in their row, the page does not (${JSON.stringify(tabs)})`);
     } else {
       const g = await page.evaluate(() => { const g = document.querySelector('.cal-card[data-pid="p_t1"] .trl-v2 > .trl-grid'), p = document.querySelector('.cal-card[data-pid="p_t1"] .trl-pips'); return { grid: !!(g && g.offsetParent), pips: !!(p && p.offsetParent) }; });
       ok(!g.grid && !g.pips, `${label}: on a wide screen the card shows no grid and no pips (17 Nov polish, item 4)`);

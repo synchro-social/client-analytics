@@ -7,8 +7,9 @@
  *   - a card that already carries a link no version has: "+ Add version" asks for Version B, and adding puts the card's
  *     link in as Version A first, then the new one as Version B;
  *   - with the A / B tabs on Version B, the pencil edits Version B's link (version_link_set for B), never the card's;
- *   - the Versions menu has no "Change ... link" and no "Add a version"; "Add from a Frame.io folder" says what the import
- *     does; a + right after the tabs adds the next letter;
+ *   - the Versions menu has no "Change ... link" and no "Add a version" (since 18 Nov it keeps only Drop: the Frame.io
+ *     folder is the +'s second choice); a + right after the tabs adds the next letter. Since 18 Nov the "+ Add version"
+ *     row is gone from a v2 card, so "Add" below is that +;
  *   - no page errors.
  */
 const { createTrialEnv, sleep } = require('./helpers/trial-polish-lib');
@@ -29,7 +30,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await sleep(1500);
     return true;
   };
-  const addLabel = (page) => page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-addbtn'); return b ? b.getAttribute('aria-label') : ''; });
+  const addLabel = (page) => page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add')].filter((x) => x.getClientRects().length).pop(); return b ? b.getAttribute('aria-label') : ''; });
+  // The + beside the tabs; with a version on the card it offers two choices, and "Paste a link" is the paste field.
+  const pressAdd = async (page) => {
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add')].filter((x) => x.getClientRects().length).pop(); if (b) b.scrollIntoView({ block: 'center' }); });
+    await sleep(300);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await sleep(400);
+    if (await page.$('.trl-add-pop')) { await page.locator('.trl-add-pop [role=menuitem]', { hasText: 'Paste a link' }).click(); await sleep(400); }
+  };
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const label = w + 'px';
     // (a) Switched on with no link; the link comes with the pencil.
@@ -49,8 +58,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     page = await open(w, h);
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     ok(/Version B/.test(await addLabel(page)), `${label}: with the card's link not yet a version, "+ Add version" asks for Version B (${await addLabel(page)})`);
-    await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-addbtn'); if (b) b.click(); });
-    await sleep(400);
+    await pressAdd(page);
     await typeInto(page, '.cal-card[data-pid="p_t1"] .trl-link-input', LINK('B'));
     await sleep(800);
     const adds = T.calls.filter((c) => c.action === 'version_add').map((c) => c.link);
@@ -74,14 +82,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-vmenu'); if (b) b.click(); });
     await sleep(400);
     const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu [role=menuitem]')].map((b) => b.textContent.trim()));
-    ok(!items.some((t) => /link$/.test(t)) && !items.includes('Add a version') && items.includes('Add from a Frame.io folder') && items.includes('Drop Version B'),
-      `${label}: the Versions menu has Drop and "Add from a Frame.io folder", no "Change ... link", no "Add a version" (${JSON.stringify(items)})`);
+    ok(items.join('|') === 'Drop Version B',
+      `${label}: the Versions menu has Drop only: no "Change ... link", no "Add a version", no Frame.io folder (${JSON.stringify(items)})`);
     await page.keyboard.press('Escape');
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     const plus = await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add'); return b && b.getClientRects().length ? b.getAttribute('aria-label') : ''; });
     ok(plus === 'Add Version C', `${label}: a + right after the tabs adds Version C (${plus})`);
-    await page.evaluate(() => { const b = document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add'); if (b) b.click(); });
-    await sleep(400);
+    await pressAdd(page);
     const addField = await page.evaluate(() => { const i = document.querySelector('.cal-card[data-pid="p_t1"] .trl-link-input'); return i ? i.getAttribute('aria-label') : ''; });
     ok(/Version C/.test(addField), `${label}: the + opens the paste field for Version C (${addField})`);
     ok(!errs.length, `${label}: no page errors (${errs.join(' | ')})`);

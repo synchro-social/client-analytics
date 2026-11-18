@@ -217,6 +217,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     await page.locator('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab-add').last().click();
     await sleep(500);
+    // 18 Nov: with a version on the card the + offers two choices; "Paste a link" is the paste row.
+    if (await page.$('.trl-add-pop')) { await page.locator('.trl-add-pop [role=menuitem]', { hasText: 'Paste a link' }).click(); await sleep(500); }
     ok(await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-link-input') === 1 && await vis(page, '.cal-card[data-pid="p_t1"] .trl-list .trl-v:not(.trl-add)') === 0,
       `${label}: Add opens only the paste row`);
     // The menu on the card's version: Drop is offered (part 3: it runs the drop swap behind the Q-T confirm,

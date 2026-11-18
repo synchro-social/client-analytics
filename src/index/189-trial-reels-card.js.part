@@ -878,6 +878,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _trlTabAddHtml(pid, post, shape) {
         const vs = shape.versions || [];
+        // Only a v2 card has the +: a card on the old rules keeps its list, with "+ Add version" and the folder beside it.
+        if (shape.rules !== 'v2') return '';
         const next = _trlAddNext(post, shape), folder = _trlImportOn(post, vs);
         if (!next && !folder) return '';
         // Sidney, 18 Nov: the Frame.io folder is the +'s second choice, never in the Versions menu. With one way to add
@@ -892,7 +894,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-add') { _calCloseStatusMenu(); return; }
         _calCloseStatusMenu();
         const post = _trlPost(pid), shape = post && _trlShape(post);
-        if (!shape || !btn) return;
+        if (!shape || !btn || shape.rules !== 'v2') return;
         const next = _trlAddNext(post, shape), folder = _trlImportOn(post, shape.versions || []);
         if (next && !folder) return svTrialEdit(pid, '+');
         if (!next && !folder) return;
@@ -908,7 +910,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
         const w = Math.min(270, window.innerWidth - 20);
-        menu.style.width = w + 'px';
+        // On the staff phone the menu is the house bottom sheet, at the sheet's own width.
+        if (!document.documentElement.classList.contains('sv-staff-phone')) menu.style.width = w + 'px';
         menu.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - w - 10)) + 'px';
         const below = window.innerHeight - rect.bottom - 10, h = menu.offsetHeight;
         menu.style.top = (h <= below || below >= rect.top ? Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - h - 10)) : Math.max(10, rect.top - h - 5)) + 'px';
