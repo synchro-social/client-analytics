@@ -49,6 +49,10 @@ export function parseRequest(body) {
   const platform = PLATFORMS.includes(platformRaw) ? platformRaw : 'instagram';
   const note = String(b.note == null ? '' : b.note).replace(/\r\n/g, '\n').trim();
   if (note.length > NOTE_MAX) return { ok: false, error: 'The note is too long (over ' + NOTE_MAX + ' characters).' };
+  // A trial card's version (one letter, A to G): the caption is written for that version and handed back on the job's
+  // row; the card's own caption is never read or saved. Anything else is no version, so an old page works unchanged.
+  const versionRaw = clean(b.version).toUpperCase();
+  const version = /^[A-G]$/.test(versionRaw) ? versionRaw : '';
   // A redo: the caption as it is now plus a note, like asking the chat for a tweak. The video's words are looked up by the
   // function (the transcript the last Generate kept, or a fresh one); the request itself carries none.
   if (b.redo && typeof b.redo === 'object') {
@@ -64,7 +68,7 @@ export function parseRequest(body) {
   if (!video && !transcript) {
     return { ok: false, error: assetUrl ? 'Frame.io URLs only, or paste the transcript' : 'Add a video Frame link or paste the transcript' };
   }
-  return { ok: true, client, postId, captionPrompt, jobId, cta, platform, note, assetUrl: video ? assetUrl : '', transcript, mode: video ? 'video' : 'transcript', redo: null };
+  return { ok: true, client, postId, captionPrompt, jobId, cta, platform, note, assetUrl: video ? assetUrl : '', transcript, mode: video ? 'video' : 'transcript', redo: null, version };
 }
 
 // A client's call-to-action list: short keywords, no repeats, at most CTA_LIST_MAX. Accepts an array or text with one

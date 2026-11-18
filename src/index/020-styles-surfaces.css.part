@@ -1993,6 +1993,15 @@
         .trl-cap-in { width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.2em; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; background: transparent; font: inherit; color: inherit; outline: 0; }
         .trl-cap-in:focus { background: var(--field-bg-focus); border-color: var(--field-border-focus); }
         .trl-cap-in::placeholder { color: var(--field-placeholder); }
+        /* A version's own Generate pill (Sidney, 18 Nov): the card's pill, in the same corner of the version's box,
+           out of the way while its caption is typed or there, as on the card. */
+        .trl-cap-view { position: relative; }
+        .trl-cap-view .trl-cap-in:focus ~ .trl-cap-gen-slot .cal-cap-gen:not(.is-busy),
+        .trl-cap-view .trl-cap-in:not(:placeholder-shown) ~ .trl-cap-gen-slot .cal-cap-gen:not(.is-busy) { opacity: 0; pointer-events: none; }
+        .trl-cap-gen-slot .cal-cap-err { position: absolute; left: 8px; right: 8px; bottom: 40px; }
+        html.sv-staff-phone .trl-cap-gen-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        html.sv-staff-phone .trl-cap-gen-slot .cal-cap-gen, html.sv-staff-phone .trl-cap-gen-slot .cal-cap-gen-x { position: static; opacity: 1 !important; pointer-events: auto !important; }
+        html.sv-staff-phone .trl-cap-gen-slot .cal-cap-err { position: static; flex: 1 1 100%; }
         .cal-link-post .trl-state-n { display: none; }
         @container (max-width: 160px) { .cal-link-post .trl-state-w { display: none; } .cal-link-post .trl-state-n { display: inline; } }
         /* A client's drop on a narrow row ("0/4 approved · 1 dropped by the client" was cut to "1 d…", then wrapped to three

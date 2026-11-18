@@ -9,6 +9,7 @@ import { _calDeriveThumb, _calFmtDateShort, _calLinkFieldHtml, _calRenderBody, o
 import {
   _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
+import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
 import { svTrialReelsOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
@@ -967,7 +968,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed"' + (capH ? ' style="height:' + capH + 'px"' : '') + '><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
                 + '<textarea class="trl-cap-in" id="' + id + '" rows="3" maxlength="4000" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '"'
                 + ' placeholder="' + _calEscAttr(own ? '' : (words ? 'Using Version A\'s caption: ' + words.replace(/\s+/g, ' ').slice(0, 120) : 'No caption yet')) + '"'
-                + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(own) + '</textarea></div>');
+                + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(own) + '</textarea>'
+                // Sidney, 18 Nov: the same Generate pill the card's own caption box has, writing this version's caption.
+                + '<span class="trl-cap-gen-slot" data-trl-capgen="' + _calEscAttr(pid) + '~' + l + '">' + _calCapGenBtnHtml(post, sel.letter) + '</span></div>');
         });
     }
     /* The same versions on Month and Week (688 part 2, from the samples): a small dot per live version in its status colour,
@@ -2192,6 +2195,60 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return json;
         }).then(() => _trlDress(pid));
     }
+    /* Sidney, 18 Nov: "each version needs the same Generate (AI caption) button the normal card has, writing that
+       version's own caption". The version on the card is the card (its caption box and its Generate are the card's
+       own). Every other version's caption box carries the same pill; it runs through the card's caption engine (180:
+       the same box, queue, progress, cancel and restore), which asks here for the version's video and caption, and
+       hands the finished caption here to be saved to that version only (version_fields_set), never to the card. */
+    function svTrialCapUrl(pid, letter) {
+        const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
+        return String((v && v.frame_url) || '').trim();
+    }
+    const _trlCapBox = (pid, letter) => [...document.querySelectorAll('.trl-cap-in')].find(el => el.dataset.pid === pid && el.dataset.letter === letter) || null;
+    // The version's caption right now: what is in its box on the card, else what it has saved.
+    function svTrialCapLive(pid, letter) {
+        const ta = _trlCapBox(pid, letter);
+        if (ta) return String(ta.value || '').trim();
+        const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
+        return String((v && v.caption) || '').trim();
+    }
+    // The pill redrawn in place from the job's state (never the box around it), and a refusal said under it.
+    function svTrialCapRefresh(pid, letter, err) {
+        const post = _trlPost(pid);
+        const slots = [...document.querySelectorAll('.trl-cap-gen-slot')].filter(el => el.getAttribute('data-trl-capgen') === pid + '~' + letter);
+        if (!post || !slots.length) { if (err) showToast(err); return; }
+        slots.forEach(slot => {
+            const html = _calCapGenBtnHtml(post, letter);
+            if (!err && slot.dataset.html === html && !slot.querySelector('.cal-cap-err')) return;
+            slot.dataset.html = html;
+            slot.innerHTML = html + (err ? '<span class="cal-cap-err" role="alert">' + _calEsc(err) + '</span>' : '');
+            if (err) { const e = slot.querySelector('.cal-cap-err'); setTimeout(() => { if (e && e.parentNode) e.parentNode.removeChild(e); }, 10000); }
+        });
+    }
+    async function svTrialCapApply(j) {
+        const pid = j.pid, letter = j.letter, caption = String(j.caption || '').trim();
+        if (!caption) return null;
+        const what = 'Version ' + letter + "'s caption";
+        const post = _trlPost(pid);
+        if (post && calClientSlug(calState.client || '') === j.client) {
+            // A caption typed in the box while the run went on is kept.
+            if (svTrialCapLive(pid, letter)) { showToast('Version ' + letter + ' got a caption while this one was written, so that one was kept.'); svTrialCapRefresh(pid, letter); return null; }
+            const ta = _trlCapBox(pid, letter);
+            if (ta) ta.value = caption;
+            return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = caption; return s; }, async () => {
+                const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption }, what);
+                if (json && json.restarted) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+                return json;
+            }).then(res => { _trlDress(pid); return res; });
+        }
+        // The card is not on this page any more (another client is open): saved to the version, only while it has none.
+        try {
+            const cur = await svTrialCall({ action: 'read', client: j.client, post_id: pid });
+            const v = ((cur && cur.versions) || []).find(x => x.letter === letter);
+            if (!v || String(v.caption || '').trim()) return null;
+            return await svTrialCall({ action: 'version_fields_set', client: j.client, post_id: pid, letter, caption });
+        } catch (e) { _trlSay(e, what); return null; }
+    }
     function svTrialFieldSave(input) {
         const pid = input.dataset.pid, letter = input.dataset.letter, k = input.dataset.k;
         if (!_trlFieldEdit[pid] || _trlFieldEdit[pid].letter !== letter || _trlFieldEdit[pid].k !== k) return;
@@ -2734,6 +2791,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
+  svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };

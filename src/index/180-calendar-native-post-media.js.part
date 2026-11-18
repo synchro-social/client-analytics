@@ -63,7 +63,7 @@ import { _prodRestRows } from './210-production-state-writes.js';
 import { svFrameThumbAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-card.js';
+import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-card.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -1525,7 +1525,18 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
     }
     /* The live URL field / pending edits count for eligibility, not just the
        saved post — so "paste the link, click Generate" works immediately. */
+    /* A caption is written for a card, or for one version of a trial card (Sidney, 18 Nov: "each version needs the
+       same Generate button the normal card has, writing that version's own caption"). A version's job is named
+       "<card id>~<letter>": it runs through this same engine (box, queue, progress, cancel, restore after a refresh),
+       reads that version's video and caption box (189), and its caption is saved to that version only, never the card. */
+    function _calCapTarget(key) {
+        const m = /^(.+)~([A-G])$/.exec(String(key || ''));
+        return m ? { pid: m[1], letter: m[2] } : { pid: String(key || ''), letter: '' };
+    }
+    const _calCapCardOf = job => (job && job.cardPid) || (job && job.pid) || '';
     function _calCapLiveAssetUrl(pid, post) {
+        const t = _calCapTarget(pid);
+        if (t.letter) return svTrialCapUrl(t.pid, t.letter);
         const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
         const input = card ? card.querySelector('[data-fld="asset_url"]') : null;
         if (input && String(input.value || '').trim()) return String(input.value).trim();
@@ -1533,8 +1544,9 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         if (pe && pe.asset_url != null && String(pe.asset_url).trim()) return String(pe.asset_url).trim();
         return String((post && post.asset_url) || '').trim();
     }
-    function _calCapGenBtnHtml(p) {
-        const pid = p.id;
+    function _calCapGenBtnHtml(p, letter) {
+        // `letter`: the same pill for one version of a trial card (drawn in that version's caption box by 189).
+        const pid = letter ? p.id + '~' + letter : p.id;
         const job = _calCaptionJobs.get(pid);
         if (_calCapJobActive(job)) {
             const label = job.cancelRequested ? 'Cancelling…' : (CAL_CAPJOB_STAGE_LABEL[job.stage] || 'Generating…');
@@ -1546,7 +1558,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         }
         const url = _calCapLiveAssetUrl(pid, p);
         const hasVideo = !!url && /f\.io|frame\.io/i.test(url);
-        const blank = _calIsBlankId(pid);
+        const blank = _calIsBlankId(p.id);
         // Function path only: Generate opens the box (platform, call to action, note and a transcript, optional with a video).
         const ef = !blank && _calCaptionRouteShown(calState.client) === 'ef';
         const can = !blank && (hasVideo || ef);
@@ -1558,6 +1570,8 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
     /* Re-render the Generate pill (and per-card cancel ✕) in place from the
        current job state, without a full body re-render. */
     function _calCapGenBtnRefresh(pid) {
+        const t = _calCapTarget(pid);
+        if (t.letter) { svTrialCapRefresh(t.pid, t.letter); return; }
         const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
         if (!card) return;
         const wrap = card.querySelector('.cal-cap-wrap[data-capwrap="main"]');
@@ -1577,6 +1591,8 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
     /* Kept as the one place that paints per-card error chips; the busy state
        itself now always derives from the jobs map. */
     function _calSetCaptionBusy(pid, _busy, errMsg) {
+        const t = _calCapTarget(pid);
+        if (t.letter) { svTrialCapRefresh(t.pid, t.letter, errMsg || ''); return; }
         _calCapGenBtnRefresh(pid);
         const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
         if (!card) return;
@@ -1601,7 +1617,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
     function _calCapJobsPersist() {
         try {
             const arr = _calCapJobsActiveList().map(j => ({
-                jobId: j.jobId, pid: j.pid, client: j.client, clientName: j.clientName,
+                jobId: j.jobId, pid: j.pid, cardPid: j.cardPid || '', version: j.version || '', client: j.client, clientName: j.clientName,
                 assetUrl: j.assetUrl, captionPrompt: j.captionPrompt,
                 route: 'ef', transcript: j.transcript || '',
                 cta: j.cta || '', platform: j.platform || 'instagram', note: j.note || '', redo: j.redo || null, base: j.base || '',
@@ -1627,7 +1643,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
             if (!r || !r.jobId || !r.pid || _calCaptionJobs.has(r.pid)) continue;
             if (!r.startedAt || now - r.startedAt > CAL_CAPJOB_STALE_MS) continue;
             const job = {
-                jobId: r.jobId, pid: r.pid, client: r.client || '', clientName: r.clientName || r.client || '',
+                jobId: r.jobId, pid: r.pid, cardPid: String(r.cardPid || ''), version: String(r.version || ''), client: r.client || '', clientName: r.clientName || r.client || '',
                 assetUrl: r.assetUrl || '', captionPrompt: r.captionPrompt || '',
                 route: 'ef', transcript: String(r.transcript || ''),
                 cta: String(r.cta || ''), platform: String(r.platform || 'instagram'), note: String(r.note || ''),
@@ -1652,13 +1668,14 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
     async function _calGenerateCaption(pid, opts) {
         opts = opts || {};
         if (_isClientLink) return { ok: false, error: 'forbidden' };   // caption generation is SMM-only
-        const post = calState.posts.find(p => p.id === pid);
+        const target = _calCapTarget(pid);
+        const post = calState.posts.find(p => p.id === target.pid);
         if (!post) return { ok: false, error: 'Post not found' };
         if (_calCapJobActive(_calCaptionJobs.get(pid))) {
             if (!opts.silent) _calSetCaptionBusy(pid, null, 'Already generating — use the ✕ to cancel first.');
             return { ok: false, error: 'Already generating' };
         }
-        if (_calIsBlankId(pid)) {
+        if (_calIsBlankId(target.pid)) {
             if (!opts.silent) _calSetCaptionBusy(pid, null, 'Type something in the card first so it gets saved.');
             return { ok: false, error: 'Card not saved yet' };
         }
@@ -1672,10 +1689,11 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         // "already has a caption" check — covers text typed seconds ago.
         const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
         const ta = card ? card.querySelector('textarea[data-fld="caption"][data-pid="' + _calCapEsc(pid) + '"]') : null;
-        const liveCaption = String(
+        const liveCaption = target.letter ? svTrialCapLive(target.pid, target.letter) : String(
             (ta ? ta.value :
                 (_calPendingEdits[pid] && _calPendingEdits[pid].caption != null ? _calPendingEdits[pid].caption : post.caption)) || ''
         ).trim();
+        const hasWord = target.letter ? 'Version ' + target.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption — clear it first to regenerate.';
         if (!hasVideo && !transcript) {
             // On the function path a post with no video is written from a
             // pasted transcript: open the box instead of refusing.
@@ -1684,7 +1702,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
                 return { ok: false, error: 'Waiting for the transcript', skipped: true };
             }
             if (!assetUrl) {
-                if (!opts.silent) _calSetCaptionBusy(pid, null, liveCaption ? 'This card already has a caption — clear it first to regenerate.' : 'Add a video URL first');
+                if (!opts.silent) _calSetCaptionBusy(pid, null, liveCaption ? hasWord : 'Add a video URL first');
                 return { ok: false, error: liveCaption ? 'Caption already set' : 'Add a video URL first', skipped: !!liveCaption };
             }
             if (!opts.silent) _calSetCaptionBusy(pid, null, 'Frame.io URLs only');
@@ -1692,14 +1710,14 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         }
         // A just-pasted URL is queued for saving alongside the generation, so
         // the sheet ends up consistent even if the user navigates away.
-        if (hasVideo && assetUrl !== String(post.asset_url || '').trim()) {
+        if (!target.letter && hasVideo && assetUrl !== String(post.asset_url || '').trim()) {
             post.asset_url = assetUrl;
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             _calPendingEdits[pid].asset_url = assetUrl;
             _calFlushCardSave(pid);
         }
         if (liveCaption && !opts.force) {
-            if (!opts.silent) _calSetCaptionBusy(pid, null, 'This card already has a caption — clear it first to regenerate.');
+            if (!opts.silent) _calSetCaptionBusy(pid, null, hasWord);
             return { ok: false, error: 'Caption already set', skipped: true };
         }
         const clientName = calState.client;
@@ -1727,7 +1745,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         if (_calCapJobActive(_calCaptionJobs.get(pid))) return { ok: false, error: 'Already generating' };
         const job = {
             jobId: 'job_' + pid + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-            pid: pid, client: calClientSlug(clientName), clientName: clientName,
+            pid: pid, cardPid: target.letter ? target.pid : '', version: target.letter, client: calClientSlug(clientName), clientName: clientName,
             route: route, transcript: route === 'ef' ? transcript : '',
             cta: genCta, platform: genPlatform, note: genNote, redo: null, base: '',
             assetUrl: hasVideo ? assetUrl : '', captionPrompt: _calCaptionPromptFor(clientName),
@@ -1755,6 +1773,9 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         for (const j of _calCapJobsActiveList()) {
             if (_calCapJobsActiveList().filter(x => x.status === 'running').length >= CAL_CAPJOB_CONCURRENCY) break;
             if (j.status !== 'queued' || j.posted || j.cancelRequested) continue;
+            // A card's versions take turns with the card and with each other: the function refuses a second run for
+            // a card that has one going, so the next one waits here as "Queued…" and starts when that one ends.
+            if (_calCapJobsActiveList().some(x => x !== j && x.status === 'running' && _calCapCardOf(x) === _calCapCardOf(j))) continue;
             _calCapJobStart(j);
         }
         _calCapJobsEnsurePolling();
@@ -1764,6 +1785,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
        client on screen (the function checks the card again before it saves). */
     function _calCapJobLiveCaption(job) {
         if (calClientSlug(calState.client || '') !== job.client) return '';
+        if (job.version) return svTrialCapLive(_calCapCardOf(job), job.version);
         const post = (calState.posts || []).find(p => p.id === job.pid);
         const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(job.pid) + '"]');
         const ta = card ? card.querySelector('textarea[data-fld="caption"][data-pid="' + _calCapEsc(job.pid) + '"]') : null;
@@ -1771,6 +1793,8 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         return String((ta ? ta.value : (pe && pe.caption != null ? pe.caption : (post ? post.caption : ''))) || '').trim();
     }
     const CAL_CAPJOB_KEPT_TYPED = 'Not generated: a caption was written on this card while it waited, so that one was kept.';
+    // An older caption function knows no versions and would save the caption to the card: the page stops the run.
+    const CAL_CAPJOB_VERSION_OLD = 'Captions for a version are not switched on yet. Try again in a few minutes.';
     async function _calCapJobStart(job) {
         // Queued jobs (bulk Generate, or restored after a refresh) wait their
         // turn. A caption typed on the card meanwhile wins: send nothing.
@@ -1802,9 +1826,10 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
                 method: 'POST',
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CAPTION_GENERATE_EF_URL),
                 body: JSON.stringify({
-                    client: job.client, postId: job.pid, assetUrl: job.assetUrl,
+                    client: job.client, postId: _calCapCardOf(job), assetUrl: job.assetUrl,
                     captionPrompt: job.captionPrompt, jobId: job.jobId, transcript: job.transcript || '',
                     cta: job.cta || '', platform: job.platform || 'instagram', note: job.note || '',
+                    ...(job.version ? { version: job.version } : {}),
                     ...(job.redo ? { redo: { caption: job.base } } : {})
                 }),
                 signal: ctrl ? ctrl.signal : undefined
@@ -1821,6 +1846,13 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
             _calCapJobPollNow();
             return;
         }
+        // A version's job taken by a function that does not echo the version (an older deploy): that run would save
+        // its caption to the card, so it is cancelled at once (a cancelled caption is never saved) and said.
+        if (job.version && json.ok && json.accepted && String(json.version || '') !== job.version) {
+            try { fetch(CAPTION_JOB_UPDATE_URL, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CAPTION_JOB_UPDATE_URL), body: JSON.stringify({ jobId: job.jobId, cancel_requested: true }) }); } catch {}
+            _calCapJobSettle(job, 'error', { error: CAL_CAPJOB_VERSION_OLD });
+            return;
+        }
         // The function accepted the job: the poller takes it from here.
         if (job.route === 'ef' && json.ok && json.accepted) {
             job.confirmed = true;
@@ -1829,7 +1861,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         }
         // Synchronous fast-path. The poller may have settled the job already
         // from the status row — settling is idempotent.
-        if (json.ok && json.caption) {
+        if (json.ok && json.caption && !job.version) {
             _calCapJobSettle(job, 'done', { caption: String(json.caption) });
         } else if (json.cancelled) {
             _calCapJobSettle(job, 'cancelled', {});
@@ -1860,9 +1892,13 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
             job.error = job.error || 'The generator returned an empty caption — try again.';
         }
         // Failed-saves log: a generation that ended in error, by fixed wording only.
-        if (status === 'error') _writeUiRecordFailure('calendar', 'caption_generate', { message: 'caption job failed' }, { client_slug: String(job.client || ''), id: String(job.pid || '') });
+        if (status === 'error') _writeUiRecordFailure('calendar', 'caption_generate', { message: 'caption job failed' }, { client_slug: String(job.client || ''), id: String(_calCapCardOf(job)) });
         let applied = false;
-        if (job.redo) {
+        if (job.version) {
+            // A version's caption is saved to that version only (189, trial-reels version_fields_set), and only from a
+            // finished run: an error row's caption is never one to save here.
+            if (status === 'done') svTrialCapApply({ client: job.client, pid: _calCapCardOf(job), letter: job.version, caption: job.caption });
+        } else if (job.redo) {
             // A redo never takes an error row's caption as one to save (the function sends none).
             if (status === 'done') {
                 applied = _calCapRedoApply(job);
@@ -2439,7 +2475,8 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
        with the video's own audio (optional). Reuses the caption prompt dialog's
        overlay, so it is a bottom sheet on a phone like that one. */
     function _calOpenCaptionTranscript(pid) {
-        const post = (calState.posts || []).find(p => p.id === pid);
+        const target = _calCapTarget(pid);
+        const post = (calState.posts || []).find(p => p.id === target.pid);
         const overlay = document.getElementById('calPromptOverlay');
         const modal = document.getElementById('calPromptModal');
         if (!post || !overlay || !modal) return;
@@ -2457,7 +2494,7 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         modal.innerHTML =
             '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>Generate caption</h3>' +
+                    '<h3>' + (target.letter ? 'Generate caption for Version ' + _calEsc(target.letter) : 'Generate caption') + '</h3>' +
                     '<p>' + _calEsc(lead) + '</p>' +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
@@ -3002,7 +3039,11 @@ import { svTrialClientTagHtml, svTrialMonthMarkHtml } from './189-trial-reels-ca
         if (route !== 'ef') return _calGenerateCaption(pid);
         if (_calCapJobActive(_calCaptionJobs.get(pid))) return;
         if (_calIsBlankId(pid)) { _calSetCaptionBusy(pid, null, 'Type something in the card first so it gets saved.'); return; }
-        if (_calCapLiveCaptionOf(pid)) { _calSetCaptionBusy(pid, null, 'This card already has a caption. Use Redo with a note, or clear it to start over.'); return; }
+        const t = _calCapTarget(pid);
+        if (t.letter ? svTrialCapLive(t.pid, t.letter) : _calCapLiveCaptionOf(pid)) {
+            _calSetCaptionBusy(pid, null, t.letter ? 'Version ' + t.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption. Use Redo with a note, or clear it to start over.');
+            return;
+        }
         _calOpenCaptionTranscript(pid);
     }
 
