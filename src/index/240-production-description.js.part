@@ -2632,6 +2632,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     + (pending ? svBusyHtml('Saving…') : (batchWide ? 'Save for the batch' : 'Save deliverable')) + '</button></div>'
                     + (state.writeError ? '<div class="prod-assets-error" role="alert">' + _calEsc(state.writeError) + '</div>' : '') + '</form>';
             };
+            // Trial reels on a v2 card (245; Sidney, 18 Nov): the versions are a block of their own right after Assets.
+            let trialBlock = '';
             const rows = specs.map(spec => {
                 const asset = state.assets && state.assets[spec.key] || { url: '', state: 'missing' };
                 const url = String(asset.url || '').trim();
@@ -2757,15 +2759,19 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     ? rowEditor.replace('onclick="return _prodBeginAssetEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(spec.key) + ')"',
                         'onclick="return svTrialProdMainEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(spec.key) + ',' + _jsAttrArg(confirmText) + ')"')
                     : rowEditor;
+                const trialLocked = (trial && trial.locked) || (trialLine && trialLine.locked);
+                const v2b = (trial && trial.v2block ? trial : null) || (trialLine && trialLine.v2block ? trialLine : null);
+                if (v2b) trialBlock = v2b.block(trialLocked ? '' : rowEdit);
+                const inRow = trial && !trial.v2block;
                 return (trial ? trial.before : '') + (trialLine ? trialLine.before : '')
-                    + '<div class="prod-asset-row' + (trial ? ' trl-prod-v' : '') + '" data-prod-asset-slot="' + _calEscAttr(spec.key) + '"' + (trial ? ' data-trl-slot="' + _calEscAttr(trial.letter) + '"' : '') + '>'
-                    + '<span class="prod-asset-label">' + _calEsc(trial ? trial.label : (graphics && spec.graphicsLabel ? spec.graphicsLabel : spec.label)) + '</span>'
+                    + '<div class="prod-asset-row' + (inRow ? ' trl-prod-v' : '') + '" data-prod-asset-slot="' + _calEscAttr(spec.key) + '"' + (inRow ? ' data-trl-slot="' + _calEscAttr(trial.letter) + '"' : '') + '>'
+                    + '<span class="prod-asset-label">' + _calEsc(inRow ? trial.label : (graphics && spec.graphicsLabel ? spec.graphicsLabel : spec.label)) + '</span>'
                     + '<span class="prod-asset-value">' + value + (trial ? trial.extra : '') + (trialLine ? trialLine.extra || '' : '') + '</span>'
                     + (pending
                         ? '<span class="prod-asset-state prod-asset-skeleton prod-asset-skeleton-pill" data-state="checking" aria-hidden="true"></span>'
                         : '<span class="prod-asset-state" data-state="' + _calEscAttr(assetState) + '" title="' + _calEscAttr(tip) + '" data-prod-tip="' + _calEscAttr(tip) + '">' + _calEsc(_prodAssetStateLabel(assetState)) + '</span>')
                     + (trial ? trial.actions || '' : '') + (trialLine ? trialLine.actions || '' : '')
-                    + ((trial && trial.locked) || (trialLine && trialLine.locked) ? '' : rowEdit) + '</div>'
+                    + (trialLocked ? '' : rowEdit) + '</div>'
                     + (state.editing === spec.key ? editorHTML(spec) : '')
                     + (trial ? trial.after : '') + (trialLine ? trialLine.after : '');
             }).join('');
@@ -2804,7 +2810,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                    do not offer the control. */
                 + (issue.syntheticBatchParent === true ? ''
                     : '<button class="prod-assets-refresh" type="button" onclick="return _prodRefreshAssetsManual(' + _jsAttrArg(id) + ')"' + (state.status === 'loading' ? ' disabled' : '') + '>' + (state.status === 'loading' ? 'Checking…' : 'Refresh access') + '</button>')
-                + '</div><div class="prod-assets-list">' + rows + '</div>' + readError + '</section>';
+                + '</div><div class="prod-assets-list">' + rows + '</div>' + readError + '</section>' + trialBlock;
         }
         function _prodPlacePop(pop, x, y) {
             if (!pop) return;

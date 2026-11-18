@@ -3,8 +3,9 @@
  * Trial version card, step 5b (plan docs/plans/2026-11-trial-version-card/plan.md, step 5b row; 2.2, 3.5, 3.6, Q-V, H7,
  * S5, M10, L4): the editor's and designer's side in Production, IN A REAL BROWSER, fully offline
  * (docs/syncview-design/tests/lost-work-lib.js; fictional data). On a v2 trial card:
- *   - the video sub-issue's Assets box: every version row shows that version's own video status; the card's row reads
- *     "Deliverable file · Version A, on the card"; a row whose video waits for a fix carries "New cut ready", which sends
+ *   - the video sub-issue (Sidney, 18 Nov: "separate the trial from Assets"): Assets holds the normal assets only (its
+ *     Deliverable file row is today's); right after it a small block headed "Trial" has one row per version (its
+ *     letter, its link, its own video status); a row whose video waits for a fix carries "New cut ready", which sends
  *     version_new_cut for that version's video; "Which version did you fix? B · D" offers exactly the rows' own action;
  *     saving the same link says "Same link: press New cut ready" and writes nothing; Edit on the card's approved row
  *     asks first;
@@ -107,11 +108,29 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // ---- The video sub-issue.
     let page = await open(w, h, 'del_vid_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    const shot = async (name) => { if (process.env.STEP5B_SHOTS) { const el = await page.$('.prod-assets-list'); if (el) await el.screenshot({ path: path.join(process.env.STEP5B_SHOTS, name + '-' + w + '.png') }); } };
+    const shot = async (name) => {
+      if (!process.env.STEP5B_SHOTS) return;
+      await page.screenshot({ path: path.join(process.env.STEP5B_SHOTS, name + '-' + w + '.png') });
+      const el = await page.$('.trl-prod-block');
+      if (el) { await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.STEP5B_SHOTS, name + '-trial-' + w + '.png') }); }
+    };
+    // Sidney, 18 Nov: Assets is the normal assets only; the versions are their own block right after it, headed Trial.
+    const blocks = () => page.evaluate(() => {
+      const a = document.querySelector('section.prod-assets[data-prod-assets]'), t = document.querySelector('.trl-prod-block');
+      const main = a && a.querySelector('[data-prod-asset-slot="deliverable_file"]');
+      return { assetsTrial: a ? a.querySelectorAll('[data-trl-slot], .trl-prod-pw, .trl-prod-line').length : -1, assetsText: a ? a.innerText.replace(/\s+/g, ' ') : '',
+        mainLabel: main ? (main.querySelector('.prod-asset-label') || {}).textContent.trim() : '', after: !!(a && t && a.nextElementSibling === t),
+        head: t ? (t.querySelector('.prod-assets-head') || {}).innerText.replace(/\s+/g, ' ').trim() : '', rows: t ? t.querySelectorAll('.trl-prod-row').length : 0,
+        cut: t ? [...t.querySelectorAll('.prod-asset-label, .trl-prod-pw, button')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()) : [] };
+    });
+    const bl = await blocks();
+    ok(bl.assetsTrial === 0 && !/Trial|Version [A-G]/.test(bl.assetsText) && bl.mainLabel === 'Deliverable file', `${label}: Assets holds the normal assets only, its file row reads "Deliverable file" (${bl.mainLabel}; ${bl.assetsTrial} trial parts)`);
+    ok(bl.after && bl.head === 'Trial 4 versions' && bl.rows === 4, `${label}: a block headed "Trial" comes right after Assets with one row per version ("${bl.head}", ${bl.rows} rows)`);
+    ok(!bl.cut.length, `${label}: nothing in the Trial block is cut off (${JSON.stringify(bl.cut)})`);
     await shot('video');
     let rs = await rows(page);
     const by = (l) => rs.find((r) => r.slot === l) || {};
-    ok(by('A').label === 'Deliverable file · Version A, on the card', `${label}: the card's row is "Version A, on the card" (${by('A').label})`);
+    ok(['A', 'B', 'C', 'D'].every((l) => by(l).label === 'Version ' + l), `${label}: each row is named by its letter alone (${rs.map((r) => r.label).join(', ')})`);
     ok(['A:Approved', 'B:Tweaks Needed', 'C:Trial', 'D:Tweaks Needed'].every((x) => { const [l, wd] = x.split(':'); return by(l).word === wd; }),
       `${label}: every version row shows its own video status (${rs.map((r) => r.slot + '=' + r.word).join(', ')})`);
     ok(by('B').buttons.includes('New cut ready') && by('D').buttons.includes('New cut ready') && !by('A').buttons.includes('New cut ready') && !by('C').buttons.includes('New cut ready'),
@@ -153,11 +172,14 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // ---- The thumbnail sub-issue: a row per version for the designer.
     page = await open(w, h, 'del_gra_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    if (process.env.STEP5B_SHOTS) { const el = await page.$('.prod-assets-list'); if (el) await el.screenshot({ path: path.join(process.env.STEP5B_SHOTS, 'thumb-' + w + '.png') }); }
+    if (process.env.STEP5B_SHOTS) { const el = await page.$('.trl-prod-block'); if (el) await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.STEP5B_SHOTS, 'thumb-' + w + '.png') }); }
+    const gb = await page.evaluate(() => { const a = document.querySelector('section.prod-assets[data-prod-assets]'), t = document.querySelector('.trl-prod-block');
+      return { assetsTrial: a ? a.querySelectorAll('[data-trl-slot], .trl-prod-pw').length : -1, after: !!(a && t && a.nextElementSibling === t), head: t ? (t.querySelector('.prod-assets-head') || {}).innerText.replace(/\s+/g, ' ').trim() : '' }; });
+    ok(gb.assetsTrial === 0 && gb.after && gb.head === 'Trial 4 versions', `${label}: on the thumbnail sub-issue too, Assets is the normal assets and the Trial block follows it (${JSON.stringify(gb)})`);
     rs = await rows(page);
     const tb = (l) => rs.find((r) => r.slot === 'thumb-' + l) || {};
-    ok(['B', 'C', 'D'].every((l) => tb(l).label === 'Thumbnail · Version ' + l) && tb('B').word === 'Tweaks Needed' && tb('C').word === 'Trial' && tb('D').word === 'Approved',
-      `${label}: the thumbnail sub-issue has a row per other version with its own thumbnail status (${rs.map((r) => r.slot + '=' + r.label + '/' + r.word).join(', ')})`);
+    ok(['A', 'B', 'C', 'D'].every((l) => tb(l).label === 'Version ' + l) && tb('B').word === 'Tweaks Needed' && tb('C').word === 'Trial' && tb('D').word === 'Approved',
+      `${label}: the thumbnail sub-issue has a row per version with its own thumbnail status (${rs.map((r) => r.slot + '=' + r.label + '/' + r.word).join(', ')})`);
     ok(tb('B').buttons.includes('New thumbnail ready') && !tb('D').buttons.includes('New thumbnail ready'), `${label}: New thumbnail ready only where the thumbnail waits for a fix`);
     T.calls = [];
     await page.locator('.prod-assets-list [data-trl-slot="thumb-B"] button', { hasText: 'New thumbnail ready' }).click();

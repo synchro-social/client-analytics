@@ -2,9 +2,10 @@
 /*
  * Trial version card, step 4 (plan docs/plans/2026-11-trial-version-card/plan.md, 3.5 and Q-V: "Production mirrors the
  * Calendar") IN A REAL BROWSER, fully offline (docs/syncview-design/tests/lost-work-lib.js; fictional data). On a v2
- * trial card Production's video sub-issue shows each version's own video part ("Trial · 3 versions", "A · Approved",
- * "B · Tweaks Needed", "C · Trial"), and the thumbnail sub-issue each version's thumbnail part, at 1440 and 390, with
- * no sideways scroll. A v1 card keeps today's rows (no line). TRIAL_TABS_ENGINE=webkit runs it in WebKit.
+ * trial card Production's video sub-issue shows each version's own video part, and the thumbnail sub-issue each
+ * version's thumbnail part, in the block headed "Trial" after Assets (Sidney, 18 Nov: "Trial 3 versions", then a row
+ * per version: A Approved, B Tweaks Needed, C Trial), at 1440 and 390, with no sideways scroll. A v1 card keeps
+ * today's rows (no block). TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('path');
 const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
@@ -76,8 +77,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     return page;
   };
   const line = (page) => page.evaluate(() => {
-    const n = [...document.querySelectorAll('.prod-assets-list .trl-prod-line')].find((x) => x.offsetParent);
-    return { label: n ? n.querySelector('.prod-asset-label').textContent.trim() : '', words: n ? [...n.querySelectorAll('.trl-prod-w')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()) : [],
+    const n = [...document.querySelectorAll('.trl-prod-block')].find((x) => x.offsetParent);
+    return { label: n ? n.querySelector('.prod-assets-head').innerText.replace(/\s+/g, ' ').trim() : '',
+      words: n ? [...n.querySelectorAll('.trl-prod-row')].map((x) => x.querySelector('.prod-asset-label').textContent.trim().replace(/^Version /, '') + ' · ' + ((x.querySelector('.trl-prod-pw') || {}).textContent || '').trim()) : [],
       wide: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
   const errs = [];
@@ -87,7 +89,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     let page = await open(w, h, 'del_vid_1');
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     let l = await line(page);
-    ok(l.label === 'Trial · 3 versions' && l.words.join(' / ') === 'A · Approved / B · Tweaks Needed / C · Trial',
+    ok(l.label === 'Trial 3 versions' && l.words.join(' / ') === 'A · Approved / B · Tweaks Needed / C · Trial',
       `${label}: the video sub-issue shows each version's own video status (${l.label}: ${l.words.join(' / ')})`);
     ok(!l.wide, `${label}: no sideways scroll on the video sub-issue`);
     await page.close();

@@ -2147,6 +2147,18 @@
             .prod-asset-row > .trl-prod-fix { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
             .prod-asset-row > span.trl-prod-fix { display: none; }
         }
+        /* The Trial block after Assets (Sidney, 18 Nov): one row per version: letter, link, status, then its actions. */
+        .trl-prod-block { margin-top: -6px; }
+        .trl-prod-block .trl-prod-count { color: var(--prod-muted); font-size: 12px; }
+        .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: 84px minmax(0, 1fr) auto auto auto; }
+        .trl-prod-row > .trl-prod-pw { justify-self: start; }
+        .trl-prod-row .prod-asset-label { font-weight: 600; color: var(--prod-strong); }
+        @media (max-width: 600px) {
+            .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: 74px minmax(0, 1fr) auto auto; }
+            .trl-prod-row > .prod-asset-value { grid-column: auto; grid-row: auto; white-space: nowrap; }
+            .prod-asset-row.trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
+            .prod-asset-row.trl-prod-row > span.trl-prod-fix { display: none; }
+        }
         /* The Notes player (189 and 190): the version switch, beside Open in Frame.io; a slim bar under the player on a phone. */
         .trl-notes-sw { display: flex; align-items: center; gap: 8px; }
         .trl-notes-sw .cal-cm-aud-btn { min-width: 28px; }

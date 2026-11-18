@@ -137,11 +137,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
         if (locked) h = Object.assign({}, h, { readOnly: true });
         const lockNote = locked ? '<div class="prod-asset-row trl-prod-v trl-prod-lock" role="status"><span class="prod-asset-label">Trial</span><span class="prod-asset-value"><span>'
             + _calEsc('Version ' + (shape.swap.target || '') + (shape.swap.direction === 'clear' ? ' is being put back on the card' : ' is being made the card') + ': editing is paused.') + '</span></span><span></span><span></span></div>' : '';
-        const lineHtml = part => {
+        // Sidney, 18 Nov: on a v2 card the versions are a block of their own after Assets, headed Trial.
+        const blockHtml = rows => {
             const live = shape.versions.filter(v => v.status !== 'dropped').length;
-            const word = v => _trlProdWord(v, part);
-            return '<div class="prod-asset-row trl-prod-line" data-trl-line="' + part + '"><span class="prod-asset-label">Trial · ' + live + (live === 1 ? ' version' : ' versions') + '</span>'
-                + '<span class="prod-asset-value trl-prod-words">' + shape.versions.map(v => '<span class="trl-prod-w" data-l="' + _calEscAttr(word(v)) + '"><b>' + _calEsc(v.letter) + '</b> · ' + _calEsc(word(v) || 'In Progress') + '</span>').join('') + '</span><span></span><span></span></div>';
+            return '<section class="prod-assets trl-prod-block" data-trl-block="' + _calEscAttr(id) + '" aria-label="Trial versions">'
+                + '<div class="prod-assets-head"><span class="prod-assets-title">Trial</span><span class="trl-prod-count">' + live + (live === 1 ? ' version' : ' versions') + '</span></div>'
+                + '<div class="prod-assets-list">' + rows + '</div></section>';
         };
         /* Step 5b: a row's own status and the editor's action ("New cut ready", "New thumbnail ready"), and, when more than
            one version waits for a fix, "Which version did you fix?" whose buttons are exactly the rows' own actions (L4). */
@@ -165,22 +166,25 @@ import { _prodRender } from './260-production-refresh-boot.js';
             /* S5: the designer works on every version's thumbnail here. The card's version is today's row (its thumbnail is
                the card's, today's attach); every other version gets its own row, whose Edit sets that version's own
                thumbnail (version_fields_set, the same Production write gate). */
-            const cardV = shape.versions.find(v => v.letter === cardL);
-            const thumbRow = v => {
-                const slot = 'thumb-' + v.letter;
-                const url = String(v.thumbnail_url || '').trim();
+            /* S5: the designer works on every version's thumbnail here. Sidney, 18 Nov ("make the trial minimal and clear,
+               and separate it from Assets"): Assets keeps today's Thumbnail file row exactly; the versions are a small
+               block of their own right after it, headed Trial, one row per version: its letter, its thumbnail link and
+               its status. The card's version's link is the Thumbnail file above (today's Edit); every other version's
+               Edit sets that version's own thumbnail (version_fields_set, the same Production write gate). */
+            const thumbRow = (v, mainEdit) => {
+                const slot = 'thumb-' + v.letter, onCard = v.letter === cardL;
+                const url = String((onCard ? h.mainUrl : v.thumbnail_url) || v.thumbnail_url || '').trim();
                 const value = url
                     ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
-                    : '<span>' + (v.status === 'dropped' ? 'Not provided' : 'Same as Version ' + _calEsc(cardL)) + '</span>';
-                const edit = h.readOnly || locked || ['winner', 'lost', 'dropped'].includes(v.status) ? ''
+                    : '<span>' + (v.status === 'dropped' || onCard ? 'Not provided' : 'Same as Version ' + _calEsc(cardL)) + '</span>';
+                const edit = onCard ? (mainEdit || '') : h.readOnly || locked || ['winner', 'lost', 'dropped'].includes(v.status) ? ''
                     : '<button class="prod-assets-action prod-asset-edit" type="button" onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(slot) + ')"' + h.gateAttrs + '>Edit</button>';
-                const row = '<div class="prod-asset-row trl-prod-v" data-trl-slot="' + _calEscAttr(slot) + '"><span class="prod-asset-label">Thumbnail · Version ' + _calEsc(v.letter) + '</span>'
-                    + '<span class="prod-asset-value">' + value + pillHtml(v, 'thumbnail') + '</span><span></span>' + fixHtml(v, 'thumbnail') + edit + '</div>';
+                const row = '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(slot) + '"><span class="prod-asset-label">Version ' + _calEsc(v.letter) + '</span>'
+                    + '<span class="prod-asset-value">' + value + '</span>' + pillHtml(v, 'thumbnail').trim() + fixHtml(v, 'thumbnail') + (edit || '<span></span>') + '</div>';
                 return e.editing === slot ? row + _trlProdEditor(id, e, slot, 'the thumbnail link of Version ' + v.letter, 'Save Version ' + v.letter) : row;
             };
-            return { letter: '', label: 'Deliverable file', extra: cardV ? pillHtml(cardV, 'thumbnail') : '', actions: cardV ? fixHtml(cardV, 'thumbnail') : '',
-                before: lineHtml('thumbnail') + lockNote + whichHtml('thumbnail'),
-                after: shape.versions.filter(v => v.letter !== cardL).map(thumbRow).join('') + failNote, locked };
+            return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
+                block: mainEdit => blockHtml(lockNote + whichHtml('thumbnail') + shape.versions.map(v => thumbRow(v, mainEdit)).join('') + failNote) };
         }
         // Only on the card's own video sub-issue: any other task of the card keeps today's row.
         if (String(shape.video_deliverable_id || '') !== String(issue.id)) return null;
@@ -217,6 +221,32 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 + '<button class="prod-assets-action prod-assets-save" type="submit"' + (e.saving ? ' disabled' : '') + '>' + (e.saving ? svBusyHtml('Saving…') : 'Save ' + W + _calEsc(v.letter)) + '</button></div>'
                 + (e.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(e.error) + '</div>' : '') + '</form>';
         };
+        if (v2) {
+            /* Sidney, 18 Nov: Assets is the normal assets again (its Deliverable file row is today's, and is the card's
+               version's link); the versions are the Trial block after it, one row per version: its letter, its link and
+               its status. A link's availability is said only when something is wrong with it. The card's version is
+               edited with the Deliverable file's own Edit (it asks first when that video is approved). */
+            const v2Row = (v, mainEdit) => {
+                const onCard = v === main;
+                const url = String((onCard ? h.mainUrl : '') || v.frame_url || '').trim();
+                const state = onCard || !url ? '' : _trlProdState(shape, v.letter);
+                const value = url
+                    ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(h.linkLabel(url)) + '</a>'
+                    : '<span>Not provided</span>';
+                const bad = state && !['available', 'checking'].includes(state)
+                    ? '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">' + _calEsc(state === 'expired' && Number(((shape.link_states || {})[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>' : '';
+                const edit = onCard ? (mainEdit || '') : h.readOnly ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(v.letter) + '"'
+                    + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ')"' + h.gateAttrs + '>Edit</button>';
+                const row = '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(v.letter) + '">'
+                    + '<span class="prod-asset-label">Version ' + _calEsc(v.letter) + '</span>'
+                    + '<span class="prod-asset-value">' + value + bad + '</span>' + pillHtml(v, 'video').trim() + fixHtml(v, 'video') + (edit || '<span></span>') + '</div>';
+                return e.editing === v.letter && !onCard ? row + _trlProdEditor(id, e, v.letter, 'the Frame.io link of Version ' + v.letter, 'Save Version ' + v.letter) : row;
+            };
+            const mainOk = ((main.part_words && main.part_words.video) || '') === 'Approved' && main.status !== 'winner';
+            return { v2block: true, letter: '', label: '', extra: '', actions: '', before: '', after: '', locked,
+                editConfirm: mainOk ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
+                block: mainEdit => blockHtml(lockNote + whichHtml('video') + vs.map(v => v2Row(v, mainEdit)).join('') + failNote) };
+        }
         const at = vs.indexOf(main);
         // H7: the card's row says it is the card's ("Version A, on the card"), and asks before an approved video's link
         // is replaced (a new link sends that video back for approval).
@@ -227,7 +257,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
             extra: labelHtml(main) + (v2 || main.status === 'winner' ? '' : ' <span class="trl-oncard">on the card</span>'),
             actions: fixHtml(main, 'video'),
             editConfirm: mainApproved ? 'Version ' + main.letter + ' is approved. A new link sends its video back for approval.' : '',
-            before: (v2 ? lineHtml('video') + lockNote + whichHtml('video') : '') + vs.slice(0, at).map(rowHtml).join(''),
+            before: vs.slice(0, at).map(rowHtml).join(''),
             locked,
             after: vs.slice(at + 1).map(rowHtml).join('') + failNote,
         };
