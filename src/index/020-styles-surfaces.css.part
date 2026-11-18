@@ -2884,8 +2884,9 @@
         .cal-preview-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--sv-bg-rgba-0-0-0-0_35); z-index: 250; align-items: center; justify-content: center; }
         .cal-preview-overlay.open { display: flex; }
         .cal-preview { background: var(--white); border-radius: 16px; padding: 0; width: 460px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px var(--sv-shadow-rgba-0-0-0-0_25); overflow: hidden; }
-        .cal-preview-thumb { width: 100%; height: 200px; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-        .cal-preview-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        /* The whole thumbnail, not a 200px strip cut through the middle of an upright image (polish audit 18 Nov 2026, finding 12). */
+        .cal-preview-thumb { width: 100%; height: min(300px, 38vh); background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .cal-preview-thumb img { width: 100%; height: 100%; object-fit: contain; }
         .cal-preview-body { padding: 18px 22px 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
         .cal-preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
         .cal-preview-title { font-size: 1.05rem; font-weight: 800; color: var(--text-primary); flex: 1; }
@@ -6733,7 +6734,8 @@
             html.fph-on[data-fph="production"] .prod-freshness { flex: none; gap: 0; }
             html.fph-on[data-fph="production"] .prod-freshness-age { display: none; }
             html.fph-on[data-fph="production"] .prod-icon-btn { width: 44px; height: 44px; min-width: 44px; }
-            html.fph-on[data-fph="production"] .prod-subbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 4px; height: auto; padding: 8px 8px 8px 12px; }
+            /* A fourth column: a project page has three icons here, and with room for two the third fell to a row of its own (polish audit 18 Nov 2026, finding 5). */
+            html.fph-on[data-fph="production"] .prod-subbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px 4px; height: auto; padding: 8px 8px 8px 12px; }
             html.fph-on[data-fph="production"] .prod-tabs { grid-column: 1 / -1; display: flex; gap: 3px; padding: 4px; border-radius: 15px; background: var(--border-light); }
             html.fph-on[data-fph="production"] .prod-tab { flex: 1; justify-content: center; min-height: 44px; padding: 0 6px; border-radius: 11px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--text-secondary); }
             html.fph-on[data-fph="production"] .prod-tab.active { background: var(--white); color: var(--text-primary); box-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_06); }
@@ -6747,7 +6749,10 @@
             html.fph-on[data-fph="production"] .prod-row .prod-check { display: none; }
             html.fph-on[data-fph="production"] .prod-row .prod-status, html.fph-on[data-fph="production"] .prod-subrow .prod-status { order: 0; width: 44px; height: 44px; }
             html.fph-on[data-fph="production"] .prod-row .prod-title, html.fph-on[data-fph="production"] .prod-subrow .prod-title { order: 1; flex: 1 1 calc(100% - 52px); min-width: 0; white-space: normal; font-size: 15px; font-weight: 600; line-height: 1.4; }
-            html.fph-on[data-fph="production"] .prod-row .prod-title b, html.fph-on[data-fph="production"] .prod-subrow .prod-title b { overflow: visible; white-space: normal; overflow-wrap: anywhere; font-weight: 650; }
+            html.fph-on[data-fph="production"] .prod-row .prod-title b, html.fph-on[data-fph="production"] .prod-subrow .prod-title b { overflow: visible; white-space: normal; overflow-wrap: break-word; font-weight: 650; flex: 0 0 100%; }
+            /* The name takes its own line and breaks between words; the parent line sits under it (polish audit 18 Nov 2026: "Vid / eo 1"). */
+            html.fph-on[data-fph="production"] .prod-row .prod-title, html.fph-on[data-fph="production"] .prod-subrow .prod-title { flex-wrap: wrap; gap: 0 5px; }
+            html.fph-on[data-fph="production"] .prod-title .prod-parent-title { flex: 1 1 100%; white-space: normal; font-weight: 450; font-size: 13px; }
             html.fph-on[data-fph="production"] .prod-row .prod-id, html.fph-on[data-fph="production"] .prod-subrow .prod-id { order: 2; width: auto; margin-left: 52px; font-size: 12px; }
             html.fph-on[data-fph="production"] .prod-row .prod-subchip, html.fph-on[data-fph="production"] .prod-subrow .prod-subchip { order: 3; }
             html.fph-on[data-fph="production"] .prod-row .prod-chip, html.fph-on[data-fph="production"] .prod-subrow .prod-chip { order: 3; }

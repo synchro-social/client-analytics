@@ -17,7 +17,7 @@ import {
   _calV2Teardown, loadCalendarPosts
 } from './150-calendar-hydration-import.js';
 import {
-  _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
+  _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
   _calRenderShell, _calRenderTabs, _calResetSelection
 } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave, _calOpenStatusMenu } from './170-calendar-links-status.js';
@@ -540,8 +540,15 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _calSetClient(initial);
         if (initial) svSharedClientNote(initial);
         calState.embedded = false;
-        calState.view = _calFocusRequest ? 'organizer' : _calResolveInitialView(prefs.view);
+        /* Only a request for a CARD needs the Sheet (that is where the card is
+           shown). A request that names just the client is what every reload of
+           /calendar/<client> makes, and it used to force the Sheet too, so the
+           chosen view (Week, Month) was forgotten on every reload (polish audit
+           18 Nov 2026, finding 11). */
+        const focusNeedsSheet = !!(_calFocusRequest && (_calFocusRequest.cardId || _calFocusRequest.identifier || _calFocusRequest.nativeId));
+        calState.view = focusNeedsSheet ? 'organizer' : _calResolveInitialView(prefs.view);
         calState.zoom = _calNormZoom(prefs.zoom);
+        if (calState.view === 'month') _calMonthRevealToday();
         _calLoadClientFilters(initial);
         const today = new Date();
         calState.monthCursor = _calIsoFirstOfMonth(today);

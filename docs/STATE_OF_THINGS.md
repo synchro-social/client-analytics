@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Polish, 2026-11-18): polish audit of Production, Calendar and the review boards, nine fixes built, not merged
+
+- **Audit:** `docs/qa/polish-2026-11-18/REPORT.md`, 18 findings from using the test client in real Chromium and WebKit, desktop and phone. Saves (description, comment, due date, caption, a client approve) all landed and survived a reload; dark mode was clean.
+- **Built, MR open (OPEN_REPAIRS 727):** an issue rename no longer saves a half-typed name when the page redraws; Kasper's board with nothing to review shows its top and scrolls; a right-click on a comment no longer offers to delete the issue; Escape and Back on an issue return where it was opened from; issue names are whole on desktop and phone; the tab says "Production"; the Calendar toolbar keeps its order; Month opens on today's week; the chosen view survives a reload; the Month preview shows the whole thumbnail and says "Open in Sheet".
+- **Left for Sidney:** the client link's tab named "Sheet". Not exercised: drag-to-schedule.
+
 ## Latest (SyncView supervisor, 2026-11-17): hiring forms fixed end to end, trial card made to feel like a normal card
 
 - **Hiring:** the short Account Manager form was being refused by hiring-automation (it still demanded 10 answers) and applications with no video were dropped. MR 31 (OPEN_REPAIRS 726) fixed both, its migration is applied and the function is live (hand-deployed: the GitLab lane does not run the hiring contract check yet). The n8n gate change is published (N8N_EDIT_LOG, 17 Nov). One refused real application was replayed. The full +hirecheck test still has to be run.

@@ -1,0 +1,151 @@
+'use strict';
+/*
+ * POLISH AUDIT 18 NOV 2026, THE STAFF CALENDAR (docs/qa/polish-2026-11-18/REPORT.md, findings 9 to 12).
+ *
+ *  - The toolbar keeps its order after a trip to another view: Organize, Notify client, Status. It used to come back
+ *    as Notify client, Status, Organize, moving the Notify client button 130px.
+ *  - Month opens with today's week on screen, also with a full strip of unscheduled cards above the grid.
+ *  - The view that was open (Week, Month) is the view that opens after a reload of /calendar/<client>.
+ *  - The Month and Week preview shows the whole thumbnail, short links instead of raw addresses, no rows for empty
+ *    fields, and its button says "Open in Sheet".
+ *
+ * Real browser, fully offline, the shared mocked backend (one fictional client).
+ * Run: node test/polish-calendar-browser.js
+ */
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { CLIENT, SLUG, STAFF, open, sleep } = require('./fixtures/review-stage-fixture.js');
+
+const failures = [];
+let checks = 0;
+function expect(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
+
+const THUMB = 'https://drive.example.test/file/d/fixture-thumbnail/view';
+const VIDEO = 'https://video.example.test/fixture-video';
+function fixtureCards() {
+  const base = (id, i, extra) => Object.assign({
+    id, client: SLUG, name: 'Fixture card ' + i, status: 'In Progress', order_index: i, updated_at: '2026-11-10T12:00:00.000Z', scheduled_date: '',
+    video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', caption: '', cta: '', thumbnail_url: '', asset_url: '',
+    video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
+  }, extra || {});
+  // Twelve cards with no date: two rows of the unscheduled strip above Month, as on the audited calendar.
+  const cards = Array.from({ length: 12 }, (_, i) => base('pu' + i, i + 1));
+  cards[0] = base('pu0', 1, { name: 'Links only', thumbnail_url: THUMB, asset_url: VIDEO });
+  cards[1] = base('pu1', 2, { name: 'Everything filled', thumbnail_url: THUMB, asset_url: VIDEO, caption: 'A fixture caption.', cta: 'Follow for more.' });
+  return cards;
+}
+
+async function enter(t, origin, address) {
+  await t.page.goto(origin + address, { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+}
+const settled = (t, view) => t.page.waitForFunction(v => typeof calState === 'object' && !calState.loading && (!v || calState.view === v)
+  && !!document.querySelector(calState.view === 'organizer' ? '.cal-card' : calState.view === 'month' ? '.cal-month-cell.today' : '.cal-week-wrap, .cal-month-cell'), view || '', { timeout: 30000 });
+const toolbar = t => t.page.evaluate(() => ['calOrganizeBtn', 'calNotifyClientBtn', 'calCardStatusBtn'].map(id => document.getElementById(id))
+  .filter(el => el && el.getClientRects().length).map(el => ({ id: el.id, x: Math.round(el.getBoundingClientRect().left) })).sort((a, b) => a.x - b.x));
+const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
+
+(async () => {
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const state = { cards: fixtureCards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: [] };
+    const t = await open(browser, origin, { stage: 'smm', staff: STAFF, state, width: 1440, height: 900 });
+    await enter(t, origin, '/index.html?v=calendar');
+    await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+    await settled(t);
+    if (await t.page.evaluate(() => calState.view) !== 'organizer') { await t.page.evaluate(() => onCalViewChange('organizer')); await settled(t, 'organizer'); }
+    await sleep(400);
+
+    console.log('--- toolbar order ---');
+    const fresh = await toolbar(t);
+    expect(names(fresh) === 'Organize, NotifyClient, CardStatus', 'on the Sheet the order is Organize, Notify client, Status (' + names(fresh) + ')');
+    for (const away of ['month', 'week']) {
+      await t.page.locator('.cal-view-btn[data-cal-view="' + away + '"]').click();
+      await settled(t, away);
+      await t.page.locator('.cal-view-btn[data-cal-view="organizer"]').click();
+      await settled(t, 'organizer');
+      await sleep(200);
+      const back = await toolbar(t);
+      expect(names(back) === names(fresh), 'back from ' + away + ' the order is the same (' + names(back) + ')');
+      const moved = Math.abs((back.find(b => b.id === 'calNotifyClientBtn') || {}).x - (fresh.find(b => b.id === 'calNotifyClientBtn') || {}).x);
+      expect(moved <= 1, 'and the Notify client button has not moved (' + moved + 'px)');
+    }
+
+    console.log('--- Month opens on today ---');
+    await t.page.evaluate(() => window.scrollTo(0, 0));
+    await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
+    await settled(t, 'month');
+    await sleep(500);
+    const month = await t.page.evaluate(() => {
+      const cell = document.querySelector('#calBody .cal-month-cell.today').getBoundingClientRect();
+      const strip = document.querySelector('.cal-unscheduled-top');
+      return { top: Math.round(cell.top), bottom: Math.round(cell.bottom), vh: window.innerHeight, strip: strip ? Math.round(strip.getBoundingClientRect().height) : 0, pills: document.querySelectorAll('.cal-unscheduled-list .cal-month-pill').length };
+    });
+    expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
+    expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
+
+    console.log('--- the preview ---');
+    await t.page.evaluate(() => window.scrollTo(0, 0));
+    const preview = async id => {
+      await t.page.evaluate(card => openCalPreview(card), id);
+      await t.page.waitForSelector('#calPreviewOverlay.open');
+      const out = await t.page.evaluate(() => {
+        const box = document.getElementById('calPreview');
+        // The fixture's image address loads nothing offline (the page then hides the frame), so the rule is read from a frame of the same shape.
+        const frame = document.createElement('div'); frame.className = 'cal-preview-thumb'; const probe = document.createElement('img'); frame.appendChild(probe); box.appendChild(frame);
+        return { text: box.innerText, labels: Array.from(box.querySelectorAll('.cal-preview-label')).map(l => l.textContent.trim()),
+          links: Array.from(box.querySelectorAll('.cal-preview-val a')).map(a => ({ text: a.textContent.trim(), href: a.getAttribute('href'), title: a.getAttribute('title') })),
+          fit: getComputedStyle(probe).objectFit, buttons: Array.from(box.querySelectorAll('.cal-preview-foot button')).map(b => b.textContent.trim()) };
+      });
+      await t.page.evaluate(() => closeCalPreview());
+      return out;
+    };
+    const links = await preview('pu0');
+    expect(links.fit === 'contain', 'the thumbnail is shown whole, not cut to a strip (object-fit ' + links.fit + ')');
+    expect(links.links.length === 2 && links.links[0].text === 'Open video' && links.links[1].text === 'Open thumbnail', 'links read "Open video" and "Open thumbnail" (' + links.links.map(l => l.text).join(', ') + ')');
+    expect(links.links[1].href === THUMB && links.links[1].title === THUMB && !/https?:\/\//.test(links.text), 'the address is the link and its tooltip, not the text on screen');
+    expect(links.labels.join(', ') === 'Video, Thumbnail' && !/—/.test(links.text.replace(/Fixture card|Links only/g, '')), 'empty fields are left out (' + links.labels.join(', ') + ')');
+    expect(links.buttons.includes('Open in Sheet') && !links.buttons.some(b => /Organizer/.test(b)), 'the button says Open in Sheet (' + links.buttons.join(', ') + ')');
+    const full = await preview('pu1');
+    expect(full.labels.join(', ') === 'Video, Thumbnail, Caption, Call to action' && /A fixture caption\./.test(full.text) && /Follow for more\./.test(full.text), 'filled fields are all shown (' + full.labels.join(', ') + ')');
+    const none = await preview('pu5');
+    expect(none.labels.length === 0 && none.buttons.includes('Open in Sheet'), 'a card with nothing filled shows no empty rows');
+
+    console.log('--- the view is kept when the address is opened again ---');
+    // A reload of /calendar/<client> reaches the calendar through the address handler, which asks for that client
+    // by name. That request used to force the Sheet. The handler is run here as the browser runs it (popstate at
+    // the same address), once the page knows the client, from another tab so the calendar mounts afresh.
+    await t.page.evaluate(name => { try { wlMergeClientsFromSheet([name]); } catch (e) {} }, CLIENT);
+    for (const view of ['week', 'month']) {
+      await t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]').click();
+      await settled(t, view);
+      const path = await t.page.evaluate(() => location.pathname);
+      expect(path === '/calendar/' + SLUG, 'the address names the client and no view (' + path + ')');
+      await t.page.evaluate(() => navTo('templates'));
+      await sleep(300);
+      await t.page.evaluate(address => { history.pushState(null, '', address); window.dispatchEvent(new PopStateEvent('popstate')); }, path);
+      await t.page.waitForFunction(() => currentNav === 'calendar', null, { timeout: 15000 });
+      await settled(t);
+      await sleep(500);
+      const after = await t.page.evaluate(() => ({ view: calState.view, client: calState.client, active: (document.querySelector('.cal-view-btn.active') || { dataset: {} }).dataset.calView }));
+      expect(after.client === CLIENT && after.view === view && after.active === view, 'opening that address again on ' + view + ' shows ' + view + ' (' + after.view + ')');
+    }
+    // A link to one CARD still opens the Sheet, where the card is.
+    await t.page.evaluate(() => navTo('templates'));
+    await sleep(300);
+    await t.page.evaluate(address => { history.pushState(null, '', address); window.dispatchEvent(new PopStateEvent('popstate')); }, '/calendar/' + SLUG + '/pu1');
+    await t.page.waitForFunction(() => currentNav === 'calendar', null, { timeout: 15000 });
+    await settled(t);
+    await sleep(500);
+    expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
+    expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
+    await t.ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  if (failures.length) { console.error('\npolish-calendar-browser: ' + failures.length + ' of ' + checks + ' check(s) failed'); process.exit(1); }
+  console.log('\npolish-calendar-browser: ' + checks + ' checks passed');
+})().catch(error => { console.error(error && error.stack || error); process.exit(1); });
