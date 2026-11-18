@@ -115,6 +115,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(subs.length === 2 && /Version D/.test(subs[0]) && /each video in the folder/.test(subs[1]), `${label}: each choice says what it does in plain words (${JSON.stringify(subs)})`);
     const inView = await page.evaluate(() => { const m = document.querySelector('.trl-add-pop'); if (!m) return false; const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
     ok(inView, `${label}: the + menu is inside the window`);
+    const stacked = await page.evaluate(() => [...document.querySelectorAll('.trl-add-pop .trl-add-item')].every((b) => { const t = b.querySelector('.trl-add-t').getBoundingClientRect(), u = b.querySelector('.trl-add-sub').getBoundingClientRect(); return u.top >= t.bottom - 1 && Math.abs(u.left - t.left) <= 1 && t.height < 30; }));
+    ok(stacked, `${label}: each choice is its title on one line with its explanation under it`);
     await page.locator('.trl-add-pop [role=menuitem]', { hasText: 'Paste a link' }).click();
     await sleep(500);
     const paste = await page.evaluate(() => { const i = document.querySelector('.cal-card[data-pid="p_t1"] .trl-link-input'); return i ? i.getAttribute('aria-label') : ''; });
