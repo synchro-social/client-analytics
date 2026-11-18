@@ -2162,7 +2162,8 @@
         .trl-prod-row > .trl-prod-pw { justify-self: start; }
         .trl-prod-row .prod-asset-label { font-weight: 600; color: var(--prod-strong); }
         @media (max-width: 600px) {
-            .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: 74px minmax(0, 1fr) auto auto; }
+            .prod-asset-row.trl-prod-row, .prod-asset-row.trl-prod-row:has(> .trl-prod-fix) { grid-template-columns: auto minmax(66px, 1fr) auto auto; gap: 8px; }
+            .trl-prod-row > .prod-assets-action.prod-asset-edit { padding: 0 4px; }
             .trl-prod-row > .prod-asset-value { grid-column: auto; grid-row: auto; white-space: nowrap; }
             .prod-asset-row.trl-prod-row > .trl-prod-fix { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
             .prod-asset-row.trl-prod-row > span.trl-prod-fix { display: none; }

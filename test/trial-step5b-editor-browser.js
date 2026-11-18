@@ -121,7 +121,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       return { assetsTrial: a ? a.querySelectorAll('[data-trl-slot], .trl-prod-pw, .trl-prod-line').length : -1, assetsText: a ? a.innerText.replace(/\s+/g, ' ') : '',
         mainLabel: main ? (main.querySelector('.prod-asset-label') || {}).textContent.trim() : '', after: !!(a && t && a.nextElementSibling === t),
         head: t ? (t.querySelector('.prod-assets-head') || {}).innerText.replace(/\s+/g, ' ').trim() : '', rows: t ? t.querySelectorAll('.trl-prod-row').length : 0,
-        cut: t ? [...t.querySelectorAll('.prod-asset-label, .trl-prod-pw, button')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()) : [] };
+        cut: t ? [...t.querySelectorAll('.prod-asset-label, .trl-prod-pw, button, .trl-prod-row .prod-asset-value, .trl-prod-row .prod-asset-value a')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()) : [] };
     });
     const bl = await blocks();
     ok(bl.assetsTrial === 0 && !/Trial|Version [A-G]/.test(bl.assetsText) && bl.mainLabel === 'Deliverable file', `${label}: Assets holds the normal assets only, its file row reads "Deliverable file" (${bl.mainLabel}; ${bl.assetsTrial} trial parts)`);
