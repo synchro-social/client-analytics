@@ -124,7 +124,7 @@ const SHARE = 'https://f.io/fixture-folder';
       ok(!!btn, `${label}: switch on, "Add from a Frame.io folder" (the import) beside "+ Add version"`);
       await btn.click();
       await sleep(300);
-      ok(/Import versions from Frame/.test(await sheetText(page)) && !!(await page.$('#trlImportOverlay .trl-imp-back')), `${label}: step 1 opens, with a Back button`);
+      ok(/Every video in a Frame\.io folder/.test(await sheetText(page)) && !!(await page.$('#trlImportOverlay .trl-imp-back')), `${label}: step 1 opens, with a Back button`);
       if (process.env.TRL_SHOTS) await page.screenshot({ path: path.join(process.env.TRL_SHOTS, 'v2-step1-' + label + '.png') });
 
       // A refused link: Frame's own plain words, the link kept.
@@ -163,7 +163,7 @@ const SHARE = 'https://f.io/fixture-folder';
       // Back keeps the link; Cancel writes nothing.
       await page.click('#trlImportOverlay .trl-imp-back');
       await sleep(200);
-      ok(/Import versions from Frame/.test(await sheetText(page)) && (await page.inputValue('#trlImpLink')) === SHARE, `${label}: Back returns to step 1 with the link kept`);
+      ok(/Every video in a Frame\.io folder/.test(await sheetText(page)) && (await page.inputValue('#trlImpLink')) === SHARE, `${label}: Back returns to step 1 with the link kept`);
       await page.click('#trlImportOverlay .cal-import-btn-ghost');
       await sleep(300);
       ok(!(await page.$('#trlImportOverlay.open')) && !T.calls.some((c) => c.action === 'versions_import'), `${label}: Cancel closes and writes nothing`);

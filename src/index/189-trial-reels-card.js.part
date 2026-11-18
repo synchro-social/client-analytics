@@ -7,7 +7,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb, _calFmtDateShort, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
-  _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
+  _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { svTrialReelsOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -620,6 +620,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (list && list.classList.contains('trl-list')) list.remove();
         const input = field.querySelector('.cal-link-input');
         field.outerHTML = _calLinkFieldHtml(pid, 'asset_url', post.asset_url, input ? input.placeholder : 'Video URL (Frame.io / Drive)', false, false, post);
+        // Switched off: the row is today's again and draws no tabs, so the ones still on the card are taken away here
+        // (on a phone their row stayed above the Video field).
+        const sh = _trlShape(post);
+        if ((!sh || !sh.enabled) && document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-tabs')) _trlDress(pid);
     }
     function _trlRepaintAll(slug) {
         (calState.posts || []).forEach(p => { if (_trlSlug(p.client || calState.client) === slug) _trlRepaintField(p.id); });
@@ -717,9 +721,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Step 5 (3.2, 21.7): on a v2 card with its tabs, the old list is gone. Its actions are in the Versions menu, and
         // the list opens only for the one row being typed (a version's link, or the new version's).
         const v2tabs = _trlTabsOn(post, shape) && shape.rules === 'v2';
+        // Sidney, 18 Nov: a v2 card never draws the versions list (the "Version A · In Progress" row, "Thumbnail and
+        // caption: the card's own", "+ Add version"). Only the one field being typed opens under the row.
+        const v2bar = _trlV2Bar(post, shape);
         const selL = _calEscAttr((_trlTabsSel(post, shape) || {}).letter || '');
         // With no version yet, the list stands open: its only row is where the first link is pasted.
-        const open = v2tabs ? !!_trlEditing[pid] : (_trlOpen.has(pid) || !vs.length);
+        const open = v2bar ? !!_trlEditing[pid] : (_trlOpen.has(pid) || !vs.length);
         const tiny = _trlTiny(shape);
         // No live version: "Video", never "Video · 0" (Trialeyes E5); the count leaves out dropped versions, as
         // "1/1 approved" beside it does (Trialeyes E8, 2026-10-29).
@@ -727,7 +734,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // 688 part 2: with the version tabs on the card's picture, the row is the picked version's.
         const sel = _trlTabsSel(post, shape);
         const main = sel ? 'Version ' + sel.letter : winner ? _trlW() + winner.letter : live ? 'Video · ' + live : 'Video';
-        if (_trlTabsOn(post, shape) || document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-tabs')) setTimeout(() => _trlDress(pid), 0);
+        if (v2bar || _trlTabsOn(post, shape) || document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-tabs')) setTimeout(() => _trlDress(pid), 0);
         // The open-link icon only when there is a link to open.
         const selLink = sel && !sel.on_card ? String(sel.frame_url || '').trim() : '';
         const ext = selLink || (!(sel && !sel.on_card) && String(post.asset_url || '').trim()) ? parts.extIco : '';
@@ -755,13 +762,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + '<span class="trl-fill" aria-hidden="true"></span>'
             // Item 7: a trial card keeps working for everyone; only the listed staff may switch it off.
             + (svTrialSwitchStaffOn() ? '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>' : '')
-            + (v2tabs ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop, bring back or import from a Frame.io folder" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>'
+            + (v2bar ? (_trlVersionsItems(post, shape).length ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop a version or bring one back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>' : '')
                 : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
             + (shape.rules === 'v2' && _trlFieldsOn(post)
                 ? '<button type="button" class="cal-link-edit trl-pencil" onclick="event.stopPropagation();svTrialPencil(\'' + p + '\')" title="' + _calEscAttr(_trlPencilWords(post, shape)) + '" aria-label="' + _calEscAttr(_trlPencilWords(post, shape)) + '">' + parts.pencil + '</button>'
                 : '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>')
             + parts.input + '</div>';
-        if (open && v2tabs) {
+        if (open && v2bar) {
             const ed = _trlEditing[pid];
             return row + (ed === '+' ? '<div class="trl-list">' + _trlAddHtml(pid, vs) + '</div>' : _trlListHtml(pid, Object.assign({}, shape, { versions: vs.filter(x => x.letter === ed) }), true));
         }
@@ -769,31 +776,31 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     /* Step 5: the Versions menu of a v2 card's Video row, the old list's actions in one place (3.2): change the selected
        version's link, its new cut, drop it or bring a dropped one back, add a version, import from Frame. */
+    function _trlVersionsItems(post, shape) {
+        const vs = shape.versions || [], sel = _trlTabsSel(post, shape);
+        const started = vs.some(v => ['winner', 'lost'].includes(v.status)) || (shape.swap && shape.swap.state === 'pending');
+        const off = started ? 'Not while a winner is picked' : '';
+        const items = [];
+        // The only live version cannot be dropped (the function refuses it), so it is not offered.
+        if (sel && vs.filter(TRL_LIVE).length > 1) items.push({ label: 'Drop Version ' + sel.letter, what: 'drop', letter: sel.letter, off });
+        for (const d of vs.filter(v => v.status === 'dropped')) items.push({ label: 'Bring back Version ' + d.letter, what: 'back', letter: d.letter, off });
+        return items;
+    }
     function svTrialVersionsMenu(event, pid, btn) {
         if (event) { event.stopPropagation(); event.preventDefault(); }
         if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-versions') { _calCloseStatusMenu(); return; }
         _calCloseStatusMenu();
         const post = _trlPost(pid), shape = post && _trlShape(post);
         if (!shape || !btn) return;
-        const vs = shape.versions || [], sel = _trlTabsSel(post, shape);
-        const p = _calEscAttr(pid), cardLetter = shape.card_letter || 'A';
-        const started = vs.some(v => ['winner', 'lost'].includes(v.status)) || (shape.swap && shape.swap.state === 'pending');
-        const items = [];
-        const item = (label, what, letter, off) => {
-            const l = _calEscAttr(letter || '');
-            items.push('<button type="button" role="menuitem" class="cal-fld-status-item"' + (off ? ' disabled title="' + _calEscAttr(off) + '"' : '')
-                + ' onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + l + '\')">' + _calEsc(label) + '</button>');
-        };
-        // Polish (Sidney, 17 Nov, item 6): the link is changed with the row's pencil and a version is added with the +
-        // beside the tabs, so neither is repeated here.
-        if (sel) {
-            if (_trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url) item('New cut of Version ' + sel.letter + ' ready', 'newcut', sel.letter);
-            item('Drop Version ' + sel.letter, 'drop', sel.letter, started ? 'Not while a winner is picked' : '');
-        }
-        for (const d of vs.filter(v => v.status === 'dropped')) item('Bring back Version ' + d.letter, 'back', d.letter, started ? 'Not while a winner is picked' : '');
-        // Import does what the pencil cannot: it reads a Frame.io folder or review link and adds (or updates) several
-        // versions at once, each with its latest cut.
-        if (_trlImportOn(post, vs)) item(TRL_IMPORT_WORDS, 'import', '');
+        const p = _calEscAttr(pid);
+        // Sidney, 18 Nov: this menu keeps only Drop (and Bring back, its undo). The link is changed with the row's
+        // pencil, a version is added with the + beside the tabs, and the Frame.io folder is the +'s second choice.
+        const items = _trlVersionsItems(post, shape).map(it => {
+            const l = _calEscAttr(it.letter), what = it.what;
+            return '<button type="button" role="menuitem" class="cal-fld-status-item"' + (it.off ? ' disabled title="' + _calEscAttr(it.off) + '"' : '')
+                + ' onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'' + l + '\')">' + _calEsc(it.label) + '</button>';
+        });
+        if (!items.length) return;
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
@@ -815,7 +822,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _trlTabsOn(post, shape) {
         if (!post || _isClientLink || !_trlFieldsOn(post) || !shape || !shape.enabled) return false;
         const vs = shape.versions || [];
-        return !vs.some(v => v.status === 'winner') && vs.filter(TRL_LIVE).length > 1;
+        // Sidney, 18 Nov: on a v2 card the tabs show from the first version on ("the A/B tabs with the little +, and
+        // nothing else"); a card on today's rules keeps them for two or more.
+        return !vs.some(v => v.status === 'winner') && vs.filter(TRL_LIVE).length > (shape.rules === 'v2' ? 0 : 1);
+    }
+    /* A v2 trial card before its winner (any number of versions, none included): the old versions list is never drawn
+       under its Video row; the tabs and their + are all it shows (Sidney, 18 Nov). */
+    function _trlV2Bar(post, shape) {
+        return !!post && !_isClientLink && _trlFieldsOn(post) && !!shape && !!shape.enabled && shape.rules === 'v2'
+            && !(shape.versions || []).some(v => v.status === 'winner');
     }
     function _trlTabsSel(post, shape) {
         if (!_trlTabsOn(post, shape)) return null;
@@ -839,7 +854,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
     function _trlTabsHtml(pid, post, shape) {
         const sel = _trlTabsSel(post, shape);
-        if (!sel) return '';
+        if (!sel) {
+            // No version yet on a v2 card: the + alone, where the tabs will be.
+            const add = _trlV2Bar(post, shape) ? _trlTabAddHtml(pid, post, shape) : '';
+            return add ? '<div class="trl-tabs" role="group" aria-label="Versions" onclick="event.stopPropagation()">' + add + '</div>' : '';
+        }
         const p = _calEscAttr(pid);
         return '<div class="trl-tabs" role="group" aria-label="Versions" onclick="event.stopPropagation()">' + shape.versions.filter(TRL_LIVE).map(v => {
             const l = _calEscAttr(v.letter), on = v === sel, tone = v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)];
@@ -851,13 +870,49 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     /* Polish (Sidney, 17 Nov, item 6): "Add a version" is a small + right after the tabs, never in a menu. Only while a
        version can still be added (no trial started, fewer than five on a v2 card). */
-    function _trlTabAddHtml(pid, post, shape) {
+    function _trlAddNext(post, shape) {
         const vs = shape.versions || [];
         if (shape.rules !== 'v2' || vs.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) || vs.length >= 5) return '';
-        const next = _trlNextLetter(post, vs);
-        if (!next) return '';
-        return '<button type="button" class="trl-tab trl-tab-add" aria-label="Add Version ' + next + '" data-tip="Add Version ' + next + '"'
-            + ' onclick="event.stopPropagation();svTrialEdit(\'' + _calEscAttr(pid) + '\',\'+\')"><span aria-hidden="true">+</span></button>';
+        return _trlNextLetter(post, vs);
+    }
+    function _trlTabAddHtml(pid, post, shape) {
+        const vs = shape.versions || [];
+        const next = _trlAddNext(post, shape), folder = _trlImportOn(post, vs);
+        if (!next && !folder) return '';
+        // Sidney, 18 Nov: the Frame.io folder is the +'s second choice, never in the Versions menu. With one way to add
+        // (no version yet, so no folder), the + opens the paste field at once.
+        const say = next ? 'Add Version ' + next : 'Add versions', p = _calEscAttr(pid);
+        return '<button type="button" class="trl-tab trl-tab-add" aria-label="' + say + '" data-tip="' + say + '"' + (folder ? ' aria-haspopup="menu"' : '')
+            + ' onclick="event.stopPropagation();svTrialAddMenu(event,\'' + p + '\',this)"><span aria-hidden="true">+</span></button>';
+    }
+    /* The +'s two choices, in plain words: one link pasted, or every video of a Frame.io folder at once. */
+    function svTrialAddMenu(event, pid, btn) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        if (_calOpenStatusMenu && _calOpenStatusMenu.key === pid + '|trial-add') { _calCloseStatusMenu(); return; }
+        _calCloseStatusMenu();
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        if (!shape || !btn) return;
+        const next = _trlAddNext(post, shape), folder = _trlImportOn(post, shape.versions || []);
+        if (next && !folder) return svTrialEdit(pid, '+');
+        if (!next && !folder) return;
+        const p = _calEscAttr(pid);
+        const item = (what, title, sub) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-add-item" onclick="svTrialVersionsPick(\'' + p + '\',\'' + what + '\',\'\')">'
+            + '<span class="trl-add-t">' + _calEsc(title) + '</span><span class="trl-add-sub">' + _calEsc(sub) + '</span></button>';
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu trl-add-pop';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('Add a version')
+            + (next ? item('add', 'Paste a link', 'Adds Version ' + next + ' from one video link') : '')
+            + item('import', TRL_IMPORT_WORDS, 'Adds one version for each video in the folder, all at once');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        const w = Math.min(270, window.innerWidth - 20);
+        menu.style.width = w + 'px';
+        menu.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - w - 10)) + 'px';
+        const below = window.innerHeight - rect.bottom - 10, h = menu.offsetHeight;
+        menu.style.top = (h <= below || below >= rect.top ? Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - h - 10)) : Math.max(10, rect.top - h - 5)) + 'px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key: pid + '|trial-add', comp: 'trial', el: menu, triggerEl: btn });
     }
     function _trlTabPic(post, v) {
         const th = String((v.effective && v.effective.thumbnail_url) || v.thumbnail_url || '').trim();
@@ -891,13 +946,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const capBox = card.querySelector('.cal-cap-wrap');
             if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
             card.classList.toggle('trl-other', !!(sel && !sel.on_card));
-            if (!sel) return;
+            const tabs = _trlTabsHtml(pid, post, shape);
+            if (!tabs) return;
             const thumb = card.querySelector('.cal-card-thumb');
             // On the staff phone the picture is a tool strip: the tabs are their own row above the Video field there.
             const field = card.querySelector('.cal-link-field.trl-main');
-            if (document.documentElement.classList.contains('sv-staff-phone') && field) field.insertAdjacentHTML('beforebegin', _trlTabsHtml(pid, post, shape).replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row"'));
-            else if (thumb) thumb.insertAdjacentHTML('beforeend', _trlTabsHtml(pid, post, shape));
-            if (sel.on_card) return;
+            if (document.documentElement.classList.contains('sv-staff-phone') && field) field.insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row"'));
+            else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
+            if (!sel || sel.on_card) return;
             const pic = _trlTabPic(post, sel);
             if (thumb && pic) thumb.insertAdjacentHTML('afterbegin', '<img class="trl-tab-img" alt="" src="' + _calEscAttr(pic) + '" onerror="this.remove()">');
             const cap = card.querySelector('.cal-cap-wrap');
@@ -921,6 +977,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _trlShape(post);
         if (!_trlTabsOn(post, shape)) return '';
         const live = shape.versions.filter(TRL_LIVE);
+        // A card with one version looks like any other card on Month and Week, as before.
+        if (live.length < 2) return '';
         const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
         // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
         const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
@@ -1290,7 +1348,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const html = svTrialCardStatusHtml(post);
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .cal-card-status-row').forEach(row => {
             const has = !!row.querySelector('.trl-v2');
-            if (html === null) { if (has) _calRerenderCardSoon(pid); return; }
+            if (html === null) {
+                if (!has) return;
+                // Back to the card's own pills, drawn here: the body's own redraw changes nothing when its page is
+                // the one it last painted (the strip was put in place, in this row), which left the strip on a phone.
+                let own = null;
+                try { const t = document.createElement('div'); t.innerHTML = _calRenderInlineCard(post, false, false); const r = t.querySelector('.cal-card-status-row'); own = r ? r.innerHTML : null; } catch (e) { own = null; }
+                if (own !== null) row.innerHTML = own; else _calRerenderCardSoon(pid);
+                return;
+            }
             row.innerHTML = html;
         });
     }
@@ -1791,7 +1857,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return _trlOptimistic(pid, s => {
             if (!on) return Object.assign(s || { versions: [] }, { enabled: false });
             if (s && s.enabled) return s;
-            return { enabled: true, winner_letter: null, versions: seed && !_trlLinkError(seed) ? [{ letter: 'A', status: 'waiting', frame_url: seed, on_card: true }] : [] };
+            // On a client of trial_versions_v2 a card switched on for the first time is a v2 card (the function's rule), so
+            // it is drawn as one at once: the tabs and their +, never the old list for the moment before the read lands.
+            return Object.assign({ enabled: true, winner_letter: null, versions: seed && !_trlLinkError(seed) ? [{ letter: 'A', status: 'waiting', frame_url: seed, on_card: true }] : [] },
+                _trlFieldsOn(post) && !((s && s.versions) || []).length ? { rules: 'v2', card_letter: 'A' } : {});
         }, async () => {
             const json = await _trlRun(pid, 'switch', { action: 'switch_set', enabled: !!on }, 'Trial reels');
             if (!json) { if (wasOpen) _trlOpen.add(pid); else _trlOpen.delete(pid); return null; }
@@ -2167,7 +2236,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        written until "Add"; then every link goes in one write (trial-reels versions_import), all or nothing. The version
        on the card changes from its own row, never here. Staff only, like pasting a link. */
     const TRL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
-    const TRL_IMPORT_WORDS = 'Add from a Frame.io folder';
+    const TRL_IMPORT_WORDS = 'Every video in a Frame.io folder';
     const TRL_FRAME_VIEW_URL = CAL_SUPABASE_URL + '/functions/v1/frameio-view';
     let _trlImp = null;   // { pid, step: 'link' | 'list', link, busy, err, name, videos, truncated, picks: { file_id: letter } }
     function _trlImportOn(post, vs) {
@@ -2237,7 +2306,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + '<h3 id="trlImpTitle">' + _calEsc(title) + '</h3>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>';
         const err = st.err ? '<div class="cal-import-err" role="alert">' + _calEsc(st.err) + '</div>' : '';
         if (st.step === 'link') {
-            box.innerHTML = head('Import versions from Frame', 'Paste the Frame share link of the folder that holds the versions.')
+            box.innerHTML = head(TRL_IMPORT_WORDS, 'Paste the share link of the Frame.io folder that holds the videos. You then choose which video is which version; nothing is added until you say so.')
                 + '<div class="cal-import-body trl-imp-body">'
                 + '<input id="trlImpLink" class="trl-imp-link" type="url" placeholder="https://f.io/..." value="' + _calEscAttr(st.link) + '" aria-label="Frame share link"'
                 + ' onkeydown="if(event.key===\'Enter\'){event.preventDefault();svTrialImportList();}"' + (st.busy ? ' disabled' : '') + '>' + err
@@ -2661,7 +2730,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
         svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
-        svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
+        svTrialAddMenu, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
         svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
