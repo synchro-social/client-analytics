@@ -49,6 +49,11 @@ every time a bug reaches the team; never rewrite old rows.
     starting copy in `catalog.ts` is behind. Prices were never stored: every quote
     asks Higgsfield live.
 
+12. **The database answers at most 1000 rows per request, whatever `.limit()` asks for, and says nothing when it cuts.**
+    Any read that can pass 1000 rows (calendar cards, work items, notes, activity) pages through every row in a stable
+    order (`readAllPages` in `videocards.mjs`). A test client with about 18,000 cards made `review_notes` report that
+    work items and cards did not point at each other, because the cards it needed were never read.
+
 ## Log
 
 | Date | What broke | Why | Rule |
@@ -70,3 +75,4 @@ every time a bug reaches the team; never rewrite old rows.
 | 2026-10-17 | A GPT Image result was charged ($0.01) but not saved: the person got "made and charged but could not be saved" | OpenAI returned the image, then the upload to the file host got a one-off Cloudflare 5xx and the job went straight to delivery_failed. Now the store step is tried three times, 0, 2 and 6 seconds apart (#2163). The charge stays, since OpenAI bills on generation | 1 |
 | 2026-10-22 | Seedance 2.5 was quoted at $54.91 for a 5 second clip (about 30 times its sibling), and 1080p was missing from its options; the AI editor lane refused a good model because of the price | The catalog is generated from Higgsfield's docs; the docs changed shape (schema inside a quoted block), the generator then read no models, and the catalog went stale unnoticed, so settings and 1080p were behind. The price sentence was read with no sanity limit | 11 |
 | 2026-10-22 | After the ceiling shipped, the first live read of Seedance 2.5's price sentence showed why it was $54.91: the sentence has a per second summary naming 480p, 720p and 1080p, then the token rates; the connector took the highest dollar figure in the clause and used it as the per 1,000 tokens rate | The token rate is now read only from the "Each 1,000 video tokens costs" sentence, by resolution; 5 s at 720p is now about $2.54 with our 10% margin (Higgsfield's own rate: $0.4622 a second) | 11 |
+| 2026-11-17 | `studio_action review_notes` said "the work item and its Calendar card do not point at each other" and left out the Frame.io link and card notes for a client with many cards (the test client's Video 1 to 4) | The calendar cards read was cut at 1000 rows by the database, so the four cards were never read although the data matched. Fixed by !37 (all pages read), LIVE and checked 2026-11-18 on the same four videos | 12 |
