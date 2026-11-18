@@ -42,7 +42,7 @@ function resp(status, { body = null, headers = {}, json } = {}) {
 const KEY = 'test-auphonic-key-not-real';
 const FILE = 'https://example-cdn.test/uploads/voice.wav';
 
-function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve, auphonicPost, auphonicGet, download } = {}) {
+function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve, auphonicPost, auphonicGet, download, presets } = {}) {
   const calls = { fetch: [], reserve: [], update: [], upload: [], background: [] };
   const rows = new Map();
   let nextId = 1;
@@ -77,6 +77,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     sign: async (p, s) => `https://storage.test/sign/voice/${p}?expires=${s}`,
     fetch: async (url, init = {}) => {
       calls.fetch.push({ url, init });
+      if (url.startsWith('https://auphonic.com/api/presets.json')) return presets ? presets() : resp(200, { json: { data: [{ uuid: 'PresetUuidStudio22chars', preset_name: 'Studio Voice Beta (keep music)' }, { uuid: 'PresetUuidOther22charsX', preset_name: 'Podcast' }] } });
       if (url.startsWith('https://auphonic.com/api/productions.json')) return auphonicPost ? auphonicPost(init) : resp(200, { json: { status_code: 200, data: { uuid: 'AuphUuid22charsXXXXXXX' } } });
       if (url.startsWith('https://auphonic.com/api/production/')) return auphonicGet ? auphonicGet(url) : resp(200, { json: { data: { status: 4, status_string: 'Audio Processing' } } });
       if (url.startsWith('https://auphonic.com/api/download/')) return download ? download(url, init) : resp(200, { body: new Uint8Array([1, 2, 3]), headers: { 'content-length': '3' } });
@@ -207,8 +208,8 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
   // ---- Options.preset: an Auphonic account preset (the website's Studio Voice Beta) ----
   {
     const PRESET = 'Studio Voice Beta (keep music)';
-    assert.deepStrictEqual(v.auphonicAlgorithms('', {}, PRESET), {}, 'nothing of ours under a preset');
-    assert.strictEqual(v.productionBody('', FILE, 'abcdefgh-1', {}, PRESET).preset, PRESET);
+    assert.deepStrictEqual(v.auphonicAlgorithms('', {}, 'X'), {}, 'nothing of ours under a preset');
+    assert.strictEqual(v.productionBody('', FILE, 'abcdefgh-1', {}, 'X').preset, 'X');
     assert.ok(!('preset' in v.productionBody('studio', FILE, 'abcdefgh-1', {})), 'no preset key without one');
     const h = harness();
     const card = await v.voiceCleanup({ file: FILE, options: { preset: PRESET } }, h.d);
@@ -216,10 +217,24 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     const go = await v.voiceCleanup({ file: FILE, options: { preset: PRESET, loudnesstarget: -16 }, go: true }, h.d);
     assert.ok(go.includes('job_id:'), go);
     const sent = JSON.parse(h.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body);
-    assert.strictEqual(sent.preset, PRESET);
+    assert.strictEqual(sent.preset, 'PresetUuidStudio22chars', 'the preset id found by name is what Auphonic gets');
     assert.deepStrictEqual(sent.algorithms, { loudnesstarget: -16, normloudness: true });
     assert.strictEqual(h.calls.reserve[0].params.preset, PRESET);
     assert.ok(h.calls.reserve[0].idemKey.includes('Studio Voice'));
+    // By name in other letters, by id, unknown name, list failing, strength beside a preset.
+    const byId = harness();
+    await v.voiceCleanup({ file: FILE, options: { preset: 'presetuuidother22charsx' }, go: true }, byId.d);
+    assert.strictEqual(JSON.parse(byId.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body).preset, 'PresetUuidOther22charsX');
+    const unknown = harness();
+    const um = await v.voiceCleanup({ file: FILE, options: { preset: 'Nope' }, go: true }, unknown.d);
+    assert.ok(/no preset called "Nope"/.test(um) && /Studio Voice Beta \(keep music\); Podcast/.test(um), um);
+    assert.strictEqual(unknown.calls.reserve.length, 0); assert.ok(!unknown.calls.fetch.some((c) => c.url.includes('/productions.json')));
+    const down = harness({ presets: () => resp(500, { json: {} }) });
+    assert.ok(/Could not check the Auphonic preset list/.test(await v.voiceCleanup({ file: FILE, options: { preset: PRESET }, go: true }, down.d)));
+    assert.strictEqual(down.calls.reserve.length, 0);
+    const both = harness();
+    assert.ok(/either a strength or a preset/.test(await v.voiceCleanup({ file: FILE, strength: 'studio', options: { preset: PRESET }, go: true }, both.d)));
+    assert.strictEqual(both.calls.reserve.length, 0); assert.strictEqual(both.calls.fetch.length, 0);
     for (const bad of [{ preset: '' }, { preset: 5 }, { preset: 'x'.repeat(81) }]) {
       const g = harness();
       const t = await v.voiceCleanup({ file: FILE, options: bad, go: true }, g.d);
