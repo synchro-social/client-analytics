@@ -524,7 +524,7 @@ const CANDIDATES = new Map([
     // unassigned: true on video items; re-pinned with ef-fingerprint.
     // Client front-door delete (2026-11-03, OPEN_REPAIRS 690): a client's own
     // note delete may take its version from the row; re-pinned with ef-fingerprint.
-    source: '99f5a4b1a721c79f9210686671b3e7ec2092218b43bf21b800a4709ac70cced3',
+    source: '4b0f77eecaf3ee71cc84d3b2a7ab1e8a62e4299a973607b94778732f53d4ee20',
     entrypoint: '7a3136a65709c21c4b07d9b18873f8eb6732766fdd9b5c5c0677a4f69f849de5',
     files: 10,
   }],
