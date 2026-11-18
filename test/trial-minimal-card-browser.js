@@ -128,6 +128,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const box = await page.evaluate(() => { const o = document.getElementById('trlImportOverlay'); return o && o.classList.contains('open') ? (o.querySelector('h3') || {}).textContent : ''; });
     ok(/Frame\.io folder/.test(box || ''), `${label}: "Every video in a Frame.io folder" opens the folder box (${box})`);
     await page.evaluate(() => svTrialImportClose());
+
+    // ---- with the list gone, another version's own thumbnail is set in the Thumbnail row, as on a normal card ------
+    T.calls = []; E.S.upserts.length = 0;
+    await page.evaluate(() => svTrialTab('p_t1', 'B'));
+    await sleep(500);
+    const thumbRow = () => page.evaluate(() => {
+      const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop();
+      const own = c.querySelector('.cal-link-field[data-fld-wrap="thumbnail_url"]'), v = c.querySelector('.trl-thumb-view');
+      return { own: !!own && own.getClientRects().length > 0, view: !!v && v.getClientRects().length > 0, label: v ? ((v.querySelector('.cal-link-label') || {}).textContent || '').trim() : '',
+        h: v ? Math.round(v.getBoundingClientRect().height) : 0, say: v ? ((v.querySelector('.cal-link-edit') || { getAttribute: () => '' }).getAttribute('aria-label') || '') : '' };
+    });
+    const ownH = await page.evaluate(() => { svTrialTab('p_t1', 'A'); const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const r = c.querySelector('.cal-link-field[data-fld-wrap="thumbnail_url"]'); const h = r ? Math.round(r.getBoundingClientRect().height) : 0; svTrialTab('p_t1', 'B'); return h; });
+    await sleep(500);
+    const tr = await thumbRow();
+    ok(!tr.own && tr.view && tr.label === 'Thumbnail' && tr.h === ownH && /Version B's own thumbnail/.test(tr.say), `${label}: on Version B the Thumbnail row is Version B's, in the same place and size (${JSON.stringify(tr)}, the card's ${ownH}px)`);
+    await press(page, '.trl-thumb-view .trl-thumb-edit');
+    await sleep(400);
+    const tin = await page.$('.cal-card[data-pid="p_t1"] .trl-thumb-input');
+    if (tin) { await tin.fill('https://e.example/version-b.jpg'); await tin.press('Enter'); }
+    await sleep(1500);
+    const tset = T.calls.filter((c) => c.action === 'version_fields_set');
+    ok(tset.length === 1 && tset[0].letter === 'B' && tset[0].thumbnail_url === 'https://e.example/version-b.jpg' && !E.S.upserts.some((u) => u.post && 'thumbnail_url' in u.post),
+      `${label}: its pencil saves Version B's own thumbnail only, never the card's (${JSON.stringify(tset.map((c) => [c.letter, c.thumbnail_url]))}; ${E.S.upserts.length} card saves)`);
+    const tr2 = await thumbRow();
+    ok(tr2.view && !(await page.$('.cal-card[data-pid="p_t1"] .trl-thumb-input')) && /Change Version B/.test(tr2.say), `${label}: the row is back, and its pencil now changes it (${tr2.say})`);
+    await page.evaluate(() => svTrialTab('p_t1', 'A'));
+    await sleep(500);
+    const tr3 = await thumbRow();
+    ok(tr3.own && !tr3.view, `${label}: back on Version A the Thumbnail row is the card's own (${JSON.stringify({ own: tr3.own, view: tr3.view })})`);
     ok(!errs.length, `${label}: no page errors (${errs.join(' | ')})`);
     await page.close();
   }

@@ -940,8 +940,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"]').forEach(card => {
             // Never rebuilt under someone typing in the selected version's caption (step 3): the next draw after it.
             const typing = document.activeElement;
-            if (typing && typing.classList && typing.classList.contains('trl-cap-in') && card.contains(typing)) return;
-            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view').forEach(e => e.remove());
+            if (typing && typing.classList && (typing.classList.contains('trl-cap-in') || typing.classList.contains('trl-thumb-input')) && card.contains(typing)) return;
+            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view').forEach(e => e.remove());
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
             const capBox = card.querySelector('.cal-cap-wrap');
@@ -952,11 +952,34 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const thumb = card.querySelector('.cal-card-thumb');
             // On the staff phone the picture is a tool strip: the tabs are their own row above the Video field there.
             const field = card.querySelector('.cal-link-field.trl-main');
-            if (document.documentElement.classList.contains('sv-staff-phone') && field) field.insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row"'));
+            // They sit above the Thumbnail row when it is right before the Video row: both rows follow the tab.
+            const tfield = field && field.previousElementSibling && field.previousElementSibling.matches('.cal-link-field[data-fld-wrap="thumbnail_url"]') ? field.previousElementSibling : null;
+            if (document.documentElement.classList.contains('sv-staff-phone') && field) (tfield || field).insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row"'));
             else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
             if (!sel || sel.on_card) return;
             const pic = _trlTabPic(post, sel);
             if (thumb && pic) thumb.insertAdjacentHTML('afterbegin', '<img class="trl-tab-img" alt="" src="' + _calEscAttr(pic) + '" onerror="this.remove()">');
+            /* Sidney, 18 Nov (the versions list is gone from the card): another version's own thumbnail is set where a
+               normal card's is, in the Thumbnail row, which stands in the card's own row's place while that version is
+               on show. Its pencil saves to that version only (version_fields_set); with none of its own the row opens
+               the one it uses (Version A's) and says so in its hover. */
+            const tf = card.querySelector('.cal-link-field[data-fld-wrap="thumbnail_url"]');
+            if (tf) {
+                const ownT = String(sel.thumbnail_url || '').trim(), useT = ownT || String((sel.effective && sel.effective.thumbnail_url) || post.thumbnail_url || '').trim();
+                const tl = _calEscAttr(sel.letter), tp = _calEscAttr(pid);
+                const kind = (tf.className.match(/cal-link-(?!field|input|ro|empty|post)[a-z]+/) || ['cal-link-thumb'])[0];
+                const editing = _trlFieldEdit[pid] && _trlFieldEdit[pid].letter === sel.letter && _trlFieldEdit[pid].k === 'thumbnail_url';
+                const ico = (tf.querySelector('.cal-link-pill-open svg') || {}).outerHTML || '', pen = (tf.querySelector('.cal-link-edit svg') || {}).outerHTML || TRL_PENCIL;
+                const say = ownT ? 'Open Version ' + sel.letter + '\'s thumbnail' : useT ? 'Version ' + sel.letter + ' uses Version A\'s thumbnail' : 'No thumbnail yet for Version ' + sel.letter;
+                const penSay = (ownT ? 'Change' : 'Set') + ' Version ' + sel.letter + '\'s own thumbnail';
+                tf.insertAdjacentHTML('afterend', editing
+                    ? '<div class="cal-link-field ' + kind + ' trl-thumb-view"><input class="cal-link-input trl-thumb-input" type="url" value="' + _calEscAttr(ownT) + '" placeholder="' + _calEscAttr('Paste Version ' + sel.letter + '\'s thumbnail link') + '"'
+                        + ' data-pid="' + tp + '" data-letter="' + tl + '" data-k="thumbnail_url" aria-label="' + _calEscAttr('Thumbnail link for Version ' + sel.letter) + '" onkeydown="svTrialFieldKey(event,this)" onblur="svTrialFieldSave(this)"></div>'
+                    : '<div class="cal-link-field has-link ' + kind + ' trl-thumb-view">'
+                        + (useT ? '<a class="cal-link-pill-open" href="' + _calEscAttr(useT) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(say) + '" aria-label="' + _calEscAttr(say) + '">' : '<span class="cal-link-pill-open" title="' + _calEscAttr(say) + '">')
+                        + ico + '<span class="cal-link-label">Thumbnail</span>' + (useT ? '</a>' : '</span>')
+                        + '<button type="button" class="cal-link-edit trl-thumb-edit" title="' + _calEscAttr(penSay) + '" aria-label="' + _calEscAttr(penSay) + '" onclick="event.stopPropagation();svTrialThumbEdit(\'' + tp + '\',\'' + tl + '\')">' + pen + '</button></div>');
+            }
             const cap = card.querySelector('.cal-cap-wrap');
             const words = String((sel.effective && sel.effective.caption) || sel.caption || post.caption || '');
             /* Trial version card, step 3 (plan 3.1): the selected version's caption is edited here, in the card's caption
@@ -2171,6 +2194,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const input = document.querySelector('.trl-f-input[data-pid="' + pid + '"]');
         if (input) { input.focus(); try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {} }
     }
+    // The Thumbnail row's pencil while another version is on show: that version's own thumbnail link, typed in the row.
+    function svTrialThumbEdit(pid, letter) {
+        _trlFieldEdit[pid] = { letter, k: 'thumbnail_url' };
+        _trlDress(pid);
+        const input = [...document.querySelectorAll('.trl-thumb-input')].find(el => el.dataset.pid === pid);
+        if (input) { input.focus(); try { input.select(); } catch (e) {} }
+    }
     function svTrialFieldKey(ev, input) {
         // A caption takes new lines; Enter saves a thumbnail link, Cmd/Ctrl+Enter a caption, Escape leaves either as it was.
         if (ev.key === 'Enter' && (input.dataset.k !== 'caption' || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); input.blur(); }
@@ -2257,14 +2287,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = post && _trlShape(post);
         const v = shape && _trlFind(shape, letter);
         const value = String(input.value || '').trim();
-        if (input.dataset.cancel === '1' || !v || value === String(v[k] || '')) { _trlRepaintField(pid); return; }
-        if (k === 'thumbnail_url' && value && !/^https:\/\/[^\s<>"']+$/i.test(value)) { _trlSay({ code: 'thumbnail_not_https' }, _trlW() + letter + "'s thumbnail"); _trlRepaintField(pid); return; }
+        const thumbRow = input.classList.contains('trl-thumb-input');
+        const redress = () => { if (thumbRow) setTimeout(() => _trlDress(pid), 0); };
+        if (input.dataset.cancel === '1' || !v || value === String(v[k] || '')) { _trlRepaintField(pid); redress(); return; }
+        if (k === 'thumbnail_url' && value && !/^https:\/\/[^\s<>"']+$/i.test(value)) { _trlSay({ code: 'thumbnail_not_https' }, _trlW() + letter + "'s thumbnail"); _trlRepaintField(pid); redress(); return; }
         const what = _trlW() + letter + "'s " + (k === 'caption' ? 'caption' : 'thumbnail');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x[k] = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [k]: value }, what);
             if (json && json.restarted) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
-        });
+        }).then(res => { redress(); return res; });
     }
     /* The winner's thumbnail and caption go on the card (its effective fields), through today's card save, as its video
        goes on through today's attach. Undo (the pick's toast, on this page only) puts back the card's own from before. */
@@ -2787,7 +2819,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
         svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
-        svTrialAddMenu, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
+        svTrialAddMenu, svTrialThumbEdit, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
         svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {

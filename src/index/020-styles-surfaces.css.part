@@ -1960,6 +1960,8 @@
         .trl-tabs.trl-tabs-row { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         .trl-tabs.trl-tabs-row::-webkit-scrollbar { display: none; }
         .trl-tabs.trl-tabs-row .trl-tab { flex: none; }
+        /* The + is a full tap target on a phone. */
+        .trl-tabs.trl-tabs-row .trl-tab.trl-tab-add { width: 44px; font-size: 17px; }
         .trl-pips { display: none; align-items: center; gap: 12px; width: 100%; min-height: 36px; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); font: inherit; cursor: pointer; overflow-x: auto; }
         .trl-pips-v { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 11px; color: var(--text-secondary); }
         .trl-pips-v.on b { color: var(--text-primary); text-decoration: underline; }
@@ -1982,6 +1984,10 @@
         .trl-mk-pop[hidden] { display: none; }
         .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }
+        /* While another version is on show its own Thumbnail row stands in the card's own row's place (189 _trlDress). */
+        .cal-card.trl-other .cal-link-field[data-fld-wrap="thumbnail_url"] { display: none; }
+        /* Another version's rows are links where the card's own are buttons: they read the same (no underline). */
+        .trl-thumb-view a.cal-link-pill-open, .trl-main a.cal-link-pill-open { text-decoration: none; }
         .trl-cap-view { display: grid; gap: 3px; padding: 7px 9px; border-radius: 8px; background: var(--field-bg); font-size: 12.5px; line-height: 1.4; color: var(--text-primary); max-height: 7.5em; overflow: auto; overflow-wrap: anywhere; }
         .trl-cap-view .trl-cap-k { font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
         .trl-cap-view .trl-cap-none { color: var(--text-muted); }
