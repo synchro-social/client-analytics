@@ -22,7 +22,7 @@ import {
   _prodLoadBriefs, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId, _prodOpenDeliverable,
   _prodOpenPicker, _prodOpenProject, _prodOpenProjectLeadPicker, _prodOpenProjectStatusPicker,
   _prodOpenProjectTargetPicker, _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
-  _prodReconcileSelection, _prodSetQuery, _prodSetSubPop, _prodSetView, _prodTabAllows,
+  _prodReconcileSelection, _prodSetQuery, _prodSetSubPop, _prodSetView, _prodLeaveDetail, _prodTabAllows,
   _prodTitleAttrs, _prodToggleCardSelection, _prodToggleRowSelection, _prodWirePlainMenu
 } from './250-production-controls-data.js';
 import { _prodRender } from './260-production-refresh-boot.js';
@@ -2030,7 +2030,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
                             _prodRender();
                             return;
                         }
-                        if (_prodState.view === 'detail' || _prodState.view === 'batch') {
+                        if (_prodState.view === 'detail') {
+                            e.preventDefault();
+                            _prodLeaveDetail();
+                            return;
+                        }
+                        if (_prodState.view === 'batch') {
                             e.preventDefault();
                             _prodSetView('list');
                             return;

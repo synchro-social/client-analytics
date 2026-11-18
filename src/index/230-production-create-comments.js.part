@@ -1576,7 +1576,7 @@ import {
             if (c.hidden) return '';
             const time = _prodCommentTime(c);
             const sourceLabel = c.source_only ? (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' source'
-                : ({ native: 'Native comment', linear: 'Linear import', legacy: 'Imported feedback', bridge: 'Linked feedback' }[c.feedback_origin] || 'Origin unverified');
+                : ({ native: 'Written here', linear: 'Linear import', legacy: 'Imported feedback', bridge: 'Linked feedback' }[c.feedback_origin] || 'Origin unverified');
             const audienceLabel = c.source_only ? (c.source_audience === 'client' ? 'Card: client-visible' : c.source_audience === 'internal' ? 'Card: internal' : 'Visibility not recorded')
                 : c.audience === 'client' ? 'Client-visible' : 'Internal';
             const pills = '<span class="prod-comment-pill">' + _calEsc(audienceLabel) + '</span>'
@@ -1786,6 +1786,10 @@ import {
                     || String(canonical.row_updated_at || canonical.updated_at || '') !== String(row.covered_updated_at);
             });
             const incomplete = !feedback.complete || incompleteCanonical;
+            /* Nothing to report: the check went through and there is no
+               feedback of any kind. The sentence about what was checked only
+               reads as noise on an empty issue (polish audit 18 Nov 2026). */
+            if (!incomplete && !feedback.retained && !sourceRows.length && !(canonicalRows || []).length) return '';
             const message = (labels[feedback.status] || labels.unavailable)
                 + (feedback.retained ? ' Previously loaded card notes are shown and may be out of date.' : '')
                 + (incompleteCanonical ? ' Some SyncLinear comments may still be missing.' : '');
