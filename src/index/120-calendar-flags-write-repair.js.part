@@ -2002,7 +2002,10 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             'source_repair_receipt_required', 'status_commit_required',
             'create_parent_not_found', 'batch_parent_mapping_missing',
             'batch_parent_mapping_ambiguous', 'native_label_state_incomplete',
-            'native_label_catalog_changed'
+            'native_label_catalog_changed',
+            /* Trial version card: another version became the card (or is being
+               made the card) since this board loaded, so the save is refused. */
+            'trial_swap_moved'
         ]);
         // The local repair journal for this write does not line up.
         add('repair', [

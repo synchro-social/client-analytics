@@ -444,7 +444,13 @@ jobs:
       # lost answer replays. Regenerated with scripts/ef-fingerprint.js 25597fb
       # --slugs=production-write --expected-only; entrypoint and file count (10) unchanged.
       # (Previous pin: c27122909c... -- production-write, 2026-10-23.)
-      PRODUCTION_WRITE_SOURCE_SHA256: 99f5a4b1a721c79f9210686671b3e7ec2092218b43bf21b800a4709ac70cced3
+      # Re-pinned 2026-11-18 (session Greenmain): the shared refusal-code list
+      # (_shared/write-refusal-codes.mjs) gains the trial card's two page codes,
+      # card_save_failed and trial_swap_moved. production-write/index.ts is unchanged.
+      # Regenerated with scripts/ef-fingerprint.js --slugs=production-write --expected-only;
+      # entrypoint and file count (10) unchanged.
+      # (Previous pin: 99f5a4b1a7... -- production-write, 2026-11-03.)
+      PRODUCTION_WRITE_SOURCE_SHA256: 4b0f77eecaf3ee71cc84d3b2a7ab1e8a62e4299a973607b94778732f53d4ee20
       # The two bundle values are exported to GITHUB_ENV as ROLLBACK_BUNDLE_SHA256
       # and ROLLBACK_BUNDLE_BYTE_LENGTH by the validation step (given) or the
       # capture step (sealed in this run); a job-level value would shadow those.
