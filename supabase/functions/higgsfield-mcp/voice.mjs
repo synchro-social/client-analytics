@@ -56,9 +56,11 @@ const STRENGTH_TEXT = {
 //   default, 0, would remove it fully whenever denoisemethod is dynamic.)
 // - silence_cutter defaults to true inside the cutter group, so both are
 //   switched off by name rather than left to the defaults.
-export function auphonicAlgorithms(strength, extra) {
+export function auphonicAlgorithms(strength, extra, preset) {
   if (strength !== "" && strength !== undefined && !STRENGTHS.includes(strength)) throw new Error("unknown strength");
   // No strength given (only "options"): everything off, then the person's settings on top.
+  // A named Auphonic preset brings its own settings, so nothing of ours is laid under it.
+  if (preset && !strength) return { ...(extra || {}) };
   const base = !strength ? { denoise: false, leveler: false, normloudness: false, filtering: false, cutter: false, silence_cutter: false } : presetAlgorithms(strength);
   return { ...base, ...(extra || {}) };
 }
@@ -79,13 +81,14 @@ function presetAlgorithms(strength) {
 
 // The whole request to POST /api/productions.json. Output is 16-bit PCM WAV
 // ("wav"); Auphonic has no sample-rate setting, it keeps the input's rate.
-export function productionBody(strength, inputUrl, jobId, extra) {
+export function productionBody(strength, inputUrl, jobId, extra, preset) {
   return {
+    ...(preset ? { preset } : {}),
     input_file: inputUrl,
     metadata: { title: `voice clean-up ${String(jobId).slice(0, 8)}` },
     output_basename: `voice-${String(jobId).slice(0, 8)}`,
     output_files: [{ format: "wav" }],
-    algorithms: auphonicAlgorithms(strength, extra),
+    algorithms: auphonicAlgorithms(strength, extra, preset),
     action: "start",
   };
 }
@@ -263,17 +266,17 @@ function describeFile(f) {
   return `${mins} minutes, ${f.sampleRate} Hz, ${ch}, ${f.bits}-bit WAV`;
 }
 
-export function priceCard(strength, file, usd, rate, extra) {
-  const custom = optionsText(extra);
+export function priceCard(strength, file, usd, rate, extra, preset) {
+  const custom = optionsText(extra, preset);
   return [
     "Plan: voice clean-up (Auphonic)",
-    strength ? `- Strength: ${strength} (${STRENGTH_TEXT[strength]})` : "- Strength: none, only the settings below (everything else off)",
+    strength ? `- Strength: ${strength} (${STRENGTH_TEXT[strength]})` : preset ? `- Auphonic preset: "${preset}" (Auphonic's own settings for it; anything listed below changes them)` : "- Strength: none, only the settings below (everything else off)",
     ...(custom ? [`- Your settings: ${custom}`] : []),
     `- File: ${describeFile(file)}`,
-    custom ? "- Changed only as the settings above say; anything not listed is off or as recorded (nothing is cut unless you asked)" : "- Kept as recorded: levels, loudness, room sound and every pause (nothing is cut)",
+    preset ? "- Processed as the preset says, the same as Auphonic's website (it can level, change loudness or remove reverb), except for any settings listed above" : custom ? "- Changed only as the settings above say; anything not listed is off or as recorded (nothing is cut unless you asked)" : "- Kept as recorded: levels, loudness, room sound and every pause (nothing is cut)",
     "- Output: WAV at the same sample rate",
     ...(custom ? [] : [`- Other strengths: ${STRENGTHS.filter((s) => s !== strength).map((s) => `${s} (${STRENGTH_TEXT[s]})`).join("; ")}`]),
-    "- Any other Auphonic setting can be added with options (noise amount, hum, leveler, loudness target, compressor, cutters and more)",
+    "- Any other Auphonic setting can be added with options (noise amount, hum, leveler, loudness target, compressor, cutters and more), or options.preset to use a named Auphonic preset",
     `- Price: about ${money(usd)} (Auphonic bills processing time, ${money(rate)} an hour, at least 3 minutes per file)`,
   ].join("\n");
 }
@@ -288,7 +291,7 @@ export const VOICE_TOOL = {
     properties: {
       file: { type: "string", description: "Link to the WAV itself: the public_url from get_upload_link (content_type audio/wav) for a file on the computer, the link import_file returned, or a Drive or Dropbox link shared as anyone with the link." },
       strength: { type: "string", enum: STRENGTHS, description: "gentle, strong or studio (Auphonic only; leave it out for engine elevenlabs, or when you give options instead)." },
-      options: { type: "object", description: "Auphonic only: any Auphonic setting, exactly as if the person had their own Auphonic key. They are laid over the strength (or over everything-off when no strength is given). Names and values: denoise true/false; denoisemethod classic, dynamic or speech isolation; denoiseamount 0 (full), 3, 6, 9, 12, 15, 18, 24, 30, 36 dB; debreathamount; dehum 0/50/60 and dehumamount; filtering true/false and filtermethod hipfilter, autoeq, bwe or studiovoice; leveler true/false, levelerstrength, compressor auto/off/soft/medium/hard, maxlra, maxs, maxm; normloudness true/false, loudnesstarget (-13 to -31 LUFS), maxpeak, loudnessmethod program/dialog/rms, dualmono; gate; cutter true/false with silence_cutter, filler_cutter, cough_cutter, music_cutter, cut_mode. A wrong name or value is refused with the list of allowed ones. Each is shown on the price card." },
+      options: { type: "object", description: "Auphonic only: any Auphonic setting, exactly as if the person had their own Auphonic key. They are laid over the strength (or over everything-off when no strength is given). Names and values: denoise true/false; denoisemethod classic, dynamic or speech isolation; denoiseamount 0 (full), 3, 6, 9, 12, 15, 18, 24, 30, 36 dB; debreathamount; dehum 0/50/60 and dehumamount; filtering true/false and filtermethod hipfilter, autoeq, bwe or studiovoice; leveler true/false, levelerstrength, compressor auto/off/soft/medium/hard, maxlra, maxs, maxm; normloudness true/false, loudnesstarget (-13 to -31 LUFS), maxpeak, loudnessmethod program/dialog/rms, dualmono; gate; cutter true/false with silence_cutter, filler_cutter, cough_cutter, music_cutter, cut_mode. preset: the name of an Auphonic preset to use as it is on Auphonic's website, e.g. \"Studio Voice Beta (keep music)\" (give no strength with it). A wrong name or value is refused with the list of allowed ones. Each is shown on the price card." },
       engine: { type: "string", enum: ["auphonic", "elevenlabs"], description: "auphonic (default) or elevenlabs (ElevenLabs Voice Isolator: strips everything but the voice, flat price per minute). Use elevenlabs when Auphonic is out of hours or the person asks for the isolator." },
       go: { type: "boolean", description: "true only after the person said go to this file's price card." },
     },
@@ -369,6 +372,23 @@ async function auphonic(d, key, method, path, body) {
   return { ok: res.ok, status: res.status, data };
 }
 
+// Looks the preset up in the Auphonic account (free, read only) by name or id and returns its id,
+// or { error } in plain words. Auphonic's own presets are included. Nothing is spent either way.
+export async function resolvePreset(d, key, wanted) {
+  let res;
+  try { res = await auphonic(d, key, "GET", "presets.json?preset_type=all_presets&minimal_data=1"); }
+  catch { return { error: "Could not check the Auphonic preset list (no answer from Auphonic). Nothing was spent; try again in a minute." }; }
+  if (!res.ok || !Array.isArray(res.data?.data)) return { error: "Could not check the Auphonic preset list (" + auphonicErrorText(res.status, res.data) + "). Nothing was spent." };
+  const list = res.data.data.filter((p) => p && typeof p === "object" && p.uuid);
+  const w = wanted.trim().toLowerCase();
+  const hits = list.filter((p) => String(p.uuid).toLowerCase() === w || String(p.preset_name || "").trim().toLowerCase() === w);
+  if (!hits.length) {
+    const names = [...new Set(list.map((p) => String(p.preset_name || "").trim()).filter(Boolean))].slice(0, 20);
+    return { error: `Auphonic has no preset called "${wanted.slice(0, 80)}". Nothing was spent. Presets available: ${names.join("; ") || "none"}.` };
+  }
+  return { uuid: String(hits[0].uuid) };
+}
+
 const nowIso = (d) => (d.now ? d.now() : new Date()).toISOString();
 const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
 const BAD_RATE = "Could not price it: the Auphonic price setting (AUPHONIC_USD_PER_HOUR) is not a valid dollar amount. Ask the account owner.";
@@ -385,12 +405,20 @@ export async function voiceCleanup(args, d) {
   const opts = parseOptions(args.options);
   if (opts.error) return opts.error;
   const extra = opts.algorithms;
+  const preset = opts.preset || "";
   const hasExtra = Object.keys(extra).length > 0;
-  if (!STRENGTHS.includes(strength) && !(strength === "" && hasExtra)) return "Give the strength: gentle, strong or studio, or give options (Auphonic settings) instead.";
+  if (!STRENGTHS.includes(strength) && !(strength === "" && (hasExtra || preset))) return "Give the strength: gentle, strong or studio, or give options (Auphonic settings or a preset) instead.";
+  if (preset && strength) return "Give either a strength or a preset, not both: the preset brings its own settings. To change one thing, put it in options beside the preset.";
   const file = String(args.file || "").trim();
   if (!/^https:\/\//i.test(file)) return "The link must start with https://";
   const rate = usdPerHour(d.env("AUPHONIC_USD_PER_HOUR"));
   if (rate === null) return BAD_RATE;
+  let presetId = "";
+  if (preset) {
+    const r = await resolvePreset(d, key, preset);
+    if (r.error) return r.error;
+    presetId = r.uuid;
+  }
   const link = d.directLink(file);
   const wav = await readWavHead(link, d);
   if (typeof wav === "string") return wav;
@@ -399,20 +427,20 @@ export async function voiceCleanup(args, d) {
   const usd = priceFor(wav.seconds, rate);
 
   if (args.go !== true) {
-    return priceCard(strength, wav, usd, rate, extra) + "\n" + await d.budget()
+    return priceCard(strength, wav, usd, rate, extra, preset) + "\n" + await d.budget()
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, strength and options and go: true.)";
   }
   if (d.cap === null || d.cap === undefined) return BAD_CAP;
 
-  const params = { file: link, strength, ...(hasExtra ? { options: extra } : {}), seconds: Math.round(wav.seconds * 10) / 10, sample_rate: wav.sampleRate };
+  const params = { file: link, strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}), seconds: Math.round(wav.seconds * 10) / 10, sample_rate: wav.sampleRate };
   const rsv = await d.reserve({
     member: d.author,
     model: VOICE_MODEL,
-    prompt: `Voice clean-up (${strength || "custom"})`,
+    prompt: `Voice clean-up (${strength || (preset ? "preset" : "custom")})`,
     params,
     cost: usd,
     cap: d.cap,
-    idemKey: await d.idemKey(d.author, VOICE_MODEL, hasExtra ? { file: link, strength, options: extra } : { file: link, strength }),
+    idemKey: await d.idemKey(d.author, VOICE_MODEL, hasExtra || preset ? { file: link, strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}) } : { file: link, strength }),
   });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
   if (rsv.outcome === "over_cap") return `Refused: this (${money(usd)}) would pass the team's monthly budget of ${money(d.cap)} (${money(Number(rsv.spent))} already used). Ask the account owner.`;
@@ -425,7 +453,7 @@ export async function voiceCleanup(args, d) {
   const jobId = d.uuid();
   let res;
   try {
-    res = await auphonic(d, key, "POST", "productions.json", productionBody(strength, link, jobId, extra));
+    res = await auphonic(d, key, "POST", "productions.json", productionBody(strength, link, jobId, extra, presetId));
   } catch (e) {
     await d.update(rowId, { status: "submit_unknown", error: "no answer from Auphonic: " + String(e?.message || e).slice(0, 200), updated_at: nowIso(d) });
     return "Could not confirm the start with Auphonic (no answer). It may have started and may be charged, so do not send it again: ask for team_usage in a few minutes.";
