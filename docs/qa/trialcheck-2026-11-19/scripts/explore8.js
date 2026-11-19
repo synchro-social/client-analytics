@@ -1,0 +1,20 @@
+'use strict';
+const X = require('./common');
+const { C, tag, btns, vis, log, shot, cardText, seen, sleep, menuItems, LINK } = X;
+(async () => {
+  const { E, page } = await X.start({ pre: (E) => { X.seed(E, ['A', 'B', 'C'], { approved: true }); E.M.versions.forEach((v) => { v.status = v.letter === 'B' ? 'winner' : 'lost'; });
+    Object.assign(E.M.sw, { winner_letter: 'B', card_letter: 'B', scheduled_at: new Date().toISOString() });
+    Object.assign(E.card, { video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', status: 'Posted' }); E.vid.file_url = LINK('B'); E.card.asset_url = LINK('B'); } });
+  await sleep(6000);
+  const strip = () => page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-strip')].filter((x) => x.getClientRects().length).map((x) => x.innerText.replace(/\s+/g, ' ')));
+  log('fresh load, 8 s later, strip:', await strip());
+  await shot(page, '40b-winner-fresh-8s-' + tag, { full: true });
+  await sleep(33000);
+  log('after the 30 s list refresh, strip:', await strip());
+  await page.evaluate(() => onCalViewChange('month')); await sleep(1500);
+  await shot(page, '60-month-winner-' + tag);
+  await page.evaluate(() => onCalViewChange('organizer')); await sleep(1800);
+  log('after Month and back to Sheet, strip:', await strip());
+  await shot(page, '40c-winner-after-view-switch-' + tag, { full: true });
+  await E.S.close();
+})().catch(X.die);
