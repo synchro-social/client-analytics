@@ -452,7 +452,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Approve**, which sends the part to the client;
   - **Approve after tweaks**, which needs a note; after the fix the post goes straight to the client;
   - **Ask for a change**, and **Tweaks are on Frame** (a change with no typing);
-  - **Redo** on each part, for "not there yet, no one thing to fix": the first click arms it ("Send redo?" for 4 seconds), the second sends one fixed team-only note and the part goes to Tweaks Needed;
+  - **Redo** on each part, for "not there yet, no one thing to fix": the first click arms it ("Send redo?" for 4 seconds), the second sends one fixed team-only note and the part goes to Tweaks Needed. Hovering Redo or Ask for a change says how they differ: Redo needs nothing written, Ask for a change sends what you write;
   - **When a change request reaches the editors but not the Calendar card** (the server slows down mid-save; no switch, since 10 Nov, OPEN_REPAIRS 724): the part shows no "Not saved" and no **Try again**, because sending it again would post the note twice. A message says the note is saved and that SyncView sends the Calendar copy again by itself once the server answers (it tries every minute, when the window is focused and when the page loads). When it lands, "Calendar card updated" shows. If the server refused the move to Tweaks Needed itself, the part still says "Not saved" and asks him to send the change again. Nothing changes on the client link;
   - Message (team only);
   - **Finish reviewing**;
@@ -604,7 +604,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Filming plan:** found from the client automatically. It cannot be edited here.
   - **Raw footage** and **Frame folder:** shared by the whole post. Editing one changes it on the parent and on every sub-issue.
   - **Deliverable file:** called **Thumbnail file** on graphics. This is the finished file for this sub-issue. A parent issue normally does not show it.
-- **Status words on each row:** Available, Missing, Not checked, Permission denied, Expired and so on. "Refresh access" checks the sharing again.
+- **Status words on each row:** Available, Missing, Not checked, Permission denied, Expired and so on. "Check links again" (called "Refresh access" until 19 Nov 2026) checks the sharing again.
 - **"from the content calendar / samples card / client / post"** means the link is borrowed from there. Editing a borrowed link changes what the Calendar shows too.
 - **Trial reels:** when a card has Trial reels on, the video sub-issue shows one "Deliverable file · Video A … E" row per version, each with its own Edit. Switch: `trial_reels_pages`, which is on for every client since 2 Nov 2026.
   - **On a v2 trial card (behind `trial_versions_v2`, since 18 Nov 2026):** Assets holds the normal assets only (its Deliverable file row, or Thumbnail file row on the thumbnail sub-issue, is today's and is the card's version's link). Right after Assets a small block headed **Trial** ("Trial 2 versions") has one row per version: its letter, its link and its status, with **New cut ready** (or New thumbnail ready) where a fix is awaited and **Edit**. The card's version's Edit is the Deliverable file's own (it asks first when that video is approved). A link's availability is said in a row only when something is wrong with it (Expired, Not found). The "Which version did you fix?" line is gone (18 Nov): each waiting row's own New cut ready is the one way. The Properties line "Trial · N versions" is unchanged.
@@ -612,9 +612,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Comments ("Feedback & tweaks")
 
 - **Writing:** type in the box and press **Comment**.
-- **Each comment has:** Reply, Edit, Resolve/Reopen (on top-level threads) and Delete. Which of these you see depends on your rights.
-- **Labels on each comment:** Internal or Client-visible, where it came from (Native comment, Linear import, Imported feedback, Linked feedback, Calendar or Samples source), Video or Graphics, and "Tweak · Round N" with Open or Resolved.
-- **Who can see a comment:** a new comment is **Internal**. The Internal/Client-visible switch is offered only when a matching Samples card is linked; otherwise it is greyed out with that reason.
+- **Each comment has:** Reply, Edit, Resolve/Reopen (on top-level threads) and Delete. Which of these you see depends on your rights. **Delete asks first** (since 19 Nov 2026): the first click turns the button into "Delete?" for 4 seconds, a second click deletes; left alone it goes back to Delete. A deleted comment stays as "Comment deleted." with no labels.
+- **Labels on each comment:** Team only or Client can see (called Internal and Client-visible until 19 Nov 2026), where it came from (Written here, Linear import, Imported feedback, Linked feedback, Calendar or Samples source), Video or Graphics, and "Tweak · Round N" with Open or Resolved.
+- **Who can see a comment:** a new comment is **Team only**. The Team only/Client can see switch is offered only when a matching Samples card is linked; otherwise it is greyed out with that reason.
 - **Notes from the Calendar card** show up here as feedback.
 
 #### Thumbnail titles

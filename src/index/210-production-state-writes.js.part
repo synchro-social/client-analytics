@@ -2794,7 +2794,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             }
             const guidance = String(artifact.guidance || (artifact.state === 'available'
                 ? 'Refresh asset access before requesting SMM approval.'
-                : 'A fresh Available canonical deliverable is required. Use Refresh access in Assets.'));
+                : 'A fresh Available canonical deliverable is required. Use Check links again in Assets.'));
             return { ok: false, issue, guidance };
         }
         function _prodRawHasAny(raw, keys) {

@@ -185,3 +185,11 @@ not in the container and was installed for this session (browser plus system lib
 The supervisor picked findings 1 to 6 (wording: the tab label, "Native comment", the feedback sentence), 9 to 12 and 15.
 All are built on branch `polish-fixes` and described in `docs/ops/OPEN_REPAIRS.md` entry 727, with three browser tests
 that fail on `main`. Left alone: the client link's "Sheet" tab name (14, Sidney decides), and 7, 8, 13, 16, 17, 18.
+
+## Phase 3 (19 Nov, session Polish2): the rest
+
+Built on branch `polish2`, described in `docs/ops/OPEN_REPAIRS.md` entry 729, with three browser tests (Chromium and WebKit).
+
+- Fixed: 6 (the remaining words: a deleted comment's tags, "Internal", "Refresh access", "All teams project"), 7, 8, 17 (the empty box), 18 (tooltips), and the placeholder part of 13.
+- Drag a card onto a day was exercised by hand-like mouse moves in both browsers, Month and Week: it works. The phase 1 scripted drag scrolled the page mid-drag, which is why it did not take.
+- Left for Sidney, with reasons in entry 729: 16, the tab names and name-over-thumbnail parts of 13, the phone video box in 17, and 14.

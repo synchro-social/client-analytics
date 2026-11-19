@@ -1846,7 +1846,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + '</div>'
                 + '<div class="prod-side-card" data-prod-detail-card="project-issues"><div class="prod-side-card-head"><span>Issues</span></div><div class="prod-side-row muted">' + _calEsc(String(rows.length)) + ' issue' + (rows.length === 1 ? '' : 's') + '</div></div></div></aside>';
             return '<div class="prod-detail prod-project-detail" data-prod-project-detail="' + _calEscAttr(c.id) + '"><div class="prod-detail-main"><div class="prod-detail-inner">'
-                + '<div class="prod-detail-id">' + _calEsc(_prodTeamLabel(projectTeam)) + ' project</div><h1 class="prod-detail-title">' + _calEsc(c.name || c.id) + '</h1>'
+                + '<div class="prod-detail-id">' + (projectTeam === 'video' || projectTeam === 'graphics' ? _calEsc(_prodTeamLabel(projectTeam)) + ' project' : 'Project') + '</div><h1 class="prod-detail-title">' + _calEsc(c.name || c.id) + '</h1>'
                 + '<div class="prod-desc">' + _prodDescriptionHTML(c.desc, !!c.descLoaded, 'No project description.', false) + '</div>'
                 + '<div class="prod-subsection"><div class="prod-subhead">' + _prodIcon('issues') + ' Issues <span class="prod-group-count">' + _calEsc(issueCountLabel) + '</span></div>'
                 + rowHTML + '</div></div></div>' + side + '</div>' + _prodSelectionBar();

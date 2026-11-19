@@ -63,8 +63,8 @@ for (const state of ['permission_denied', 'expired', 'unavailable']) {
   state + ' no longer passes the gateway\'s generic wording straight through');
   ok(/anyone with the link/i.test(out),
   state + ' names the concrete sharing setting to change');
-  ok(/refresh access/i.test(out),
-  state + ' points at the Refresh access control that is already on screen');
+  ok(/check links again/i.test(out),
+  state + ' points at the Check links again control that is already on screen');
 }
 
 // --- the ambiguity that made the original message misleading ---------------

@@ -12,9 +12,11 @@
  *    and that tab lands on the Calendar with exactly that card outlined.
  * 3. A Samples work item, or one with no card, shows no button.
  * 4. On a phone (390px and 430px) the header row has no room for it, so it
- *    drops to its own line under that row (44px tall, full label), the row
- *    above stays on one line with the id unsquashed, and nothing scrolls
- *    sideways.
+ *    drops to its own line under that row (44px tall, full label). The "…"
+ *    menu shares that second line, at its right end, instead of taking a row
+ *    to itself (polish audit 18 Nov 2026, finding 5; OPEN_REPAIRS 727). The row
+ *    above keeps Back and the id on one line with the id unsquashed, and
+ *    nothing scrolls sideways.
  * 5. Opened from a Calendar card (from=, card=, cslug= in the address),
  *    SyncLinear shows "Back to card", and on a work item from that SAME card
  *    Open in Calendar is hidden: it would only lead back to where the person
@@ -31,7 +33,9 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+// OPENCAL_ENGINE=webkit runs the same checks in WebKit (default Chromium).
+const engine = playwright[process.env.OPENCAL_ENGINE || 'chromium'];
 const { seedStaffIdentity } = require('../../../qa/staff-gate-seed.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -84,7 +88,7 @@ function pagesServer() {
 
   const server = await pagesServer();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const shots = process.env.OPENCAL_SHOTS || '';
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const pageErrors = [];
@@ -316,14 +320,16 @@ function pagesServer() {
         const k = back.getBoundingClientRect(); const c = crumb.getBoundingClientRect();
         const kid = window.getComputedStyle(crumb, '::after').content;
         return { shown: !!q && b.getClientRects().length > 0, text: b.innerText.trim(), h: q && q.height, x: q && q.x, y: q && q.y, right: q && q.right, bottom: q && q.bottom,
-          rowBottom: Math.max(k.bottom, c.bottom, d.bottom), rowSame: Math.abs((k.y + k.height / 2) - (d.y + d.height / 2)) < 1.5 && Math.abs((c.y + c.height / 2) - (d.y + d.height / 2)) < 1.5,
+          rowBottom: Math.max(k.bottom, c.bottom), rowSame: Math.abs((k.y + k.height / 2) - (c.y + c.height / 2)) < 1.5,
+          dotsBeside: Math.abs((d.y + d.height / 2) - (q.y + q.height / 2)) < 1.5 && d.x >= q.right && d.right <= window.innerWidth, dotsShown: dots.getClientRects().length > 0,
           crumbFits: crumb.scrollWidth <= crumb.clientWidth + 1, crumbLabel: kid, left: k.x,
           topBottom: t.bottom, vw: window.innerWidth, scroll: document.documentElement.scrollWidth };
       });
       const tag = `phone ${width}px ${theme}`;
       expect(ph.shown && ph.text === 'Open in Calendar', `${tag}: the labelled button shows`);
       expect(ph.h >= 44, `${tag}: 44px tall like the Notify client button on a phone (${ph.h}px)`);
-      expect(ph.rowSame && ph.crumbFits, `${tag}: Back, the id, Refresh and More options stay on one line, the id not squashed (${ph.crumbLabel})`);
+      expect(ph.rowSame && ph.crumbFits, `${tag}: Back and the id stay on one line, the id not squashed (${ph.crumbLabel})`);
+      expect(ph.dotsShown && ph.dotsBeside, `${tag}: More options shares the button's line, to its right, inside the screen`);
       expect(ph.y >= ph.rowBottom && ph.bottom <= ph.topBottom, `${tag}: the button sits on its own line under the header row, inside the header`);
       expect(ph.x >= 0 && ph.right <= ph.vw && ph.scroll <= ph.vw + 1, `${tag}: inside the screen, no sideways scroll`);
       if (shots && width === 390) await phone.screenshot({ path: path.join(shots, `open-in-calendar-phone-${theme}.png`) });
