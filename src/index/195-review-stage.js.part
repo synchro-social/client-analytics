@@ -255,6 +255,8 @@ svg{display:block;flex-shrink:0}
 .player{container-type:inline-size}
 .player img.poster,.bigthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
 .bigthumb img#bigthumbImg:not([hidden]){cursor:zoom-in}
+.bigthumb.loading{background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
+.bigthumb.loading img#bigthumbImg{opacity:0}
 /* The "Thumbnail" label on the picture lets a click through to it, so pressing the label zooms too (Layoutpass, 714). */
 .bigthumb>.mpill{pointer-events:none}
 /* Carousel row on the stage picture (copy of 020's .sv-car-* rules: the board lives in a shadow root). */
@@ -768,7 +770,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .sk-lab{height:auto;flex-direction:row;gap:6px;padding:4px 6px}
 .rs-fv{width:min(100%,calc(46vh * var(--fv-ar,.5625)))}
 }
-@media (prefers-reduced-motion:reduce){.stp.hint{animation:none}.spin{animation:rsBreathe 1.6s ease-in-out infinite!important;border-right-color:currentColor}.sk-b{animation:none;background-image:none}}
+@media (prefers-reduced-motion:reduce){.stp.hint{animation:none}.spin{animation:rsBreathe 1.6s ease-in-out infinite!important;border-right-color:currentColor}.sk-b{animation:none;background-image:none}.bigthumb.loading{animation:none;background-position:50% 0}}
 :host([hidden]){display:none!important}
 .rs.client{background:transparent}
 .hdr-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;height:38px;margin-left:auto}
@@ -1214,13 +1216,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsRedoLetter(m) { try { const pv = m && m.trial && svTrialReviewPartView(m, R.mode); return pv ? pv.letter : ''; } catch (e) { return ''; } }
     function _rsRedoKey(m, k) { const l = _rsRedoLetter(m); return m.id + '|' + k + (l ? '|' + l : ''); }
     function _rsRedoArmed(m, k) { const a = R.S.redoArm; return !!(m && a && a.key === _rsRedoKey(m, k) && Date.now() < a.until); }
+    /* Kasper has two buttons that send a part back, Redo and Ask for a change. Each one's tooltip says what it sends,
+       so the difference is one hover away (polish audit 18 Nov 2026, finding 18). Everyone else keeps what they had:
+       the label as the tooltip where the button is only an icon, none otherwise. */
+    function _rsAskTitle() { return R.mode === 'kasper' ? ' title="Ask for a change: you write what to change"' : R.l2 ? ' title="Ask for a change"' : ''; }
     function _rsRedoHtml(x, busy) {
         if (R.mode !== 'kasper') return '';
         // A v2 trial card: Redo only on the video row (a version's thumbnail or caption takes Ask for a change).
         if (x.key !== 'video' && _rsCur() && _rsCur().trial && svTrialReviewPartView(_rsCur(), R.mode)) return '';
         const armed = _rsRedoArmed(_rsCur(), x.key), word = armed ? 'Send redo?' : 'Redo';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
-            + ' title="Send it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
+            + ' title="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
     }
     function _rsSv(p, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2.2) + '" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; }
     const RI = {
@@ -2824,14 +2830,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         };
         if (!m.thumb || img.getAttribute('src') !== m.thumb) { bt.style.removeProperty('--aw'); bt.style.removeProperty('--ah'); }
         if (m.thumb && img.complete) fitShape();
+        /* While the picture is on its way the frame says so (a moving sheen) instead of standing empty: after
+           "Approve the video" the client looked at a blank box for about a second (polish audit 18 Nov 2026, finding 17). */
+        bt.classList.toggle('loading', !!m.thumb && !(img.getAttribute('src') === m.thumb && img.complete));
         if (m.thumb) {
             tf.hidden = true; img.hidden = false;
             // Thumbzoom (192): the picture itself opens full screen; a keyboard reaches it too.
             img.setAttribute('role', 'button'); img.setAttribute('tabindex', '0'); img.setAttribute('aria-label', 'View thumbnail full screen');
             if (img.getAttribute('src') !== m.thumb) {
-                img.onload = () => { if (img.naturalWidth) bt.classList.toggle('land', img.naturalWidth > img.naturalHeight * 1.05); fitShape(); };
+                img.onload = () => { bt.classList.remove('loading'); if (img.naturalWidth) bt.classList.toggle('land', img.naturalWidth > img.naturalHeight * 1.05); fitShape(); };
                 // A version's own thumbnail that does not load leaves the part empty, never a broken image (688).
-                img.onerror = m._vw ? () => { img.hidden = true; } : null;
+                const versionOwn = !!m._vw;
+                img.onerror = () => { bt.classList.remove('loading'); if (versionOwn) img.hidden = true; };
                 img.src = m.thumb;
             }
         } else {
@@ -3107,7 +3117,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // S1: a Scheduled v2 trial card takes notes only from the client (194 svTrialReviewNotesOnly).
             if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return partOk;
             const chg = busy === 'chg';
-            return partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
+            return partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
@@ -3150,7 +3160,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             ? '<button class="b-ask b-pass" type="button" data-pass="video" title="You do not want this version: the team takes it out"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Not this one</button>' : '';
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
-        return approve + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>'
+        return approve + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>'
             + pass + left;
     }
     /* The pieces of the decision row, shared by the one-part-at-a-time page and Kasper's all-parts layout (session
