@@ -14,7 +14,7 @@ import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writ
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { svTrialReviewScheduledV2, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -3091,23 +3091,26 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
            version with the part (194's part picker, preset). */
         const vw = (x.key === 'graphic' || x.key === 'caption') && _rsCur() ? _rsShown(_rsCur())._vw : null;
         if (vw) {
+            // Trialcheck 8 (19 Nov): the step says which version it shows, and keeps the version switch (194).
+            // Not on Kasper's second layout: it shows the three parts at once, under the one switch by the video.
+            const tabs = R.l2 ? '' : svTrialReviewPartTabsHtml(_rsCur(), R.mode);
             const pw = x.key === 'graphic' ? 'thumbnail' : 'caption', nm = svTrialReviewWord(_rsCur()) + _re(vw.letter);
-            if (vw.answer === 'ok') return '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + ' approved</span>';
-            if (vw.answer === 'chg') return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + (vw.part === 'thumbnail' || vw.part === 'caption' ? "'s " + vw.part : '') + '</span>'
+            if (vw.answer === 'ok') return tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + ' approved</span>';
+            if (vw.answer === 'chg') return tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + (vw.part === 'thumbnail' || vw.part === 'caption' ? "'s " + vw.part : '') + '</span>'
                 + (vw.part === pw && vw.note ? '<span class="dq" title="' + _re(vw.note) + '">' + _re(vw.note) + '</span>' : '');
-            if (vw.answer !== 'wait') return '<span class="dst">' + (vw.answer === 'team' ? 'With the team' : nm + ' is not waiting for you') + '</span>';
+            if (vw.answer !== 'wait') return tabs + '<span class="dst">' + (vw.answer === 'team' ? 'With the team' : nm + ' is not waiting for you') + '</span>';
             /* Step 8 (plan 6, Q4): on a v2 card each part answers by itself. A part that waits on this reviewer has its own
                Approve beside Ask for a change; a part already past them says so. The video row keeps "Approve Version B". */
             const ps = vw.partState ? vw.partState[pw] : '';
-            if (ps === 'ok') return '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + "'s " + pw + ' approved</span>';
-            if (ps === 'chg') return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + "'s " + pw + '</span>';
+            if (ps === 'ok') return tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + "'s " + pw + ' approved</span>';
+            if (ps === 'chg') return tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + "'s " + pw + '</span>';
             const okp = busy === 'okp';
             const partOk = ps === 'wait' ? '<button class="b-ok' + (okp ? ' busy' : '') + '" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + nm + "'s " + pw) + '"' + _rsBusyAttr(busy, okp) + '>'
-                + (okp ? RS_SPIN : RI.check) + _rsLbl('Approve ' + pw, 'Approve') + '</button>' : '';
+                + (okp ? RS_SPIN : RI.check) + _rsLbl('Approve ' + nm + "'s " + pw, 'Approve ' + _re(vw.letter) + "'s " + pw) + '</button>' : '';
             // S1: a Scheduled v2 trial card takes notes only from the client (194 svTrialReviewNotesOnly).
-            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return partOk;
+            if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return tabs + partOk;
             const chg = busy === 'chg';
-            return partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
+            return tabs + partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + (R.l2 ? ' title="Ask for a change"' : '') + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
@@ -3272,6 +3275,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }));
         el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
+        svTrialReviewBindTabs(el, cur());
         el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
         el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.again, 'stage')));
         el.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', () => { const f = S.retry[m.id + '|' + b.dataset.retry]; if (f) f(); }));

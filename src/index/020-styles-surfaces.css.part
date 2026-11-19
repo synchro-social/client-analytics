@@ -1986,6 +1986,20 @@
         .trl-mk-pop[hidden] { display: none; }
         .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }
+        /* Trialcheck 1 (19 Nov): on another version's tab the Call to action is that version's (189 _trlDress), and the
+           card's Alt caption keeps its room without being offered (no shift between tabs). */
+        .cal-card.trl-other .cal-fld-cta:not(.trl-cta-in) { display: none; }
+        .cal-card.trl-other .cal-altcap-add { visibility: hidden; }
+        /* Trialcheck 10: a version's filled caption box says how to get a newly generated one. */
+        .trl-cap-hint { display: none; position: absolute; top: 7px; right: 9px; font-size: 10.5px; color: var(--text-muted); pointer-events: none; }
+        .trl-cap-view .trl-cap-in:not(:placeholder-shown):not(:focus) ~ .trl-cap-hint { display: block; }
+        /* Trialcheck 16: a thumbnail link that is not one, said under its field. */
+        .trl-thumb-err { font-size: 11.5px; color: var(--dn); padding: 2px 4px 0; }
+        /* Trialcheck 12: the Month and Week preview of a trial card. */
+        .trl-preview { margin: 4px 0 10px; }
+        .trl-preview-h { font-size: 12px; font-weight: 700; color: var(--text-secondary, var(--text-muted)); margin-bottom: 4px; }
+        .trl-preview .trl-grid { width: 100%; }
+        .trl-grid-key { margin-top: 5px; font-size: 10.5px; color: var(--text-muted); }
         /* While another version is on show its own Thumbnail row stands in the card's own row's place (189 _trlDress). */
         .cal-card.trl-other .cal-link-field[data-fld-wrap="thumbnail_url"] { display: none; }
         /* Another version's rows are links where the card's own are buttons: they read the same (no underline). */

@@ -2785,6 +2785,22 @@
       "ci": "representative"
     },
     {
+      "file": "trialcheck-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck audit of 19 Nov on the staff card of a v2 trial card: the Call to action follows the tab, the winner's line after a fresh page load, the won card's row, Start trial asks first, the folder import's letters, the going-back toast, the generate hint, the Month preview, a pick that stops half way, plain words for a lost connection, the thumbnail field's own refusal, the added version selected; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trialcheck-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck audit of 19 Nov, finding 8: the Thumbnail and Caption steps of a v2 trial card keep the version switch and name the version, on the SMM's Review tab, Kasper's Review Session and the client link; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step5-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
