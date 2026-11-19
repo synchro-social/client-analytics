@@ -656,6 +656,7 @@ jobs:
           Post tab YouTube and LinkedIn as their own sides behind post_networks_v1 (the switch, Instagram keeps only Also post to Facebook, the YouTube card and Short check, the body per side, each side's queue; switch off is today's page)|node test/post-networks-browser.js
           Post tab names the account each network posts to and lets staff pick one behind post_account_pick_v1 (name beside the toggle, second account saved by the button only, none saved, switch off is today's page)|node test/post-account-pick-browser.js
           Post tab source choice: From Content Calendar by default, in the house's small two-option row (not the post-type control); switch off is today's page|node test/post-source-choice-browser.js
+          Post tab caption keeps its exact lines and spaces from the card to the request (Windows paste, From Content Calendar, draft reload); a TikTok photo post with line breaks says TikTok can show one paragraph|node test/post-caption-format-browser.js
           LANES
       - name: Browser regression guards, three side by side (part 2 of 2)
         if: ${{ matrix.part == 2 }}

@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Captionfix, 2026-11-19): captions keep their lines and spaces up to the networks; TikTok photo posts lose them on TikTok's side
+
+- **Measured (OPEN_REPAIRS 731):** from the Calendar card to the request we send, a caption is exact (paste with Windows line endings, "From Content Calendar", draft reload). Post for Me passes it on. TikTok keeps line breaks on videos (41 of 41; empty lines are held but its app feed often returns them closed up) and Instagram keeps lines and blank lines (18 of 18, 14 of 14). On a TikTok photo post the caption text TikTok serves has a space where each line break was.
+- **Built, MR open:** Windows line endings never leave the two upload functions; a TikTok photo post with line breaks says under the caption box that TikTok can show one paragraph and that drafts keep the lines.
+- **Open:** no live test was possible (the test client has no Post for Me account and no session holds a staff key). Sidney to decide the note's wording and whether such posts should default to drafts.
+
 ## Latest (session Polish, 2026-11-18): polish audit of Production, Calendar and the review boards, nine fixes built, not merged
 
 - **Audit:** `docs/qa/polish-2026-11-18/REPORT.md`, 18 findings from using the test client in real Chromium and WebKit, desktop and phone. Saves (description, comment, due date, caption, a client approve) all landed and survived a reload; dark mode was clean.

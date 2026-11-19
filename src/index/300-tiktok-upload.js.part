@@ -1059,6 +1059,7 @@ import {
                     <label for="tkTitle">Title / caption</label>
                     <textarea class="tpl-textarea" id="tkTitle" placeholder="What this post is about — include hashtags here." rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
                     <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
+                    <div class="tk-help" id="tkCapLines"${_tkCaptionLinesNote() ? '' : ' hidden'}>${_tkEscape(TK_CAPTION_LINES_NOTE)}</div>
                     ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
                 </div>
             </div>
@@ -1330,6 +1331,8 @@ import {
             if (c) { c.textContent = `${tkState.title.length} / 2200`; c.classList.toggle('over', tkState.title.length > 2200); }
             const btn = $('tkSubmit');
             if (btn) btn.disabled = !_tkCanSubmit();
+            const lines = $('tkCapLines');
+            if (lines) lines.hidden = !_tkCaptionLinesNote();
             // Real-time caption update on the preview — patch text directly to avoid re-rendering the video.
             const cap = document.getElementById('tkPreviewCaption');
             if (cap) {
@@ -1401,6 +1404,13 @@ import {
     /* A video whose file name names exactly one of the client's Calendar cards fills an empty caption with
        that card's caption (svCalendarCaptionFor, in the Instagram module, does the matching for both sides).
        Typed text is never replaced: the box must still be empty when the answer arrives. */
+    /* TikTok keeps a video caption's line breaks, but a photo post sent from outside its app can come out as one
+       paragraph (OPEN_REPAIRS 731: what we send is exact; the breaks go on TikTok's side). Said under the box only
+       when it applies: a photo post, a caption with a line break, and not already going to drafts. */
+    const TK_CAPTION_LINES_NOTE = 'TikTok can show a photo post\u2019s caption as one paragraph when it is posted from here. To keep the lines, choose Send to TikTok drafts and finish the post in the TikTok app.';
+    function _tkCaptionLinesNote() {
+        return tkState.mediaType === 'photo' && tkState.options.post_mode !== 'MEDIA_UPLOAD' && /\S\s*\n\s*\S/.test(tkState.title || '');
+    }
     async function _tkTryCaptionFill(file) {
         if (!file || !tkState.client || tkState.title.trim()) return;
         const client = tkState.client;
