@@ -14,7 +14,7 @@ import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writ
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
+import { svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -753,6 +753,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .compose.smm:not(.chg) .cta{padding-right:14px}
 .compose.smm.typed:not(.chg) .send{display:inline-flex}
 .cmp-foot .seg{margin-right:auto}
+/* Trialcheck2 (20 Nov): on a phone the SMM's change box holds Team only / Client can see AND Cancel / Ask for change
+   on one line, 30px wider than the box: the send button ran off the screen and the page scrolled sideways (any card,
+   not only a trial). The buttons take a line of their own when the row is full. */
+.cmp-foot{flex-wrap:wrap}
+.cmp-foot .b-send-chg{white-space:nowrap}
 .bt.sending{opacity:.65}
 .err{margin-top:6px;font-size:.74rem;font-weight:600;color:var(--urgent);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .err.slow{color:var(--text-secondary);font-weight:500}
@@ -1379,7 +1384,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             let stale = false;
             Object.keys(raw).forEach(id => {
                 const d = raw[id];
-                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re) };
+                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp) };
                 else stale = true;
             });
             // Words past their 7 days are removed from storage, not just left out of the answer.
@@ -1395,10 +1400,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             else localStorage.removeItem(key);
         } catch (e) {}
     }
+    /* Trialcheck2 (20 Nov): on a trial card the words are about ONE version (the one on screen as the box opened) and,
+       within it, one part. Both are kept with the words. Before, only the words were: after a reload the page opened
+       on the first waiting version and sent Version B's words as a change on Version A. */
+    function _rsTl(l) { return /^[A-G]$/.test(String(l || '')) ? String(l) : ''; }
+    function _rsTp(p) { return ['video', 'thumbnail', 'caption'].indexOf(p) >= 0 ? p : ''; }
     function _rsDraftPut(pid, d) {
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
-        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re) };
+        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp) };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
@@ -1412,7 +1422,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsPersistCur() {
         const S = R.S;
         if (R.mode !== 'client' || !S || !S.curId) return;
-        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re });
+        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '' });
         else _rsDraftDrop(S.curId);
     }
     /* Once the list has loaded: kept words come back from storage (once), and words for a post that is no longer on
@@ -4497,7 +4507,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsStashDraft() {
         const S = R.S;
         if (!S || !S.curId) return;
-        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now() }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
+        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now(), tl: S.note.part ? _rsTl(S.note.trialLetter) : '', tp: S.note.part ? _rsTp(S.note.trialPart) : '' }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
         else _rsDraftDrop(S.curId);
     }
     function _rsRestoreDraft(m) {
@@ -4509,7 +4519,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // "Change my mind" note stays on its approved part, and a part answered elsewhere meanwhile takes the words as
         // a late note on that part (_rsSendNote), never as a request on whatever step is on stage (Codex on PR 2214).
         const px = d.part ? m.parts.find(p => p.key === d.part) : null;
-        if (px) { S.note.part = d.part; S.note.where = 'chat'; S.note.was = d.was || px.st; S.note.aat = !!d.aat; }
+        if (px) {
+            S.note.part = d.part; S.note.where = 'chat'; S.note.was = d.was || px.st; S.note.aat = !!d.aat;
+            // The version the words were written for comes back on screen with them (194 shows it once its versions
+            // are read; one that is no longer there leaves the words on the version on screen, which the box names).
+            if (d.tl) { S.note.trialLetter = d.tl; S.note.trialPart = d.tp || ''; svTrialReviewShow(m.id, d.tl); }
+        }
         else if (R.cp && d.re && m.parts.some(p => p.key === d.re.part)) { S.note.re = _rsReOk(d.re); S.note.where = 'chat'; }
     }
     function _rsGo(id) {

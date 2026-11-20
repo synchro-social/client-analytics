@@ -753,7 +753,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Polish (Sidney, 17 Nov, item 5): the row reads "Version B" alone, as a normal card's reads "Video"; where the
         // version stands is on its tab's dot and its pills, and in the row's hover and accessible name. The words beside
         // it were cut off on the narrow card and changed the row from one tab to the next.
-        const selWords = sel ? (sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? 'no link yet' : TRL_TAB_SAY[_trlTabTone(sel)]) : '';
+        const selWords = sel ? (sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? (String(sel.frame_url || '').trim() ? 'in progress' : 'no link yet') : TRL_TAB_SAY[_trlTabTone(sel)]) : '';
         const selState = '';
         // The row's parts are sibling buttons, styled as one row: the link (opens the video on the card), the state's
         // trophy once the 24 h are up, a quiet filler, the switch, the arrow and today's pencil.
@@ -953,7 +953,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Never rebuilt under someone typing in the selected version's caption (step 3): the next draw after it.
             const typing = document.activeElement;
             if (typing && typing.classList && (typing.classList.contains('trl-cap-in') || typing.classList.contains('trl-thumb-input') || typing.classList.contains('trl-cta-in')) && card.contains(typing)) return;
-            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in').forEach(e => e.remove());
+            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note').forEach(e => e.remove());
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
             const capBox = card.querySelector('.cal-cap-wrap');
@@ -966,7 +966,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const field = card.querySelector('.cal-link-field.trl-main');
             // They sit above the Thumbnail row when it is right before the Video row: both rows follow the tab.
             const tfield = field && field.previousElementSibling && field.previousElementSibling.matches('.cal-link-field[data-fld-wrap="thumbnail_url"]') ? field.previousElementSibling : null;
-            if (document.documentElement.classList.contains('sv-staff-phone') && field) (tfield || field).insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row"'));
+            if (document.documentElement.classList.contains('sv-staff-phone') && field) (tfield || field).insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row' + (((shape && shape.versions) || []).filter(TRL_LIVE).length >= 5 ? ' trl-tabs-full' : '') + '"'));
             else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
             if (!sel || sel.on_card) return;
             const pic = _trlTabPic(post, sel);
@@ -999,16 +999,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                place, and saves to that version only (version_fields_set), never to the card. With none of its own it
                shows what it uses (Version A's, 16.4) as the box's hint; clearing the box goes back to that. */
             const own = String(sel.caption || '');
+            const lostCap = _trlUnsavedOf(pid, sel.letter, 'caption'), lostCta = _trlUnsavedOf(pid, sel.letter, 'cta');
+            const retry = k => '<button type="button" class="trl-retry" onclick="event.stopPropagation();svTrialUnsavedRetry(\'' + _calEscAttr(pid) + '\',\'' + _calEscAttr(sel.letter) + '\',\'' + k + '\')">' + TRL_NOT_SAVED + ' <u>Try again</u></button>';
             const l = _calEscAttr(sel.letter), id = 'trlCap-' + _calEscAttr(pid) + '-' + l;
             const capH = Number(card.dataset.trlCapH) || 0;
-            if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed"' + (capH ? ' style="height:' + capH + 'px"' : '') + '><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
+            if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed' + (lostCap != null ? ' trl-unsaved' : '') + '"' + (capH ? ' style="height:' + capH + 'px"' : '') + '><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
                 + '<textarea class="trl-cap-in" id="' + id + '" rows="3" maxlength="4000" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '"'
                 + ' placeholder="' + _calEscAttr(own ? '' : (words ? 'Using Version A\'s caption: ' + words.replace(/\s+/g, ' ').slice(0, 120) : 'No caption yet')) + '"'
-                + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(own) + '</textarea>'
+                + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(lostCap != null ? lostCap : own) + '</textarea>'
                 // Sidney, 18 Nov: the same Generate pill the card's own caption box has, writing this version's caption.
                 // Trialcheck 10 (19 Nov): with a caption the pill is away (the engine writes only into an empty box), so the
                 // box says how to get a new one.
-                + '<span class="trl-cap-hint" aria-hidden="true">Clear it to generate again</span>'
+                + (lostCap != null ? retry('caption') : '<span class="trl-cap-hint" aria-hidden="true">Clear it to generate again</span>')
                 + '<span class="trl-cap-gen-slot" data-trl-capgen="' + _calEscAttr(pid) + '~' + l + '">' + _calCapGenBtnHtml(post, sel.letter) + '</span></div>');
             /* Trialcheck 1 (19 Nov): the Call to action follows the tab too. Another version's own call to action stands
                in the card's field's place and saves to that version only (version_fields_set, cta); with none of its own
@@ -1017,9 +1019,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const ctaEl = card.querySelector('.cal-fld-cta:not(.trl-cta-in)');
             if (ctaEl) {
                 const ownC = String(sel.cta || ''), useC = String((sel.effective && sel.effective.cta) || post.cta || '').trim();
-                ctaEl.insertAdjacentHTML('afterend', '<input class="cal-fld-cta trl-cta-in" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(ownC) + '"'
+                ctaEl.insertAdjacentHTML('afterend', '<input class="cal-fld-cta trl-cta-in' + (lostCta != null ? ' trl-unsaved' : '') + '" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(lostCta != null ? lostCta : ownC) + '"'
                     + ' placeholder="' + _calEscAttr(!ownC && useC ? 'Using Version A\'s call to action: ' + useC.replace(/\s+/g, ' ').slice(0, 80) : 'Call to action') + '"'
-                    + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">');
+                    + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">'
+                    + (lostCta != null ? '<div class="trl-cta-note" role="status">' + retry('cta') + '</div>' : ''));
             }
         });
     }
@@ -1900,7 +1903,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return json;
         } catch (e) {
             // This one card read again now (a list read would keep the change still in flight over it).
-            if (e && e.code === 'conflict') await _trlFresh(post);
+            /* Trialcheck2 (20 Nov): every refusal the function itself gave (it answered; not a lost connection) means
+               this page's picture of the card may be old: someone dropped the version, picked the winner or switched
+               the trial off in another window. Before, only `conflict` read the card again, so a tab told "A winner
+               is already picked" went on showing the running trial. */
+            if (e && (e.code === 'conflict' || (e.status >= 400 && e.status < 500 && !e.transient))) await _trlFresh(post).catch(() => null);
             _trlSay(e, what);
             return null;
         } finally {
@@ -2022,6 +2029,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const json = await svTrialCall({ action: 'read', client: slug, post_id: post.id });
             const e = _trlCards[slug] || (_trlCards[slug] = { at: Date.now(), cards: {}, promise: null });
             if (json && json.versions) e.cards[post.id] = Object.assign({}, e.cards[post.id] || {}, { enabled: true, winner_letter: json.winner_letter || null }, json);
+            // Switched off meanwhile (in another window): the card is a normal card again here too.
+            else if (json && json.ok === true && json.enabled === false) delete e.cards[post.id];
             return json && json.versions ? json : null;
         } catch (e) { return null; }
     }
@@ -2060,6 +2069,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v.on_card) return _trlOptimistic(pid, apply, async () => {
             const json = await _trlRun(pid, 'link', { action: 'version_link_set', letter, link }, what);
             if (json && wasChanged) _trlBackToReview(pid, json);
+            if (!json) { _trlDraft[pid] = { letter, text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = letter; }
             return json;
         });
         // The version on the card: today's path first, then the copy (the function checks they agree).
@@ -2109,6 +2119,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }
             const json = await _trlRun(pid, 'link', { action: 'version_add', link }, what);
             if (!json && move) await _trlAttachBack(post, before, mine, link);
+            // Trialcheck2: a link that did not save is still in its field (it closed, and the link had to be found again).
+            if (!json) { _trlDraft[pid] = { letter: '+', text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = '+'; }
             // Trialcheck 17 (19 Nov): the new version's tab is picked, so what is typed next goes to it.
             if (json && (json.versions || []).some(x => x.letter === letter && x.status !== 'dropped')) { _trlTabPick[pid] = letter; _trlRepaintField(pid); }
             return json;
@@ -2268,6 +2280,24 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v || shape.rules !== 'v2') return true;
         return _trlPartWord(v, part) !== 'In Progress';
     }
+    /* Trialcheck2 (20 Nov): words typed for a version whose save did not land (no connection, a refusal) STAY in their
+       box. Before, the box went back to what was saved and the caption, call to action or pasted link was gone, with
+       only "did not save" on screen. They are kept per card and version on this page (not across a reload), shown in
+       the box again with "Not saved" and a way to try again, and let go when a save lands or Escape puts the box back. */
+    const _trlUnsaved = {};   // pid -> { 'B|caption': words, 'B|cta': words }
+    const TRL_NOT_SAVED = 'Not saved.';
+    function _trlUnsavedOf(pid, letter, k) { const u = _trlUnsaved[pid]; return u && Object.prototype.hasOwnProperty.call(u, letter + '|' + k) ? u[letter + '|' + k] : null; }
+    function _trlUnsavedSet(pid, letter, k, words) {
+        if (words == null) { if (_trlUnsaved[pid]) { delete _trlUnsaved[pid][letter + '|' + k]; if (!Object.keys(_trlUnsaved[pid]).length) delete _trlUnsaved[pid]; } return; }
+        (_trlUnsaved[pid] || (_trlUnsaved[pid] = {}))[letter + '|' + k] = String(words);
+    }
+    // Try again: the box's own save, with the words that are in it.
+    function svTrialUnsavedRetry(pid, letter, k) {
+        const el = [...document.querySelectorAll(k === 'cta' ? '.trl-cta-in' : '.trl-cap-in')].find(x => x.dataset.pid === pid && x.dataset.letter === letter);
+        if (!el) return null;
+        el.dataset.retry = '1';
+        return k === 'cta' ? svTrialCtaSave(el) : svTrialCapSave(el);
+    }
     function svTrialCapKey(ev, el) {
         if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); el.blur(); }
         if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
@@ -2281,30 +2311,37 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const pid = el.dataset.pid, letter = el.dataset.letter;
         const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
         const value = String(el.value || '').trim();
-        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.cta) || ''); return; }
-        if (!v || v.on_card || value === String(v.cta || '').trim()) return;
+        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.cta) || ''); if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
+        if (!v || v.on_card) return;
+        if (value === String(v.cta || '').trim()) { if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
+        // Leaving the field with the same words that already failed is not a new try (no second pop-up): Try again is.
+        const againC = el.dataset.retry === '1'; delete el.dataset.retry;
+        if (!againC && _trlUnsavedOf(pid, letter, 'cta') === value) return;
         const what = 'Version ' + letter + "'s call to action";
         const undoes = _trlUndoesReview(pid, letter, 'caption');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.cta = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, cta: value }, what);
             if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
-        }).then(() => _trlDress(pid));
+        }).then(res => { _trlUnsavedSet(pid, letter, 'cta', res ? null : value); _trlDress(pid); return res; });
     }
     function svTrialCapSave(el) {
         const pid = el.dataset.pid, letter = el.dataset.letter;
         const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
         const value = String(el.value || '').trim();
         // Nothing changed: nothing is redrawn (Escape puts the words back in place).
-        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.caption) || ''); return; }
-        if (!v || v.on_card || value === String(v.caption || '').trim()) return;
+        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.caption) || ''); if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
+        if (!v || v.on_card) return;
+        if (value === String(v.caption || '').trim()) { if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
+        const again = el.dataset.retry === '1'; delete el.dataset.retry;
+        if (!again && _trlUnsavedOf(pid, letter, 'caption') === value) return;
         const what = 'Version ' + letter + "'s caption";
         const undoes = _trlUndoesReview(pid, letter, 'caption');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption: value }, what);
             if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
-        }).then(() => _trlDress(pid));
+        }).then(res => { _trlUnsavedSet(pid, letter, 'caption', res ? null : value); _trlDress(pid); return res; });
     }
     /* Sidney, 18 Nov: "each version needs the same Generate (AI caption) button the normal card has, writing that
        version's own caption". The version on the card is the card (its caption box and its Generate are the card's
@@ -2351,7 +2388,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption }, what);
                 if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
                 return json;
-            }).then(res => { _trlDress(pid); return res; });
+            }).then(res => { _trlUnsavedSet(pid, letter, 'caption', res ? null : caption); _trlDress(pid); return res; });
         }
         // The card is not on this page any more (another client is open): saved to the version, only while it has none.
         try {
@@ -2387,7 +2424,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [k]: value }, what);
             if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
-        }).then(res => { redress(); return res; });
+        }).then(res => {
+            if (!res && thumbRow && value) _trlFieldEdit[pid] = { letter, k, draft: value, err: TRL_NOT_SAVED + ' Press Enter to try again.' };
+            redress(); return res;
+        });
     }
     /* The winner's thumbnail and caption go on the card (its effective fields), through today's card save, as its video
        goes on through today's attach. Undo (the pick's toast, on this page only) puts back the card's own from before. */
