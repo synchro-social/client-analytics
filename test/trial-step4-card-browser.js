@@ -11,7 +11,7 @@
  *   - a grid row picks that version's tab; B's Caption pill opens a menu that stops at Approved, and Approved there sends
  *     version_status_set for B's caption only; the gate then passes;
  *   - Schedule asks for the date, sends schedule, and the strip reads Scheduled with Unschedule and Start trial;
- *   - Start trial sends trial_start; the strip reads Trial and every tab says Trial; no card status pill appears;
+ *   - Start trial asks first, then sends trial_start; the strip reads Trial and every tab says Trial; no card status pill appears;
  *   - nothing scrolls sideways, no page errors.
  * TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
@@ -217,6 +217,11 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     // Start trial: every version goes on trial; the strip reads Trial and every tab says Trial.
     const n2 = T.calls.length;
     await stripClick(page, /^Start trial$/);
+    // Trialcheck 4 (19 Nov): Start asks first, as Schedule does; nothing is sent until the answer.
+    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
+    const startAsk = await page.evaluate(() => (document.getElementById('confirmTitle') || {}).textContent || '');
+    ok(startAsk === 'Start the trial now?' && !T.calls.slice(n2).some((c) => c.action === 'trial_start'), `${label}: Start trial asks first ("${startAsk}")`);
+    await page.click('#confirmYes');
     await sleep(1000);
     ok(T.calls.slice(n2).some((c) => c.action === 'trial_start'), `${label}: Start trial sends trial_start`);
     v = await view(page);

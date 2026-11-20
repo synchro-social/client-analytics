@@ -541,6 +541,8 @@ jobs:
           Trial card polish (items 1 and 6): the card's own link is Version A|node test/trial-polish-version-a-browser.js
           Trial card, 18 Nov feedback (items 1 and 3): the tabs and their + only; the + has two choices; Drop-only menu|node test/trial-minimal-card-browser.js
           Trial card, 18 Nov feedback (item 4): each version's own Generate caption|node test/trial-version-caption-browser.js
+          Trialcheck audit, 19 Nov: the staff card's findings on a v2 trial card|node test/trialcheck-card-browser.js
+          Trialcheck audit, 19 Nov (finding 8): the review boards' Thumbnail and Caption steps keep the version switch|node test/trialcheck-review-browser.js
           Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
           Trial version card (step 4): Production mirrors the Calendar per version|node test/trial-step4-production-browser.js
           Trial version card (step 5): pick the winner, each step reported, then winner_set|node test/trial-step5-card-browser.js
@@ -847,6 +849,18 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/diagnostics-test-traffic-browser.js
+      - name: Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node docs/syncview-design/tests/polish2-production-browser.js
+      - name: Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/polish2-calendar-browser.js
+      - name: Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/polish2-review-browser.js
 
   split-preview:
     # Plan docs/plans/2026-09-28-load-per-tab-plan.md, step 2. The split build

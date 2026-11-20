@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Polish2, 2026-11-19): polish audit second pass, built on branch `polish2`, no MR yet
+
+- **Built (OPEN_REPAIRS 729), not merged, not checked live:** a Production comment's Delete asks first ("Delete?", second click within 4 seconds); a deleted comment carries no tags; "Team only" / "Client can see" and "Check links again" in Production; "Open in Calendar" stands clear of the breadcrumb; the client link's thumbnail step shows it is loading instead of an empty box; Kasper's Redo and Ask for a change tooltips say how they differ; the phone grid's placeholder is centred.
+- **Drag a card onto a day works** in Month and Week, Chromium and WebKit (the audit's scripted drag was at fault). It now has a test.
+- **Left for Sidney:** the client link's two "Ask for a change" buttons and its tab named "Sheet"; the phone Calendar's tab names and the name printed over a thumbnail; the phone's wide black video box. Reasons in entry 729.
+
 ## Latest (session Polish, 2026-11-18): polish audit of Production, Calendar and the review boards, nine fixes built, not merged
 
 - **Audit:** `docs/qa/polish-2026-11-18/REPORT.md`, 18 findings from using the test client in real Chromium and WebKit, desktop and phone. Saves (description, comment, due date, caption, a client approve) all landed and survived a reload; dark mode was clean.

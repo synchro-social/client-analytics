@@ -204,7 +204,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialErrorText(e) {
         const code = String((e && e.code) || (e && e.message) || 'request_failed');
         if (_isClientLink) return TRL_CLIENT_ERRORS[code] || 'This did not save. Check your connection and try again in a moment.';
-        return TRL_ERRORS[code] || ('The server answered "' + code + '". Nothing was changed.');
+        if (TRL_ERRORS[code]) return TRL_ERRORS[code];
+        // Trialcheck 14 (19 Nov): a lost connection and a refusal with no sentence of its own are said in plain words,
+        // never by quoting the browser's or the server's code (it is kept in the console for whoever looks).
+        try { console.warn('[trial-reels] refused: ' + code); } catch (_e) {}
+        if ((e && e.name === 'TypeError') || /failed to fetch|load failed|networkerror|network request failed/i.test(code)) return 'No connection to SyncView just now. Nothing was changed. Check your connection and try again.';
+        return 'This did not go through, and nothing was changed. Try again in a moment.';
     }
     function _trlSay(e, what) {
         showNotify(what + ' did not save', svTrialErrorText(e));
@@ -725,9 +730,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Sidney, 18 Nov: a v2 card never draws the versions list (the "Version A · In Progress" row, "Thumbnail and
         // caption: the card's own", "+ Add version"). Only the one field being typed opens under the row.
         const v2bar = _trlV2Bar(post, shape);
+        /* Trialcheck 3 and 5 (19 Nov): a v2 card with its winner is an ordinary card that reads "Version B". Its row has
+           no pencil (it offered "Paste Version D's link" and opened the old list), no arrow to that list and no switch
+           (off could not be turned on again): the winner's link stands until Clear winner, in the Trial line's menu. */
+        const won = shape.rules === 'v2' && !!winner && _trlFieldsOn(post);
         const selL = _calEscAttr((_trlTabsSel(post, shape) || {}).letter || '');
         // With no version yet, the list stands open: its only row is where the first link is pasted.
-        const open = v2bar ? !!_trlEditing[pid] : (_trlOpen.has(pid) || !vs.length);
+        const open = won ? false : v2bar ? !!_trlEditing[pid] : (_trlOpen.has(pid) || !vs.length);
         const tiny = _trlTiny(shape);
         // No live version: "Video", never "Video · 0" (Trialeyes E5); the count leaves out dropped versions, as
         // "1/1 approved" beside it does (Trialeyes E8, 2026-10-29).
@@ -762,10 +771,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
             // Item 7: a trial card keeps working for everyone; only the listed staff may switch it off.
-            + (svTrialSwitchStaffOn() ? '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>' : '')
+            + (svTrialSwitchStaffOn() && !won ? '<button type="button" class="trl-sw-slot on" role="switch" aria-checked="true" aria-label="Trial reels" title="Trial reels: on" onclick="event.stopPropagation();svTrialToggle(\'' + p + '\',false,false,this)"><i class="trl-sw"></i></button>' : '')
             + (v2bar ? (_trlVersionsItems(post, shape).length ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop a version or bring one back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>' : '')
-                : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
-            + (shape.rules === 'v2' && _trlFieldsOn(post)
+                : won ? '' : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
+            + (won ? '' : shape.rules === 'v2' && _trlFieldsOn(post)
                 ? '<button type="button" class="cal-link-edit trl-pencil" onclick="event.stopPropagation();svTrialPencil(\'' + p + '\')" title="' + _calEscAttr(_trlPencilWords(post, shape)) + '" aria-label="' + _calEscAttr(_trlPencilWords(post, shape)) + '">' + parts.pencil + '</button>'
                 : '<button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink(\'' + p + '\',\'asset_url\')" title="Edit the link on the card">' + parts.pencil + '</button>')
             + parts.input + '</div>';
@@ -943,8 +952,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"]').forEach(card => {
             // Never rebuilt under someone typing in the selected version's caption (step 3): the next draw after it.
             const typing = document.activeElement;
-            if (typing && typing.classList && (typing.classList.contains('trl-cap-in') || typing.classList.contains('trl-thumb-input')) && card.contains(typing)) return;
-            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view').forEach(e => e.remove());
+            if (typing && typing.classList && (typing.classList.contains('trl-cap-in') || typing.classList.contains('trl-thumb-input') || typing.classList.contains('trl-cta-in')) && card.contains(typing)) return;
+            card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in').forEach(e => e.remove());
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
             const capBox = card.querySelector('.cal-cap-wrap');
@@ -976,8 +985,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const say = ownT ? 'Open Version ' + sel.letter + '\'s thumbnail' : useT ? 'Version ' + sel.letter + ' uses Version A\'s thumbnail' : 'No thumbnail yet for Version ' + sel.letter;
                 const penSay = (ownT ? 'Change' : 'Set') + ' Version ' + sel.letter + '\'s own thumbnail';
                 tf.insertAdjacentHTML('afterend', editing
-                    ? '<div class="cal-link-field ' + kind + ' trl-thumb-view"><input class="cal-link-input trl-thumb-input" type="url" value="' + _calEscAttr(ownT) + '" placeholder="' + _calEscAttr('Paste Version ' + sel.letter + '\'s thumbnail link') + '"'
+                    ? '<div class="cal-link-field ' + kind + ' trl-thumb-view' + (_trlFieldEdit[pid].err ? ' trl-thumb-bad' : '') + '"><input class="cal-link-input trl-thumb-input" type="url" value="' + _calEscAttr(_trlFieldEdit[pid].err ? _trlFieldEdit[pid].draft : ownT) + '" placeholder="' + _calEscAttr('Paste Version ' + sel.letter + '\'s thumbnail link') + '"'
                         + ' data-pid="' + tp + '" data-letter="' + tl + '" data-k="thumbnail_url" aria-label="' + _calEscAttr('Thumbnail link for Version ' + sel.letter) + '" onkeydown="svTrialFieldKey(event,this)" onblur="svTrialFieldSave(this)"></div>'
+                        + (_trlFieldEdit[pid].err ? '<div class="trl-thumb-err trl-thumb-view" role="alert">' + _calEsc(_trlFieldEdit[pid].err) + '</div>' : '')
                     : '<div class="cal-link-field has-link ' + kind + ' trl-thumb-view">'
                         + (useT ? '<a class="cal-link-pill-open" href="' + _calEscAttr(useT) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(say) + '" aria-label="' + _calEscAttr(say) + '">' : '<span class="cal-link-pill-open" title="' + _calEscAttr(say) + '">')
                         + ico + '<span class="cal-link-label">Thumbnail</span>' + (useT ? '</a>' : '</span>')
@@ -996,7 +1006,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + ' placeholder="' + _calEscAttr(own ? '' : (words ? 'Using Version A\'s caption: ' + words.replace(/\s+/g, ' ').slice(0, 120) : 'No caption yet')) + '"'
                 + ' onkeydown="svTrialCapKey(event,this)" onblur="svTrialCapSave(this)">' + _calEsc(own) + '</textarea>'
                 // Sidney, 18 Nov: the same Generate pill the card's own caption box has, writing this version's caption.
+                // Trialcheck 10 (19 Nov): with a caption the pill is away (the engine writes only into an empty box), so the
+                // box says how to get a new one.
+                + '<span class="trl-cap-hint" aria-hidden="true">Clear it to generate again</span>'
                 + '<span class="trl-cap-gen-slot" data-trl-capgen="' + _calEscAttr(pid) + '~' + l + '">' + _calCapGenBtnHtml(post, sel.letter) + '</span></div>');
+            /* Trialcheck 1 (19 Nov): the Call to action follows the tab too. Another version's own call to action stands
+               in the card's field's place and saves to that version only (version_fields_set, cta); with none of its own
+               the hint shows the one it uses (Version A's). The card's own field and its Alt caption are not shown
+               there (020: .trl-other), so nothing typed on Version B's tab lands on the card. */
+            const ctaEl = card.querySelector('.cal-fld-cta:not(.trl-cta-in)');
+            if (ctaEl) {
+                const ownC = String(sel.cta || ''), useC = String((sel.effective && sel.effective.cta) || post.cta || '').trim();
+                ctaEl.insertAdjacentHTML('afterend', '<input class="cal-fld-cta trl-cta-in" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(ownC) + '"'
+                    + ' placeholder="' + _calEscAttr(!ownC && useC ? 'Using Version A\'s call to action: ' + useC.replace(/\s+/g, ' ').slice(0, 80) : 'Call to action') + '"'
+                    + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">');
+            }
         });
     }
     /* The same versions on Month and Week (688 part 2, from the samples): a small dot per live version in its status colour,
@@ -1029,6 +1053,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (readOnly) grid.querySelectorAll('button.trl-grid-v').forEach(b => { const s = document.createElement('span'); s.className = 'trl-grid-v'; s.innerHTML = b.innerHTML; b.replaceWith(s); });
         return grid.outerHTML;
     }
+    /* Trialcheck 12 (19 Nov): the Month and Week preview of a v2 trial card (the phone's tap, the desktop's click) shows
+       "Trial · 3 versions" and every version's parts, read only, where an ordinary card shows its status pills: a trial
+       card has no status of its own on screen. '' for every other card (the caller draws today's pills). */
+    // Trialcheck 19: the grid's one short mark, said once under it when it is there ("·A" beside a part that follows A's).
+    const _trlGridKey = grid => (/trl-grid-a|·\s*A</.test(grid) ? '<div class="trl-grid-key">·A: uses Version A\'s</div>' : '');
+    function svTrialPreviewHtml(post) {
+        if (!post || _isClientLink) return '';
+        const grid = _trlGridOf(post.id, true);
+        if (!grid) return '';
+        const n = ((_trlShape(post) || {}).versions || []).filter(TRL_LIVE).length;
+        return '<div class="trl-preview"><div class="trl-preview-h">Trial · ' + n + (n === 1 ? ' version' : ' versions') + '</div>' + grid + _trlGridKey(grid) + '</div>';
+    }
     let _trlPop = null, _trlPopFor = null;
     function _trlPopHide() {
         if (_trlPop) _trlPop.hidden = true;
@@ -1044,7 +1080,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _trlPop.id = 'trlMkPop'; _trlPop.className = 'trl-mk-pop'; _trlPop.setAttribute('role', 'tooltip');
             document.body.appendChild(_trlPop);
         }
-        _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid;
+        _trlPop.innerHTML = '<div class="trl-mk-pop-h">Every version\'s parts</div>' + grid + _trlGridKey(grid);
         _trlPop.hidden = false;
         _trlPopFor = pill; pill.setAttribute('aria-describedby', 'trlMkPop');
         _trlPopPlace();
@@ -1196,9 +1232,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const btn = (label, key) => ({ label, on: !busy(key), why: '', key });
         let line = 'Version ' + shape.winner_letter + ' won the trial and is the card.', acts = [], loud = false;
         if (swap && swap.state === 'pending' && swap.direction === 'clear') {
-            line = swap.stalled ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
+            line = _trlSwapStuck(post.id, swap) ? 'Clearing the winner did not finish.' : 'The winner is being cleared…';
             loud = true;
-            if (swap.stalled) acts = [btn('Finish', 'finish'), btn('Put back', 'putback')];
+            if (_trlSwapStuck(post.id, swap)) acts = [btn('Finish', 'finish'), btn('Put back', 'putback')];
         } else acts = [btn('Clear winner', 'clear')];
         // Polish (item 3, swept): after a winner the strip is the same one quiet line; Clear winner is in its menu.
         return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">'
@@ -1289,7 +1325,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Step 5 (16.3): a swap is on its way; edits are refused until it is done.
             pill = '<span class="trl-spill" data-l="trial">Trial</span>';
             const who = 'Version ' + (swap.target || '?');
-            if (swap.stalled) {
+            if (_trlSwapStuck(pid, swap)) {
                 line = (swap.direction === 'clear' ? 'Clearing the winner' : 'Making ' + who + ' the card') + ' did not finish.';
                 tone = 'warn';
                 acts.push(btn('trl-sbtn-primary', 'Finish', true, '', 'finish'));
@@ -1378,7 +1414,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .cal-card-status-row').forEach(row => {
             const has = !!row.querySelector('.trl-v2');
             if (html === null) {
-                if (!has) return;
+                // Trialcheck 2 (19 Nov): a card with a winner was drawn before its versions were read (a fresh page load),
+                // so its row has no "Version B won" line yet; it is put in here, with Clear winner.
+                if (!has && !svTrialWinnerStripHtml(post)) return;
                 // Back to the card's own pills, drawn here: the body's own redraw changes nothing when its page is
                 // the one it last painted (the strip was put in place, in this row), which left the strip on a phone.
                 let own = null;
@@ -1506,6 +1544,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key: pid + '|trial-pick', comp: 'trial', el: menu, triggerEl: btn });
     }
+    /* Trialcheck 13 (19 Nov): when this page's own card save stopped a pick or a Clear, it knows at once; Finish and
+       Put back are offered right away (the two-minute wait is for a page that only sees someone else's marker). */
+    const _trlSwapFailed = {};   // pid -> the attempt id this page saw stop
+    const TRL_HALF_WORDS = 'The card could not be saved, so this stopped half way. Open the card\'s Trial line and press Finish to try again, or Put back to undo it.';
+    const _trlSwapStuck = (pid, swap) => !!swap && (swap.stalled || _trlSwapFailed[pid] === swap.attempt_id);
     function svTrialPickV2(pid, letter) {
         _calCloseStatusMenu();
         return new Promise(res => showConfirm('Make Version ' + letter + ' the winner?',
@@ -1525,7 +1568,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) {
             // The marker stays pending: the strip offers Finish / Put back (after two minutes, or at once here).
             _trlBusy.delete(pid + '|pick');
-            showNotify('The winner was not finished', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            _trlSwapFailed[pid] = attempt;
+            try { console.warn('[trial-reels] pick stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
+            showNotify('The winner was not finished', TRL_HALF_WORDS);
             await _trlFresh(post);
             return null;
         }
@@ -1554,7 +1599,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // The earlier card version's own fields (filed into its row when the winner was picked).
             await _trlSwapCardWrites(post, attempt, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
         } catch (e) {
-            showNotify('Clear winner did not finish', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            _trlSwapFailed[pid] = attempt;
+            try { console.warn('[trial-reels] clear stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
+            showNotify('Clear winner did not finish', TRL_HALF_WORDS);
             await _trlFresh(post);
             return null;
         }
@@ -1612,7 +1659,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const v = (begun.versions || []).find(x => x.letter === target);
             if (v) await _trlSwapCardWrites(post, attempt, v);
         } catch (e) {
-            showNotify(what + ' did not finish', 'The card could not be changed (' + String(e && (e.code || e.message) || 'error') + '). Use Finish or Put back on the card.');
+            try { console.warn('[trial-reels] swap stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
+            showNotify(what + ' did not finish', 'The card could not be saved, so this stopped half way. In about two minutes the card\'s Trial line offers Finish and Put back.');
             await _trlFresh(post);
             return null;
         }
@@ -2061,6 +2109,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }
             const json = await _trlRun(pid, 'link', { action: 'version_add', link }, what);
             if (!json && move) await _trlAttachBack(post, before, mine, link);
+            // Trialcheck 17 (19 Nov): the new version's tab is picked, so what is typed next goes to it.
+            if (json && (json.versions || []).some(x => x.letter === letter && x.status !== 'dropped')) { _trlTabPick[pid] = letter; _trlRepaintField(pid); }
             return json;
         });
     }
@@ -2210,9 +2260,36 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (ev.key === 'Escape') { ev.preventDefault(); input.dataset.cancel = '1'; input.blur(); }
     }
     // The selected version's caption box on the card (step 3): Cmd/Ctrl+Enter saves, Escape puts it back as it was.
+    /* Trialcheck 9 (19 Nov): "goes back to the SMM, then Kasper" is said only when the change undoes something: the
+       part (its own, or the one it followed) had left In Progress. A first caption or thumbnail on a version nobody has
+       looked at says nothing. A card on the old rules, as before. */
+    function _trlUndoesReview(pid, letter, part) {
+        const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
+        if (!v || shape.rules !== 'v2') return true;
+        return _trlPartWord(v, part) !== 'In Progress';
+    }
     function svTrialCapKey(ev, el) {
         if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); el.blur(); }
         if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
+    }
+    // Trialcheck 1: another version's Call to action on the card. Enter or leaving the field saves, Escape puts it back.
+    function svTrialCtaKey(ev, el) {
+        if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
+        if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
+    }
+    function svTrialCtaSave(el) {
+        const pid = el.dataset.pid, letter = el.dataset.letter;
+        const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
+        const value = String(el.value || '').trim();
+        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.cta) || ''); return; }
+        if (!v || v.on_card || value === String(v.cta || '').trim()) return;
+        const what = 'Version ' + letter + "'s call to action";
+        const undoes = _trlUndoesReview(pid, letter, 'caption');
+        return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.cta = value || null; return s; }, async () => {
+            const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, cta: value }, what);
+            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+            return json;
+        }).then(() => _trlDress(pid));
     }
     function svTrialCapSave(el) {
         const pid = el.dataset.pid, letter = el.dataset.letter;
@@ -2222,9 +2299,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.caption) || ''); return; }
         if (!v || v.on_card || value === String(v.caption || '').trim()) return;
         const what = 'Version ' + letter + "'s caption";
+        const undoes = _trlUndoesReview(pid, letter, 'caption');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption: value }, what);
-            if (json && json.restarted) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
         }).then(() => _trlDress(pid));
     }
@@ -2268,9 +2346,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (svTrialCapLive(pid, letter)) { showToast('Version ' + letter + ' got a caption while this one was written, so that one was kept.'); svTrialCapRefresh(pid, letter); return null; }
             const ta = _trlCapBox(pid, letter);
             if (ta) ta.value = caption;
+            const undoes = _trlUndoesReview(pid, letter, 'caption');
             return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = caption; return s; }, async () => {
                 const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption }, what);
-                if (json && json.restarted) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+                if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
                 return json;
             }).then(res => { _trlDress(pid); return res; });
         }
@@ -2285,19 +2364,28 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialFieldSave(input) {
         const pid = input.dataset.pid, letter = input.dataset.letter, k = input.dataset.k;
         if (!_trlFieldEdit[pid] || _trlFieldEdit[pid].letter !== letter || _trlFieldEdit[pid].k !== k) return;
-        delete _trlFieldEdit[pid];
         const post = _trlPost(pid);
         const shape = post && _trlShape(post);
         const v = shape && _trlFind(shape, letter);
         const value = String(input.value || '').trim();
         const thumbRow = input.classList.contains('trl-thumb-input');
-        const redress = () => { if (thumbRow) setTimeout(() => _trlDress(pid), 0); };
+        const ctaRow = input.classList.contains('trl-cta-in');
+        const redress = () => { if (thumbRow || ctaRow) setTimeout(() => _trlDress(pid), 0); };
+        /* Trialcheck 16 (19 Nov): in the Thumbnail row a link that is not one is said under the field, which stays open
+           with what was typed (as the video link's field does); the old list's field keeps its notice. */
+        if (thumbRow && input.dataset.cancel !== '1' && v && k === 'thumbnail_url' && value && !/^https:\/\/[^\s<>"']+$/i.test(value)) {
+            _trlFieldEdit[pid] = { letter, k, draft: value, err: TRL_ERRORS.thumbnail_not_https || 'Paste the thumbnail\'s https link.' };
+            redress();
+            return;
+        }
+        delete _trlFieldEdit[pid];
         if (input.dataset.cancel === '1' || !v || value === String(v[k] || '')) { _trlRepaintField(pid); redress(); return; }
         if (k === 'thumbnail_url' && value && !/^https:\/\/[^\s<>"']+$/i.test(value)) { _trlSay({ code: 'thumbnail_not_https' }, _trlW() + letter + "'s thumbnail"); _trlRepaintField(pid); redress(); return; }
-        const what = _trlW() + letter + "'s " + (k === 'caption' ? 'caption' : 'thumbnail');
+        const what = _trlW() + letter + "'s " + (k === 'caption' ? 'caption' : k === 'cta' ? 'call to action' : 'thumbnail');
+        const undoes = _trlUndoesReview(pid, letter, k === 'thumbnail_url' ? 'thumbnail' : 'caption');
         return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x[k] = value || null; return s; }, async () => {
             const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [k]: value }, what);
-            if (json && json.restarted) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
+            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
         }).then(res => { redress(); return res; });
     }
@@ -2342,6 +2430,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (n) return TRL_LETTERS[Number(n[1]) - 1];
         const l = stem.match(/(?:^|[\s_\-(])([A-G])(?=$|[\s_\-.)])/);
         return l ? l[1] : '';
+    }
+    // Trialcheck 6 (19 Nov): a v2 card stops at Version E (the function refuses F and G there), so the import offers A to E.
+    function _trlImpLetters() {
+        const post = _trlImp && _trlPost(_trlImp.pid), shape = post && _trlShape(post);
+        return shape && shape.rules === 'v2' ? TRL_LETTERS.slice(0, 5) : TRL_LETTERS;
     }
     function _trlImpVersions() {
         const post = _trlImp && _trlPost(_trlImp.pid);
@@ -2414,7 +2507,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const rows = st.videos.map((f, i) => {
             const pick = st.picks[f.file_id] || '';
             // The house picker (100 _svSelectHtml), never a browser-native select (AGENTS.md; Codex on #2545).
-            const items = [{ value: '', label: 'Skip' }].concat(TRL_LETTERS.map(l => ({
+            const items = [{ value: '', label: 'Skip' }].concat(_trlImpLetters().map(l => ({
                 value: l, label: l === onCard ? l + ' · on the card' : taken.has(l) ? l + ' · replaces' : l, disabled: l === onCard,
             })));
             const thumb = f.thumbnail_url ? '<img class="trl-imp-thumb" alt="" loading="lazy" src="' + _calEscAttr(f.thumbnail_url) + '" onerror="this.hidden=true">' : '<span class="trl-imp-thumb" aria-hidden="true"></span>';
@@ -2470,11 +2563,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const used = new Set();
         for (const f of json.videos) {
             const g = f.processing ? '' : _trlGuessLetter(f.name);
-            if (g && g !== onCard && !used.has(g)) { picks[f.file_id] = g; used.add(g); }
+            if (g && g !== onCard && !used.has(g) && _trlImpLetters().includes(g)) { picks[f.file_id] = g; used.add(g); }
         }
         // One video: it takes the first free letter (variants.md 4.3).
         if (json.videos.length === 1 && !Object.keys(picks).length && !json.videos[0].processing) {
-            const free = TRL_LETTERS.find(l => !vs.some(v => v.letter === l));
+            const free = _trlImpLetters().find(l => !vs.some(v => v.letter === l));
             if (free) picks[json.videos[0].file_id] = free;
         }
         Object.assign(st, { step: 'list', name: String(json.name || ''), videos: json.videos, truncated: !!json.truncated, picks });
@@ -2570,8 +2663,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return json;
         });
     }
-    function svTrialStart(pid) {
+    function svTrialStart(pid, sure) {
         const post = _trlPost(pid), shape0 = post && _trlShape(post);
+        if (shape0 && shape0.rules === 'v2' && !sure) {
+            // Trialcheck 4 (19 Nov): Start asks first, as Schedule does; once it runs it ends only with a winner or End.
+            _calCloseStatusMenu();
+            return new Promise(res => showConfirm('Start the trial now?',
+                'Every version goes on trial right away. A running trial ends only when you pick the winner or end it without one.',
+                () => res(svTrialStart(pid, true)), 'Start trial'));
+        }
         if (shape0 && shape0.rules === 'v2') {
             // Step 4 (3.4): every counted version goes on trial now, with no clock; the Calendar shows Trial at once.
             return _trlOptimistic(pid, s => {
@@ -2817,7 +2917,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        TRL_NOTES_WHOLE, svTrialCapKey, svTrialCapSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd,
+        TRL_NOTES_WHOLE, svTrialCapKey, svTrialCapSave, svTrialCtaKey, svTrialCtaSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd,
         svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet, svTrialGridSheetClose,
         svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
@@ -2828,5 +2928,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };

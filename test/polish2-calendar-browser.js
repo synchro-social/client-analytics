@@ -1,0 +1,163 @@
+'use strict';
+/*
+ * POLISH AUDIT 18 NOV 2026, SECOND PASS, THE STAFF CALENDAR (docs/qa/polish-2026-11-18/REPORT.md).
+ *
+ * DRAG A CARD ONTO A DAY. The first audit could not exercise this: its scripted drag scrolled the page by script in
+ * the middle of the drag, which no browser treats as a drag. Here the mouse does what a hand does: press on the
+ * card, carry it to the bottom edge, let the page scroll itself, drop on the day. Checked in Chromium and WebKit:
+ *  - Month: a card with no date, from the strip above the grid, onto the last day of the grid (off screen at first);
+ *  - Month: a dated card onto another day;
+ *  - Week: a card with no date onto today;
+ *  - each drop sends one save with that day, and the card is drawn on that day;
+ *  - a save the backend refuses puts the card back where it was.
+ * These pass on main: drag-to-schedule was not broken. They are here so it stays that way.
+ *
+ * FINDING 13, the phone picture grid: a card with no thumbnail showed its placeholder icon near the top edge, beside
+ * the number. It now sits in the middle of the free space above the card's name.
+ *
+ * Real browsers, fully offline, the shared mocked backend (one fictional client). Dates are relative to today.
+ * Run: node test/polish2-calendar-browser.js
+ */
+const { chromium, webkit } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { CLIENT, SLUG, STAFF, open, sleep, confirmText } = require('./fixtures/review-stage-fixture.js');
+
+const failures = [];
+let checks = 0;
+function expect(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
+
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function fixtureCards() {
+  const base = (id, i, extra) => Object.assign({
+    id, client: SLUG, name: 'Fixture card ' + i, status: 'In Progress', order_index: i, updated_at: '2026-11-10T12:00:00.000Z', scheduled_date: '',
+    video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', caption: '', cta: '', thumbnail_url: '', asset_url: '',
+    video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [],
+  }, extra || {});
+  // Twelve cards with no date: two rows of the strip above Month, so the last day of the grid starts off screen.
+  return Array.from({ length: 12 }, (_, i) => base('pd' + i, i + 1));
+}
+const newState = () => ({ cards: fixtureCards(), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: [] });
+
+async function calendar(browser, origin, state, size, context) {
+  const t = await open(browser, origin, { stage: 'smm', staff: STAFF, state, width: size.width, height: size.height, context });
+  await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+  await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length > 0, null, { timeout: 30000 });
+  return t;
+}
+const centre = (t, selector) => t.page.evaluate(sel => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom }; }, selector);
+const dateOf = (t, id) => t.page.evaluate(card => String((calState.posts.find(p => p.id === card) || {}).scheduled_date || '').slice(0, 10), id);
+const drawnOn = (t, id) => t.page.evaluate(card => { const el = document.querySelector('#calBody [data-cal-move="' + card + '"]'); const day = el && el.closest('[data-iso]'); return day ? day.getAttribute('data-iso') : ''; }, id);
+const savesOf = (state, id) => state.upserts.filter(u => u.id === id && 'scheduled_date' in u);
+
+/* Carry a card to a day the way a hand does. When the day is off screen the pointer waits at the bottom (or top)
+   edge and the page scrolls itself; nothing here scrolls the page by script after the press. */
+async function carry(t, id, iso) {
+  const from = '#calBody [data-cal-move="' + id + '"]', to = '#calBody [data-iso="' + iso + '"]';
+  await t.page.locator(from).first().scrollIntoViewIfNeeded();
+  await sleep(150);
+  const a = await centre(t, from);
+  await t.page.mouse.move(a.x, a.y);
+  await t.page.mouse.down();
+  await t.page.mouse.move(a.x + 8, a.y + 8, { steps: 3 });
+  const height = t.page.viewportSize().height;
+  for (let i = 0; i < 80; i++) {
+    const b = await centre(t, to);
+    if (b && b.top >= 60 && b.bottom <= height - 100) break;
+    await t.page.mouse.move(a.x + 200 + (i % 2), b && b.top < 60 ? 20 : height - 15, { steps: 2 });
+    await sleep(100);
+  }
+  const b = await centre(t, to);
+  await t.page.mouse.move(b.x, b.y, { steps: 6 });
+  // A hand never stops dead: a browser tells a day it is under a carried card on the pointer's next move over it.
+  for (let i = 0; i < 4; i++) { await sleep(60); await t.page.mouse.move(b.x + 1 + (i % 2), b.y + 1); }
+  const lit = await t.page.evaluate(sel => document.querySelector(sel).classList.contains('cal-day-drop'), to);
+  await t.page.mouse.up();
+  await sleep(700);
+  return { lit, onScreen: b.top >= 0 && b.bottom <= height };
+}
+
+async function drags(engine, name, origin) {
+  const browser = await engine.launch({ headless: true });
+  try {
+    const state = newState();
+    const t = await calendar(browser, origin, state, { width: 1440, height: 900 });
+    console.log('--- ' + name + ': drag onto a day, Month ---');
+    await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
+    await t.page.waitForFunction(() => calState.view === 'month' && !!document.querySelector('.cal-month-cell.today'), null, { timeout: 15000 });
+    await sleep(500);
+    const days = await t.page.evaluate(() => Array.from(document.querySelectorAll('#calBody .cal-month-cell[data-iso]')).map(c => c.getAttribute('data-iso')));
+    const last = days[days.length - 1], above = days[days.length - 8];
+    await t.page.evaluate(() => window.scrollTo(0, 0));
+    const lastStart = await centre(t, '#calBody [data-iso="' + last + '"]');
+    expect(lastStart.top > 900, 'the last day of the grid starts off screen, below the strip of ' + (await t.page.locator('.cal-unscheduled-list [data-cal-move]').count()) + ' undated cards');
+    const one = await carry(t, 'pd0', last);
+    expect(one.onScreen && one.lit, 'holding the card at the bottom edge scrolls the page to that day, and the day lights up under it');
+    expect(await dateOf(t, 'pd0') === last && await drawnOn(t, 'pd0') === last, 'dropped, the card is on that day (' + await drawnOn(t, 'pd0') + ')');
+    expect(savesOf(state, 'pd0').length === 1 && savesOf(state, 'pd0')[0].scheduled_date === last, 'and one save went out with that day (' + savesOf(state, 'pd0').length + ')');
+    expect(await t.page.locator('.cal-unscheduled-list [data-cal-move="pd0"]').count() === 0, 'it has left the strip of undated cards');
+    await carry(t, 'pd0', above);
+    expect(await dateOf(t, 'pd0') === above && await drawnOn(t, 'pd0') === above, 'a dated card dragged to another day moves there (' + await drawnOn(t, 'pd0') + ')');
+    expect(savesOf(state, 'pd0').length === 2 && savesOf(state, 'pd0')[1].scheduled_date === above, 'with one more save');
+    await carry(t, 'pd0', above);
+    expect(savesOf(state, 'pd0').length === 2, 'dropping a card on the day it is already on saves nothing');
+
+    console.log('--- ' + name + ': a refused save puts the card back ---');
+    state.writeRefuse = 5;
+    await carry(t, 'pd0', last);
+    await t.page.waitForFunction(day => String((calState.posts.find(p => p.id === 'pd0') || {}).scheduled_date || '').slice(0, 10) === day, above, { timeout: 15000 }).catch(() => {});
+    state.writeRefuse = 0;
+    const said = await confirmText(t.page);
+    expect(/Date not saved/.test(said) && /back where it was/.test(said), 'and the page says so ("' + said.replace(/\s+/g, ' ').slice(0, 90) + '")');
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForFunction(() => !document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 5000 }).catch(() => {});
+    expect(await dateOf(t, 'pd0') === above && await drawnOn(t, 'pd0') === above, 'the card is back on the day it had (' + await drawnOn(t, 'pd0') + ')');
+
+    console.log('--- ' + name + ': drag onto a day, Week ---');
+    await t.page.evaluate(() => window.scrollTo(0, 0));
+    await t.page.locator('.cal-view-btn[data-cal-view="week"]').click();
+    await t.page.waitForFunction(() => calState.view === 'week' && !!document.querySelector('#calBody [data-iso]'), null, { timeout: 15000 });
+    await sleep(600);
+    const today = ymd(new Date());
+    const before = savesOf(state, 'pd1').length;
+    await carry(t, 'pd1', today);
+    expect(await dateOf(t, 'pd1') === today && await drawnOn(t, 'pd1') === today, 'an undated card dropped on today is on today (' + await drawnOn(t, 'pd1') + ')');
+    expect(savesOf(state, 'pd1').length === before + 1 && savesOf(state, 'pd1').pop().scheduled_date === today, 'and one save went out with today');
+    expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
+    await t.ctx.close();
+  } finally { await browser.close(); }
+}
+
+async function phoneGrid(engine, name, origin) {
+  const browser = await engine.launch({ headless: true });
+  try {
+    console.log('--- ' + name + ': phone picture grid, a card with no thumbnail (finding 13) ---');
+    const t = await calendar(browser, origin, newState(), { width: 390, height: 844 }, { isMobile: engine === chromium, hasTouch: true });
+    await t.page.waitForSelector('#calView[data-thumb-collection] .thumb-tile', { timeout: 20000 });
+    await sleep(400);
+    const m = await t.page.evaluate(() => {
+      const tile = document.querySelector('#calView .thumb-tile'), icon = tile.querySelector('.thumb-tile-fallback svg'), name = tile.querySelector('.thumb-tile-info strong');
+      const T = tile.getBoundingClientRect(), I = icon.getBoundingClientRect(), N = name.getBoundingClientRect();
+      return { shown: I.width > 0 && getComputedStyle(tile.querySelector('.thumb-tile-fallback')).display !== 'none', iconY: Math.round(I.top + I.height / 2 - T.top), iconX: Math.round(I.left + I.width / 2 - T.left), free: Math.round(N.top - T.top), width: Math.round(T.width), iconBottom: Math.round(I.bottom - T.top) };
+    });
+    expect(m.shown, 'the card with no thumbnail shows a placeholder icon');
+    expect(Math.abs(m.iconY - m.free / 2) <= 10 && Math.abs(m.iconX - m.width / 2) <= 2, 'the icon is in the middle of the space above the name (icon at ' + m.iconY + 'px, the space is ' + m.free + 'px tall)');
+    expect(m.iconBottom <= m.free, 'and it does not run into the name');
+    expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
+    await t.ctx.close();
+  } finally { await browser.close(); }
+}
+
+(async () => {
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  try {
+    for (const [engine, name] of [[chromium, 'Chromium'], [webkit, 'WebKit']]) {
+      await drags(engine, name, origin);
+      await phoneGrid(engine, name, origin);
+    }
+  } finally { server.close(); }
+  if (failures.length) { console.error('\npolish2-calendar-browser: ' + failures.length + ' of ' + checks + ' check(s) failed'); process.exit(1); }
+  console.log('\npolish2-calendar-browser: ' + checks + ' checks passed');
+})().catch(error => { console.error(error && error.stack || error); process.exit(1); });
