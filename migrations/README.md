@@ -8,8 +8,15 @@ executes these files (see `README.md` › Repository layout).
 
 ## How to read this folder
 
-- **`2026-11-20-creative-channel-notification-copy.sql`** is source-only until
-  the supervisor applies it (OPEN_REPAIRS 735). A client's creative channel is
+- **`2026-11-20-notification-backlog-close.sql`** is source-only until the
+  supervisor applies it (OPEN_REPAIRS 736), after the file below. The
+  notification intents held before 2026-11-20 16:35 UTC are closed as `skipped`
+  (`backlog_closed_not_sent`), never posted, and the destination check lets a
+  row with no destination be skipped as well as blocked. No function changes.
+  `test/notification-backlog-close.js` measures it.
+
+- **`2026-11-20-creative-channel-notification-copy.sql`** was applied on
+  20 Nov 2026 (OPEN_REPAIRS 735). A client's creative channel is
   copied from the profile to `clients.creative_channel_id`, the column the
   notification writers read and nothing else filled: one trigger on the
   profile, one on a new `clients` row, one catch-up, and the owner-only view
