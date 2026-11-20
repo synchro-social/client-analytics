@@ -224,6 +224,11 @@ function adjustment(memberId, kind, date, delta) {
 
 // Day counting: weekends and observed fixed holidays are excluded.
 {
+  // 2026: the team's Thanksgiving day off moved to Friday 27 Nov (approved 20 Nov 2026); other years keep Thursday.
+  same(countPtoDays('2026-11-26', '2026-11-26'), 1, 'Thursday 26 Nov 2026 is a working day');
+  same(countPtoDays('2026-11-27', '2026-11-27'), 0, 'Friday 27 Nov 2026 is the Thanksgiving day off');
+  same(countPtoDays('2026-11-23', '2026-11-27'), 4, 'the 2026 Thanksgiving week still costs four days');
+  same(countPtoDays('2027-11-25', '2027-11-25'), 0, 'Thanksgiving 2027 stays on its Thursday');
   same(countPtoDays('2026-07-22', '2026-07-29'), 6,
     'Wed Jul 22 through Wed Jul 29 excludes the weekend');
   same(countPtoDays('2026-07-01', '2026-07-03'), 2,
