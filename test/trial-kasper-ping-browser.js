@@ -97,6 +97,7 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
   };
   const shot = async (page, name, w) => { if (!SHOTS) return; const c = (await page.$$('.cal-card[data-pid="p_t1"]')).pop(); if (c) await c.screenshot({ path: require('path').join(SHOTS, 'ping-' + ENGINE + '-' + name + '-' + w + '.png') }).catch(() => {}); };
   const confirmYes = async (page) => { const y = await page.$('#confirmYes'); if (y) await y.click(); await L.sleep(2200); };
+  const dismiss = async (page) => { const on = await page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return !!(o && o.classList.contains('active')); }); if (on) { const y = await page.$('#confirmYes'); if (y) await y.click(); await L.sleep(400); } };
   // Kasper's Review tab sorts its cards with these same functions (305 _kasperPartitionItems over the cards a part of
   // which he can see, 190 _calCompKasperVisible); asked here of the card as this browser holds it.
   const kasperUrgent = (page) => page.evaluate(() => {
@@ -133,6 +134,10 @@ const T0 = new Date(Date.now() - 3600000).toISOString();
       let seen = await L.seen(page);
       ok(seen.modal && /Ping Kasper/.test(seen.modal.title) && slack.length === 0, `${label} P4: it asks first and has sent nothing yet ("${seen.modal && seen.modal.title}")`);
       await confirmYes(page);
+      seen = await L.seen(page);
+      ok(seen.modal && /Kasper pinged/.test(seen.modal.title) && /Slack DM/.test(seen.modal.text) && !/may not persist/.test(seen.modal.text), `${label} P4: the page says he was pinged ("${seen.modal && seen.modal.title}: ${seen.modal && seen.modal.text}")`);
+      if (SHOTS) await page.screenshot({ path: require('path').join(SHOTS, 'ping-' + ENGINE + '-p4-notice-' + w + '.png') }).catch(() => {});
+      await dismiss(page);
       ok(slack.length === 1, `${label} P4: one message is sent (${slack.length})`);
       const msg = slack[0] || {};
       ok(/Test card one/.test(msg.name || '') && /\(Version A\)$/.test(msg.name || '') && String(msg.name || '').length <= 120, `${label} P4: it names the card and the version that waits ("${msg.name}")`);
