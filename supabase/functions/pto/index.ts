@@ -105,9 +105,13 @@ function clean(value: unknown, max = 500): string {
   return String(value == null ? "" : value).trim().slice(0, max);
 }
 
+// Combining accent marks U+0300 to U+036F, built from char codes so the source holds no backslash-u escape: the
+// deploy tool decodes such escapes on upload, and the live copy then cannot match the committed bytes (20 Nov 2026).
+const COMBINING_MARKS = new RegExp("[" + String.fromCharCode(0x300) + "-" + String.fromCharCode(0x36f) + "]", "g");
+
 function normalized(value: unknown): string {
   let text = clean(value, 200).toLowerCase();
-  try { text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (_error) {}
+  try { text = text.normalize("NFD").replace(COMBINING_MARKS, ""); } catch (_error) {}
   return text.replace(/[^a-z0-9@.]+/g, "");
 }
 
