@@ -2850,6 +2850,38 @@
       "ci": "representative"
     },
     {
+      "file": "trialcheck3-winner-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck3 audit of 20 Nov on a v2 trial card with its winner: after the pick the card's caption is saved Posted with the winner's fields (the function moves only the work items), every part pill reads Posted on a fresh page, Clear takes it back to the SMM, Put back leaves nothing at Posted, an N/A caption stays N/A; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck3-winner-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trialcheck3-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck3 audit of 20 Nov on the staff card of a v2 trial card: words typed for a version while the trial was switched off or the version became the card in another window are kept or saved and said; a note is never sent under another version's name; a refusal after a winner says so; the keyboard reaches the card's menus, the confirm box takes the focus, a chosen tab keeps it and a part pill shows it; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck3-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trialcheck3-views-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck3 audit of 20 Nov on Month, Week, old-rules cards and Production: dark-theme words are readable, Month and Week follow someone else's change, a trial ended without a winner keeps its tab and dot words, the Month pop-up cuts no word and leaves when the preview opens, an old-rules card keeps its call to action and its hours left, a version not chosen has no Edit in Production; pinned clock; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck3-views-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trialcheck3-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck3 audit of 20 Nov on the review pages of a v2 trial card (the SMM's Review tab, Kasper's Review Session in both layouts, the client link): a part approve keeps its version on screen, the thumbnail and caption change boxes name their version, a version the client approved stays on the switch, a version that uses Version A's parts is not said to be with the team, a chosen version keeps the keyboard focus, no sideways scroll between 601 and 900 pixels, a change refused because the version was dropped is said and the card read again, the second layout's buttons fit; at 1440 and 390 pixel width and four tablet and landscape sizes.",
+      "reproduce": "node test/trialcheck3-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step5-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

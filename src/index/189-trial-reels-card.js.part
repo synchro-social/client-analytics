@@ -763,9 +763,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // version stands is on its tab's dot and its pills, and in the row's hover and accessible name. The words beside
         // it were cut off on the narrow card and changed the row from one tab to the next.
         const selWords = sel ? (sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? (String(sel.frame_url || '').trim() ? 'in progress' : 'no link yet') : TRL_TAB_SAY[_trlTabTone(sel)]) : '';
-        // Trialcheck3: a card on the old rules has no part pills, and its 24 h clock is the whole card's: its row keeps the
-        // small words ("2 On trial · 20 h left"), which the polish above took off every card with tabs.
-        const selState = shape.rules !== 'v2' && tiny.html ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '';
+        // Trialcheck3: a card on the old rules has no part pills, and its 24 h clock is the whole card's: while it is on
+        // trial its row keeps the small words ("2 On trial · 20 h left"), which the polish above took off every card with
+        // tabs. Before the trial the row reads "Version B" alone, as on every card.
+        const selState = shape.rules !== 'v2' && tiny.html && vs.some(v => v.status === 'on trial') ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '';
         // The row's parts are sibling buttons, styled as one row: the link (opens the video on the card), the state's
         // trophy once the 24 h are up, a quiet filler, the switch, the arrow and today's pencil.
         const busy = (_trlPending[pid] || []).length ? ' aria-busy="true"' : '';
