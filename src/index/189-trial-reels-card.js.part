@@ -1000,7 +1000,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                shows what it uses (Version A's, 16.4) as the box's hint; clearing the box goes back to that. */
             const own = String(sel.caption || '');
             const lostCap = _trlUnsavedOf(pid, sel.letter, 'caption'), lostCta = _trlUnsavedOf(pid, sel.letter, 'cta');
-            const retry = k => '<button type="button" class="trl-retry" onclick="event.stopPropagation();svTrialUnsavedRetry(\'' + _calEscAttr(pid) + '\',\'' + _calEscAttr(sel.letter) + '\',\'' + k + '\')">' + TRL_NOT_SAVED + ' <u>Try again</u></button>';
+            const up = _calEscAttr(pid), ul = _calEscAttr(sel.letter);
+            const retry = k => '<button type="button" class="trl-retry" onclick="event.stopPropagation();svTrialUnsavedRetry(\'' + up + '\',\'' + ul + '\',\'' + k + '\')">' + TRL_NOT_SAVED + ' <u>Try again</u></button>';
             const l = _calEscAttr(sel.letter), id = 'trlCap-' + _calEscAttr(pid) + '-' + l;
             const capH = Number(card.dataset.trlCapH) || 0;
             if (cap) cap.insertAdjacentHTML('afterend', '<div class="trl-cap-view trl-cap-ed' + (lostCap != null ? ' trl-unsaved' : '') + '"' + (capH ? ' style="height:' + capH + 'px"' : '') + '><label class="trl-cap-k" for="' + id + '">Version ' + _calEsc(sel.letter) + ' caption</label>'
@@ -2069,7 +2070,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v.on_card) return _trlOptimistic(pid, apply, async () => {
             const json = await _trlRun(pid, 'link', { action: 'version_link_set', letter, link }, what);
             if (json && wasChanged) _trlBackToReview(pid, json);
-            if (!json) { _trlDraft[pid] = { letter, text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = letter; }
+            if (!json && shape.rules === 'v2') { _trlDraft[pid] = { letter, text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = letter; }
             return json;
         });
         // The version on the card: today's path first, then the copy (the function checks they agree).
@@ -2120,7 +2121,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const json = await _trlRun(pid, 'link', { action: 'version_add', link }, what);
             if (!json && move) await _trlAttachBack(post, before, mine, link);
             // Trialcheck2: a link that did not save is still in its field (it closed, and the link had to be found again).
-            if (!json) { _trlDraft[pid] = { letter: '+', text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = '+'; }
+            // A card on the old rules is as it was (its list puts the row back).
+            if (!json && shape.rules === 'v2') { _trlDraft[pid] = { letter: '+', text: link, err: TRL_NOT_SAVED + ' Press Enter to try again.' }; _trlEditing[pid] = '+'; }
             // Trialcheck 17 (19 Nov): the new version's tab is picked, so what is typed next goes to it.
             if (json && (json.versions || []).some(x => x.letter === letter && x.status !== 'dropped')) { _trlTabPick[pid] = letter; _trlRepaintField(pid); }
             return json;
@@ -2963,7 +2965,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
         svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
         svTrialAddMenu, svTrialThumbEdit, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
-        svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialVersionsMenu, svTrialVersionsPick
+        svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialUnsavedRetry, svTrialVersionsMenu, svTrialVersionsPick
     });
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,

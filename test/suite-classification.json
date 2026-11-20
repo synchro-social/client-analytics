@@ -2817,6 +2817,22 @@
       "ci": "representative"
     },
     {
+      "file": "trialcheck2-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck2 audit of 20 Nov on the staff card of a v2 trial card: a caption, a call to action and a pasted link whose save does not land stay in their box with Not saved and Try again; Escape puts the box back; the Video row's hover words; a refusal reads the card again; five versions and the + fit the phone's tab row; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck2-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trialcheck2-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trialcheck2 audit of 20 Nov on the review pages of a v2 trial card: the client's unsent change words come back on the version they were written for and are sent to it; the version's name stands inside the change box on the SMM's Review tab, Kasper's Review Session and the client link; the SMM's change box keeps its send button inside the box on a phone; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trialcheck2-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step5-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
