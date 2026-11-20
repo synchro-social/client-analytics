@@ -18,6 +18,13 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Trialcheck3, 2026-11-20): trial version card, third audit, 26 fixes built, MR open
+
+- **The pass was not empty.** `docs/qa/trialcheck3-2026-11-20/REPORT.md`, OPEN_REPAIRS 734, branch `trialcheck3`. Offline on fictional data, Chromium only (no WebKit in the container); nothing written live.
+- **Round 2's question answered: yes,** a won card read "Posted" over "Caption: In Progress" and was never Posted overall (the function moves only the work items). Fixed in the page for the caption. **Still open, needs a function change:** a thumbnail with no work item keeps its old status after a pick.
+- **Also fixed:** words typed for a version while the card changed in another window are kept and said; Notes never renames a note's version; the keyboard reaches every card menu and the confirm box (shared by all cards); dark-theme trial words are readable; Month and Week follow someone else's change; old-rules cards (every real client's running trial card at rollout) keep their call to action and hours left; on the review pages a part approve keeps its version, change boxes name it, an approved version stays on the client's switch, a refused change is said; tablets no longer scroll sideways; Kasper's second layout fits.
+- **Left for Sidney:** eight new decisions in the report, on top of round 2's eight. **A fourth pass is still owed** before the switch goes on for everyone.
+
 ## Latest (session Trialcheck2, 2026-11-20): trial version card, second audit, built on branch `trialcheck2`, no MR yet
 
 - **Built (OPEN_REPAIRS 732), not merged, not checked live:** on top of MR 47. A caption, a call to action or a pasted link typed for a version stays in its box when its save fails ("Not saved. Try again"); before, it was wiped. On the client link, a change typed for Version B and not sent comes back on Version B after a reload; before, it came back aimed at Version A. A tab refused because the card changed elsewhere reads the card again. Smaller: the Video row's hover words, the version's name inside the change box, five tabs fitting the phone.
