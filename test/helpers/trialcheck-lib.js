@@ -52,6 +52,8 @@ function trialModel({ L, V }, io) {
       out.swap = rec ? Object.assign({}, rec, { stalled: V.swapStalled(rec, Date.now()) }) : null;
       out.swap_count = M.sw.swap_count || 0;
       out.settle_due = V.settleDue(vs, M.sw);
+      // The urgent ping to Kasper (OPEN_REPAIRS 738), as the function's shapeFor answers it. M.noPing: a function from before it.
+      if (!M.sw.winner_letter && !M.noPing) out.kasper_ping = V.kasperPingRead(M.sw.kasper_ping, vs, { cardLetter: CL(), current: current() });
     }
     return out;
   };
@@ -99,6 +101,14 @@ function trialModel({ L, V }, io) {
       if (!client) { out.video_deliverable_id = io.card().video_deliverable_id || null; out.graphic_deliverable_id = io.card().graphic_deliverable_id || null;
         if (b.probe === true) out.link_states = Object.fromEntries(vs.map((v) => [v.letter, { state: v.frame_url ? 'available' : 'missing', http_status: 200 }])); }
       return reply(out);
+    }
+    if (b.action === 'kasper_ping') {
+      if (M.noPing) return refuse(400, 'unknown_action');
+      if (sw.winner_letter) return refuse(409, 'winner_picked');
+      const res = V.kasperPingMark(vs, { by: b.by, now, cardLetter: CL(), current: current() });
+      if (res.error) return refuse(409, res.error);
+      sw.kasper_ping = res.mark;
+      return done([]);
     }
     if (b.action === 'schedule' || b.action === 'unschedule') {
       const res = V.scheduleCheckV2(vs, { schedule: b.action === 'schedule', sw, card: io.card(), cardLetter: CL(), current: current(), now });

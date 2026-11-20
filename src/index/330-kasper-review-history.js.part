@@ -17,7 +17,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calArchivedRefs, _calCoerceDate, _calDedupeByLinearIssue, _calIsArchivedRef } from './134-calendar-prefs-mount.js';
 import {
-  URGENT_EDITOR_NEEDS_NATIVE, _calKasperUrgentActive, _calPersistUrgentSentForPost, _calPostLinearComment,
+  URGENT_EDITOR_NEEDS_NATIVE, _calKasperUrgentActive, _calKasperUrgentStamp, _calPersistUrgentSentForPost, _calPostLinearComment,
   _calUrgentButtonHtml, _calUrgentSlackDispatch
 } from './140-calendar-legacy-outbox.js';
 import { _calSupabaseFetchAllRows, _calV2FetchPosts } from './150-calendar-hydration-import.js';
@@ -1215,8 +1215,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     }
     function _kasperUrgentTagHtml(p) {
         if (!_calKasperUrgentActive(p)) return '';
-        const by = String(p.kasper_urgent_by || '').trim();
-        const at = _kasperClock(p.kasper_urgent_pinged_at);
+        const stamp = _calKasperUrgentStamp(p), by = stamp.by;
+        const at = _kasperClock(stamp.at);
         const who = by ? ' by ' + by : '';
         return `<span class="kcard-urgent-tag" data-kasper-urgent-tag title="${_calEscAttr('Marked urgent' + who + (at ? ' at ' + at : ''))}">Urgent${by ? ' · ' + _calEsc(by) : ''}${at ? ' · ' + _calEsc(at) : ''}</span>`;
     }

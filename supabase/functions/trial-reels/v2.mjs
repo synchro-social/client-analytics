@@ -406,6 +406,44 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
 }
 
 /*
+ * The urgent ping to Kasper on a v2 trial card (OPEN_REPAIRS 738). A normal card keeps its ping's marker in its own
+ * columns, tied to the card's status; a trial card's status is only a placement value (routeStatusFor), so its marker
+ * is kept on the card's trial row (trial_reel_cards.kasper_ping) and tied to what waited on Kasper when it was sent:
+ * one key per own part at Kasper Approval, "<letter>.<part>.<rev>". The same rule as readShapeV2's waits.kasper: a
+ * counted version, not in a lifecycle state other than On trial, never an inherited part (it waits on Version A).
+ * The marker is live while a part it was sent for still waits on him; it is never cleared, it only stops matching.
+ */
+export function kasperWaiting(versions, opts) {
+  const o = opts || {};
+  const out = [];
+  for (const v of [...(versions || [])].sort((a, b) => String(a.letter).localeCompare(String(b.letter)))) {
+    const life = lifecycleOf(v);
+    if (!counted(v) || (life && life !== STATUS.trial)) continue;
+    for (const p of PARTS) {
+      if (inherits(v, p, o.cardLetter)) continue;
+      const cur = o.current && o.current[v.letter] ? o.current[v.letter][p] : undefined;
+      if (ownPartWord(v, p, cur) === "Kasper Approval") out.push({ letter: v.letter, part: p, key: v.letter + "." + p + "." + partRecord(v, p).rev });
+    }
+  }
+  return out;
+}
+/** The marker a ping stores: when, by whom (a page label, never a name the page did not send), and what waited. */
+export function kasperPingMark(versions, { by, now, cardLetter, current }) {
+  const waiting = kasperWaiting(versions, { cardLetter, current });
+  if (!waiting.length) return { error: "not_waiting_on_kasper" };
+  return { mark: { at: now, by: clean(by, 80) || null, keys: waiting.map((w) => w.key) }, letters: [...new Set(waiting.map((w) => w.letter))] };
+}
+/** What a staff reader gets: which versions and parts wait on Kasper now, and the ping while it is still live. */
+export function kasperPingRead(mark, versions, opts) {
+  const waiting = kasperWaiting(versions, opts);
+  const m = mark && typeof mark === "object" && !Array.isArray(mark) && clean(mark.at, 40) ? mark : null;
+  const keys = m && Array.isArray(m.keys) ? m.keys.map((k) => String(k)) : [];
+  const live = !!m && waiting.some((w) => keys.includes(w.key));
+  return { waits: [...new Set(waiting.map((w) => w.letter))], parts: PARTS.filter((p) => waiting.some((w) => w.part === p)),
+    live, at: live ? clean(m.at, 40) : null, by: live ? clean(m.by, 80) || null : null };
+}
+
+/*
  * Step 2: answers on a v2 card write the version's parts. What each part is now, as a reviewer sees it, is computed on
  * the server, never taken from the page: the video link (the card's own link for the card's version), and the
  * effective thumbnail and caption-with-call-to-action (21.3). The approval stores its key (answerParts).

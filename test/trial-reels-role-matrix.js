@@ -19,7 +19,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const answered = [...new Set([...src.matchAll(/action === "([a-z_]+)"/g)].map((m) => m[1]))].sort();
   const READS = ['list', 'list_many', 'read'];
   // What an editor's key may write (Q9, V2, V3): links, a new cut, adding and importing versions, a version's fields.
-  const CREATIVE = ['version_link_set', 'version_new_cut', 'version_add', 'versions_import', 'version_fields_set'];
+  const CREATIVE = ['version_link_set', 'version_new_cut', 'version_add', 'versions_import', 'version_fields_set', 'kasper_ping'];
   // Steps 4 and 5 (plan): Start trial, Clear the winner, Schedule and Unschedule. Their names as the plan gives them.
   const LATER = ['trial_start', 'trial_clear', 'schedule', 'unschedule', 'winner_set', 'winner_undo'];
   const all = [...new Set(answered.concat(READS, LATER))].sort();

@@ -38,6 +38,7 @@ import {
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calAutoResolveDestStatus, _calAwaitCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
+import { svTrialKasperPing, svTrialPingCheck, svTrialPingMark, svTrialVersionsSay } from './189-trial-reels-card.js';
 import {
   _calApplyAutoStatus, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calOpenCommentsPid,
   _calRefreshCommentsBtn, _calRenderCommentsModal, _calRetryCommentEdit, _calShowUrgent,
@@ -2797,6 +2798,10 @@ import {
        enough. */
     function _calKasperUrgentActive(p) {
         if (!p) return false;
+        // A v2 trial card: its ping lives with its versions, and trial-reels says while it is live (OPEN_REPAIRS 738).
+        // With no version waiting on him the card's own columns are read as always (a YouTube title at Kasper Approval).
+        const trial = typeof svTrialKasperPing === 'function' ? svTrialKasperPing(p) : null;
+        if (trial && trial.waits) return trial.live;
         if (!String(p.kasper_urgent_pinged_at || '').trim()) return false;
         const comp = _calKasperUrgentComp(p);
         if (_calNormStatus(p[comp + '_status'] || '') !== 'Kasper Approval') return false;
@@ -2804,6 +2809,17 @@ import {
         const now = String(p[comp + '_status_at'] || '').trim();
         if (!sentFor && !now) return true;
         return _calUrgentSameRound(sentFor, now);
+    }
+    /* A v2 trial card's ping (OPEN_REPAIRS 738). Its own status is only where its work item sits on the boards, so the
+       card's columns cannot say whether it waits on Kasper, and both card writers refuse a marker on a card whose own
+       status is not Kasper Approval. The versions say who waits and trial-reels keeps the marker (189
+       svTrialKasperPing, which answers null on every other card: the card's columns are then read as they always were). */
+    /* Who sent the live ping and when, for the Urgent tag and the "newer than his Finish" test: the card's columns,
+       or the trial's own marker on a v2 trial card. */
+    function _calKasperUrgentStamp(p) {
+        const trial = typeof svTrialKasperPing === 'function' ? svTrialKasperPing(p) : null;
+        if (trial && trial.live) return { at: trial.at, by: trial.by };
+        return { at: String((p && p.kasper_urgent_pinged_at) || '').trim(), by: String((p && p.kasper_urgent_by) || '').trim() };
     }
     /* Affordance gate for the Kasper ping, the sibling of _calShowUrgent: a
        component actually sitting at Kasper Approval that he can actually act on.
@@ -2951,6 +2967,8 @@ import {
         }
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        const trial = typeof svTrialKasperPing === 'function' ? svTrialKasperPing(post) : null;
+        if (trial && trial.waits) { _calSendKasperUrgentTrial(btn, post, trial); return; }
         const comp = _calKasperUrgentPingComp(post);
         if (!comp) {
             showNotify('Not waiting on Kasper', 'Nothing on this card is at Kasper Approval right now, so there is nothing to ping him about.');
@@ -2969,6 +2987,24 @@ import {
             payload: { url: _calKasperReviewUrl('calendar'), surface: 'calendar', component: comp },
             persist: (ping) => _calPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _calAssertSavingOn(sourceClient)
+        });
+    }
+    /* The same ping from a v2 trial card (OPEN_REPAIRS 738): same confirm, same message, same latch. What differs:
+         - the message names the versions that wait on him, in its "Card:" line (the Slack step takes the card's name
+           as it is sent, so nothing changes there), and "Waiting on" only when one kind of part waits;
+         - before sending, the card is read again, so a version he has just answered is not pinged;
+         - the marker is saved by trial-reels, not in the card's columns (189 svTrialKasperPing). */
+    const URGENT_TRIAL_PART_COMP = { video: 'video', thumbnail: 'graphic', caption: 'caption' };
+    function _calSendKasperUrgentTrial(btn, post, trial) {
+        const sourceClient = calState.client;
+        const said = ' (' + svTrialVersionsSay(trial.letters) + ')';
+        const name = String(post.name || 'Untitled post').trim().slice(0, 120 - said.length) + said;
+        const comp = trial.parts.length === 1 ? (URGENT_TRIAL_PART_COMP[trial.parts[0]] || '') : '';
+        _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), name, {
+            kind: 'kasper',
+            payload: { url: _calKasperReviewUrl('calendar'), surface: 'calendar', component: comp },
+            persist: () => svTrialPingMark(sourceClient, post.id, _calUrgentActorName()),
+            preflight: () => svTrialPingCheck(sourceClient, post)
         });
     }
     /* Which component the ping is recorded against. The button can be clicked
@@ -3542,7 +3578,7 @@ import {
 export {
   CAL_LINEAR_META_LS_KEY, CAL_LINEAR_META_TTL_MS, URGENT_EDITOR_NEEDS_NATIVE,
   _calApplyUrgentButtonState, _calBuildKasperUrgentPatch, _calBuildUrgentPatch,
-  _calKasperReviewUrl, _calKasperUrgentActive, _calLinearMetaByIdent, _calLinearMetaHydrated,
+  _calKasperReviewUrl, _calKasperUrgentActive, _calKasperUrgentStamp, _calLinearMetaByIdent, _calLinearMetaHydrated,
   _calParentLinks, _calPersistUrgentSentForPost, _calPostLinearComment, _calPushStatusToLinear,
   _calReassertLinearStatus, _calSetLinearMetaHydrated, _calShowKasperUrgent, _calUrgentButtonHtml,
   _calUrgentSlackDispatch, _urgentAdoptStampsAfterSave, _linearOutboxFlush, _urgentKind, _writeUiApplyOverallStatus,

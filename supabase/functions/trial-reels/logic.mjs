@@ -17,7 +17,7 @@ export const STATUS = Object.freeze({
 });
 export const STAGES = ["smm", "kasper", "client"];
 export const TRIAL_MS = 24 * 60 * 60 * 1000;
-export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw"];
+export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw", "kasper_ping"];
 // What a client review link may do. Everything else needs a staff key.
 // change_withdraw: a client deleting their own change comment reopens that part (only their own; v2.mjs withdrawPatchV2).
 export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
@@ -54,8 +54,10 @@ export function staffAllows(role, action) {
   if (r === "admin" || r === "smm") return true;
   // An editor pastes a version's link, says its new cut is ready, imports versions from a Frame folder (V2), and sets
   // a version's own thumbnail and caption (V3); everything else is the SMM's or an admin's.
+  // kasper_ping (OPEN_REPAIRS 738): the urgent ping's marker on a trial card, as on a normal card, where any staff page
+  // may send the ping.
   return r === "creative" && (action === "version_link_set" || action === "version_new_cut" || action === "version_add" || action === "versions_import"
-    || action === "version_fields_set");
+    || action === "version_fields_set" || action === "kasper_ping");
 }
 
 /** An ILIKE pattern that matches exactly this text, case aside: `_` and `%` are wildcards in ILIKE, and slugs carry `_`. */

@@ -336,6 +336,12 @@ function shapeFor(versions: Version[], o: { client: boolean; link: string; card:
     out.swap_count = Number(o.sw!.swap_count) || 0;
     // 2.2: the one-time settle a staff page runs on a card the old Drop moved.
     out.settle_due = V2.settleDue(versions, o.sw) as unknown as boolean;
+    // The urgent ping to Kasper (OPEN_REPAIRS 738): which versions wait on him now, and the ping while it is live.
+    // Left out once a winner is picked: the card is an ordinary card again and its own columns carry a ping.
+    if (!clean(o.sw!.winner_letter, 1)) {
+      out.kasper_ping = V2.kasperPingRead(o.sw!.kasper_ping, versions,
+        { cardLetter: cardLetter || "A", current: currentOf(versions, o.card, cardLetter, o.link) }) as unknown as JsonMap;
+    }
   }
   return out;
 }
@@ -937,6 +943,32 @@ Deno.serve(async (req: Request) => {
     if (auto.winner !== sw.winner_letter) sw.winner_letter = auto.winner;
     const startOn = isV2(sw) ? await startOnP! : false;
     const shape = () => shapeFor(versions, { client: principal!.kind === "client", link, card, sw, startOn });
+
+    /*
+     * The urgent ping to Kasper on a v2 trial card (OPEN_REPAIRS 738). The page sends the Slack message as it does for a
+     * normal card, then asks for the marker here: a normal card's marker lives in the card's own columns and both card
+     * writers drop it unless the card's status is Kasper Approval, which a trial card's placement status often is not.
+     * Refused when nothing waits on him (not_waiting_on_kasper). Writes only the switch row's kasper_ping and one ledger
+     * line; no version, no card column, no status. Before the column exists the write fails and the page is told
+     * (ping_mark_unavailable); the message has gone out by then, as on a normal card whose marker save fails.
+     */
+    if (action === "kasper_ping") {
+      if (!isV2(sw)) throw new Refusal(409, "not_v2");
+      if (clean(sw.winner_letter, 1)) throw new Refusal(409, "winner_picked");
+      const cardLetter = clean(sw.card_letter, 1) || "A";
+      const r = V2.kasperPingMark(versions, { by: clean(body.by, 80), now, cardLetter, current: currentOf(versions, card, cardLetter, link) });
+      if (r.error) throw new Refusal(409, r.error);
+      const { data: wrote, error } = await supabase.from("trial_reel_cards").update({ kasper_ping: r.mark as JsonMap })
+        .eq("client", client).eq("post_id", postId).select("post_id");
+      if (error || !Array.isArray(wrote) || wrote.length !== 1) throw new Refusal(503, "ping_mark_unavailable");
+      sw.kasper_ping = r.mark;
+      const { error: le } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: principal.actor, role: principal.role,
+        action: "kasper_urgent_ping", component: "video", source: FN, payload: { pinged_at: now, versions: r.letters } });
+      if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, changed: [], winner_letter: null, ...shape() });
+    }
 
     /*
      * Step 4 (plan 3.4, 16.6): Schedule, Unschedule and Start trial on a v2 card, from the trial strip (SMM and admin;

@@ -17,7 +17,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calSetCommentsFor } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _calKasperUrgentActive, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
+import { _calKasperUrgentActive, _calKasperUrgentStamp, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calMergeCommentLists, _calStringifyComments, _kasperUndecidedComps } from './190-calendar-approval-comments.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { SXR_REVIEW_COMPONENTS, _sxrEnabled } from './270-samples-model.js';
@@ -280,7 +280,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     function _kasperUrgentSupersedes(post, stampIso) {
         if (!_calKasperUrgentActive(post)) return false;
         const stamp = Date.parse(stampIso || '');
-        const ping = Date.parse((post && post.kasper_urgent_pinged_at) || '');
+        const ping = Date.parse(_calKasperUrgentStamp(post).at || '');
         if (!isFinite(stamp) || !isFinite(ping)) return true;
         return ping > stamp;
     }

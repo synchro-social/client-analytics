@@ -538,6 +538,35 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.withdrawPatchV2([B], { letter: 'B', part: 'video', by: 'staff', cardLetter: 'A' }).error, 'no_change', 'step 8: nothing to withdraw when no change is open');
   }
 
+  // ---- the urgent ping to Kasper on a v2 trial card (OPEN_REPAIRS 738) ----
+  {
+    const atKasper = () => allParts({ smm_ok_at: T0 });
+    const A = v('A', { parts: atKasper() });
+    const B = v('B', Object.assign({}, ownFields, { parts: allParts({ held: true }) }));
+    const o = { cardLetter: 'A' };
+    eq(V.kasperWaiting([A, B], o).map((w) => w.key), ['A.video.0', 'A.thumbnail.0', 'A.caption.0'], 'ping: what waits on Kasper is each own part at Kasper Approval, keyed by letter, part and rev');
+    eq(V.kasperWaiting([v('A', { parts: approved() }), v('B', { parts: atKasper() })], o).map((w) => w.key), ['B.video.0'], 'ping: a part that follows Version A is never counted on the version that borrows it');
+    eq(V.kasperWaiting([v('A', { parts: approved() }), v('B', Object.assign({}, ownFields, { status: 'dropped', parts: atKasper() }))], o), [], 'ping: a dropped version does not wait on him');
+    eq(V.kasperWaiting([v('A', { parts: approved() }), v('B', Object.assign({}, ownFields, { client_pass_at: T0, parts: atKasper() }))], o), [], 'ping: nor one the client passed on');
+    eq(V.kasperWaiting([v('A', { status: 'lost', parts: atKasper() }), v('B', Object.assign({}, ownFields, { status: 'winner', parts: atKasper() }))], o), [], 'ping: nor a version that won or lost');
+    eq(V.kasperWaiting([v('A', { status: 'on trial', parts: atKasper() })], o).length, 3, 'ping: a version on trial that an edit sent back to him does');
+    eq(V.kasperPingMark([v('A', { parts: approved() }), B], { by: 'SyncView', now: NOW, cardLetter: 'A' }).error, 'not_waiting_on_kasper', 'ping: refused when nothing waits on him');
+    const made = V.kasperPingMark([A, B], { by: 'SyncView', now: NOW, cardLetter: 'A' });
+    eq([made.mark.at, made.mark.by, made.mark.keys.length, made.letters], [NOW, 'SyncView', 3, ['A']], 'ping: the marker says when, from where, what waited and for which versions');
+    eq(V.kasperPingRead(null, [A, B], o), { waits: ['A'], parts: ['video', 'thumbnail', 'caption'], live: false, at: null, by: null }, 'ping: no marker: the read says who waits and that no ping is live');
+    eq(V.kasperPingRead(made.mark, [A, B], o), { waits: ['A'], parts: ['video', 'thumbnail', 'caption'], live: true, at: NOW, by: 'SyncView' }, 'ping: live while what it was sent for still waits');
+    const oneLeft = v('A', { parts: { video: part({ smm_ok_at: T0 }), thumbnail: part({ smm_ok_at: T0, kasper_ok_at: T0 }), caption: part({ smm_ok_at: T0, kasper_ok_at: T0 }) } });
+    eq([V.kasperPingRead(made.mark, [oneLeft, B], o).live, V.kasperPingRead(made.mark, [oneLeft, B], o).parts], [true, ['video']], 'ping: still live while one of those parts waits');
+    const answered = v('A', { parts: allParts({ smm_ok_at: T0, kasper_ok_at: T0 }) });
+    const Blater = v('B', Object.assign({}, ownFields, { parts: atKasper() }));
+    eq(V.kasperPingRead(made.mark, [answered, Blater], o), { waits: ['B'], parts: ['video', 'thumbnail', 'caption'], live: false, at: null, by: null }, 'ping: spent once he has answered it; a version that reaches him later is a new ask');
+    const asked = Object.assign({}, A, { parts: V.answerParts(A, { stage: 'kasper', kind: 'change', parts: ['video'], note: 'Tighter', now: NOW }).parts });
+    const back = Object.assign({}, asked, { parts: Object.assign({}, asked.parts, { video: Object.assign({}, asked.parts.video, { change: null }) }) });
+    eq([V.ownPartWord(back, 'video'), V.kasperPingRead({ at: NOW, by: null, keys: ['A.video.0'] }, [back, B], o).live], ['Kasper Approval', false], 'ping: a part he sent back that returns to him is a new round (its rev moved)');
+    eq(V.kasperPingRead({ keys: ['A.video.0'] }, [A, B], o).live, false, 'ping: a marker with no time is no marker');
+    eq(V.kasperPingRead([], [A, B], o).live, false, 'ping: nor is a malformed one');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
