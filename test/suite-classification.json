@@ -2756,6 +2756,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-tab-thumb-shape-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call and every picture answered locally (test/helpers/trialcheck-lib.js), no hosted credentials and no live data. Trial card, 20 Nov: on the Calendar card another version's thumbnail (vertical, 4:5, horizontal) shows whole, in its own shape, where and how the card's own picture shows, once, and a click opens that picture full screen; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-tab-thumb-shape-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8b-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Fix-trialthumb, 2026-11-20): a trial version's thumbnail keeps its shape on the Calendar card, fix built, MR open
+
+- **What was wrong (OPEN_REPAIRS 737):** on a trial card, picking Version B, C or D stretched that version's thumbnail over the whole picture box (a vertical picture cut to a wide strip; on the staff phone two pictures stacked). A click always opened the card's own picture full screen.
+- **Built, MR open, not merged:** the version's picture is fitted like every card picture, and a click opens the picture on show. Page only. New browser test fails on main and passes on Chromium; WebKit not run (not installed in the build container).
+- **Review boards and the client link** were checked and were already right.
+
 ## Held team updates (session Slackheld, 2026-11-20): cause fixed and live; closing the old backlog is built, its migration not applied
 
 - **What was wrong (OPEN_REPAIRS 735):** status updates and comments for every client added since September were stored and never sent (280 held on 20 Nov, one client alone 191). The sender reads the creative channel from `clients`, the finalizer and the Clients tab write it to the profile, and nothing copied one to the other.
