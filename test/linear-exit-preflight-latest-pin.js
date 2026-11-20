@@ -45,7 +45,7 @@ function ok(condition, message) {
 
 /* The contract's own ROUTINES table, read out of the file rather than
    re-listed here, so a row added tomorrow is covered without an edit. */
-const rows = [...source.matchAll(/\['([^']+\([^']*\))',\s*'(migrations\/[^']+)',\s*'([a-z0-9_]+)'/g)]
+const rows = [...source.matchAll(/\['([^']+\([^']*\))',\s*'((?:supabase\/)?migrations\/[^']+)',\s*'([a-z0-9_]+)'/g)]
   .map(match => ({ signature: match[1], file: match[2], name: match[3] }));
 ok(rows.length > 40, `the ROUTINES table was parsed (${rows.length} rows)`);
 
@@ -134,9 +134,22 @@ ok(pinned.get('production_notification_intent_guard') === 'migrations/2026-09-18
     '2026-09-05-native-only-intake.sql',
     '2026-09-07-native-intake-named-append.sql',
   ]);
+  /* ONE NAMED GAP, not a rule (OPEN_REPAIRS 734). The install inventory only
+     carries files under migrations/. This one lives under supabase/migrations/
+     and replaces two notification bodies; it is applied live (20 Nov 2026) and
+     the contract must pin the bodies that are live, or the gate refuses every
+     notify deploy. A database built from the inventory alone would hold the
+     2026-09-09 bodies and be refused by this gate until this file is applied
+     on top. Any other cited file outside the inventory still fails here. */
+  const appliedOutsideInventory = new Set([
+    'supabase/migrations/20261116200000_notify_skipped_outcome.sql',
+  ]);
   const missing = citedFiles
-    .map(file => file.replace('migrations/', ''))
+    .filter(file => !appliedOutsideInventory.has(file))
+    .map(file => file.replace(/^migrations\//, ''))
     .filter(file => !inventory.has(file) && !composed.has(file));
+  ok([...appliedOutsideInventory].every(file => citedFiles.includes(file)),
+    'every named inventory gap is still cited by the contract (remove it from the list when it is not)');
   ok(missing.length === 0,
     missing.length === 0
       ? 'every migration the contract cites is in the install inventory'

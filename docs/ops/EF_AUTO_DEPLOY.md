@@ -51,6 +51,15 @@ open the newest `main` pipeline and press play on `deploy-functions-manual`
 separated by spaces or commas) overrides the file. The same gates apply; a list
 that names a refused function deploys nothing.
 
+`notify` cannot go through this manual lane until the Linear-exit SQL preflight
+is ported to it (the lane refuses it, and a list that names it deploys nothing).
+Until then it is deployed by hand, as on 20 Nov 2026 for the trial version
+card's change (OPEN_REPAIRS 734): run the SQL of
+`scripts/linear-exit-deploy-preflight.js` read-only through the Supabase
+connector, and only if every key is present and compatible, deploy `main`'s
+`supabase/functions/notify/*.ts` and `_shared/staff-role-auth.ts` with the
+connector's Edge Function deploy, `verify_jwt` off, then read the function back.
+
 Since 2026-10-16 (session Conveyor) a change to an Edge Function goes live when it
 merges to `main`. Nobody presses Run workflow for an ordinary change, and Sidney
 runs nothing on his own machine.

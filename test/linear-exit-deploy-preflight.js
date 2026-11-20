@@ -44,7 +44,7 @@ async function rejectsCode(run, code) {
   // actual migration headers. Compatible=true fixture rows alone cannot catch
   // a corrected SQL migration whose deployment declaration was left behind.
   const declaredSource = fs.readFileSync(path.join(ROOT, 'scripts/linear-exit-deploy-preflight.js'), 'utf8');
-  const declarations = [...declaredSource.matchAll(/\['([^']+)', '(migrations\/[^']+)', '([^']+)', '([^']+)'/g)];
+  const declarations = [...declaredSource.matchAll(/\['([^']+)', '((?:supabase\/)?migrations\/[^']+)', '([^']+)', '([^']+)'/g)];
   assert.equal(declarations.length, expectedObjects().routines.length, 'every routine declaration is covered');
   for (const [, signature, file, name] of declarations) {
     const migration = fs.readFileSync(path.join(ROOT, file), 'utf8');

@@ -63,12 +63,12 @@ const ROUTINES = Object.freeze([
   ['production_notification_status_intent_after()', 'migrations/2026-09-18-notification-creative-channel.sql', 'production_notification_status_intent_after', 'public, pg_temp'],
   ['production_notification_comment_intent_after()', 'migrations/2026-09-18-notification-creative-channel.sql', 'production_notification_comment_intent_after', 'public, pg_temp'],
   ['production_notification_client_comment_event_after()', 'migrations/2026-09-18-notification-creative-channel.sql', 'production_notification_client_comment_event_after', 'public, pg_temp'],
-  ['production_notification_health_summary()', 'migrations/2026-09-09-native-notification-outbox.sql', 'production_notification_health_summary', 'public, pg_temp'],
+  ['production_notification_health_summary()', 'supabase/migrations/20261116200000_notify_skipped_outcome.sql', 'production_notification_health_summary', 'public, pg_temp'],
   ['production_notification_urgent_status(text,text,timestamp with time zone)', 'migrations/2026-09-09-native-notification-outbox.sql', 'production_notification_urgent_status', 'public, extensions, pg_temp'],
   ['production_notification_reconcile(uuid,text,text,text)', 'migrations/2026-09-18-notification-creative-channel.sql', 'production_notification_reconcile', 'public, pg_temp'],
   ['production_notification_enqueue_urgent(uuid,text,text,text,text,timestamp with time zone,uuid,uuid)', 'migrations/2026-09-09-native-notification-outbox.sql', 'production_notification_enqueue_urgent', 'public, extensions, pg_temp'],
   ['production_notification_claim(integer)', 'migrations/2026-09-18-notification-creative-channel.sql', 'production_notification_claim', 'public, pg_temp'],
-  ['production_notification_record_delivery(uuid,integer,text,text,text)', 'migrations/2026-09-09-native-notification-outbox.sql', 'production_notification_record_delivery', 'public, pg_temp'],
+  ['production_notification_record_delivery(uuid,integer,text,text,text)', 'supabase/migrations/20261116200000_notify_skipped_outcome.sql', 'production_notification_record_delivery', 'public, pg_temp'],
   // The native calendar status bridge. None of the three is SECURITY DEFINER --
   // `deliverables` is writable only by service_role, which already holds DML on
   // both calendar tables, so the projection needs no elevation and is granted

@@ -53,7 +53,7 @@ ok(Array.isArray(expected.functions) && expected.functions.length > 0,
 
 const preflightSource = fs.readFileSync(path.join(ROOT, 'scripts/linear-exit-deploy-preflight.js'), 'utf8');
 const pinned = new Map([...preflightSource.matchAll(
-  /\['([^']+\([^']*\))',\s*'(migrations\/[^']+)',\s*'([a-z0-9_]+)'/g,
+  /\['([^']+\([^']*\))',\s*'((?:supabase\/)?migrations\/[^']+)',\s*'([a-z0-9_]+)'/g,
 )].map(match => [match[3], match[2]]));
 ok(pinned.size > 40, `the deploy preflight's ROUTINES table was parsed (${pinned.size} rows)`);
 
