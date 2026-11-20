@@ -117,7 +117,11 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         if (winner) return mode === 'client' ? { slug, winner, versions: [winner], shape } : null;
         // One live version still goes through its own answer, so the trial can start once it is approved. The client link
         // shows only versions that have come through the team (per-version routing: never one still with the SMM or Kasper).
-        const live = shape.versions.filter(_trvLive).filter(v => mode !== 'client' || v.ready !== false);
+        // Trialcheck3: on a v2 card `ready` means "waits on the client now", so a version the client had just approved (or
+        // said Not this one to) left the switch with no tick and no way to look at it again. A version the client has
+        // answered stays: every part approved, on trial, or passed. One still with the team stays hidden, as before.
+        const answered = v => !!(v.parts && v.waits && !v.updating && (v.client_pass_at || Object.values(v.parts).every(w => w === 'Approved' || w === 'on trial')));
+        const live = shape.versions.filter(_trvLive).filter(v => mode !== 'client' || v.ready !== false || answered(v));
         return live.length ? { slug, versions: live, shape } : null;
     }
     /* The card's trial read is not in yet for a client the switch lists: the page draws a row of tile placeholders in
@@ -146,7 +150,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const words = Object.values(v.parts || {});
         if (words.includes('Tweaks Needed')) return 'chg';
         const least = Math.min(...words.map(w => (w in _TRV_V2_RANK ? _TRV_V2_RANK[w] : 4)));
-        return least > _TRV_V2_STAGE[stage] ? 'ok' : 'team';
+        // Trialcheck3: nothing of its own waits here (waits[stage] is false), so a part standing AT this stage is one it
+        // takes from Version A, answered on Version A. Only a part still before this stage is "with the team"; before,
+        // the SMM who had just approved Version C read "the SMM looks at Version C first".
+        return least >= _TRV_V2_STAGE[stage] ? 'ok' : 'team';
     }
     function _trvAnswer(v, stage) {
         if (v && v.waits && v.parts) return _trvAnswerV2(v, stage);
@@ -476,9 +483,23 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         if (!m || !m.trial || m.trial.winner || !_trvTabs(m)) return '';
         return '<div class="trv trs-under trs-part">' + _trvTabsHtml(m, mode, 'data-trv-go') + '</div>';
     }
+    /* Trialcheck3: choosing a version redraws the switch, which dropped the keyboard focus to the page. The chosen
+       version's button takes it back (only when nothing else holds it). */
+    function _trvGo(m, letter, attr, btn) {
+        // The review page lives in its own shadow root: the focus is looked up there, not on the document.
+        const root = btn && btn.getRootNode ? btn.getRootNode() : document;
+        _trvCur[m.id] = letter; _trvMovedAt[m.id] = 0; _trvRepaint();
+        const back = () => {
+            const at = root.activeElement;
+            if (at && at.isConnected) return;
+            const t = [...root.querySelectorAll('[' + attr + '="' + CSS.escape(letter) + '"]')].filter(x => x.getClientRects().length)[0];
+            if (t) try { t.focus({ preventScroll: true }); } catch (e) {}
+        };
+        back(); setTimeout(back, 0); setTimeout(back, 80);
+    }
     function svTrialReviewBindTabs(el, m) {
         if (!el || !m || !m.trial) return;
-        el.querySelectorAll('.trs-part [data-trv-go]').forEach(b => b.addEventListener('click', () => { _trvCur[m.id] = b.dataset.trvGo; _trvMovedAt[m.id] = 0; _trvRepaint(); }));
+        el.querySelectorAll('.trs-part [data-trv-go]').forEach(b => b.addEventListener('click', () => _trvGo(m, b.dataset.trvGo, 'data-trv-go', b)));
     }
     function svTrialReviewWord(m) { return _trvW(m); }
     function svTrialReviewNoteRe(letter) { return _trvNoteRe(letter); }
@@ -536,9 +557,12 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     const TRV_PARTS = [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']];
     const _trvPart = p => (TRV_PARTS.some(x => x[0] === p) ? p : 'video');
     // The parts a change on a version can be about, above the change box ('' with the switch off).
-    function svTrialReviewPartPickHtml(m, mode, letter, picked) {
+    function svTrialReviewPartPickHtml(m, mode, letter, picked, nameOnly) {
         if (!svTrialReviewFieldsOn(m)) return '';
         const v = (letter && m.trial.versions.find(x => x.letter === letter)) || _trvCurOf(m, mode), p = _trvPart(picked);
+        // Trialcheck3: a change box opened on a version's thumbnail or caption names the version too (it named none, and in
+        // Kasper's second layout it stayed open under another version's caption).
+        if (nameOnly) return '<div class="trv-parts trv-parts-name"><span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span></div>';
         return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?"><span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>'
             + TRV_PARTS.map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
     }
@@ -594,7 +618,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
     }
     function svTrialReviewBind(el, m, mode, onAll) {
         if (!el || !m || !m.trial || m.trial.winner) return;
-        el.querySelectorAll('[data-trv-go]').forEach(b => b.addEventListener('click', () => { _trvCur[m.id] = b.dataset.trvGo; _trvMovedAt[m.id] = 0; _trvRepaint(); }));
+        el.querySelectorAll('[data-trv-go]').forEach(b => b.addEventListener('click', () => _trvGo(m, b.dataset.trvGo, 'data-trv-go', b)));
         el.querySelectorAll('[data-trv-step]').forEach(b => b.addEventListener('click', () => svTrialReviewStep(m, mode, Number(b.dataset.trvStep))));
         el.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => onAll()));
     }
@@ -707,7 +731,11 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
             if (!ahead && _trvDone(json, mode)) { proceed(); return; }
             if (!ahead && typeof toTweaks === 'function' && _trvSettlesToTweaks(json.versions, stage)) toTweaks();
             if (!local) {
-                const next = (json.versions || []).filter(_trvLive).find(v => _trvAnswer(v, stage) === 'wait');
+                // Trialcheck3: one part approved keeps its version on screen while that version still waits for this
+                // reviewer (its other parts); before, the page jumped to the first waiting version, Version A, and the
+                // next "Approve caption" was Version A's.
+                const waiting = (json.versions || []).filter(_trvLive).filter(v => _trvAnswer(v, stage) === 'wait');
+                const next = (part && waiting.find(v => v.letter === letter)) || waiting[0];
                 if (next) _trvCur[m.id] = next.letter;
             }
             _trvRepaint();
@@ -828,7 +856,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         const name = (job.w || 'Video ') + job.letter;
         // The page marked the version changed when it was asked (svTrialReviewChangeText): read it again, so the page
         // shows the version as the server has it, never the refused change (Codex on #2654).
-        if (why === 'version_moved' || why === 'card_scheduled') _trvLoad(job.slug, true);
+        // Trialcheck3: every refusal reads the card again (a version dropped, the trial off or a winner picked elsewhere
+        // left "Change asked on Version B" and its tab up, with nothing said).
+        if (why) _trvLoad(job.slug, true);
         if (job.kind === 'approve') {
             _trvLoad(job.slug, true);
             if (why === 'expired') showNotify(name + ' was not approved', 'Your approval could not be sent in time. Please look at ' + name + ' and approve it again.');
@@ -837,6 +867,9 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         }
         if (why === 'version_moved') showNotify(name + ' was not marked as changed', name + ' has changed since you asked. Your words reached the team; look at it again.');
         else if (why === 'card_scheduled') showNotify(name + ' was not marked as changed', 'This post is scheduled, so it takes notes only. Your words reached the team.');
+        else if (why === 'version_dropped' || why === 'version_not_found') showNotify(name + ' was not marked as changed', name + ' was dropped a moment ago. Your words reached the team.');
+        else if (why === 'trial_reels_off' || why === 'not_enabled') showNotify(name + ' was not marked as changed', 'The trial was switched off for this post a moment ago. Your words reached the team.');
+        else if (why === 'version_on_trial') showNotify(name + ' was not marked as changed', 'The trial has moved on for this post, so ' + name + ' cannot change now. Your words reached the team.');
     }
     let _trvPendingMem = null;   // the same list when storage is blocked
     const _trvPending = () => _trvPendingMem || (_trvPendingMem = _trvPendingRead());
@@ -1002,7 +1035,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         if (!el || !m || !m.trial) return;
         // A press on a tile names its own version, so it is never held back as a double click.
         const pick = letter => { _trvCur[m.id] = letter; _trvMovedAt[m.id] = 0; };
-        el.querySelectorAll('[data-trk-go]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkGo); _trvRepaint(); }));
+        el.querySelectorAll('[data-trk-go]').forEach(b => b.addEventListener('click', () => _trvGo(m, b.dataset.trkGo, 'data-trk-go', b)));
         el.querySelectorAll('[data-trk-ok]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkOk); on.approve(); }));
         el.querySelectorAll('[data-trk-chg]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkChg); _trvRepaint(); on.change(); }));
         el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => svTrialReviewDrop(m, b.dataset.trkDrop, mode, on.proceed, on.toTweaks)));
@@ -1133,6 +1166,8 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trv-pt{border:1px solid var(--hair);border-radius:999px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.76rem;font-weight:600;padding:4px 11px;cursor:pointer}
 .trv-pt:hover{background:var(--fill-hover)}
 .trv-pt[aria-pressed="true"]{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
+/* Trialcheck3: between a phone and about 900px the player fills the card, so the previous / next arrows beside it hung off both edges and the page scrolled sideways. They show only where they fit; the version tabs stay. */
+@media (min-width:601px) and (max-width:900px){.trv-side{display:none}}
 @media (max-width:600px){.trv-side{display:none}.trv-swipe{display:block;order:3}.trv-under{padding-top:6px}.dfin:has(.trv-all) .finish{width:100%;white-space:nowrap;height:44px}.trv-dots{gap:0}.dfin:has(.trv-all) .trv-all{width:100%;justify-content:center;white-space:nowrap}}
 
 /* Version tabs (688, option B): the segmented control and the board chip. Segment colours are the card status colours. */

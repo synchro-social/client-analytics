@@ -1105,6 +1105,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .pn-d .b-ok:not(.split>.b-ok){white-space:normal;text-align:left;line-height:1.15;height:auto;min-height:38px;font-size:.8rem}
 .pn-d .dwrap .compose{width:100%}
 .pn-d .cmp-foot{flex-wrap:wrap}
+/* Trialcheck3: in a narrow part column (the second layout at 1440) Cancel and Ask for change stood on one line 28px wider
+   than the box, past the card's edge. They take a line each when they do not fit. */
+.pn-d .cmp-foot .btns{flex-wrap:wrap;justify-content:flex-end;max-width:100%;min-width:0}
+/* Trialcheck3: a trial version's "Approve A's thumbnail" has no caret beside it, so it fell in the row's first column (the
+   Frame icon's, 34px) and its words ran out of it on three lines. It takes the first two columns, on one line. */
+.pn-d .dec:has(>.b-ask)>.b-ok[data-okp]{grid-column:1 / span 2;grid-row:1;justify-self:start;max-width:100%;min-width:0;height:auto;min-height:38px;padding:5px 8px;gap:5px;font-size:.72rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pn-d .elsew{margin:0 0 6px}
 .rs.l2 .tc-text{font-size:.96rem;line-height:1.55}
 .rs.l2 .tcard.wc{padding:18px 18px 14px;gap:10px}
@@ -3370,7 +3376,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const why = nt.aat ? 'Approved once the editor fixes it' : reopenNote ? 'Your team will reopen it' : x && x.st === 'ok' ? 'This takes back the approval' : R.mode === 'client' ? 'Your team will edit it' : 'The editor will change it';
         const chip = chg ? '<span class="tochip">' + _rsDot(k) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[k] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" title="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
         // V4: a trial card's change on a version picks its part (Video, Thumbnail, Caption) under the chip (194).
-        const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
+        const tparts = chg && !nt.aat && !reopenNote && (k === 'video' || (m.trial && nt.trialLetter)) ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart, k !== 'video') : '';
         // Step 8 (16.2): a staff send-back on a Scheduled v2 trial card asks whether the client must approve again (off:
         // the team's fix ends at Approved; on: it ends at the client, who then sees Approve on that version only).
         const ncBox = chg && R.mode !== 'client' && m.trial && svTrialReviewScheduledV2(m)
@@ -3408,7 +3414,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const chips = keys.length && !(!k && nt.pick && keys.length > 1) ? '<div class="cl-parts" role="group" aria-label="What is this about?"><span class="lbl">About</span>' + keys.map(q => '<button class="pchip" type="button" data-pc="' + q + '" aria-pressed="' + (q === k) + '"' + (q === k ? ' title="Clear: send it as a comment"' : '') + '>' + _rsDot(q) + RS_PART[q] + '<span class="px" aria-hidden="true">' + RI.x + '</span></button>').join('')
             + (k ? (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || '<span class="why">' + (reopenNote ? 'Your team will reopen it' : 'Your team will edit it') + '</span>') + (R.cp ? '</span>' : '') : '') + '</div>' : '';
         const chgLabel = reopenNote ? 'Send to your team' : 'Ask for a change';
-        const tparts = k === 'video' && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
+        const tparts = !reopenNote && (k === 'video' || (k && m.trial && nt.trialLetter)) ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart, k !== 'video') : '';
         /* Owner's ask (2026-11-01, session Linkpolish): "Ask for a change" is clickable as soon as there are words; with no
            part picked it asks "What should change?" right here in the panel (one part: it sends at once), and a calm line
            says a comment is only a message. */
