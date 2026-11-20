@@ -663,6 +663,15 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // the commit gate below then refuses out loud.
         return !!authority && authority[_writeUiTeam(component)] === 'syncview';
     }
+    /* Would saving a status on a Video or Thumbnail that has NO work item be refused? (OPEN_REPAIRS 733.)
+     * It is whenever SyncView owns that team's work: the status is saved through the work item, and with none
+     * `_writeUiClassifyTargetless` answers native_link_required. Read from the same snapshot as the seal above, but
+     * the other way round: before the first flag read lands this answers YES, because a status move started on a
+     * guess is refused a moment later and takes the rest of that save down with it. */
+    function _writeUiUnlinkedStatusRefused(component) {
+        const authority = _writeUiAuthoritySnapshot();
+        return !authority || authority[_writeUiTeam(component)] !== 'linear';
+    }
     /* The gate that actually decides, on a LIVE read, because the renderer can
      * be stale, a tab can be old, and the sealed control is reachable by
      * keyboard and by the conflict-resolution path. Fails CLOSED on an
@@ -1648,7 +1657,10 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             /* OPEN_REPAIRS 639: a Workload or Calendar save's refusal names its board, so the watcher's signature read
                lists it (the review boards pass their own). */
             const pageBoard = _writeUiPageBoard(surface, claim.page);
-            const env = Object.assign({}, _writeUiStorageUse() || {}, pageBoard ? { board: pageBoard } : {},
+            /* OPEN_REPAIRS 733: and its part, when the save named one (video, graphic, caption or title), so a refusal
+               on a card with two work items says which one it was about. A fixed word, never text. */
+            const pagePart = ['video', 'graphic', 'caption', 'title'].indexOf(context.component) >= 0 ? { part: context.component } : {};
+            const env = Object.assign({}, _writeUiStorageUse() || {}, pageBoard ? { board: pageBoard } : {}, pagePart,
                 error && error.reviewEnv || {});
             if (Object.keys(env).length) claim.env = env;
             const version = _writeRefusalAppVersion();
@@ -3961,4 +3973,5 @@ export {
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { _writeUiErrWhere, _writeUiStackWhere };
+export { _writeUiUnlinkedStatusRefused };
 export { _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };
