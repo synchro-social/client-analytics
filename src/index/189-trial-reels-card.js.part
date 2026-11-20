@@ -1511,13 +1511,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _trlAttempt = () => { try { return 'att-' + crypto.randomUUID().replace(/-/g, '').slice(0, 24); } catch (e) { return 'att-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } };
     const TRL_FIELD_KEYS = ['thumbnail_url', 'caption', 'cta'];
     // The card's writes of a pick (to the winner) or a Clear (back to the earlier card version), each step reported.
-    async function _trlSwapCardWrites(post, attempt, v) {
+    /* Trialcheck3 (20 Nov): the pick pushes Posted to the card's work items only (the function's own reconcile), and the
+       caption has none, so it kept the status from before the trial: a won card read "Posted" over "Caption: In
+       Progress", and its overall status was never Posted. The caption's status is saved with the card's fields, in the
+       same card save: Posted at the pick, For SMM Approval at Clear (as the versions go), and at Put back the word the
+       version going back on the card has for its caption. A caption that is N/A stays N/A. A thumbnail or video with no
+       work item is not saved here: the card save refuses a status for it (native_link_required). */
+    function _trlSwapStatusEdits(post, word) {
+        const w = typeof word === 'function' ? word('caption') : word;
+        if (!post || !w || /^n\/a$/i.test(String(post.caption_status || '').trim())) return {};
+        return { caption_status: w };
+    }
+    // The word version v's caption reads, for a Put back.
+    const _trlSwapWordsOf = v => part => { const w = v ? _trlPartWord(v, part) : ''; return CAL_STATUSES.includes(w) ? w : ''; };
+    async function _trlSwapCardWrites(post, attempt, v, word) {
         const pid = post.id;
         const link = String(v.frame_url || '').trim();
         if (link && link !== String(post.asset_url || '').trim()) await _trlSetCardLink(post, link);
         await svTrialCall({ action: 'swap_step', client: _trlSlug(post.client || calState.client), post_id: pid, attempt_id: attempt, step: 'link' });
         const f = v.effective || { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta };
-        if (!(await _trlSetCardFields(post, { thumbnail_url: f.thumbnail_url || '', caption: f.caption || '', cta: f.cta || '' }, TRL_FIELD_KEYS))) {
+        const st = _trlSwapStatusEdits(post, word);
+        if (!(await _trlSetCardFields(post, Object.assign({ thumbnail_url: f.thumbnail_url || '', caption: f.caption || '', cta: f.cta || '' }, st), TRL_FIELD_KEYS.concat(Object.keys(st))))) {
             throw Object.assign(new Error('card_save_failed'), { code: 'card_save_failed' });
         }
         await svTrialCall({ action: 'swap_step', client: _trlSlug(post.client || calState.client), post_id: pid, attempt_id: attempt, step: 'fields' });
@@ -1568,7 +1582,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _trlBusy.add(pid + '|pick'); _trlRepaintField(pid);
         try {
             const v = (begun.versions || []).find(x => x.letter === letter);
-            await _trlSwapCardWrites(post, attempt, v);
+            await _trlSwapCardWrites(post, attempt, v, 'Posted');
         } catch (e) {
             // The marker stays pending: the strip offers Finish / Put back (after two minutes, or at once here).
             _trlBusy.delete(pid + '|pick');
@@ -1601,7 +1615,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try {
             const v = (begun.versions || []).find(x => x.letter === back);
             // The earlier card version's own fields (filed into its row when the winner was picked).
-            await _trlSwapCardWrites(post, attempt, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
+            await _trlSwapCardWrites(post, attempt, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }), 'For SMM Approval');
         } catch (e) {
             _trlSwapFailed[pid] = attempt;
             try { console.warn('[trial-reels] clear stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
@@ -1621,7 +1635,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const v = (shape.versions || []).find(x => x.letter === swap.target);
         if (!v) return null;
         try {
-            await _trlSwapCardWrites(post, swap.attempt_id, swap.direction === 'clear' ? Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }) : v);
+            await _trlSwapCardWrites(post, swap.attempt_id, swap.direction === 'clear' ? Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }) : v,
+                swap.direction === 'clear' ? 'For SMM Approval' : swap.direction === 'pick' ? 'Posted' : '');
         } catch (e) { _trlSay(e, 'Finish'); return null; }
         return _trlRun(pid, 'finish', { action: swap.direction === 'clear' ? 'winner_undo' : 'winner_set', attempt_id: swap.attempt_id }, 'Finish');
     }
@@ -1633,7 +1648,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const back = swap.direction === 'clear' ? ((swap.before && swap.before.winner_letter) || '') : ((swap.before && swap.before.card_letter) || 'A');
         const v = (shape.versions || []).find(x => x.letter === back);
         try {
-            if (v) await _trlSwapCardWrites(post, swap.attempt_id, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
+            if (v) await _trlSwapCardWrites(post, swap.attempt_id, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }),
+                swap.direction === 'clear' ? 'Posted' : swap.direction === 'pick' ? _trlSwapWordsOf(v) : '');
         } catch (e) { _trlSay(e, 'Put back'); return null; }
         return _trlRun(pid, 'putback', { action: 'swap_putback', attempt_id: swap.attempt_id }, 'Put back');
     }

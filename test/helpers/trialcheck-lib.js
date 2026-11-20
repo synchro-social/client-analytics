@@ -34,6 +34,9 @@ function trialModel({ L, V }, io) {
         change_by: null, change_note: null, change_at: null, change_part: null, trial_ends_at: null, parts: null }, extra || {});
     },
   };
+  // The card's overall status, as the status bridge and the page compute it: the lowest of the three parts.
+  const RANK = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Approved', 'Scheduled', 'Posted'];
+  M.overall = (c) => ['video', 'graphic', 'caption'].map((k) => c[k + '_status'] || 'In Progress').filter((w) => RANK.includes(w)).reduce((a, w) => (RANK.indexOf(w) < RANK.indexOf(a) ? w : a), 'Posted');
   const cardF = () => { const c = io.card(); return { thumbnail_url: c.thumbnail_url || null, caption: c.caption || null, cta: c.cta || null }; };
   const CL = () => M.sw.card_letter || 'A';
   const current = () => Object.fromEntries(M.versions.map((v) => [v.letter, V.currentValues(v, M.versions, { card: cardF(), cardLetter: CL(), mainLink: io.mainLink() })]));
@@ -155,9 +158,13 @@ function trialModel({ L, V }, io) {
       sw.swap_count = (sw.swap_count || 0) + 1;
       sw.swap_record = Object.assign({}, rec, { state: 'done', done_at: now });
       const c = io.card();
-      // The pick's and the Clear's own reconcile: Posted after a pick, the column from before Schedule after Clear.
-      if (b.action === 'winner_set') Object.assign(c, { video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', status: 'Posted', updated_at: now });
-      else { Object.assign(c, { caption_status: 'For SMM Approval', status: 'For SMM Approval', updated_at: now }); M.reconcile(); }
+      // The pick's and the Clear's own reconcile, as the function does it (index.ts reconcileOnce): Posted is pushed to the
+      // work items the card has (video, thumbnail), and the status bridge then sets the card's overall to the lowest of its
+      // three parts. The function never moves the caption, nor a part with no work item: that is the page's card save
+      // (Trialcheck3; before, this model set all three itself and hid that the page did not).
+      if (b.action === 'winner_set') { if (c.video_deliverable_id) c.video_status = 'Posted'; if (c.graphic_deliverable_id) c.graphic_status = 'Posted'; }
+      else M.reconcile();
+      c.status = M.overall(c); c.updated_at = now;
       return reply(Object.assign({ ok: true, changed: ch.map((x) => x.letter), winner_letter: sw.winner_letter || null }, M.shape(false)));
     }
     if (b.action === 'version_add') {
