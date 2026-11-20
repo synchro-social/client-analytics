@@ -227,7 +227,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     : '<span>Not provided</span>';
                 const bad = state && !['available', 'checking'].includes(state)
                     ? '<span class="prod-asset-state" data-state="' + _calEscAttr(state) + '">' + _calEsc(state === 'expired' && Number(((shape.link_states || {})[v.letter] || {}).http_status) === 404 ? 'Not found' : h.stateLabel(state)) + '</span>' : '';
-                const edit = onCard ? (mainEdit || '') : h.readOnly ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(v.letter) + '"'
+                // Trialcheck3: a version that was not chosen has no Edit (its save is refused once the trial is over), as on the thumbnail sub-issue.
+                const edit = onCard ? (mainEdit || '') : h.readOnly || v.status === 'lost' ? '' : '<button class="prod-assets-action prod-asset-edit" type="button" data-trl-edit="' + _calEscAttr(v.letter) + '"'
                     + ' onclick="return svTrialProdEdit(' + _jsAttrArg(id) + ',' + _jsAttrArg(v.letter) + ')"' + h.gateAttrs + '>Edit</button>';
                 const row = '<div class="prod-asset-row trl-prod-v trl-prod-row" data-trl-slot="' + _calEscAttr(v.letter) + '">'
                     + '<span class="prod-asset-label">Version ' + _calEsc(v.letter) + '</span>'

@@ -315,6 +315,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Month and Week draw their version marks from this read (688 part 2): the first one draws them again.
                 if (first && ['month', 'week'].includes(calState.view) && svTrialVersionsV2On(slug)) { try { _calRenderBody({ preserveScroll: true }); } catch (err) {} }
                 if (first || !changed) { _trlRepaintAll(slug); _trlNotesChanged(''); return; }
+                if (moved.length) _trlRepaintViews();
                 changed.forEach(pid => _trlRepaintField(pid));
                 // The Notes view follows only a card whose versions moved (it is drawn again, keeping what is typed).
                 moved.forEach(pid => _trlNotesChanged(pid));
@@ -395,6 +396,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (e && e.cards && e.cards[post.id] && await _trlHash(post.id) === h) _trlHeardChange(slug, post.id);
         }
     }
+    /* Trialcheck3: Month and Week draw each trial card's version dots from these reads, but only the first read drew them
+       again: a change someone else made left the old dots up (the hover grid, computed fresh, disagreed with them) until
+       the view was changed. A read that moved a card draws the view again; nothing is drawn when nothing moved. */
+    function _trlRepaintViews() {
+        if (!['month', 'week'].includes(calState.view) || !document.querySelector('#calView .trl-mk')) return;
+        try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+    }
     function _trlHeardChange(slug, pid) {
         // Several changes in a burst (Approve all) read the card once.
         const key = slug + '|' + pid;
@@ -409,6 +417,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const was = JSON.stringify(e.cards[pid] || null);
                 if (json && json.enabled) { const c = Object.assign({}, json); delete c.ok; delete c.video_deliverable_id; e.cards[pid] = c; } else delete e.cards[pid];
                 if (JSON.stringify(e.cards[pid] || null) === was) return;
+                _trlRepaintViews();
                 _trlRepaintField(pid);
                 _trlNotesChanged(pid);
             }).catch(() => {});
@@ -507,7 +516,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        run, and a bare read threw a ReferenceError every 5 s until it did (OPEN_REPAIRS 604). */
     function _trlRefresh(minAge) {
         if (typeof _isClientLink === 'undefined' || _isClientLink || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-        if (!document.querySelector('#calView .cal-link-post.trl-main')) return;
+        if (!document.querySelector('#calView .cal-link-post.trl-main, #calView .trl-mk')) return;
         Object.keys(_trlCards).forEach(slug => {
             const e = _trlCards[slug];
             if (e.at && !e.promise && Date.now() - e.at >= minAge && Object.values(e.cards).some(c => c && c.enabled)) _trlLoad(slug, true);
@@ -754,7 +763,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // version stands is on its tab's dot and its pills, and in the row's hover and accessible name. The words beside
         // it were cut off on the narrow card and changed the row from one tab to the next.
         const selWords = sel ? (sel.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(sel)] === 'nothing to review yet' ? (String(sel.frame_url || '').trim() ? 'in progress' : 'no link yet') : TRL_TAB_SAY[_trlTabTone(sel)]) : '';
-        const selState = '';
+        // Trialcheck3: a card on the old rules has no part pills, and its 24 h clock is the whole card's: its row keeps the
+        // small words ("2 On trial · 20 h left"), which the polish above took off every card with tabs.
+        const selState = shape.rules !== 'v2' && tiny.html ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '';
         // The row's parts are sibling buttons, styled as one row: the link (opens the video on the card), the state's
         // trophy once the 24 h are up, a quiet filler, the switch, the arrow and today's pencil.
         const busy = (_trlPending[pid] || []).length ? ' aria-busy="true"' : '';
@@ -858,7 +869,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (['approved', 'winner'].includes(v.status)) return 'ok';
         if (v.status === 'change asked') return 'chg';
         if (!v.frame_url) return 'mute';
-        return v.place || (v.kasper_ok_at ? 'client' : v.smm_ok_at ? 'kasper' : 'smm');
+        const tone = v.place || (v.kasper_ok_at ? 'client' : v.smm_ok_at ? 'kasper' : 'smm');
+        if (TRL_TAB_SAY[tone]) return tone;
+        // Trialcheck3: a version whose trial ended without a winner has a lifecycle word for its place and no status of
+        // its own, so its tab and its Month dot had no colour and read "undefined". It shows its least-advanced part.
+        const words = v.part_words || v.parts;
+        if (words && typeof words === 'object') {
+            const least = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Approved'].find(w => ['video', 'thumbnail', 'caption'].some(p => words[p] === w));
+            if (least) return TRL_TONE_OF_WORD[least];
+        }
+        return 'mute';
     }
     const TRL_TONE_OF_WORD = { 'Approved': 'ok', 'Tweaks Needed': 'chg', 'Client Approval': 'client', 'Kasper Approval': 'kasper', 'For SMM Approval': 'smm', 'In Progress': 'mute' };
     const TRL_TAB_SAY = { ok: 'approved', chg: 'change asked', client: 'with client', kasper: 'with Kasper', smm: 'with SMM', mute: 'nothing to review yet', trial: 'Trial' };
@@ -959,6 +979,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const capBox = card.querySelector('.cal-cap-wrap');
             if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
             card.classList.toggle('trl-other', !!(sel && !sel.on_card));
+            // Trialcheck3: the old rules have no call to action per version (the function refuses one), so on such a card
+            // the card's own field stays on every tab; before, Version B's tab drew a box that could never save.
+            card.classList.toggle('trl-old', !!(shape && shape.rules !== 'v2'));
             const tabs = _trlTabsHtml(pid, post, shape);
             if (!tabs) return;
             const thumb = card.querySelector('.cal-card-thumb');
@@ -1018,7 +1041,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                the hint shows the one it uses (Version A's). The card's own field and its Alt caption are not shown
                there (020: .trl-other), so nothing typed on Version B's tab lands on the card. */
             const ctaEl = card.querySelector('.cal-fld-cta:not(.trl-cta-in)');
-            if (ctaEl) {
+            if (ctaEl && shape.rules === 'v2') {
                 const ownC = String(sel.cta || ''), useC = String((sel.effective && sel.effective.cta) || post.cta || '').trim();
                 ctaEl.insertAdjacentHTML('afterend', '<input class="cal-fld-cta trl-cta-in' + (lostCta != null ? ' trl-unsaved' : '') + '" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(lostCta != null ? lostCta : ownC) + '"'
                     + ' placeholder="' + _calEscAttr(!ownC && useC ? 'Using Version A\'s call to action: ' + useC.replace(/\s+/g, ' ').slice(0, 80) : 'Call to action') + '"'
@@ -1113,6 +1136,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         document.addEventListener('focusin', e => { const pill = pillOf(e.target); if (pill) { _trlPopHide(); _trlPopShow(pill); } });
         document.addEventListener('focusout', e => { if (pillOf(e.target) === _trlPopFor) _trlPopHide(); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && _trlPopFor) _trlPopHide(); });
+        // Trialcheck3: opening the preview (a click, or Enter on the focused pill) takes the pop-up away; with Enter it stayed on top of the preview.
+        document.addEventListener('click', e => { if (_trlPopFor && pillOf(e.target) === _trlPopFor) _trlPopHide(); }, true);
         window.addEventListener('scroll', _trlPopPlace, true);
     }
     /* The phone's sheet: the grid at full width, a row picks that version; Close, Escape or a tap outside closes it and

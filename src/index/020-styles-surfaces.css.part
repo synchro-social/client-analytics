@@ -1903,7 +1903,7 @@
         .trl-prod-line .trl-prod-words { display: flex; flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
         .trl-prod-w { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
         .trl-prod-w b { color: var(--text-primary); font-weight: 700; }
-        .trl-prod-w[data-l="Tweaks Needed"] { color: var(--cal-status-tweaks-needed-fg); }
+        .trl-prod-w[data-l="Tweaks Needed"] { color: var(--text-primary); }
         /* Step 4: the card-wide trial strip, the selected version's part pills and the grid (plan 3.1, 4). */
         .trl-v2 { display: grid; gap: 7px; width: 100%; min-width: 0; }
         .trl-strip { display: grid; gap: 5px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--field-bg); min-width: 0; }
@@ -1917,7 +1917,7 @@
         .trl-strip-menu:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
         .trl-v2 .trl-strip-lbl { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
         .trl-strip-pop .trl-strip-note { padding: 8px 11px 6px; font-size: 12px; line-height: 1.4; color: var(--text-secondary); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
-        .trl-strip-pop .trl-strip-note[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
+        .trl-strip-pop .trl-strip-note[data-tone="warn"] { color: var(--text-primary); }
         .trl-strip-pop .trl-sbtn { height: auto; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 0; background: none; white-space: normal; text-align: left; }
         /* Supervisor, 17 Nov: the strip's menu reads in sentence case ("Schedule", "Start trial"), never the house menu's capitals. */
         .trl-strip-pop .trl-sbtn, .trl-strip-pop .trl-sbtn-why { text-transform: none; letter-spacing: 0; }
@@ -1946,7 +1946,7 @@
         .trl-sbtn-primary:not([disabled]) { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .trl-sbtn-trial:not([disabled]) { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); border-color: transparent; }
         .trl-strip-line { font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
-        .trl-strip-line[data-tone="warn"] { color: var(--cal-status-tweaks-needed-fg); }
+        .trl-strip-line[data-tone="warn"] { color: var(--text-primary); }
         .trl-parts { display: grid; gap: 4px; }
         .trl-grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
         .trl-grid th, .trl-grid td { padding: 3px 4px; text-align: left; border-top: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1956,8 +1956,11 @@
         .trl-grid-v { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text-primary); cursor: pointer; max-width: 100%; }
         .trl-grid-v:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; border-radius: 3px; }
         .trl-grid-life { font-size: 9.5px; font-weight: 600; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
-        .trl-grid td[data-l="approved"] { color: var(--cal-status-approved-fg); }
-        .trl-grid td[data-l="tweaks-needed"] { color: var(--cal-status-tweaks-needed-fg); font-weight: 700; }
+        /* Trialcheck3: words that sit on the page's own surface take the theme's text colour. The status palette's -fg is the
+           text for a bright pill (near black in both themes), so in the dark theme these read black on dark: the grid's OK
+           and Tweaks, the Trial line's warning, and Production's Trial label and Tweaks word. */
+        .trl-grid td[data-l="approved"] { color: var(--text-primary); }
+        .trl-grid td[data-l="tweaks-needed"] { color: var(--text-primary); font-weight: 700; }
         .trl-grid-a { margin-left: 2px; color: var(--text-muted); font-size: 9.5px; }
         .trl-tabs.trl-tabs-row { display: flex; gap: 18px; padding: 0 2px; margin: 2px 0 6px; border-bottom: 1px solid var(--border); }
         .trl-tabs.trl-tabs-row .trl-tab { height: 32px; font-size: 13px; }
@@ -1986,14 +1989,14 @@
         .trl-sheet .trl-grid { font-size: 13px; }
         .trl-sheet .trl-grid th, .trl-sheet .trl-grid td { padding: 8px 6px; }
         /* Step 7 (plan 4.3): the grid in a small popover on Month and Week. */
-        .trl-mk-pop { position: fixed; z-index: 1150; width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--shadow-md); pointer-events: none; }
+        .trl-mk-pop { position: fixed; z-index: 1150; width: 310px; max-width: calc(100vw - 16px); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--shadow-md); pointer-events: none; }
         .trl-mk-pop[hidden] { display: none; }
         .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }
         /* Trialcheck 1 (19 Nov): on another version's tab the Call to action is that version's (189 _trlDress), and the
            card's Alt caption keeps its room without being offered (no shift between tabs). */
-        .cal-card.trl-other .cal-fld-cta:not(.trl-cta-in) { display: none; }
-        .cal-card.trl-other .cal-altcap-add { visibility: hidden; }
+        .cal-card.trl-other:not(.trl-old) .cal-fld-cta:not(.trl-cta-in) { display: none; }
+        .cal-card.trl-other:not(.trl-old) .cal-altcap-add { visibility: hidden; }
         /* Trialcheck 10: a version's filled caption box says how to get a newly generated one. */
         .trl-cap-hint { display: none; position: absolute; top: 7px; right: 9px; font-size: 10.5px; color: var(--text-muted); pointer-events: none; }
         .trl-cap-view .trl-cap-in:not(:placeholder-shown):not(:focus) ~ .trl-cap-hint { display: block; }
@@ -2169,7 +2172,7 @@
         .trl-prod-fix { white-space: nowrap; justify-self: end; }
         /* Step 5b part 2: the list row's and the issue page's version words. */
         .trl-prod-roww { display: inline-flex; align-items: center; gap: 4px 8px; margin-left: 8px; min-width: 0; overflow: hidden; white-space: nowrap; flex: 0 1 auto; }
-        .trl-prod-rowl { font-size: 11px; font-weight: 700; color: var(--cal-status-scheduled-fg); }
+        .trl-prod-rowl { font-size: 11px; font-weight: 700; color: var(--text-primary); }
         .trl-prod-roww .trl-prod-w { font-size: 11px; }
         .trl-prod-props { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-left: 26px; }
         .trl-prod-more { display: none; font-size: 11px; color: var(--text-secondary); }
