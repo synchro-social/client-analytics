@@ -11,7 +11,15 @@ its own rule files (`test/helpers/trialcheck-lib.js`). Real headless Chromium an
 
 **Live, read only:** the repo's own read-only walk (`scripts/trial-v4-review-live-walk.js`: this build served locally
 against the live backend, the test client only, every write blocked in the browser) and two read-only database
-questions about the test client's trial cards. Nothing was written to the live backend.
+questions about the test client's trial cards. Nothing was written to the live backend. The client link opened a
+trial card and showed its three versions at both widths in both engines, every run, with no page error.
+
+**Open from that live walk, cause not found, not from this change:** the SMM's Review tab at 1440 was not drawn within
+the walk's wait in 4 of 9 runs of this build and in 1 of 5 runs of the build before it (at 390 it was drawn every
+time), and Kasper's Review Session was drawn in few runs of either build. No page error was recorded in a miss. A copy
+of the walk with a diagnostic added never missed, so what the page showed in a miss was not captured. The offline
+suites do not show it. It may be the walk's own wait, or a slow read on the live page; it needs a look by someone
+signed in.
 
 ## What was walked
 
@@ -87,7 +95,21 @@ card; if seen, decide whether the pick also marks the caption Posted and Clear p
 
 ## Not checked
 
+- The fixes themselves in live use: nothing was written to the test client, and this branch is not deployed.
 - A live pick, Clear, Schedule or Start (see above), the morning auto-start, Slack notices, the real caption generator
   and the real Frame.io folder list.
 - Signed in as Kasper or as an editor (their refusals are the function's own).
+- Kasper's second layout (the three parts side by side) was not walked by hand in this pass; its own suites ran and pass.
 - Dark mode, and a card on the old rules.
+
+## Test runs on the branch (the final build)
+
+- New: `test/trialcheck2-card-browser.js` 37 of 37 (27 failed before the fixes) and `test/trialcheck2-review-browser.js`
+  32 of 32 (12 failed before), in Chromium and in WebKit.
+- All 54 trial browser suites and `prod-write-gateway-browser` pass in Chromium; the first audit's two suites,
+  `trial-minimal-card-browser` and `trial-step4-production-browser` also in WebKit.
+- 35 review-page browser suites: 32 pass; `review-stage-gauntlet3-browser` passes its 1,014 Chromium and WebKit checks
+  and stops for want of Firefox here; `review-stage-client-layout-browser` (2) and `review-stage-staff-layout-browser`
+  (4) fail the same way on the branch before this change (the view toggle's place in Month).
+- `npm test`: 830 of 832 in the run; `truth-sync` failed only because the clone was shallow (540 of 540 with the full
+  history), and `write-refusal-browser-codes` was red before this change.
