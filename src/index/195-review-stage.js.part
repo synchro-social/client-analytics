@@ -1105,10 +1105,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .pn-d .b-ok:not(.split>.b-ok){white-space:normal;text-align:left;line-height:1.15;height:auto;min-height:38px;font-size:.8rem}
 .pn-d .dwrap .compose{width:100%}
 .pn-d .cmp-foot{flex-wrap:wrap}
-/* Trialcheck3: in a narrow part column (the second layout at 1440) Cancel and Ask for change stood on one line 28px wider
+/* Audit of 20 Nov (OPEN_REPAIRS 734): in a narrow part column (the second layout at 1440) Cancel and Ask for change stood on one line 28px wider
    than the box, past the card's edge. They take a line each when they do not fit. */
 .pn-d .cmp-foot .btns{flex-wrap:wrap;justify-content:flex-end;max-width:100%;min-width:0}
-/* Trialcheck3: a trial version's "Approve A's thumbnail" has no caret beside it, so it fell in the row's first column (the
+/* Audit of 20 Nov (OPEN_REPAIRS 734): a version's own "Approve A's thumbnail" has no caret beside it, so it fell in the row's first column (the
    Frame icon's, 34px) and its words ran out of it on three lines. It takes the first two columns, on one line. */
 .pn-d .dec:has(>.b-ask)>.b-ok[data-okp]{grid-column:1 / span 2;grid-row:1;justify-self:start;max-width:100%;min-width:0;height:auto;min-height:38px;padding:5px 8px;gap:5px;font-size:.72rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pn-d .elsew{margin:0 0 6px}
