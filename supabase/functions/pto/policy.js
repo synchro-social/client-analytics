@@ -115,6 +115,10 @@ export function ptoFixedHolidays(year) {
     return { name: name, date: iso(date), observed_date: iso(observed(date)) };
   }
 
+  // Years in which the team takes its Thanksgiving day off on another day. 2026: moved from Thursday 26 Nov to
+  // Friday 27 Nov at the team's request, approved by Kasper on 20 Nov 2026.
+  /** @type {Record<number, string>} */
+  const THANKSGIVING_OBSERVED_OVERRIDE = { 2026: "2026-11-27" };
   const novemberFirst = new Date(Date.UTC(y, 10, 1));
   const thanksgivingDay = 1 + ((4 - novemberFirst.getUTCDay() + 7) % 7) + 21;
   const thanksgiving = new Date(Date.UTC(y, 10, thanksgivingDay));
@@ -122,7 +126,7 @@ export function ptoFixedHolidays(year) {
   return [
     fixed("New Year's Day", 1, 1),
     fixed("Independence Day", 7, 4),
-    { name: "Thanksgiving", date: iso(thanksgiving), observed_date: iso(thanksgiving) },
+    { name: "Thanksgiving", date: iso(thanksgiving), observed_date: THANKSGIVING_OBSERVED_OVERRIDE[y] || iso(thanksgiving) },
     fixed("Christmas Eve", 12, 24),
     fixed("Christmas Day", 12, 25),
   ];
