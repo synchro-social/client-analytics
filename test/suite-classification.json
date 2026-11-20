@@ -371,6 +371,7 @@
     "index-split.js",
     "instagram-upload-source.js",
     "instagram-facebook-crosspost.js",
+    "post-caption-format.js",
     "instagram-networks.js",
     "intake-created-status-server-guard.js",
     "intake-not-assigned.js",
@@ -1658,6 +1659,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the TikTok / Instagram switch and a full Instagram post through the mocked instagram-upload function.",
       "reproduce": "node test/instagram-platform-switch-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "post-caption-format-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a caption keeps its exact lines and spaces from the Calendar card's box, through a paste with Windows line endings, From Content Calendar and a draft reload, to the create request on both sides, and that a TikTok photo post with line breaks says TikTok can show one paragraph.",
+      "reproduce": "node test/post-caption-format-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
