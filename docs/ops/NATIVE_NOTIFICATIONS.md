@@ -53,6 +53,9 @@ after the September fill, so every later client blocked. Once
 profile (`client_profiles.creative_channel_id`, written by the Slack finalizer
 and the Clients tab) fills it by itself; never write the `clients` column by
 hand. `select * from public.client_creative_channel_drift_v1` must return no row.
+A held intent that will never be sent is closed as `skipped`, not left `blocked`
+(`migrations/2026-11-20-notification-backlog-close.sql`, OPEN_REPAIRS 736, closed
+everything held before 2026-11-20 16:35 UTC with `backlog_closed_not_sent`).
 
 The source includes dormant five-minute GitHub Actions sender and monitor jobs:
 `native-notification-sender.yml` and `native-notification-monitor.yml`. They remain
