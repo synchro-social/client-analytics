@@ -324,6 +324,30 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _confirmLayer() {
         if (typeof svLayerOverlay !== 'function' || _isClientLink) return;
         svLayerOverlay('confirm', '#confirmOverlay', '#confirmOverlay .confirm-box', () => dismissConfirm(), { openClass: 'active' });
+        _confirmTakeFocus();
+    }
+    /* Trialcheck3 (20 Nov): the box left the keyboard focus on the page behind it, so Tab walked the card first and
+       Enter pressed the button that had opened the box again. The box itself takes the focus (not a button: a key held
+       down must never answer the question), and Tab stays among its controls. Someone typing in a text box keeps their
+       place: a notice that arrives by itself never takes the keys from them. */
+    function _confirmTakeFocus() {
+        const box = document.querySelector('#confirmOverlay .confirm-box');
+        if (!box) return;
+        const at = document.activeElement;
+        if (at && at !== document.body && (/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) || at.isContentEditable)) return;
+        if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+        try { box.focus({ preventScroll: true }); } catch (e) {}
+        if (box._confirmKeys) return;
+        box._confirmKeys = true;
+        box.addEventListener('keydown', (e) => {
+            if (e.key !== 'Tab') return;
+            const all = [...box.querySelectorAll('button, input, a[href]')].filter(b => !b.disabled && b.getClientRects().length);
+            if (!all.length) return;
+            const i = all.indexOf(document.activeElement);
+            e.preventDefault();
+            const t = all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length] || all[0];
+            try { t.focus(); } catch (_e) {}
+        });
     }
     function dismissConfirm() {
         if (typeof svLayerRelease === 'function') svLayerRelease('confirm', { focus: true });

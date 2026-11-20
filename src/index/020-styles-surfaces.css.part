@@ -1848,6 +1848,10 @@
         .cal-link-post .trl-sw-slot:hover .trl-sw, .cal-link-post .trl-sw-slot:focus-visible .trl-sw { background: color-mix(in srgb, var(--text-secondary) 70%, transparent); transform: scale(1.08); }
         .cal-link-post .trl-sw-slot.on:hover .trl-sw, .cal-link-post .trl-sw-slot.on:focus-visible .trl-sw { background: color-mix(in srgb, var(--sv-slot-video-fg) 80%, var(--text-primary)); }
         .cal-link-post .trl-sw-slot:focus-visible { outline: none; }
+        /* Trialcheck3: the keyboard focus on the Trial switch and on a part pill showed nothing (or only a larger knob). */
+        .cal-link-post .trl-sw-slot:focus-visible .trl-sw { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--focus-ring); }
+        .cal-fld-substatus-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .confirm-box:focus { outline: none; }
         .cal-link-post .trl-sw-word { margin-right: 5px; font-size: 10px; font-weight: 600; white-space: nowrap; color: var(--text-muted); }
         .cal-link-post .trl-chev svg { width: 10px; height: 10px; transition: transform .15s; }
         .cal-link-post.trl-open .trl-chev svg { transform: rotate(180deg); }

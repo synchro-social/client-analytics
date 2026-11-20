@@ -300,6 +300,32 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             isOpen: () => !!_calOpenStatusMenu,
             close: () => _calCloseStatusMenu(),
         });
+        _calStatusMenuKeys(value);
+    }
+    /* Trialcheck3 (20 Nov): a menu opened from its button with the keyboard could not be entered with it: the focus
+       stayed on the button, Arrow down did nothing and Tab went on to the next control of the card, so nothing in the
+       menu (a status, Schedule, Start trial, Pick the winner, Drop) could be chosen without a mouse. Arrow down or up on
+       the button moves into the menu; inside it Up, Down, Home and End move between the items that can be pressed, and
+       Tab closes it and goes on from the button. Escape and the return of focus are the layer's (041). */
+    function _calStatusMenuKeys(value) {
+        const menu = value && value.el, trig = value && value.triggerEl;
+        if (!menu || !menu.addEventListener || menu._calKeys) return;
+        menu._calKeys = true;
+        const items = () => [...menu.querySelectorAll('button, [role="menuitem"], [role="menuitemradio"], a[href]')].filter(b => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length);
+        const go = (i) => { const all = items(); if (!all.length) return; const t = all[(i + all.length) % all.length]; try { t.focus({ preventScroll: true }); } catch (e) {} };
+        const onTrig = (e) => {
+            if (!_calOpenStatusMenu || _calOpenStatusMenu.el !== menu) { try { trig.removeEventListener('keydown', onTrig); } catch (_e) {} return; }
+            if (e.key === 'ArrowDown') { e.preventDefault(); go(0); } else if (e.key === 'ArrowUp') { e.preventDefault(); go(-1); }
+        };
+        if (trig && trig.addEventListener) trig.addEventListener('keydown', onTrig);
+        menu.addEventListener('keydown', (e) => {
+            const all = items(), at = all.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); go(at + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); go(at < 0 ? -1 : at - 1); }
+            else if (e.key === 'Home') { e.preventDefault(); go(0); }
+            else if (e.key === 'End') { e.preventDefault(); go(-1); }
+            else if (e.key === 'Tab') { e.preventDefault(); _calCloseStatusMenu(); }
+        });
     }
     /* The slug becomes a CSS class suffix, so every character that is illegal
        in a class name has to collapse to a dash: "N/A" would otherwise emit

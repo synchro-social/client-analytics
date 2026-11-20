@@ -1186,8 +1186,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _trlTabPick[pid] = letter;
         // Step 6: the Notes switch follows the tab on a v2 card (unless it is on Whole post).
         if (_trlNotesCur[pid] !== TRL_NOTES_WHOLE && _trlNotesCur[pid] !== letter) { _trlNotesCur[pid] = letter; _trlNotesChanged(pid); }
+        // Trialcheck3: the tab row is rebuilt by the draw; a tab chosen with the keyboard keeps the focus (it fell to the page).
+        const from = document.activeElement, kept = !!(from && from.classList && from.classList.contains('trl-tab'));
         _trlRepaintField(pid);
         _trlDress(pid);
+        const back = () => {
+            const at = document.activeElement;
+            if (at && at !== document.body && at.isConnected) return;
+            const t = [...document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-tabs .trl-tab.on')].filter(x => x.getClientRects().length).pop();
+            if (t) try { t.focus({ preventScroll: true }); } catch (e) {}
+        };
+        if (kept) { back(); setTimeout(back, 0); setTimeout(back, 60); }
     }
 
     /* ---- Trial version card, step 4 (plan 3.1, 3.4, 4): the card-wide trial strip, the selected version's part pills
@@ -1924,7 +1933,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                this page's picture of the card may be old: someone dropped the version, picked the winner or switched
                the trial off in another window. Before, only `conflict` read the card again, so a tab told "A winner
                is already picked" went on showing the running trial. */
-            if (e && (e.code === 'conflict' || (e.status >= 400 && e.status < 500 && !e.transient))) await _trlFresh(post).catch(() => null);
+            let now = null;
+            if (e && (e.code === 'conflict' || (e.status >= 400 && e.status < 500 && !e.transient))) now = await _trlFresh(post).catch(() => null);
+            // Trialcheck3: the function answers "on trial" for a version that won or lost too; with the winner now read,
+            // the refusal says so (it said "out on trial" of a trial that had ended).
+            if (e && e.code === 'version_on_trial' && now && now.winner_letter) e = { code: 'winner_picked' };
             _trlSay(e, what);
             return null;
         } finally {
@@ -2325,12 +2338,36 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
         if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
     }
+    /* Trialcheck3: words left in a version's box whose version is no longer one to write to, because the card changed in
+       another window while they were typed. Before, the save sent nothing and said nothing, and the old tabs stayed up.
+       The version became the card: its words are the card's now, saved by the card save. The trial was switched off, or
+       the version is gone: the words are kept on this page (they come back in the version's box, marked Not saved, if
+       it returns) and the person is told why. Either way the card is drawn again as it now is. */
+    function _trlOrphanSave(el, pid, letter, key, value, v, post) {
+        const saved = String((v ? (v.on_card ? post[key] : v[key]) : '') || '').trim();
+        const redraw = () => { try { if (document.activeElement === el) el.blur(); } catch (e) {} try { _calRenderBody({ preserveScroll: true }); } catch (e) {} };
+        if (!post || !value || value === saved) { setTimeout(redraw, 0); return null; }
+        const name = key === 'cta' ? 'call to action' : 'caption';
+        if (v && v.on_card) {
+            return _trlSetCardFields(post, { [key]: value }, [key]).then(done => {
+                if (done) showToast('Version ' + letter + ' is now the card: saved as the card\'s ' + name);
+                else showNotify('Version ' + letter + '\'s ' + name + ' was not saved', 'Version ' + letter + ' became the card in another window, and the card did not save. Your words are still in the card\'s ' + name + ' box.');
+                return done;
+            });
+        }
+        _trlUnsavedSet(pid, letter, key === 'cta' ? 'cta' : 'caption', value);
+        const shape = _trlShape(post);
+        showNotify('Version ' + letter + '\'s ' + name + ' was not saved', (shape && shape.enabled ? 'Version ' + letter + ' was taken off this card in another window.' : 'Trial reels was turned off for this card in another window.')
+            + ' Your words are kept on this page: they come back in Version ' + letter + '\'s box, marked Not saved, if it is brought back.');
+        setTimeout(redraw, 0);
+        return null;
+    }
     function svTrialCtaSave(el) {
         const pid = el.dataset.pid, letter = el.dataset.letter;
         const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
         const value = String(el.value || '').trim();
         if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.cta) || ''); if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        if (!v || v.on_card) return;
+        if (!v || v.on_card) return _trlOrphanSave(el, pid, letter, 'cta', value, v, post);
         if (value === String(v.cta || '').trim()) { if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
         // Leaving the field with the same words that already failed is not a new try (no second pop-up): Try again is.
         const againC = el.dataset.retry === '1'; delete el.dataset.retry;
@@ -2349,7 +2386,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const value = String(el.value || '').trim();
         // Nothing changed: nothing is redrawn (Escape puts the words back in place).
         if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.caption) || ''); if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        if (!v || v.on_card) return;
+        if (!v || v.on_card) return _trlOrphanSave(el, pid, letter, 'caption', value, v, post);
         if (value === String(v.caption || '').trim()) { if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
         const again = el.dataset.retry === '1'; delete el.dataset.retry;
         if (!again && _trlUnsavedOf(pid, letter, 'caption') === value) return;
@@ -2906,6 +2943,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_trlNotesCur[post.id] === TRL_NOTES_WHOLE && _trlNotesV2(post)) return vs.find(x => x.on_card) || vs[0];
         const had = vs.find(v => v.letter === _trlNotesCur[post.id]);
         if (had) return had;
+        // Trialcheck3: the version Notes was on is gone (dropped elsewhere). Notes goes to Whole post, never to another
+        // version: a note being written would otherwise be sent under that other version's name.
+        if (_trlNotesCur[post.id] && _trlNotesV2(post)) { _trlNotesCur[post.id] = TRL_NOTES_WHOLE; return vs.find(x => x.on_card) || vs[0]; }
         // v2: the version selected on the card's tab, else the one on the card.
         const tab = _trlNotesV2(post) ? _trlTabsSel(post, _trlShape(post)) : null;
         const v = (tab && vs.find(x => x.letter === tab.letter)) || vs.find(x => x.on_card) || vs[0];
