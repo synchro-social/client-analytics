@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Held team updates (session Slackheld, 2026-11-20): cause found, fix built, MR open, migration not applied
+
+- **What was wrong (OPEN_REPAIRS 735):** status updates and comments for every client added since September were stored and never sent (280 held on 20 Nov, one client alone 191). The sender reads the creative channel from `clients`, the finalizer and the Clients tab write it to the profile, and nothing copied one to the other.
+- **Built, not applied:** `migrations/2026-11-20-creative-channel-notification-copy.sql` makes the profile fill the other copy by itself and catches up the four clients missing it. No function changes. Once applied, new updates for those clients go out; the held ones stay held.
+- **Waiting on the supervisor:** what to do with the 280 held ones (recommended: do not post them, close them as finished; that needs one more small migration, see 735).
+
 ## Latest (session Trialcheck2, 2026-11-20): trial version card, second audit, built on branch `trialcheck2`, no MR yet
 
 - **Built (OPEN_REPAIRS 732), not merged, not checked live:** on top of MR 47. A caption, a call to action or a pasted link typed for a version stays in its box when its save fails ("Not saved. Try again"); before, it was wiped. On the client link, a change typed for Version B and not sent comes back on Version B after a reload; before, it came back aimed at Version A. A tab refused because the card changed elsewhere reads the card again. Smaller: the Video row's hover words, the version's name inside the change box, five tabs fitting the phone.
@@ -1403,6 +1409,10 @@ here with where it stopped, so it can be restarted.
      Linear rescue, which is no longer needed.
    - **Stop Slack channels being missed**: a client's channel lives in two
      places; have the profile fill the notification setting automatically.
+     Built 20 Nov 2026 (OPEN_REPAIRS 735,
+     `migrations/2026-11-20-creative-channel-notification-copy.sql`), not
+     applied yet. Until it is, every client added since September has its
+     team updates held, not sent.
    - **Move everything else off Google Sheets, SMMs included** (owner
      2026-09-27 and 09-28, "a story for another day"). Analytics is item 1.
 

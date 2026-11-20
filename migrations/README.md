@@ -8,6 +8,14 @@ executes these files (see `README.md` › Repository layout).
 
 ## How to read this folder
 
+- **`2026-11-20-creative-channel-notification-copy.sql`** is source-only until
+  the supervisor applies it (OPEN_REPAIRS 735). A client's creative channel is
+  copied from the profile to `clients.creative_channel_id`, the column the
+  notification writers read and nothing else filled: one trigger on the
+  profile, one on a new `clients` row, one catch-up, and the owner-only view
+  `client_creative_channel_drift_v1` that must stay empty. No function needs
+  it (cope marker). `test/creative-channel-notification-copy.js` measures it.
+
 - **`2026-11-17-hiring-video-optional.sql`** is source-only until applied
   (OPEN_REPAIRS 726). The applicant video becomes optional: it patches
   `hiring_capture_application_v1` from its live definition at three anchored

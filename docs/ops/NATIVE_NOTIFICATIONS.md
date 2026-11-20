@@ -47,6 +47,12 @@ active client lacks a valid `clients.creative_channel_id`; they are not
 discarded. **Corrected 2026-09-18:** that destination used to be read from
 `clients.slack_channel_id`, which holds the SHARED client channel; see
 `migrations/2026-09-18-notification-creative-channel.sql`.
+**Added 2026-11-20 (OPEN_REPAIRS 735):** nothing wrote `clients.creative_channel_id`
+after the September fill, so every later client blocked. Once
+`migrations/2026-11-20-creative-channel-notification-copy.sql` is applied, the
+profile (`client_profiles.creative_channel_id`, written by the Slack finalizer
+and the Clients tab) fills it by itself; never write the `clients` column by
+hand. `select * from public.client_creative_channel_drift_v1` must return no row.
 
 The source includes dormant five-minute GitHub Actions sender and monitor jobs:
 `native-notification-sender.yml` and `native-notification-monitor.yml`. They remain
