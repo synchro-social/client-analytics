@@ -335,7 +335,7 @@ async function v2HistoryFromLedger() {
 const CARD = [
   constLine('CAL_STATUSES'), constLine('CAL_COMPONENTS'), constLine('COMP_LABELS'), constLine('CAL_REVIEW_COMPONENTS'),
   must('_calNormStatus'), must('_calCommentsFor'), must('_kasperCompReviewable'), must('_calUrgentSameRound'),
-  maybe('_calKasperUrgentComp'), must('_calKasperUrgentActive'), must('_calUrgentSentForCurrentRound'), must('_calUrgentButtonHtml'),
+  maybe('_calKasperUrgentComp'), must('_calKasperUrgentActive'), must('_calKasperUrgentStamp'), must('_calUrgentSentForCurrentRound'), must('_calUrgentButtonHtml'),
   must('_calApplyUrgentButtonState'),
   must('_kasperUndecidedComps'), maybe('_kasperClock'), maybe('_kasperReturnInfo'), maybe('_kasperReturnLineHtml'),
   maybe('_kasperUrgentTagHtml'), maybe('_kasperFailureText'), maybe('_kasperRenderSaveAlerts'), maybe('_kasperCardAlertHtml'),
@@ -681,7 +681,7 @@ async function alertsAreSavedWhenSetAndWhenAcknowledged() {
 async function localMarksExpireAndUrgentWins() {
   const fns = [constLine('KASPER_LOCAL_FLAG_MS'), constLine('CAL_STATUSES'), constLine('CAL_COMPONENTS'), constLine('CAL_REVIEW_COMPONENTS'),
     must('_calNormStatus'), must('_calCommentsFor'), must('_kasperCompReviewable'), must('_calUrgentSameRound'), must('_calKasperUrgentComp'), must('_calKasperUrgentActive'),
-    must('_kasperLocalFlagLive'), must('_kasperUrgentSupersedes'), must('_kasperUndecidedComps'), must('_kasperFinishedAt'), must('_kasperIsFinished')].join('\n\n');
+    must('_kasperLocalFlagLive'), must('_calKasperUrgentStamp'), must('_kasperUrgentSupersedes'), must('_kasperUndecidedComps'), must('_kasperFinishedAt'), must('_kasperIsFinished')].join('\n\n');
   const s = { Date, Object, Array, String, isFinite, Math, JSON, _calComponentsFor: () => ['video', 'graphic', 'caption'], _calCompLinked: () => true,
     _kasperState: { dismissed: {}, closed: {} } };
   vm.createContext(s); vm.runInContext(fns, s);

@@ -1,8 +1,9 @@
 import { hideToast, showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { CAL_STATUSES, _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb, _calFmtDateShort, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
@@ -482,6 +483,59 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const part = _TRL_V2_PART[comp];
         return shape.versions.some(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits[stage]
             && (comp === 'video' || (v.parts && v.parts[part] === _TRL_V2_WORD[stage])));
+    }
+    /* The urgent ping to Kasper on a v2 trial card (OPEN_REPAIRS 738). A normal card's Ping Kasper button sits on a
+       status pill at Kasper Approval and its marker is saved in the card's own columns. A v2 trial card has neither: its
+       pills are a version's, and its own status is a placement value the card writers will not hang a marker on. So who
+       waits on Kasper is read from the versions (trial-reels says it: kasper_ping.waits, the letters), and the marker
+       is kept by trial-reels (action kasper_ping), which also says while it is still live.
+       null on every other card and while unread (the caller keeps today's reading of the card's columns);
+       { waits, letters, parts, live, at, by } on a v2 trial card with no winner. A function from before the marker
+       sends no kasper_ping: who waits is then read from each version's own waits, and no ping is live. */
+    function svTrialKasperPing(post) {
+        if (!post || !post.id || !_trlStaffOn(post)) return null;
+        const slug = _trlSlug(post.client || calState.client), e = slug && _trlCards[slug];
+        const shape = e && e.cards && e.cards[post.id];
+        if (!shape || !shape.enabled || shape.rules !== 'v2' || !Array.isArray(shape.versions) || shape.winner_letter) return null;
+        const kp = shape.kasper_ping && typeof shape.kasper_ping === 'object' ? shape.kasper_ping : null;
+        const letters = kp && Array.isArray(kp.waits) ? kp.waits.map(String)
+            : shape.versions.filter(v => v.status !== 'dropped' && !v.client_pass_at && v.waits && v.waits.kasper).map(v => String(v.letter));
+        const live = !!(kp && kp.live && letters.length);
+        return { waits: letters.length > 0, letters, parts: kp && Array.isArray(kp.parts) ? kp.parts.map(String) : [],
+            live, at: live ? String(kp.at || '') : '', by: live ? String(kp.by || '').trim() : '' };
+    }
+    // "Version A", "Version A and B", "Version A, B and C": the versions a ping names.
+    function svTrialVersionsSay(letters) {
+        const l = (letters || []).map(String);
+        if (!l.length) return '';
+        return 'Version ' + (l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+    }
+    /* Asked before the message goes out: the card read again, so a ping is never sent for a version Kasper has
+       already answered, or twice from two windows. Throws with words a person can read; nothing is sent then. */
+    async function svTrialPingCheck(client, post) {
+        const slug = _trlSlug(client || post.client || calState.client);
+        let json = null;
+        try { json = await svTrialCall({ action: 'read', client: slug, post_id: post.id }); }
+        catch (e) { throw new Error('The card could not be read just now.'); }
+        const e = _trlCards[slug] || (_trlCards[slug] = { at: Date.now(), cards: {}, promise: null });
+        if (json && json.versions) e.cards[post.id] = Object.assign({}, e.cards[post.id] || {}, { enabled: true, winner_letter: json.winner_letter || null }, json);
+        else if (json && json.enabled === false) delete e.cards[post.id];
+        const now = svTrialKasperPing(post);
+        _trlRepaintStatus(post.id);
+        if (!now || !now.waits) throw new Error('No version of this card is waiting on Kasper any more.');
+        if (now.live) throw new Error('Kasper was already pinged for this card.');
+        return now;
+    }
+    /* After the message went out: the marker, kept by trial-reels. Throws when it could not be saved (the caller says
+       the Sent state may not last); the card's trial strip is redrawn either way. */
+    async function svTrialPingMark(client, pid, by) {
+        const slug = _trlSlug(client || calState.client);
+        try {
+            const json = await svTrialCall({ action: 'kasper_ping', client: slug, post_id: pid, by: String(by || '') });
+            const e = _trlCards[slug] || (_trlCards[slug] = { at: Date.now(), cards: {}, promise: null });
+            if (json && json.versions) e.cards[pid] = Object.assign({}, e.cards[pid] || {}, { enabled: true, winner_letter: json.winner_letter || null }, json);
+            return json;
+        } finally { _trlRepaintStatus(pid); }
     }
     // The staff list of one client, shared with the review page: { at, cards } once read (a failed read has no cards).
     function svTrialListShared(slug, force) {
@@ -1364,7 +1418,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Only a line that needs someone stays on the card (a hold, a refusal, a step that did not finish, the client's
         // OK awaited, the trial's end); what the strip's actions would say goes in its menu.
         const loud = tone === 'warn' || /^Waiting for the client|did not finish|being (made|cleared)|ended without/.test(line);
-        const strip = _trlStripHtml(pid, 'Trial · ' + live.length + (live.length === 1 ? ' version' : ' versions'), pill, acts, line, tone, loud);
+        /* Ping Kasper (OPEN_REPAIRS 738), as on a normal card: the same button, on each pill of the version on screen
+           that reads Kasper Approval. When the version on screen has none and another version waits on him, the one
+           button stands at the end of the strip's line instead, so the ping is always within reach. One marker for the
+           card: every copy of the button reads Sent once he is pinged. */
+        const ping = _kasperUrgentPingOn(post.client || calState.client) ? svTrialKasperPing(post) : null;
+        const pingOn = !!(ping && ping.waits);
+        const pingOnPill = pingOn && !!sel && TRL_PARTS.some(([part]) => _trlPartWord(sel, part) === 'Kasper Approval');
+        const pingBtn = cls => _calUrgentButtonHtml(p, '_calSendKasperUrgentSlack', post, cls, true, 'kasper');
+        const strip = _trlStripHtml(pid, 'Trial · ' + live.length + (live.length === 1 ? ' version' : ' versions'),
+            pill + (pingOn && !pingOnPill ? pingBtn('trl-strip-urgent') : ''), acts, line, tone, loud);
         // The selected version's part pills (3.1): each opens its own menu (stops at Approved); an inherited part says it
         // follows Version A's and is changed on Version A (or given its own on the card).
         const sl = sel ? _calEscAttr(sel.letter) : '';
@@ -1374,12 +1437,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // said by the hover and the accessible name only, never squeezed into the pill.
             const shown = word;
             const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({ card_status: word }, sel)) && !['dropped', 'lost', 'winner'].includes(sel.status);
-            return '<div class="cal-fld-substatus-wrap trl-part" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + _calStatusSlug(word) + '"'
+            const urgent = pingOnPill && word === 'Kasper Approval';
+            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + _calStatusSlug(word) + '"'
                 + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
                 + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
                 + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
                 + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
-                + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button></div>';
+                + '<span class="cal-fld-substatus-label">' + _calEsc(shown) + '</span></button>' + (urgent ? pingBtn('') : '') + '</div>';
         }).join('') + '</div>' : '';
         // The grid (section 4): every live version's parts at once; a row selects that version's tab. Short words, never
         // colour alone; "·A" marks a part that follows Version A.
@@ -2959,16 +3023,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        TRL_NOTES_WHOLE, svTrialCapKey, svTrialCapSave, svTrialCtaKey, svTrialCtaSave, svTrialClear, svTrialDrop, svTrialEdit, svTrialEnd,
-        svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet, svTrialGridSheetClose,
-        svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList, svTrialImportOpen,
-        svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut, svTrialNotesPick, svTrialOffPick,
-        svTrialOpen, svTrialPencil, svTrialPartMenu, svTrialPartPick, svTrialPick, svTrialPickMenu, svTrialPickV2,
-        svTrialAddMenu, svTrialThumbEdit, svTrialSchedule, svTrialStart, svTrialStatusMenu, svTrialStatusPick, svTrialSwapFinish,
-        svTrialSwapPutBack, svTrialStripAct, svTrialStripMenu, svTrialTab, svTrialToggle, svTrialUnsavedRetry, svTrialVersionsMenu, svTrialVersionsPick
+        TRL_NOTES_WHOLE, svTrialAddMenu, svTrialCapKey, svTrialCapSave, svTrialCtaKey, svTrialCtaSave,
+        svTrialDrop, svTrialEdit, svTrialFieldEdit, svTrialFieldKey, svTrialFieldSave, svTrialGridSheet,
+        svTrialGridSheetClose, svTrialImportAdd, svTrialImportBack, svTrialImportClose, svTrialImportList,
+        svTrialImportOpen, svTrialImportPick, svTrialLinkKey, svTrialLinkSave, svTrialNewCut,
+        svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPencil,
+        svTrialPick, svTrialPickV2, svTrialStatusMenu, svTrialStatusPick, svTrialStripAct, svTrialStripMenu,
+        svTrialTab, svTrialThumbEdit, svTrialToggle, svTrialUnsavedRetry, svTrialVersionsMenu,
+        svTrialVersionsPick
     });
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
+  svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
   svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
 };

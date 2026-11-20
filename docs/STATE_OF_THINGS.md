@@ -18,6 +18,13 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Fix-trialping, 2026-11-20): Ping Kasper is back on a trial card, fix built, MR open, one small migration not applied
+
+- **What was wrong (OPEN_REPAIRS 738):** a trial card shows a version's pills in place of the card's own, and the Ping Kasper button only ever stood on the card's own pills, so a trial card had none. Its "sent" marker could not have been saved either: both card writers drop it unless the card's own status is Kasper Approval, which a trial card's often is not.
+- **Built, MR open, not merged:** the button is on the pills of the version on screen that read Kasper Approval, as on a normal card; when another version is the one waiting, it stands at the end of the trial line. The message names the versions that wait. The marker is kept by `trial-reels` (new action `kasper_ping`), so Kasper's Urgent section holds the card until he has answered what the ping was for.
+- **Needs applying:** `supabase/migrations/20261120180000_trial_kasper_ping.sql` (one nullable column). Until then the message still goes out and the page says the Sent state may not last; the card is in his list, not under Urgent.
+- **Not checked live:** no real message was sent to Kasper (the Slack step was caught in the test) and no card was made on the test client. Chromium only; WebKit is not installed in the build container.
+
 ## Latest (session Fix-trialthumb, 2026-11-20): a trial version's thumbnail keeps its shape on the Calendar card, fix built, MR open
 
 - **What was wrong (OPEN_REPAIRS 737):** on a trial card, picking Version B, C or D stretched that version's thumbnail over the whole picture box (a vertical picture cut to a wide strip; on the staff phone two pictures stacked). A click always opened the card's own picture full screen.
