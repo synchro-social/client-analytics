@@ -906,6 +906,11 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         // Called with the read that just arrived, so a kept approve may be decided on it.
         _trvPending().filter(j => j.slug === slug && !j.inFlight).forEach(j => { j.readFresh = true; _trvResend(j); });
     }
+    // Trialcheck2 (20 Nov): the stage asks for a version to be on screen (the one a kept change was written for). It
+    // shows once the card's versions are read; a letter the reviewer does not have falls back to the first waiting.
+    function svTrialReviewShow(pid, letter) {
+        if (pid && /^[A-G]$/.test(String(letter || ''))) { _trvCur[pid] = String(letter); _trvMovedAt[pid] = 0; }
+    }
     // The version on screen now ('' when the card has no open trial): a change box remembers it when it opens.
     function svTrialReviewLetter(m, mode) {
         return m && m.trial && !m.trial.winner ? _trvCurOf(m, mode).letter : '';
@@ -1121,6 +1126,10 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trk .trv-fx{max-width:none;margin:0}
 .trv-parts{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 6px}
 .trv-parts .lbl{font-size:.72rem;font-weight:700;color:var(--text-secondary)}
+/* Trialcheck2 (20 Nov): inside the change box the row stands in from the box's edge like the rows around it (the
+   version's name sat on the border, its first letter cut by the rounded corner). */
+.cbox>.trv-parts{margin:8px 12px 0}
+.cbox>.nc-row{margin:6px 12px 2px}
 .trv-pt{border:1px solid var(--hair);border-radius:999px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.76rem;font-weight:600;padding:4px 11px;cursor:pointer}
 .trv-pt:hover{background:var(--fill-hover)}
 .trv-pt[aria-pressed="true"]{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
@@ -1152,5 +1161,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
+  svTrialReviewShow, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
 };

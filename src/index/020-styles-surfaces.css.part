@@ -1993,6 +1993,16 @@
         /* Trialcheck 10: a version's filled caption box says how to get a newly generated one. */
         .trl-cap-hint { display: none; position: absolute; top: 7px; right: 9px; font-size: 10.5px; color: var(--text-muted); pointer-events: none; }
         .trl-cap-view .trl-cap-in:not(:placeholder-shown):not(:focus) ~ .trl-cap-hint { display: block; }
+        /* Trialcheck2 (20 Nov): words whose save did not land stay in their box, marked, with a way to try again. */
+        .trl-cap-view.trl-unsaved, .cal-fld-cta.trl-cta-in.trl-unsaved { box-shadow: inset 0 0 0 1.5px var(--dn); }
+        .trl-retry { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; font-weight: 600; color: var(--dn); cursor: pointer; }
+        .trl-retry:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 3px; }
+        /* Under the words, at the left like the call to action's line. */
+        .trl-cap-view > .trl-retry { justify-self: start; align-self: flex-start; text-align: left; }
+        .trl-cta-note { padding: 2px 4px 0; }
+        /* Trialcheck2: five versions and the + fit the phone's tab row (the + or Version A was cut off, with no sign
+           the row scrolls). Fewer tabs keep their spacing. */
+        .trl-tabs.trl-tabs-row.trl-tabs-full { gap: 6px; justify-content: space-between; }
         /* Trialcheck 16: a thumbnail link that is not one, said under its field. */
         .trl-thumb-err { font-size: 11.5px; color: var(--dn); padding: 2px 4px 0; }
         /* Trialcheck 12: the Month and Week preview of a trial card. */

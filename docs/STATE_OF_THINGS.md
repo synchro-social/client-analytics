@@ -18,6 +18,13 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Trialcheck2, 2026-11-20): trial version card, second audit, built on branch `trialcheck2`, no MR yet
+
+- **Built (OPEN_REPAIRS 732), not merged, not checked live:** on top of MR 47. A caption, a call to action or a pasted link typed for a version stays in its box when its save fails ("Not saved. Try again"); before, it was wiped. On the client link, a change typed for Version B and not sent comes back on Version B after a reload; before, it came back aimed at Version A. A tab refused because the card changed elsewhere reads the card again. Smaller: the Video row's hover words, the version's name inside the change box, five tabs fitting the phone.
+- **Not only a trial:** on a phone the SMM's change box no longer pushes its send button off the screen.
+- **Needs a live look:** after a pick, the card's Caption pill very likely still reads In Progress beside "Posted" (the function moves only the video and thumbnail). No v2 card on the test client has a winner yet.
+- **Left for Sidney:** the list in `docs/qa/trialcheck2-2026-11-20/REPORT.md` (the Approve row while a change is being written, the folder box's words, the + on a full card, the tab after a reload).
+
 ## Latest (session Fix-nativelink, 2026-11-20): a client's change request from Notes on a post with no video was refused once, fix built, not merged
 
 - **What happened:** the error watcher's first `native_link_required` from a real client link. The card is a carousel (a thumbnail work item, no video). The Notes box started on "About the… Video" on every card, so the client's "Request a change" tried to move a video status that has no work item; the save was dropped and the client read "Note change not saved". The second try saved the notes and moved nothing.
