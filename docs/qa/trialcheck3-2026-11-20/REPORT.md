@@ -198,7 +198,10 @@ Round 2's list of eight stands. New:
 - On the SMM tab a part change raised a "Write not saved" notice in two offline runs; whether that is the test's
   own card-save answer or the page was not traced.
 
-## Test runs on the branch
+## Test runs on the branch (the final build)
 
-- New, Chromium: `test/trialcheck3-winner-browser.js` (29 checks; 8 fail on main), `test/trialcheck3-card-browser.js` (16; 14 fail), `test/trialcheck3-views-browser.js` (21; 20 fail), `test/trialcheck3-review-browser.js` (36; 29 fail). All four pass on the branch.
-- The full run of the other trial, review and Kasper browser suites and the unit suite on the final build: in progress when this was first pushed; filled in below when done.
+- New, Chromium: `test/trialcheck3-winner-browser.js` 29 of 29 (8 fail on main's page), `test/trialcheck3-card-browser.js` 16 of 16 (14 fail), `test/trialcheck3-views-browser.js` 21 of 21 (20 fail), `test/trialcheck3-review-browser.js` 36 of 36 (29 fail).
+- All 57 trial browser suites pass in Chromium (rounds 1 and 2's four included), with `prod-write-gateway-browser`, `popup-behaviour-browser` (377 checks), `staff-calendar-expanded-browser`, `kasper-admin-expanded-browser`, `client-links-expanded-browser` and the two caption suites.
+- Of the 55 review and Kasper browser suites, all pass but five: `review-stage-client-layout-browser` (2) and `review-stage-staff-layout-browser` (4) fail as they do on main (the view toggle's place in Month); `review-stage-gauntlet3-browser` passes its 1,014 checks and stops for want of Firefox; `review-stage-phone-browser` and `polish2-review-browser` stop for want of WebKit.
+- One older suite caught two things during the work, both put right before the final run: `trial-version-card-tabs-browser` (the old-rules row words, now shown only while on trial) and `trial-reels-review-browser` (it counts a word in the page's own root, and found it in a style comment).
+- `npm test`: 832 of 833; `write-refusal-browser-codes` fails the same way on main (two page codes the refusal log does not list).
