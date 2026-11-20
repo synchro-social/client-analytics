@@ -557,6 +557,7 @@ jobs:
           Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js
+          Trial card: another version's thumbnail keeps its shape on the Calendar card|node test/trial-tab-thumb-shape-browser.js
           Trial version card (step 8 part 3): deleting a change note withdraws that change|node test/trial-step8c-withdraw-browser.js
           Trial version card (step 9): Post tab and Today treat a picked winner as an ordinary post|node test/trial-step9-post-today-browser.js
           LANES
@@ -839,6 +840,12 @@ jobs:
           TRIAL_TABS_ENGINE: webkit
           TRIAL_TABS_REQUIRE_WEBKIT: '1'
         run: node test/trial-version-review-parts-browser.js
+      - name: Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          TRIAL_TABS_ENGINE: webkit
+          TRIAL_TABS_REQUIRE_WEBKIT: '1'
+        run: node test/trial-tab-thumb-shape-browser.js
       - name: Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

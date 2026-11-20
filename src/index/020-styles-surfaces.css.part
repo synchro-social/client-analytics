@@ -1881,7 +1881,11 @@
         .trl-tab[data-tone="client"] .trl-tab-d { background: var(--cal-status-client-approval-bg); }
         .trl-tab[data-tone="kasper"] .trl-tab-d { background: var(--cal-status-kasper-approval-bg); }
         .trl-tab[data-tone="smm"] .trl-tab-d { background: var(--cal-status-for-smm-approval-bg); }
-        .cal-card-thumb .trl-tab-img { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+        /* Another version's picture stands in the card's own picture's place and is fitted by the same rules as every
+           card picture (.cal-card-thumb img): whole, its own shape, never stretched over the box. Until 20 Nov it was
+           laid over the whole box with object-fit: cover, which cut a vertical picture to a wide strip (and on the
+           staff phone stacked it above the card's own). The card's own media waits, hidden, while it shows. */
+        .cal-card-thumb:has(> .trl-tab-img) > :is(img:not(.trl-tab-img), .cal-card-thumb-fallback, .cal-thumb-drive-warn, .cal-thumb-frame, .sv-car-wrap, .sv-car-frame, .sv-car-bdg) { display: none !important; }
         .cal-link-post .trl-sel-st { color: var(--text-secondary); font-weight: 600; }
         .trl-mk { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: 4px; vertical-align: middle; }
         .trl-mk-v { display: inline-flex; align-items: center; gap: 2px; }

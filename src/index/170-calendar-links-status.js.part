@@ -1018,12 +1018,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calThumbClick(e, pid) {
         // Only the image itself or the zoom button open the lightbox —
         // clicking the padded stage around it does nothing.
-        if (e.target.tagName === 'IMG' || e.target.closest('.cal-thumb-zoom')) _calOpenThumbLightbox(pid);
+        // On a trial card the picture on show can be another version's: full screen opens the picture that was clicked.
+        const shown = e.target.tagName === 'IMG' && e.target.classList.contains('trl-tab-img') ? (e.target.currentSrc || e.target.getAttribute('src') || '') : '';
+        if (e.target.tagName === 'IMG' || e.target.closest('.cal-thumb-zoom')) _calOpenThumbLightbox(pid, shown);
     }
-    function _calOpenThumbLightbox(pid) {
+    function _calOpenThumbLightbox(pid, shownUrl) {
         let info = null;
         const post = calState.posts.find(p => p.id === pid);
-        if (post) {
+        if (shownUrl) {
+            info = { url: shownUrl };
+        } else if (post) {
             info = _calDeriveThumbInfo(post);
         } else {
             const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
