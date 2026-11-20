@@ -8,7 +8,7 @@ import {
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
   _calIsYouTubeCard, _calNormStatus, _prodCommentAddRoutesLegacy, _writeUiBindRepairAck,
   _writeUiComponentHasWorkItem, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
-  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, computeOverallStatus
+  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
@@ -1940,7 +1940,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calCaptureModalDrafts();
         const body = String(_calRootDraft || '').trim();
         if (!body) return;
-        const comp = _calComponentsFor(post).indexOf(_calComposeComp) >= 0 ? _calComposeComp : 'video';
+        const comp = _calComposeCompOf(post, _calComposeComp);
         const key = pid + '|' + comp;
         if (_calReviewState.saving[key]) return;
         _calReviewState.drafts[key] = body;
@@ -1971,15 +1971,42 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const ta = document.getElementById('calCommentComposer');
         if (ta && !_calReplyTarget) ta.placeholder = _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder('client');
     }
+    /* The parts a NEW note can be about (OPEN_REPAIRS 733).
+
+       The picker used to offer Video, and start on it, on every card. A post made of pictures (a carousel) has no
+       video: no file and no work item, its video lane left at "In Progress". A client on such a post who chose
+       "Request a change" and left "About the…" where it stood asked for a change to a video that is not there: the
+       page tried to move the video's status, the save refused it (native_link_required, there is no work item to
+       move), the whole save was dropped, and the client was told "Note change not saved". Measured 2026-11-20: 76 of
+       255 current cards have no video work item, and none of the 76 has a video.
+
+       A Video or Thumbnail is offered when it has a work item, or a file of its own (a card from before work items
+       still shows its media), or it is a trial card's video. Caption and Title always are. Should that leave
+       nothing, the card's own list stands, so the box can never be left without a part. */
+    function _calComposeCompsFor(post) {
+        const comps = post ? _calComponentsFor(post) : CAL_COMPONENTS;
+        if (!post) return comps;
+        const offered = comps.filter(c => {
+            if (c !== 'video' && c !== 'graphic') return true;
+            if (_calCompLinked(post, c)) return true;
+            if (String((c === 'graphic' ? post.thumbnail_url : post.asset_url) || '').trim()) return true;
+            try { return c === 'video' && !!svTrialNotesLetter(post); } catch (e) { return false; }
+        });
+        return offered.length ? offered : comps;
+    }
+    // The part the next new note is about: the one picked, when this card offers it; else the first it offers.
+    function _calComposeCompOf(post, picked) {
+        const offered = _calComposeCompsFor(post);
+        return offered.indexOf(picked) >= 0 ? picked : offered[0];
+    }
     /* Pick which deliverable the next new root note is about (Part B picker).
-       Validated against the card's ACTIVE review components (_calComponentsFor)
+       Validated against the parts this card offers (_calComposeCompsFor)
        so the picker can never target a component the card doesn't have — and a
        note can't land on a thread that wouldn't render in the feed. */
     function _calSetComposeComp(val) {
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
-        const allowed = post ? _calComponentsFor(post) : CAL_COMPONENTS;
         const was = _calComposeComp;
-        _calComposeComp = (allowed.indexOf(val) >= 0) ? val : 'video';
+        _calComposeComp = _calComposeCompOf(post, val);
         // Each part has its own thread: a Production-linked Video or Thumbnail is team only, an unlinked Caption can
         // go to the client. When the new part's thread differs, the box is drawn again so the eye button (and Send's
         // wait for a canonical read) match it at once (session Notesfix, 2026-10-27).
@@ -2745,7 +2772,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calRootDraft = _calNoteDraftGet(pid);
         _calComposeAudience = 'internal';   // safe default each open
         _calComposeIsTweak = false;         // default to a plain comment
-        _calComposeComp = 'video';          // Part B: picker defaults to Video
+        // Part B: the picker starts on Video, or on the first part this post has (OPEN_REPAIRS 733).
+        _calComposeComp = _calComposeCompOf(calState.posts.find(p => p.id === pid), 'video');
         _calShowResolved = false;           // start on the live feed, not history
         if (typeof svuNotesOpening === 'function') svuNotesOpening(pid);            // 327 keeps what was new, for "Needs you" (staff, desktop)
         _notesMarkSeen(pid);                // opening = caught up; clears the unread dot
@@ -3387,7 +3415,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const compPicker = !isReply && !isEdit
             ? `<div class="cal-cm-audience" data-cm-toggle="comp" role="group" aria-label="Which deliverable is this note about">
                 <span class="cal-cm-audience-cap">About the…</span>
-                <div class="cal-cm-aud-seg">${_calComponentsFor(post).map(c =>
+                <div class="cal-cm-aud-seg">${_calComposeCompsFor(post).map(c =>
                     `<button type="button" class="cal-cm-aud-btn${_calComposeComp === c ? ' is-active' : ''}" data-comp="${c}" onclick="_calSetComposeComp('${c}')" title="About the ${_calEscAttr(String(COMP_LABELS[c] || c).toLowerCase())}">${_calEsc(c === 'video' && svTrialNotesLetter(post) ? 'Video ' + svTrialNotesLetter(post) : (COMP_LABELS[c] || c))}</button>`
                 ).join('')}</div>
             </div>`
@@ -3533,7 +3561,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // runs a moment later must not pick up a picker changed meanwhile.
         const comp = parentId
             ? _calFindCompForCommentId(post, parentId)
-            : (_calComponentsFor(post).indexOf(_calComposeComp) >= 0 ? _calComposeComp : 'video');
+            : _calComposeCompOf(post, _calComposeComp);
         // Trial reels (189): a new note about the video names the version on screen ("Video C: ..."); on a v2 card a
         // thumbnail or caption note too ("Version C, thumbnail: ..."), and none under Whole post (step 6).
         if (!parentId && (comp === 'video' || svTrialNotesFilter(post))) body = svTrialNotesBody(post, body, comp);
@@ -3597,7 +3625,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const comp = parentId
             ? _calFindCompForCommentId(post, parentId)
             : (o.comp && CAL_REVIEW_COMPONENTS.indexOf(o.comp) >= 0 ? o.comp
-                : (_calComponentsFor(post).indexOf(_calComposeComp) >= 0 ? _calComposeComp : 'video'));
+                : _calComposeCompOf(post, _calComposeComp));
         const canonicalGate = _prodCanonicalCommentGate(post, comp);
         if ((canonicalGate.linked && !canonicalGate.ready) || _calCommentSendPending(post, canonicalGate)) {
             if (o.background) throw new Error('The notes were still loading.');
@@ -4189,6 +4217,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            false leaves the component exactly where it was, which is the correct
            outcome: there is nothing to review. */
         if (_calReviewBlockReason(post, which, next)) return false;
+        /* Nor may it move a Video or Thumbnail that has no work item (OPEN_REPAIRS 733). That status is saved through
+           the work item, so with none the save's status push is refused (native_link_required) and takes the note
+           that caused the move down with it: the person is told the note was not saved. Left where it is, the note
+           saves at once, still marked as a change request. */
+        if ((which === 'video' || which === 'graphic') && !_calCompLinked(post, which) && _writeUiUnlinkedStatusRefused(which)) return false;
         // Only the component the comment belongs to flips status. Overall
         // card status is recomputed from all three sub-statuses (lower-wins).
         post[subKey] = next;

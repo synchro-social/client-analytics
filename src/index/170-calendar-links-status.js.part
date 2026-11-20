@@ -2094,15 +2094,20 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             }
         } catch (e) {
             console.warn('[Calendar] save failed', e);
-            if (gatewayAttempted && !gatewayCommitted) _writeUiReportFailure('calendar', 'status', e, { card: String(pid || '') });
+            /* OPEN_REPAIRS 733: the report names the part whose status push was refused (video or graphic), when one
+               was. The first native_link_required from a client link named only the card, which has a thumbnail work
+               item, so it read as a linked card being refused; it was the card's video, which has none. */
+            const failedSave = { card: String(pid || '') };
+            if (refusedStatusComponents.length) failedSave.component = refusedStatusComponents[0];
+            if (gatewayAttempted && !gatewayCommitted) _writeUiReportFailure('calendar', 'status', e, failedSave);
             // A save that never reached the gateway (older save path, or a
             // failure before sending) is recorded too, without a second notice.
-            else if (!gatewayAttempted) _writeUiRecordFailure('calendar', 'status', e, { card: String(pid || '') });
+            else if (!gatewayAttempted) _writeUiRecordFailure('calendar', 'status', e, failedSave);
             /* One component committed and its sibling was REFUSED. The refusal
                is a real failure for that component: tell the person, and (below)
                put that component back on screen, while the committed one stays
                and goes on syncing. */
-            else if (gatewayCommitted && refusedStatusComponents.length) _writeUiReportFailure('calendar', 'status', e, { card: String(pid || '') });
+            else if (gatewayCommitted && refusedStatusComponents.length) _writeUiReportFailure('calendar', 'status', e, failedSave);
             /* COMMITTED, THEN A LATER STEP FAILED. The gateway already saved the
                status, so "Save failed" was false and made people redo a change
                that had landed. It is now "Saved, syncing", the remaining step is

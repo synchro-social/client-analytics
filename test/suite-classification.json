@@ -2113,6 +2113,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-notes-no-video-part-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium and WebKit (an engine that is not installed is named and skipped, never counted as passed); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and token), no hosted credentials and no live data. Checks a client link in Collaborative mode on a post with no video (OPEN_REPAIRS 733): the Notes box offers only the parts the post has and starts on the thumbnail, a change request sent as the box stands lands on the first try on the thumbnail with no refusal, a thumbnail with a picture and no work item takes the request without moving a status, and a status the server refuses is reported with its part.",
+      "reproduce": "node test/client-notes-no-video-part-browser.js (after repository Playwright setup; ENGINES=chromium runs one engine)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-client-ask-change-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -18,6 +18,12 @@ line is older than a week, re-check it before relying on it.
 
 ---
 
+## Latest (session Fix-nativelink, 2026-11-20): a client's change request from Notes on a post with no video was refused once, fix built, not merged
+
+- **What happened:** the error watcher's first `native_link_required` from a real client link. The card is a carousel (a thumbnail work item, no video). The Notes box started on "About the… Video" on every card, so the client's "Request a change" tried to move a video status that has no work item; the save was dropped and the client read "Note change not saved". The second try saved the notes and moved nothing.
+- **Built, MR open (OPEN_REPAIRS 733):** the Notes picker offers only the parts a post has and starts on the first; an automatic status move is not started on a part with no work item; a refused status save now names its part in the refusal log. Page only, no function changed. Browser test fails on main, passes on Chromium; WebKit is not installed in the build container and was not run.
+- **For the team:** the real card holds three client change requests under Video that no queue shows (card id in the ledger entry).
+
 ## Latest (session Polish, 2026-11-18): polish audit of Production, Calendar and the review boards, nine fixes built, not merged
 
 - **Audit:** `docs/qa/polish-2026-11-18/REPORT.md`, 18 findings from using the test client in real Chromium and WebKit, desktop and phone. Saves (description, comment, due date, caption, a client approve) all landed and survived a reload; dark mode was clean.
