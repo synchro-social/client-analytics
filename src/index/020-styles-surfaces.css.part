@@ -1986,6 +1986,20 @@
         .trl-mk-pop[hidden] { display: none; }
         .trl-mk-pop-h { font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
         .cal-card.trl-other .cal-cap-wrap { display: none; }
+        /* Trialcheck 1 (19 Nov): on another version's tab the Call to action is that version's (189 _trlDress), and the
+           card's Alt caption keeps its room without being offered (no shift between tabs). */
+        .cal-card.trl-other .cal-fld-cta:not(.trl-cta-in) { display: none; }
+        .cal-card.trl-other .cal-altcap-add { visibility: hidden; }
+        /* Trialcheck 10: a version's filled caption box says how to get a newly generated one. */
+        .trl-cap-hint { display: none; position: absolute; top: 7px; right: 9px; font-size: 10.5px; color: var(--text-muted); pointer-events: none; }
+        .trl-cap-view .trl-cap-in:not(:placeholder-shown):not(:focus) ~ .trl-cap-hint { display: block; }
+        /* Trialcheck 16: a thumbnail link that is not one, said under its field. */
+        .trl-thumb-err { font-size: 11.5px; color: var(--dn); padding: 2px 4px 0; }
+        /* Trialcheck 12: the Month and Week preview of a trial card. */
+        .trl-preview { margin: 4px 0 10px; }
+        .trl-preview-h { font-size: 12px; font-weight: 700; color: var(--text-secondary, var(--text-muted)); margin-bottom: 4px; }
+        .trl-preview .trl-grid { width: 100%; }
+        .trl-grid-key { margin-top: 5px; font-size: 10.5px; color: var(--text-muted); }
         /* While another version is on show its own Thumbnail row stands in the card's own row's place (189 _trlDress). */
         .cal-card.trl-other .cal-link-field[data-fld-wrap="thumbnail_url"] { display: none; }
         /* Another version's rows are links where the card's own are buttons: they read the same (no underline). */
@@ -8953,7 +8967,9 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile-media img { display:block;width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;object-fit:cover; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile[data-thumb-media-error=drive] .thumb-tile-fallback {justify-content:center;gap:4px;padding:12px 7px 80px;text-align:center;color:var(--text-primary);}
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile[data-thumb-media-error=drive] .thumb-tile-info {padding-top:4px;background:var(--media-tub-empty-bg);color:var(--text-primary);}
- html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile-fallback { position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:flex-start;padding:18px 9px 9px;color:var(--text-secondary);font-size:11px;background:var(--media-tub-empty-bg); }
+ /* A card with no thumbnail: the placeholder sits in the middle of the free space above the name (44px is the name and status
+    lines), not up beside the number (polish audit 18 Nov 2026, finding 13). */
+ html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile-fallback { position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;padding:9px 9px 44px;color:var(--text-secondary);font-size:11px;background:var(--media-tub-empty-bg); }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile:has(img:not([hidden])) .thumb-tile-fallback { display:none; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile-info { position:absolute;bottom:0;left:0;right:0;display:flex;flex-direction:column;gap:3px;padding:28px 7px 8px;background:linear-gradient(transparent,var(--sv-bg-rgba-0-0-0-0_82));color:var(--sv-fg-fff);font-size:11px;line-height:1.3; }
  html.sv-staff-phone body :is(#calView,#sxrView)[data-thumb-collection] .thumb-tile-info strong { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px; }

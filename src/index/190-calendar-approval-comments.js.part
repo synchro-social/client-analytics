@@ -50,7 +50,7 @@ import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComme
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
@@ -1612,6 +1612,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             const t = String(v || '').trim();
             return t ? `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${_calEsc(t)}</div></div>` : '';
         };
+        // Trialcheck 12 (19 Nov): a v2 trial card shows every version's parts here, not the card's stored status (189).
+        let trialPreview = '';
+        try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
         box.innerHTML = `
             ${thumb ? `<div class="cal-preview-thumb"><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
             <div class="cal-preview-body">
@@ -1619,7 +1622,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                     <div class="cal-preview-title">${_calEsc(p.name || 'Untitled')}</div>
                     <button class="cal-preview-close" onclick="closeCalPreview()" title="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
                 </div>
-                <div class="cal-preview-meta">${_calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
+                <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
+                ${trialPreview}
                 ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
                 ${linkRow('Video', p.asset_url, 'Open video')}
                 ${linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}

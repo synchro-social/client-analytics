@@ -246,8 +246,8 @@ function expect(condition, message) {
     const safeText = await page.locator('[data-prod-comment-id="safe"]').textContent();
     expect(safeText.includes('<svg onload=bad()>') && safeText.includes('<img src=x onerror=bad()>'), 'unsafe-looking text was not preserved as escaped text');
     expect((await page.locator('[data-prod-comment-id="safe"] a').first().getAttribute('rel')) === 'noopener noreferrer', 'safe link lacks isolated-tab rel');
-    expect(await page.locator('.prod-comment-pill', { hasText: 'Client-visible' }).count() >= 1, 'client-audience comment hidden from staff');
-    expect(await page.locator('.prod-comment-pill', { hasText: 'Internal' }).count() >= 1, 'internal comment hidden from staff');
+    expect(await page.locator('.prod-comment-pill', { hasText: 'Client can see' }).count() >= 1, 'client-audience comment hidden from staff');
+    expect(await page.locator('.prod-comment-pill', { hasText: 'Team only' }).count() >= 1, 'internal comment hidden from staff');
     expect(await page.locator('.prod-comment-pill', { hasText: 'Resolved' }).count() === 1, 'resolved state missing');
     expect(await page.locator('[data-prod-comment-id="edit"] .prod-comment-edited').count() === 1, 'edited marker missing');
     expect((await page.locator('[data-prod-comment-id="deleted"] .prod-comment-body').textContent()).trim() === 'Comment deleted.', 'deleted row did not render a tombstone');
