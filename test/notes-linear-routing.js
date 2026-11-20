@@ -55,17 +55,41 @@ ok(_calLinearUrlFor({}, 'video') === '', "unlinked video -> empty url (post no-o
 
 // ---- 3) shipped-code assertions ----
 const append = grabFunc('_calAppendComment');
-ok(/_calComponentsFor\(post\)\.indexOf\(_calComposeComp\) >= 0 \? _calComposeComp : 'video'/.test(append),
-   "root comp uses the picked _calComposeComp, validated against the card's components (default video)");
+ok(/_calComposeCompOf\(post, _calComposeComp\)/.test(append),
+   "root comp uses the picked _calComposeComp, validated against the parts the card offers");
 ok(/if \(comp === 'video' \|\| comp === 'graphic'\) \{[\s\S]*?_calPostLinearComment\(_calLinearUrlFor\(post, comp\), body, msg\.author, \{[\s\S]*?post, component: comp/.test(append),
    "native comment routing is gated on video/graphic and carries the card/component identity");
 const composer = grabFunc('_calComposerHtml');
-ok(/data-cm-toggle="comp"/.test(composer) && /_calSetComposeComp\(/.test(composer) && /_calComponentsFor\(post\)\.map/.test(composer),
-   "composer renders the component picker over the card's active components");
+ok(/data-cm-toggle="comp"/.test(composer) && /_calSetComposeComp\(/.test(composer) && /_calComposeCompsFor\(post\)\.map/.test(composer),
+   "composer renders the component picker over the parts the card offers");
 const find = grabFunc('_calFindCompForCommentId');
 ok(/for \(const c of CAL_REVIEW_COMPONENTS\)/.test(find),
    "reply->component resolution iterates the full CAL_REVIEW_COMPONENTS set");
-ok(/_calComposeComp = 'video';\s*\/\/ Part B/.test(INDEX), "modal open resets the picker to Video");
+ok(/_calComposeComp = _calComposeCompOf\(calState\.posts\.find\(p => p\.id === pid\), 'video'\);/.test(INDEX), "modal open resets the picker to Video, or to the first part the post has");
+
+// ---- 4) the parts a new note can be about (OPEN_REPAIRS 733) ----
+// A Video or Thumbnail with no work item and no file of its own is not on the post, so it is not offered.
+const offer = new Function('_calComponentsFor', 'CAL_COMPONENTS', '_calCompLinked', 'svTrialNotesLetter',
+  grabFunc('_calComposeCompsFor') + grabFunc('_calComposeCompOf') + '; return { list: _calComposeCompsFor, pick: _calComposeCompOf };')(
+  () => ['video', 'graphic', 'caption'], ['video', 'graphic', 'caption'],
+  (post, c) => !!(c === 'graphic' ? post.graphic_deliverable_id : c === 'video' ? post.video_deliverable_id : true),
+  post => post.trial || '');
+const pictures = { graphic_deliverable_id: 'del_g', thumbnail_url: 'https://media.fixture.test/folder' };
+ok(offer.list(pictures).join() === 'graphic,caption', "a post with no video (no work item, no file) offers Thumbnail and Caption");
+ok(offer.pick(pictures, 'video') === 'graphic', "and a note aimed at its video goes to the first part it has");
+ok(offer.list({ video_deliverable_id: 'del_v', graphic_deliverable_id: 'del_g' }).join() === 'video,graphic,caption', "a post with both work items offers all three");
+ok(offer.list({ asset_url: 'https://f.io/x', thumbnail_url: 'https://media.fixture.test/t.png' }).join() === 'video,graphic,caption', "media with no work item is still offered (a card from before work items)");
+ok(offer.list({ trial: 'B' }).join() === 'video,caption', "a trial card's video is offered");
+ok(offer.list({}).join() === 'caption' && offer.pick({}, 'video') === 'caption', "a post with neither falls to the caption");
+ok(offer.list(null).join() === 'video,graphic,caption', "no card: the plain list");
+const auto = grabFunc('_calApplyAutoStatus');
+ok(/\(which === 'video' \|\| which === 'graphic'\) && !_calCompLinked\(post, which\) && _writeUiUnlinkedStatusRefused\(which\)\) return false;/.test(auto),
+   "an automatic status move is not started on a Video or Thumbnail with no work item");
+const refused = new Function('_writeUiAuthoritySnapshot', '_writeUiTeam', grabFunc('_writeUiUnlinkedStatusRefused') + '; return _writeUiUnlinkedStatusRefused;');
+const team = c => c === 'graphic' ? 'graphics' : 'video';
+ok(refused(() => null, team)('video') === true, "before the first flag read, a status on a part with no work item counts as refused");
+ok(refused(() => ({ video: 'syncview', graphics: 'syncview' }), team)('graphic') === true, "SyncView-owned work: refused");
+ok(refused(() => ({ video: 'linear', graphics: 'syncview' }), team)('video') === false, "only a team read as Linear-owned is let through");
 
 console.log(`\nnotes-linear-routing: ${pass} passed, ${fail} failed  ${fail ? '❌' : '✅'}`);
 process.exit(fail ? 1 : 0);

@@ -25,6 +25,18 @@ line is older than a week, re-check it before relying on it.
 - **Needs a live look:** after a pick, the card's Caption pill very likely still reads In Progress beside "Posted" (the function moves only the video and thumbnail). No v2 card on the test client has a winner yet.
 - **Left for Sidney:** the list in `docs/qa/trialcheck2-2026-11-20/REPORT.md` (the Approve row while a change is being written, the folder box's words, the + on a full card, the tab after a reload).
 
+## Latest (session Fix-nativelink, 2026-11-20): a client's change request from Notes on a post with no video was refused once, fix built, not merged
+
+- **What happened:** the error watcher's first `native_link_required` from a real client link. The card is a carousel (a thumbnail work item, no video). The Notes box started on "About the… Video" on every card, so the client's "Request a change" tried to move a video status that has no work item; the save was dropped and the client read "Note change not saved". The second try saved the notes and moved nothing.
+- **Built, MR open (OPEN_REPAIRS 733):** the Notes picker offers only the parts a post has and starts on the first; an automatic status move is not started on a part with no work item; a refused status save now names its part in the refusal log. Page only, no function changed. Browser test fails on main, passes on Chromium; WebKit is not installed in the build container and was not run.
+- **For the team:** the real card holds three client change requests under Video that no queue shows (card id in the ledger entry).
+
+## Latest (session Captionfix, 2026-11-19): captions keep their lines and spaces up to the networks; TikTok photo posts lose them on TikTok's side
+
+- **Measured (OPEN_REPAIRS 731):** from the Calendar card to the request we send, a caption is exact (paste with Windows line endings, "From Content Calendar", draft reload). Post for Me passes it on. TikTok keeps line breaks on videos (41 of 41; empty lines are held but its app feed often returns them closed up) and Instagram keeps lines and blank lines (18 of 18, 14 of 14). On a TikTok photo post the caption text TikTok serves has a space where each line break was.
+- **Built, MR open:** Windows line endings never leave the two upload functions; a TikTok photo post with line breaks says under the caption box that TikTok can show one paragraph and that drafts keep the lines.
+- **Open:** no live test was possible (the test client has no Post for Me account and no session holds a staff key). Sidney to decide the note's wording and whether such posts should default to drafts.
+
 ## Latest (session Polish2, 2026-11-19): polish audit second pass, built on branch `polish2`, no MR yet
 
 - **Built (OPEN_REPAIRS 729), not merged, not checked live:** a Production comment's Delete asks first ("Delete?", second click within 4 seconds); a deleted comment carries no tags; "Team only" / "Client can see" and "Check links again" in Production; "Open in Calendar" stands clear of the breadcrumb; the client link's thumbnail step shows it is loading instead of an empty box; Kasper's Redo and Ask for a change tooltips say how they differ; the phone grid's placeholder is centred.

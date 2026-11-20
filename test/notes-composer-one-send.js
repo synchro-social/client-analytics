@@ -86,6 +86,8 @@ function buildCal() {
     const _calRenderCommentsModal = () => { env.rendered++; };
     const _calFindCompForCommentId = () => 'video';
     const _calComponentsFor = () => ['video'];
+    // OPEN_REPAIRS 733: the part comes from the parts the card offers; these cards offer the video.
+    const _calComposeCompOf = (post, picked) => _calComponentsFor(post).indexOf(picked) >= 0 ? picked : _calComponentsFor(post)[0];
     const _prodCanonicalCommentGate = () => ({ linked: false, ready: true });
     const _calCommentSendPending = () => false;
     const _calCommentRole = () => 'smm';

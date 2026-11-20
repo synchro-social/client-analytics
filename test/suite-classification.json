@@ -371,6 +371,7 @@
     "index-split.js",
     "instagram-upload-source.js",
     "instagram-facebook-crosspost.js",
+    "post-caption-format.js",
     "instagram-networks.js",
     "intake-created-status-server-guard.js",
     "intake-not-assigned.js",
@@ -1661,6 +1662,14 @@
       "ci": "representative"
     },
     {
+      "file": "post-caption-format-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a caption keeps its exact lines and spaces from the Calendar card's box, through a paste with Windows line endings, From Content Calendar and a draft reload, to the create request on both sides, and that a TikTok photo post with line breaks says TikTok can show one paragraph.",
+      "reproduce": "node test/post-caption-format-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "post-from-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2110,6 +2119,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and token), no hosted credentials and no live data; the start page with the help video's address blocked. Checks the client link with the polish switch on: Enter makes a new line on a touch screen and still sends with a mouse, Ready for your review is violet with readable text in light and dark (staff keep red), the empty heading has no change-your-mind line, phones fold the undated posts behind one row at 390 and 320 (1440 unchanged), no account manager wording, and the help video's poster has nothing cut off and nothing under the play button.",
       "reproduce": "node test/review-stage-client-linkpolish-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-notes-no-video-part-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium and WebKit (an engine that is not installed is named and skipped, never counted as passed); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and token), no hosted credentials and no live data. Checks a client link in Collaborative mode on a post with no video (OPEN_REPAIRS 733): the Notes box offers only the parts the post has and starts on the thumbnail, a change request sent as the box stands lands on the first try on the thumbnail with no refusal, a thumbnail with a picture and no work item takes the request without moving a status, and a status the server refuses is reported with its part.",
+      "reproduce": "node test/client-notes-no-video-part-browser.js (after repository Playwright setup; ENGINES=chromium runs one engine)",
       "ci": "representative"
     },
     {

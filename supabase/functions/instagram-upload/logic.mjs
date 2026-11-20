@@ -25,6 +25,10 @@ export const STATUSES = Object.freeze(['uploading', 'scheduled', 'processing', '
 export const TERMINAL = Object.freeze(['posted', 'failed', 'cancelled']);
 
 const clean = (v) => String(v == null ? '' : v).trim();
+// A caption as it is sent: Windows line endings (CRLF, or a lone CR) become one line break each, so a caption
+// from outside the page's own boxes cannot post with doubled breaks. Nothing else inside it is touched: blank
+// lines, runs of spaces, tabs and invisible characters are the manager's (OPEN_REPAIRS 731).
+const captionText = (v) => clean(String(v == null ? '' : v).replace(/\r\n?/g, '\n'));
 
 // "Fixture Client", "fixtureclient" and "FIXTURE-CLIENT" are the same client.
 export function clientKey(name) {
@@ -287,7 +291,7 @@ export function buildCreate(input, nowMs, actor) {
   const body = input && typeof input === 'object' ? input : {};
   const client = clean(body.clientName || body.client);
   const accountId = clean(body.socialAccountId);
-  const title = clean(body.title);
+  const title = captionText(body.title);
   const mediaUrl = clean(body.mediaUrl);
   const kind = clean(body.kind).toLowerCase() || 'reel';
   if (!KINDS.includes(kind)) return { ok: false, error: 'kind must be reel or carousel' };

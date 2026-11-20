@@ -614,6 +614,7 @@ jobs:
           Client link end state, a held answer and a quoted caption (no lone divider, offline names the connection, caption edit keeps its lines)|node test/review-stage-client-end-words-browser.js
           Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js
           Client link, Ask for a change always clickable (a comment is only a message; with no part picked it asks what should change, inline; one part sends at once; Escape closes)|node test/review-stage-client-ask-change-browser.js
+          Client link Notes on a post with no video (the box offers only the parts the post has, a change request lands on the first try, a refused status names its part; OPEN_REPAIRS 733)|node test/client-notes-no-video-part-browser.js
           Review page first switch, chat and update bar (old list never paints on the first Sheet to Review, phone-style conversation, bar clear of the stage buttons)|node test/review-stage-chat-switch-browser.js
           Staff Calendar Review tab under the staff bar (toggle never moves, no second heading, old page when off)|node test/review-stage-staff-layout-browser.js
           Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
@@ -660,6 +661,7 @@ jobs:
           Post tab YouTube and LinkedIn as their own sides behind post_networks_v1 (the switch, Instagram keeps only Also post to Facebook, the YouTube card and Short check, the body per side, each side's queue; switch off is today's page)|node test/post-networks-browser.js
           Post tab names the account each network posts to and lets staff pick one behind post_account_pick_v1 (name beside the toggle, second account saved by the button only, none saved, switch off is today's page)|node test/post-account-pick-browser.js
           Post tab source choice: From Content Calendar by default, in the house's small two-option row (not the post-type control); switch off is today's page|node test/post-source-choice-browser.js
+          Post tab caption keeps its exact lines and spaces from the card to the request (Windows paste, From Content Calendar, draft reload); a TikTok photo post with line breaks says TikTok can show one paragraph|node test/post-caption-format-browser.js
           LANES
       - name: Browser regression guards, three side by side (part 2 of 2)
         if: ${{ matrix.part == 2 }}
