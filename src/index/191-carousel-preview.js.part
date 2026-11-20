@@ -4,6 +4,7 @@ import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calIsFolderLink, _calRenderBody, _calThumbFolderIconSvg } from './160-calendar-organize-ui.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } from './170-calendar-links-status.js';
     /* CAROUSEL PREVIEW (session Carouselbuild, 2026-11-06, OPEN_REPAIRS 710; Sidney: "I need a real sample. I need to see
        how it would look like"). A card whose thumbnail is a Google Drive FOLDER of images (a carousel) shows the
        folder's first image by name, a "Carousel · N images" badge and "Open in Drive" instead of the dark "Open folder"
@@ -157,8 +158,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        only where the carousel switch is on for the card's client. */
     function svAboutThisPostHtml(post, thumbInfo) {
         if (!post) return '';
-        const caption = String(post.caption || '').trim();
-        const look = svCarouselLook(post);
+        // Collablock (170): a caption the client may not see yet reads the neutral word, and a locked picture is left out.
+        const capLock = _calClientPartLocked(post, 'caption');
+        const caption = capLock ? CAL_CLIENT_LOCKED_WORD : String(post.caption || '').trim();
+        if (_calClientThumbLocked(post)) thumbInfo = null;
+        const look = _calClientThumbLocked(post) ? null : svCarouselLook(post);
         const c = thumbInfo && thumbInfo.carousel;
         let tile;
         let label = 'Thumbnail';

@@ -15,7 +15,7 @@ import { CAL_LOAD_TIMEOUT_MS, _calCacheWrite, _calV2Log } from './150-calendar-h
 import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput,
-  _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu
+  _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
@@ -319,6 +319,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _calCapBlockHtml(pid, p, editableText, isBlank) {
         // `pid` arrives attr-escaped from _calCardHtml (same convention as
         // every other inline handler on the card).
+        // Collablock (170): a caption the client may not see yet is one neutral line, with nothing to read or type.
+        if (_calClientPartLocked(p, 'caption')) return `<div class="cal-cap-locked" data-cl-locked="caption">${CAL_CLIENT_LOCKED_WORD}</div>`;
         const alt = String(p.caption_alt || '');
         // The draft marker is redundant only once the alt caption TEXT is
         // saved (the tab then persists from sheet data). A saved platform

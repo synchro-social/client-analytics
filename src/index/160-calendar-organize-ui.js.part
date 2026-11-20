@@ -37,7 +37,7 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calWireDragOnCard, _calWithUndatedReserve,
@@ -3519,6 +3519,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 </div>`;
             }
             if (isThumb) return '';
+            // Collablock (170): a video the client may not see yet has no link and no player, only the neutral word.
+            if (_calClientPartLocked(post, 'video')) return `<div class="cal-link-field cal-link-ro cal-link-empty cal-link-locked cal-link-${kind}" data-cl-locked="video">
+                <span class="cal-link-pill-open" aria-disabled="true"><span class="cal-link-label">${label} · ${CAL_CLIENT_LOCKED_WORD}</span></span>
+            </div>`;
             const href = /^https?:\/\//i.test(v) ? v : 'https://' + v;
             // The client's video door (owner, 2026-10-18): with the in-app viewer switched on for this client
             // (frame_viewer_clients) it opens the card's Notes view with the video on the left and the notes on the
