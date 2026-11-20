@@ -1873,9 +1873,9 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     await page.evaluate(() => _prodComments.retry('gra-fixture'));
     await page.waitForFunction(() => document.querySelector('[data-prod-comment-form="gra-fixture"] .prod-comment-action'));
     await page.locator('[data-prod-comment-input]').fill('Browser gateway comment');
-    await page.locator('.prod-comment-action', { hasText: 'Internal' }).click();
+    await page.locator('.prod-comment-action', { hasText: 'Team only' }).click();
     await page.waitForFunction(() => document.querySelector('[data-prod-comment-form]')
-      && document.querySelector('[data-prod-comment-form]').textContent.includes('Client-visible'));
+      && document.querySelector('[data-prod-comment-form]').textContent.includes('Client can see'));
     const commentResponse = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
       && JSON.parse(response.request().postData() || '{}').operation === 'comment');
     await page.locator('.prod-composer-submit').click();

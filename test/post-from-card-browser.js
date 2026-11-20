@@ -34,6 +34,9 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const TEST_CLIENT = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '070-core-client-names.js.part'), 'utf8').match(/'[^']+'/g) || [])
   .map(q => q.slice(1, -1)).find(n => n.toLowerCase().replace(/[^a-z]/g, '') === 'sidneylaruel');
 assert.ok(TEST_CLIENT, 'the test client is on the roster');
+// What the page sends to post-source: the client's calendar id, which is what calendar_posts.client holds, not its
+// display name (OPEN_REPAIRS 725, 16 Nov; the display name made every copy answer "That card was not found").
+const TEST_CLIENT_ID = 'sidneylaruel';
 const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
 const CLIENTS_CSV = ['client_name,postforme_account_id,postforme_instagram_account_id,postforme_facebook_account_id',
   `${csv(TEST_CLIENT)},${csv('spc_fixtureTikTok0001')},${csv('spc_fixtureInstagram01')},`].join('\r\n') + '\r\n';
@@ -150,7 +153,7 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       assert.deepEqual(await options(page, 'tkSrcCard'), ['p_card_a']); checks++;   // not a past card, not one in progress
       await page.click('#tkSrcCardMenu [data-sv-select-option][data-value="p_card_a"]');
       await page.waitForSelector('#tkSrcReady');
-      assert.deepEqual(log.copies[0], { client: TEST_CLIENT, post_id: 'p_card_a', side: 'tiktok' }); checks++;
+      assert.deepEqual(log.copies[0], { client: TEST_CLIENT_ID, post_id: 'p_card_a', side: 'tiktok' }); checks++;
       ok(log.previews.length === 1 && log.previews[0].link === 'https://f.io/cardA' && log.previews[0].part === 'video', 'the preview asks frameio-view for the card\'s own link');
       assert.equal(await textOf(page, '#tkSrcReady .tk-file-name'), 'video_15_final.mp4'); checks++;
       assert.equal(await textOf(page, '#tkSrcFacts'), '1080×1920 · 27 MB · 57 s · Frame\'s original file'); checks++;
@@ -181,7 +184,7 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await page.waitForSelector('#igSrcCardBtn');
       await pickSv(page, 'igSrcCard', 'p_card_a');
       await page.waitForSelector('#igSrcReady');
-      assert.deepEqual(log.copies[0], { client: TEST_CLIENT, post_id: 'p_card_a', side: 'instagram' }); checks++;
+      assert.deepEqual(log.copies[0], { client: TEST_CLIENT_ID, post_id: 'p_card_a', side: 'instagram' }); checks++;
       assert.equal(await page.inputValue('#igTitle'), 'The Instagram caption'); checks++;
       ok(await page.locator('#igCoverRemote').count() === 1, 'Instagram: the card\'s thumbnail is the cover');
       ok(await page.locator('#igCardBtn').count() === 0, 'Instagram: no second card picker in the cover card');
@@ -354,7 +357,7 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       assert.deepEqual(await options(page, 'tkSrcCard'), ['p_card_a']); checks++;   // the same rule as a warm Calendar
       await page.click('#tkSrcCardMenu [data-sv-select-option][data-value="p_card_a"]');
       await page.waitForSelector('#tkSrcReady');
-      assert.deepEqual(log.copies[0], { client: TEST_CLIENT, post_id: 'p_card_a', side: 'tiktok' }); checks++;
+      assert.deepEqual(log.copies[0], { client: TEST_CLIENT_ID, post_id: 'p_card_a', side: 'tiktok' }); checks++;
       // Instagram reuses the read: no second request for the same client.
       await page.click('#tkPlatInstagram');
       await page.waitForSelector('#igFormCol:not([hidden])');

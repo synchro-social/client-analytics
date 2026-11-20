@@ -322,13 +322,13 @@ ok(/data-prod-assets="/.test(INDEX) && /data-prod-assets-status="/.test(INDEX),
 const assetsSec = node({ 'data-prod-assets': 'del_9' }, null, { tag: 'SECTION', cls: 'prod-assets' });
 const assetsHead = node({}, assetsSec, { tag: 'DIV', cls: 'prod-assets-head' });
 node({}, assetsHead, { tag: 'SPAN', cls: 'prod-assets-title' });
-const refreshBtn = node({}, assetsHead, { tag: 'BUTTON', cls: 'prod-assets-refresh', text: 'Refresh access' });
+const refreshBtn = node({}, assetsHead, { tag: 'BUTTON', cls: 'prod-assets-refresh', text: 'Check links again' });
 ACTIVE = refreshBtn;
 const refreshSnap = ctx.capture(rootWith({}));
 ok(!!refreshSnap, 'a control with NO data-prod attribute is still captured');
 ok(refreshSnap.selector === '[data-prod-assets="del_9"] > :nth-child(1) > :nth-child(2)',
   'THE FINDING: the key anchors at the identified section and then walks DOWN structurally to the button, instead of stopping at the section and naming the wrong element');
-ok(refreshSnap.shape === 'BUTTON.prod-assets-refresh#Refresh access',
+ok(refreshSnap.shape === 'BUTTON.prod-assets-refresh#Check links again',
   'and it records the shape -- tag, class AND accessible name -- because a structural step names a position rather than an element');
 
 /* A nav button has no identified ancestor anywhere, so the anchor is the root. */
@@ -354,7 +354,7 @@ ACTIVE = null;
 ok(ctx.restore(refreshSnap, rootWith({ '[data-prod-assets="del_9"] > :nth-child(1) > :nth-child(2)': wrongKind })) === false,
   'if the rebuild moved things and that position now holds a DIFFERENT control, nothing is restored -- a positional key must not put the caret where the reader did not leave it');
 
-const rightKind = node({}, null, { tag: 'BUTTON', cls: 'prod-assets-refresh', text: 'Refresh access' });
+const rightKind = node({}, null, { tag: 'BUTTON', cls: 'prod-assets-refresh', text: 'Check links again' });
 ACTIVE = null;
 ok(ctx.restore(refreshSnap, rootWith({ '[data-prod-assets="del_9"] > :nth-child(1) > :nth-child(2)': rightKind })) === true,
   'and the same control at the same position is restored');

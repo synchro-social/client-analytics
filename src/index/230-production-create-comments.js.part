@@ -389,11 +389,11 @@ import {
                    is what fixed that for her -- it just stops being the only
                    path named. */
                 case 'permission_denied':
-                    return 'That link is not shared with the review team. Open its sharing settings and give the team access — on Drive that is Share → General access → "Anyone with the link"; on Frame.io or Dropbox, a public review/share link. Then use Refresh access.';
+                    return 'That link is not shared with the review team. Open its sharing settings and give the team access — on Drive that is Share → General access → "Anyone with the link"; on Frame.io or Dropbox, a public review/share link. Then use Check links again.';
                 case 'expired':
-                    return 'That link does not open. Most providers report the same "not found" whether the file was deleted OR simply never shared — so check sharing first (on Drive, Share → "Anyone with the link"), then Refresh access. If the file really was removed, attach the current one.';
+                    return 'That link does not open. Most providers report the same "not found" whether the file was deleted OR simply never shared — so check sharing first (on Drive, Share → "Anyone with the link"), then Check links again. If the file really was removed, attach the current one.';
                 case 'unavailable':
-                    return 'We could not open that link from the server. The usual cause is sharing: make it viewable by anyone with the link — Share → "Anyone with the link" on Drive, a public review link on Frame.io — then Refresh access. If it is already shared, retry: the access check gives up after 8 seconds.';
+                    return 'We could not open that link from the server. The usual cause is sharing: make it viewable by anyone with the link — Share → "Anyone with the link" on Drive, a public review link on Frame.io — then Check links again. If it is already shared, retry: the access check gives up after 8 seconds.';
             }
             // `missing` and `invalid` already carry specific, actionable
             // gateway copy; anything unknown keeps whatever the gateway said.
@@ -1140,8 +1140,8 @@ import {
             const canOfferClient = _prodIssueClientCommentSurfaceKnown(issue);
             if (!canOfferClient && draft.audience === 'client') draft.audience = 'internal';
             const visibility = canOfferClient
-                ? '<button class="prod-comment-action" type="button" onclick="_prodCommentDraftAudience(' + _jsAttrArg(issue.id) + ',' + _jsAttrArg(draft.audience === 'client' ? 'internal' : 'client') + ');_prodRender()">' + (draft.audience === 'client' ? 'Client-visible' : 'Internal') + '</button>'
-                : '<span class="prod-write-state" data-prod-client-visible-disabled="1" title="Only works when a matching Samples card is linked to this deliverable.">Internal</span>';
+                ? '<button class="prod-comment-action" type="button" onclick="_prodCommentDraftAudience(' + _jsAttrArg(issue.id) + ',' + _jsAttrArg(draft.audience === 'client' ? 'internal' : 'client') + ');_prodRender()">' + (draft.audience === 'client' ? 'Client can see' : 'Team only') + '</button>'
+                : '<span class="prod-write-state" data-prod-client-visible-disabled="1" title="Only works when a matching Samples card is linked to this deliverable.">Team only</span>';
             const restoredNote = (draft.restored && draft.action === 'add' && String(draft.body || '').trim())
                 ? _svDraftNoteHtml('onclick="_prodDraftDiscard(' + _jsAttrArg(issue.id) + ')"') : '';
             return restoredNote + '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><form class="prod-composer-form" data-prod-comment-form="' + _calEscAttr(issue.id) + '" onsubmit="return _prodSubmitComment(event,' + _jsAttrArg(issue.id) + ')">'
@@ -1207,11 +1207,39 @@ import {
             });
             return false;
         }
+        const PROD_COMMENT_DELETE_ARM_MS = 4000;
+        function _prodCommentDeleteArmed(id, commentId) {
+            const arm = _prodCommentDraftFor(id).deleteArm;
+            return !!(arm && arm.commentId === String(commentId) && Date.now() < arm.until);
+        }
         function _prodCommentLifecycle(id, commentId, action) {
             const issue = _prodIssue(id);
             const comment = _prodComments.find(id, commentId);
             if (!issue || !comment) return false;
             const state = _prodCommentDraftFor(id);
+            /* Delete asks first (polish audit 18 Nov 2026, finding 8): it cannot be
+               undone, so the first click only arms that comment's button
+               ("Delete?") for PROD_COMMENT_DELETE_ARM_MS and a second click on the
+               same button sends. The question is page state, so a redraw keeps
+               it; left alone it goes back to Delete. Same shape as Kasper's Redo. */
+            if (action === 'delete' && !_prodCommentDeleteArmed(id, comment.id)) {
+                const arm = state.deleteArm = { commentId: String(comment.id), until: Date.now() + PROD_COMMENT_DELETE_ARM_MS };
+                setTimeout(() => {
+                    if (state.deleteArm !== arm) return;
+                    state.deleteArm = null;
+                    if (String(_prodState.openId || '') === String(id)) _prodRender();
+                }, PROD_COMMENT_DELETE_ARM_MS + 30);
+                /* The redraw replaces the button; a keyboard's second Enter must land on the question. */
+                const focused = document.activeElement;
+                const hadFocus = !!(focused && focused.classList && focused.classList.contains('prod-comment-action'));
+                _prodRender();
+                if (hadFocus) {
+                    const armed = Array.from(document.querySelectorAll('.prod-comment-action.is-armed'))[0];
+                    if (armed) try { armed.focus({ preventScroll: true }); } catch (e) {}
+                }
+                return false;
+            }
+            if (action === 'delete') state.deleteArm = null;
             const key = [action, comment.id, comment.version, comment.row_updated_at].join(':');
             // A second click on the same button while its own write is out is not
             // a second request, and must not earn the "was not sent" message below.
@@ -1577,9 +1605,11 @@ import {
             const time = _prodCommentTime(c);
             const sourceLabel = c.source_only ? (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' source'
                 : ({ native: 'Written here', linear: 'Linear import', legacy: 'Imported feedback', bridge: 'Linked feedback' }[c.feedback_origin] || 'Origin unverified');
-            const audienceLabel = c.source_only ? (c.source_audience === 'client' ? 'Card: client-visible' : c.source_audience === 'internal' ? 'Card: internal' : 'Visibility not recorded')
-                : c.audience === 'client' ? 'Client-visible' : 'Internal';
-            const pills = '<span class="prod-comment-pill">' + _calEsc(audienceLabel) + '</span>'
+            const audienceLabel = c.source_only ? (c.source_audience === 'client' ? 'Card: client can see' : c.source_audience === 'internal' ? 'Card: team only' : 'Visibility not recorded')
+                : c.audience === 'client' ? 'Client can see' : 'Team only';
+            /* A deleted comment keeps its place in the thread and nothing else: no
+               audience, origin or part tag on "Comment deleted." (finding 6). */
+            const pills = c.deleted ? '' : '<span class="prod-comment-pill">' + _calEsc(audienceLabel) + '</span>'
                 + '<span class="prod-comment-pill">' + _calEsc(sourceLabel) + '</span>'
                 + (['video', 'graphic'].includes(c.component) ? '<span class="prod-comment-pill">' + (c.component === 'video' ? 'Video' : 'Graphics') + '</span>' : '')
                 + (c.tweak_known && c.is_tweak ? '<span class="prod-comment-pill">Tweak' + (c.round > 0 ? ' · Round ' + _calEsc(String(c.round)) : '') + '</span>' : '')
@@ -1591,11 +1621,12 @@ import {
                     + (asset.url ? '<a href="' + _calEscAttr(asset.url) + '" target="_blank" rel="noopener noreferrer">' + _calEsc(_prodFileLinkLabel(asset.url)) + '</a>' : '<span class="prod-asset-value">No usable link</span>')
                     + '<span class="prod-asset-state" data-state="' + _calEscAttr(asset.state) + '">' + _calEsc(_prodAssetStateLabel(asset.state)) + '</span></div>').join('') + '</div>';
             const issueId = String(_prodState.openId || '');
+            const deleteArmed = !!issueId && _prodCommentDeleteArmed(issueId, c.id);
             const actions = c.deleted || c.source_only ? '' : '<div class="prod-comment-actions">'
                 + (!c.done ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'add\',' + _jsAttrArg(c.id) + ')">Reply</button>' : '')
                 + (c.can_edit ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'edit\',' + _jsAttrArg(c.id) + ')">Edit</button>' : '')
                 + (c.can_resolve && !c.parent_id ? '<button class="prod-comment-action" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',' + _jsAttrArg(c.done ? 'unresolve' : 'resolve') + ')">' + (c.done ? 'Reopen' : 'Resolve') + '</button>' : '')
-                + (c.can_delete ? '<button class="prod-comment-action is-danger" type="button" onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',\'delete\')">Delete</button>' : '')
+                + (c.can_delete ? '<button class="prod-comment-action is-danger' + (deleteArmed ? ' is-armed' : '') + '" type="button"' + (deleteArmed ? ' aria-label="Delete this comment? Click again to delete"' : '') + ' onclick="_prodCommentLifecycle(' + _jsAttrArg(issueId) + ',' + _jsAttrArg(c.id) + ',\'delete\')">' + (deleteArmed ? 'Delete?' : 'Delete') + '</button>' : '')
                 + '</div>';
             return '<div class="prod-comment' + (c.parent_id ? ' is-reply' : '') + (c.deleted ? ' is-deleted' : '') + '" data-prod-comment-id="' + _calEscAttr(c.id) + '">'
                 + _prodAvatar(null, 18)

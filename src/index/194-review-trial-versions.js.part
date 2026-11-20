@@ -470,6 +470,16 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
                 + ' aria-label="Version ' + l + ', ' + TRV_SAY[a] + '"><i class="trs-d"></i><span class="trs-t"><span class="trs-w">Version&nbsp;</span>' + _calEsc(v.letter) + '</span></button>';
         }).join('') + '</div>';
     }
+    /* Trialcheck 8 (19 Nov): the Thumbnail and Caption steps of a card with version tabs keep the same switch above their
+       buttons, so the step says which version it shows and another one is a click away, on that same step. */
+    function svTrialReviewPartTabsHtml(m, mode) {
+        if (!m || !m.trial || m.trial.winner || !_trvTabs(m)) return '';
+        return '<div class="trv trs-under trs-part">' + _trvTabsHtml(m, mode, 'data-trv-go') + '</div>';
+    }
+    function svTrialReviewBindTabs(el, m) {
+        if (!el || !m || !m.trial) return;
+        el.querySelectorAll('.trs-part [data-trv-go]').forEach(b => b.addEventListener('click', () => { _trvCur[m.id] = b.dataset.trvGo; _trvMovedAt[m.id] = 0; _trvRepaint(); }));
+    }
     function svTrialReviewWord(m) { return _trvW(m); }
     function svTrialReviewNoteRe(letter) { return _trvNoteRe(letter); }
     function svTrialReviewNamed(text) { return TRV_NAMED.test(String(text || '')); }
@@ -1126,6 +1136,7 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .trs-s[data-a="wait"][data-stage="client"]{--trs:var(--cal-status-client-approval-bg)}
 .trs-s[data-a="wait"][data-stage="kasper"]{--trs:var(--cal-status-kasper-approval-bg)}
 .trs-s[data-a="wait"][data-stage="smm"]{--trs:var(--cal-status-for-smm-approval-bg)}
+.trs-part{flex:1 0 100%;display:flex;justify-content:center;min-width:0}
 .trs-s:hover{color:var(--text-primary)}
 .trs-s.on{color:var(--text-primary)}
 .trs-s.on::after{background:var(--text-primary)}
@@ -1141,5 +1152,5 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
 .nc-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 `;
 export {
-  svTrialReviewScheduledV2, TRV_CSS, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
+  svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles
 };

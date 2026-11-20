@@ -2802,14 +2802,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     : '';
             return '<section class="prod-assets" data-prod-assets="' + _calEscAttr(id) + '" data-prod-assets-status="' + _calEscAttr(state.status) + '">'
                 + '<div class="prod-assets-head"><span class="prod-assets-title">Assets</span><span class="prod-spacer"></span>'
-                /* Refresh access re-probes Drive and Frame sharing through the
+                /* Check links again (called Refresh access until 19 Nov 2026) re-probes Drive and Frame sharing through the
                    authenticated prober, which has no row to authorize on a
                    synthetic batch parent -- so there it toasted and changed
                    nothing, the same phantom the Description header just lost.
                    One rule for both refresh controls: if the reader cannot act,
                    do not offer the control. */
                 + (issue.syntheticBatchParent === true ? ''
-                    : '<button class="prod-assets-refresh" type="button" onclick="return _prodRefreshAssetsManual(' + _jsAttrArg(id) + ')"' + (state.status === 'loading' ? ' disabled' : '') + '>' + (state.status === 'loading' ? 'Checking…' : 'Refresh access') + '</button>')
+                    : '<button class="prod-assets-refresh" type="button" onclick="return _prodRefreshAssetsManual(' + _jsAttrArg(id) + ')"' + (state.status === 'loading' ? ' disabled' : '') + '>' + (state.status === 'loading' ? 'Checking…' : 'Check links again') + '</button>')
                 + '</div><div class="prod-assets-list">' + rows + '</div>' + readError + '</section>' + trialBlock;
         }
         function _prodPlacePop(pop, x, y) {
