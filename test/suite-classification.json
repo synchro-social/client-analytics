@@ -2524,6 +2524,14 @@
       "ci": "representative"
     },
     {
+      "file": "staff-reply-on-change-request-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people).",
+      "reproduce": "node test/staff-reply-on-change-request-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-kasper-sample-frame-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
