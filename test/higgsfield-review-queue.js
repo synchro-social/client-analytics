@@ -19,7 +19,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     items: async () => items,
     clientNames: async () => new Map([['alpha', 'Alpha Co'], ['beta', 'Beta Co']]),
     batches: async () => [{ id: 'b1', name: 'Batch One' }],
-    cards: async (ids) => ids.map((id) => ({ id: 'p' + id, client: 'x', name: '', asset_url: 'https://f.io/abc' + id, video_deliverable_id: id })),
+    cards: async (ids) => ids.filter((id) => !id.startsWith('old')).map((id) => ({ id: 'p' + id, client: 'x', name: '', asset_url: 'https://f.io/abc' + id, video_deliverable_id: id })),
     frameio: async () => { frameCalls++; return { video: { renditions: { original: 'https://dl.example/v.mp4' }, expires_at: '2026-12-01' } }; },
   });
 
@@ -46,6 +46,18 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert(body.waiting.every((v) => v.client === 'Alpha Co' && !v.download));
   assert(/^Nothing is waiting/.test(await reviewQueue(deps(true), { client: 'zzz' })));
   assert(/Nothing is waiting/.test(await reviewQueue({ ...deps(true), items: async () => [] }, {})));
+
+  // old items with no card (waiting over 60 days) are hidden unless include_old is true
+  const old = [{ id: 'old1', batch_id: 'b1', client_slug: 'alpha', title: 'Old one', status_at: ago(100), updated_at: ago(100), file_url: '' }, { id: 'old2', batch_id: 'b1', client_slug: 'beta', title: 'Old two', status_at: ago(300), updated_at: ago(300), file_url: '' }];
+  const withOld = { ...deps(true), items: async () => [...items, ...old] };
+  text = await reviewQueue(withOld, { downloads: false });
+  body = JSON.parse(text.slice(text.indexOf('\n') + 1));
+  assert.strictEqual(body.waiting.length, 12);
+  assert(body.notes.some((n) => /2 old items with no card/.test(n)));
+  text = await reviewQueue(withOld, { downloads: false, include_old: true });
+  body = JSON.parse(text.slice(text.indexOf('\n') + 1));
+  assert.strictEqual(body.waiting.length, 14);
+  assert(/^Nothing current/.test(await reviewQueue({ ...withOld, items: async () => old }, {})));
 
   // wired into studio_action and listed
   assert(/review_queue/.test(await studioAction({}, 'nope', {})));
