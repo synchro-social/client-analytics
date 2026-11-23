@@ -104,7 +104,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // trial-reels still never writes the card itself: the page copies through today's card save.
   const code = fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/logic.mjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/index.ts'), 'utf8');
-  ok(!/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)/.test(code), 'trial-reels never writes calendar_posts');
+  ok(!/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 1 && /update\(\{ caption_status: to \}\)/.test(code),
+    'trial-reels writes calendar_posts only to move caption_status after the video (never a thumbnail, caption text or link)');
 
   console.log(`\ntrial-version-fields-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);

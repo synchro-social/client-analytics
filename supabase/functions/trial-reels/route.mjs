@@ -121,6 +121,22 @@ export function computedFor(versions, sw, component, current) {
     card_letter: (sw && sw.card_letter) || "A", current });
 }
 
+/*
+ * The caption follows the video (Sidney, 23 Nov 2026, from the SMM's first day on trial cards). The card's caption is a
+ * text field on the card, not a work item, so the placement push above never moved it: a card went Scheduled then Posted
+ * on its video and thumbnail while the caption stayed Approved. `video` is the video's placement value (computedFor),
+ * `current` the caption's status now. Answers the status to write, or null for no change. It only moves up to
+ * Scheduled or Posted, never down from Posted, and takes back a Scheduled it set itself when the card goes unscheduled
+ * (Unschedule, Clear winner): a caption a person already marked Posted is left alone.
+ */
+const CAPTION_RANK = { "Scheduled": 1, "Posted": 2 };
+export function captionFollows(video, current) {
+  const v = clean(video, 40), c = clean(current, 40);
+  if (CAPTION_RANK[v]) return (CAPTION_RANK[c] || 0) < CAPTION_RANK[v] ? v : null;
+  if (!v) return null;
+  return c === "Scheduled" ? v : null;
+}
+
 /* A short, stable hash of the gate's candidate URL (the deliverable's file_url, else the card's thumbnail), FNV-1a. */
 export function urlHash(url) {
   const s = clean(url, 4096);

@@ -123,7 +123,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.cardApprovable(vs) === true, 'every live version Approved: card_approvable (the page then calls today\'s approve)');
   const code = fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/logic.mjs'), 'utf8')
     + fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/index.ts'), 'utf8');
-  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)/.test(code), 'trial-reels still never writes the card');
+  // The one card write is the caption following the video (Sidney, 23 Nov 2026): caption_status only, nothing else on the card.
+  const cardWrites = code.match(/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)\([^)]*\)/g) || [];
+  ok(!/video_status\s*:/.test(code) && cardWrites.length === 1 && /update\(\{ caption_status: to \}\)/.test(cardWrites[0]) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code),
+    'trial-reels writes the card only to move its caption_status after the video (the caption follows)');
 
   // The ledger: the card's status_change shape, under its own action, in the card's words.
   const rows = L.statusLedgerRows('fixtureclient', 'p1', [{ letter: 'B', from_word: 'For SMM Approval', to_word: 'Approved' }], { actor: 'fixture-smm', role: 'smm' }, NOW);
@@ -141,6 +144,23 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(cli.versions.every((x) => !('card_status' in x)), 'a client read carries no card_status');
   ok(L.versionCardStatus(v('B', { status: 'dropped' }), three()) === null && L.versionCardStatus(v('B', { status: 'on trial' }), three()) === null,
     'a dropped or on-trial version has no picker word');
+
+  // Set all (Juan, 23 Nov 2026): version_status_set with all: true sets one word on every live version, in one request.
+  const idx = fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/index.ts'), 'utf8');
+  const sa = idx.slice(idx.indexOf('body.all === true'), idx.indexOf('body.all === true') + 1800);
+  ok(idx.includes('body.all === true') && sa.includes('set_all_needs_v2'), 'the function takes all: true and refuses it on a v1 card');
+  ok(/"dropped"[\s\S]*"winner", "lost", "on trial"/.test(sa) && /skipped\.push/.test(sa) && /status_invalid/.test(sa),
+    'set all skips dropped, on-trial and decided versions, names a version that cannot take the word, and still refuses a bad word');
+  ok(!/ACTIONS = \[[^\]]*version_status_set_all/.test(fs.readFileSync(path.join(ROOT, 'supabase/functions/trial-reels/logic.mjs'), 'utf8')),
+    'set all is not a new action: the role matrix is unchanged');
+  const V2 = await import(path.join(ROOT, 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
+  const vs2 = ['A', 'B', 'C'].map((l) => v(l, { thumbnail_url: 'https://e.example/t-' + l + '.jpg', caption: 'c' + l }));
+  const out = vs2.map((x) => V2.statusPatchV2(vs2, { letter: x.letter, status: 'Kasper Approval', part: null, card: { video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress' }, cardLetter: 'A', mainLink: 'https://f.io/fixture-a' }, NOW));
+  ok(out.every((r) => r.patch && !r.error), 'set all: every version takes the word through the same rule as one tap');
+  ok(V2.statusPatchV2([v('D', { frame_url: null })], { letter: 'D', status: 'Approved', part: null, card: {}, cardLetter: 'A' }, NOW).error === 'version_has_no_link',
+    'set all: a version with no link cannot take a review word, so the function skips it');
+  const page2 = fs.readFileSync(path.join(ROOT, 'src/index/189-trial-reels-card.js.part'), 'utf8');
+  ok(/key: 'setall'|'setall'/.test(page2) && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status"), 'the strip menu offers Set all versions and sends all: true');
 
   console.log(`\ntrial-version-status-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
