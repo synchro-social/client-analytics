@@ -2332,6 +2332,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-placeholders-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js plus a mocked placeholder table and writer: fictional client and people), no hosted credentials and no live data. Checks that staff on the calendar_placeholders_staff switch can add (type and short title), edit, drag and delete a placeholder on Month, that staff not on it see placeholders read only with no add button, and that a client link sees them read only on Month and Week and never in the Sheet.",
+      "reproduce": "node test/calendar-placeholders-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "collablock-client-parts-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

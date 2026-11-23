@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 74 |
-| Main-push plus manual-dispatch paths | 69 |
+| Deployable function slugs | 75 |
+| Main-push plus manual-dispatch paths | 70 |
 | Manual-dispatch-only paths | 3 |
 | No CI deploy path | 4 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -33,6 +33,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `brain` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/brain-repo.mjs`<br>`_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | `brain/change.mjs`<br>`brain/parse.mjs` |
 | `calendar-auto-posted` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | - | `calendar-auto-posted/logic.mjs` |
 | `calendar-card-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | `calendar-card-write/logic.mjs` |
+| `calendar-placeholder-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `calendar-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `calendar-upsert` | [calendar-upsert-live-delta](../../.github/workflows/calendar-upsert-live-delta.yml) | workflow_dispatch<br>**Manual release note:** FROZEN: the repo source is never deployed (it re-gates client links). The only lane downloads the LIVE function, adds the one auto-posted line, deploys that copy with --no-verify-jwt, verifies by hash and rolls back on failure (OPEN_REPAIRS 402). | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | - |
 | `caption-generate` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/brain-repo.mjs`<br>`_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | `brain/parse.mjs`<br>`caption-generate/apify.mjs`<br>`caption-generate/history.mjs`<br>`caption-generate/logic.mjs`<br>`caption-generate/writing-rules.mjs`<br>`caption-jobs/jobs.mjs` |

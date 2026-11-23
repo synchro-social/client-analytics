@@ -674,6 +674,7 @@ jobs:
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
+          Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
           Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
           A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
           Clean addresses reach their screens, Kasper sub-tabs included|node test/clean-urls-browser.js
