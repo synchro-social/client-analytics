@@ -37629,6 +37629,7 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Migration:** `migrations/2026-11-23-calendar-placeholders.sql`, additive (new table, read-only policy for the public roles). The function is held until it is applied.
 - **Proof:** `test/calendar-placeholders-browser.js` (real Chromium, mocked backend): add, edit, move, delete, staff off the switch, client link read only on Month and Week, absent from the Sheet. `test/write-path-refusal-coverage.js` passes with the new write site recorded as `calendar_placeholder`.
 - **Left out on purpose:** media, comments, approvals, client-made placeholders, turning a placeholder into a real post, notifications.
+- **Dark mode (2026-11-23, owner screenshots):** the chosen type chip and the Add button used `--text-inverse`, which is white in dark mode too, so they were white on white; they now use `--bg` on `--text-primary`. The PLACEHOLDER block is a fixed dark maroon with a pale yellow label in both modes. `test/calendar-placeholders-browser.js` now checks contrast (at least 4.5) in light and dark.
 
 ## 746. [2026-11-23 UTC, BUILT, MR OPEN on GitLab (Collablock follow-up)] Client Review tab queue: the picture of a video not yet at client review is blurred
 
