@@ -34,6 +34,7 @@ export const STUDIO_ACTIONS = {
       client: "only this client (optional)",
       downloads_from: "start the 10 download links at this item number, to get the rest of a long list (optional, default 0)",
       downloads: "false for a quicker answer with no download links (optional)",
+      include_old: "true to also list old items with no card that have waited over 60 days (hidden by default; optional)",
     },
     run: (deps, args) => reviewQueue(deps.queue(), args),
   },

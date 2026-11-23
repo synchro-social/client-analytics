@@ -14,6 +14,8 @@
 import { SYNCVIEW, firstLink, isFrame, titleOf, videoNumber } from "./videocards.mjs";
 
 export const DOWNLOADS_PER_CALL = 10;
+// Old work items from before the cards (no linked card) that never left approval: hidden by default.
+export const OLD_DAYS = 60;
 const clean = (v) => String(v == null ? "" : v).trim();
 const norm = (s) => clean(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -51,6 +53,12 @@ export async function reviewQueue(deps, args) {
     };
   }).sort((x, y) => (y.days_waiting ?? -1) - (x.days_waiting ?? -1) || x.client.localeCompare(y.client) || (x.video ?? 999) - (y.video ?? 999));
 
+  // No linked card and waiting longer than OLD_DAYS: left out unless include_old is true.
+  const stale = (v) => !v.syncview_card && v.days_waiting !== null && v.days_waiting > OLD_DAYS;
+  const hidden = a.include_old === true ? [] : list.filter(stale);
+  if (hidden.length) list.splice(0, list.length, ...list.filter((v) => !stale(v)));
+  if (!list.length) return `Nothing current is waiting on Kasper's approval${want ? ` for ${clean(a.client).slice(0, 60)}` : ""}. ${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card (waiting over ${OLD_DAYS} days) ${hidden.length > 1 ? "are" : "is"} hidden: pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.`;
+
   // Download links (Frame.io), a page of DOWNLOADS_PER_CALL at a time in list order.
   const skip = Math.max(0, Math.floor(Number(a.downloads_from)) || 0);
   const page = list.slice(skip, skip + DOWNLOADS_PER_CALL);
@@ -70,6 +78,7 @@ export async function reviewQueue(deps, args) {
   const notes = [];
   if (a.downloads === false) notes.push("downloads false: no Frame.io download links this time.");
   else notes.push(`Download links are given for items ${skip + 1} to ${Math.min(list.length, skip + DOWNLOADS_PER_CALL)} of ${list.length} (oldest waiting first). ${skip + DOWNLOADS_PER_CALL < list.length ? `Ask again with downloads_from ${skip + DOWNLOADS_PER_CALL} for the next ${DOWNLOADS_PER_CALL}.` : "That is the whole list."} Links expire, so ask again for fresh ones.`);
+  if (hidden.length) notes.push(`${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card, waiting over ${OLD_DAYS} days, ${hidden.length > 1 ? "are" : "is"} hidden (from before the cards, never moved on). Pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.`);
   notes.push(...problems);
   const head = `${out.length} video${out.length > 1 ? "s" : ""} waiting on Kasper's approval${want ? ` for ${clean(a.client).slice(0, 60)}` : ""} (read only, oldest first).`;
   return `${head}\n${JSON.stringify({ waiting: out, notes }, null, 1)}`;
