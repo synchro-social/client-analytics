@@ -15,6 +15,7 @@ import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
 import { trialReels } from "./trialreels.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
+import { soundBank } from "./soundbank.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -73,8 +74,21 @@ export const STUDIO_ACTIONS = {
     },
     run: (deps, args) => trialReels(deps.trials(), args),
   },
+  sound_bank: {
+    does: "Search the team's Sound Bank (Google Sheet): finished film-score music, layers, risers and hits (Film Score), trending songs (Viral Songs) and sound effects (SFX), by feel, type, who it suits, energy, length. Use it BEFORE making AI music: it is free and usually better. Read only.",
+    args: {
+      tab: "film_score (default), viral_songs or sfx",
+      feel: "e.g. Techy, Soft, Hopeful (any column name works as a filter: type, best_for, energy, vibe, pack...)",
+      type: "e.g. Story loop, Full track, Riser, Hit",
+      best_for: "the kind of video, e.g. Coaching & mindset",
+      find: "any word to look for in any column (optional)",
+      limit: "how many rows, up to 100 (optional, default 40)",
+      offset: "start from this row of the result, to see more (optional)",
+    },
+    run: (deps, args) => soundBank(deps.sounds(), args),
+  },
   make_music: {
-    does: "Make a music track with ElevenLabs Music. Only when the person says yes (Music Bank stays the default). First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",
+    does: "Make a music track with ElevenLabs Music. Only when the person says yes: the Sound Bank (sound_bank action, free and usually better) comes first, then Music Bank. First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",
     args: {
       prompt: "what the music should feel like: style, mood, instruments (required)",
       seconds: "length in seconds, 3 to 300 (optional, default 30)",
