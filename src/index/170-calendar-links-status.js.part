@@ -250,7 +250,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             : trialStatus !== null ? trialStatus
             : `${winnerStrip}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
         const selChk = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
-        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}" draggable="${draggable}">
+        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? `<div class="cal-card-select-overlay" onclick="_calCardSelectClick(event,'${pid}')"><span class="cal-card-select-check">${selChk}</span></div>` : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" title="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="_calCopyCardLink(event,'${pid}')" title="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
@@ -264,7 +264,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 ${_calLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', capDraft ? 'Saved copy · not sent' : '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, capDraft ? Object.assign({}, p, { caption: capDraft.text }) : p, editableCaption, isBlank)}</div>
                 ${capDraft ? _svDraftNoteHtml(`onclick="_calCaptionDraftDiscard('${pid}')"`) : ''}`, true)}
-                ${_calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(p.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
+                ${_calClientPartLocked(p, 'caption') ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(p.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}
                 ${_calConflictHtml(pid)}
                 <div class="cal-card-foot">
@@ -1016,6 +1016,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         });
     }
     function _calThumbClick(e, pid) {
+        // Collablock: a picture the client may not see yet is blurred and never opens full screen.
+        if (_calClientThumbLocked(calState.posts.find(p => p.id === pid))) return;
         // Only the image itself or the zoom button open the lightbox —
         // clicking the padded stage around it does nothing.
         // On a trial card the picture on show can be another version's: full screen opens the picture that was clicked.
@@ -1176,8 +1178,30 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     const _calClientOwnNew = new Set();
     function _calClientMayEditText(pid, fld) {
         if (!_isClientLink || _calIsBlankId(pid) || _calClientOwnNew.has(pid)) return true;
-        return !!fld && CAL_CLIENT_COLLAB_TEXT_FIELDS.has(fld) && _calIsCollabOn();
+        if (!fld || !CAL_CLIENT_COLLAB_TEXT_FIELDS.has(fld) || !_calIsCollabOn()) return false;
+        // A caption the client may not see yet is not theirs to type either (Collablock, below).
+        return !_calClientPartLocked(calState.posts.find(p => p.id === pid), 'caption');
     }
+    /* COLLABLOCK (owner, 20 Nov 2026). With Collaborative mode on, the client link shows every card, its title and its
+       date, but a part (video, thumbnail, caption) the client may not see yet is locked: its picture is blurred and does
+       not open full screen, its video has no link or player, and its caption reads CAL_CLIENT_LOCKED_WORD. A part can
+       be seen once it reaches the client: Client Approval, Approved, Scheduled or Posted. Every earlier state, Tweaks
+       Needed and N/A included, is the team's. Page only: the owner does not mind the page source. Off Collaborative
+       mode a client sees finished cards only (_calIsClientReady), so nothing changes there; staff pages never lock. A
+       card the client began in this visit is theirs. */
+    const _CAL_CLIENT_SEE_STATES = new Set(['Client Approval', 'Approved', 'Scheduled', 'Posted']);
+    const CAL_CLIENT_LOCKED_WORD = 'In production';
+    function _calClientPartLocked(p, comp) {
+        if (!_isClientLink || !p || !_calIsCollabOn()) return false;
+        if (_calIsBlankId(p.id) || _calClientOwnNew.has(p.id)) return false;
+        return !_CAL_CLIENT_SEE_STATES.has(_calNormStatus(p[comp + '_status'] || 'In Progress'));
+    }
+    // The card's picture: the thumbnail part's, or, on a card with no thumbnail of its own, a picture taken from the video.
+    function _calClientThumbLocked(p) {
+        return _calClientPartLocked(p, 'graphic') || (!!p && !String(p.thumbnail_url || '').trim() && _calClientPartLocked(p, 'video'));
+    }
+    // The attribute that blurs a locked picture (CSS: [data-cl-thumb-lock]), on a Sheet card, a Month or Week post.
+    function _calClientThumbLockAttr(p) { return _calClientThumbLocked(p) ? ' data-cl-thumb-lock' : ''; }
     function _calClientFieldEditBlocked(el) {
         if (!_isClientLink) return false;
         return !(el && el.dataset && _calClientMayEditText(el.dataset.pid, el.dataset.fld));
@@ -3823,6 +3847,7 @@ export {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
+  _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CLIENT_LOCKED_WORD,
   _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchNameFor,

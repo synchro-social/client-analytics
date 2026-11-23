@@ -2324,6 +2324,14 @@
       "ci": "representative"
     },
     {
+      "file": "collablock-client-parts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js with the test's own fictional cards, Collaborative mode on or off, page clock pinned), no hosted credentials and no live data. Checks that on a client link with Collaborative mode on, a part not yet at the client (video, thumbnail, caption) is locked on the Sheet, Month, Week, the small preview and Notes at 1440 and 390: the picture blurred and not opening full screen, no video link or player, the caption and call to action behind 'In production' and not saved through the page's handlers; that parts at Client Approval or later show as before; that Collaborative mode off and the staff Calendar are unchanged.",
+      "reproduce": "node test/collablock-client-parts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-recent-save-adopts-others-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

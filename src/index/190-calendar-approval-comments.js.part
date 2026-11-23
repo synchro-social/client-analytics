@@ -38,7 +38,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import {
   _calAutoResolveDestStatus, _calFlushCardSave, _calReviewBlockReason, _calSmmApproveTo,
-  _calStatusSlug
+  _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _CAL_REVIEW_CFG, _calHasBeenToKasper, _calHasUnreadNotes,
@@ -1612,11 +1612,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             const t = String(v || '').trim();
             return t ? `<div class="cal-preview-row"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${_calEsc(t)}</div></div>` : '';
         };
+        // Collablock (170): a part the client may not see yet says so instead of showing itself; its picture is blurred.
+        const lockedRow = label => `<div class="cal-preview-row" data-cl-locked="${label.toLowerCase()}"><div class="cal-preview-label">${label}</div><div class="cal-preview-val">${CAL_CLIENT_LOCKED_WORD}</div></div>`;
+        const vidLock = _calClientPartLocked(p, 'video'), thumbLock = _calClientThumbLocked(p), capLock = _calClientPartLocked(p, 'caption');
         // Trialcheck 12 (19 Nov): a v2 trial card shows every version's parts here, not the card's stored status (189).
         let trialPreview = '';
         try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
         box.innerHTML = `
-            ${thumb ? `<div class="cal-preview-thumb"><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
+            ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
             <div class="cal-preview-body">
                 <div class="cal-preview-head">
                     <div class="cal-preview-title">${_calEsc(p.name || 'Untitled')}</div>
@@ -1625,10 +1628,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
                 ${trialPreview}
                 ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                ${linkRow('Video', p.asset_url, 'Open video')}
-                ${linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
-                ${textRow('Caption', p.caption)}
-                ${textRow('Call to action', p.cta)}
+                ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
+                ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
+                ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
+                ${capLock ? '' : textRow('Call to action', p.cta)}
             </div>
             <div class="cal-preview-foot">
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>
@@ -2871,10 +2874,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (!shell || !stage) return false;
         // Trial reels (189): the version on screen plays, and its switch sits under the player.
         const vp = post ? svTrialNotesPost(post) : post;
-        const on = !!post && svFrameStageMount(stage, vp, _calDeriveThumb(post));
+        // Collablock (170): a video the client may not see yet does not play here, and a locked picture is not shown.
+        const on = !!post && !_calClientPartLocked(post, 'video') && svFrameStageMount(stage, vp, _calDeriveThumb(post));
         // No playable video: on a client the carousel switch lists (191), the stage shows the carousel's first image
         // (or the post's own picture) beside the notes, the same shape as a video's.
-        const car = !on && !!post && svCarouselStageMount(stage, post);
+        const car = !on && !!post && !_calClientThumbLocked(post) && svCarouselStageMount(stage, post);
         if (!on && !car) { svFrameStageUnmount(); svCarouselStageUnmount(stage); stage.hidden = true; }
         else if (on) svCarouselStageUnmount(stage);
         shell.toggleAttribute('data-video', on || car);

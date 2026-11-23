@@ -2575,6 +2575,17 @@
         .cal-link-field.cal-link-empty .cal-link-pill-open { background: var(--field-bg); color: var(--text-muted); cursor: default; font-style: italic; }
         .cal-link-field.cal-link-empty .cal-link-pill-open:hover { background: var(--field-bg); }
         .cal-link-field.cal-link-empty .cal-link-ico { color: var(--text-muted); opacity: 0.7; }
+        /* Collablock (170 _calClientPartLocked): on the client link with Collaborative mode on, a part the client may not
+           see yet. Its picture is blurred (and does not open), its video has no link, its caption is one neutral line. */
+        [data-cl-thumb-lock] .cal-card-thumb img, [data-cl-thumb-lock] .cal-month-pill-thumb img,
+        [data-cl-thumb-lock] .cal-week-card-thumb img, .cal-preview-thumb[data-cl-thumb-lock] img { filter: blur(16px) saturate(.8); cursor: default; }
+        [data-cl-thumb-lock] .cal-month-pill-thumb img, [data-cl-thumb-lock] .cal-week-card-thumb img { filter: blur(12px) saturate(.8); }
+        .cal-card[data-cl-thumb-lock] .cal-card-thumb:has(> img)::after { content: "In production"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+            padding: 5px 12px; border-radius: 999px; background: var(--white); color: var(--text-secondary); font-size: 12px; font-weight: 600;
+            box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_12); pointer-events: none; white-space: nowrap; }
+        .cal-link-field.cal-link-locked .cal-link-pill-open,
+        html.boot-client .cal-tab-view .cal-card .cal-link-field.cal-link-locked .cal-link-pill-open { font-style: normal; font-weight: 500; color: var(--text-secondary); cursor: default; }
+        .cal-cap-locked { padding: 10px 12px; border-radius: 10px; background: var(--field-bg); color: var(--text-secondary); font-size: 13px; }
         /* Global styled tooltip — same dark pill the Collab mode "i" uses,
            applied site-wide by the script at the end of the file in place
            of native browser title tooltips. See setupGlobalTooltip() for

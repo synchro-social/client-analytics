@@ -50,7 +50,7 @@ import {
   _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
-  _calSetNativePostState
+  _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr
 } from './170-calendar-links-status.js';
 import { _calCommentRole, _calSmmMissingMedia, _calSmmWarnDotHtml } from './190-calendar-approval-comments.js';
 import {
@@ -3460,6 +3460,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function _calPhoneRunLabel(run) { return run && run.head ? `<span class="pocket-run-label">${_calEsc(run.label)}</span>` : ''; }
     /* The client's thumbnail opens the in-app viewer (see svFrameThumbAttrs in 187); staff thumbnails are untouched. */
     function _calClientThumbDoor(thumbHtml, p) {
+        // Collablock (170): a video the client may not see yet opens no player; the click opens the small preview.
+        if (_calClientPartLocked(p, 'video')) return thumbHtml;
         const attrs = _isClientLink ? svFrameThumbAttrs(p.asset_url, p.client, p.id) : '';
         return attrs ? thumbHtml.replace(/^<span /, '<span' + attrs + ' ') : thumbHtml;
     }
@@ -3486,7 +3488,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // knows what its own batch colours mean, so it's client-only.
         const colorTitle = (_isClientLink && color) ? ' title="Color tag. Shows which batch this card is in."' : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? svTrialClientTagHtml(p, true) : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
+        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? svTrialClientTagHtml(p, true) : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
     }
 
     function renderCalMonth() {
@@ -3742,7 +3744,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                                 const wColorAttr = wColor ? ` data-color="${wColor}"` : '';
                                 const wColorTitle = (_isClientLink && wColor) ? ' title="Color tag. Shows which batch this card is in."' : '';
                                 const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
+                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
                             }).join('')}
                         </div>
                     </div>`;
