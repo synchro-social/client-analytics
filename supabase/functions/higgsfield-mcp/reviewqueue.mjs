@@ -19,14 +19,13 @@ export const OLD_DAYS = 60;
 const clean = (v) => String(v == null ? "" : v).trim();
 const norm = (s) => clean(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
-export async function reviewQueue(deps, args) {
-  const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: the approval list is only for Sidney and Kasper's own links. Nothing was read.";
+// The video work items waiting on Kasper: { message } when none, else { head, body }.
+async function videoQueue(deps, a) {
   const [items, names] = await Promise.all([deps.items(), deps.clientNames()]);
   const want = norm(a.client);
   const nameOf = (slug) => names.get(slug) || slug;
   let rows = items.filter((d) => !want || norm(d.client_slug).includes(want) || norm(nameOf(d.client_slug)).includes(want));
-  if (!rows.length) return want ? `Nothing is waiting on Kasper's approval for "${clean(a.client).slice(0, 60)}".` : "Nothing is waiting on Kasper's approval right now.";
+  if (!rows.length) return { message: want ? `Nothing is waiting on Kasper's approval for "${clean(a.client).slice(0, 60)}".` : "Nothing is waiting on Kasper's approval right now." };
 
   const [batches, cards] = await Promise.all([deps.batches([...new Set(rows.map((d) => d.batch_id).filter(Boolean))]), deps.cards(rows.map((d) => d.id))]);
   const batchById = new Map(batches.map((b) => [b.id, b]));
@@ -57,7 +56,7 @@ export async function reviewQueue(deps, args) {
   const stale = (v) => !v.syncview_card && v.days_waiting !== null && v.days_waiting > OLD_DAYS;
   const hidden = a.include_old === true ? [] : list.filter(stale);
   if (hidden.length) list.splice(0, list.length, ...list.filter((v) => !stale(v)));
-  if (!list.length) return `Nothing current is waiting on Kasper's approval${want ? ` for ${clean(a.client).slice(0, 60)}` : ""}. ${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card (waiting over ${OLD_DAYS} days) ${hidden.length > 1 ? "are" : "is"} hidden: pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.`;
+  if (!list.length) return { message: `Nothing current is waiting on Kasper's approval${want ? ` for ${clean(a.client).slice(0, 60)}` : ""}. ${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card (waiting over ${OLD_DAYS} days) ${hidden.length > 1 ? "are" : "is"} hidden: pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.` };
 
   // Download links (Frame.io), a page of DOWNLOADS_PER_CALL at a time in list order.
   const skip = Math.max(0, Math.floor(Number(a.downloads_from)) || 0);
@@ -81,5 +80,57 @@ export async function reviewQueue(deps, args) {
   if (hidden.length) notes.push(`${hidden.length} old item${hidden.length > 1 ? "s" : ""} with no card, waiting over ${OLD_DAYS} days, ${hidden.length > 1 ? "are" : "is"} hidden (from before the cards, never moved on). Pass include_old true to see ${hidden.length > 1 ? "them" : "it"}.`);
   notes.push(...problems);
   const head = `${out.length} video${out.length > 1 ? "s" : ""} waiting on Kasper's approval${want ? ` for ${clean(a.client).slice(0, 60)}` : ""} (read only, oldest first).`;
-  return `${head}\n${JSON.stringify({ waiting: out, notes }, null, 1)}`;
+  return { head, body: { waiting: out, notes } };
+}
+
+const PARTS = [["graphic", "thumbnail", "graphic_status", "graphic_status_at"], ["title", "title", "title_status", "title_status_at"], ["caption", "caption", "caption_status", "caption_status_at"], ["video", "video", "video_status", "video_status_at"]];
+const AT = "Kasper Approval";
+
+// The Calendar card parts waiting on Kasper that the video list does not cover: thumbnails, titles,
+// captions, and a video on a card that has no video work item. A part counts only when there is
+// something for him to look at (the same rule the /kasper page uses). Archived cards are skipped.
+function cardParts(cards, names, videoItemIds, want, now) {
+  const out = [];
+  for (const c of cards) {
+    if (/archived/i.test(clean(c.status))) continue;
+    const slug = clean(c.client);
+    const client = names.get(slug) || slug;
+    if (want && !norm(slug).includes(want) && !norm(client).includes(want)) continue;
+    for (const [part, kind, statusCol, atCol] of PARTS) {
+      if (clean(c[statusCol]) !== AT) continue;
+      if (part === "video" && (clean(c.video_deliverable_id) && videoItemIds.has(clean(c.video_deliverable_id)))) continue;
+      const has = part === "video" ? clean(c.asset_url) : part === "graphic" ? clean(c.thumbnail_url) : part === "title" ? clean(c.name) : (clean(c.caption) || clean(c.caption_alt));
+      if (!has) continue;
+      const t = new Date(clean(c[atCol])).getTime();
+      const o = {
+        client, kind, card: clean(c.name) || null,
+        waiting_since: Number.isFinite(t) ? new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null,
+        days_waiting: Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 86400000)) : null,
+        syncview_card: `${SYNCVIEW}/#calendar/${encodeURIComponent(slug)}/${encodeURIComponent(clean(c.id))}`,
+      };
+      if (part === "graphic") o.image = firstLink(c.thumbnail_url) || clean(c.thumbnail_url);
+      if (part === "title") o.title = clean(c.name).slice(0, 300);
+      if (part === "caption") o.caption = (clean(c.caption) || clean(c.caption_alt)).slice(0, 1500);
+      if (part === "video") o.latest_edit = firstLink(c.asset_url) || clean(c.asset_url);
+      out.push(o);
+    }
+  }
+  return out.sort((x, y) => (y.days_waiting ?? -1) - (x.days_waiting ?? -1) || x.client.localeCompare(y.client));
+}
+
+export async function reviewQueue(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (!(await deps.allowed())) return "Not allowed: the approval list is only for Sidney and Kasper's own links. Nothing was read.";
+  const v = await videoQueue(deps, a);
+  let parts = [];
+  if (a.parts !== false && typeof deps.parts === "function") {
+    const [cards, names, items] = await Promise.all([deps.parts(), deps.clientNames(), deps.items()]);
+    parts = cardParts(cards, names, new Set(items.map((d) => clean(d.id))), norm(a.client), Date.now());
+  }
+  if (!parts.length) return v.message || `${v.head}\n${JSON.stringify(v.body, null, 1)}`;
+  const body = v.body || { waiting: [], notes: [] };
+  body.other_parts = parts;
+  if (v.message) body.notes = [v.message];
+  const head = `${(v.body ? v.body.waiting.length : 0)} video${v.body && v.body.waiting.length === 1 ? "" : "s"} and ${parts.length} other part${parts.length === 1 ? "" : "s"} (thumbnails, titles, captions) waiting on Kasper's approval (read only, oldest first).`;
+  return `${head}\n${JSON.stringify(body, null, 1)}`;
 }

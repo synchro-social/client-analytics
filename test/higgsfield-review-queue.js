@@ -59,6 +59,32 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(body.waiting.length, 14);
   assert(/^Nothing current/.test(await reviewQueue({ ...withOld, items: async () => old }, {})));
 
+  // card parts: thumbnails, titles, captions and card-only videos; archived cards, empty parts and covered videos are left out
+  const card = (id, over) => ({ id, client: 'alpha', name: 'Card ' + id, status: 'Kasper Approval', video_status: 'Approved', graphic_status: 'Approved', title_status: 'Approved', caption_status: 'Approved', video_status_at: ago(1), graphic_status_at: ago(2), title_status_at: ago(3), caption_status_at: ago(4), asset_url: '', thumbnail_url: '', caption: '', caption_alt: '', video_deliverable_id: null, ...over });
+  const parts = [
+    card('k1', { graphic_status: 'Kasper Approval', thumbnail_url: 'https://img.example/t.png' }),
+    card('k2', { caption_status: 'Kasper Approval', caption: 'A caption', title_status: 'Kasper Approval' }),
+    card('k3', { video_status: 'Kasper Approval', asset_url: 'https://f.io/xyz' }),
+    card('k4', { video_status: 'Kasper Approval', asset_url: 'https://f.io/covered', video_deliverable_id: 'd0' }),
+    card('k5', { graphic_status: 'Kasper Approval', thumbnail_url: '' }),
+    card('k6', { status: 'Archived', caption_status: 'Kasper Approval', caption: 'old' }),
+  ];
+  const withParts = { ...deps(true), parts: async () => parts };
+  text = await reviewQueue(withParts, { downloads: false });
+  assert(/^12 videos and 4 other parts/.test(text), text.split('\n')[0]);
+  body = JSON.parse(text.slice(text.indexOf('\n') + 1));
+  assert.deepStrictEqual(body.other_parts.map((p) => p.kind).sort(), ['caption', 'thumbnail', 'title', 'video']);
+  assert.strictEqual(body.other_parts.find((p) => p.kind === 'thumbnail').image, 'https://img.example/t.png');
+  assert.strictEqual(body.other_parts.find((p) => p.kind === 'caption').caption, 'A caption');
+  assert.strictEqual(body.other_parts.find((p) => p.kind === 'video').latest_edit, 'https://f.io/xyz');
+  assert(!JSON.stringify(body.other_parts).includes('covered') && !JSON.stringify(body.other_parts).includes('"old"'));
+  // only parts waiting: no videos at all
+  text = await reviewQueue({ ...withParts, items: async () => [] }, {});
+  assert(/^0 videos and 5 other parts/.test(text), text.split("\n")[0]);
+  // parts false leaves them out; client filter applies to them too
+  assert(!/other_parts/.test(await reviewQueue(withParts, { parts: false, downloads: false })));
+  assert.strictEqual(JSON.parse((await reviewQueue({ ...withParts, items: async () => [] }, { client: 'beta' })).split('\n').slice(1).join('\n') || '{}').other_parts, undefined);
+
   // wired into studio_action and listed
   assert(/review_queue/.test(await studioAction({}, 'nope', {})));
   assert(/^Not allowed/.test(await studioAction({ queue: () => deps(false) }, 'review-queue', {})));
