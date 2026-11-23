@@ -8,7 +8,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calV2Client } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb, _calFmtDateShort, _calLinkFieldHtml, _calRenderBody, onCalViewChange } from './160-calendar-organize-ui.js';
 import {
-  _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
+  _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
 import { svTrialReelsOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
@@ -599,7 +599,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _trlStarted = s => ((s && s.versions) || []).some(v => ['on trial', 'winner', 'lost'].includes(v.status));
     function _trlPostedView(s, pid) {
         const until = _trlPostedShow[pid];
-        if (!s || !until) return s;
+        if (!s || !until || s.rules === 'v2') return s;   // a v2 trial starts by Start trial or its morning, never by Posted (OPEN_REPAIRS 743)
         const post = _trlPost(pid);
         if (Date.now() > until || !post || post.video_status !== 'Posted' || _trlStarted(s)) return s;
         const vs = s.versions || [];
@@ -774,7 +774,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const winner = vs.find(x => x.status === 'winner');
         /* The card has just been set to Posted and its approved versions have not started yet: read this one card again
            now, so "On trial" (or the one version's win) shows at once, not on the next 30 s list (Trialeyes E15). */
-        if (post.video_status === 'Posted' && vs.some(x => x.status === 'approved') && !vs.some(x => ['on trial', 'winner', 'lost'].includes(x.status))) {
+        if (shape.rules !== 'v2' && post.video_status === 'Posted' && vs.some(x => x.status === 'approved') && !vs.some(x => ['on trial', 'winner', 'lost'].includes(x.status))) {
             const k = pid + '|' + String(post.video_status_at || post.updated_at || '');
             if (!_trlPostedAsked.has(k)) { _trlPostedAsked.add(k); setTimeout(() => _trlPostedFollow(post), 0); }
         }
@@ -1352,8 +1352,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const trig = document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-strip-menu') || el;
         const run = { schedule: () => svTrialSchedule(pid, true), unschedule: () => svTrialSchedule(pid, false), start: () => svTrialStart(pid),
             pick: () => svTrialPickMenu(event, pid, trig), end: () => svTrialEnd(pid), clear: () => svTrialClear(pid),
-            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid) }[a.key];
+            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted([pid]) }[a.key];
         if (run) run();
+    }
+    /* Post it (OPEN_REPAIRS 743): a v2 trial card has no status pills of its own, so the card could never be marked Posted
+       by hand. null for a card that is not a v2 trial card (it has its own pills, or is marked as any card is). Otherwise
+       {ok, why, posted}: ok when every counted version is approved (or dropped) and no trial is running; a running
+       trial is ended by picking the winner, which sets Posted itself. */
+    function _trlPostGate(post, shape) {
+        if (String(post.video_status || '') === 'Posted') return { ok: false, posted: true, why: 'This post is already Posted.' };
+        const swap = shape.swap || null;
+        if (swap && swap.state === 'pending') return { ok: false, why: 'The winner is being changed. Wait for it to finish.' };
+        if ((shape.versions || []).some(v => v.status === 'on trial')) return { ok: false, why: 'The trial is running. Pick the winner: that sets Posted.' };
+        if (shape.trial_closed || !shape.gate || shape.gate.ok) return { ok: true, why: '' };
+        return { ok: false, gate: true, why: _trlGateWords(shape, false).replace(/^Schedule needs/, 'Post it needs') };
+    }
+    function svTrialPostGate(post) {
+        if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return null;
+        const shape = _trlShape(post);
+        if (!shape || !_trlV2CardOn(post, shape)) return null;
+        return _trlPostGate(post, shape);
     }
     function svTrialCardStatusHtml(post) {
         // Never asks trial-reels for a card that cannot be a v2 trial card here (the switch off for its client, a client
@@ -1415,6 +1433,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (String(post.video_status || '') === 'Scheduled' && !gateOk) { line = 'Scheduled in Production, but ' + gateWords.replace(/^Schedule needs every version approved or dropped: /, '').replace(/ is not yet\.$/, ' is not approved') + ': the trial will not start until it is.'; tone = 'warn'; }
         }
         if (shape.trial_closed) { pill = ''; acts.length = 0; line = 'The trial ended without a winner.'; tone = 'info'; }
+        // Post it (OPEN_REPAIRS 743): the card's own Posted, which the version pills never offer. Greyed with its reason.
+        const pg = _trlPostGate(post, shape);
+        if (!pg.posted && !running && !(swap && swap.state === 'pending')) acts.push(btn('', 'Post it', pg.ok, pg.gate ? gateWords : pg.why, 'post'));   // the strip's one reason, said once
+        if (pg.posted && !pill) pill = '<span class="trl-spill" data-l="posted">Posted</span>';
         // Only a line that needs someone stays on the card (a hold, a refusal, a step that did not finish, the client's
         // OK awaited, the trial's end); what the strip's actions would say goes in its menu.
         const loud = tone === 'warn' || /^Waiting for the client|did not finish|being (made|cleared)|ended without/.test(line);
@@ -3035,5 +3057,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml
 };

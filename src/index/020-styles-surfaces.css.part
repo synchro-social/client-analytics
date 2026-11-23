@@ -1625,6 +1625,9 @@
             border-radius: 8px; cursor: pointer; padding: 8px 15px; }
         .cal-select-archive { background: var(--err-solid-bg); color: var(--err-solid-fg); }
         .cal-select-archive:disabled { opacity: 0.4; cursor: default; }
+        .cal-select-posted { background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); }
+        .cal-select-posted:hover:not(:disabled) { background: var(--sv-bg-rgba-255-255-255-0_26); }
+        .cal-select-posted:disabled { opacity: 0.4; cursor: default; }
         .cal-select-cancel { background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); }
         .cal-select-cancel:hover { background: var(--sv-bg-rgba-255-255-255-0_26); }
         /* Bulk colour-tag swatches shown in the select bar when colour mode is
@@ -7985,6 +7988,8 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             #calView[data-pocket-staff-phone]:has(.cal-select-bar)::before { content: ''; position: fixed; inset: 0; z-index: 79; background: var(--overlay); pointer-events: none; }
             #calView[data-pocket-staff-phone] .cal-select-archive { grid-column: auto; justify-self: start; width: auto; padding: 0 16px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--sv-fg-dc2626) 45%, var(--border)); background: transparent; color: var(--sv-fg-dc2626); font-weight: 700; }
             #calView[data-pocket-staff-phone] .cal-select-archive:disabled { color: var(--text-secondary); border-color: var(--border); opacity: 0.6; }
+            #calView[data-pocket-staff-phone] .cal-select-posted { grid-column: auto; justify-self: start; width: auto; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--field-bg); color: var(--text-primary); }
+            #calView[data-pocket-staff-phone] .cal-select-posted:disabled { color: var(--text-secondary); opacity: 0.6; }
             #calView[data-pocket-staff-phone] .cal-select-archive[onclick*="_calBulkGenerateCaptions"] { border-color: var(--text-primary); background: var(--text-primary); color: var(--white); opacity: 1; }
             #calView[data-pocket-staff-phone] .cal-select-archive[onclick*="_calBulkGenerateCaptions"]:disabled { border-color: var(--border); background: var(--field-bg); color: var(--text-secondary); }
             body:has(#calView[data-pocket-staff-phone]) #calNativePostOverlay .cal-native-mode-toggle { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

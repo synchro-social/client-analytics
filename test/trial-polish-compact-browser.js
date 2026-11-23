@@ -56,8 +56,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       note: ((document.querySelector('.trl-strip-pop .trl-strip-note') || {}).textContent || '').trim(),
       shown: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => b.innerText.trim()),
       whys: document.querySelectorAll('.trl-strip-pop .trl-sbtn-why').length }));
-    // Supervisor, 17 Nov: the reason is said once, at the top; the items read "Schedule" and "Start trial", not in capitals.
-    ok(menu.whys === 0 && menu.shown.join('|') === 'Schedule|Start trial', `${label}: the reason is said once, and the items read in sentence case (${JSON.stringify(menu.shown)}, ${menu.whys} repeated reasons)`);
+    // Supervisor, 17 Nov: the reason is said once, at the top; the items read "Schedule", "Start trial" and (OPEN_REPAIRS 743) "Post it", not in capitals.
+    ok(menu.whys === 0 && menu.shown.join('|') === 'Schedule|Start trial|Post it', `${label}: the reason is said once, and the items read in sentence case (${JSON.stringify(menu.shown)}, ${menu.whys} repeated reasons)`);
     ok(menu.items.includes('Schedule (off)') && menu.items.includes('Start trial (off)') && /Version A's video/.test(menu.note),
       `${label}: the line's menu holds Schedule and Start trial, greyed, and says why (${JSON.stringify(menu)})`);
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
