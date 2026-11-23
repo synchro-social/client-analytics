@@ -47,7 +47,7 @@ import {
 import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { svTrialCardStatusHtml, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -629,6 +629,40 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calSetAllSkipKey(status) {
         return 'cal-skip-setall-confirm-' + String(status).toLowerCase().replace(/\s+/g, '-');
     }
+    /* Stage "set every settable component to status" on one card, without drawing or saving: the part of Set all to
+       that the bulk Post it (below) shares. Returns true when something changed. */
+    function _calSetAllStage(post, pid, settable, status) {
+        /* Staged off to the side so the "nothing to do" return below
+           leaves no bucket behind. An empty _calPendingEdits entry is read
+           by _calFlushCardSave as a card to write and becomes a full-card
+           resend of this tab's snapshot. */
+        const staged = {};
+        let changed = false;
+        for (const c of settable) {
+            const key = c + '_status';
+            if (_calNormStatus(post[key] || '') === status) continue;
+            _calNoteEditBase(pid, key, post[key]);
+            post[key] = status;
+            staged[key] = status;
+            changed = true;
+        }
+        if (!changed) return false;
+        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
+        const edits = Object.assign(_calPendingEdits[pid], staged);
+        // Recompute overall from the new sub-statuses. The overall is
+        // NEVER pushed to Linear (the historical bug); only the
+        // per-component *_status edits in this patch will, via the
+        // existing _calFlushCardSave Linear push code.
+        post.status = computeOverallStatus(post);
+        edits.status = post.status;
+        // Mark the whole card as locally-changed so the post-load
+        // reconcile against Linear won't clobber any of these in the
+        // 5-minute grace window while Linear's state catches up.
+        _calMarkLocalStatus(pid);
+        _calClearStaleApprovals(post, edits);
+        post.updated_at = new Date().toISOString();
+        return true;
+    }
     function _calSetAllStatus(pid, status) {
         if (_isClientLink) return;   // SMM-only bulk status control
         _calCloseStatusMenu();
@@ -656,35 +690,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (dontAskAgain) {
                 try { localStorage.setItem(_calSetAllSkipKey(status), '1'); } catch {}
             }
-            /* Staged off to the side so the "nothing to do" return below
-               leaves no bucket behind. An empty _calPendingEdits entry is read
-               by _calFlushCardSave as a card to write and becomes a full-card
-               resend of this tab's snapshot. */
-            const staged = {};
-            let changed = false;
-            for (const c of settable) {
-                const key = c + '_status';
-                if (_calNormStatus(post[key] || '') === status) continue;
-                _calNoteEditBase(pid, key, post[key]);
-                post[key] = status;
-                staged[key] = status;
-                changed = true;
-            }
-            if (!changed) return;   // nothing to do — every settable component already at this status
-            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-            const edits = Object.assign(_calPendingEdits[pid], staged);
-            // Recompute overall from the new sub-statuses. The overall is
-            // NEVER pushed to Linear (the historical bug); only the
-            // per-component *_status edits in this patch will, via the
-            // existing _calFlushCardSave Linear push code.
-            post.status = computeOverallStatus(post);
-            edits.status = post.status;
-            // Mark the whole card as locally-changed so the post-load
-            // reconcile against Linear won't clobber any of these in the
-            // 5-minute grace window while Linear's state catches up.
-            _calMarkLocalStatus(pid);
-            _calClearStaleApprovals(post, edits);
-            post.updated_at = new Date().toISOString();
+            if (!_calSetAllStage(post, pid, settable, status)) return;   // nothing to do: every settable component is already there
             _calRenderBody({ preserveScroll: true });
             _calFlushCardSave(pid);
             /* heldEmpty was computed to keep the confirm honest; it has to be
@@ -717,6 +723,61 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         } else {
             apply(false);
         }
+    }
+
+    /* POST IT, one card or many (OPEN_REPAIRS 743). A normal card is marked Posted with "Set all to Posted"; a trial card
+       with versions has no status pills of its own, so its strip menu offers Post it instead, and cards picked in the
+       Calendar's select mode can be marked Posted together. Both end in the same staging as Set all to, one card write
+       each. A trial card whose versions are not all approved (or whose trial is running) is held back and the page
+       says so, in the words of its strip. */
+    function _calPostedPlan(pids) {
+        const plan = { go: [], already: 0, held: [] };
+        (pids || []).forEach(pid => {
+            const post = calState.posts.find(p => p.id === pid);
+            if (!post || _calIsBlankId(pid)) return;
+            const settable = CAL_COMPONENTS.filter(c => _calSetAllSettable(post, c) && !_calReviewBlockReason(post, c, 'Posted'));
+            const gate = svTrialPostGate(post);
+            if (gate && gate.posted) { plan.already++; return; }
+            if (gate && !gate.ok) { plan.held.push({ pid, why: gate.why }); return; }
+            if (!settable.length) { plan.held.push({ pid, why: 'No part of it has a work item behind it.' }); return; }
+            if (settable.every(c => _calNormStatus(post[c + '_status'] || '') === 'Posted')) { plan.already++; return; }
+            plan.go.push(pid);
+        });
+        return plan;
+    }
+    function _calMarkPosted(pids) {
+        if (_isClientLink) return;   // staff only, as every status control
+        _calCloseStatusMenu();
+        const plan = _calPostedPlan(pids);
+        const skipWords = (plan.already ? plan.already + ' already Posted' : '') + (plan.already && plan.held.length ? ', ' : '')
+            + (plan.held.length ? plan.held.length + ' held back' : '');
+        if (!plan.go.length) {
+            showNotify('Nothing to mark as Posted', plan.held.length === 1 && !plan.already ? plan.held[0].why
+                : plan.already && !plan.held.length ? 'Every one of them is already Posted.' : (skipWords || 'Nothing is selected') + '.');
+            return;
+        }
+        const n = plan.go.length;
+        const msg = (n === 1 ? 'The post moves to Posted.' : n + ' posts move to Posted.')
+            + (skipWords ? ' Not changed: ' + skipWords + (plan.held.length === 1 ? ' (' + plan.held[0].why.replace(/\.$/, '') + ')' : '') + '.' : '');
+        showConfirm(n === 1 ? 'Mark this post as Posted?' : 'Mark ' + n + ' posts as Posted?', msg, () => {
+            const done = [];
+            plan.go.forEach(pid => {
+                const post = calState.posts.find(p => p.id === pid);
+                if (!post) return;
+                const settable = CAL_COMPONENTS.filter(c => _calSetAllSettable(post, c) && !_calReviewBlockReason(post, c, 'Posted'));
+                if (settable.length && _calSetAllStage(post, pid, settable, 'Posted')) done.push(pid);
+            });
+            if (!done.length) return;
+            if (n > 1) {
+                calState.selectMode = false; calState.selectAction = 'archive'; calState.selected = new Set(); calState.lastSel = null;
+                document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(btn => btn.classList.remove('active'));
+            }
+            _calRenderBody({ preserveScroll: true });
+            done.forEach(pid => _calFlushCardSave(pid));
+        }, 'Post it');
+    }
+    function _calMarkPostedSelected() {
+        _calMarkPosted(Array.from(calState.selected || []));
     }
 
     document.addEventListener('click', (e) => {
@@ -3835,20 +3896,20 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         _calCaptionDraftDiscard, _calCaptionWrapClick, _calClientApprove, _calCloseNativePost,
-        _calConflictResolve, _calConflictRestore, _calMoveLinkConfirm, _calNativeBatchFilter,
-        _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick, _calOnCaptionBlur,
-        _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
-        _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
-        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostEditor,
-        _calSetNativePostMode, _calSetNativePostName, _calStatusPick, _calStatusToggleMenu, _calThumbClick,
-        _calToggleCaption, closeCalLightbox
+        _calConflictResolve, _calConflictRestore, _calMarkPostedSelected, _calMoveLinkConfirm,
+        _calNativeBatchFilter, _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick,
+        _calOnCaptionBlur, _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange,
+        _calOnFieldBlur, _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave,
+        _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
+        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
+        _calStatusToggleMenu, _calThumbClick, _calToggleCaption, closeCalLightbox
     });
 export {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
   _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CLIENT_LOCKED_WORD,
-  _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh,
+  _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchNameFor,
   _calNativeBatchOptionsHtml, _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore,

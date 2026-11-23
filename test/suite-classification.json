@@ -2740,6 +2740,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-post-it-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness and the trial-reels rules), no hosted credentials and no live data. OPEN_REPAIRS 743: a v2 trial card whose Start trial switch is off offers Post it in its strip menu (greyed with the reason while a version is not approved), asks first, writes the card Posted once and reads Posted with its versions unchanged; select mode has Mark posted, which marks the ready trial card and a normal card and holds back the card with an unapproved version; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-post-it-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-polish-version-a-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

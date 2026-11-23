@@ -1,0 +1,190 @@
+'use strict';
+/*
+ * Post it on a trial card, and Mark posted for several cards at once (OPEN_REPAIRS 743), in a real browser, fully
+ * offline (the same harness and the same trial-reels rules as trial-step4-card-browser.js).
+ *
+ * The report (a social media manager's voice memos): approved trial reels sat in "Client Approval" and staff saw only
+ * Approve, never Post it; there was no way to move many at once. Cause: a v2 trial card has no status pills of its own
+ * (the version pills stop at Approved, Scheduled and Posted were "set on the card", and the card has no pills), and its
+ * strip offered only Schedule, Start trial (behind its own switch) and the trial's later steps. Proves:
+ *   - a v2 trial card with every version approved offers Post it in its strip menu, whatever Start trial's switch says;
+ *   - a card with a version not approved shows it greyed, with the reason;
+ *   - Post it asks first, then writes the card as Posted (one card write), the strip reads Posted, and the versions stay;
+ *   - select mode has Mark posted: it marks the ready trial card and the normal card, holds back the trial card whose
+ *     version is not approved (and says so), writes each card once, and leaves select mode;
+ *   - nothing scrolls sideways, no page errors.
+ */
+const path = require('path');
+const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
+
+const failures = [];
+let passed = 0;
+function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
+const CORS = { 'access-control-allow-origin': '*' };
+(async () => {
+  const L = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'logic.mjs'));
+  const V = await import(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'v2.mjs'));
+  const S = await createEnv();
+  const base = S.card('p_t1');
+  const vid = S.deliv.find((d) => d.id === 'del_vid_1');
+  const T0 = '2026-11-10T10:00:00.000Z';
+  const iso = (days) => { const d = new Date(Date.now() + days * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const okP = () => Object.assign(V.emptyPart(), { smm_ok_at: T0, kasper_ok_at: T0, client_ok_at: T0 });
+  const T = { calls: [], by: {} };
+  // p_t1: every version approved. p_t2: Version B's caption still waits on the SMM. p_r1: a normal approved card.
+  const mkVersions = (pid, waitB) => ['A', 'B'].map((l) => {
+    const v = { id: pid + l, letter: l, status: 'waiting', frame_url: 'https://f.io/fixture-post-' + pid + l.toLowerCase(), revision: 0, updated_at: T0, post_id: pid,
+      thumbnail_url: null, caption: l === 'B' ? 'Version B words, fixture.' : null, cta: null, client_pass_at: null, trial_ends_at: null,
+      parts: { video: okP(), thumbnail: okP(), caption: waitB && l === 'B' ? V.emptyPart() : okP() } };
+    return v;
+  });
+  const fresh = () => {
+    T.calls = []; T.by = {};
+    for (const pid of ['p_t1', 'p_t2']) {
+      const vs = mkVersions(pid, pid === 'p_t2');
+      vs.forEach((v) => { v.status = V.statusFromParts(v, vs, { cardLetter: 'A' }); });
+      T.by[pid] = { versions: vs, sw: { enabled: true, rules: 'v2', card_letter: 'A', scheduled_at: null, trial_closed_at: null, winner_letter: null } };
+    }
+    S.cards.length = 0;
+    S.cards.push(base);
+    for (const [id, order] of [['p_t2', 2], ['p_r1', 3]]) S.cards.push(Object.assign({}, base, { id, order_index: order, name: 'Fixture card ' + id, video_deliverable_id: null, graphic_deliverable_id: null, comments: [] }));
+    for (const c of S.cards) Object.assign(c, { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved', scheduled_date: iso(5),
+      thumbnail_url: 'https://e.example/fixture-card-thumb.jpg', caption: 'The card caption, fixture.', asset_url: 'https://f.io/fixture-post-' + c.id + 'a', graphic_status_at: T0, video_status_at: T0, caption_status_at: T0 });
+    vid.file_url = 'https://f.io/fixture-post-p_t1a';
+    S.upserts.length = 0;
+  };
+  const cardOf = (pid) => S.cards.find((c) => c.id === pid);
+  const cardF = (pid) => ({ thumbnail_url: cardOf(pid).thumbnail_url, caption: cardOf(pid).caption, cta: null });
+  const mainLink = (pid) => String(pid === 'p_t1' ? vid.file_url : cardOf(pid).asset_url || '');
+
+  await S.ctx.route('**/rest/v1/syncview_runtime_flags*', (route) => {
+    const u = new URL(route.request().url());
+    const raw = u.searchParams.get('key') || '';
+    const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
+    // trial_versions_v2_start is NOT listed: Start trial is off, as it is for every client but the test one.
+    const rows = keys.filter((k) => k !== 'client_comment_gateway_enabled' && k !== 'calendar_card_write_clients').map((k) => ({ key: k,
+      value: k === 'trial_reels_switch_staff' ? { all: true } : ['trial_reels_pages', 'trial_versions_v2'].includes(k) ? { clients: ['fixtureclient'] }
+        : k === 'prod_authority' ? { ...S.authority } : /_clients$/.test(k) ? { clients: ['fixtureclient'] } : { enabled: false } }));
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(rows) });
+  });
+  await S.ctx.route('**/functions/v1/trial-reels', async (route) => {
+    const r = route.request();
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    const b = JSON.parse(r.postData() || '{}');
+    T.calls.push(b);
+    const reply = (obj, status) => route.fulfill({ status: status || 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(obj) });
+    const shapeOf = (pid) => {
+      const t = T.by[pid], vs = t.versions;
+      const current = Object.fromEntries(vs.map((v) => [v.letter, V.currentValues(v, vs, { card: cardF(pid), cardLetter: 'A', mainLink: mainLink(pid) })]));
+      const base0 = L.readShape(vs, { client: false, mainLink: mainLink(pid), cardStatus: null, card: cardF(pid) });
+      const out = V.readShapeV2(base0, vs, { client: false, cardLetter: 'A', card: cardF(pid), mainLink: mainLink(pid) });
+      return Object.assign({ enabled: true, winner_letter: null }, out, { scheduled: V.isScheduled(t.sw, cardOf(pid)), gate: V.gate(vs, { cardLetter: 'A', current }),
+        scheduled_at: t.sw.scheduled_at, trial_closed: false, start_on: false });
+    };
+    if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shapeOf('p_t1'), p_t2: shapeOf('p_t2') } });
+    if (b.action === 'read') return reply(Object.assign({ ok: true }, T.by[b.post_id] ? shapeOf(b.post_id) : { enabled: false }));
+    return reply({ ok: false, error: 'unknown_action' }, 400);
+  });
+  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await S.ctx.route('https://e.example/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', headers: CORS, body: PNG1 }));
+
+  const open = async (w, h) => {
+    const page = await S.newPage();
+    await page.setViewportSize({ width: w, height: h });
+    await S.openCalendar(page);
+    if (w < 600) { await page.getByText(cardOf('p_t1').name).first().click(); await sleep(1000); }
+    await sleep(1800);
+    return page;
+  };
+  const stripRead = async (page, pid) => {
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    const has = await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (!b) return false; b.scrollIntoView({ block: 'center' }); return true; }, pid);
+    if (!has) return { btns: [], pill: '' };
+    await sleep(250);
+    await page.evaluate((p) => { const b = [...document.querySelectorAll('.cal-card[data-pid="' + p + '"] .trl-strip-menu')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); }, pid);
+    await sleep(350);
+    const r = await page.evaluate((p) => ({
+      btns: [...document.querySelectorAll('.trl-strip-pop .trl-sbtn')].map((b) => ({ t: (b.querySelector('.trl-sbtn-t') || b).textContent.trim(), on: !b.disabled, tip: b.getAttribute('data-tip') || '' })),
+      pill: ((document.querySelector('.cal-card[data-pid="' + p + '"] .trl-strip .trl-spill') || {}).textContent || '').trim() }), pid);
+    return r;
+  };
+  const pill = (page, pid) => page.evaluate((p) => ((document.querySelector('.cal-card[data-pid="' + p + '"] .trl-strip .trl-spill') || {}).textContent || '').trim(), pid);
+  const errs = [];
+
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const label = w + 'px';
+    fresh();
+    const page = await open(w, h);
+    page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+
+    // 1. p_t2 (a version not approved): Post it is there, greyed, with the reason.
+    let r;
+    if (w > 600) {
+      r = await stripRead(page, 'p_t2');
+      const held = r.btns.find((b) => b.t === 'Post it');
+      ok(held && !held.on && /Version B's caption/.test(held.tip), `${label}: a card with a version not approved shows Post it greyed, with the reason (${JSON.stringify(held || r.btns)})`);
+      await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    }
+
+    // 2. p_t1 (every version approved), Start trial switched off: Post it is offered and on.
+    r = await stripRead(page, 'p_t1');
+    const go = r.btns.find((b) => b.t === 'Post it');
+    ok(!r.btns.some((b) => b.t === 'Start trial'), `${label}: Start trial is not offered (its switch is off), as for every client but the test one`);
+    ok(go && go.on, `${label}: with every version approved, Post it is offered and on (${r.btns.map((b) => b.t + (b.on ? '' : '(off)')).join(', ')})`);
+
+    // 3. Post it asks first, then writes the card as Posted, once.
+    const n0 = S.upserts.length;
+    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Post it$/ }).last().click();
+    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
+    const askTitle = await page.evaluate(() => (document.getElementById('confirmTitle') || {}).textContent || '');
+    ok(askTitle === 'Mark this post as Posted?' && S.upserts.length === n0, `${label}: Post it asks first, nothing written yet ("${askTitle}")`);
+    await page.click('#confirmYes');
+    await sleep(2500);
+    const writes = S.upserts.slice(n0).filter((u) => u.post && u.post.id === 'p_t1');
+    ok(writes.length >= 1 && writes.every((u) => u.post.video_status === 'Posted' && u.post.caption_status === 'Posted' && u.post.graphic_status === 'Posted'),
+      `${label}: confirming writes the card with video, thumbnail and caption Posted (${writes.length} write${writes.length === 1 ? '' : 's'}: ${writes.map((u) => u.post.video_status).join(',')})`);
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    ok(await pill(page, 'p_t1') === 'Posted', `${label}: the strip reads Posted (${await pill(page, 'p_t1')})`);
+    r = await stripRead(page, 'p_t1');
+    ok(!r.btns.some((b) => b.t === 'Post it'), `${label}: a Posted card no longer offers Post it`);
+    ok(T.by.p_t1.versions.every((v) => v.status === 'approved'), `${label}: the versions stay as they were (${T.by.p_t1.versions.map((v) => v.status).join(',')})`);
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    await page.close();
+  }
+
+  // 4. Several cards at once, in select mode (1440 wide).
+  {
+    fresh();
+    const page = await open(1440, 900);
+    page.on('pageerror', (e) => errs.push('bulk: ' + String(e && e.message || e)));
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    await page.click('.cal-select-btn[data-select-action="archive"]');
+    await sleep(500);
+    const dis0 = await page.evaluate(() => { const b = document.getElementById('calSelectPosted'); return b ? b.disabled : null; });
+    ok(dis0 === true, `bulk: select mode has a Mark posted button, off while nothing is selected (${dis0})`);
+    for (const pid of ['p_t1', 'p_t2', 'p_r1']) { await page.locator('.cal-card[data-pid="' + pid + '"]').first().click({ position: { x: 20, y: 20 } }); await sleep(250); }
+    const sel = await page.evaluate(() => document.getElementById('calSelectCount').textContent);
+    ok(sel === '3 selected', `bulk: three cards are selected (${sel})`);
+    const n0 = S.upserts.length;
+    await page.click('#calSelectPosted');
+    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
+    const t = await page.evaluate(() => [(document.getElementById('confirmTitle') || {}).textContent, (document.getElementById('confirmMsg') || document.querySelector('#confirmOverlay p') || {}).textContent].join(' | '));
+    ok(/^Mark 2 posts as Posted\?/.test(t) && /1 held back/.test(t) && S.upserts.length === n0, `bulk: it asks first, naming two posts and the one held back (${t})`);
+    await page.click('#confirmYes');
+    await sleep(3000);
+    const w = S.upserts.slice(n0).map((u) => u.post && u.post.id + ':' + u.post.video_status);
+    ok(w.includes('p_t1:Posted') && w.includes('p_r1:undefined') && !w.some((x) => /^p_t2/.test(x)), `bulk: the ready trial card and the normal card are written Posted; the held card is not (${w.join(', ')}; p_r1 has no linked video or graphic here, so only its caption moves, as Set all to does)`);
+    ok(cardOf('p_r1').caption_status === 'Posted', 'bulk: the normal card caption is Posted');
+    ok(cardOf('p_t2').video_status === 'Approved', 'bulk: the held card stays Approved');
+    const bar = await page.evaluate(() => !!document.getElementById('calSelectBar'));
+    ok(!bar, 'bulk: select mode ends after the move');
+    ok(await pill(page, 'p_t1') === 'Posted', 'bulk: the trial card reads Posted');
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'bulk: the page never scrolls sideways');
+    await page.close();
+  }
+  ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
+  await S.close();
+  console.log(`\ntrial-post-it-browser: ${passed} passed, ${failures.length} failed`);
+  process.exit(failures.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

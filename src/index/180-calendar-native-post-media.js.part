@@ -1276,6 +1276,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (count) count.textContent = n + ' selected';
         const archive = document.getElementById('calSelectArchive');
         if (archive) archive.disabled = n === 0;
+        const markPosted = document.getElementById('calSelectPosted');
+        if (markPosted) markPosted.disabled = n === 0;
         // Bulk-colour swatches share the same empty-selection guard.
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
     }
