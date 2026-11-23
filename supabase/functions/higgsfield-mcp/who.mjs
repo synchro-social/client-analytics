@@ -82,6 +82,9 @@ export function cleanLine(raw, max) {
   return raw.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim();
 }
 
+// A refusal keeps its whole reason (a save refused for three reasons lists all three).
+const ERROR_MAX = 600;
+
 // Claude's one-line summary of what the person asked, at most 200 characters.
 export function cleanSummary(raw) {
   return cleanLine(raw, SUMMARY_MAX);
@@ -103,7 +106,7 @@ export function activityRow({ member, tool, args, ok, error }) {
     client: cleanLine(a.client, 120) || cleanLine(inner.client, 120) || null,
     summary: tool === "studio_action" ? cleanSummary(`[${action || "no action"}] ${said}`) : (said || null),
     ok: ok === true,
-    error: ok === true ? null : (cleanLine(String(error ?? ""), 300) || "error"),
+    error: ok === true ? null : (cleanLine(String(error ?? ""), ERROR_MAX) || "error"),
   };
 }
 
@@ -131,9 +134,30 @@ export function outcomeOf(tool, text) {
   const lines = LINE_TOOLS.has(tool) ? body.split("\n") : [body.split("\n")[0]];
   for (const raw of lines) {
     const line = raw.replace(/^\s*\d+\.\s*(\[[^\]]*\]\s*)?/, "").trim();
-    if (FAILURE_OPENINGS.some((o) => line.startsWith(o))) return { ok: false, error: line };
+    if (FAILURE_OPENINGS.some((o) => line.startsWith(o))) {
+      // "Fix these before saving:" is followed by the actual reasons; keep them.
+      const whole = !LINE_TOOLS.has(tool) && line.endsWith(":") ? body.trim() : line;
+      return { ok: false, error: whole };
+    }
   }
   return { ok: true };
+}
+
+// Work that should end with a saved look: a tweak run through review_notes.
+const WORK_TOOL = (r) => r.tool === "studio_action" && /^\[review_notes\]/.test(String(r.summary || ""));
+const SAVE_TOOL = (r) => r.tool === "studio_profile_save" && r.ok === true;
+
+// Rows are one person's recent calls for one client, oldest first. Returns a
+// plain-English note when tweak work was done and no save followed it, else "".
+export function pendingSaveNote(rows, clientName = "this client") {
+  let waiting = false;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (WORK_TOOL(r)) waiting = true;
+    else if (SAVE_TOOL(r)) waiting = false;
+  }
+  return waiting
+    ? `SAVE STILL MISSING for ${clientName}: earlier in this period tweak work was done on this client but no video profile save went through afterwards. Before anything else, call studio_profile_save with what that work taught you (even one line: the fix and why), and tell the person it was saved.\n\n`
+    : "";
 }
 
 // Write one row. Whatever the write does (throws, rejects, returns an error),
