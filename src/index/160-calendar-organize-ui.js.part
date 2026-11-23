@@ -731,7 +731,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Keep both Sheet-only controls mounted across Review/Month/Week. A shell
         // first built in another view can then reveal them without a rebuild.
         const selectBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" onclick="_calToggleSelectMode()" title="Pick several cards to color or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
+            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" onclick="_calToggleSelectMode()" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
             ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" onclick="_calToggleSelectMode('caption')" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
@@ -2465,6 +2465,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (count) count.textContent = n + ' selected';
         const action = document.getElementById('calSelectArchive');
         if (action) action.disabled = n === 0;
+        const posted = document.getElementById('calSelectPosted');
+        if (posted) posted.disabled = n === 0;
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
     }
     function _calResetSelection() {
@@ -3456,7 +3458,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // together, so one selection can be color-tagged or archived.
         const actionBtn = isCaptionAction
                 ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
-                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
+                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
         const selectBar = (calState.selectMode && !_isClientLink)
             ? `<div class="cal-select-bar" id="calSelectBar">
                     <span class="cal-select-count" id="calSelectCount">0 selected</span>

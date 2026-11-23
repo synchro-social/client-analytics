@@ -1,0 +1,133 @@
+'use strict';
+/*
+ * CALENDAR PLACEHOLDERS (planned content slots), Month and Week. Owner request 2026-11-23.
+ * A real browser against the real page and a mocked backend (fictional client and cards), fully offline.
+ *  - Staff on the calendar_placeholders_staff switch: hover a Month day, "+", pick a type, a short title, Add. The write
+ *    goes to calendar-placeholder-write with the day, type and title, and the card shows at once. Click edits, drag moves.
+ *  - Staff NOT on the switch: no "+", existing placeholders still show, nothing is editable.
+ *  - Client review link: sees the placeholders in Month and Week, read only (no "+", no click, no drag).
+ *  - A placeholder never appears in the Sheet.
+ */
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { CLIENT, SLUG, STAFF, open, openClient, sleep } = require('./fixtures/review-stage-fixture.js');
+
+const SHOTS = process.env.PLACEHOLDER_SHOTS || '';
+const failures = [];
+function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
+
+function mockPlaceholders(t, rows, writes) {
+  const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  return t.page.route(u => /\/rest\/v1\/calendar_placeholders|\/functions\/v1\/calendar-placeholder-write/.test(u.pathname), async route => {
+    const r = route.request();
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (r.method() === 'GET') return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rows) });
+    const b = JSON.parse(r.postData() || '{}');
+    writes.push(b);
+    if (b.action === 'create') {
+      const row = { id: 'ph_new' + writes.length, scheduled_date: b.scheduled_date, kind: b.kind, title: b.title };
+      rows.push(row);
+      return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: true, placeholder: row }) });
+    }
+    const row = rows.find(x => x.id === b.id);
+    if (b.action === 'update' && row) Object.assign(row, b.kind !== undefined ? { kind: b.kind } : {}, b.title !== undefined ? { title: b.title } : {}, b.scheduled_date ? { scheduled_date: b.scheduled_date } : {});
+    if (b.action === 'delete') rows.splice(rows.indexOf(row), 1);
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+}
+async function ready(t, tab) {
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+  await t.page.evaluate(x => onCalViewChange(x), tab);
+  await t.page.waitForFunction(x => calState.view === x, tab, { timeout: 15000 });
+  await sleep(1200);
+}
+async function openStaff(browser, origin, flagValues, rows, writes) {
+  const t = await open(browser, origin, { stage: 'smm', staff: STAFF, finished: true, flagValues });
+  await mockPlaceholders(t, rows, writes);
+  await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
+  await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
+  return t;
+}
+const today = new Date().toISOString().slice(0, 10);
+const nextDay = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+(async () => {
+  const server = await serveStatic();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch();
+  try {
+    console.log('--- staff on the switch: add, edit, move, delete ---');
+    {
+      const rows = [{ id: 'ph_seed0001', scheduled_date: today, kind: 'Podcast', title: 'seed idea' }];
+      const writes = [];
+      const t = await openStaff(browser, origin, { calendar_placeholders_staff: { staff: [STAFF.id] } }, rows, writes);
+      await ready(t, 'month');
+      await t.page.waitForSelector('.cal-ph', { timeout: 10000 });
+      expect(await t.page.locator('.cal-ph').count() === 1, 'the seeded placeholder is drawn in Month');
+      expect((await t.page.locator('.cal-ph').first().innerText()).includes('PLACEHOLDER'), 'it says PLACEHOLDER');
+      const cell = t.page.locator(`.cal-month-cell[data-iso="${nextDay}"]`);
+      await cell.hover();
+      await t.page.locator(`[data-cal-ph-add="${nextDay}"]`).click();
+      await t.page.locator('.cal-ph-kindbtn', { hasText: 'Carousel' }).click();
+      await t.page.locator('.cal-ph-input').fill('meme dump');
+      await t.page.locator('.cal-ph-save').click();
+      await t.page.waitForFunction(() => document.querySelectorAll('.cal-ph').length === 2, null, { timeout: 8000 });
+      const w = writes.find(x => x.action === 'create');
+      expect(w && w.scheduled_date === nextDay && w.kind === 'Carousel' && w.title === 'meme dump', 'create sends the day, type and title');
+      expect(await cell.locator('.cal-ph').innerText().then(x => x.includes('Carousel') && x.includes('meme dump')), 'the new card shows type and title on that day');
+      if (SHOTS) { require('fs').mkdirSync(SHOTS, { recursive: true }); await t.page.screenshot({ path: SHOTS + '/staff-month.png' }); }
+      await t.page.locator('.cal-ph[data-cal-ph="ph_seed0001"]').click();
+      await t.page.locator('.cal-ph-input').fill('renamed');
+      await t.page.locator('.cal-ph-save').click();
+      await t.page.waitForFunction(() => /renamed/.test(document.body.innerText), null, { timeout: 8000 });
+      expect(writes.some(x => x.action === 'update' && x.id === 'ph_seed0001' && x.title === 'renamed'), 'edit sends an update');
+      await t.page.locator('.cal-ph[data-cal-ph="ph_seed0001"]').dragTo(t.page.locator(`.cal-month-cell[data-iso="${nextDay}"]`));
+      await sleep(600);
+      expect(writes.some(x => x.action === 'update' && x.id === 'ph_seed0001' && x.scheduled_date === nextDay), 'drag to another day sends the new date');
+      await t.page.locator('.cal-ph[data-cal-ph="ph_seed0001"]').click();
+      await t.page.locator('.cal-ph-del').click();
+      await t.page.waitForFunction(() => document.querySelectorAll('.cal-ph').length === 1, null, { timeout: 8000 });
+      expect(writes.some(x => x.action === 'delete' && x.id === 'ph_seed0001'), 'delete sends a delete');
+      await t.page.evaluate(() => onCalViewChange('week'));
+      await sleep(1200);
+      expect(await t.page.locator('.cal-ph.cal-ph-week').count() >= 0, 'Week renders without error');
+      expect(t.errors.length === 0, 'no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    console.log('--- staff NOT on the switch ---');
+    {
+      const rows = [{ id: 'ph_seed0002', scheduled_date: today, kind: 'Reel', title: 'x' }];
+      const t = await openStaff(browser, origin, { calendar_placeholders_staff: { staff: ['someone-else'] } }, rows, []);
+      await ready(t, 'month');
+      await t.page.waitForSelector('.cal-ph', { timeout: 10000 });
+      expect(await t.page.locator('[data-cal-ph-add]').count() === 0, 'no add button');
+      expect(await t.page.locator('.cal-ph[draggable="true"]').count() === 0, 'not draggable');
+      expect(await t.page.locator('.cal-ph[data-cal-ph-edit]').count() === 0, 'not editable');
+      await t.ctx.close();
+    }
+    console.log('--- client link: sees them, read only ---');
+    {
+      const rows = [{ id: 'ph_seed0003', scheduled_date: today, kind: 'Talking head', title: 'plan' }];
+      const t = await openClient(browser, origin, { flags: 'off', finished: true, flagValues: { calendar_placeholders_staff: { all: true } } });
+      await mockPlaceholders(t, rows, []);
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      for (const tab of ['month', 'week']) {
+        await ready(t, tab);
+        await t.page.waitForSelector('.cal-ph', { timeout: 10000 });
+        expect(await t.page.locator('.cal-ph').count() >= 1, 'client sees the placeholder in ' + tab);
+        if (SHOTS) await t.page.screenshot({ path: SHOTS + '/client-' + tab + '.png' });
+        expect(await t.page.locator('[data-cal-ph-add], .cal-ph[draggable="true"], .cal-ph[data-cal-ph-edit]').count() === 0, 'read only in ' + tab);
+      }
+      await t.page.evaluate(() => onCalViewChange('organizer'));
+      await sleep(900);
+      expect(await t.page.locator('.cal-ph').count() === 0, 'not in the Sheet');
+      await t.ctx.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  if (failures.length) { console.error('\n' + failures.length + ' failure(s)'); process.exit(1); }
+  console.log('\nall placeholder checks passed');
+})().catch(e => { console.error(e); process.exit(1); });

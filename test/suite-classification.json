@@ -1544,6 +1544,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-link-copy-matches-client-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/client-link-copy-matches-client-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-edit-stays-with-its-client-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2324,6 +2332,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-placeholders-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js plus a mocked placeholder table and writer: fictional client and people), no hosted credentials and no live data. Checks that staff on the calendar_placeholders_staff switch can add (type and short title), edit, drag and delete a placeholder on Month, that staff not on it see placeholders read only with no add button, and that a client link sees them read only on Month and Week and never in the Sheet.",
+      "reproduce": "node test/calendar-placeholders-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "collablock-client-parts-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2513,6 +2529,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards, people and conversation), no hosted credentials and no live data. Checks Kasper's Review Session with the polish for every signed-in staff member (no switch row needed), in his second layout: Approve shows its check at the click, settles as Approved and then Undo, and a refusal takes the check back with the reason and Try again; two change requests in a row say Sent at once, keep the box open and both arrive in order; a quick note shows no spinner; Reply only under a team-only message, saved with it as the parent and shown indented; and the same polish with the old unread_badges_v2 row absent.",
       "reproduce": "node test/review-kasper-polish-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "staff-reply-on-change-request-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people).",
+      "reproduce": "node test/staff-reply-on-change-request-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2713,6 +2737,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally, no hosted credentials and no live data. Trial version card step 8 part 2, the boards (shared review fixture): on a Scheduled v2 card a staff send-back offers Needs the client's OK again (off by default) and sends needs_client only when ticked; none before Scheduled; the client link names a version the team is still updating; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-step8b-boards-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-post-it-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness and the trial-reels rules), no hosted credentials and no live data. OPEN_REPAIRS 743: a v2 trial card whose Start trial switch is off offers Post it in its strip menu (greyed with the reason while a version is not approved), asks first, writes the card Posted once and reads Posted with its versions unchanged; select mode has Mark posted, which marks the ready trial card and a normal card and holds back the card with an unapproved version; at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-post-it-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

@@ -569,10 +569,14 @@ function monthStart(): string {
 }
 
 async function monthSpend(): Promise<number> {
-  const { data, error } = await db()
+  // Read every page: one plain select stops at the database's row limit (1000),
+  // which made the shown spend fall short of the real total once the month grew past it.
+  const { data, error } = await readAllPages((from, to) => db()
     .from("hf_generations")
     .select("est_cost_usd,status")
-    .gte("created_at", monthStart());
+    .gte("created_at", monthStart())
+    .order("id")
+    .range(from, to));
   if (error) throw new Error("Could not read the spending log.");
   return (data || [])
     .filter((r) => !["failed", "nsfw", "canceled", "submit_failed"].includes(String(r.status)))
@@ -1466,7 +1470,7 @@ async function callTool(name: string, args: JsonMap, member: string): Promise<st
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1762,6 +1766,46 @@ function videoCardDeps() {
       if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
       return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "all" });
     },
+  };
+}
+
+// studio_action "review_queue" (reviewqueue.mjs): read only, every client's work items in
+// kasper_approval. Allowed only for the people on the filming plan user list, never the team link.
+function reviewQueueDeps(member: string, teamLink: boolean) {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
+  const base = videoCardDeps();
+  const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+  return {
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null,
+    items: async () => {
+      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", "kasper_approval").order("id").range(from, to));
+      if (error) throw fail("the work items", error);
+      return data || [];
+    },
+    clientNames: async () => {
+      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
+      if (error) throw fail("the client list", error);
+      return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
+    },
+    batches: async (ids: string[]) => {
+      const out: JsonMap[] = [];
+      for (const c of chunks(ids, 100)) {
+        const { data, error } = await db().from("batches").select("id,name").in("id", c);
+        if (error) throw fail("the batches", error);
+        out.push(...(data || []));
+      }
+      return out;
+    },
+    cards: async (ids: string[]) => {
+      const out: JsonMap[] = [];
+      for (const c of chunks(ids, 100)) {
+        const { data, error } = await db().from("calendar_posts").select("id,client,name,asset_url,video_deliverable_id").in("video_deliverable_id", c);
+        if (error) throw fail("the calendar cards", error);
+        out.push(...(data || []));
+      }
+      return out;
+    },
+    frameio: base.frameio,
   };
 }
 

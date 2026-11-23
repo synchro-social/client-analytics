@@ -194,8 +194,8 @@ function merge(card, linear) {
   return [...card, ...extra].sort((a, b) => a.at.localeCompare(b.at)).map(({ native: _n, at: _a, ...n }) => n);
 }
 
-const isFrame = (link) => /^https?:\/\/(f\.io|next\.frame\.io|app\.frame\.io|[a-z0-9-]+\.frame\.io)\//i.test(clean(link));
-const firstLink = (raw) => (clean(raw).match(/https?:\/\/[^\s<>"']+/) || [""])[0].replace(/[),.;]+$/, "");
+export const isFrame = (link) => /^https?:\/\/(f\.io|next\.frame\.io|app\.frame\.io|[a-z0-9-]+\.frame\.io)\//i.test(clean(link));
+export const firstLink = (raw) => (clean(raw).match(/https?:\/\/[^\s<>"']+/) || [""])[0].replace(/[),.;]+$/, "");
 
 function batchLabel(b) {
   return b ? clean(b.name) || b.id : "no batch";

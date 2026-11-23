@@ -3570,9 +3570,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const kind = isChg ? '<span class="cpm-k chg" title="' + (t.frame ? 'The notes for this change are in Frame.io' : t.you ? 'You asked your team to change this. They mark it done once it is fixed.' : 'A change asked on this part') + '">' + (t.frame ? 'Tweaks on Frame' : 'Change request') + '</span>' : '';
         const done = t.done ? '<span class="cpm-k ok" title="Your team marked this change done">Done</span>' : '';
         const when = t.sending ? _rsSpinner('Sending') : '<span class="cpm-t" title="' + _re(_rsFullDate(t.at)) + '">' + _re(_rsAgo(t.at) || t.time) + '</span>';
-        // Reply on a message from the team, never on a change request (nor inside a change request's thread). Kasper
+        // Reply on a message from the team. Staff (SMM, Kasper) may also answer a team-only change request and reply inside its
+        // thread (OPEN_REPAIRS 744); never one the client can see, and the client never gets Reply on a change request. Kasper
         // (round 3) answers only in the team's own threads: never one the client can see, and not on a sample.
-        const canReply = !t.you && !t.change && !t.sending && t.id && t.role !== 'client' && !t.inChg
+        const canReply = !t.you && (!(t.change || t.inChg) || (R.mode !== 'client' && (t.rep ? t.rootAud : t.aud) !== 'client')) && !t.sending && t.id && t.role !== 'client'
             && !(R.mode === 'kasper' && (t.sx || (t.rep ? t.rootAud : t.aud) === 'client'));
         const acts = canReply ? '<span class="cpm-acts"><button class="cpm-act" type="button" data-cp-reply="' + _re(t.id) + '" title="Answer ' + _re(_rsFirst(t)) + ' about the ' + _re(_rsLname(t.part || 'video')) + ', under this message">Reply</button></span>' : '';
         const part = t.part ? '<span class="cpm-p" title="About the ' + _re(_rsLname(t.part)) + '">' + RS_PART[t.part] + '</span>' : '';

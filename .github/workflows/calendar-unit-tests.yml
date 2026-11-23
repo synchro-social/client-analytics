@@ -539,6 +539,7 @@ jobs:
           Trial card polish (item 2): a trial starts from the card's own In Progress pills|node test/trial-polish-normal-start-browser.js
           Trial card polish (item 7): the Trial reels switch shows only to the listed staff|node test/trial-polish-switch-gate-browser.js
           Trial card polish (items 1 and 6): the card's own link is Version A|node test/trial-polish-version-a-browser.js
+          Trial card, Post it (743): a v2 trial card can be marked Posted from its strip, and several cards at once in select mode|node test/trial-post-it-browser.js
           Trial card, 18 Nov feedback (items 1 and 3): the tabs and their + only; the + has two choices; Drop-only menu|node test/trial-minimal-card-browser.js
           Trial card, 18 Nov feedback (item 4): each version's own Generate caption|node test/trial-version-caption-browser.js
           Trialcheck audit, 19 Nov: the staff card's findings on a v2 trial card|node test/trialcheck-card-browser.js
@@ -634,11 +635,13 @@ jobs:
           Client link notes are read only once on screen (390 waits for the conversation, 1440 at once), a reply in a done thread never counts as new, and the Review page names only the team|node test/client-notes-fixes-browser.js
           Staff Notes button never counts a reply inside a done thread (history in Notes)|node test/staff-done-thread-badge-browser.js
           Staff Notes composer offers the client audience as soon as Caption is picked on a Production-linked card (Video stays team only)|node test/notes-caption-composer-browser.js
+          Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
           Kasper review polish for every signed-in staff member (check at the click with a rollback, change box stays open, quick note without a spinner, threaded Reply in team threads, the same with no switch row)|node test/review-kasper-polish-browser.js
           Kasper's Tweaks are on Frame and a typed change on a SAMPLE save from his Review Session, polish on and off (OPEN_REPAIRS 539)|node test/review-stage-kasper-sample-frame-browser.js
           Dialogs stay open on a press that starts inside them (OPEN_REPAIRS 215)|node test/dialog-backdrop-press-browser.js
           SyncLinear work item opens its Calendar card in a new tab|node docs/syncview-design/tests/open-in-calendar-browser.js
           Calendar and Samples, an edit stays with its client|node test/calendar-edit-stays-with-its-client-browser.js
+          Client link copy, the link pasted is the client it was copied on|node test/client-link-copy-matches-client-browser.js
           Review page skeleton has the shape of what loads (client link, 1440 and 390)|node test/review-stage-skeleton-browser.js
           Review page player never re-asks for a video it is leaving|node test/review-stage-player-leaving-browser.js
           Notes on a switched-on client link opens straight into the player view (no old dialog first, final shape from the first frame)|node test/review-stage-notes-browser.js
@@ -672,6 +675,7 @@ jobs:
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
           Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
+          Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
           Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
           A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
           Clean addresses reach their screens, Kasper sub-tabs included|node test/clean-urls-browser.js

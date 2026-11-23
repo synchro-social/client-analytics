@@ -109,7 +109,7 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         if (!t || t.nodeType !== 1 || svThumbZoomIsOpen()) return;
         const img = t.closest && t.closest(TZ_DOC_SEL);
         // A picture inside its own button or link keeps that control's job (the expanded preview's button opens the surface's own lightbox).
-        if (!img || img.closest('a, button') || !(img.getAttribute('src') || '')) return;
+        if (!img || img.closest('a, button, [data-cl-thumb-lock]') || !(img.getAttribute('src') || '')) return;
         if (_tzDocOpen(img)) { e.stopPropagation(); e.preventDefault(); }
     }, true);
     // Keyboard: Enter or Space on a focused strip thumbnail (the card lists mark it role=button, tabindex=0).
