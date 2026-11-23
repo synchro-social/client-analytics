@@ -6,6 +6,8 @@
 // The browser only offers it to staff on the calendar_placeholders_staff switch; this function checks
 // that switch too, so a page that routes wrongly is refused out loud.
 //
+// Table applied by hand 2026-11-23 (migration held the first merge); this push releases the function.
+//
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and the staff role key secrets the shared write auth reads.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
