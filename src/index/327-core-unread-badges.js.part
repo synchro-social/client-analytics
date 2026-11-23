@@ -432,9 +432,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // Round 6: one set of actions, the hover toolbar (Reply, Mark done, Delete); "No reply needed" joins it on a
             // comment waiting for an answer.
             const bar = row.querySelector('.cal-cm-actions');
-            // Round 7: only a comment can be answered. A change request (and a reply under one) has no Reply; its
-            // replies already written still show. Mark done and Delete stay.
-            const reply = bar && _svuIsTweak(n.root) && bar.querySelector('.cal-cm-action[onclick^="_calBeginReply"]');
+            // Round 7: only a comment can be answered. A change request (and a reply under one) has no Reply on the
+            // client link; its replies already written still show. Staff may reply (OPEN_REPAIRS 744). Mark done and
+            // Delete stay.
+            const reply = bar && _isClientLink && _svuIsTweak(n.root) && bar.querySelector('.cal-cm-action[onclick^="_calBeginReply"]');
             if (reply) reply.remove();
             const nr = bar && bar.querySelector('.svu-noreply');
             if (bar && live.waitingIds.has(id) && !nr && !_isClientLink) {
@@ -677,7 +678,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Round 7: no Reply on a change request or in its thread (only comments are answered). Round 8: the
                 // actions sit at the bottom left, under the words (020).
                 const tweakThread = (byId.get(m.root_id) || m).is_tweak === true;   // as 326 tags "Change request"
-                const acts = (tweakThread ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`)
+                const acts = (tweakThread && _isClientLink ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`)
                     + (s.waitingIds.has(m.id) ? `<button type="button" onclick="svuNoReply(${_jsAttrArg(m.id)})">No reply needed</button>` : '');
                 if (acts) b.insertAdjacentHTML('beforeend', `<div class="svu-msg-acts">${acts}</div>`);
             });

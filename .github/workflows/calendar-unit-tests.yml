@@ -634,6 +634,7 @@ jobs:
           Client link notes are read only once on screen (390 waits for the conversation, 1440 at once), a reply in a done thread never counts as new, and the Review page names only the team|node test/client-notes-fixes-browser.js
           Staff Notes button never counts a reply inside a done thread (history in Notes)|node test/staff-done-thread-badge-browser.js
           Staff Notes composer offers the client audience as soon as Caption is picked on a Production-linked card (Video stays team only)|node test/notes-caption-composer-browser.js
+          Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
           Kasper review polish for every signed-in staff member (check at the click with a rollback, change box stays open, quick note without a spinner, threaded Reply in team threads, the same with no switch row)|node test/review-kasper-polish-browser.js
           Kasper's Tweaks are on Frame and a typed change on a SAMPLE save from his Review Session, polish on and off (OPEN_REPAIRS 539)|node test/review-stage-kasper-sample-frame-browser.js
           Dialogs stay open on a press that starts inside them (OPEN_REPAIRS 215)|node test/dialog-backdrop-press-browser.js

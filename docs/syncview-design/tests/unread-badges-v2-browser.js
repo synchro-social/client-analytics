@@ -261,7 +261,7 @@ const cardState = page => page.evaluate(() => {
         sending: _noteOutboxStatusHtml({ id: 'x', _outbox: 'sending' }),
       };
     });
-    ok(!r7.change.includes('Reply') && !r7.reply.includes('Reply') && r7.question.includes('Reply'), 'I. Notes: no Reply on a change request or a reply under it; a comment keeps it ' + JSON.stringify([r7.change, r7.reply, r7.question]));
+    ok(r7.change.includes('Reply') && r7.reply.includes('Reply') && r7.question.includes('Reply'), 'I. Notes (staff): Reply on a change request, under it and on a comment (OPEN_REPAIRS 744; the client link keeps none, see staff-reply-on-change-request-browser) ' + JSON.stringify([r7.change, r7.reply, r7.question]));
     ok(r7.replyShown, 'I. Notes: the reply already written under the change request still shows');
     ok(!r7.notDone, 'I. Notes: no "Not done" word');
     ok(/class="sv-spin"/.test(r7.sending) && !/>\s*Sending/.test(r7.sending), 'I. a note on its way shows the spinner, not the word "Sending": ' + r7.sending);
@@ -398,7 +398,7 @@ const cardState = page => page.evaluate(() => {
       return { kasper: acts('m_kasper'), team: acts('m_team'), question: acts('n_question'), file: file ? [file.textContent, file.getAttribute('href'), file.target] : null };
     });
     ok(m7.file && m7.file.join() === 'export-v2.mp4,https://example.invalid/export-v2.mp4,_blank', 'I. Messages: a message\'s attachment shows under its words, as in Notes ' + JSON.stringify(m7.file));
-    ok(m7.kasper && !m7.kasper.includes('Reply') && m7.team && m7.team.includes('Reply'), 'I. Messages: no Reply on a change request, a comment keeps it ' + JSON.stringify(m7));
+    ok(m7.kasper && m7.kasper.includes('Reply') && m7.team && m7.team.includes('Reply'), 'I. Messages (staff): Reply on a change request and on a comment (OPEN_REPAIRS 744) ' + JSON.stringify(m7));
     const msgPlaced = [];
     for (const id of ['m_team', 'm_team2', 'n_question']) {
       const sel = `#msgPage .msg-b[data-msg-id="${id}"]`;
