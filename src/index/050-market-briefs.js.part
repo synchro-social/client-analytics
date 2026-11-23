@@ -11,7 +11,7 @@ import {
 import { _syncviewApplyTabFavicon, navTo } from './092-core-submit-form-navigation.js';
 import { _svClientPhoneActive, svClientBarSync, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShareUrl } from './120-calendar-flags-write-repair.js';
+import { _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShareUrl, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calAbandonLinkOnCalendarExit, _calSetFocusRequest, _calSetPendingDeepLink } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
@@ -892,7 +892,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }).join('')}</tbody></table></div>`;
     }
 
-    async function copyShareLink(encodedName){try{const url=await _syncviewIssueClientShareUrl(decodeURIComponent(encodedName),'analytics');await navigator.clipboard.writeText(url);const btn=document.getElementById('shareBtn');if(!btn)return;btn.classList.add('copied');btn.innerHTML=`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7L5.5 10.5L12 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Link copied!`;setTimeout(()=>{btn.classList.remove('copied');btn.innerHTML=`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Share with client`;},2500);}catch(e){showToast((e&&e.message)||'Could not issue a secure client link');}}
+    async function copyShareLink(encodedName){const ticket=_syncviewShareCopyTicket();try{const url=await _syncviewIssueClientShareUrl(decodeURIComponent(encodedName),'analytics');if(!_syncviewShareCopyCurrent(ticket))return;await navigator.clipboard.writeText(url);const btn=document.getElementById('shareBtn');if(!btn)return;btn.classList.add('copied');btn.innerHTML=`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7L5.5 10.5L12 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Link copied!`;setTimeout(()=>{btn.classList.remove('copied');btn.innerHTML=`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Share with client`;},2500);}catch(e){showToast((e&&e.message)||'Could not issue a secure client link');}}
 
     const _baseOpts=(fmtTip)=>({responsive:true,maintainAspectRatio:false,animation:{duration:600,easing:'easeInOutQuart'},interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{backgroundColor:_svCss('--chart-tooltip-bg'),titleColor:_svCss('--chart-tooltip-title'),bodyColor:_svCss('--chart-tooltip-body'),borderColor:_svCss('--chart-tooltip-border'),borderWidth:1,padding:14,cornerRadius:10,boxPadding:4,callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y!=null?fmtTip(c.parsed.y):'—'}`}}}});
     function _svCss(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }

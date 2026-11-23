@@ -1544,6 +1544,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-link-copy-matches-client-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/client-link-copy-matches-client-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-edit-stays-with-its-client-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
