@@ -569,10 +569,14 @@ function monthStart(): string {
 }
 
 async function monthSpend(): Promise<number> {
-  const { data, error } = await db()
+  // Read every page: one plain select stops at the database's row limit (1000),
+  // which made the shown spend fall short of the real total once the month grew past it.
+  const { data, error } = await readAllPages((from, to) => db()
     .from("hf_generations")
     .select("est_cost_usd,status")
-    .gte("created_at", monthStart());
+    .gte("created_at", monthStart())
+    .order("id")
+    .range(from, to));
   if (error) throw new Error("Could not read the spending log.");
   return (data || [])
     .filter((r) => !["failed", "nsfw", "canceled", "submit_failed"].includes(String(r.status)))
