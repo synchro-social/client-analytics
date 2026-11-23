@@ -840,6 +840,14 @@
   ],
   "profiles": [
     {
+      "file": "ads-hub-page-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/ads-hub-page-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "kasper-deep-link-split-race-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
