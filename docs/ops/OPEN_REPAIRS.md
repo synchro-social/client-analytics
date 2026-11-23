@@ -37651,3 +37651,10 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Fixed (2):** the strip menu has Set all versions…: one status on every part of every live version in one request (`version_status_set` with `all: true`, no new action, role matrix unchanged). A version that cannot take the word (no link for a review word) is skipped and named; a running trial hides it.
 - **Tests:** trial-route-logic (caption rule), trial-version-status-logic, trial-post-it-browser (Set all at 1440 wide), plus the existing trial card, status and journey browser tests.
 - **Not changed:** the winner's undo does not take a Posted caption back (a person's Posted is left alone). Ships to everyone, no switch. Not tried in Safari or Firefox.
+
+## 749. [2026-11-23 UTC, BUILT, MR OPEN on GitLab (Ads Hub backend)] Ads Hub: private ad tables, an admin-only reader and a refresher
+- **Ask (owner, 2026-11-23):** one place inside SyncView, visible only to the admin role (owner and Kasper), that tracks everything about our Meta ads in the look of Kasper's Social OS, and stays up to date without anyone spending model time.
+- **Built (this MR, backend only):** migration `20261123230000_ads_hub.sql` (four locked tables: daily rows per ad, ad and campaign list with a small saved picture, unique weekly reach, refresh log); Edge Function `ads-hub-read` (admin key only, read only); Edge Function `ads-hub-refresh` (Meta Marketing API into the tables, re-reads the trailing 8 days, 30 day windows, logs every run, a bad token leaves the old data and writes a failed log row). Runbook `docs/ops/ADS_HUB.md`.
+- **Order:** the migration is applied first, then the functions go live on merge. The page itself follows in a second MR.
+- **Not on yet:** the 3 hourly timer. It needs the secret `META_ADS_TOKEN`; until then the tables are filled with the Meta Ads connector (documented in ADS_HUB.md).
+- **Proof:** `test/ads-hub-backend.js` (made-up numbers only): gate, shapes, refresh logic with a fake Meta, migration lockdown naming all four roles.
