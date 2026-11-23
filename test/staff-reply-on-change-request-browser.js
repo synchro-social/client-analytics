@@ -2,7 +2,8 @@
 /*
  * STAFF CAN REPLY TO A CHANGE REQUEST (OPEN_REPAIRS 744; owner said yes on 2026-11-23, reversing the 24 Oct round 7
  * rule). Real Chromium, fully offline, the shared mocked backend of the review-stage tests (fictional client and cards).
- *   - Staff (an SMM) opens a post's Notes: a team change request has Reply (besides Mark done and Delete);
+ *   - Staff (an SMM) opens a post's Notes: a team-only change request has Reply (besides Mark done and Delete); a client's
+ *     own change request has none, so no staff reply can reach the client;
  *   - the reply is saved as a threaded comment (parent = the change request), the change request stays open and the
  *     post's status does not move;
  *   - the client link: no Reply on a change request, and a team-only reply under it is not shown.
@@ -47,7 +48,8 @@ const hasReply = async row => await row.locator('.cal-cm-action').filter({ hasTe
     const card = state.cards.find(x => x.id === 'rs1'), before = { v: card.video_status, s: card.status };
     for (const [text, what] of [['Tighten the first', "Kasper's change request"], ['make the logo bigger', "a client's change request"], ['A plain team comment', 'a plain comment']]) {
       const row = rowOf(t.page, text); await row.hover();
-      assert.ok(await hasReply(row), 'staff sees Reply on ' + what); console.log('  ok  staff sees Reply on ' + what);
+      const want = what !== "a client's change request";
+      assert.equal(!!await hasReply(row), want, 'staff ' + (want ? 'sees' : 'has no') + ' Reply on ' + what); console.log('  ok  staff ' + (want ? 'sees' : 'has no') + ' Reply on ' + what);
     }
     const k = rowOf(t.page, 'Tighten the first'); await k.hover();
     assert.ok(await k.locator('.cal-cm-action').filter({ hasText: 'Mark done' }).count(), 'Mark done stays on the change request');
@@ -59,6 +61,7 @@ const hasReply = async row => await row.locator('.cal-cm-action').filter({ hasTe
     assert.ok(!rep.is_tweak, 'a reply is never a change request');
     assert.ok(!saved.find(n => n.id === 'k1').done, 'the change request stays open');
     assert.deepEqual({ v: card.video_status, s: card.status }, before, 'the post status did not move'); console.log('  ok  the post status did not move');
+    assert.ok(await rowOf(t.page, 'On it, new cut tonight.').count(), 'staff still see the reply'); console.log('  ok  staff still see the reply');
     await t.ctx.close();
 
     // 2. Client link: no Reply on a change request, the team-only reply is not shown.

@@ -1,5 +1,5 @@
 import { showToast } from './040-shared-briefs.js';
-import { _calCommentsForView, calState } from './130-calendar-model-cache.js';
+import { _calCommentsForView, _calMsgAudience, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { COMP_LABELS, _notesGetSeen } from './180-calendar-native-post-media.js';
 import { svRsClientPolishOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
@@ -109,6 +109,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) { return false; }
     }
     const _svuIsTweak = m => !!m && m.is_tweak !== false;
+    // OPEN_REPAIRS 744: staff answer only a team-only change request (never the client link, never a client's own request).
+    const _svuNoReplyOn = root => _isClientLink || (_svuIsTweak(root) && _calMsgAudience(root) !== 'internal');
     const _svuLabel = c => (COMP_LABELS && COMP_LABELS[c]) || c;
 
     // Every note on a card, with its thread root and part, oldest first.
@@ -433,9 +435,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // comment waiting for an answer.
             const bar = row.querySelector('.cal-cm-actions');
             // Round 7: only a comment can be answered. A change request (and a reply under one) has no Reply on the
-            // client link; its replies already written still show. Staff may reply (OPEN_REPAIRS 744). Mark done and
-            // Delete stay.
-            const reply = bar && _isClientLink && _svuIsTweak(n.root) && bar.querySelector('.cal-cm-action[onclick^="_calBeginReply"]');
+            // client link, nor on a client's own change request; its replies already written still show. Staff may
+            // reply to a team-only change request (OPEN_REPAIRS 744). Mark done and Delete stay.
+            const reply = bar && _svuNoReplyOn(n.root) && bar.querySelector('.cal-cm-action[onclick^="_calBeginReply"]');
             if (reply) reply.remove();
             const nr = bar && bar.querySelector('.svu-noreply');
             if (bar && live.waitingIds.has(id) && !nr && !_isClientLink) {
@@ -678,7 +680,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 // Round 7: no Reply on a change request or in its thread (only comments are answered). Round 8: the
                 // actions sit at the bottom left, under the words (020).
                 const tweakThread = (byId.get(m.root_id) || m).is_tweak === true;   // as 326 tags "Change request"
-                const acts = (tweakThread && _isClientLink ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`)
+                const acts = (_svuNoReplyOn(byId.get(m.root_id) || m) ? '' : `<button type="button" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)});document.getElementById('msgReplyBox')&&document.getElementById('msgReplyBox').focus()">Reply</button>`)
                     + (s.waitingIds.has(m.id) ? `<button type="button" onclick="svuNoReply(${_jsAttrArg(m.id)})">No reply needed</button>` : '');
                 if (acts) b.insertAdjacentHTML('beforeend', `<div class="svu-msg-acts">${acts}</div>`);
             });
