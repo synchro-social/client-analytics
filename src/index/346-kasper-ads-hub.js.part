@@ -56,7 +56,14 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
               D.entities.adsets.forEach(function (c) { D.adsets[c.id] = c; });
               D.entities.ads.forEach(function (c) { D.ads[c.id] = c; });
               /* Rows may mention an entity the entities list does not know yet: keep the page alive. */
-              D.daily.forEach(function (r) {
+              D.entities.ads.forEach(function (a) {
+            if (!D.campaigns[a.campaign_id]) D.campaigns[a.campaign_id] = { id: a.campaign_id, name: 'Campaign ' + a.campaign_id, effective_status: 'UNKNOWN', result_label: 'Results' };
+            if (!D.adsets[a.adset_id]) D.adsets[a.adset_id] = { id: a.adset_id, name: 'Ad set ' + a.adset_id, campaign_id: a.campaign_id };
+          });
+          D.entities.adsets.forEach(function (s) {
+            if (!D.campaigns[s.campaign_id]) D.campaigns[s.campaign_id] = { id: s.campaign_id, name: 'Campaign ' + s.campaign_id, effective_status: 'UNKNOWN', result_label: 'Results' };
+          });
+          D.daily.forEach(function (r) {
                 if (!D.campaigns[r.campaign_id]) D.campaigns[r.campaign_id] = { id: r.campaign_id, name: 'Campaign ' + r.campaign_id, effective_status: 'UNKNOWN', result_label: 'Results' };
                 if (!D.adsets[r.adset_id]) D.adsets[r.adset_id] = { id: r.adset_id, name: 'Ad set ' + r.adset_id, campaign_id: r.campaign_id };
                 if (!D.ads[r.ad_id]) D.ads[r.ad_id] = { id: r.ad_id, name: 'Ad ' + r.ad_id, campaign_id: r.campaign_id, adset_id: r.adset_id, effective_status: 'UNKNOWN' };
@@ -143,7 +150,7 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
           { k: 'cpc', l: 'CPC', f: function (v) { return AH.money(v, 2); }, g: AH.derived.cpc, low: true, info: 'Cost per link click: spend divided by link clicks. Lower is better.' },
           { k: 'cpm', l: 'CPM', f: function (v) { return AH.money(v, 2); }, g: AH.derived.cpm, low: true, info: 'Cost to show the ad 1,000 times. It tells you how pricey the audience is, before anyone clicks.' },
           { k: 'freq', l: 'Frequency', f: function (v) { return AH.dec(v, 2); }, g: AH.derived.freq, low: true, weekOnly: true, info: 'On average, how many times each person saw the ads that week. Above 3 usually means people are getting tired of it.' },
-          { k: 'results', l: 'Results', f: AH.int, g: function (a) { return a.results; }, info: 'What the campaign is built to get, as Meta counts it (for most of ours: booked calls on the website). We never recalculate it.' },
+          { k: 'results', l: 'Results', f: AH.int, g: function (a) { return a.results; }, info: 'What the campaign is built to get, as Meta counts it (for example bookings or leads). We never recalculate it.' },
           { k: 'cpr', l: 'Cost per result', f: function (v) { return AH.money(v, 2); }, g: AH.derived.cpr, low: true, info: 'Spend divided by results. Shows a dash when there were no results yet.' },
           { k: 'lpv', l: 'Landing page views', f: AH.int, g: function (a) { return a.lpv; }, info: 'People who clicked and actually let the website page finish loading. A click that bounces early does not count.' },
           { k: 'plays', l: 'Video plays', f: AH.compact, g: function (a) { return a.plays; }, info: 'How many times a video ad started playing.' },
@@ -226,7 +233,8 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
         };
         AH.notice = function () {
           var m = AH.data.meta;
-          if (m.refresh_failed) return '<div class="ah-notice">The last refresh failed, so this is the previous data. ' + AH.esc(m.refresh_error || '') + '</div>';
+          if (AH.reloadError) return '<div class="ah-notice">Could not reload just now, so this may be out of date. ' + AH.esc(AH.reloadError) + '</div>';
+  if (m.refresh_failed) return '<div class="ah-notice">The last refresh failed, so this is the previous data. ' + AH.esc(m.refresh_error || '') + '</div>';
           if (!AH.data.daily.length) return '<div class="ah-notice soft">No ad data has been loaded yet.</div>';
           return '';
         };
@@ -282,8 +290,8 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
           });
           h += '</div>';
           var m = AH.metric(S.tile);
-          var series = [{ v: wks.map(m.g), color: '#000', fill: true, fmt: m.f }];
-          var legend = '<span><i style="background:#000"></i>' + m.l + '</span>';
+          var series = [{ v: wks.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
+          var legend = '<span><i style="background:var(--ah-ink)"></i>' + m.l + '</span>';
           if (S.tile === 'spend') {
             series.push({ v: wks.map(function (a) { return a.results; }), color: 'var(--ah-navy)', fmt: AH.int });
             legend += '<span><i style="background:var(--ah-navy)"></i>Results (own scale)</span>';
@@ -317,7 +325,7 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
           list.slice(0, 8).forEach(function (o) {
             h += '<div class="top-ad" data-act="open" data-type="ad" data-id="' + o.ad.id + '" style="cursor:pointer">' + AH.thumb(o.ad) + '<div class="t"><div class="nm">' + AH.esc(o.ad.name) + '</div><div class="sub">' + AH.esc(D.adsets[o.ad.adset_id].name) + '</div></div><div class="m"><b>' + AH.money(o.a.spend) + '</b> spend<br>' + AH.int(o.a.results) + (o.a.results === 1 ? ' result · ' : ' results · ') + AH.money(AH.derived.cpr(o.a)) + ' each<br>CTR ' + AH.pct(AH.derived.ctr(o.a)) + '</div></div>';
           });
-          h += '</div><p class="foot">Booked calls and real doctors are tracked separately in the Leads CRM.</p>';
+          h += '</div><p class="foot">Bookings and sales are tracked separately in the Leads page.</p>';
           return h;
         };
 
@@ -360,7 +368,7 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
               h += '<button data-act="gran" data-id="' + m.k + '" data-g="' + g + '" class="' + (g === gran ? 'on' : '') + '"' + (dis ? ' disabled title="Reach cannot be added up across days"' : '') + '>' + g[0].toUpperCase() + g.slice(1) + '</button>';
             });
             h += '</div><div class="row"><div class="big">' + (cur ? m.f(val) : AH.dash) + ' ' + (d || '') + '</div><span class="chart-cap">' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
-            var series = [{ v: ser.map(m.g), color: '#000', fill: true, fmt: m.f }];
+            var series = [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
             h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: series, w: 420, h: 110, aria: m.l }) + '</div>';
             h += '<div class="chart-cap"><span>' + (ser[0] ? AH.esc(ser[0].label) : '') + '</span><span>' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
             if (m.k === 'results' && gran === 'week') {
@@ -506,8 +514,8 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
             h += '<div class="tile" style="cursor:default;min-height:0"><div class="l">' + t[0] + '</div><div class="v" style="font-size:20px">' + t[1] + '</div></div>';
           });
           h += '</div><div class="big" style="font-size:16px">Daily trend</div>';
-          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: '#000', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }], w: 460, h: 130 }) + '</div>';
-          h += '<div class="legend"><span><i style="background:#000"></i>Spend</span><span><i style="background:var(--ah-navy)"></i>Results (own scale)</span></div>';
+          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: 'var(--ah-ink)', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }], w: 460, h: 130 }) + '</div>';
+          h += '<div class="legend"><span><i style="background:var(--ah-ink)"></i>Spend</span><span><i style="background:var(--ah-navy)"></i>Results (own scale)</span></div>';
           h += '<p class="note">' + (days.length ? AH.short(days[0]) + ' to ' + AH.short(days[days.length - 1]) + ', all time.' : 'This one never spent money.') + '</p></div>';
           return h;
         };
@@ -533,8 +541,9 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
         function load(root) {
             if (loading) return;
             loading = true;
-            AH.load().then(function () { loading = false; draw(root); }).catch(function (e) {
+            AH.load().then(function () { loading = false; AH.reloadError = ''; draw(root); }).catch(function (e) {
                 loading = false;
+                if (AH.data) { AH.reloadError = e.message; draw(root); }
                 var p = parts(root);
                 if (p.main && !AH.data) p.main.innerHTML = '<div class="err">Could not load the data. ' + AH.esc(e.message) + '</div>';
             });

@@ -37,8 +37,8 @@ const lastMon = addDays(weekStart(today), -7), prevMon = addDays(lastMon, -7);
 
 const entities = {
   campaigns: [
-    { id: 'C1', name: 'Test campaign one', effective_status: 'ACTIVE', created_time: '2026-01-02T00:00:00+0000', result_label: 'Booked calls' },
-    { id: 'C2', name: 'Test campaign two', effective_status: 'PAUSED', created_time: '2026-01-01T00:00:00+0000', result_label: 'Booked calls' },
+    { id: 'C1', name: 'Test campaign one', effective_status: 'ACTIVE', created_time: '2026-01-02T00:00:00+0000', result_label: 'Test results' },
+    { id: 'C2', name: 'Test campaign two', effective_status: 'PAUSED', created_time: '2026-01-01T00:00:00+0000', result_label: 'Test results' },
   ],
   adsets: [
     { id: 'S1', name: 'Test ad set A', campaign_id: 'C1' },
@@ -47,6 +47,7 @@ const entities = {
   ads: [
     { id: 'A1', name: 'Test video ad', campaign_id: 'C1', adset_id: 'S1', effective_status: 'ACTIVE', created_time: '2026-01-03T00:00:00+0000', thumb: null, frequency_7d: 3.4 },
     { id: 'A2', name: 'Test static ad', campaign_id: 'C1', adset_id: 'S1', effective_status: 'ACTIVE', created_time: '2026-01-02T00:00:00+0000', thumb: null, frequency_7d: 1.2 },
+    { id: 'A4', name: 'Test orphan ad', campaign_id: 'C9', adset_id: 'S9', effective_status: 'ARCHIVED', created_time: '2025-12-01T00:00:00+0000', thumb: null, frequency_7d: null },
     { id: 'A3', name: 'Test paused ad', campaign_id: 'C2', adset_id: 'S2', effective_status: 'PAUSED', created_time: '2026-01-01T00:00:00+0000', thumb: null, frequency_7d: null },
   ],
 };
@@ -87,7 +88,7 @@ async function open(browser, opts) {
   await page.addScriptTag({ content:
     'const CAL_SUPABASE_URL = "https://example.test";\n' +
     'const _syncviewEfHeaders = (h) => h;\n' +
-    'window.fetch = async () => { const r = ' + JSON.stringify(opts.status || 200) + '; return { ok: r < 300, status: r, json: async () => (' + JSON.stringify(opts.body || reply()) + ') }; };\n' +
+    'window.fetch = async () => { if (window.__fail) return { ok: false, status: 500, json: async () => ({ ok: false, error: "read_failed" }) }; const r = ' + JSON.stringify(opts.status || 200) + '; return { ok: r < 300, status: r, json: async () => (' + JSON.stringify(opts.body || reply()) + ') }; };\n' +
     BODY + '\nwindow.__render = _kasperRenderAdsHub;' });
   await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname, '..', 'src/index/020-styles-surfaces.css.part'), 'utf8').replace(/^[\s\S]*?(\/\* Ads Hub \(admin only\))/, '$1') });
   await page.evaluate(() => window.__render());
@@ -124,6 +125,13 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       ok(!(await page.locator('.ah-main .stale').count()), 'a one hour old read is not marked stale');
       ok(/Read /.test(await text(page, '.stamp')), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
+      ok(!/doctor|booked call/i.test(all), 'no business specific wording on the page');
+      await page.evaluate(() => { window.__fail = true; window.__render(); });
+      await page.waitForSelector('.ah-notice', { timeout: 3000 });
+      ok((await text(page, '.ah-notice')).includes('Could not reload'), 'a failed reload keeps the old numbers and says so');
+      ok(await page.locator('.tile').count() > 0, 'old numbers stay after a failed reload');
+      await page.evaluate(() => { window.__fail = false; window.__render(); });
+      await page.waitForSelector('.tile');
       // campaign chip
       await page.locator('.chip', { hasText: 'Test campaign two' }).click();
       ok((await page.locator('.ah-main').innerText()).includes('No ad set spent money last week'), 'a campaign that did not spend last week shows the empty note');
@@ -176,12 +184,13 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       await page.keyboard.press('Escape');
       ok(await page.locator('.ah-drawer .panel').count() === 0, 'Escape closes the drawer');
       await page.locator('.ah-nav', { hasText: 'Ads' }).click();
-      ok(await page.locator('.adcard').count() === 3, 'Ads page shows every ad, paused ones too');
+      ok(await page.locator('.adcard').count() === 4, 'Ads page shows every ad, paused ones too, even one whose ad set is missing from the lists');
+      ok(await page.locator('.adcard', { hasText: 'Test orphan ad' }).count() === 1 && !(await page.locator('.ah-main .err').count()), 'an ad with an unknown ad set and campaign still draws');
       ok((await page.locator('.adcard', { hasText: 'Test paused ad' }).innerText()).includes('Paused'), 'the paused ad says Paused');
       ok(await page.locator('.adcard', { hasText: 'Test video ad' }).locator('.tag').count() === 1, 'the tired ad is tagged Fatigue');
       ok(await page.locator('.adcard', { hasText: 'Test static ad' }).locator('.tag').count() === 0, 'a healthy ad is not tagged');
       await page.locator('[data-act="astatus"][data-id="paused"]').click();
-      ok(await page.locator('.adcard').count() === 1, 'the Paused filter shows only paused ads');
+      ok(await page.locator('.adcard').count() === 2, 'the Paused filter shows the paused and archived ads');
       ok(errors.length === 0, 'no page errors across pages: ' + errors.join('; '));
       await ctx.close();
     }
