@@ -7,7 +7,7 @@ import {
   CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL,
   CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL, CAPTION_PROMPTS_GET_URL,
   CAPTION_GENERATE_EF_URL, CAPTION_PROMPTS_SAVE_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, _svSelectHtml,
-  _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible
+  _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible, _syncviewStaffIdentityForHeaders
 } from './100-onboarding-staff-controls.js';
 import {
   CAL_CAPJOB_CANCEL_GRACE_MS, CAL_CAPJOB_CONCURRENCY, CAL_CAPJOB_CONFIRM_MS,
@@ -3491,6 +3491,222 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? svTrialClientTagHtml(p, true) : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
     }
 
+    /* ── Placeholders (planned content slots) ─────────────────────────
+       Owner request 2026-11-23: an SMM hovers a day in Month, clicks "+", picks a type (Reel, Carousel ...) and
+       an optional short title, and the day shows a "PLACEHOLDER" card, also on the client's review link, in Month and
+       Week only. A placeholder is not a post: it lives in public.calendar_placeholders (migration 2026-11-23), is written
+       by calendar-placeholder-write, and nothing else reads it (no Production item, Workload row, approval, notification).
+       Staff get the add button, rename, move and delete only when syncview_runtime_flags.calendar_placeholders_staff lists
+       them ({ "staff": [ids] } or { "all": true }); every viewer sees existing placeholders. Failure to read them only
+       means none are drawn. */
+    const CAL_PH_KINDS = ['Reel', 'Carousel', 'Talking head', 'Podcast', 'Photo', 'Story', 'Other'];
+    const CAL_PH_URL = CAL_SUPABASE_URL + '/rest/v1/calendar_placeholders';
+    const CAL_PH_FLAG_URL = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.calendar_placeholders_staff&limit=1';
+    const CAL_PH_EF_URL = CAL_SUPABASE_URL + '/functions/v1/calendar-placeholder-write';
+    const _calPh = { slug: '', rows: [], canAdd: false, at: 0, busy: false, sig: '' };
+    function _calPhKey(r) { return [r.id, r.scheduled_date, r.kind, r.title].join('|'); }
+    async function _calPhLoad(force) {
+        const slug = calClientSlug(calState.client);
+        if (!slug || _calPh.busy) return;
+        if (!force && _calPh.slug === slug && Date.now() - _calPh.at < 30000) return;
+        _calPh.busy = true;
+        const hdr = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+        try {
+            const [rowsRes, flagRes] = await Promise.all([
+                fetch(CAL_PH_URL + '?select=id,scheduled_date,kind,title&client=eq.' + encodeURIComponent(slug) + '&order=created_at.asc&limit=500', { headers: hdr }),
+                _isClientLink ? Promise.resolve(null) : fetch(CAL_PH_FLAG_URL, { headers: hdr }).catch(() => null),
+            ]);
+            if (!rowsRes.ok) throw new Error('HTTP ' + rowsRes.status);
+            const rows = await rowsRes.json();
+            if (!Array.isArray(rows)) throw new Error('shape');
+            let canAdd = false;
+            if (flagRes && flagRes.ok) {
+                const f = await flagRes.json().catch(() => null);
+                const v = Array.isArray(f) && f[0] && f[0].value && typeof f[0].value === 'object' ? f[0].value : null;
+                const idn = _syncviewStaffIdentityForHeaders();
+                const me = idn && idn.member ? String(idn.member.id || '') : '';
+                canAdd = !!v && v.enabled !== false && (v.all === true || (Array.isArray(v.staff) && !!me && v.staff.map(String).includes(me)));
+            }
+            if (calClientSlug(calState.client) !== slug) return;
+            const sig = rows.map(_calPhKey).join(';') + '#' + canAdd;
+            const changed = sig !== _calPh.sig || _calPh.slug !== slug;
+            _calPh.slug = slug; _calPh.rows = rows; _calPh.canAdd = canAdd; _calPh.sig = sig; _calPh.at = Date.now();
+            if (changed && (calState.view === 'month' || calState.view === 'week')) _calRenderBody({ preserveScroll: true });
+        } catch (e) {
+            _calPh.at = Date.now();   // retry on the next paint after the quiet period, never in a loop
+        } finally {
+            _calPh.busy = false;
+        }
+    }
+    function _calPhRows() {
+        const slug = calClientSlug(calState.client);
+        if (_calPh.slug !== slug) { _calPhLoad(false); return []; }
+        _calPhLoad(false);
+        return _calPh.rows;
+    }
+    function _calPhByDate() {
+        const m = new Map();
+        for (const r of _calPhRows()) {
+            const d = String(r.scheduled_date || '').slice(0, 10);
+            if (!d) continue;
+            if (!m.has(d)) m.set(d, []);
+            m.get(d).push(r);
+        }
+        return m;
+    }
+    function _calPhCanEdit() { return !_isClientLink && _calPh.canAdd; }
+    function _calPhCardHtml(r, week) {
+        const edit = _calPhCanEdit();
+        const id = _calEscAttr(r.id);
+        const kind = _calEsc(r.kind || 'Other');
+        const title = String(r.title || '').trim();
+        const drag = edit ? ` draggable="true" data-cal-ph-move="${id}"` : '';
+        const tag = edit ? ` role="button" tabindex="0" data-cal-ph-edit="${id}" title="Click to edit. Drag to another day."` : '';
+        return `<div class="cal-ph${week ? ' cal-ph-week' : ''}${edit ? ' is-editable' : ''}" data-cal-ph="${id}"${drag}${tag}>
+            <span class="cal-ph-kind">${kind}</span>
+            <span class="cal-ph-art"><span>PLACEHOLDER</span></span>
+            ${title ? `<span class="cal-ph-title">${_calEsc(title)}</span>` : ''}
+        </div>`;
+    }
+    function _calPhAddBtnHtml(iso) {
+        return _calPhCanEdit() ? `<button type="button" class="cal-ph-add" data-cal-ph-add="${iso}" title="Add a placeholder to this day" aria-label="Add a placeholder to this day">+</button>` : '';
+    }
+    let _calPhPop = null;
+    function _calPhClosePop() { if (_calPhPop) { _calPhPop.remove(); _calPhPop = null; } }
+    function _calPhOpenPop(anchor, opts) {
+        _calPhClosePop();
+        const pop = document.createElement('div');
+        pop.className = 'cal-ph-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', opts.row ? 'Edit placeholder' : 'Add placeholder');
+        let kind = (opts.row && opts.row.kind) || 'Reel';
+        pop.innerHTML = `<div class="cal-ph-pop-h">${opts.row ? 'Edit placeholder' : 'Add a placeholder'}</div>
+            <div class="cal-ph-kinds">${CAL_PH_KINDS.map(k => `<button type="button" class="cal-ph-kindbtn${k === kind ? ' on' : ''}" data-k="${_calEscAttr(k)}">${_calEsc(k)}</button>`).join('')}</div>
+            <input type="text" class="cal-ph-input" maxlength="80" placeholder="Short title (optional), e.g. meme dump" value="${_calEscAttr((opts.row && opts.row.title) || '')}">
+            <div class="cal-ph-actions">
+                ${opts.row ? '<button type="button" class="cal-ph-del">Delete</button>' : ''}
+                <span class="cal-ph-sp"></span>
+                <button type="button" class="cal-ph-cancel">Cancel</button>
+                <button type="button" class="cal-ph-save">${opts.row ? 'Save' : 'Add'}</button>
+            </div>`;
+        document.body.appendChild(pop);
+        _calPhPop = pop;
+        const r = anchor.getBoundingClientRect();
+        const w = 300;
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+        pop.style.top = Math.max(8, Math.min(window.innerHeight - 220, r.bottom + 6)) + 'px';
+        const input = pop.querySelector('.cal-ph-input');
+        pop.addEventListener('click', ev => {
+            const kb = ev.target.closest('.cal-ph-kindbtn');
+            if (kb) { kind = kb.getAttribute('data-k'); pop.querySelectorAll('.cal-ph-kindbtn').forEach(b => b.classList.toggle('on', b === kb)); return; }
+            if (ev.target.closest('.cal-ph-cancel')) _calPhClosePop();
+            else if (ev.target.closest('.cal-ph-save')) { const title = input.value.trim(); _calPhClosePop(); opts.onSave(kind, title); }
+            else if (ev.target.closest('.cal-ph-del')) { _calPhClosePop(); opts.onDelete(); }
+        });
+        input.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') { ev.preventDefault(); const title = input.value.trim(); _calPhClosePop(); opts.onSave(kind, title); }
+        });
+        setTimeout(() => input.focus(), 30);
+    }
+    async function _calPhWrite(payload) {
+        const slug = calClientSlug(calState.client);
+        const resp = await fetch(CAL_PH_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', CAL_PH_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
+        const json = await resp.json().catch(() => null);
+        if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
+        return json;
+    }
+    async function _calPhRun(payload, optimistic, failMsg) {
+        const before = _calPh.rows;
+        _calPh.rows = optimistic(before.slice());
+        _calRenderBody({ preserveScroll: true });
+        try {
+            const json = await _calPhWrite(payload);
+            if (json.placeholder && payload.action === 'create') {
+                _calPh.rows = _calPh.rows.map(x => x.__tmp ? { id: json.placeholder.id, scheduled_date: json.placeholder.scheduled_date, kind: json.placeholder.kind, title: json.placeholder.title } : x);
+                _calRenderBody({ preserveScroll: true });
+            }
+            _calPhLoad(true);
+        } catch (e) {
+            console.warn('[Calendar] placeholder write failed', e);
+            _writeUiRecordSaveFailure('calendar', 'calendar_placeholder', e, null, { client_slug: _calPh.slug });
+            _calPh.rows = before;
+            _calRenderBody({ preserveScroll: true });
+            showToast(failMsg);
+        }
+    }
+    function _calPhCreate(iso, kind, title) {
+        _calPhRun({ action: 'create', scheduled_date: iso, kind, title },
+            rows => rows.concat([{ id: 'ph_tmp' + Date.now(), scheduled_date: iso, kind, title, __tmp: true }]),
+            'Couldn’t add the placeholder. Try again.');
+    }
+    function _calPhUpdate(id, patch) {
+        _calPhRun({ action: 'update', id, ...patch }, rows => rows.map(x => x.id === id ? { ...x, ...patch } : x), 'Couldn’t save the placeholder. Try again.');
+    }
+    function _calPhDelete(id) {
+        _calPhRun({ action: 'delete', id }, rows => rows.filter(x => x.id !== id), 'Couldn’t delete the placeholder. Try again.');
+    }
+    // One set of delegated listeners for the whole page: the grids are redrawn constantly.
+    let _calPhWired = false;
+    let _calPhDragId = '';
+    function _calPhWire() {
+        if (_calPhWired) return;
+        _calPhWired = true;
+        document.addEventListener('click', ev => {
+            const t = ev.target;
+            if (!t || !t.closest) return;
+            const add = t.closest('[data-cal-ph-add]');
+            if (add && _calPhCanEdit()) {
+                ev.stopPropagation();
+                const iso = add.getAttribute('data-cal-ph-add');
+                _calPhOpenPop(add, { onSave: (k, title) => _calPhCreate(iso, k, title) });
+                return;
+            }
+            const ed = t.closest('[data-cal-ph-edit]');
+            if (ed && _calPhCanEdit()) {
+                const id = ed.getAttribute('data-cal-ph-edit');
+                const row = _calPh.rows.find(x => x.id === id);
+                if (row) _calPhOpenPop(ed, { row, onSave: (k, title) => _calPhUpdate(id, { kind: k, title }), onDelete: () => _calPhDelete(id) });
+                return;
+            }
+            if (_calPhPop && !t.closest('.cal-ph-pop')) _calPhClosePop();
+        });
+        document.addEventListener('keydown', ev => {
+            if (ev.key === 'Escape') _calPhClosePop();
+            else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.matches && ev.target.matches('[data-cal-ph-edit]')) { ev.preventDefault(); ev.target.click(); }
+        });
+        document.addEventListener('dragstart', ev => {
+            const el = ev.target && ev.target.closest ? ev.target.closest('[data-cal-ph-move]') : null;
+            if (!el || !_calPhCanEdit()) return;
+            _calPhDragId = el.getAttribute('data-cal-ph-move');
+            el.classList.add('cal-card-dragging');
+            try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', _calPhDragId); } catch (e) {}
+        });
+        document.addEventListener('dragend', () => {
+            _calPhDragId = '';
+            document.querySelectorAll('.cal-ph.cal-card-dragging').forEach(n => n.classList.remove('cal-card-dragging'));
+            document.querySelectorAll('.cal-day-drop').forEach(n => n.classList.remove('cal-day-drop'));
+        });
+        const dayOf = ev => ev.target && ev.target.closest ? ev.target.closest('.cal-month-cell[data-iso], .cal-week-col[data-iso]') : null;
+        document.addEventListener('dragover', ev => {
+            if (!_calPhDragId) return;
+            const cell = dayOf(ev);
+            if (!cell) return;
+            ev.preventDefault();
+            document.querySelectorAll('.cal-day-drop').forEach(n => { if (n !== cell) n.classList.remove('cal-day-drop'); });
+            cell.classList.add('cal-day-drop');
+        });
+        document.addEventListener('drop', ev => {
+            if (!_calPhDragId) return;
+            const cell = dayOf(ev);
+            if (!cell) return;
+            ev.preventDefault();
+            const id = _calPhDragId; _calPhDragId = '';
+            cell.classList.remove('cal-day-drop');
+            const iso = cell.getAttribute('data-iso');
+            const row = _calPh.rows.find(x => x.id === id);
+            if (row && iso && String(row.scheduled_date).slice(0, 10) !== iso) _calPhUpdate(id, { scheduled_date: iso });
+        });
+    }
     function renderCalMonth() {
         const cursor = _calParseIso(calState.monthCursor);
         const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -3517,7 +3733,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         const headers = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
         const todayISO = _calIsoOf(new Date());
-        const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length);
+        _calPhWire();
+        const phByDate = _calPhByDate();
+        const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
                 <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month">‹</button>
@@ -3539,8 +3757,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                         <div class="cal-month-cellhead">
                             <span class="cal-month-dow">${dow}</span>
                             <span class="cal-month-num">${parseInt(iso.slice(8,10), 10)}</span>
+                            ${_calPhAddBtnHtml(iso)}
                         </div>
-                        ${list.map(p => _calMonthPillHtml(p)).join('')}
+                        ${list.map(p => _calMonthPillHtml(p)).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, false)).join('')}
                     </div>`;
                 }).join('')}
             </div>
@@ -3698,7 +3917,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const endDate = _calParseIso(_calAddDaysISO(start, 6));
         const rangeLabel = `${startDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${endDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
         const todayISO = _calIsoOf(new Date());
-        const weekRuns = _calPhoneEmptyRuns(days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7), iso => iso !== todayISO && !(byDate.get(iso) || []).length);
+        _calPhWire();
+        const phByDate = _calPhByDate();
+        const weekRuns = _calPhoneEmptyRuns(days.slice(_CAL_WEEK_BUFFER, _CAL_WEEK_BUFFER + 7), iso => iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         // Same reserve-content tray as the Month tab: SMM always, client when
         // Collaborative mode is on. Drag a pill onto a day column to schedule it.
         const { unsched, undated } = _calUndatedStrips(hideUnready);
@@ -3722,6 +3943,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                         <div class="cal-week-head">
                             <div class="cal-week-day">${dow}</div>
                             <div class="cal-week-num">${parseInt(iso.slice(8,10), 10)}</div>
+                            ${_calPhAddBtnHtml(iso)}
                         </div>
                         <div class="cal-week-stack">
                             ${list.map(p => {
@@ -3745,7 +3967,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                                 const wColorTitle = (_isClientLink && wColor) ? ' title="Color tag. Shows which batch this card is in."' : '';
                                 const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
                                 return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
-                            }).join('')}
+                            }).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
                         </div>
                     </div>`;
                 }).join('')}

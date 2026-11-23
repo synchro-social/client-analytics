@@ -38,6 +38,10 @@ verify_jwt = false
 [functions.calendar-card-write]
 verify_jwt = false
 
+# Calendar placeholders (planned content slots): staff-only writes, kill switch calendar_placeholders_staff.
+[functions.calendar-placeholder-write]
+verify_jwt = false
+
 # A2 calendar reorder port. Shares calendar_upsert_ef_clients with calendar saves.
 [functions.calendar-reorder]
 verify_jwt = false
