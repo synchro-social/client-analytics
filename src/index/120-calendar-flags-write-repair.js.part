@@ -451,6 +451,17 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     function _syncviewClientWriteToken() {
         try { return String(new URLSearchParams(svRoute.search()).get('t') || '').trim(); } catch (e) { return ''; }
     }
+    /* ONE COPY AT A TIME: THE LAST CLICK WINS (OPEN_REPAIRS 742).
+       Issuing a client link is a network call (a few seconds on a cold start or
+       a first-time token). The copy used to wait for that answer and then write
+       the clipboard, whatever the person had done meanwhile. Copy on client A,
+       move to client B, copy again: if A's answer landed after B's, the
+       clipboard held A's link and B's link was never pasted, so the wrong
+       client's page went out. Every share-copy takes a ticket first and writes
+       the clipboard only while its ticket is still the newest. */
+    let _syncviewShareCopySeq = 0;
+    function _syncviewShareCopyTicket() { return ++_syncviewShareCopySeq; }
+    function _syncviewShareCopyCurrent(ticket) { return ticket === _syncviewShareCopySeq; }
     async function _syncviewIssueClientShareUrl(clientName, view) {
         const identity = _syncviewStaffIdentityForHeaders();
         if (!identity) throw new Error('Sign in with your staff account to create a secure client link.');
@@ -3952,7 +3963,7 @@ export {
   _prodMarkLegacyReadIncomplete, _prodResolveCardCrosswalk, _prodRootAudienceClientRows,
   _prodStripEphemeralCanonicalPosts, 
   _settingsWriteHeaders, _syncviewClientWriteToken, _syncviewEfHeaders,
-  _syncviewIssueClientShareUrl, _writeRefusalNewId, _writeRefusalStageAttempt,
+  _syncviewIssueClientShareUrl, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
   _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem,
