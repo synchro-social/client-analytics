@@ -3,7 +3,7 @@ import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
-import { _syncviewIssueClientShareUrl } from './120-calendar-flags-write-repair.js';
+import { _syncviewIssueClientShareUrl, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import {
   CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PREFS_KEY, _calFocusRequest, _calHideOwnToast,
   _calNormCardStatusFilter, _calNormMonthFilter, _calNormSortMode, _calNormStatusFilter, _calPendingDeepLink,
@@ -773,12 +773,17 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
 
     async function calCopyShareLink() {
         if (!calState.client) return;
-        let url; try { url = await _syncviewIssueClientShareUrl(calState.client, 'calendar'); } catch(e) { showToast((e&&e.message)||'Could not issue a secure client link'); return; }
+        const client = calState.client;
+        const ticket = _syncviewShareCopyTicket();
+        let url; try { url = await _syncviewIssueClientShareUrl(client, 'calendar'); } catch(e) { if (_syncviewShareCopyCurrent(ticket)) showToast((e&&e.message)||'Could not issue a secure client link'); return; }
+        // A newer copy was started while this link was being issued: that one is
+        // the person's last word, so this one must not reach the clipboard.
+        if (!_syncviewShareCopyCurrent(ticket)) return;
         // The share action lives in the kebab (More options) menu, which closes
         // on click — so confirm with a toast rather than swapping a button label
         // that's no longer on screen.
         navigator.clipboard.writeText(url).then(
-            () => showToast('Client link copied to clipboard'),
+            () => showToast('Client link copied for ' + client),
             () => showToast("Couldn't copy the link")
         );
     }
