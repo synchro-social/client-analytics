@@ -66,7 +66,7 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 // problems; empty means fine.
 export function profileProblems(p) {
   const out = [];
-  if (!isObj(p)) return ["The profile must be a JSON object."];
+  if (!isObj(p)) return ["The profile must be a JSON object, not text or a list. Send it as the profile argument, for example {\"hook_style\": \"...\", \"music\": \"...\"}."];
   const walk = (v, path, depth) => {
     if (depth > DEPTH_MAX) { out.push(`${path} is nested too deep.`); return; }
     if (typeof v === "string") {
