@@ -38,7 +38,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(failed.error, 'boom stack');
   assert.strictEqual(who.activityRow({ member: 'Team', tool: 'x', args: null, ok: false }).error, 'error', 'a failure always has an error text');
   assert.strictEqual(who.activityRow({ member: 'Team', tool: 'x', args: ['a'], ok: true }).summary, null, 'non-object args are ignored');
-  assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: {}, ok: false, error: 'e'.repeat(900) }).error.length <= 300);
+  assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: {}, ok: false, error: 'e'.repeat(900) }).error.length <= 600);
   assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: { client: 'c'.repeat(900) }, ok: true }).client.length <= 120);
 
   // logActivity never throws or rejects, whatever the write does.
@@ -106,4 +106,14 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(/enable row level security/.test(mig));
 
   console.log('higgsfield-activity-log: summary cleaning, one row per call, a failing log never breaks the tool ✅');
+
+  // Tweaks save fix: the whole refusal reason is kept, and unsaved tweak work is flagged.
+  const fix = who.outcomeOf('studio_profile_save', 'Fix these before saving:\n- a looks like a password\n- b is too long');
+  assert.ok(!fix.ok && fix.error.includes('password') && fix.error.includes('too long'), 'the full reason stays');
+  const wk = { tool: 'studio_action', summary: '[review_notes] x', ok: true };
+  const sv = { tool: 'studio_profile_save', summary: null, ok: true };
+  assert.ok(who.pendingSaveNote([wk], 'C').startsWith('SAVE STILL MISSING for C'));
+  assert.strictEqual(who.pendingSaveNote([wk, sv]), '');
+  assert.strictEqual(who.pendingSaveNote([wk, { ...sv, ok: false }]).length > 0, true, 'a refused save does not count');
+  assert.strictEqual(who.pendingSaveNote([]), '');
 })().catch((e) => { console.error(e); process.exit(1); });

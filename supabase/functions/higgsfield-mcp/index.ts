@@ -20,7 +20,7 @@ import { CATALOG } from "./catalog.ts";
 import { DOCS_URL, parseDocs } from "./catalogparse.mjs";
 import { imageSize } from "./imagesize.mjs";
 import { QUESTION_TOOL, offerKey } from "./questions.mjs";
-import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
+import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
@@ -1466,7 +1466,7 @@ async function callTool(name: string, args: JsonMap, member: string): Promise<st
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await studioAction({ reviewNotes: videoCardDeps, tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args);
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1791,6 +1791,20 @@ function askerFor(member: string, who: unknown): Asker {
     },
     recordOffer: async (row: JsonMap) => writeActivity(row),
   };
+}
+
+// Tweak work with no profile save after it: say so at the top of the next reply for that client.
+async function withPendingSaveNote(member: string, args: JsonMap, text: string): Promise<string> {
+  try {
+    const inner = (args.args && typeof args.args === "object" ? args.args : {}) as JsonMap;
+    const client = String(inner.client || "").trim();
+    if (!client || String(args.action || "") !== "review_notes") return text;
+    const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+    const { data } = await db().from("hf_activity").select("tool,summary,ok,created_at").eq("member_name", member).ilike("client", client).gte("created_at", since).order("created_at").limit(200);
+    return pendingSaveNote(data || [], client) + text;
+  } catch (_e) {
+    return text;
+  }
 }
 
 async function writeActivity(row: JsonMap): Promise<void> {

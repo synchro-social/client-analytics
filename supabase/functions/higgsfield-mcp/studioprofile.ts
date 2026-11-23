@@ -139,7 +139,17 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
     branch: Deno.env.get("BRAIN_BRANCH") || "main",
   });
   if (!result.ok) return result.error === "text_too_long" ? "Could not save: the profile is too long; shorten the notes." : "Could not save: the profile was empty.";
+  // Read it back: the filed change must show up with exactly what was sent.
+  let back = await readPendingProfile(where.folder);
+  if (!back || profileJson(back) !== json) {
+    // Already filed into the profile itself?
+    const filed = await readProfile(where.folder);
+    if (filed.text !== undefined) { try { back = JSON.parse(filed.text); } catch (_e) { /* keep back */ } }
+  }
+  if (!back || profileJson(back) !== json) {
+    return `Could not confirm the save: ${p.client_name}'s video profile was sent to the Synchro Brain, but reading it back did not show it yet, so it may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
+  }
   const todo = profileChecklist(stamped);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
-  return `Sent. ${p.client_name}'s video profile will be filed in the Synchro Brain within a few minutes (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
+  return `Saved and read back: it matches. ${p.client_name}'s video profile will be filed in the Synchro Brain within a few minutes (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
 }
