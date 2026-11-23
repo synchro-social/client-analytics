@@ -72,9 +72,9 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   ok(w.length === 3 && F.iso(w[0][1]) === '2026-01-30' && F.iso(w[2][1]) === '2026-03-15', 'long ranges are pulled in 30 day windows');
 
   const written = { daily: [], ents: [], weekly: [] };
-  const calls = [];
-  const fakeFetch = async (url) => {
-    calls.push(url);
+  const calls = [], heads = [];
+  const fakeFetch = async (url, headers) => {
+    calls.push(url); heads.push(headers);
     const u = new URL(url);
     const p = u.pathname;
     if (p.endsWith('/campaigns')) return { status: 200, body: { data: [{ id: 'c1', name: 'C  one', effective_status: 'ACTIVE', objective: 'OUTCOME_LEADS', daily_budget: '5000', created_time: '2026-01-01' }] } };
@@ -97,7 +97,8 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   ok(written.ents.find((e) => e.kind === 'ad').thumb.startsWith('data:image/jpeg;base64,') && written.ents.find((e) => e.kind === 'campaign').daily_budget === 50, 'entities carry a stored picture and a budget in dollars');
   ok(written.ents.find((e) => e.kind === 'campaign').result_label === 'Schedule events' && written.ents.find((e) => e.kind === 'ad').frequency_7d === 1.23, 'result label and 7 day frequency are filled');
   ok(written.weekly.some((r) => r.level === 'account') && written.weekly.some((r) => r.level === 'campaign'), 'weekly reach is written for account and campaign');
-  ok(calls.every((u) => !u.includes('&access_token=undefined')), 'the token is sent');
+  ok(calls.every((u) => !/access_token/i.test(u)) && heads.every((h) => h && h.Authorization === 'Bearer T'), 'the token goes in a header, never in the address');
+  ok(!F.scrub('GET https://x/y?a=1&access_token=SECRET123&b=2 failed', 'SECRET123').includes('SECRET123') && !F.scrub('token SECRET123 bad', 'SECRET123').includes('SECRET123') && !F.scrub('Authorization: Bearer abc.def-1', null).includes('abc.def'), 'any token is scrubbed from error text before it is stored');
   const kept = { ...base, haveThumb: new Set(['a1']), thumbB64: async () => { throw new Error('must not refetch'); }, writeDaily: async () => {}, writeEntities: async (r) => { written.again = r; }, writeWeekly: async () => {} };
   await F.refresh(kept);
   ok(!('thumb' in written.again.find((e) => e.kind === 'ad')), 'an existing picture is never wiped or refetched');

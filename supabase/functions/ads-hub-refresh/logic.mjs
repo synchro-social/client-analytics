@@ -57,16 +57,24 @@ export function windows(start, end, days = WINDOW_DAYS) {
   return out;
 }
 
-// deps: { token, account, version, fetchJson(url)->{status,body}, now(), backfillDays?, haveThumb:Set, thumbB64(url)->string|null,
+// Remove any access token from text before it is stored or shown.
+export function scrub(msg, token) {
+  let s = String(msg == null ? '' : msg).replace(/access_token=[^&\s"']*/gi, 'access_token=[removed]').replace(/Bearer\s+[A-Za-z0-9._-]+/g, 'Bearer [removed]');
+  if (token) s = s.split(String(token)).join('[removed]');
+  return s;
+}
+
+// deps: { token, account, version, fetchJson(url, headers)->{status,body}, now(), backfillDays?, haveThumb:Set, thumbB64(url)->string|null,
 //         writeDaily(rows), writeEntities(rows), writeWeekly(rows) }
 export async function refresh(deps) {
   const base = `https://graph.facebook.com/${deps.version || 'v21.0'}`;
   const act = `/act_${deps.account}`;
   async function get(path, params) {
-    let url = base + path + '?' + new URLSearchParams({ ...params, access_token: deps.token }).toString();
+    // The token travels in a header, never in the address, so no error text can carry it.
+    let url = base + path + '?' + new URLSearchParams(params).toString();
     const out = [];
     while (url) {
-      const { status, body } = await deps.fetchJson(url);
+      const { status, body } = await deps.fetchJson(url, { Authorization: 'Bearer ' + deps.token });
       if (status >= 400) {
         const err = (body && body.error) || {};
         if (err.code === 190 || err.code === 102 || status === 401) throw new TokenError(err.message || 'token refused');

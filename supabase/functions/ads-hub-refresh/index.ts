@@ -11,7 +11,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, timingSafeEqual } from "../_shared/staff-role-auth.ts";
-import { refresh, TokenError } from "./logic.mjs";
+import { refresh, scrub, TokenError } from "./logic.mjs";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -78,8 +78,8 @@ Deno.serve(async (req: Request) => {
       token,
       account: Deno.env.get("ADS_HUB_ACCOUNT_ID") || "24069488506082034",
       version: Deno.env.get("META_API_VERSION") || "v21.0",
-      fetchJson: async (url: string) => {
-        const r = await fetch(url);
+      fetchJson: async (url: string, headers: Record<string, string>) => {
+        const r = await fetch(url, { headers });
         return { status: r.status, body: await r.json().catch(() => ({})) };
       },
       now: () => new Date(),
@@ -94,7 +94,8 @@ Deno.serve(async (req: Request) => {
     console.log(JSON.stringify({ fn: "ads-hub-refresh", ...res }));
     return json({ ok: true, ...res });
   } catch (e) {
-    const msg = e instanceof TokenError ? "TOKEN_EXPIRED: " + e.message : String((e as Error)?.message || e);
+    const raw = e instanceof TokenError ? "TOKEN_EXPIRED: " + e.message : String((e as Error)?.message || e);
+    const msg = scrub(raw, Deno.env.get("META_ADS_TOKEN"));
     await finish(false, 0, msg.slice(0, 500));
     return json({ ok: false, error: e instanceof TokenError ? "token_expired" : "refresh_failed" }, 502);
   }

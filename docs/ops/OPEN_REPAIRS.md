@@ -37658,3 +37658,4 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Order:** the migration is applied first, then the functions go live on merge. The page itself follows in a second MR.
 - **Not on yet:** the 3 hourly timer. It needs the secret `META_ADS_TOKEN`; until then the tables are filled with the Meta Ads connector (documented in ADS_HUB.md).
 - **Proof:** `test/ads-hub-backend.js` (made-up numbers only): gate, shapes, refresh logic with a fake Meta, migration lockdown naming all four roles.
+- **Known gaps (review round 1, not blocking):** an ad that Meta stops listing keeps its last saved status, so it can look Active for ever; mark entities not seen in a run as unknown or archived. A day that Meta later corrects to zero spend is skipped, so the old non zero row stays; write the zero for days already stored.
