@@ -26,6 +26,7 @@ import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
+import { forgiveArgs } from "./forgive.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
@@ -1235,8 +1236,9 @@ function voiceDeps(author: string) {
 
 // ---- Tool handlers -------------------------------------------------------
 
-async function callTool(name: string, args: JsonMap, member: string): Promise<string> {
+async function callTool(name: string, rawArgs: JsonMap, member: string): Promise<string> {
   await refreshCatalog();
+  const args = forgiveArgs(name, rawArgs) as JsonMap;
   // A malformed cap stops new spending only; job checks, details and imports keep working.
   const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
   const cap = CAP_USD ?? 0;

@@ -13,6 +13,7 @@ import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { handbookChangeReply, handbookChangeText, handbookPagesIn, handbookPageName, handbookPath, handbookReply } from "./handbook.mjs";
 import { brainView } from "./brainview.mjs";
 import { checkQuestionId, markAnswered, questionFor, reopenQuestion } from "./questions.mjs";
+const SAY_WHAT_CHANGED = "Say what changed first: send the new fact in plain words as the what_changed argument, for example {\"client\": \"<client>\", \"what_changed\": \"<the fact, as the person said it>\"}. Nothing was saved.";
 
 type Plan = { client_slug: string; client_name: string; doc_id: string; plan_months: string };
 
@@ -274,7 +275,7 @@ export async function brainChange(db: SupabaseClient, client: string, whatChange
   };
   if (qid) {
     const text = String(whatChanged || "").trim();
-    if (!text) return "Say what changed first.";
+    if (!text) return SAY_WHAT_CHANGED;
     if (text.length > MAX_CHANGE_CHARS) return "That is too long to send in one change; split it up.";
     if (!where.folder) return `Could not use question "${qid}": ${p.client_name} has no Synchro Brain folder, so it has no open questions. Nothing was saved.`;
     let current;
@@ -299,13 +300,13 @@ export async function brainChange(db: SupabaseClient, client: string, whatChange
     }
     if (!result.ok) {
       await reopenClaim(where.folder, question.id, path);
-      return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : "Say what changed first.";
+      return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : SAY_WHAT_CHANGED;
     }
     return `Sent, and question ${question.id} is marked answered. It will be filed in ${p.client_name}'s brain within a few minutes.`;
   }
   // Same slug and folder match as SyncView's button, so the file is identical.
   const result = await recordChange({ ...file, factId });
-  if (!result.ok) return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : "Say what changed first.";
+  if (!result.ok) return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : SAY_WHAT_CHANGED;
   if (!findClientFolder(where.folders, p.client_slug)) return `Sent, but ${p.client_name} has no Synchro Brain folder yet, so a person has to place it by hand. It will not show in client_brain until then; say that instead of "Saved".`;
   return `Sent. It will be filed in ${p.client_name}'s brain within a few minutes.`;
 }
@@ -382,7 +383,7 @@ export async function handbookChange(page: string, whatChanged: string, factId: 
   if (!list.ok) return `Could not read the Synchro Brain (${list.status}). Nothing was saved; try again in a minute.`;
   const pages = handbookPagesIn(((await list.json()) as Array<{ name: string }>).map((i) => i.name));
   if (!pages.includes(name)) return `The handbook has no page "${name}". Pages: ${pages.join(", ")}. Nothing was saved.`;
-  if (!String(whatChanged || "").trim()) return "Say what changed first.";
+  if (!String(whatChanged || "").trim()) return SAY_WHAT_CHANGED;
   const folder = `handbook-${name}`;
   const result = await recordChange({
     slug: folder,
@@ -395,6 +396,6 @@ export async function handbookChange(page: string, whatChanged: string, factId: 
     gh: (path: string, init: RequestInit) => gh(path, false, init),
     branch: Deno.env.get("BRAIN_BRANCH") || "main",
   });
-  if (!result.ok) return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : "Say what changed first.";
+  if (!result.ok) return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : SAY_WHAT_CHANGED;
   return handbookChangeReply(name, true);
 }
