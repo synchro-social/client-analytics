@@ -77,6 +77,22 @@ const nextDay = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
       expect(w && w.scheduled_date === nextDay && w.kind === 'Carousel' && w.title === 'meme dump', 'create sends the day, type and title');
       expect(await cell.locator('.cal-ph').innerText().then(x => x.includes('Carousel') && x.includes('meme dump')), 'the new card shows type and title on that day');
       if (SHOTS) { require('fs').mkdirSync(SHOTS, { recursive: true }); await t.page.screenshot({ path: SHOTS + '/staff-month.png' }); }
+      // Dark mode: the chosen type chip, the Add button and the PLACEHOLDER block must stay readable (contrast >= 4.5).
+      for (const theme of ['light', 'dark']) {
+        await t.page.evaluate(x => document.documentElement.setAttribute('data-theme', x), theme);
+        await t.page.locator(`.cal-month-cell[data-iso="${nextDay}"]`).hover();
+        await t.page.locator(`[data-cal-ph-add="${today}"]`).click().catch(() => {});
+        await t.page.locator('.cal-ph-pop').waitFor({ timeout: 5000 });
+        const c = await t.page.evaluate(() => {
+          const lum = rgb => { const v = rgb.match(/[\d.]+/g).slice(0, 3).map(n => { n /= 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+          const ratio = el => { const cs = getComputedStyle(el); const a = lum(cs.color), b = lum(cs.backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+          return { chip: ratio(document.querySelector('.cal-ph-kindbtn.on')), add: ratio(document.querySelector('.cal-ph-save')), art: ratio(document.querySelector('.cal-ph-art')) };
+        });
+        expect(c.chip >= 4.5 && c.add >= 4.5 && c.art >= 4.5, theme + ' mode: chip ' + c.chip.toFixed(1) + ', Add ' + c.add.toFixed(1) + ', card ' + c.art.toFixed(1) + ' (all at least 4.5)');
+        if (SHOTS) await t.page.screenshot({ path: SHOTS + '/dark-check-' + theme + '.png' });
+        await t.page.keyboard.press('Escape');
+      }
+      await t.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
       await t.page.locator('.cal-ph[data-cal-ph="ph_seed0001"]').click();
       await t.page.locator('.cal-ph-input').fill('renamed');
       await t.page.locator('.cal-ph-save').click();
