@@ -1473,7 +1473,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string): Promise
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1768,6 +1768,35 @@ function videoCardDeps() {
       if (!supabaseUrl || brokerKey.length < 32 || !clientId) throw new Error("Frame.io is not connected to this connector yet.");
       if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
       return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "all" });
+    },
+  };
+}
+
+// studio_action "frame_comment" (framecomment.mjs): posts on Frame.io only, for the filming plan user list.
+// Reuses the Watch here lookup (token from the frameio-token key keeper, never returned or logged).
+function frameWriteDeps(member: string, teamLink: boolean) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const brokerKey = String(Deno.env.get("FRAMEIO_BROKER_KEY") || "").trim();
+  const clientId = String(Deno.env.get("FRAMEIO_CLIENT_ID") || "").trim();
+  const ready = () => {
+    if (!supabaseUrl || brokerKey.length < 32 || !clientId) throw new Error("Frame.io is not connected to this connector yet.");
+    if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
+  };
+  return {
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null,
+    lookup: async (link: string) => {
+      ready();
+      return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "video", strict: true });
+    },
+    post: async (path: string, body: unknown) => {
+      ready();
+      let token = await frameTokens!.get();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await fetch("https://api.frame.io/v4" + path, { method: "POST", headers: { Authorization: "Bearer " + token, "x-api-key": clientId, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+        if (r.status === 401 && attempt === 0) { frameTokens!.drop(); token = await frameTokens!.get(); continue; }
+        return { status: r.status, json: await r.json().catch(() => ({})) };
+      }
+      return { status: 401, json: {} };
     },
   };
 }
