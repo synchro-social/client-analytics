@@ -3536,6 +3536,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calPh.at = Date.now();   // retry on the next paint after the quiet period, never in a loop
         } finally {
             _calPh.busy = false;
+            // The client was switched while this read was in flight: read the new one now, not at the next paint.
+            if (calClientSlug(calState.client) !== slug) _calPhLoad(true);
         }
     }
     function _calPhRows() {
