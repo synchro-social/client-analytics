@@ -91,6 +91,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         letter_invalid: 'Versions go from Video A to Video G.',
         too_many_versions: 'A card takes at most seven versions, Video A to Video G.',
         nothing_to_import: 'Give at least one video a letter first.',
+        set_all_needs_v2: 'Set all works on trial cards with versions A to E.',
         status_invalid: 'A version takes the card\'s statuses up to Approved. Scheduled and Posted are set on the card.',
         status_follows_card: 'The card was sent on as a whole, so this version follows the card. Set the card\'s Video status instead.',
         // Step 4 (Schedule, Unschedule, Start trial on a v2 card).
@@ -1352,7 +1353,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const trig = document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-strip-menu') || el;
         const run = { schedule: () => svTrialSchedule(pid, true), unschedule: () => svTrialSchedule(pid, false), start: () => svTrialStart(pid),
             pick: () => svTrialPickMenu(event, pid, trig), end: () => svTrialEnd(pid), clear: () => svTrialClear(pid),
-            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted([pid]) }[a.key];
+            finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted([pid]),
+            setall: () => svTrialSetAllMenu(event, pid, trig) }[a.key];
         if (run) run();
     }
     /* Post it (OPEN_REPAIRS 743): a v2 trial card has no status pills of its own, so the card could never be marked Posted
@@ -1436,6 +1438,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Post it (OPEN_REPAIRS 743): the card's own Posted, which the version pills never offer. Greyed with its reason.
         const pg = _trlPostGate(post, shape);
         if (!pg.posted && !running && !(swap && swap.state === 'pending')) acts.push(btn('', 'Post it', pg.ok, pg.gate ? gateWords : pg.why, 'post'));   // the strip's one reason, said once
+        // Set all versions (Juan, 23 Nov): one status on every part of every version, not eight taps. Not while a trial runs.
+        if (shape.rules === 'v2' && !pg.posted && !running && !shape.trial_closed && !(swap && swap.state === 'pending') && live.length > 1) acts.push(btn('', 'Set all versions\u2026', true, '', 'setall'));
         if (pg.posted && !pill) pill = '<span class="trl-spill" data-l="posted">Posted</span>';
         // Only a line that needs someone stays on the card (a hold, a refusal, a step that did not finish, the client's
         // OK awaited, the trial's end); what the strip's actions would say goes in its menu.
@@ -1556,6 +1560,46 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         btn.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key, comp: 'trial', el: menu, triggerEl: btn });
+    }
+    /* Set all versions (Juan, 23 Nov 2026): the strip's menu names one status; every part of every live version takes it
+       in one request (version_status_set with all). A version that cannot take it (no link for a review word) is
+       skipped and named. */
+    function svTrialSetAllMenu(event, pid, btn) {
+        if (event) { event.stopPropagation(); event.preventDefault(); }
+        const key = pid + '|trial-setall';
+        if (_calOpenStatusMenu && _calOpenStatusMenu.key === key) { _calCloseStatusMenu(); return; }
+        _calCloseStatusMenu();
+        if (!btn) return;
+        const p = _calEscAttr(pid);
+        const menu = document.createElement('div');
+        menu.className = 'cal-fld-status-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = _calStatusMenuTitleHtml('All versions') + TRL_STATUS_WORDS.map(s => '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + '"'
+            + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(s) + '</button>').join('');
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        const menuW = Math.max(menu.offsetWidth, 200), menuH = menu.offsetHeight, gap = 5;
+        menu.style.left = Math.max(10, Math.min(rect.left, window.innerWidth - menuW - 10)) + 'px';
+        const below = window.innerHeight - rect.bottom - 10, above = rect.top - 10;
+        menu.style.top = (menuH <= below || below >= above
+            ? Math.max(10, Math.min(rect.bottom + gap, window.innerHeight - menuH - 10))
+            : Math.max(10, rect.top - menuH - gap)) + 'px';
+        menu.style.minWidth = '200px';
+        requestAnimationFrame(() => menu.classList.add('open'));
+        _calSetOpenStatusMenu({ pid, key, comp: 'trial', el: menu, triggerEl: btn });
+    }
+    async function svTrialSetAllPick(pid, status) {
+        _calCloseStatusMenu();
+        const post = _trlPost(pid);
+        const shape = post && _trlShape(post);
+        if (!shape || shape.rules !== 'v2' || !TRL_STATUS_WORDS.includes(status)) return null;
+        const json = await _trlRun(pid, 'status-all', { action: 'version_status_set', all: true, status }, 'All versions');
+        if (json) {
+            const sk = Array.isArray(json.skipped) ? json.skipped : [];
+            showToast(sk.length ? 'All set to ' + status + ', except ' + _trlW(post) + sk.join(', ') + ' (no link yet)' : 'All versions set to ' + status);
+            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+        }
+        return json;
     }
     function svTrialPartPick(pid, letter, part, status) {
         _calCloseStatusMenu();

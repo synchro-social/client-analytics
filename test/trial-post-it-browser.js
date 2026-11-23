@@ -83,6 +83,14 @@ const CORS = { 'access-control-allow-origin': '*' };
     };
     if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shapeOf('p_t1'), p_t2: shapeOf('p_t2') } });
     if (b.action === 'read') return reply(Object.assign({ ok: true }, T.by[b.post_id] ? shapeOf(b.post_id) : { enabled: false }));
+    if (b.action === 'version_status_set' && b.all === true) {
+      const t = T.by[b.post_id], vs = t.versions, now = new Date().toISOString();
+      for (const v of vs) {
+        const rr = V.statusPatchV2(vs, { letter: v.letter, status: b.status, part: null, card: Object.assign({ video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' }, cardF(b.post_id)), cardLetter: 'A', mainLink: mainLink(b.post_id), needsClient: true }, now);
+        if (rr.patch) Object.assign(v, rr.patch);
+      }
+      return reply(Object.assign({ ok: true, changed: vs.map((v) => v.letter) }, shapeOf(b.post_id)));
+    }
     return reply({ ok: false, error: 'unknown_action' }, 400);
   });
   const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -181,6 +189,28 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(!bar, 'bulk: select mode ends after the move');
     ok(await pill(page, 'p_t1') === 'Posted', 'bulk: the trial card reads Posted');
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'bulk: the page never scrolls sideways');
+    await page.close();
+  }
+  // 5. Set all versions (Juan, 23 Nov 2026): one status on every part of every version, in one request.
+  {
+    fresh();
+    const page = await open(1440, 900);
+    page.on('pageerror', (e) => errs.push('setall: ' + String(e && e.message || e)));
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t2"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    const r = await stripRead(page, 'p_t2');
+    const sa = r.btns.find((b) => /^Set all versions/.test(b.t));
+    ok(sa && sa.on, 'set all: the strip menu offers Set all versions (' + r.btns.map((b) => b.t).join(', ') + ')');
+    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Set all versions/ }).last().click();
+    await sleep(400);
+    const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => n.textContent.trim()));
+    ok(JSON.stringify(items) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: its menu is the version list up to Approved (' + items.join(', ') + ')');
+    await page.click('.cal-fld-status-menu .cal-fld-status-item.cal-fld-status-approved');
+    await sleep(1500);
+    const sent = T.calls.filter((c) => c.action === 'version_status_set');
+    ok(sent.length === 1 && sent[0].all === true && sent[0].status === 'Approved' && sent[0].post_id === 'p_t2', 'set all: one request names all: true and Approved, not one per part (' + sent.length + ')');
+    ok(T.by.p_t2.versions.every((v) => v.status === 'approved'), 'set all: every version of the card reads approved (' + T.by.p_t2.versions.map((v) => v.status).join(',') + ')');
+    const r2 = await stripRead(page, 'p_t2');
+    ok(r2.btns.find((b) => b.t === 'Post it' && b.on), 'set all: Post it is on now that every version is approved (' + JSON.stringify(r2.btns) + ')');
     await page.close();
   }
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

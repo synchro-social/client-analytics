@@ -279,7 +279,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // The function and the migration, read as source
   const src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'trial-reels', 'index.ts'), 'utf8');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(update|insert|upsert)/.test(code), 'the function never writes the card (no status, no link)');
+  ok(!/video_status\s*:/.test(code) && !/\.from\("calendar_posts"\)\s*\.(insert|upsert)/.test(code) && (code.match(/\.from\("calendar_posts"\)\s*\.update\(/g) || []).length === 1 && /update\(\{ caption_status: to \}\)/.test(code),
+    'the function writes the card only to move its caption_status after the video (Sidney, 23 Nov 2026); no video status, no link');
   // Step 4 (plan 2.2 item 1): the placement reconcile calls production-write's status operation, server to server, with its
   // compare-and-set; that is the only call to it. The function still never writes the sub-issue's row itself, never
   // attaches, and never touches production_artifact_write.

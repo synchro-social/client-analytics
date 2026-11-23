@@ -75,6 +75,19 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.computedFor([v('A'), v('B', { parts: { video: tw(), thumbnail: okP(), caption: okP() } })], { card_letter: 'A' }, 'video'), 'Tweaks Needed', 'computed: Tweaks Needed on any counted version wins');
   eq(R.computedFor([v('A'), v('B')], { scheduled_at: 't' }, 'video'), 'Scheduled', 'computed: Scheduled once scheduled');
   eq(R.computedFor([v('A'), v('B')], { winner_letter: 'B' }, 'video'), 'Posted', 'computed: Posted with a winner');
+  // The caption follows the video (23 Nov 2026): it has no work item, so it is moved from the video's placement value
+  eq(R.captionFollows('Scheduled', 'Approved'), 'Scheduled', 'caption: follows the video to Scheduled');
+  eq(R.captionFollows('Posted', 'Approved'), 'Posted', 'caption: follows the video to Posted');
+  eq(R.captionFollows('Posted', 'Scheduled'), 'Posted', 'caption: Scheduled goes on to Posted');
+  eq(R.captionFollows('Posted', 'In Progress'), 'Posted', 'caption: even from In Progress');
+  eq(R.captionFollows('Posted', 'Posted'), null, 'caption: already Posted, nothing to write');
+  eq(R.captionFollows('Scheduled', 'Posted'), null, 'caption: never taken back from Posted');
+  eq(R.captionFollows('Scheduled', 'Scheduled'), null, 'caption: already Scheduled, nothing to write');
+  eq(R.captionFollows('Approved', 'Scheduled'), 'Approved', 'caption: a Scheduled the trial set is taken back when the card is unscheduled');
+  eq(R.captionFollows('Approved', 'Approved'), null, 'caption: unscheduled and unmoved, nothing to write');
+  eq(R.captionFollows('Approved', 'Posted'), null, 'caption: a Posted caption is left alone on Clear');
+  eq(R.captionFollows(null, 'Scheduled'), null, 'caption: no video value, no opinion');
+  eq(R.captionFollows('Scheduled', null), 'Scheduled', 'caption: no status yet follows too');
   eq(R.nextRouteWritten({ rv: 4, video: { judged_id: 1 } }, 'graphic', { judged_id: 2, yield: null, blocked: null }),
     { rv: 5, video: { judged_id: 1 }, graphic: { judged_id: 2, yield: null, blocked: null } }, 'route_written: one component replaced, rv bumped');
 

@@ -665,8 +665,45 @@ async function reconcileCard(supabase: SupabaseClient, client: string, postId: s
   for (let pass = 0; pass < ROUTE_PASSES; pass++) {
     let pushed = false;
     try { pushed = await reconcileOnce(supabase, client, postId, own); }
-    catch (e) { console.warn(JSON.stringify({ fn: FN, route: "failed", post_id: postId, code: e instanceof Refusal ? e.code : "error" })); return; }
-    if (!pushed) return;
+    catch (e) { console.warn(JSON.stringify({ fn: FN, route: "failed", post_id: postId, code: e instanceof Refusal ? e.code : "error" })); break; }
+    if (!pushed) break;
+  }
+  await captionFollowsVideo(supabase, client, postId, own);
+}
+/*
+ * The caption follows the video (Sidney, 23 Nov 2026): the caption has no work item, so the placement push above never
+ * moved it, and a card went Scheduled and Posted on its video and thumbnail with the caption left at Approved. After
+ * every reconcile the caption takes the video's placement (Scheduled, Posted), through route.mjs captionFollows. A v2
+ * card only, and only when the card has a schedule or a winner (or this is a pick or Clear's own reconcile, which can
+ * also undo it). Best effort: a failure is logged and never shown to the caller; the next reconcile tries again.
+ */
+async function captionFollowsVideo(supabase: SupabaseClient, client: string, postId: string, own: boolean): Promise<void> {
+  try {
+    const sw = await readSwitch(supabase, client, postId);
+    if (!sw || !isV2(sw)) return;
+    const card = await readCard(supabase, client, postId);
+    // Nothing scheduled or won: only a caption this left at Scheduled is taken back (Unschedule).
+    if (!own && !sw.scheduled_at && !clean(sw.winner_letter, 1) && clean(card.caption_status, 40) !== "Scheduled") return;
+    const versions = await readVersions(supabase, client, postId, sw.winner_letter);
+    const link = await mainLink(supabase, card);
+    const video = Route.computedFor(versions, sw, "video", currentOf(versions, card, clean(sw.card_letter, 1) || "A", link));
+    const to = Route.captionFollows(video, clean(card.caption_status, 40));
+    if (!to) return;
+    const now = new Date().toISOString();
+    let q = supabase.from("calendar_posts").update({ caption_status: to }).eq("client", client).eq("id", postId);
+    q = card.caption_status == null ? q.is("caption_status", null) : q.eq("caption_status", card.caption_status);
+    const { data, error } = await q.select("id");
+    if (error || !Array.isArray(data) || !data.length) {
+      if (error) console.warn(JSON.stringify({ fn: FN, caption: "follow_failed", post_id: postId }));
+      return;
+    }
+    const { error: le } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: SYSTEM.actor, role: SYSTEM.role,
+      action: "trial_caption_follows", component: "caption", from_status: clean(card.caption_status, 40) || null, to_status: to, source: FN,
+      payload: { words: "The caption follows the video to " + to } });
+    if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+    announce(client, postId);
+  } catch (_e) {
+    console.warn(JSON.stringify({ fn: FN, caption: "follow_error", post_id: postId }));
   }
 }
 // A conditional write of route_written: on its rv, or (the first) on it being null. True when this write landed.
@@ -1299,7 +1336,23 @@ Deno.serve(async (req: Request) => {
       changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
     } else if (action === "version_status_set") {
       // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
-      if (isV2(sw)) {
+      if (body.all === true) {
+        // Set all (Juan, 23 Nov 2026): one word on every part of every live version in one request, instead of eight
+        // taps a card. A version that cannot take the word (no link for a review word, on trial, decided) is skipped
+        // and named; the rest are set. v2 cards only: a v1 version has one status of its own already.
+        if (!isV2(sw)) throw new Refusal(400, "set_all_needs_v2");
+        const scheduledNow = !!sw.scheduled_at || ["Scheduled", "Posted"].includes(clean(card.video_status, 40));
+        const skipped: string[] = [];
+        for (const v of versions) {
+          if (String(v.status) === "dropped" || ["winner", "lost", "on trial"].includes(String(v.status))) continue;
+          const r = V2.statusPatchV2(versions, { letter: v.letter, status: body.status, part: null, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link,
+            needsClient: scheduledNow ? body.needs_client === true : true }, now);
+          if (r.error === "status_invalid") throw new Refusal(400, r.error);
+          if (r.error || !r.patch) { if (r.error) skipped.push(String(v.letter)); continue; }
+          changes.push({ id: v.id, letter: v.letter, from: v.status, patch: r.patch, from_word: null, to_word: clean(body.status, 40) } as Change);
+        }
+        if (skipped.length) extra = { skipped };
+      } else if (isV2(sw)) {
         const scheduledNow = !!sw.scheduled_at || ["Scheduled", "Posted"].includes(clean(card.video_status, 40));
         const r = V2.statusPatchV2(versions, { letter, status: body.status, part: changePart(body.part).part || null, card: v2Card(card), cardLetter: clean(sw.card_letter, 1) || "A", mainLink: link,
           needsClient: scheduledNow ? body.needs_client === true : true }, now);
