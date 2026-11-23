@@ -15,6 +15,7 @@ import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
 import { trialReels } from "./trialreels.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
+import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
   review_notes: {
@@ -26,6 +27,15 @@ export const STUDIO_ACTIONS = {
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
+  },
+  review_queue: {
+    does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: {
+      client: "only this client (optional)",
+      downloads_from: "start the 10 download links at this item number, to get the rest of a long list (optional, default 0)",
+      downloads: "false for a quicker answer with no download links (optional)",
+    },
+    run: (deps, args) => reviewQueue(deps.queue(), args),
   },
   tool_save: {
     does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
