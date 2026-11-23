@@ -2578,7 +2578,7 @@
         /* Collablock (170 _calClientPartLocked): on the client link with Collaborative mode on, a part the client may not
            see yet. Its picture is blurred (and does not open), its video has no link, its caption is one neutral line. */
         [data-cl-thumb-lock] .cal-card-thumb img, [data-cl-thumb-lock] .cal-month-pill-thumb img,
-        [data-cl-thumb-lock] .cal-week-card-thumb img, .cal-preview-thumb[data-cl-thumb-lock] img { filter: blur(16px) saturate(.8); cursor: default; }
+        [data-cl-thumb-lock] .cal-week-card-thumb img, .cal-preview-thumb[data-cl-thumb-lock] img, .kcard-thumb[data-cl-thumb-lock] img { filter: blur(16px) saturate(.8); cursor: default; }
         [data-cl-thumb-lock] .cal-month-pill-thumb img, [data-cl-thumb-lock] .cal-week-card-thumb img { filter: blur(12px) saturate(.8); }
         .cal-card[data-cl-thumb-lock] .cal-card-thumb:has(> img)::after { content: "In production"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
             padding: 5px 12px; border-radius: 999px; background: var(--white); color: var(--text-secondary); font-size: 12px; font-weight: 600;

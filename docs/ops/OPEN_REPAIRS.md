@@ -37621,3 +37621,11 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Migration:** `migrations/2026-11-23-calendar-placeholders.sql`, additive (new table, read-only policy for the public roles). The function is held until it is applied.
 - **Proof:** `test/calendar-placeholders-browser.js` (real Chromium, mocked backend): add, edit, move, delete, staff off the switch, client link read only on Month and Week, absent from the Sheet. `test/write-path-refusal-coverage.js` passes with the new write site recorded as `calendar_placeholder`.
 - **Left out on purpose:** media, comments, approvals, client-made placeholders, turning a placeholder into a real post, notifications.
+
+## 746. [2026-11-23 UTC, BUILT, MR OPEN on GitLab (Collablock follow-up)] Client Review tab queue: the picture of a video not yet at client review is blurred
+
+- **Ask (owner, 2026-11-23):** a client link with Collaborative mode on should see a part that is still in production only blurred, and not be able to open it. The calendar, preview and sheet already did this (OPEN_REPAIRS 741); the Review tab queue still showed the picture sharp and let it open full screen.
+- **Fixed:** in the Review tab queue, a card whose video has not reached client review now gets the same `data-cl-thumb-lock` mark as the calendar surfaces (`_calClientPartLocked(p, 'video')`), so its picture is blurred, and the zoom handler skips a locked picture so a click opens nothing. The CSS rule for the blur now also covers `.kcard-thumb`.
+- **Unchanged:** a video already at client review keeps a sharp picture that zooms. With Collaborative mode off nothing is blurred. Staff views are untouched.
+- **Proof:** `test/collablock-client-parts-browser.js`, new block for the client Review queue, Collaborative mode on and off, real Chromium, offline fixture: a video In Progress is blurred, marked locked and does not zoom or open on click; a video at Client Approval is sharp and zooms; with the mode off nothing is blurred; no page errors.
+- **Not changed:** the server, the data, and which parts count as locked (same rule as 741). Not checked in Safari or Firefox. Page only, ships as a normal fix.

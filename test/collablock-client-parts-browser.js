@@ -211,6 +211,40 @@ async function checkSheet(t, label) {
       await t.ctx.close();
     }
 
+    // ---------- the client's Review tab queue: a video not yet at client review keeps its picture blurred ----------
+    for (const collab of [true, false]) {
+      console.log('--- client link, Review tab queue, Collaborative mode ' + (collab ? 'on' : 'off') + ' ---');
+      const state = freshState();
+      // rv1: video In Progress, thumbnail and caption at Client Approval (so it is in the queue). rv2: every part at Client Approval.
+      state.cards.push(card('rv1', 'Video still in production', '22', { video: 'In Progress', graphic: 'Client Approval', caption: 'Client Approval' }));
+      state.cards.push(card('rv2', 'Everything ready', '23', { video: 'Client Approval', graphic: 'Client Approval', caption: 'Client Approval' }));
+      const t = await open(browser, origin, { stage: 'client', collab, state, width: 1440, height: 900 });
+      await t.ctx.clock.setFixedTime(TODAY);
+      await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+      await ready(t, 'review');
+      const rv = id => t.page.evaluate(id => {
+        const c = document.querySelector(`.cal-review-card[data-cal-review-pid="${id}"]`);
+        const th = c && c.querySelector('.kcard-thumb');
+        const img = th && th.querySelector('img');
+        return { card: !!c, img: !!img, blur: img ? getComputedStyle(img).filter : '', locked: !!(th && th.hasAttribute('data-cl-thumb-lock')), zoom: !!(th && th.hasAttribute('data-tz')) };
+      }, id);
+      const a = await rv('rv1'), b = await rv('rv2');
+      const tag = 'Review tab, collab ' + (collab ? 'on' : 'off');
+      expect(a.card && b.card, tag + ': the cards at Client Approval are in the queue');
+      if (collab) {
+        expect(a.img && blurred(a.blur) && a.locked && !a.zoom, tag + ': the picture of a video still In Progress is blurred and does not zoom (' + a.blur + ')');
+        expect(b.img && !blurred(b.blur) && !b.locked && b.zoom, tag + ': the picture of a video at Client Approval is not blurred and still zooms');
+        await t.page.locator('.cal-review-card[data-cal-review-pid="rv1"] .kcard-thumb img').first().click({ force: true });
+        await sleep(400);
+        expect(!(await t.page.evaluate(() => svThumbZoomIsOpen())), tag + ': a click on the blurred picture opens nothing');
+        await shot(t, 'client-review-queue-collab-on');
+      } else {
+        expect(a.img && !blurred(a.blur) && !a.locked && b.img && !blurred(b.blur), tag + ': nothing is blurred');
+      }
+      expect(t.errors.length === 0, tag + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
     // ---------- the staff Calendar: unchanged ----------
     {
       console.log('--- staff Calendar ---');
