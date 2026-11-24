@@ -1833,6 +1833,14 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
       if (error) throw fail("the client list", error);
       return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
     },
+    parts: async () => {
+      const at = "Kasper Approval";
+      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts")
+        .select("id,client,name,status,video_status,graphic_status,title_status,caption_status,video_status_at,graphic_status_at,title_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt,video_deliverable_id")
+        .or(`video_status.eq.${at},graphic_status.eq.${at},title_status.eq.${at},caption_status.eq.${at}`).or("status.is.null,status.not.ilike.archived").order("id").range(from, to));
+      if (error) throw fail("the calendar cards", error);
+      return data || [];
+    },
     batches: async (ids: string[]) => {
       const out: JsonMap[] = [];
       for (const c of chunks(ids, 100)) {
