@@ -564,7 +564,7 @@ export async function lookup(rawLink, deps, opts = {}) {
     const [video, facts] = await Promise.all([playable(ctx, found.acct, found.file.id), videoFacts(ctx, found.acct, found.file.id)]);
     const addr = { url: video.url, renditions: video.renditions, expires_at: addressExpiry(video.url, deps.now()), duration_seconds: facts.duration, fps: facts.fps };
     if (client) return { ok: true, video: addr, fetched_at: fetchedAt };
-    const shaped = { ...addr, name: video.name, file_id: found.file.id, media_type: video.mediaType, codec: facts.codec, width: facts.width, height: facts.height, metadata_fields: facts.fields };
+    const shaped = { ...addr, name: video.name, file_id: found.file.id, account_id: found.acct, media_type: video.mediaType, codec: facts.codec, width: facts.width, height: facts.height, metadata_fields: facts.fields };
     if (part === 'video') return { ok: true, video: shaped, open_url: found.openUrl, fetched_at: fetchedAt, took_ms: deps.now() - started };
     // Comments are a bonus: if only they fail, the video still plays.
     let com = { comments: [], truncated: false, replyNamesPartial: false }, commentsError = '';

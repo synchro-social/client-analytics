@@ -16,6 +16,7 @@ import { trialReels } from "./trialreels.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
+import { frameComment } from "./framecomment.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -86,6 +87,16 @@ export const STUDIO_ACTIONS = {
       offset: "start from this row of the result, to see more (optional)",
     },
     run: (deps, args) => soundBank(deps.sounds(), args),
+  },
+  frame_comment: {
+    does: "Post a comment on a Frame.io video, at a time in the video if you give one, labelled [ALFRED] so nobody takes it for a person. Frame.io only: no SyncView card or status changes. Only on Sidney's and Kasper's own links, never the shared team link. Posts for real, so call it once per comment.",
+    args: {
+      video: "the Frame.io link to the video, e.g. a card's latest_edit (required)",
+      text: "the comment, up to 2000 characters (required)",
+      time: "where in the video: seconds (75.5) or minutes and seconds (1:15) (optional; leave out for a general comment)",
+      label: "the name shown in front of the comment (optional, default ALFRED)",
+    },
+    run: (deps, args) => frameComment(deps.frameWrite(), args),
   },
   make_music: {
     does: "Make a music track with ElevenLabs Music. Only when the person says yes: the Sound Bank (sound_bank action, free and usually better) comes first, then Music Bank. First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",
