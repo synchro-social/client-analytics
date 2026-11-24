@@ -45,7 +45,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(p.profileProblems({ avoid: [1] }).some((x) => x.startsWith('avoid must be a list of text')));
   assert.ok(p.profileProblems({ notes: 'retainer is $500' }).some((x) => x.includes('mentions money')));
   assert.ok(p.profileProblems({ notes: 'api key: abc' }).some((x) => x.includes('password or key')));
-  assert.ok(p.profileProblems({ notes: 'x'.repeat(601) }).some((x) => x.includes('longer than 600')));
+  assert.ok(p.profileProblems({ notes: 'x'.repeat(1501) }).some((x) => x.includes('longer than 1500')));
   assert.ok(p.profileProblems({ 'bad/key': 'x' }).some((x) => x.includes('not a usable field name')));
   assert.ok(p.profileProblems({ a: { b: { c: { d: { e: 'deep' } } } } }).some((x) => x.includes('nested too deep')));
   assert.deepStrictEqual(p.profileProblems({ music: null }), [], 'null is how a field is removed');

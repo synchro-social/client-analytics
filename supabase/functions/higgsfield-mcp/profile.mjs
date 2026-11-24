@@ -19,8 +19,8 @@ export const PROFILE_MARKER = "VIDEO PROFILE";
 export const SCHEMA_VERSION = 1;
 // The whole input file must stay under the brain's 8000 character limit
 // (MAX_CHANGE_CHARS), with room for the lines around the JSON.
-export const PROFILE_MAX_CHARS = 7000;
-const TEXT_MAX = 600;
+export const PROFILE_MAX_CHARS = 15000;
+const TEXT_MAX = 1500;
 const LIST_MAX = 30;
 const DEPTH_MAX = 4;
 
