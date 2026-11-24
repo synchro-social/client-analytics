@@ -120,6 +120,27 @@ const parse = s => { try { const u = new URL(s); return { c: u.searchParams.get(
     got = parse(await t.pasted());
     expect(got.c === B.name && got.v === 'sample-reviews', 'Calendar then Samples: the pasted link is the last one copied (' + got.c + ', ' + got.v + ')');
     await t.ctx.close();
+    console.log('--- Safari rule: the clipboard only accepts a write started inside the tap ---');
+    // Safari and iPhone refuse a clipboard write that starts after the tap has
+    // finished (for example after waiting for the link to be issued). Model that:
+    // writes are accepted only while the click is still being handled.
+    t = await open(browser, origin, { slowFirst: 400 });
+    await t.page.evaluate(() => {
+      window.__tap = false;
+      document.addEventListener('click', () => { window.__tap = true; setTimeout(() => { window.__tap = false; }, 0); }, true);
+      const refuse = () => Promise.reject(new DOMException('Not allowed', 'NotAllowedError'));
+      const w = navigator.clipboard.write.bind(navigator.clipboard);
+      const wt = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.write = items => window.__tap ? w(items) : refuse();
+      navigator.clipboard.writeText = text => window.__tap ? wt(text) : refuse();
+    });
+    await t.page.evaluate(() => { _calToggleKebab({stopPropagation(){}}); });
+    await t.page.click('.cal-kebab-item[title^="Copy the client link"]');
+    await sleep(1200);
+    got = parse(await t.pasted());
+    expect(got.c === A.name && got.t === tokenFor(A.slug), 'Calendar: the FIRST tap copies the link even though issuing it takes time (' + got.c + ')');
+    await t.ctx.close();
+
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(failures.length + ' check(s) failed'); process.exit(1); }
   console.log('Client link copy matches the client it was copied on.');

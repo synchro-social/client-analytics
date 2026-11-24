@@ -37666,3 +37666,10 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **How it fills:** the owner's agent writes the three tables directly with the service role (no write function). See `docs/ops/PROJECTS_HUB.md`.
 - **Order:** apply the migration first, then the function goes live on merge, then the page after the daily site publish. Admin role only, no runtime flag.
 - **Proof:** `test/projects-hub-backend.js` and `test/projects-hub-page-browser.js` (made-up text only).
+
+## 751. [2026-11-24 UTC, BUILT, MR OPEN on GitLab (SyncView supervisor thread)] "Share with client" needed two taps on Safari and iPhone
+
+- **What an SMM saw:** the first tap on Share with client copied nothing; the second tap worked.
+- **Cause:** all three share buttons (analytics page, Calendar menu, Samples menu) waited for the server to issue the link and only then wrote the clipboard. Safari and iPhone allow a clipboard write only right after the tap, so the late write was refused. The second tap worked because the link came back faster.
+- **Fix:** `_syncviewShareClipboardHold()` in `src/index/120-calendar-flags-write-repair.js.part` starts the clipboard write inside the tap with a promise of the link, and fills it when the link arrives. A superseded or failed copy cancels its write, so the "last click wins" rule (item 742) still holds. Browsers without that feature fall back to the old write.
+- **Proof:** `test/client-link-copy-matches-client-browser.js` has a Safari-rule case (writes accepted only inside the tap): fails on the old code, passes now. No runtime flag.
