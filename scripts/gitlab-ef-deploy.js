@@ -236,11 +236,14 @@ function main() {
     if (configVerifyJwt(s) === true) { held.push([s, 'supabase/config.toml says verify_jwt = true but live is false; deploy by hand after review']); continue; }
     if (row.live_fingerprint === row.expected_fingerprint) { console.log(`ALREADY LIVE ${s} (v${row.version})`); continue; }
     const known = past.some(m => m.get(s) && m.get(s).expected_fingerprint === row.live_fingerprint);
-    if (!known) {
+    if (!known && mode === 'manual') {
+      // A person named this function on purpose (docs/ops/EF_AUTO_DEPLOY.md: a manual run skips the drift guard).
+      console.log(`DRIFT ${s}: live v${row.version} is not any of the last ${DRIFT_WINDOW} main versions of this function; manual run, deploying over it on purpose.`);
+    } else if (!known) {
       held.push([s, `DRIFT: live v${row.version} is not any of the last ${DRIFT_WINDOW} main versions of this function; it may hold unmerged work. Not overwritten.`]);
       continue;
     }
-    toDeploy.push([s, `live v${row.version} is a main version`]);
+    toDeploy.push([s, known ? `live v${row.version} is a main version` : `live v${row.version} is not a recent main version; manual run, on purpose`]);
   }
   for (const [s, why] of held) console.log(`HELD ${s}: ${why}`);
 
