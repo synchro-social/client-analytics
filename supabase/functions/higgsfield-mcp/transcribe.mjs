@@ -34,7 +34,7 @@
 //    hour). The copy of the audio is deleted when the job ends.
 
 import { money, parseWavHeader, totalBytesOf } from "./voice.mjs";
-import { creditsFor, creditsText, creditsOfRow } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
 
 export const STT_MODEL = "elevenlabs/scribe_v2";
 export const STT_BUCKET = "transcripts";
@@ -340,7 +340,6 @@ async function readUpTo(body, max) {
 }
 
 const nowIso = (d) => (d.now ? d.now() : new Date()).toISOString();
-const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
 const BAD_RATE = "Could not price it: the ElevenLabs price setting (ELEVENLABS_USD_PER_HOUR) is not a valid dollar amount. Ask the account owner.";
 
 const cachedText = (jobId) =>
@@ -380,7 +379,6 @@ export async function studioTranscribe(args, d) {
     return priceCard(src, usd, rate) + "\n" + await d.budget()
       + "\n\nSay go, or tell me what to change. (After go, call studio_transcribe again with the same file and go: true.)";
   }
-  if (d.cap === null || d.cap === undefined) return BAD_CAP;
 
   const params = {
     file: link,
@@ -398,13 +396,12 @@ export async function studioTranscribe(args, d) {
     prompt: "Transcribe a take (ElevenLabs Scribe v2)",
     params,
     cost: 0, // ElevenLabs is a prepaid credit plan: it never uses the dollar cap
-    cap: d.cap,
+    cap: NO_DOLLAR_CAP,
     // Without a cache key (no range support) the header facts still tell a
     // replaced file at the same link from the one already started.
     idemKey: await d.idemKey(d.author, STT_MODEL, { file: link, key: src.key, bytes: src.totalBytes, seconds: params.seconds, head: src.headHash }),
   });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
-  if (rsv.outcome === "over_cap") return `Refused: the team's monthly dollar budget is already used up (${money(Number(rsv.spent))} of ${money(d.cap)}), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id
       ? `This exact transcription was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.`

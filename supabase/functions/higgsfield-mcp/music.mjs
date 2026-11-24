@@ -22,7 +22,7 @@ import { elevenKey } from "./transcribe.mjs";
 import { LINK_SECONDS, money } from "./voice.mjs";
 import { extFor, typeFor } from "./isolate.mjs";
 
-import { creditsFor, creditsText, creditsOfRow } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
 export const MUSIC_URL = "https://api.elevenlabs.io/v1/music";
 export const MUSIC_MODEL = "elevenlabs/music";
 export const MUSIC_MODEL_ID = "music_v2_5";
@@ -87,16 +87,14 @@ export async function makeMusic(d, args) {
   if (args.go !== true) {
     return musicCard(prompt, secs, instrumental, usd, l) + "\n\nSay go, or tell me what to change. (After go, call studio_action make_music again with the same args and go: true.)";
   }
-  if (d.cap === null || d.cap === undefined) return "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
   // The hard limits are counted and the row is reserved in ONE serialized database step (hf_music_reserve),
   // so two requests at the same moment cannot both pass a limit. If that step is missing or fails, nothing starts.
   const params = { prompt, seconds: secs, instrumental, engine: "elevenlabs-music", est_credits: creditsFor(usd) };
-  const rsv = await d.reserveMusic({ member: d.author, prompt: "Music: " + prompt.slice(0, 200), params, cost: 0, cap: d.cap, idemKey: await d.idemKey(d.author, MUSIC_MODEL, { prompt, secs, instrumental }), day: l.day, month: l.month });
+  const rsv = await d.reserveMusic({ member: d.author, prompt: "Music: " + prompt.slice(0, 200), params, cost: 0, cap: NO_DOLLAR_CAP, idemKey: await d.idemKey(d.author, MUSIC_MODEL, { prompt, secs, instrumental }), day: l.day, month: l.month });
   if (!rsv) return "Could not check the music limits, so nothing was started or spent. Try again in a minute.";
   if (rsv.outcome === "day_budget") return `Refused: this would pass the team's music limit for today of ${money(l.day)} (${money(Number(rsv.used))} already started today). Try again tomorrow, use Music Bank, or ask the account owner.`;
   if (rsv.outcome === "month_budget") return `Refused: this would pass the monthly music budget of ${money(l.month)} (${money(Number(rsv.used))} used). Use Music Bank, or ask the account owner.`;
   if (rsv.outcome !== "reserved" && rsv.outcome !== "over_cap" && rsv.outcome !== "duplicate") return "Could not check the music limits, so nothing was started or spent. Try again in a minute.";
-  if (rsv.outcome === "over_cap") return `Refused: the team's monthly dollar budget is already used up (${money(Number(rsv.spent))} of ${money(d.cap)}), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id ? `This exact track was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.` : "This exact track is being started right now. Wait a minute, then ask for team_usage to find its job.";
   }

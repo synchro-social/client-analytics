@@ -35,3 +35,6 @@ export function creditsLine(used, limit) {
 }
 
 export const creditsOfRow = (row) => Number((row && row.params && row.params.est_credits) || 0);
+
+// ElevenLabs is not dollar money: its reserves are checked against this ceiling, never the team's dollar cap.
+export const NO_DOLLAR_CAP = 1e9;

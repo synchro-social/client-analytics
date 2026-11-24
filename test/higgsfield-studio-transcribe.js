@@ -225,7 +225,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     const r = h.calls.reserve[0];
     assert.strictEqual(r.model, 'elevenlabs/scribe_v2');
     assert.strictEqual(r.cost, 0, 'ElevenLabs never uses the dollar cap'); assert.strictEqual(r.params.est_credits, 667);
-    assert.strictEqual(r.cap, 200);
+    assert.strictEqual(r.cap, 1e9, 'checked against no dollar cap');
     assert.strictEqual(r.member, 'Tester');
     assert.ok(/^[0-9a-f]{64}$/.test(r.params.source_hash), 'the cache key is a SHA-256');
     assert.strictEqual(r.params.cache_ok, false, 'not cacheable until the transcript is stored');
@@ -405,16 +405,11 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
 
   // ---- Budget and duplicates ----
   {
-    const over = harness({ reserve: () => ({ outcome: 'over_cap', spent: 199.95 }) });
-    const tx = await t.studioTranscribe({ file: FILE, go: true }, over.d);
-    assert.strictEqual(tx, 'Refused: the team\'s monthly dollar budget is already used up ($199.95 of $200.00), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.');
-    assert.strictEqual(over.calls.stt.length, 0);
-    assert.strictEqual(over.calls.background.length, 0);
     const dup = harness({ reserve: () => ({ outcome: 'duplicate', request_id: 'abc' }) });
     assert.ok((await t.studioTranscribe({ file: FILE, go: true }, dup.d)).includes('not charged twice'));
+    // A missing or full dollar cap does not stop ElevenLabs work.
     const nocap = harness({ cap: null });
-    assert.ok((await t.studioTranscribe({ file: FILE, go: true }, nocap.d)).startsWith('The monthly budget setting'));
-    assert.strictEqual(nocap.calls.reserve.length, 0);
+    assert.ok((await t.studioTranscribe({ file: FILE, go: true }, nocap.d)).startsWith('Started:'));
     const nolog = harness({ reserve: () => null });
     assert.strictEqual(await t.studioTranscribe({ file: FILE, go: true }, nolog.d), 'Could not start: the log is unavailable, so nothing was spent.');
   }

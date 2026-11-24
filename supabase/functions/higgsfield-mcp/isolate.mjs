@@ -10,7 +10,7 @@
 // The docs do NOT say what format comes back, so the result is stored under the type the answer names
 // (usually MP3) and the card says so. The first live call must confirm it (HIGGSFIELD_CONNECTOR_LESSONS rule 1).
 import { elevenKey } from "./transcribe.mjs";
-import { creditsFor, creditsText, creditsOfRow } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
 import { readWavHead, parseWavHeader, MAX_VOICE_SECONDS, LINK_SECONDS, VOICE_MODEL, money } from "./voice.mjs";
 
 export const ISOLATE_URL = "https://api.elevenlabs.io/v1/audio-isolation";
@@ -52,7 +52,6 @@ export function isolateCard(file, usd, rate) {
     `- Price: ${creditsText(creditsFor(usd))}`,
   ].join("\n");
 }
-const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
 const nowIso = (d) => (d.now ? d.now() : new Date()).toISOString();
 
 export async function isolateCleanup(args, d) {
@@ -72,11 +71,9 @@ export async function isolateCleanup(args, d) {
     return isolateCard(wav, usd, rate) + "\n" + await d.budget()
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, engine elevenlabs and go: true.)";
   }
-  if (d.cap === null || d.cap === undefined) return BAD_CAP;
   const params = { file: link, engine: "elevenlabs", seconds: Math.round(wav.seconds * 10) / 10, est_credits: creditsFor(usd) };
-  const rsv = await d.reserve({ member: d.author, model: VOICE_MODEL, prompt: "Voice isolator", params, cost: 0, cap: d.cap, idemKey: await d.idemKey(d.author, VOICE_MODEL, { file: link, engine: "elevenlabs" }) });
+  const rsv = await d.reserve({ member: d.author, model: VOICE_MODEL, prompt: "Voice isolator", params, cost: 0, cap: NO_DOLLAR_CAP, idemKey: await d.idemKey(d.author, VOICE_MODEL, { file: link, engine: "elevenlabs" }) });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
-  if (rsv.outcome === "over_cap") return `Refused: the team's monthly dollar budget is already used up (${money(Number(rsv.spent))} of ${money(d.cap)}), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id ? `This exact clean-up was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.` : "This exact clean-up is being started right now. Wait a minute, then ask for team_usage to find its job.";
   }
