@@ -11,8 +11,8 @@ export const CORS = {
 export const UPDATES_PER_PROJECT = 30;
 export const DONE_WORDS = ['done', 'completed', 'complete', 'closed', 'shipped'];
 
-function json(obj, status = 200) {
-  return new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+function json(obj, status = 200, cors = CORS) {
+  return new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 }
 
 const text = (v, max) => (v === null || v === undefined ? null : String(v).slice(0, max));
@@ -38,22 +38,23 @@ export function taskOut(r) {
   };
 }
 
-// deps: { authorize(key) -> {ok, role}, failureStatus(auth) -> 401|403, load() -> {projects, updates, tasks} }
+// deps: { cors (optional, the browser headers the function answers with), authorize(key) -> {ok, role}, failureStatus(auth) -> 401|403, load() -> {projects, updates, tasks} }
 export async function handle(req, deps) {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'GET') return json({ ok: false, error: 'method_not_allowed' }, 405);
+  const cors = deps.cors || CORS;
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'GET') return json({ ok: false, error: 'method_not_allowed' }, 405, cors);
   const key = (req.headers.get('x-syncview-key') || '').trim();
   const auth = deps.authorize(key);
-  if (!auth.ok) return json({ ok: false, error: auth.role ? 'forbidden' : 'unauthorized' }, deps.failureStatus(auth));
+  if (!auth.ok) return json({ ok: false, error: auth.role ? 'forbidden' : 'unauthorized' }, deps.failureStatus(auth), cors);
   let raw;
   try {
     raw = await deps.load();
   } catch (e) {
-    return json({ ok: false, error: 'read_failed' }, 500);
+    return json({ ok: false, error: 'read_failed' }, 500, cors);
   }
   const updates = [...raw.updates].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const projects = raw.projects.filter((p) => !p.archived).map((p) => projectOut(p, updates));
   const ids = new Set(projects.map((p) => p.id));
   const tasks = raw.tasks.map(taskOut).filter((t) => !t.project_id || ids.has(t.project_id));
-  return json({ ok: true, generated_at: new Date().toISOString(), projects, tasks });
+  return json({ ok: true, generated_at: new Date().toISOString(), projects, tasks }, 200, cors);
 }

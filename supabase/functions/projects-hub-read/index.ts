@@ -15,6 +15,13 @@ import { handle } from "./logic.mjs";
 
 const PAGE = 1000;
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-syncview-key, x-syncview-actor, x-syncview-role",
+  "Cache-Control": "no-store",
+};
+
 // deno-lint-ignore no-explicit-any
 async function fetchAll(supabase: any, table: string, order: string, ascending: boolean, filter?: (q: any) => any) {
   const out: Record<string, unknown>[] = [];
@@ -31,6 +38,7 @@ async function fetchAll(supabase: any, table: string, order: string, ascending: 
 
 Deno.serve((req: Request) =>
   handle(req, {
+    cors: CORS_HEADERS,
     // Authenticate first; the service-role client is only built inside load().
     authorize: (key: string) => authorizeStaffKey(key, ["admin"]),
     failureStatus: staffAuthFailureStatus,
