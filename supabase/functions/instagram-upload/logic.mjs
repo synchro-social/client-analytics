@@ -334,7 +334,7 @@ export function buildCreate(input, nowMs, actor) {
   const more = networksFromInput(body, { trial, title, instagramOn, ids: [instagramOn ? accountId : '', fb.facebook ? fb.facebook.account_id : ''].filter(Boolean) });
   if (more.error) return { ok: false, error: more.error };
   if (!instagramOn && !fb.facebook && !more.youtube && !more.linkedin) return { ok: false, error: 'tick at least one network' };
-  if (!instagramOn && (coverUrl || (Number.isFinite(coverMs) && coverMs > 0)) && !more.youtube) return { ok: false, error: 'a cover is for Instagram or YouTube' };
+  if (!instagramOn && (coverUrl || (Number.isFinite(coverMs) && coverMs > 0)) && !more.youtube && !more.linkedin) return { ok: false, error: 'a cover is for Instagram, YouTube or LinkedIn' };
 
   const media = { url: mediaUrl };
   let cover = null;
@@ -357,7 +357,7 @@ export function buildCreate(input, nowMs, actor) {
     postBody.social_accounts.push(more.youtube.account_id);
     postBody.account_configurations.push({ social_account_id: more.youtube.account_id, configuration: youtubeConfiguration(more.youtube) });
   }
-  // LinkedIn takes nothing extra for a video: the caption and the media are the post's own.
+  // LinkedIn takes no settings of its own for a video: the caption and the media are the post's own (a cover rides on the media, like the others).
   if (more.linkedin) postBody.social_accounts.push(more.linkedin.account_id);
   if (scheduledUtc) postBody.scheduled_at = scheduledUtc;
 

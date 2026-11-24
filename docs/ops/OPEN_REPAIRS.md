@@ -37673,3 +37673,11 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Cause:** all three share buttons (analytics page, Calendar menu, Samples menu) waited for the server to issue the link and only then wrote the clipboard. Safari and iPhone allow a clipboard write only right after the tap, so the late write was refused. The second tap worked because the link came back faster.
 - **Fix:** `_syncviewShareClipboardHold()` in `src/index/120-calendar-flags-write-repair.js.part` starts the clipboard write inside the tap with a promise of the link, and fills it when the link arrives. A superseded or failed copy cancels its write, so the "last click wins" rule (item 742) still holds. Browsers without that feature fall back to the old write.
 - **Proof:** `test/client-link-copy-matches-client-browser.js` has a Safari-rule case (writes accepted only inside the tap): fails on the old code, passes now. No runtime flag.
+
+## 752. [2026-11-24 UTC, BUILT, MR OPEN on GitLab (SyncView supervisor thread)] A video cover now goes to LinkedIn too
+
+- **Ask (owner):** when a video is posted to LinkedIn from SyncView, post its thumbnail as well.
+- **Before:** the posting form hid the cover card on the LinkedIn side, and `instagram-upload` refused a cover unless Instagram or YouTube was ticked.
+- **Fix:** the cover card shows on the LinkedIn side, and a cover (image or frame) is sent on the post's media when LinkedIn is ticked, the same field Instagram and YouTube already use. The function's refusal now reads "a cover is for Instagram, YouTube or LinkedIn". Facebook-only is still refused.
+- **Open question:** whether Post For Me passes the cover on to LinkedIn is not documented. Shipped to everyone (owner, 2026-11-24, no test post); the first real LinkedIn post shows it. If LinkedIn ignores it, the fix is on Post For Me's side.
+- **Proof:** `test/instagram-networks.js` (LinkedIn-only post carries the cover, frame cover, Facebook-only still refused); cover and platform-switch browser tests pass. No runtime flag.
