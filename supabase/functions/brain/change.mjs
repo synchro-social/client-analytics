@@ -7,7 +7,7 @@
 
 import { findClientFolder } from "./parse.mjs";
 
-export const MAX_CHANGE_CHARS = 8000;
+export const MAX_CHANGE_CHARS = 20000;
 
 export function b64(s) {
   const bytes = new TextEncoder().encode(s);

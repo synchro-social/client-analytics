@@ -18,6 +18,8 @@ import {
 } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, _ptoRenderAdmin } from './110-time-off.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { _kasperRenderAdsHub } from './346-kasper-ads-hub.js';
+import { _kasperRenderProjectsHub } from './347-kasper-projects-hub.js';
 import { _calMigratePostShape, calClientSlug } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
@@ -50,7 +52,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     const KASPER_PRIMARY_SHORT_LABELS = { review: 'Review', replies: 'Messages', filming: 'Filming' };
     const KASPER_MORE_GROUPS = [
         { label: 'Team', keys: ['editors', 'time-off'] },
-        { label: 'Pipeline & Admin', keys: ['sales-intake', 'hiring-process', 'onboarding', 'leads', 'quiz-leads', 'client-credentials', 'clients', 'save-problems'] },
+        { label: 'Pipeline & Admin', keys: ['sales-intake', 'hiring-process', 'onboarding', 'leads', 'quiz-leads', 'client-credentials', 'clients', 'save-problems', 'ads-hub', 'projects-hub'] },
         { label: 'Analytics', keys: ['ad-performance'] },
     ];
     /* With the new review page on for this person (188, owner feedback 2026-10-17 23:20, session Curtain Seven) his
@@ -156,7 +158,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         const tabButtonHtml = (t, inMore) => {
             const capability = t.key === 'client-credentials' ? 'credentials' : (t.key === 'onboarding' ? 'onboarding' : (t.key === 'time-off' ? 'pto-admin' : ''));
             const gatedCapability = t.key === 'hiring-process' ? 'hiring'
-                : (t.key === 'quiz-leads' || t.key === 'leads' ? t.key : ((t.key === 'clients' || t.key === 'save-problems') ? 'clients-admin' : capability));
+                : (t.key === 'quiz-leads' || t.key === 'leads' ? t.key : ((t.key === 'clients' || t.key === 'save-problems' || t.key === 'ads-hub' || t.key === 'projects-hub') ? 'clients-admin' : capability));
             const gated = gatedCapability ? ` data-staff-capability="${gatedCapability}"${_syncviewStaffCan(gatedCapability) ? '' : ' hidden'}` : '';
             const active = _kasperState.tab === t.key;
             const count = t.showCount === false ? '' : `<span class="kasper-tab-count" data-kasper-count="${t.key}"${t.hideZero ? ' data-kasper-hide-zero' : ''}>·</span>`;
@@ -658,6 +660,8 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         }
         if (tab === 'clients' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
         if (tab === 'save-problems' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
+        if (tab === 'ads-hub' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
+        if (tab === 'projects-hub' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
         if (tab === 'time-off') {
             _ptoInvalidateOverviewCaches();
         }
@@ -695,6 +699,9 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         if (_kasperState.tab === 'save-problems' && !_syncviewStaffCan('clients-admin')) {
             _kasperDenySubtab('clients-admin');
         }
+        if ((_kasperState.tab === 'ads-hub' || _kasperState.tab === 'projects-hub') && !_syncviewStaffCan('clients-admin')) {
+            _kasperDenySubtab('clients-admin');
+        }
         _kasperSyncTabNav();
         // One header on every section while the new review page is on for this person (188).
         svRsKasperHeadSync();
@@ -712,6 +719,14 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         if (_kasperState.tab === 'onboarding') return _kasperRenderOnboarding();
         if (_kasperState.tab === 'client-credentials') return _ccKasperRender();
         if (_kasperState.tab === 'ad-performance') return _kasperRenderAdPerformance();
+        if (_kasperState.tab === 'ads-hub') {
+            if (!_syncviewStaffCan('clients-admin')) { _kasperDenySubtab('clients-admin'); return; }
+            return _kasperRenderAdsHub();
+        }
+        if (_kasperState.tab === 'projects-hub') {
+            if (!_syncviewStaffCan('clients-admin')) { _kasperDenySubtab('clients-admin'); return; }
+            return _kasperRenderProjectsHub();
+        }
         if (_kasperState.tab === 'quiz-leads') return _kasperRenderQuizLeads();
         // An old #kasper/leads address: Leads is its own page now.
         if (_kasperState.tab === 'leads') { _kasperState.tab = 'review'; navTo('leads'); return; }
