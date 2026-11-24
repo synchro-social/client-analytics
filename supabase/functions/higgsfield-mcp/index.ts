@@ -26,6 +26,7 @@ import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
+import { creditsLine, monthlyCredits } from "./credits.mjs";
 import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
@@ -583,6 +584,26 @@ async function monthSpend(): Promise<number> {
   return (data || [])
     .filter((r) => !["failed", "nsfw", "canceled", "submit_failed"].includes(String(r.status)))
     .reduce((sum, r) => sum + Number(r.est_cost_usd || 0), 0);
+}
+
+// ElevenLabs credits used this month (an estimate kept in params.est_credits), as one budget line.
+async function elevenCreditsLine(): Promise<string> {
+  try {
+    const { data, error } = await readAllPages((from, to) => db()
+      .from("hf_generations")
+      .select("params,status")
+      .gte("created_at", monthStart())
+      .not("params->est_credits", "is", null)
+      .order("id")
+      .range(from, to));
+    if (error) return "";
+    const used = (data || [])
+      .filter((r) => !["failed", "nsfw", "canceled", "submit_failed"].includes(String(r.status)))
+      .reduce((t, r) => t + Number((r.params as JsonMap | null)?.est_credits || 0), 0);
+    return creditsLine(used, monthlyCredits(Deno.env.get("SYNCMATE_MONTHLY_CREDITS")));
+  } catch (_e) {
+    return "";
+  }
 }
 
 function money(n: number): string {
@@ -1143,9 +1164,8 @@ function musicDeps(author: string) {
     errorText: (status: number, text: string) => { let body: unknown = null; try { body = JSON.parse(text); } catch (_e) { body = { raw: text }; } return elevenErrorText(status, body); },
     timeout: (ms: number) => AbortSignal.timeout(ms),
     reserveMusic: async (p: JsonMap) => {
-      if (CAP_USD === null) return null;
       const { data, error } = await db().rpc("hf_music_reserve", {
-        p_member: p.member, p_prompt: p.prompt, p_params: p.params, p_cost: p.cost, p_cap: CAP_USD, p_idem_key: p.idemKey,
+        p_member: p.member, p_prompt: p.prompt, p_params: p.params, p_cost: p.cost, p_cap: Number(p.cap), p_idem_key: p.idemKey,
         p_day_usd: p.day, p_month_usd: p.month,
       });
       return error || !data ? null : data as JsonMap;
@@ -1158,7 +1178,7 @@ function transcribeDeps(author: string) {
     ...transcribeStore(db()), env: (k: string) => Deno.env.get(k), fetch, publicHost, directLink, background, author, cap: CAP_USD,
     uuid: () => crypto.randomUUID(), idemKey, timeout: (ms: number) => AbortSignal.timeout(ms),
     digest: (b: Uint8Array) => crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>),
-    budget: async () => CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`,
+    budget: async () => (CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`) + "\n" + await elevenCreditsLine(),
   };
 }
 
@@ -1231,7 +1251,7 @@ function voiceDeps(author: string) {
   return {
     ...voiceStore(db()), env: (k: string) => Deno.env.get(k), fetch, publicHost, directLink, background, author, cap: CAP_USD,
     uuid: () => crypto.randomUUID(), idemKey,
-    budget: async () => CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`,
+    budget: async () => (CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`) + "\n" + await elevenCreditsLine(),
   };
 }
 
@@ -1488,13 +1508,13 @@ async function callTool(name: string, rawArgs: JsonMap, member: string): Promise
   if (name === "team_usage") {
     const { data } = await db()
       .from("hf_generations")
-      .select("created_at,member_name,model,est_cost_usd,status,prompt")
+      .select("created_at,member_name,model,est_cost_usd,status,prompt,params")
       .order("created_at", { ascending: false })
       .limit(15);
     const lines = (data || []).map((r) =>
-      `${String(r.created_at).slice(0, 10)}  ${r.member_name}  ${r.model}  ${money(Number(r.est_cost_usd))}  ${r.status}  "${String(r.prompt).slice(0, 60)}"`
+      `${String(r.created_at).slice(0, 10)}  ${r.member_name}  ${r.model}  ${Number((r.params as JsonMap | null)?.est_credits) > 0 ? `${Math.round(Number((r.params as JsonMap).est_credits)).toLocaleString("en-US")} credits (plan)` : money(Number(r.est_cost_usd))}  ${r.status}  "${String(r.prompt).slice(0, 60)}"`
     );
-    return `${await budget()}\n\nRecent jobs:\n${lines.join("\n") || "none yet"}`;
+    return `${await budget()}\n${await elevenCreditsLine()}\n\nRecent jobs:\n${lines.join("\n") || "none yet"}`;
   }
 
   return "Unknown tool: " + name;

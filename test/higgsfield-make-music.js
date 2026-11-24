@@ -51,13 +51,13 @@ function harness({ env = { ELEVENLABS_KEY: 'k-not-real' }, outcome = 'reserved',
   { const h = harness({ env: { ELEVENLABS_KEY: 'k', ELEVENLABS_MUSIC_DAY_USD: '7', ELEVENLABS_MUSIC_MONTH_USD: '9' } }); await m.makeMusic(h.d, { prompt: 'x', go: true });
     assert.deepStrictEqual([h.calls.reserve[0].day, h.calls.reserve[0].month], [7, 9]); }
   // A 5 minute track reserves a 5 dollar ceiling; a 61 second one counts as 2 minutes.
-  { const h = harness(); await m.makeMusic(h.d, { prompt: 'x', seconds: 300, go: true }); assert.strictEqual(h.calls.reserve[0].cost, 5); }
-  { const h = harness(); await m.makeMusic(h.d, { prompt: 'x', seconds: 61, go: true }); assert.strictEqual(h.calls.reserve[0].cost, 2); }
+  { const h = harness(); await m.makeMusic(h.d, { prompt: 'x', seconds: 300, go: true }); assert.strictEqual(h.calls.reserve[0].cost, 0); assert.strictEqual(h.calls.reserve[0].params.est_credits, 16667, 'a 5 minute ceiling is about 16,667 credits'); }
+  { const h = harness(); await m.makeMusic(h.d, { prompt: 'x', seconds: 61, go: true }); assert.strictEqual(h.calls.reserve[0].cost, 0); assert.strictEqual(h.calls.reserve[0].params.est_credits, 6667); }
 
   // Go: reserved at the ceiling price, started in the background, stored as mp3, signed link.
   { const h = harness(); const t = await m.makeMusic(h.d, { prompt: 'calm piano', seconds: 30, go: true });
     assert.ok(t.includes('job_id: 11111111-2222-3333-4444-555555555555'), t);
-    assert.strictEqual(h.calls.reserve[0].cost, 1);
+    assert.strictEqual(h.calls.reserve[0].cost, 0);
     assert.strictEqual(h.rows.get(1).status, 'in_progress');
     await Promise.all(h.calls.bg);
     const sent = JSON.parse(h.calls.fetch[0].init.body);
