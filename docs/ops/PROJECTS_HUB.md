@@ -31,4 +31,4 @@ insert into projects_hub_tasks (project_id, title, due_date) values ('<project i
 
 ## Reading and go-live
 
-`projects-hub-read` (GET, `x-syncview-key` of the admin role) returns `projects` (with their latest 30 updates), `tasks` (open ones plus those finished in the last 120 days) and `generated_at`, which the page shows as the Read stamp. It deploys on merge, but only after the migration is applied (`select to_regclass('public.projects_hub_projects') is not null;`). The page is live after the next site publish.
+`projects-hub-read` (GET, `x-syncview-key` of the admin role) returns `projects` (with their latest 30 updates), `tasks` (open ones plus those finished in the last 400 days) and `generated_at`, which the page shows as the Read stamp. It deploys on merge, but only after the migration is applied (`select to_regclass('public.projects_hub_projects') is not null;`). The page is live after the next site publish.

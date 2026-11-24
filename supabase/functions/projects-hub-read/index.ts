@@ -26,7 +26,7 @@ const CORS_HEADERS = {
 async function fetchAll(supabase: any, table: string, order: string, ascending: boolean, filter?: (q: any) => any) {
   const out: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
-    let q = supabase.from(table).select("*").order(order, { ascending }).range(from, from + PAGE - 1);
+    let q = supabase.from(table).select("*").order(order, { ascending }).order("id", { ascending: true }).range(from, from + PAGE - 1);
     if (filter) q = filter(q);
     const { data, error } = await q;
     if (error) throw new Error(table + ": " + error.message);
@@ -44,7 +44,7 @@ Deno.serve((req: Request) =>
     failureStatus: staffAuthFailureStatus,
     load: async () => {
       const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-      const since = new Date(Date.now() - 120 * 864e5).toISOString();
+      const since = new Date(Date.now() - 400 * 864e5).toISOString();
       const [projects, updates, tasks] = await Promise.all([
         fetchAll(supabase, "projects_hub_projects", "sort_order", true),
         fetchAll(supabase, "projects_hub_updates", "created_at", false, (q) => q.gte("created_at", since)),
