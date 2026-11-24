@@ -462,6 +462,38 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     let _syncviewShareCopySeq = 0;
     function _syncviewShareCopyTicket() { return ++_syncviewShareCopySeq; }
     function _syncviewShareCopyCurrent(ticket) { return ticket === _syncviewShareCopySeq; }
+    /* COPY ON THE FIRST TAP (browsers drop the tap if the copy waits for the network).
+       Safari and iPhone only let a page write the clipboard in the instant after a tap.
+       Issuing the link takes a network round trip, so the copy used to start after that
+       wait, the browser had already forgotten the tap, and the first tap copied nothing
+       (the second tap worked because the answer came back faster). The fix: start the
+       clipboard write at once, inside the tap, with a promise of the link, then fill the
+       promise when the link arrives. Call this synchronously at the top of the click handler.
+         const hold = _syncviewShareClipboardHold();
+         ...issue the link...  hold.fail() if it failed or was overtaken,
+         const copied = await hold.finish(url);   // true when the clipboard has the link */
+    function _syncviewShareClipboardHold() {
+        let resolveUrl, rejectUrl;
+        const urlPromise = new Promise((res, rej) => { resolveUrl = res; rejectUrl = rej; });
+        urlPromise.catch(() => {});
+        let written = null;
+        try {
+            if (typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write) {
+                written = navigator.clipboard.write([new ClipboardItem({
+                    'text/plain': urlPromise.then(u => new Blob([u], { type: 'text/plain' }))
+                })]);
+                written.catch(() => {});
+            }
+        } catch (e) { written = null; }
+        return {
+            fail() { rejectUrl(new Error('share copy cancelled')); },
+            async finish(url) {
+                resolveUrl(url);
+                if (written) { try { await written; return true; } catch (e) {} }
+                try { await navigator.clipboard.writeText(url); return true; } catch (e) { return false; }
+            }
+        };
+    }
     async function _syncviewIssueClientShareUrl(clientName, view) {
         const identity = _syncviewStaffIdentityForHeaders();
         if (!identity) throw new Error('Sign in with your staff account to create a secure client link.');
@@ -3963,7 +3995,7 @@ export {
   _prodMarkLegacyReadIncomplete, _prodResolveCardCrosswalk, _prodRootAudienceClientRows,
   _prodStripEphemeralCanonicalPosts, 
   _settingsWriteHeaders, _syncviewClientWriteToken, _syncviewEfHeaders,
-  _syncviewIssueClientShareUrl, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
+  _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
   _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem,

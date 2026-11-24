@@ -10,7 +10,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _svReadWithRe
 import {
   WRITE_UI_NO_WORK_ITEM_TEXT, _calAssertFlagAllows, _calRuntimeFlagClient, _calRuntimeFlagClients, _kasperUrgentPingOn,
   _kasperUrgentPingOnLive, _prodMarkLegacyReadIncomplete, _prodStripEphemeralCanonicalPosts,
-  _syncviewEfHeaders, _syncviewIssueClientShareUrl, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeUiAuthoritySnapshot,
+  _syncviewEfHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeUiAuthoritySnapshot,
   _writeUiFilterCachedPosts, _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive,
   _writeUiLinkSlotSealedNotice, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic,
   _writeUiReportFailure, _writeUiRerouteUseGatewayWhenReady
@@ -752,10 +752,10 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
     async function _sxrCopyShareLink() {
         if (!sxrState.client) return;
         const ticket = _syncviewShareCopyTicket();
-        let url; try { url = await _syncviewIssueClientShareUrl(sxrState.client, 'sample-reviews'); } catch(e) { if (_syncviewShareCopyCurrent(ticket)) showToast((e&&e.message)||'Could not issue a secure client link'); return; }
-        if (!_syncviewShareCopyCurrent(ticket)) return;   // a newer copy has taken over
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => {}, () => window.prompt('Copy this link:', url));
-        else window.prompt('Copy this link:', url);
+        const hold = _syncviewShareClipboardHold();   // start the copy inside the tap
+        let url; try { url = await _syncviewIssueClientShareUrl(sxrState.client, 'sample-reviews'); } catch(e) { hold.fail(); if (_syncviewShareCopyCurrent(ticket)) showToast((e&&e.message)||'Could not issue a secure client link'); return; }
+        if (!_syncviewShareCopyCurrent(ticket)) { hold.fail(); return; }   // a newer copy has taken over
+        if (!(await hold.finish(url))) window.prompt('Copy this link:', url);
     }
 
     /* Per-client tab strip (clone of _calRenderTabs; reuses the shared pins). */
