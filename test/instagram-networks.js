@@ -79,6 +79,11 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
     ok(/carousel goes to Instagram/.test(build({ kind: 'carousel', mediaUrl: '', mediaUrls: ['https://data.postforme.dev/a.jpg', 'https://data.postforme.dev/b.jpg'], youtube: yt() }).error), 'a carousel stays Instagram\'s');
     ok(/same as another/.test(build({ youtube: yt({ accountId: IG }) }).error), 'one account cannot stand for two networks');
     ok(/connection id/.test(build({ linkedin: { accountId: 'nope' } }).error), 'a LinkedIn id must be spc_');
+    const COVER = 'https://data.postforme.dev/cover.jpg';
+    const liOnly = build({ instagram: false, socialAccountId: '', linkedin: { accountId: LI }, coverUrl: COVER });
+    ok(liOnly.ok && liOnly.postBody.media[0].thumbnail_url === COVER, 'a LinkedIn-only post carries the cover image on its media');
+    ok(build({ instagram: false, socialAccountId: '', linkedin: { accountId: LI }, options: { cover_timestamp_ms: 2000 } }).postBody.media[0].thumbnail_timestamp_ms === 2000, 'or a cover frame');
+    ok(/a cover is for/.test(build({ instagram: false, socialAccountId: '', facebookAccountId: FB, alsoFacebook: true, coverUrl: COVER }).error || ''), 'a cover is still refused when only Facebook is ticked');
   }
 
   // ---- 4. made for kids from the profile only
