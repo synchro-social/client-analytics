@@ -14,6 +14,7 @@
 // bucket "voice" and hand back a signed link. Auphonic's own download link is
 // never shown: it only works with the account's key attached.
 
+import { NO_DOLLAR_CAP } from "./credits.mjs";
 import { isolateCleanup, isolateCheck } from "./isolate.mjs";
 import { parseOptions, optionsText } from "./auphonicoptions.mjs";
 
@@ -102,6 +103,8 @@ export function usdPerHour(raw) {
   return Number(s);
 }
 
+// Auphonic is a monthly subscription, not pay as you go (Sidney 2026-11-24): the estimate below is
+// only shown on the card, and nothing is counted against the dollar cap.
 export function priceFor(seconds, rate) {
   const billed = Math.max(MIN_BILLED_SECONDS, Number(seconds) || 0);
   return Math.ceil((billed / 3600) * rate * 100 - 1e-9) / 100;
@@ -277,7 +280,7 @@ export function priceCard(strength, file, usd, rate, extra, preset) {
     "- Output: WAV at the same sample rate",
     ...(custom ? [] : [`- Other strengths: ${STRENGTHS.filter((s) => s !== strength).map((s) => `${s} (${STRENGTH_TEXT[s]})`).join("; ")}`]),
     "- Any other Auphonic setting can be added with options (noise amount, hum, leveler, loudness target, compressor, cutters and more), or options.preset to use a named Auphonic preset",
-    `- Price: about ${money(usd)} (Auphonic bills processing time, ${money(rate)} an hour, at least 3 minutes per file)`,
+    "- Price: nothing extra, Auphonic is a monthly subscription and does not count against the budget",
   ].join("\n");
 }
 
@@ -390,7 +393,6 @@ export async function resolvePreset(d, key, wanted) {
 }
 
 const nowIso = (d) => (d.now ? d.now() : new Date()).toISOString();
-const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
 const BAD_RATE = "Could not price it: the Auphonic price setting (AUPHONIC_USD_PER_HOUR) is not a valid dollar amount. Ask the account owner.";
 
 // d: { env(name), fetch, publicHost(URL), directLink(link), background(p),
@@ -430,20 +432,17 @@ export async function voiceCleanup(args, d) {
     return priceCard(strength, wav, usd, rate, extra, preset) + "\n" + await d.budget()
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, strength and options and go: true.)";
   }
-  if (d.cap === null || d.cap === undefined) return BAD_CAP;
-
   const params = { file: link, strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}), seconds: Math.round(wav.seconds * 10) / 10, sample_rate: wav.sampleRate };
   const rsv = await d.reserve({
     member: d.author,
     model: VOICE_MODEL,
     prompt: `Voice clean-up (${strength || (preset ? "preset" : "custom")})`,
     params,
-    cost: usd,
-    cap: d.cap,
+    cost: 0,
+    cap: NO_DOLLAR_CAP,
     idemKey: await d.idemKey(d.author, VOICE_MODEL, hasExtra || preset ? { file: link, strength, ...(hasExtra ? { options: extra } : {}), ...(preset ? { preset } : {}) } : { file: link, strength }),
   });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
-  if (rsv.outcome === "over_cap") return `Refused: this (${money(usd)}) would pass the team's monthly budget of ${money(d.cap)} (${money(Number(rsv.spent))} already used). Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id
       ? `This exact clean-up was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.`
@@ -474,7 +473,7 @@ export async function voiceCleanup(args, d) {
   } catch {
     return "Could not record the job: it started at Auphonic and may be charged, but its job_id was not saved. Tell the account owner before trying again.";
   }
-  return `Started: voice clean-up (${strength || "custom settings"}), about ${money(usd)}.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes 1 to 3 minutes.`;
+  return `Started: voice clean-up (${strength || "custom settings"}), part of the Auphonic subscription, no budget used.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes 1 to 3 minutes.`;
 }
 
 const STILL_SAVING = "Still working (saving the cleaned file). Check again in about 20 to 30 seconds.";
@@ -484,18 +483,17 @@ export async function voiceCheck(jobId, d) {
   const row = await d.byRequest(jobId);
   if (!row) return "That job_id does not look right.";
   if (row.params?.engine === "elevenlabs") return await isolateCheck(row, d);
-  const cost = money(Number(row.est_cost_usd || 0));
   const path = `${jobId}.wav`;
   if (row.status === "completed" && row.video_url) {
     try {
       const url = await d.sign(String(row.video_url), LINK_SECONDS);
-      return `Done. It cost ${cost}. Download the cleaned voice (WAV; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
+      return `Done. It cost nothing extra (Auphonic subscription). Download the cleaned voice (WAV; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
     } catch (e) {
       return "Could not make the download link: " + String(e?.message || e).slice(0, 200) + ". Try check_job again in a minute.";
     }
   }
   if (row.status === "failed") return "It failed: " + String(row.error || "no reason given").replace(/\.$/, "") + ". Auphonic does not charge for a clean-up that fails, so nothing was spent.";
-  if (row.status === "failed_charged") return "It failed: " + (row.error || "no reason given") + `. Auphonic charged for it (${cost}, counted in the team budget).`;
+  if (row.status === "failed_charged") return "It failed: " + (row.error || "no reason given") + `. Auphonic used processing time from the subscription for it.`;
   if (row.status === "canceled") return "This job was canceled.";
   const age = (d.now ? d.now() : new Date()).getTime() - Date.parse(String(row.updated_at || ""));
   if (row.status === "storing" && !(age > STALE_STORING_MS)) return STILL_SAVING;
@@ -526,7 +524,7 @@ export async function voiceCheck(jobId, d) {
   }
   const rate = usdPerHour(d.env("AUPHONIC_USD_PER_HOUR"));
   const seconds = auphonicSeconds(details);
-  const priced = (s) => (rate !== null ? priceFor(s, rate) : Number(row.est_cost_usd || 0));
+  const priced = (_s) => 0; // subscription: never counted against the dollar cap
   if (seconds !== null && seconds > MAX_VOICE_SECONDS) return await stopTooLong(d, key, row, uuid, st.state, priced(seconds));
   if (st.state === "working") return `Still working (${st.label}). Check again in about 20 to 30 seconds.`;
 
@@ -546,7 +544,7 @@ export async function voiceCheck(jobId, d) {
   if (!claimed) return STILL_SAVING;
   d.background(copyResult(d, key, row.id, String(out.download_url), path));
   if (was === "delivery_failed") {
-    return `Could not save the cleaned voice yet: ${lastError || "storage error"}. It was made and charged (${money(actual)}); saving it again now, so call check_job with this job_id in a minute.`;
+    return `Could not save the cleaned voice yet: ${lastError || "storage error"}. It was made (subscription, no budget used); saving it again now, so call check_job with this job_id in a minute.`;
   }
   return STILL_SAVING;
 }
@@ -566,7 +564,7 @@ async function stopTooLong(d, key, row, uuid, state, usd) {
   if (state === "done") {
     const why = "the file Auphonic received is longer than 5 minutes; Auphonic finished it before it could be stopped, so the result is not handed out";
     await d.update(row.id, { status: "failed_charged", est_cost_usd: usd, error: why, updated_at: nowIso(d) });
-    return `The file Auphonic received is longer than 5 minutes, so the result is not handed out. Auphonic had already finished it, so it was charged (${money(usd)}, counted in the team budget).`;
+    return `The file Auphonic received is longer than 5 minutes, so the result is not handed out. Auphonic had already finished it, so it used subscription time (nothing counted in the budget).`;
   }
   let res = null;
   try { res = await auphonic(d, key, "POST", `production/${encodeURIComponent(uuid)}/stop.json`); } catch { res = null; }
@@ -574,7 +572,7 @@ async function stopTooLong(d, key, row, uuid, state, usd) {
     // Updating est_cost_usd only: the row keeps its state and its start time.
     await d.update(row.id, { est_cost_usd: usd });
     const why = res ? auphonicErrorText(res.status, res.data) : "Auphonic did not answer";
-    return `The file Auphonic received is longer than 5 minutes, but stopping it did not go through (${why}). It may be charged (${money(usd)}, counted in the team budget until it is stopped). Check again in about 20 to 30 seconds to try the stop again.`;
+    return `The file Auphonic received is longer than 5 minutes, but stopping it did not go through (${why}). It may use subscription time (nothing counted in the budget). Check again in about 20 to 30 seconds to try the stop again.`;
   }
   await d.update(row.id, { status: "failed", est_cost_usd: 0, error: TOO_LONG_TEXT, updated_at: nowIso(d) });
   return TOO_LONG_TEXT + " Auphonic charges only for a clean-up that finishes, so nothing was spent.";

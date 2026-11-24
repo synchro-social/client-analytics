@@ -166,7 +166,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.ok(card.startsWith('Plan: voice clean-up (Auphonic)'), card);
     assert.ok(/Strength: strong \(background noise removed fully/.test(card));
     assert.ok(/3\.3 minutes, 48000 Hz, stereo, 16-bit WAV/.test(card));
-    assert.ok(/Price: about \$0\.14 /.test(card), card);
+    assert.ok(/Price: nothing extra/.test(card), card);
     assert.ok(/Say go, or tell me what to change\./.test(card));
     assert.ok(/Team budget this month/.test(card));
     assert.strictEqual(h.calls.reserve.length, 0);
@@ -255,9 +255,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.ok((await v.voiceCleanup({ file: FILE, strength: 'gentle' }, mp3.d)).startsWith('That file is not a WAV'));
     const badRate = harness({ env: { AUPHONIC_KEY: KEY, AUPHONIC_USD_PER_HOUR: 'lots' } });
     assert.ok((await v.voiceCleanup({ file: FILE, strength: 'gentle' }, badRate.d)).startsWith('Could not price it'));
-    const badCap = harness({ cap: null });
-    assert.ok((await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, badCap.d)).startsWith('The monthly budget setting'));
-    assert.strictEqual(h.calls.reserve.length + big.calls.reserve.length + badCap.calls.reserve.length, 0);
+    assert.strictEqual(h.calls.reserve.length + big.calls.reserve.length, 0);
   }
 
   // ---- Go: reserve at the price, start with the exact settings, record the job ----
@@ -265,11 +263,11 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
   {
     const h = started;
     const t = await v.voiceCleanup({ file: FILE, strength: 'studio', go: true }, h.d);
-    assert.ok(t.startsWith('Started: voice clean-up (studio), about $0.18.'), t);
+    assert.ok(t.startsWith('Started: voice clean-up (studio), part of the Auphonic subscription'), t);
     assert.ok(/job_id: 11111111-2222-3333-4444-555555555555/.test(t));
     assert.strictEqual(h.calls.reserve.length, 1);
     const r = h.calls.reserve[0];
-    assert.deepStrictEqual([r.model, r.member, r.cost, r.cap], ['auphonic/voice-cleanup', 'Tester', 0.18, 200]);
+    assert.deepStrictEqual([r.model, r.member, r.cost, r.cap], ['auphonic/voice-cleanup', 'Tester', 0, 1e9]);
     assert.strictEqual(r.params.strength, 'studio');
     const post = h.calls.fetch.find((c) => c.url === 'https://auphonic.com/api/productions.json');
     assert.strictEqual(post.init.method, 'POST');
@@ -283,10 +281,6 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
 
   // ---- Budget and duplicates come from the reservation ----
   {
-    const over = harness({ reserve: () => ({ outcome: 'over_cap', spent: 199.95 }) });
-    const t = await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, over.d);
-    assert.ok(t.startsWith('Refused: this ($0.12) would pass the team\'s monthly budget of $200.00 ($199.95 already used).'), t);
-    assert.ok(!over.calls.fetch.some((c) => c.url.startsWith('https://auphonic.com')), 'over the cap: Auphonic is never called');
     const dup = harness({ reserve: () => ({ outcome: 'duplicate', request_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }) });
     assert.ok((await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, dup.d)).includes('not charged twice'));
     const down = harness({ reserve: () => null });
@@ -332,7 +326,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     const w2 = await v.voiceCheck(JOB, h.d);
     assert.ok(w2.startsWith('Still working (saving the cleaned file)'), w2);
     assert.strictEqual(h.rows.get(1).status, 'storing');
-    assert.strictEqual(h.rows.get(1).est_cost_usd, 0.18, 'the actual price (262.5 s) is written back');
+    assert.strictEqual(h.rows.get(1).est_cost_usd, 0, 'a subscription job never counts dollars');
     assert.strictEqual(h.calls.background.length, 1);
     // A second check while it saves does not start a second copy.
     h.rows.get(1).updated_at = new Date().toISOString();
@@ -345,7 +339,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.strictEqual(dl.init.headers.Authorization, 'bearer ' + KEY, 'the download carries the key in a header');
     assert.deepStrictEqual([h.rows.get(1).status, h.rows.get(1).video_url], ['completed', JOB + '.wav']);
     const done = await v.voiceCheck(JOB, h.d);
-    assert.ok(done.startsWith('Done. It cost $0.18. Download the cleaned voice'), done);
+    assert.ok(done.startsWith('Done. It cost nothing extra (Auphonic subscription). Download the cleaned voice'), done);
     assert.ok(done.includes('https://storage.test/sign/voice/' + JOB + '.wav?expires=3600'), 'a signed link to the private copy, 1 hour');
     assert.ok(!done.includes('auphonic.com'), 'Auphonic\'s own link is never handed out');
   }
@@ -421,7 +415,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, okDone.d);
     await v.voiceCheck(JOB, okDone.d);
     await okDone.calls.background[0];
-    assert.deepStrictEqual([okDone.rows.get(1).status, okDone.rows.get(1).est_cost_usd], ['completed', 0.21], '305 s is delivered and priced from Auphonic\'s length');
+    assert.deepStrictEqual([okDone.rows.get(1).status, okDone.rows.get(1).est_cost_usd], ['completed', 0], '305 s is delivered, no dollars counted');
 
     // No length reported yet: no stop.
     const early = harness({ auphonicGet: prod({ status: 12, status_string: 'Incoming File Transfer' }) });
@@ -436,7 +430,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, fails.d);
     const f1 = await v.voiceCheck(JOB, fails.d);
     assert.ok(f1.startsWith('The file Auphonic received is longer than 5 minutes, but stopping it did not go through'), f1);
-    assert.deepStrictEqual([fails.rows.get(1).status, fails.rows.get(1).est_cost_usd], ['in_progress', 0.6], 'still counted, at the 15 minute price');
+    assert.deepStrictEqual([fails.rows.get(1).status, fails.rows.get(1).est_cost_usd], ['in_progress', 0], 'subscription: no dollars counted');
     stopAnswer = () => resp(200, { json: { data: {} } });
     assert.ok((await v.voiceCheck(JOB, fails.d)).startsWith('The file Auphonic received is longer than 5 minutes, so the clean-up was stopped.'));
     assert.strictEqual(stops(fails).length, 2);
@@ -446,10 +440,10 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     const late = harness({ file: wav({ seconds: 60 }), auphonicGet: prod({ status: 3, length: 600, output_files: [{ format: 'wav', download_url: 'https://auphonic.com/api/download/audio-result/X/v.wav' }] }) });
     await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, late.d);
     const l1 = await v.voiceCheck(JOB, late.d);
-    assert.ok(l1.startsWith('The file Auphonic received is longer than 5 minutes, so the result is not handed out.') && l1.includes('$0.40'), l1);
-    assert.deepStrictEqual([late.rows.get(1).status, late.rows.get(1).est_cost_usd], ['failed_charged', 0.4]);
+    assert.ok(l1.startsWith('The file Auphonic received is longer than 5 minutes, so the result is not handed out.') && l1.includes('subscription time'), l1);
+    assert.deepStrictEqual([late.rows.get(1).status, late.rows.get(1).est_cost_usd], ['failed_charged', 0]);
     assert.strictEqual(stops(late).length + late.calls.background.length, 0);
-    assert.ok((await v.voiceCheck(JOB, late.d)).includes('Auphonic charged for it ($0.40, counted in the team budget)'));
+    assert.ok((await v.voiceCheck(JOB, late.d)).includes('Auphonic used processing time from the subscription'));
     assert.strictEqual(who.outcomeOf('check_job', l1).ok, false);
   }
 
