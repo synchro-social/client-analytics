@@ -12,7 +12,7 @@ const { execFileSync } = require('child_process');
 const SITE_PATHS = [
   'index.html', '404.html', 'CNAME', '*.html', '*.png', 'js', 'nav-icons',
   'thumbnail-styles', 'onboarding-ai', 'onboarding-audio', 'onboarding-video',
-  'start', 'src/index', 'scripts/pages-site.js', 'scripts/build-route-stubs.js',
+  'start', 'hub', 'src/index', 'scripts/pages-site.js', 'scripts/build-route-stubs.js',
   'scripts/build-index.js', 'scripts/index-modules.js', 'scripts/index-split.js',
   'scripts/index-minify.js', 'scripts/netlify-site-deploy.js',
 ];
