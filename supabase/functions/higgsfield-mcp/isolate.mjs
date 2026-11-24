@@ -10,6 +10,7 @@
 // The docs do NOT say what format comes back, so the result is stored under the type the answer names
 // (usually MP3) and the card says so. The first live call must confirm it (HIGGSFIELD_CONNECTOR_LESSONS rule 1).
 import { elevenKey } from "./transcribe.mjs";
+import { creditsFor, creditsText, creditsOfRow } from "./credits.mjs";
 import { readWavHead, parseWavHeader, MAX_VOICE_SECONDS, LINK_SECONDS, VOICE_MODEL, money } from "./voice.mjs";
 
 export const ISOLATE_URL = "https://api.elevenlabs.io/v1/audio-isolation";
@@ -48,7 +49,7 @@ export function isolateCard(file, usd, rate) {
     `- File: ${(file.seconds / 60).toFixed(1)} minutes, ${file.sampleRate} Hz, ${file.channels === 1 ? "mono" : file.channels + " channels"} WAV`,
     "- Removes everything except the voice (noise, music, room sound), stronger than Auphonic's gentle setting",
     "- Output: the cleaned voice as an audio file (usually MP3; ElevenLabs decides the format)",
-    `- Price: about ${money(usd)} (${money(rate)} a minute, a started minute counts)`,
+    `- Price: ${creditsText(creditsFor(usd))}`,
   ].join("\n");
 }
 const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
@@ -72,10 +73,10 @@ export async function isolateCleanup(args, d) {
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, engine elevenlabs and go: true.)";
   }
   if (d.cap === null || d.cap === undefined) return BAD_CAP;
-  const params = { file: link, engine: "elevenlabs", seconds: Math.round(wav.seconds * 10) / 10 };
-  const rsv = await d.reserve({ member: d.author, model: VOICE_MODEL, prompt: "Voice isolator", params, cost: usd, cap: d.cap, idemKey: await d.idemKey(d.author, VOICE_MODEL, { file: link, engine: "elevenlabs" }) });
+  const params = { file: link, engine: "elevenlabs", seconds: Math.round(wav.seconds * 10) / 10, est_credits: creditsFor(usd) };
+  const rsv = await d.reserve({ member: d.author, model: VOICE_MODEL, prompt: "Voice isolator", params, cost: 0, cap: d.cap, idemKey: await d.idemKey(d.author, VOICE_MODEL, { file: link, engine: "elevenlabs" }) });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
-  if (rsv.outcome === "over_cap") return `Refused: this (${money(usd)}) would pass the team's monthly budget of ${money(d.cap)} (${money(Number(rsv.spent))} already used). Ask the account owner.`;
+  if (rsv.outcome === "over_cap") return `Refused: the team's monthly dollar budget is already used up (${money(Number(rsv.spent))} of ${money(d.cap)}), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id ? `This exact clean-up was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.` : "This exact clean-up is being started right now. Wait a minute, then ask for team_usage to find its job.";
   }
@@ -89,7 +90,7 @@ export async function isolateCleanup(args, d) {
     return "Could not record the job, so nothing was started or spent. Try again.";
   }
   d.background(runIsolate(d, key, rowId, jobId, link, wav.seconds));
-  return `Started: voice isolator, about ${money(usd)}.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes about a minute.`;
+  return `Started: voice isolator, ${creditsText(creditsFor(usd))}.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes about a minute.`;
 }
 
 async function runIsolate(d, key, rowId, jobId, link, reservedSeconds) {
@@ -139,21 +140,21 @@ async function runIsolate(d, key, rowId, jobId, link, reservedSeconds) {
 }
 
 export async function isolateCheck(row, d) {
-  const cost = money(Number(row.est_cost_usd || 0));
+  const cost = creditsText(creditsOfRow(row));
   if (row.status === "completed" && row.video_url) {
     try {
       const url = await d.sign(String(row.video_url), LINK_SECONDS);
-      return `Done. It cost ${cost}. Download the cleaned voice (${String(row.video_url).split(".").pop()} file; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
+      return `Done. It used ${cost}. Download the cleaned voice (${String(row.video_url).split(".").pop()} file; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
     } catch (e) {
       return "Could not make the download link: " + String(e?.message || e).slice(0, 200) + ". Try check_job again in a minute.";
     }
   }
   if (row.status === "failed") return "It failed: " + String(row.error || "no reason given").replace(/\.$/, "") + ". Nothing was spent.";
-  if (row.status === "failed_charged") return "It failed: " + String(row.error || "no reason given") + `. ElevenLabs may have charged for it (${cost}, counted in the team budget).`;
+  if (row.status === "failed_charged") return "It failed: " + String(row.error || "no reason given") + `. ElevenLabs may have used credits (${cost}).`;
   const age = (d.now ? d.now() : new Date()).getTime() - Date.parse(String(row.updated_at || ""));
   if (age > STALE_RUNNING_MS) {
     await d.update(row.id, { status: "failed_charged", error: "the clean-up never finished", updated_at: nowIso(d) });
-    return `It never finished. ElevenLabs may have charged for it (${cost}, counted in the team budget). Start it again if you need it.`;
+    return `It never finished. ElevenLabs may have used credits (${cost}). Start it again if you need it.`;
   }
   return "Still working. Check again in about 20 to 30 seconds.";
 }

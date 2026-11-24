@@ -34,6 +34,7 @@
 //    hour). The copy of the audio is deleted when the job ends.
 
 import { money, parseWavHeader, totalBytesOf } from "./voice.mjs";
+import { creditsFor, creditsText, creditsOfRow } from "./credits.mjs";
 
 export const STT_MODEL = "elevenlabs/scribe_v2";
 export const STT_BUCKET = "transcripts";
@@ -196,7 +197,7 @@ export function priceCard(file, usd, rate) {
     `- File: ${describeFile(file)}`,
     "- Same settings as the studio: speakers marked, a start and end time for every word",
     "- Result: ElevenLabs' transcript file (JSON) exactly as it comes back, ready for the studio's take selection",
-    `- Price: about ${money(usd)} (ElevenLabs bills by the audio's length, ${money(rate)} an hour)`,
+    `- Price: ${creditsText(creditsFor(usd))}`,
     "- Transcribing the same file again later is free (the transcript is kept)",
   ].join("\n");
 }
@@ -389,20 +390,21 @@ export async function studioTranscribe(args, d) {
     audio_bytes: src.audioBytes,
     source_hash: src.key,
     cache_ok: false,
+    est_credits: creditsFor(usd),
   };
   const rsv = await d.reserve({
     member: d.author,
     model: STT_MODEL,
     prompt: "Transcribe a take (ElevenLabs Scribe v2)",
     params,
-    cost: usd,
+    cost: 0, // ElevenLabs is a prepaid credit plan: it never uses the dollar cap
     cap: d.cap,
     // Without a cache key (no range support) the header facts still tell a
     // replaced file at the same link from the one already started.
     idemKey: await d.idemKey(d.author, STT_MODEL, { file: link, key: src.key, bytes: src.totalBytes, seconds: params.seconds, head: src.headHash }),
   });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
-  if (rsv.outcome === "over_cap") return `Refused: this (${money(usd)}) would pass the team's monthly budget of ${money(d.cap)} (${money(Number(rsv.spent))} already used). Ask the account owner.`;
+  if (rsv.outcome === "over_cap") return `Refused: the team's monthly dollar budget is already used up (${money(Number(rsv.spent))} of ${money(d.cap)}), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.`;
   if (rsv.outcome === "duplicate") {
     return rsv.request_id
       ? `This exact transcription was already started a moment ago, so it was not charged twice.\njob_id: ${rsv.request_id}\nUse wait_for_job with that job_id.`
@@ -418,7 +420,7 @@ export async function studioTranscribe(args, d) {
     return "Could not start: the log is unavailable, so nothing was spent.";
   }
   d.background(copyThenTranscribe(d, key, rowId, jobId, link, params, rate));
-  return `Started: transcription of a ${(src.seconds / 60).toFixed(1)} minute take, about ${money(usd)}.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes under a minute.`;
+  return `Started: transcription of a ${(src.seconds / 60).toFixed(1)} minute take, ${creditsText(creditsFor(usd))}.\njob_id: ${jobId}\nNow call wait_for_job with this job_id. It usually takes under a minute.`;
 }
 
 const clock = (d) => (d.now ? d.now() : new Date()).getTime();
@@ -470,6 +472,10 @@ export async function runTranscription(d, key, rowId, jobId, params, rate) {
   const finish = (fields) => d.update(rowId, { ...fields, updated_at: nowIso(d) }).catch(() => 0);
   const copyPath = String(params.copy_path || "");
   const done = async (fields) => {
+    // The dollar estimate becomes credits; the dollar column stays 0.
+    if (fields.est_cost_usd !== undefined) {
+      fields = { ...fields, params: { ...(fields.params || params), est_credits: creditsFor(fields.est_cost_usd) }, est_cost_usd: 0 };
+    }
     await finish(fields);
     await d.removeSource(copyPath).catch(() => {});
   };
@@ -550,19 +556,19 @@ export async function runTranscription(d, key, rowId, jobId, params, rate) {
 export async function transcribeCheck(jobId, d) {
   const row = await d.byRequest(jobId);
   if (!row) return "That job_id does not look right.";
-  const cost = money(Number(row.est_cost_usd || 0));
+  const cost = creditsText(creditsOfRow(row));
   if (row.status === "completed" && row.video_url) {
     try {
       const url = await d.sign(String(row.video_url), LINK_SECONDS);
-      return `Done. It cost ${cost}. Download the transcript (ElevenLabs JSON, unchanged; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
+      return `Done. It used ${cost}. Download the transcript (ElevenLabs JSON, unchanged; the link works for 1 hour, check_job with this job_id gives a fresh one):\n${url}`;
     } catch (e) {
       return "Could not make the download link: " + String(e?.message || e).slice(0, 200) + ". Try check_job again in a minute.";
     }
   }
   if (row.status === "failed") return "It failed: " + (row.error || "no reason given") + ". ElevenLabs does not charge for a request it refuses, so nothing was spent.";
-  if (row.status === "refused_length") return `Refused: ${row.error || "the file was longer than priced"}. ElevenLabs charged for it (${cost}), but the transcript was not kept. Price the file again with studio_transcribe and say go to the new card.`;
-  if (row.status === "delivery_failed") return `Could not save the transcript: ${row.error || "storage error"}. It was made and charged (${cost}). Tell the account owner before trying again.`;
-  if (row.status === "submit_unknown") return `Could not confirm the transcription with ElevenLabs (${row.error || "no answer"}). It may have been charged (${cost}), so do not send it again straight away: tell the account owner.`;
+  if (row.status === "refused_length") return `Refused: ${row.error || "the file was longer than priced"}. ElevenLabs used ${cost}, but the transcript was not kept. Price the file again with studio_transcribe and say go to the new card.`;
+  if (row.status === "delivery_failed") return `Could not save the transcript: ${row.error || "storage error"}. It was made and used ${cost}. Tell the account owner before trying again.`;
+  if (row.status === "submit_unknown") return `Could not confirm the transcription with ElevenLabs (${row.error || "no answer"}). It may have used credits (${cost}), so do not send it again straight away: tell the account owner.`;
   if (row.status === "canceled") return "This job was canceled.";
   const age = clock(d) - Date.parse(String(row.updated_at || ""));
   if (row.status === "copying" && age > STALE_RUNNING_MS) {
@@ -586,7 +592,7 @@ export async function transcribeCheck(jobId, d) {
     const why = "no answer from ElevenLabs was stored (the server stopped waiting)";
     if (row.params?.copy_path) await d.removeSource(String(row.params.copy_path)).catch(() => {});
     await d.update(row.id, { status: "submit_unknown", error: why, updated_at: nowIso(d) }, { status: String(row.status) }).catch(() => 0);
-    return `Could not confirm the transcription with ElevenLabs (${why}). It may have been charged (${cost}), so do not send it again straight away: tell the account owner.`;
+    return `Could not confirm the transcription with ElevenLabs (${why}). It may have used credits (${cost}), so do not send it again straight away: tell the account owner.`;
   }
   return "Still working (ElevenLabs is transcribing). Check again in about 20 to 30 seconds.";
 }

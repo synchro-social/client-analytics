@@ -58,7 +58,7 @@ function harness({ env = { ELEVENLABS_KEY: 'k-not-real' }, seconds = 120, iso } 
 
   // Price card first, nothing reserved, no strength needed.
   { const h = harness(); const t = await v.voiceCleanup({ file: FILE, engine: 'elevenlabs' }, h.d);
-    assert.ok(t.includes('ElevenLabs Voice Isolator') && t.includes('$0.24') && t.includes('Say go'), t);
+    assert.ok(t.includes('ElevenLabs Voice Isolator') && t.includes('800 ElevenLabs credits') && !t.includes('$0.24') && t.includes('Say go'), t);
     assert.strictEqual(h.calls.reserve.length, 0); }
 
   // Go: reserved against the cap, job started in the background, result stored and signed.

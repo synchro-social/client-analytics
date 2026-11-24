@@ -180,7 +180,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     const card = await t.studioTranscribe({ file: FILE }, h.d);
     assert.ok(card.startsWith('Plan: transcribe a take (ElevenLabs Speech-to-Text, Scribe v2)'), card);
     assert.ok(card.includes('- File: 2.0 minutes, 48000 Hz, mono, 16-bit WAV'));
-    assert.ok(card.includes('- Price: about $0.20 (ElevenLabs bills by the audio\'s length, $6.00 an hour)'));
+    assert.ok(card.includes('- Price: about 667 ElevenLabs credits (included in the monthly plan, not counted in the dollar budget)'));
     assert.ok(card.includes('Team budget this month'));
     assert.ok(card.includes('Say go, or tell me what to change.'));
     assert.strictEqual(h.calls.reserve.length, 0);
@@ -195,7 +195,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     assert.strictEqual(who.outcomeOf('studio_transcribe', card).ok, true);
     // The rate setting is used, and a bad one stops pricing.
     const h2 = harness({ env: { ELEVENLABS_KEY: KEY, ELEVENLABS_USD_PER_HOUR: '0.22' } });
-    assert.ok((await t.studioTranscribe({ file: FILE }, h2.d)).includes('about $0.01 (ElevenLabs bills by the audio\'s length, $0.22 an hour)'));
+    assert.ok((await t.studioTranscribe({ file: FILE }, h2.d)).includes('about 34 ElevenLabs credits'));
     const h3 = harness({ env: { ELEVENLABS_KEY: KEY, ELEVENLABS_USD_PER_HOUR: 'six' } });
     assert.ok((await t.studioTranscribe({ file: FILE }, h3.d)).startsWith('Could not price it'));
   }
@@ -219,12 +219,12 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
   {
     const h = harness();
     const started = await t.studioTranscribe({ file: FILE, go: true }, h.d);
-    assert.ok(started.startsWith('Started: transcription of a 2.0 minute take, about $0.20.'), started);
+    assert.ok(started.startsWith('Started: transcription of a 2.0 minute take, about 667 ElevenLabs credits'), started);
     assert.ok(started.includes(`job_id: ${JOB}`));
     assert.strictEqual(h.calls.reserve.length, 1);
     const r = h.calls.reserve[0];
     assert.strictEqual(r.model, 'elevenlabs/scribe_v2');
-    assert.strictEqual(r.cost, 0.2);
+    assert.strictEqual(r.cost, 0, 'ElevenLabs never uses the dollar cap'); assert.strictEqual(r.params.est_credits, 667);
     assert.strictEqual(r.cap, 200);
     assert.strictEqual(r.member, 'Tester');
     assert.ok(/^[0-9a-f]{64}$/.test(r.params.source_hash), 'the cache key is a SHA-256');
@@ -255,11 +255,11 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     const row = h.rows.get(100);
     assert.strictEqual(row.status, 'completed');
     assert.strictEqual(row.video_url, `${JOB}.json`);
-    assert.strictEqual(row.est_cost_usd, 0.2, 'real cost from ElevenLabs\' reported length');
+    assert.strictEqual(row.est_cost_usd, 0, 'no dollars'); assert.strictEqual(row.params.est_credits, 667, 'credits from the reported length');
     assert.strictEqual(row.params.audio_seconds, 120);
     assert.strictEqual(row.params.cache_ok, true);
     const done = await t.transcribeCheck(JOB, h.d);
-    assert.ok(done.startsWith('Done. It cost $0.20. Download the transcript (ElevenLabs JSON, unchanged'), done);
+    assert.ok(done.startsWith('Done. It used about 667 ElevenLabs credits (included in the monthly plan, not counted in the dollar budget). Download the transcript (ElevenLabs JSON, unchanged'), done);
     assert.ok(done.includes(`https://storage.test/sign/transcripts/${JOB}.json?expires=3600`), 'a signed link to the private copy, 1 hour');
     assert.ok(!done.includes(KEY));
     assert.strictEqual(who.outcomeOf('check_job', done).ok, true);
@@ -407,7 +407,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
   {
     const over = harness({ reserve: () => ({ outcome: 'over_cap', spent: 199.95 }) });
     const tx = await t.studioTranscribe({ file: FILE, go: true }, over.d);
-    assert.strictEqual(tx, 'Refused: this ($0.20) would pass the team\'s monthly budget of $200.00 ($199.95 already used). Ask the account owner.');
+    assert.strictEqual(tx, 'Refused: the team\'s monthly dollar budget is already used up ($199.95 of $200.00), and the connector stops all new work then, even ElevenLabs work that only uses plan credits. Ask the account owner.');
     assert.strictEqual(over.calls.stt.length, 0);
     assert.strictEqual(over.calls.background.length, 0);
     const dup = harness({ reserve: () => ({ outcome: 'duplicate', request_id: 'abc' }) });
@@ -427,7 +427,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     await h.calls.background[0];
     const row = h.rows.get(100);
     assert.strictEqual(row.status, 'refused_length', 'kept in the budget (ElevenLabs charged it), not "failed"');
-    assert.strictEqual(row.est_cost_usd, 1, 'the real cost of 10 minutes is written back');
+    assert.strictEqual(row.est_cost_usd, 0); assert.strictEqual(row.params.est_credits, 3334, 'the real credits of 10 minutes are written back');
     assert.strictEqual(h.calls.upload.length, 0, 'the transcript of the wrong file is not kept or cached');
     const msg = await t.transcribeCheck(JOB, h.d);
     assert.ok(msg.startsWith('Refused: ElevenLabs read 10.0 minutes of audio, more than the 2.0 minutes priced'), msg);
@@ -465,7 +465,7 @@ function harness({ env = { ELEVENLABS_KEY: KEY }, file = wav(), whole, cap = 200
     await nostore.calls.background[0];
     assert.strictEqual(nostore.rows.get(100).status, 'delivery_failed');
     const m2 = await t.transcribeCheck(JOB, nostore.d);
-    assert.ok(m2.startsWith('Could not save the transcript: could not store the transcript: Bucket not found. It was made and charged ($0.20).'), m2);
+    assert.ok(m2.startsWith('Could not save the transcript: could not store the transcript: Bucket not found. It was made and used about 667 ElevenLabs credits'), m2);
 
     // A job whose background request never came back (the server stopped it).
     const stale = harness();
