@@ -1,10 +1,11 @@
-import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
-    // Projects Hub: admin-only page inside the Kasper tab. Reads projects-hub-read (admin role key) and draws
+(function () {
+'use strict';
+/* global CAL_SUPABASE_URL, _syncviewEfHeaders */
+    // Projects section of the Hub page (/hub). Reads projects-hub-read (admin role key) and draws
     // two pages (This week, Projects) from whatever rows exist. Nothing about a project is written here: a new
     // project, status word or labelled field in the tables just shows up. It never writes anything.
-    const PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
-    const _kasperRenderProjectsHub = (function () {
+    var PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
+    window.SvHubProjects = (function () {
         var PH = { data: null, error: '', state: { page: 'week', status: 'all', open: {} } };
         var GOOD = ['active', 'on track', 'in progress', 'live', 'running', 'going well', 'started'];
         var WARN = ['blocked', 'at risk', 'waiting', 'stuck', 'needs attention', 'late'];
@@ -157,21 +158,22 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
             projects: '<svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>'
         };
         var loading = false;
-        function parts(root) { return { ah: root.querySelector('.ah'), main: root.querySelector('.ah-main') }; }
+        function parts(host) { return { ah: host, main: host.querySelector('.ah-main') }; }
         function draw(root) {
             var p = parts(root);
             if (!p.ah || !document.body.contains(p.ah)) return;
-            p.ah.querySelectorAll('.ah-nav').forEach(function (n) { n.classList.toggle('on', n.dataset.id === PH.state.page); });
             try { p.main.innerHTML = PH[PAGES[PH.state.page][0]](); }
             catch (e) { p.main.innerHTML = '<div class="err">Something went wrong drawing this page: ' + PH.esc(e.message) + '</div>'; }
         }
+        var cur = null;
         function load(root) {
+            cur = root;
             if (loading) return;
             loading = true;
-            PH.load().then(function () { loading = false; PH.reloadError = ''; draw(root); }).catch(function (e) {
+            PH.load().then(function () { loading = false; PH.reloadError = ''; draw(cur); }).catch(function (e) {
                 loading = false;
-                if (PH.data) { PH.reloadError = e.message; draw(root); }
-                var p = parts(root);
+                if (PH.data) { PH.reloadError = e.message; draw(cur); }
+                var p = parts(cur);
                 if (p.main && !PH.data) p.main.innerHTML = '<div class="err">Could not load the data. ' + PH.esc(e.message) + '</div>';
             });
         }
@@ -180,23 +182,24 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
             p.ah.addEventListener('click', function (e) {
                 var el = e.target.closest('[data-act]'); if (!el) return;
                 var act = el.dataset.act, id = el.dataset.id;
-                if (act === 'page') S.page = id;
-                else if (act === 'status') S.status = id;
+                if (act === 'status') S.status = id;
                 else if (act === 'toggle') S.open[id] = !S.open[id];
                 else return;
                 draw(root);
             });
         }
 
-        return function _kasperRenderProjectsHub() {
-            var root = document.getElementById('kasperContent');
-            if (!root) return;
-            root.innerHTML = '<div class="ah"><div class="ah-shell"><nav class="ah-side" aria-label="Projects Hub"><div class="ah-logo"><span>PROJECTS</span></div>' +
-                Object.keys(PAGES).map(function (k) { return '<button type="button" class="ah-nav" data-act="page" data-id="' + k + '">' + ICONS[k] + PAGES[k][1] + '</button>'; }).join('') +
-                '</nav><main class="ah-main"><p class="loading">Loading</p></main></div></div>';
-            wire(root);
-            if (PH.data) draw(root);
-            load(root);
+        var FRESH_MS = 60000, loadedAt = 0;
+        return {
+            id: 'projects', title: 'Projects',
+            pages: Object.keys(PAGES).map(function (k) { return { id: k, label: PAGES[k][1], icon: ICONS[k] }; }),
+            mount: function (host, pageId, force) {
+                if (PAGES[pageId]) PH.state.page = pageId;
+                host.innerHTML = '<div class="ah-main"><p class="loading">Loading</p></div>';
+                wire(host);
+                if (PH.data) draw(host);
+                if (!PH.data || force || Date.now() - loadedAt > FRESH_MS) { loadedAt = Date.now(); load(host); }
+            }
         };
     })();
-export { _kasperRenderProjectsHub };
+})();

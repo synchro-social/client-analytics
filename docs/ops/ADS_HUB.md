@@ -1,6 +1,6 @@
 # Ads Hub
 
-An admin-only page in SyncView (Kasper tab, More, Pipeline & Admin, Ads Hub) that shows our Meta ads in the look of Kasper's Social OS: Insights, Dashboard, Analysis and Ads. Only the admin role key (the owner and Kasper) sees the menu entry or gets data.
+The Ads section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not part of the SyncView app and not in the Kasper tab; files in `hub/`) that shows our Meta ads in the look of Kasper's Social OS: Insights, Dashboard, Analysis and Ads. Only the admin role key (the owner and Kasper) gets data: the page signs in with the same role keys, checks the key with `key-verify`, and `ads-hub-read` refuses any other key. The Hub also holds the Projects section ([PROJECTS_HUB.md](PROJECTS_HUB.md)).
 
 ## How it works
 

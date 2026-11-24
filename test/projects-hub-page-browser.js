@@ -1,9 +1,8 @@
 'use strict';
 /*
- * Projects Hub page (Kasper tab, admin only), run in Chromium with made-up text.
- * The real fragment (src/index/347-kasper-projects-hub.js.part) is stripped of its import and export
- * lines the same way the build does it, loaded into a bare page with a stub for the staff headers and
- * a fake projects-hub-read reply. No hosted credentials, no live data. It checks:
+ * Projects section of the Hub page (/hub, admin only), run in Chromium with made-up text.
+ * The real hub/ folder is served locally (test/helpers/hub-page-harness.js), signed in as a made-up admin, and
+ * the page's network calls are answered with fake replies. No hosted credentials, no live data. It checks:
  *   1. This week: tiles count open, overdue, done and quiet items; the lists sort tasks by their date;
  *   2. Projects: cards, status chips built from whatever words exist, details and updates open on click;
  *   3. a brand new status word and a brand new details field show up with no code change;
@@ -14,10 +13,8 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { splitModuleFragment } = require('../scripts/index-modules');
-
-const FRAG = fs.readFileSync(path.join(__dirname, '..', 'src/index/347-kasper-projects-hub.js.part'));
-const BODY = splitModuleFragment(FRAG).body.toString('utf8');
+const { serve, openHub } = require('./helpers/hub-page-harness');
+let BASE = '';
 
 let checks = 0;
 function ok(cond, label) { assert.ok(cond, label); checks++; console.log('  ok  ' + label); }
@@ -53,27 +50,18 @@ function reply(over) {
 }
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 } });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', e => errors.push(String(e)));
-  await page.setContent('<!doctype html><html><body><div id="kasperContent"></div></body></html>');
-  await page.addScriptTag({ content:
-    'const CAL_SUPABASE_URL = "https://example.test";\n' +
-    'const _syncviewEfHeaders = (h) => h;\n' +
-    'window.fetch = async () => { if (window.__fail) return { ok: false, status: 500, json: async () => ({ ok: false, error: "read_failed" }) }; const r = ' + JSON.stringify(opts.status || 200) + '; return { ok: r < 300, status: r, json: async () => (' + JSON.stringify(opts.body || reply()) + ') }; };\n' +
-    BODY + '\nwindow.__render = _kasperRenderProjectsHub;' });
-  await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname, '..', 'src/index/020-styles-surfaces.css.part'), 'utf8').replace(/^[\s\S]*?(\/\* Ads Hub \(admin only\))/, '$1') });
-  await page.evaluate(() => window.__render());
-  await page.waitForSelector('.ah-main h1, .ah-main .err', { timeout: 5000 });
-  return { ctx, page, errors };
+  const h = await openHub(browser, BASE, Object.assign({ reader: 'projects-hub-read' }, opts), reply);
+  await h.page.goto(BASE + '/hub/#projects/week');
+  await h.page.waitForSelector('.ah-main h1, .ah-main .err, .ah-gate', { timeout: 5000 });
+  return h;
 }
 
 (async () => {
+  const hubServer = await serve(); BASE = hubServer.base;
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   try {
     {
-      const { ctx, page, errors } = await open(browser, {});
+      const { ctx, page, errors, state } = await open(browser, {});
       if (process.env.PH_SHOTS) await page.screenshot({ path: process.env.PH_SHOTS + '/week.png', fullPage: true });
       ok(/THIS WEEK/i.test(await page.locator('.ah-main h1').innerText()), 'This week is the first page');
       const tiles = await page.locator('.tile').allInnerTexts();
@@ -110,7 +98,7 @@ async function open(browser, opts) {
       ok((await page.locator('.ph-card').innerText()).toLowerCase().includes('brand new field'), 'a brand new details field shows up with no code change');
       ok(!/NaN|Infinity|undefined|null/.test(await page.locator('.ah').innerText()), 'no NaN, undefined or null anywhere');
 
-      await page.evaluate(() => { window.__fail = true; window.__render(); });
+      state.fail = true; await page.locator('.ah-nav.on').click();
       await page.waitForSelector('.err', { timeout: 3000 });
       ok((await page.locator('.err').first().innerText()).includes('Could not refresh'), 'a failed reload keeps the old data and says so');
       ok(await page.locator('.ph-card').count() > 0, 'old data stays after a failed reload');
@@ -136,6 +124,7 @@ async function open(browser, opts) {
     }
   } finally {
     await browser.close();
+    hubServer.server.close();
   }
   console.log('PASS projects-hub-page-browser: ' + checks + ' checks');
 })().catch(e => { console.error('FAIL projects-hub-page-browser:', e && e.stack || e); process.exit(1); });

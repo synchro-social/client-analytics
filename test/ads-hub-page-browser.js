@@ -1,11 +1,9 @@
 'use strict';
 /*
- * Ads Hub page (Kasper tab, admin only), run in Chromium with made-up numbers.
+ * Ads section of the Hub page (/hub, admin only), run in Chromium with made-up numbers.
  *
- * The real fragment (src/index/346-kasper-ads-hub.js.part) is stripped of its
- * import and export lines the same way the build does it, then loaded into a
- * bare page with a stub for the staff headers and a fake ads-hub-read reply.
- * No hosted credentials, no live data. It checks:
+ * The real hub/ folder is served locally (test/helpers/hub-page-harness.js), signed in as a made-up admin,
+ * and the page's network calls are answered with fake replies. No hosted credentials, no live data. It checks:
  *   1. Insights tiles for last Monday to Sunday equal the sums of the fake days,
  *      and the % change against the week before is coloured good or bad by
  *      meaning (a cost going down is good);
@@ -20,10 +18,8 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { splitModuleFragment } = require('../scripts/index-modules');
-
-const FRAG = fs.readFileSync(path.join(__dirname, '..', 'src/index/346-kasper-ads-hub.js.part'));
-const BODY = splitModuleFragment(FRAG).body.toString('utf8');
+const { serve, openHub } = require('./helpers/hub-page-harness');
+let BASE = '';
 
 let checks = 0;
 function ok(cond, label) { assert.ok(cond, label); checks++; console.log('  ok  ' + label); }
@@ -80,29 +76,20 @@ function reply(overrides) {
 }
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 } });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', e => errors.push(String(e)));
-  await page.setContent('<!doctype html><html><body><div id="kasperContent"></div></body></html>');
-  await page.addScriptTag({ content:
-    'const CAL_SUPABASE_URL = "https://example.test";\n' +
-    'const _syncviewEfHeaders = (h) => h;\n' +
-    'window.fetch = async () => { if (window.__fail) return { ok: false, status: 500, json: async () => ({ ok: false, error: "read_failed" }) }; const r = ' + JSON.stringify(opts.status || 200) + '; return { ok: r < 300, status: r, json: async () => (' + JSON.stringify(opts.body || reply()) + ') }; };\n' +
-    BODY + '\nwindow.__render = _kasperRenderAdsHub;' });
-  await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname, '..', 'src/index/020-styles-surfaces.css.part'), 'utf8').replace(/^[\s\S]*?(\/\* Ads Hub \(admin only\))/, '$1') });
-  await page.evaluate(() => window.__render());
-  await page.waitForSelector('.ah-main h1, .ah-main .err', { timeout: 5000 });
-  return { ctx, page, errors };
+  const h = await openHub(browser, BASE, Object.assign({ reader: 'ads-hub-read' }, opts), reply);
+  await h.page.goto(BASE + '/hub/#ads/insights');
+  await h.page.waitForSelector('.ah-main h1, .ah-main .err, .ah-gate', { timeout: 5000 });
+  return h;
 }
 const text = (page, sel) => page.locator(sel).first().innerText();
 
 (async () => {
+  const hubServer = await serve(); BASE = hubServer.base;
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   try {
     // ---- 1 and 2: Insights ----
     {
-      const { ctx, page, errors } = await open(browser, {});
+      const { ctx, page, errors, state } = await open(browser, {});
       if (process.env.AH_SHOTS) await page.screenshot({ path: process.env.AH_SHOTS + '/insights.png', fullPage: true });
       const body = await page.locator('.ah-main').innerText();
       ok(/INSIGHTS/i.test(body), 'Insights is the first page');
@@ -126,11 +113,11 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       ok(/Read /.test(await text(page, '.stamp')), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
       ok(!/doctor|booked call/i.test(all), 'no business specific wording on the page');
-      await page.evaluate(() => { window.__fail = true; window.__render(); });
+      state.fail = true; await page.locator('.ah-nav.on').click();
       await page.waitForSelector('.ah-notice', { timeout: 3000 });
       ok((await text(page, '.ah-notice')).includes('Could not reload'), 'a failed reload keeps the old numbers and says so');
       ok(await page.locator('.tile').count() > 0, 'old numbers stay after a failed reload');
-      await page.evaluate(() => { window.__fail = false; window.__render(); });
+      state.fail = false; await page.locator('.ah-nav.on').click();
       await page.waitForSelector('.tile');
       // campaign chip
       await page.locator('.chip', { hasText: 'Test campaign two' }).click();
@@ -211,6 +198,7 @@ const text = (page, sel) => page.locator(sel).first().innerText();
     }
   } finally {
     await browser.close();
+    hubServer.server.close();
   }
   console.log('PASS ads-hub-page-browser: ' + checks + ' checks');
 })().catch(e => { console.error('FAIL ads-hub-page-browser:', e && e.stack || e); process.exit(1); });
