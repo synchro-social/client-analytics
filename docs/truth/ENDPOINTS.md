@@ -219,6 +219,10 @@ Other:
   tables with the service role (no anon/authenticated grant) and returns `daily` rows (last 400 days),
   `entities`, `weekly` reach and `meta` (Read stamp from the last good refresh, plus a failed-refresh flag).
   `ads-hub-refresh` (timer or admin key only) fills the tables; the page never calls it. Runbook: `docs/ops/ADS_HUB.md`.
+- `functions/v1/projects-hub-read` — admin-only read for the Kasper tab's Projects Hub page (More > Pipeline & Admin).
+  GET with the admin role key in `x-syncview-key`; any other role gets 403, no key 401. Reads three locked tables
+  (service role; none has anon/authenticated grant) and returns `projects` (with their latest updates), `tasks` and
+  `generated_at`. Never writes: the owner's agent fills the tables. Runbook: `docs/ops/PROJECTS_HUB.md`.
 - `functions/v1/kasper-ad-performance-read` — admin-only read for the Kasper tab's Ad Performance
   panel (More > Analytics). Reads four tables (service role; none have anon/authenticated grant)
   and returns `rows` (daily campaign-level counts) plus a server-computed `summary` (CPC,

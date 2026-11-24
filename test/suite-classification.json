@@ -680,6 +680,7 @@
     "read-fallbacks-retired.js",
     "read-feed.js",
     "ads-hub-backend.js",
+    "projects-hub-backend.js",
     "reconcile-tolerates-deleted-issue.js",
     "repo-identity-exposure-moved-lines.js",
     "repo-identity-exposure.js",
@@ -840,6 +841,14 @@
     "pages-retained-bundles-keep.js"
   ],
   "profiles": [
+    {
+      "file": "projects-hub-page-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/projects-hub-page-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
     {
       "file": "ads-hub-page-browser.js",
       "route": "isolated_browser",
