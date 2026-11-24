@@ -26,6 +26,7 @@ import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
+import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
@@ -1472,7 +1473,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string): Promise
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1767,6 +1768,20 @@ function videoCardDeps() {
       if (!supabaseUrl || brokerKey.length < 32 || !clientId) throw new Error("Frame.io is not connected to this connector yet.");
       if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
       return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "all" });
+    },
+  };
+}
+
+// studio_action "sound_bank" (soundbank.mjs): read only, the team's Sound Bank sheet as CSV through Google's by-link view.
+function soundDeps() {
+  const sheet = String(Deno.env.get("SOUND_BANK_SHEET_ID") || "").trim() || SOUND_BANK_SHEET;
+  return {
+    csv: async (tab: string) => {
+      const r = await fetch(csvUrl(tab, sheet), { signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(`Google answered ${r.status}`);
+      const t = await r.text();
+      if (/^\s*<(!doctype|html)/i.test(t)) throw new Error("the sheet is not shared by link any more");
+      return t;
     },
   };
 }
