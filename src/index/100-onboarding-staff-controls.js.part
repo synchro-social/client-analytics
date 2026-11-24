@@ -1498,6 +1498,7 @@ import {
                 || (tab === 'onboarding' && !_syncviewStaffCan('onboarding'))
                 || (tab === 'clients' && !_syncviewStaffCan('clients-admin'))
                 || (tab === 'ads-hub' && !_syncviewStaffCan('clients-admin'))
+                || (tab === 'projects-hub' && !_syncviewStaffCan('clients-admin'))
                 || (tab === 'filming' && !valid);
             if (blocked) {
                 _kasperFallbackToReview();

@@ -37659,3 +37659,10 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Not on yet:** the 3 hourly timer. It needs the secret `META_ADS_TOKEN`; until then the tables are filled with the Meta Ads connector (documented in ADS_HUB.md).
 - **Proof:** `test/ads-hub-backend.js` (made-up numbers only): gate, shapes, refresh logic with a fake Meta, migration lockdown naming all four roles.
 - **Known gaps (review round 1, not blocking):** an ad that Meta stops listing keeps its last saved status, so it can look Active for ever; mark entities not seen in a run as unknown or archived. A day that Meta later corrects to zero spend is skipped, so the old non zero row stays; write the zero for days already stored.
+
+## 750. [2026-11-24 UTC, BUILT, MR OPEN on GitLab (Projects Hub)] Projects Hub: a page where the admins see the owner's ongoing projects, updated by his agent
+- **Ask (owner, 2026-11-24):** after the 23 Nov call, a command center so the other admin can see what the owner is working on and where each thing stands, without asking. It must keep itself up to date and need no code change when a project or a field is added.
+- **Built:** migration `20261124170000_projects_hub.sql` (three locked tables: projects, updates, tasks, each with a free-form `details` object); Edge Function `projects-hub-read` (admin key only, read only); page `347-kasper-projects-hub.js.part` in the Kasper tab (More, Pipeline & Admin, Projects Hub) with This week and Projects views, status chips built from the words in the data, a "quiet" mark after 7 days without an update.
+- **How it fills:** the owner's agent writes the three tables directly with the service role (no write function). See `docs/ops/PROJECTS_HUB.md`.
+- **Order:** apply the migration first, then the function goes live on merge, then the page after the daily site publish. Admin role only, no runtime flag.
+- **Proof:** `test/projects-hub-backend.js` and `test/projects-hub-page-browser.js` (made-up text only).
