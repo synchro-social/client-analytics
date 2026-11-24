@@ -154,6 +154,7 @@ See `docs/truth/ENDPOINTS.md` for the access inventory. Highlights:
   `kasper-ad-performance-read`, never persisted. Written by the `Kasper Ad Performance — Daily Pull`
   n8n workflow on a 2x/day cron; read only by the admin-gated Edge Function behind the Kasper tab's
   Ad Performance panel (merged and live in `index.html` on `main` via #1127).
+- `ads_hub_daily`, `ads_hub_entities`, `ads_hub_weekly_reach`, `ads_hub_refresh_log` — **added 2026-11-23, applied only when the Ads Hub migration is applied** (`20261123230000_ads_hub.sql`). Raw daily Meta numbers per ad, the campaign/ad set/ad list, unique weekly reach and one row per refresh run. Same locked posture as the Kasper ad tables: RLS on, no browser-role policy or grant, `service_role` select/insert/update only. Read only by the admin-gated `ads-hub-read`; written by `ads-hub-refresh` or the connector stopgap. See `docs/ops/ADS_HUB.md`.
 - `kasper_ad_performance_by_ad_daily` — **live, applied 2026-08-24.** Same shape as
   `kasper_ad_performance_daily` plus an `ad_name` dimension (PK `(date, ad_name)`), joined to
   iClosed bookings via `utm_content`, matched with a trailing `| COPY N` suffix stripped from
