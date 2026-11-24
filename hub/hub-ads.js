@@ -1,10 +1,11 @@
-import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
-    // Ads Hub: admin-only page inside the Kasper tab. Reads ads-hub-read (admin role key) and draws four pages
+(function () {
+'use strict';
+/* global CAL_SUPABASE_URL, _syncviewEfHeaders */
+    // Ads section of the Hub page (/hub). Reads ads-hub-read (admin role key) and draws four pages
     // (Insights, Dashboard, Analysis, Ads) from stored daily rows. Everything lives in one function so the many
     // small helpers stay out of the page's shared scope. It never writes anything.
-    const ADS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/ads-hub-read';
-    const _kasperRenderAdsHub = (function () {
+    var ADS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/ads-hub-read';
+    window.SvHubAds = (function () {
         /* Data loading, aggregation and formatting. No framework, no build step. */
         var AH = {};
 
@@ -530,21 +531,22 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
         var PAGES = { insights: ['pageInsights', 'Insights'], dashboard: ['pageDashboard', 'Dashboard'], analysis: ['pageAnalysis', 'Analysis'], ads: ['pageAds', 'Ads'] };
         var loading = false;
 
-        function parts(root) { return { ah: root.querySelector('.ah'), main: root.querySelector('.ah-main'), drawer: root.querySelector('.ah-drawer') }; }
+        function parts(host) { return { ah: host, main: host.querySelector('.ah-main'), drawer: host.querySelector('.ah-drawer') }; }
         function draw(root) {
             var p = parts(root);
             if (!p.ah || !document.body.contains(p.ah)) return;
-            p.ah.querySelectorAll('.ah-nav').forEach(function (n) { n.classList.toggle('on', n.dataset.id === AH.state.page); });
             try { p.main.innerHTML = AH[PAGES[AH.state.page][0]](); }
             catch (e) { p.main.innerHTML = '<div class="err">Something went wrong drawing this page: ' + AH.esc(e.message) + '</div>'; }
         }
+        var cur = null;
         function load(root) {
+            cur = root;
             if (loading) return;
             loading = true;
-            AH.load().then(function () { loading = false; AH.reloadError = ''; draw(root); }).catch(function (e) {
+            AH.load().then(function () { loading = false; AH.reloadError = ''; draw(cur); }).catch(function (e) {
                 loading = false;
-                if (AH.data) { AH.reloadError = e.message; draw(root); }
-                var p = parts(root);
+                if (AH.data) { AH.reloadError = e.message; draw(cur); }
+                var p = parts(cur);
                 if (p.main && !AH.data) p.main.innerHTML = '<div class="err">Could not load the data. ' + AH.esc(e.message) + '</div>';
             });
         }
@@ -555,8 +557,7 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
                 if (e.target === p.drawer) return closeDrawer();
                 var el = e.target.closest('[data-act]'); if (!el) return;
                 var act = el.dataset.act, id = el.dataset.id;
-                if (act === 'page') { S.page = id; closeDrawer(); }
-                else if (act === 'camp') S.campaign = id;
+                if (act === 'camp') S.campaign = id;
                 else if (act === 'tile') S.tile = id;
                 else if (act === 'tip') S.tip[id] = !S.tip[id];
                 else if (act === 'gran') S.dash[id] = el.dataset.g;
@@ -567,7 +568,6 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
                 else if (act === 'open') { p.drawer.innerHTML = AH.drawer(el.dataset.type, id); p.drawer.hidden = false; p.drawer.focus(); return; }
                 else if (act === 'close') return closeDrawer();
                 draw(root);
-                if (act === 'page') p.ah.scrollIntoView({ block: 'start' });
             });
             p.ah.addEventListener('change', function (e) {
                 if (e.target.id === 'ahDfrom') S.ana.from = e.target.value;
@@ -580,15 +580,18 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
             p.ah.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
         }
 
-        return function _kasperRenderAdsHub() {
-            var root = document.getElementById('kasperContent');
-            if (!root) return;
-            root.innerHTML = '<div class="ah"><div class="ah-shell"><nav class="ah-side" aria-label="Ads Hub"><div class="ah-logo"><span>ADS</span><span class="ah-logo-sub">HUB</span></div>' +
-                Object.keys(PAGES).map(function (k) { return '<button type="button" class="ah-nav" data-act="page" data-id="' + k + '">' + ICONS[k] + PAGES[k][1] + '</button>'; }).join('') +
-                '</nav><main class="ah-main"><p class="loading">Loading</p></main></div><div class="ah-drawer drawer" tabindex="-1" role="dialog" aria-label="Details" hidden></div></div>';
-            wire(root);
-            if (AH.data) draw(root);
-            load(root);
+        /* The Hub page owns the sidebar: it calls mount() with a host element and the page to show. */
+        var FRESH_MS = 60000, loadedAt = 0;
+        return {
+            id: 'ads', title: 'Ads',
+            pages: Object.keys(PAGES).map(function (k) { return { id: k, label: PAGES[k][1], icon: ICONS[k] }; }),
+            mount: function (host, pageId, force) {
+                if (PAGES[pageId]) AH.state.page = pageId;
+                host.innerHTML = '<div class="ah-main"><p class="loading">Loading</p></div><div class="ah-drawer drawer" tabindex="-1" role="dialog" aria-label="Details" hidden></div>';
+                wire(host);
+                if (AH.data) draw(host);
+                if (!AH.data || force || Date.now() - loadedAt > FRESH_MS) { loadedAt = Date.now(); load(host); }
+            }
         };
     })();
-export { _kasperRenderAdsHub };
+})();

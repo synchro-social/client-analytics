@@ -1,6 +1,6 @@
 # Projects Hub
 
-An admin-only page (Kasper tab, More, Pipeline & Admin, Projects Hub) that shows the owner's ongoing projects and what is happening on each. The page is written once and draws whatever rows exist, so a new project, a new status word or a new labelled field needs no code change.
+The Projects section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not in the Kasper tab; files in `hub/`, shared with the Ads section, see [ADS_HUB.md](ADS_HUB.md)) that shows the owner's ongoing projects and what is happening on each. The page is written once and draws whatever rows exist, so a new project, a new status word or a new labelled field needs no code change.
 
 ## Tables (migration `20261124170000_projects_hub.sql`)
 
