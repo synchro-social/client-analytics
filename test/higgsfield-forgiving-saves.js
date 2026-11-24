@@ -12,7 +12,9 @@ const fs = require('fs');
   assert.deepStrictEqual(forgiveArgs('studio_profile_save', { client: 'x', profile: '{"music":"calm"}' }).profile, { music: 'calm' });
   assert.deepStrictEqual(forgiveArgs('studio_profile_save', { client: 'x', profile: '```json\n{"music":"calm"}\n```' }).profile, { music: 'calm' });
   assert.deepStrictEqual(forgiveArgs('studio_profile_save', { client: 'x', data: { music: 'calm' } }).profile, { music: 'calm' });
+  assert.deepStrictEqual(forgiveArgs('studio_profile_save', { client: 'x', profile: JSON.stringify('{"music":"calm"}') }).profile, { music: 'calm' }, 'encoded twice');
   assert.strictEqual(forgiveArgs('studio_profile_save', { client: 'x', profile: 'not json' }).profile, 'not json');
+  assert.strictEqual(forgiveArgs('studio_profile_save', { client: 'x', profile: '"just a word"' }).profile, '"just a word"');
   const good = { music: 'a' };
   assert.strictEqual(forgiveArgs('studio_profile_save', { profile: good, data: { music: 'b' } }).profile, good);
   // what_changed under another name; a good one is never replaced; summary only last

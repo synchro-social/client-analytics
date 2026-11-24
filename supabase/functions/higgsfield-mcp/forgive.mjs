@@ -7,12 +7,13 @@
 const clean = (v) => String(v == null ? "" : v).trim();
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-export function parseJsonObject(raw) {
+export function parseJsonObject(raw, depth = 0) {
   if (isObj(raw)) return raw;
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string" || depth > 2) return null;
   const t = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-  if (!t.startsWith("{")) return null;
-  try { const v = JSON.parse(t); return isObj(v) ? v : null; } catch { return null; }
+  // JSON text, or JSON text that was encoded again (a quoted string holding the object).
+  if (!t.startsWith("{") && !t.startsWith('"')) return null;
+  try { const v = JSON.parse(t); return isObj(v) ? v : typeof v === "string" ? parseJsonObject(v, depth + 1) : null; } catch { return null; }
 }
 
 // Names a chat may use for the change text, best guess first. "summary" is last: it is the log line every call carries.
