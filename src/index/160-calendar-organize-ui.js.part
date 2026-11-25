@@ -1088,26 +1088,53 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // The padding too: some of it is set for the field as a textarea or inside its wrapper, which this copy is not.
             return `<div class="${_calEscAttr(el.className)} cal-rest-${kind}" style="${at(el)};padding:${getComputedStyle(el).padding}${ph}">${_calEsc(v || el.placeholder || '')}</div>`;
         };
-        // Anything else that shows (a pill, a chip, a button): the same class and the same insides, with nothing to press.
-        const copy = el => shown(el) ? `<span class="${_calEscAttr(el.className)} cal-rest-copy" style="${at(el)}">${el.innerHTML}</span>` : '';
+        // Anything else that shows (a pill, a chip, a button): the same class and the same insides, with nothing to press
+        // and nothing an updater could mistake for the real piece (no handler, no data-, no id; a button becomes a span).
+        const inner = el => {
+            const c = el.cloneNode(true);
+            for (const n of [c, ...c.querySelectorAll('*')]) {
+                for (const a of [...n.attributes]) if (/^(on|data-|aria-)/.test(a.name) || a.name === 'id' || a.name === 'tabindex') n.removeAttribute(a.name);
+            }
+            for (const b of [...c.querySelectorAll('button, input, textarea, select')]) {
+                const sp = document.createElement('span');
+                sp.className = b.className;
+                if (b.getAttribute('style')) sp.setAttribute('style', b.getAttribute('style'));
+                sp.innerHTML = b.innerHTML;
+                b.replaceWith(sp);
+            }
+            return c.innerHTML;
+        };
+        const copy = el => shown(el) ? `<span class="${_calEscAttr(el.className)} cal-rest-copy" style="${at(el)}">${inner(el)}</span>` : '';
+        // A wrapper whose class colours its children (a status pill with its urgent button, the Notes button with its
+        // count): the wrapper at its own place, each child that shows at its place inside it.
+        const group = w => {
+            if (!shown(w)) return '';
+            const wo = w.getBoundingClientRect();
+            const kids = [...w.children].filter(shown).map(k => {
+                const r = k.getBoundingClientRect();
+                return `<span class="${_calEscAttr(k.className)} cal-rest-in" style="left:${(r.left - wo.left).toFixed(1)}px;top:${(r.top - wo.top).toFixed(1)}px;width:${r.width.toFixed(1)}px;height:${r.height.toFixed(1)}px">${inner(k)}</span>`;
+            }).join('');
+            return `<span class="${_calEscAttr(w.className)} cal-rest-copy" style="${at(w)}">${kids}</span>`;
+        };
         let html = field(name, 'line');
         html += copy(body.querySelector('.cal-date-chip'));
         for (const f of body.querySelectorAll(':scope > .cal-link-field')) {
             // A linked field is a coloured pill: the colour belongs to the field, so the field is copied around its label.
             const open = f.querySelector('.cal-link-pill-open');
             html += shown(open)
-                ? `<span class="${_calEscAttr(f.className)} cal-rest-copy" style="${at(f)}"><span class="${_calEscAttr(open.className)}">${open.innerHTML}</span></span>`
+                ? `<span class="${_calEscAttr(f.className)} cal-rest-copy" style="${at(f)}"><span class="${_calEscAttr(open.className)}">${inner(open)}</span></span>`
                 : field(f.querySelector('.cal-link-input'), 'line');
         }
         html += field(caps[0], 'text');
         const wrap = caps[0].closest('.cal-cap-wrap');
         if (wrap) { html += copy(wrap.querySelector('.cal-cap-fade')); html += copy(wrap.querySelector('.cal-cap-toggle')); }
         html += field(body.querySelector(':scope > input.cal-fld-cta'), 'line');
-        html += copy(body.querySelector('.cal-comments-btn'));
-        for (const w of statusRow.querySelectorAll('.cal-fld-substatus-wrap')) {
-            const t = w.querySelector('.cal-fld-substatus-trigger');
-            if (shown(t)) html += `<span class="${_calEscAttr(w.className)} cal-rest-copy" style="${at(w)}"><span class="${_calEscAttr(t.className)} cal-rest-fill">${t.innerHTML}</span></span>`;
-        }
+        // Kept in sight on a resting card (owner, 2026-11-25): the Notes button with its count, "Set all to", and the
+        // urgent ping beside a status. The pointer wakes the card before a click can land, so each works as always.
+        const notes = body.querySelector('.cal-comments-btn');
+        html += notes && notes.parentElement !== body.querySelector('.cal-card-foot') ? group(notes.parentElement) : copy(notes);
+        html += copy(statusRow.querySelector('.cal-fld-setall'));
+        for (const w of statusRow.querySelectorAll('.cal-fld-substatus-wrap')) html += group(w);
         return `<div class="cal-card-body cal-card-rest" tabindex="0" data-rest-w="${Math.round(o.width)}" style="height:${o.height.toFixed(1)}px">${html}</div>`;
     }
     function _calLightWake(card) {

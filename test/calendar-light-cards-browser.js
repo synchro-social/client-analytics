@@ -62,6 +62,21 @@ const centre = (page, pid, part) => page.evaluate(([id, sel]) => {
     expect(await page.evaluate(() => !document.querySelector('#calStrip .cal-card-rest [data-pid], #calStrip .cal-card-rest input, #calStrip .cal-card-rest textarea, #calStrip .cal-card-rest button, #calStrip .cal-card-rest [onclick]')),
       'on: a copy holds no field, no button and nothing a save could mistake for the real card');
 
+    // Kept in sight on a resting card (owner, 2026-11-25): "Set all to", the Notes button with its count, and the urgent
+    // ping beside a status. The copy shows whatever the real card shows there, and nothing in it can be pressed.
+    expect(/Set all to/i.test(await copyText('c2')) && /Notes/.test(await copyText('c2')), 'on: the copy shows "Set all to" and the Notes button');
+    await page.evaluate(() => {
+      const body = document.querySelector('#calStrip .cal-card[data-pid="c8"] > .cal-card-body');
+      const wrap = body.querySelector('.cal-fld-substatus-wrap.cal-comp-caption');
+      wrap.insertAdjacentHTML('beforeend', '<button type="button" class="cal-urgent-btn" data-urgent-pid="c8" onclick="void 0" style="position:absolute;right:0;top:0">Ping</button>');
+      body.querySelector('.cal-comments-btn').insertAdjacentHTML('beforeend', '<span class="cal-comments-count" style="position:absolute">3</span>');
+    });
+    await settle(page);
+    expect(await page.evaluate(() => { const r = document.querySelector('#calStrip .cal-card[data-pid="c8"] > .cal-card-rest'); const u = r && r.querySelector('.cal-urgent-btn'); return !!u && u.tagName === 'SPAN' && !u.hasAttribute('onclick') && !u.hasAttribute('data-urgent-pid') && /3/.test(r.querySelector('.cal-comments-btn').textContent); }),
+      'on: an urgent ping and a notes count on the real card show on its copy, as plain pieces');
+    expect(await page.evaluate(() => !document.querySelector('#calStrip .cal-card-rest [data-pid], #calStrip .cal-card-rest [data-urgent-pid], #calStrip .cal-card-rest button, #calStrip .cal-card-rest [onclick], #calStrip .cal-card-rest [onpointerenter]')),
+      'on: with those in sight a copy still holds no button and no handler');
+
     // The pointer moves onto a card: it wakes, and only it.
     let at = await centre(page, 'c2', '.cal-card-rest');
     await page.mouse.move(at.x - 30, at.y - 30); await page.mouse.move(at.x, at.y, { steps: 3 });
