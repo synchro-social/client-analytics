@@ -1,7 +1,6 @@
         /* Hub page (/hub). Self-contained look in the style of the reference Social OS: black sidebar, grey page, lime accent. */
 /* no-hardcoded-colors: allow-start (the Hub has its own black and lime skin, matching the reference it copies) */
         .ah { --ah-bg:#e5e5e5;--ah-card:#fff;--ah-tile:#e9e9e9;--ah-ink:#000;--ah-mute:#6b6b6b;--ah-lime:#d9ff7a;--ah-lime-soft:#e6f8bd;--ah-navy:#1b1f8f;--ah-red:#c4161c;--ah-red-bg:#fde2e2;--ah-green:#0b7a2e;--ah-green-bg:#dff5e3;--ah-line:#d4d4d4;--head:'Archivo Black','Archivo',Arial,sans-serif;--body:'Archivo',Arial,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace; }
-        html[data-theme="dark"] .ah { --ah-bg:#15171b;--ah-card:#1f2229;--ah-tile:#2a2e37;--ah-ink:#f2f3f5;--ah-mute:#9aa1ad;--ah-red-bg:#4a1d20;--ah-red:#ff8a8f;--ah-green-bg:#173a22;--ah-green:#7fe3a0;--ah-line:#343944;--ah-navy:#9ea4ff; }
         .ah .ah-shell { display:flex; min-height:70vh }
         .ah .ah-side { width:152px; flex:none; background:#000; padding:14px 10px; position:sticky; top:0; min-height:70vh; display:flex; flex-direction:column; gap:6px }
         .ah .ah-logo { display:flex; align-items:baseline; gap:4px; color:#fff; text-decoration:none; font-family:var(--head); font-size:24px; font-style:italic; letter-spacing:-1px; padding:6px 4px 22px }
@@ -120,7 +119,6 @@
         .ah .ah-nav.on { color: #000; }
         .ah .drawer:focus { outline: none; }
         .ah .pill.warn { background:#fff0c2; color:#7a5200 }
-        html[data-theme="dark"] .ah .pill.warn { background:#4a3a10; color:#ffd980 }
         .ah .ph-sum { font-size:14px; line-height:1.45; margin:8px 0 }
         .ah .ph-fields { display:grid; grid-template-columns:minmax(90px,max-content) 1fr; gap:4px 12px; font-size:13px; margin:10px 0 }
         .ah .ph-fields dt { font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--ah-mute) }
@@ -131,7 +129,6 @@
 
 /* ---- page frame (own page, no SyncView header) ---- */
 html, body { margin: 0; padding: 0; background: #e5e5e5; }
-html[data-theme="dark"], html[data-theme="dark"] body { background: #15171b; }
 body { font-family: 'Archivo', Arial, sans-serif; -webkit-font-smoothing: antialiased; }
 .ah { border-radius: 0; overflow: visible; min-height: 100vh; }
 .ah .ah-shell { min-height: 100vh; }

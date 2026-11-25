@@ -148,7 +148,7 @@
           var S = PH.state, list = PH.data.projects.filter(function (p) { return S.status === 'all' || (PH.word(p.status) || 'unknown') === S.status; });
           var h = PH.header('Projects', list.length + ' shown') + PH.chips();
           list.sort(function (a, b) { return (a.sort_order - b.sort_order) || String(b.last_activity || '').localeCompare(String(a.last_activity || '')); });
-          if (!list.length) return h + '<div class="card"><p class="note">No projects yet. They appear here as soon as one is added.</p></div>';
+          if (!list.length) return h + '<div class="card"><p class="note">No projects yet. Each project appears here as soon as it is added to the Projects tables, and each update shows under it.</p></div>';
           return h + '<div class="grid">' + list.map(PH.projectCard).join('') + '</div>';
         };
 

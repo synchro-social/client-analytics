@@ -237,6 +237,8 @@
           if (AH.reloadError) return '<div class="ah-notice">Could not reload just now, so this may be out of date. ' + AH.esc(AH.reloadError) + '</div>';
   if (m.refresh_failed) return '<div class="ah-notice">The last refresh failed, so this is the previous data. ' + AH.esc(m.refresh_error || '') + '</div>';
           if (!AH.data.daily.length) return '<div class="ah-notice soft">No ad data has been loaded yet.</div>';
+          var d = m.generated_at ? new Date(m.generated_at) : null;
+          if (d && !isNaN(d) && (Date.now() - d.getTime()) / 36e5 > 12) return '<div class="ah-notice soft">These numbers were last refreshed ' + AH.esc(d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ', so the most recent days are missing.</div>';
           return '';
         };
 
