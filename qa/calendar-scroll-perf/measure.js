@@ -36,7 +36,7 @@ const cards = n => Array.from({ length: n }, (_, i) => ({
   comments: [], graphic_comments: [], caption_comments: [],
 }));
 
-async function routeBackend(page, origin, CARDS) {
+async function routeBackend(page, origin, CARDS, flags) {
   await page.route('**/*', async route => {
     const r = route.request(); const u = new URL(r.url());
     if (r.url().startsWith(origin)) return route.continue();
@@ -53,7 +53,7 @@ async function routeBackend(page, origin, CARDS) {
       const raw = sp.get('key') || '';
       const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
       return json(keys.flatMap(k => {
-        if (k === FLAG_KEY) return FLAG === undefined ? [] : [{ key: k, value: FLAG }];
+        if (flags && k in flags) return [{ key: k, value: flags[k] }];
         return [{ key: k, value: k === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' } : { enabled: false } }];
       }));
     }
@@ -70,12 +70,16 @@ async function routeBackend(page, origin, CARDS) {
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
-async function measure(browser, origin, n) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: Number(process.env.PERF_VW || 1440), height: Number(process.env.PERF_VH || 800) }, deviceScaleFactor: Number(process.env.PERF_DPR || 1) });
-  await ctx.addInitScript(z => { try { localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: z, view: 'organizer' })); } catch (e) {} }, process.env.PERF_ZOOM || 'm');
+// A signed-in staff page on the Sheet with n fictional cards; `flags` maps a switch name to its value.
+async function openSheet(browser, origin, n, opts) {
+  const o = opts || {};
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: o.width || Number(process.env.PERF_VW || 1440), height: o.height || Number(process.env.PERF_VH || 800) }, deviceScaleFactor: Number(process.env.PERF_DPR || 1) });
+  await ctx.addInitScript(z => { try { localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: z, view: 'organizer' })); } catch (e) {} }, o.zoom || process.env.PERF_ZOOM || 'm');
   const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
   await seedStaffGate(page);
-  await routeBackend(page, origin, cards(n));
+  await routeBackend(page, origin, o.cards || cards(n), o.flags);
   await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
   await page.evaluate(nm => { _syncviewStaffIdentityVerified = true; _calSavePins([nm]); calState.client = nm; navTo('calendar'); }, NAME);
@@ -85,6 +89,11 @@ async function measure(browser, origin, n) {
   await page.waitForFunction(() => typeof svRsFlagsLoaded !== 'function' || svRsFlagsLoaded(), null, { timeout: 8000 }).catch(() => {});
   if (process.env.PERF_CSS) await page.addStyleTag({ content: process.env.PERF_CSS });
   await page.waitForTimeout(1500);
+  return { ctx, page, errors };
+}
+
+async function measure(browser, origin, n) {
+  const { ctx, page } = await openSheet(browser, origin, n, { flags: FLAG_KEY && FLAG !== undefined ? { [FLAG_KEY]: FLAG } : {} });
 
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -138,7 +147,8 @@ async function measure(browser, origin, n) {
     worstMs: Math.round(pick('worst')), styleMs: Math.round(pick('style')), layoutMs: Math.round(pick('layout')), scriptMs: Math.round(pick('script')), busyMs: Math.round(pick('task')) };
 }
 
-(async () => {
+module.exports = { openSheet, cards, NAME };
+if (require.main === module) (async () => {
   const server = await serveStatic();
   const browser = await chromium.launch();
   try {

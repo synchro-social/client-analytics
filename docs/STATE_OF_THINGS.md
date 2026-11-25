@@ -67,6 +67,7 @@ line is older than a week, re-check it before relying on it.
 - **Audit:** `docs/qa/polish-2026-11-18/REPORT.md`, 18 findings from using the test client in real Chromium and WebKit, desktop and phone. Saves (description, comment, due date, caption, a client approve) all landed and survived a reload; dark mode was clean.
 - **Built, MR open (OPEN_REPAIRS 727):** an issue rename no longer saves a half-typed name when the page redraws; Kasper's board with nothing to review shows its top and scrolls; a right-click on a comment no longer offers to delete the issue; Escape and Back on an issue return where it was opened from; issue names are whole on desktop and phone; the tab says "Production"; the Calendar toolbar keeps its order; Month opens on today's week; the chosen view survives a reload; the Month preview shows the whole thumbnail and says "Open in Sheet".
 - **Left for Sidney:** the client link's tab named "Sheet". Not exercised: drag-to-schedule.
+- **Calendar Sheet scroll lag, built, MR open (OPEN_REPAIRS 754):** light cards behind the new switch `cal_light_cards_v1` (staff only, off until the row exists): a card nobody is using shows a light copy and wakes under the pointer or the keyboard. Meant for the owner's two staff accounts first; he judges it by feel on a Sheet with 100 cards. Measure with `node qa/calendar-scroll-perf/measure.js`.
 
 ## Latest (SyncView supervisor, 2026-11-17): hiring forms fixed end to end, trial card made to feel like a normal card
 

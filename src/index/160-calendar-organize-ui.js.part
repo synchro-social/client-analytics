@@ -1085,15 +1085,19 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (!shown(el)) return '';
             const v = el.value;
             const ph = v ? '' : `;color:${getComputedStyle(el, '::placeholder').color}`;
-            return `<div class="${_calEscAttr(el.className)} cal-rest-${kind}" style="${at(el)}${ph}">${_calEsc(v || el.placeholder || '')}</div>`;
+            // The padding too: some of it is set for the field as a textarea or inside its wrapper, which this copy is not.
+            return `<div class="${_calEscAttr(el.className)} cal-rest-${kind}" style="${at(el)};padding:${getComputedStyle(el).padding}${ph}">${_calEsc(v || el.placeholder || '')}</div>`;
         };
         // Anything else that shows (a pill, a chip, a button): the same class and the same insides, with nothing to press.
         const copy = el => shown(el) ? `<span class="${_calEscAttr(el.className)} cal-rest-copy" style="${at(el)}">${el.innerHTML}</span>` : '';
         let html = field(name, 'line');
         html += copy(body.querySelector('.cal-date-chip'));
         for (const f of body.querySelectorAll(':scope > .cal-link-field')) {
+            // A linked field is a coloured pill: the colour belongs to the field, so the field is copied around its label.
             const open = f.querySelector('.cal-link-pill-open');
-            html += shown(open) ? copy(open) : field(f.querySelector('.cal-link-input'), 'line');
+            html += shown(open)
+                ? `<span class="${_calEscAttr(f.className)} cal-rest-copy" style="${at(f)}"><span class="${_calEscAttr(open.className)}">${open.innerHTML}</span></span>`
+                : field(f.querySelector('.cal-link-input'), 'line');
         }
         html += field(caps[0], 'text');
         const wrap = caps[0].closest('.cal-cap-wrap');
