@@ -2022,6 +2022,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-light-cards-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Behind the runtime switch cal_light_cards_v1 on the staff Calendar Sheet: every plain card rests behind a light copy at the same height; the pointer or the keyboard wakes a card and typing reaches the real field; a card left rests again with what its fields hold; a change or a background repaint behind a resting card shows on its copy; a scroll under a still pointer wakes nothing; a card with a failed save and select mode never rest; switch off or naming someone else leaves the page unchanged.",
+      "reproduce": "node test/calendar-light-cards-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-sheet-full-width-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
