@@ -19,7 +19,7 @@ const writerPaths = [
 ];
 const postAuthMarkers = {
   'calendar-upsert': 'const existingRead = await readExisting(',
-  'calendar-reorder': 'for (const item of parsed.items)',
+  'calendar-reorder': 'const WIDTH = 8;',
   'sample-review-upsert': 'const existingRead = await readExisting(',
   'sample-review-reorder': 'for (const item of parsed.items)',
   'templates-save': 'const { data: existing, error: readError }',

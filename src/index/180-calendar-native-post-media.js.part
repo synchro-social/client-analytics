@@ -3142,10 +3142,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // while the sheet still has the old order — next reload snaps
             // it back and the user thinks the drag didn't happen.
             const prevOrder = new Map(calState.posts.map(p => [p.id, Number(p.order_index || 0)]));
-            items.forEach(({ id, order_index }) => { const p = byId.get(id); if (p) p.order_index = order_index; });
-            _calRecordReorderOptimistic(items);
+            /* Write only the cards whose position actually changed. The slots
+               above are recycled, so a card the drag did not pass keeps the
+               value it already had; sending it anyway made the server rewrite
+               (and stamp updated_at on) every visible card of the client one
+               row at a time, which is what made a drag lag on a long board. */
+            const moved = items.filter(({ id, order_index }) => prevOrder.get(id) !== Number(order_index));
+            if (!moved.length) return;
+            moved.forEach(({ id, order_index }) => { const p = byId.get(id); if (p) p.order_index = order_index; });
+            _calRecordReorderOptimistic(moved);
             try { _calCacheWrite(calClientSlug(calState.client), calState.posts); } catch {}
-            persistCalReorder(items, prevOrder);
+            persistCalReorder(moved, prevOrder);
         });
     }
     /* Auto-scroll the organizer strip while dragging a card. The browser's
