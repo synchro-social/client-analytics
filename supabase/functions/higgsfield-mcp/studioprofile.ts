@@ -37,10 +37,21 @@ async function readPendingProfile(folder: string): Promise<unknown | null> {
       if (!(Date.parse(since) > 0)) return null;
     }
     const day = (since || "1970-01-01").slice(0, 10);
-    const d = await gh(`contents/inputs/syncview-changes?ref=${ref}`, false);
-    if (!d.ok) return null;
+    // The directory holds thousands of change files; the contents listing stops at 1000 (oldest first),
+    // so the newest changes were missed. The tree listing has no such limit.
+    let all: string[] | null = null;
+    const t = await gh(`git/trees/${ref}:inputs/syncview-changes`, false);
+    if (t.ok) {
+      const tj = await t.json();
+      if (Array.isArray(tj?.tree) && !tj.truncated) all = tj.tree.map((x: { path: string }) => x.path);
+    }
+    if (!all) {
+      const d = await gh(`contents/inputs/syncview-changes?ref=${ref}`, false);
+      if (!d.ok) return null;
+      all = (await d.json()).map((x: { name: string }) => x.name);
+    }
     // <date>-<folder>-<8 hex>.md: the folder part must be exactly this client's.
-    const names: string[] = (await d.json()).map((x: { name: string }) => x.name)
+    const names: string[] = (all as string[])
       .filter((n: string) => n.slice(0, 10) >= day && /^\d{4}-\d{2}-\d{2}-(.+)-[0-9a-f]{8}\.md$/.exec(n)?.[1] === folder);
     const files = await Promise.all(names.slice(-10).map(async (n) => {
       const r = await gh(`contents/inputs/syncview-changes/${n}?ref=${ref}`, true);
