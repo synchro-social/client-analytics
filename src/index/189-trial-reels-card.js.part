@@ -1295,6 +1295,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             loud = true;
             if (_trlSwapStuck(post.id, swap)) acts = [btn('Finish', 'finish'), btn('Put back', 'putback')];
         } else acts = [btn('Clear winner', 'clear')];
+        _trlSetAllOn[post.id] = false;
         // Polish (item 3, swept): after a winner the strip is the same one quiet line; Clear winner is in its menu.
         return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">'
             + _trlStripHtml(post.id, 'Trial · Version ' + shape.winner_letter + ' won', '<span class="trl-spill" data-l="posted">Posted</span>', acts, line, 'info', loud) + '</div>';
@@ -1305,6 +1306,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        says why under it, and the menu opens with what the strip would say. Only a line that needs someone (a hold, a
        refusal, a step that did not finish, the client's OK awaited) stays on the card, under the line. */
     const _trlStripActs = {};
+    const _trlSetAllOn = {};   // pid -> the strip shows its Set all control
     function _trlStripHtml(pid, label, pill, acts, line, tone, loud) {
         const p = _calEscAttr(pid);
         _trlStripActs[pid] = { acts: acts || [], line: line || '', tone: tone || 'info' };
@@ -1314,8 +1316,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ? '<button type="button" class="trl-strip-menu" aria-haspopup="menu" aria-expanded="false" aria-label="' + _calEscAttr(say + '. Trial actions') + '" data-tip="' + _calEscAttr(line || 'Trial actions') + '"'
                 + ' onclick="event.stopPropagation();svTrialStripMenu(event,\'' + p + '\',this)"><span class="trl-strip-lbl">' + _calEsc(label) + '</span>' + TRL_CHEV + '</button>'
             : '<span class="trl-strip-lbl"' + (line ? ' data-tip="' + _calEscAttr(line) + '"' : '') + '>' + _calEsc(label) + '</span>';
+        const setAll = _trlSetAllOn[pid]
+            ? '<button type="button" class="trl-setall" aria-haspopup="menu" aria-expanded="false" aria-label="Set the status of all versions" data-tip="Set one status on every version at once"'
+                + ' onclick="event.stopPropagation();svTrialSetAllMenu(event,\'' + p + '\',this)">Set all' + TRL_CHEV + '</button>' : '';
         return '<div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
-            + '<div class="trl-strip-top">' + head + pill + '</div>'
+            + '<div class="trl-strip-top">' + head + pill + setAll + '</div>'
             + (line && loud ? '<div class="trl-strip-line" data-tone="' + _calEscAttr(tone) + '">' + _calEsc(line) + '</div>' : '') + '</div>';
     }
     function svTrialStripMenu(event, pid, btn) {
@@ -1354,7 +1359,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const run = { schedule: () => svTrialSchedule(pid, true), unschedule: () => svTrialSchedule(pid, false), start: () => svTrialStart(pid),
             pick: () => svTrialPickMenu(event, pid, trig), end: () => svTrialEnd(pid), clear: () => svTrialClear(pid),
             finish: () => svTrialSwapFinish(pid), putback: () => svTrialSwapPutBack(pid), post: () => _calMarkPosted([pid]),
-            setall: () => svTrialSetAllMenu(event, pid, trig) }[a.key];
+            approveall: () => svTrialSetAllPick(pid, 'Approved') }[a.key];
         if (run) run();
     }
     /* Post it (OPEN_REPAIRS 743): a v2 trial card has no status pills of its own, so the card could never be marked Posted
@@ -1438,8 +1443,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Post it (OPEN_REPAIRS 743): the card's own Posted, which the version pills never offer. Greyed with its reason.
         const pg = _trlPostGate(post, shape);
         if (!pg.posted && !running && !(swap && swap.state === 'pending')) acts.push(btn('', 'Post it', pg.ok, pg.gate ? gateWords : pg.why, 'post'));   // the strip's one reason, said once
-        // Set all versions (Juan, 23 Nov): one status on every part of every version, not eight taps. Not while a trial runs.
-        if (shape.rules === 'v2' && !pg.posted && !running && !shape.trial_closed && !(swap && swap.state === 'pending') && live.length > 1) acts.push(btn('', 'Set all versions\u2026', true, '', 'setall'));
+        // Set all (Juan, 23 and 25 Nov): a visible control on the strip sets one status on every version at once. Not
+        // while a trial runs. Where Schedule or Start trial is greyed for unapproved versions, the menu also says so and
+        // offers Approve all versions (Luke's videos were approved outside SyncView).
+        const canSetAll = shape.rules === 'v2' && !pg.posted && !running && !shape.trial_closed && !(swap && swap.state === 'pending') && live.length > 1;
+        _trlSetAllOn[pid] = canSetAll;
+        if (canSetAll && !gateOk) acts.unshift(btn('trl-sbtn-primary', 'Approve all versions', true, '', 'approveall'));
         if (pg.posted && !pill) pill = '<span class="trl-spill" data-l="posted">Posted</span>';
         // Only a line that needs someone stays on the card (a hold, a refusal, a step that did not finish, the client's
         // OK awaited, the trial's end); what the strip's actions would say goes in its menu.
@@ -1574,8 +1583,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
+        // The versions' own statuses (up to Approved) are set on every version at once; the card's own steps (Scheduled,
+        // On trial, Posted) are the strip's actions, greyed with their reason until every version is approved.
+        const st = _trlStripActs[pid] || { acts: [] };
+        const cardSteps = [['schedule', 'Scheduled'], ['start', 'On trial'], ['post', 'Posted']].map(([k, label]) => {
+            const i = st.acts.findIndex(a => a.key === k);
+            if (i < 0) return '';
+            const a = st.acts[i];
+            return '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
+                + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)"><span class="trl-sbtn-t">' + _calEsc(label) + '</span>'
+                + (!a.on && a.why ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>';
+        }).join('');
         menu.innerHTML = _calStatusMenuTitleHtml('All versions') + TRL_STATUS_WORDS.map(s => '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + '"'
-            + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(s) + '</button>').join('');
+            + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(s) + '</button>').join('')
+            + (cardSteps ? _calStatusMenuTitleHtml('Then, for the card') + cardSteps : '');
+        menu.classList.add('trl-strip-pop');
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 200), menuH = menu.offsetHeight, gap = 5;
@@ -1585,6 +1607,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ? Math.max(10, Math.min(rect.bottom + gap, window.innerHeight - menuH - 10))
             : Math.max(10, rect.top - menuH - gap)) + 'px';
         menu.style.minWidth = '200px';
+        btn.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key, comp: 'trial', el: menu, triggerEl: btn });
     }

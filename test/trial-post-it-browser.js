@@ -126,6 +126,8 @@ const CORS = { 'access-control-allow-origin': '*' };
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
 
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip carries the Set all control and nothing scrolls sideways`);
+
     // 1. p_t2 (a version not approved): Post it is there, greyed, with the reason.
     let r;
     if (w > 600) {
@@ -191,26 +193,31 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'bulk: the page never scrolls sideways');
     await page.close();
   }
-  // 5. Set all versions (Juan, 23 Nov 2026): one status on every part of every version, in one request.
+  // 5. Set all (Juan, 23 and 25 Nov 2026): a visible control on the strip sets one status on every version, in one request,
+  //    and the same menu holds the card's own steps; where Schedule is greyed the strip menu offers Approve all versions.
   {
     fresh();
     const page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push('setall: ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t2"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
+    ok(!!(await page.$('.cal-card[data-pid="p_t2"] .trl-strip-top .trl-setall')), 'set all: the strip shows a visible Set all control next to the Trial label');
     const r = await stripRead(page, 'p_t2');
-    const sa = r.btns.find((b) => /^Set all versions/.test(b.t));
-    ok(sa && sa.on, 'set all: the strip menu offers Set all versions (' + r.btns.map((b) => b.t).join(', ') + ')');
-    await page.locator('.trl-strip-pop .trl-sbtn', { hasText: /^Set all versions/ }).last().click();
+    ok(r.btns.some((b) => b.t === 'Approve all versions' && b.on), 'set all: where Schedule is greyed for an unapproved version the strip menu offers Approve all versions (' + r.btns.map((b) => b.t + (b.on ? '' : '(off)')).join(', ') + ')');
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
+    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-top .trl-setall');
     await sleep(400);
-    const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => n.textContent.trim()));
-    ok(JSON.stringify(items) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: its menu is the version list up to Approved (' + items.join(', ') + ')');
+    const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => (n.querySelector('.trl-sbtn-t') || n).textContent.trim()));
+    ok(JSON.stringify(items.slice(0, 6)) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: the menu lists every version status (' + items.join(', ') + ')');
+    ok(JSON.stringify(items.slice(6)) === JSON.stringify(['Scheduled', 'On trial', 'Posted']) || JSON.stringify(items.slice(6)) === JSON.stringify(['Scheduled', 'Posted']), 'set all: and the card steps Scheduled, On trial, Posted below it (' + items.slice(6).join(', ') + ')');
+    const off = await page.$$eval('.cal-fld-status-menu .trl-sbtn', (ns) => ns.filter((n) => n.disabled).map((n) => n.querySelector('.trl-sbtn-t').textContent.trim()));
+    ok(off.includes('Scheduled') && off.includes('Posted'), 'set all: the card steps are greyed while a version is not approved (' + off.join(', ') + ')');
     await page.click('.cal-fld-status-menu .cal-fld-status-item.cal-fld-status-approved');
     await sleep(1500);
     const sent = T.calls.filter((c) => c.action === 'version_status_set');
     ok(sent.length === 1 && sent[0].all === true && sent[0].status === 'Approved' && sent[0].post_id === 'p_t2', 'set all: one request names all: true and Approved, not one per part (' + sent.length + ')');
     ok(T.by.p_t2.versions.every((v) => v.status === 'approved'), 'set all: every version of the card reads approved (' + T.by.p_t2.versions.map((v) => v.status).join(',') + ')');
     const r2 = await stripRead(page, 'p_t2');
-    ok(r2.btns.find((b) => b.t === 'Post it' && b.on), 'set all: Post it is on now that every version is approved (' + JSON.stringify(r2.btns) + ')');
+    ok(r2.btns.find((b) => b.t === 'Post it' && b.on) && !r2.btns.some((b) => b.t === 'Approve all versions'), 'set all: Post it is on and Approve all versions is gone now that every version is approved');
     await page.close();
   }
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
