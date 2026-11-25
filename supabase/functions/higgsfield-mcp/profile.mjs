@@ -71,7 +71,8 @@ export function profileProblems(p) {
     if (depth > DEPTH_MAX) { out.push(`${path} is nested too deep.`); return; }
     if (typeof v === "string") {
       if (v.length > TEXT_MAX) out.push(`${path} is longer than ${TEXT_MAX} characters.`);
-      if (MONEY.test(v)) out.push(`${path} mentions money; money never goes in a video profile.`);
+      const money = MONEY.exec(v);
+      if (money) out.push(`${path} mentions money (the words "${money[0].trim().slice(0, 40)}"); money never goes in a video profile. Reword it without that word and save again.`);
       if (SECRET.test(v)) out.push(`${path} looks like a password or key; leave it out.`);
     } else if (Array.isArray(v)) {
       if (v.length > LIST_MAX) out.push(`${path} has more than ${LIST_MAX} items.`);
