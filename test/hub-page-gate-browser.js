@@ -61,6 +61,15 @@ const none = () => ({ ok: true, generated_at: new Date().toISOString(), projects
       await r.ctx.close();
     }
     {
+      // SyncView's dark theme must not reach the Hub: it caused white text on white tiles and on the lime pill.
+      const h = await openHub(browser, hub.base, { bodies: { 'ads-hub-read': ads(), 'projects-hub-read': none() } }, ads);
+      await h.ctx.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
+      await h.page.goto(hub.base + '/hub/');
+      await h.page.waitForSelector('.ah-nav');
+      ok(await h.page.evaluate(() => document.documentElement.getAttribute('data-theme')) === null, 'a saved dark theme from SyncView does not turn the Hub dark');
+      await h.ctx.close();
+    }
+    {
       const root = path.join(__dirname, '..');
       const parts = fs.readdirSync(path.join(root, 'src/index')).filter(f => /ads-hub|projects-hub/.test(f));
       ok(parts.length === 0, 'no Ads Hub or Projects Hub fragment is left in the app');
