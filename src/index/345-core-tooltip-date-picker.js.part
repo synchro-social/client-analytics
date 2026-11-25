@@ -712,3 +712,23 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             open(chip);
         }, true);
     })();
+
+    /* Full title on hover. A card title that does not fit is cut off, and the only way to read
+       the rest was to open the card and scroll sideways. On hover, a title that is actually
+       cut gets its full text as a tooltip; a title that fits gets none. Works for the Calendar
+       and Samples cards (the editable title box, and the light resting copy of it), Production
+       cards and the Workload cards. */
+    (function setupTruncatedTitleHover() {
+        'use strict';
+        const SEL = '.cal-fld-name, .prod-card-title, .prod-title, .prod-parent-title, .wl-now-card-name, .workload-day-card-name, .workload-popover-item-title, .workload-weekend-row-title, .workload-day-card-chip-name';
+        document.addEventListener('mouseover', function (e) {
+            const t = e.target;
+            const el = t && t.closest ? t.closest(SEL) : null;
+            if (!el) return;
+            const text = ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? el.value : el.textContent) || '';
+            const cut = el.scrollWidth > el.clientWidth + 1;
+            if (cut && text.trim()) { if (el.getAttribute('title') !== text) el.setAttribute('title', text); }
+            else if (el.hasAttribute('title') && el.dataset.svCutTitle !== undefined) el.removeAttribute('title');
+            if (cut) el.dataset.svCutTitle = '1'; else delete el.dataset.svCutTitle;
+        }, true);
+    })();
