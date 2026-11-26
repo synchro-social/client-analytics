@@ -1003,7 +1003,11 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             const parsed = JSON.parse(text);
             // A JSON-shaped column that does not parse, or does not hold an
             // array, still holds SOMETHING a human can read.
-            return Array.isArray(parsed) ? parsed.length : 1;
+            // A note and its canonical twin are one note: the loader drops the
+            // twin, so counting it here made every such card look unread and held it.
+            return Array.isArray(parsed)
+                ? (typeof _prodDropCanonicalTwins === 'function' ? _prodDropCanonicalTwins(parsed) : parsed).length
+                : 1;
         } catch (_e) {
             return 1;
         }
