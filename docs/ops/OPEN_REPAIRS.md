@@ -37734,3 +37734,9 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Fixed (page only, no switch, ships to everyone):** the pill's own word is used, so part pills open on a version that is on trial or ended without a winner. They keep reading what the parts say (Approved), never Trial, after the end.
 - **Tests:** trial-post-it-browser section 7 (pills open and read right, both states); it fails without the fix.
 - **Not changed:** the server, the data, the strip (still says the trial ended; no restart button).
+
+## 756. [2026-11-26 UTC, BUILT, MR OPEN on GitLab (thread "Fix notes stuck on still loading")] Follow-up to 755: the unread-column check still counted a note and its twin as two
+
+- **Seen:** after 755 went live, the same card still held with greyed note buttons. The check that a stored column was fully read counted the raw stored rows (4) against the rows the loader kept (2, twins dropped) and called the column unread.
+- **Fix:** `_prodLegacyRawFieldCount` counts a note and its canonical twin once, the same rule the loader uses. `test/canonical-coverage-stale-twin.js` covers it (two cases added). No runtime flag.
+- **Lesson:** 755 was proven on the coverage test and the loader, not on the real card end to end; the live card was the test that caught it. Check the card on the real site before saying a notes fix is done.

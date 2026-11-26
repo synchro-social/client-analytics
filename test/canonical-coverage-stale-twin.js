@@ -23,7 +23,7 @@ function extract(name) {
   return SHIPPED.slice(start, end + 7);
 }
 const ctx = vm.createContext({});
-vm.runInContext(extract('_prodCommentProvenanceKey') + '\n' + extract('_prodCanonicalCoversLegacy') + '\n' + extract('_prodDropCanonicalTwins'), ctx);
+vm.runInContext(extract('_prodCommentProvenanceKey') + '\n' + extract('_prodCanonicalCoversLegacy') + '\n' + extract('_prodDropCanonicalTwins') + '\n' + extract('_prodLegacyRawFieldCount'), ctx);
 const covers = ctx._prodCanonicalCoversLegacy;
 
 const base = { body: 'Tweaks are on Frame.', author: 'Kasper', created_at: '2026-11-25T17:16:14.258+00:00' };
@@ -49,5 +49,9 @@ const mine2 = Object.assign({}, mine, { id: 'c_3' });
 ok(ids(drop([mine, mine2, twin])) === 'c_3,pc_1' || ids(drop([mine, mine2, twin])) === 'c_3,pc_1'.split(',').join(','), 'one canonical row absorbs only one identical plain row');
 const list = [mine, twin];
 ok(drop([twin]) !== undefined && drop(list) !== list, 'a changed list is a new array');
+// The unread-column check counts the stored rows: a note plus its twin is one row, not two.
+const raw = JSON.stringify([mine, twin]);
+ok(ctx._prodLegacyRawFieldCount(raw) === 1, 'a stored note and its twin count as one stored row (the card is not held as unread)');
+ok(ctx._prodLegacyRawFieldCount(JSON.stringify([mine, other])) === 2, 'two different stored notes count as two');
 if (failures) process.exit(1);
 console.log('canonical-coverage-stale-twin: all passed');
