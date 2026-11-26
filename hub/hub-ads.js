@@ -124,6 +124,12 @@
             a.start = mon; a.end = AH.addDays(mon, 6);
             out.push(a);
           }
+          // one campaign: do not draw the weeks before it started, keep at least four points
+          if (campaignId !== 'all') {
+            var first = 0; while (first < out.length && !out[first].spend) first++;
+            first = Math.min(Math.max(first - 1, 0), out.length - 4);
+            if (first > 0) out = out.slice(first);
+          }
           return out;
         };
         AH.lastCompleteWeek = function () {
@@ -212,8 +218,8 @@
             segs.forEach(function (sg) {
               sg.forEach(function (p) {
                 var isLast = p[2] === lastIdx && si === 0;
-                out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (isLast ? 5 : 3.5) + '" fill="' + (isLast ? 'var(--ah-lime)' : s.color) + '" stroke="' + s.color + '" stroke-width="' + (isLast ? 1.5 : 0) + '"><title>' +
-                  AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]])) + '</title></circle>';
+                out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (isLast ? 5 : 3.5) + '" fill="' + (isLast ? 'var(--ah-lime)' : s.color) + '" stroke="' + s.color + '" stroke-width="' + (isLast ? 1.5 : 0) + '"/>' +
+                  '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="12" fill="transparent"><title>' + AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]])) + '</title></circle>';
               });
             });
           });
@@ -407,14 +413,16 @@
             return (a > b ? 1 : a < b ? -1 : 0) * A.dir;
           });
           var tot = AH.sum(rows, null);
+          var kinds = {}; list.forEach(function (o) { kinds[D.campaigns[g[o.id][0].campaign_id].result_label] = 1; });
+          var mixed = Object.keys(kinds).length > 1;   // bookings and page views must never be added together
           var h = '<div class="scroll"><table><thead><tr>' + cols.map(function (c) {
             return '<th data-act="sort" data-id="' + c[0] + '" class="' + (c[0] === sc[0] ? 'sorted' : '') + '">' + c[1] + (c[0] === sc[0] ? (A.dir < 0 ? ' ▼' : ' ▲') : '') + '</th>';
           }).join('') + '</tr></thead><tbody>';
           list.forEach(function (o) {
-            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" title="' + AH.esc(o.name) + '">' + AH.esc(o.name) + (o.sub ? '<div class="sub">' + AH.esc(o.sub) + '</div>' : '') + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td></tr>';
+            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" title="' + AH.esc(o.name) + '">' + AH.esc(o.name) + (o.sub ? '<div class="sub">' + AH.esc(o.sub) + '</div>' : '') + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + (mixed ? '<div class="sub">' + AH.esc(D.campaigns[g[o.id][0].campaign_id].result_label) + '</div>' : '') + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td></tr>';
           });
           if (!list.length) h += '<tr><td colspan="8" style="text-align:center;color:var(--ah-mute);padding:24px">Nothing spent in this period.</td></tr>';
-          else h += '<tr class="tot"><td>Total</td><td></td><td class="ah-num">' + AH.money(tot.spend) + '</td><td class="ah-num">' + AH.int(tot.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(tot)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(tot)) + '</td><td class="ah-num">' + AH.int(tot.results) + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(tot)) + '</td></tr>';
+          else h += '<tr class="tot"><td>Total</td><td></td><td class="ah-num">' + AH.money(tot.spend) + '</td><td class="ah-num">' + AH.int(tot.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(tot)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(tot)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.int(tot.results)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.money(AH.derived.cpr(tot))) + '</td></tr>';
           return h + '</tbody></table></div>';
         };
         AH.pageAnalysis = function () {
@@ -494,7 +502,7 @@
           var by = {}; rows.forEach(function (r) { by[r.date] = AH.sum([r], label); });
           var z = AH.blank();
           var h = '<div class="panel" style="position:relative"><button class="x" data-act="close" aria-label="Close">×</button><h2>' + AH.esc(ent.name) + '</h2>';
-          h += '<div style="color:var(--ah-mute);font-size:12px">' + AH.esc(type === 'campaign' ? 'Campaign' : type === 'adset' ? 'Ad set in ' + D.campaigns[ent.campaign_id].name : 'Ad in ' + D.adsets[ent.adset_id].name) + '</div>';
+          h += '<div style="color:var(--ah-mute);font-size:12px">' + AH.esc(type === 'campaign' ? 'Campaign' : type === 'adset' ? 'Ad set in ' + D.campaigns[ent.campaign_id].name : 'Ad in ' + (D.campaigns[ent.campaign_id] ? D.campaigns[ent.campaign_id].name : 'an unknown campaign')) + '</div>';
           if (type === 'ad') h += ent.thumb ? '<img class="pv" src="' + AH.esc(ent.thumb) + '" alt="Creative preview">' : '<div class="ph">No preview image saved for this ad yet</div>';
           h += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);margin-top:10px">';
           [['Spend', AH.money(a.spend)], ['Results', AH.int(a.results) + ' <span style="font-size:12px;font-weight:400">' + AH.esc(label) + '</span>'], ['Cost per result', AH.money(AH.derived.cpr(a))], ['CTR', AH.pct(AH.derived.ctr(a))], ['CPC', AH.money(AH.derived.cpc(a))], ['Link clicks', AH.int(a.link_clicks)]].forEach(function (t) {

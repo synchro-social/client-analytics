@@ -15,9 +15,9 @@
         .ah .stamps .stale { color:var(--ah-red); font-weight:700 }
         .ah .chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:0 0 12px }
         .ah .chip { border:1.5px solid transparent; background:var(--ah-card); color:var(--ah-ink); border-radius:999px; padding:8px 14px; font:500 13px var(--body); cursor:pointer; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-        .ah .chip.on { border-color:var(--ah-ink); background:var(--ah-card) }
-        .ah .chip.all { background:var(--ah-lime); font-weight:600 }
-        .ah .chip.all.on { border-color:var(--ah-lime) }
+        .ah .chip.on { border-color:var(--ah-ink); background:var(--ah-lime) }
+        .ah .chip.all { font-weight:600 }
+        .ah .chip.all.on { background:var(--ah-lime); border-color:var(--ah-lime) }
         .ah .chip .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; background:#aaa }
         .ah .chip .dot.act { background:#1fa64a }
         .ah .card { background:var(--ah-card); border-radius:3px; padding:12px 14px; margin-bottom:14px }
@@ -56,7 +56,7 @@
         .ah .name { max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
         .ah .toggle { display:inline-flex; gap:4px }
         .ah .toggle button { border:1.5px solid transparent; background:var(--ah-tile); padding:5px 10px; font:500 12px var(--body); cursor:pointer; border-radius:2px }
-        .ah .toggle button.on { border-color:var(--ah-ink); background:var(--ah-card) }
+        .ah .toggle button.on { border-color:var(--ah-ink); background:var(--ah-lime) }
         .ah .toggle button[disabled] { opacity:.4; cursor:not-allowed }
         .ah .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:14px }
         .ah .grid .card { margin:0 }
