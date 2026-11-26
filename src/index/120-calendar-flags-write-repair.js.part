@@ -1165,7 +1165,15 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         return twins.length === 1 ? String(twins[0].id) : ref;
     }
     function _prodCanonicalCoversLegacy(canonicalRows, legacyRows) {
-        const legacy = Array.isArray(legacyRows) ? legacyRows : [];
+        /* A row already marked canonical came FROM the thread the server holds,
+           so it is never a legacy message that could be lost. Counting it made a
+           card stuck for good once a stale copy of the browser's own note (id c_...)
+           had been saved back beside its canonical twin (id pc_...): the stored
+           list then held two rows per note, the thread held one, the multiset
+           test below failed, and the card stayed on "legacy_retained" with every
+           note button greyed out as "Notes are still loading" (one client card,
+           25 Nov 2026; 11 cards). Only the non-canonical rows are tested. */
+        const legacy = (Array.isArray(legacyRows) ? legacyRows : []).filter(row => !(row && row.canonical === true));
         if (!legacy.length) return true;
         const canonical = Array.isArray(canonicalRows) ? canonicalRows : [];
         if (!canonical.length) return false;
@@ -1183,6 +1191,37 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             available.set(key, remaining - 1);
         }
         return true;
+    }
+    /* Drops the browser's own copy of a note when the stored list also holds its
+       canonical twin (same words, author and time). Saving a card after a note
+       action writes the server's twin (id pc_...) into the stored list, and the
+       server keeps any id it already has, so the original (id c_...) stays beside
+       it: two rows per note. Every read of a stored list and every merge goes
+       through here, so the pair is one note wherever it is shown, counted or
+       saved again. Counted as a multiset, like the coverage test: one canonical
+       row absorbs one plain row. A canonical row's own state wins, because the
+       server thread is the authority. */
+    function _prodDropCanonicalTwins(rows) {
+        if (!Array.isArray(rows) || rows.length < 2) return rows;
+        const available = new Map();
+        for (const row of rows) {
+            if (row && row.canonical === true) {
+                const key = _prodCommentProvenanceKey(row);
+                available.set(key, (available.get(key) || 0) + 1);
+            }
+        }
+        if (!available.size) return rows;
+        let dropped = false;
+        const kept = rows.filter(row => {
+            if (!row || row.canonical === true) return true;
+            const key = _prodCommentProvenanceKey(row);
+            const left = available.get(key) || 0;
+            if (left <= 0) return true;
+            available.set(key, left - 1);
+            dropped = true;
+            return false;
+        });
+        return dropped ? kept : rows;
     }
     /* Reads the crosswalk columns the anon role is granted on `deliverables`
        (id, client_slug, team, origin, card_id — the same five the F42 exporter
@@ -3929,7 +3968,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         if (Array.isArray(direct)) {
             const kept = direct.filter(c => c && c.id);
             _prodMarkLegacyReadIncomplete(post, component, kept.length !== direct.length);
-            return kept;
+            return typeof _prodDropCanonicalTwins === 'function' ? _prodDropCanonicalTwins(kept) : kept;
         }
         const raw = String((post && post[fieldName] != null) ? post[fieldName] : '').trim();
         const consumed = (raw && raw.startsWith('[')) ? raw : '';
@@ -3944,7 +3983,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
                     // read is incomplete, not empty. Cleared on a clean read so
                     // a repaired column stops holding the card.
                     _prodMarkLegacyReadIncomplete(post, component, kept.length !== parsed.length);
-                    return kept;
+                    return typeof _prodDropCanonicalTwins === 'function' ? _prodDropCanonicalTwins(kept) : kept;
                 }
                 // JSON-shaped but not an array: nothing is loaded, yet the
                 // column holds readable text.
@@ -3990,7 +4029,7 @@ export {
   _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown,
   _calCapOriginMark, _calUnionCommentCell, _calUpsertFetch, _calUpsertFetchPinned, _calUpsertHeaders,
   _clientCommentGatewayOn, _kasperUrgentPingOn, _kasperUrgentPingOnLive,
-  _prodCanonicalCoversLegacy, _prodServerParentRef, _prodCardBindingToken, _prodCommentAddRoutesLegacy,
+  _prodCanonicalCoversLegacy, _prodDropCanonicalTwins, _prodServerParentRef, _prodCardBindingToken, _prodCommentAddRoutesLegacy,
   _prodCrosswalkVerdict, _prodLegacyReadIncomplete, _prodLegacyUnrepresentableState,
   _prodMarkLegacyReadIncomplete, _prodResolveCardCrosswalk, _prodRootAudienceClientRows,
   _prodStripEphemeralCanonicalPosts, 
