@@ -177,6 +177,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(/rpc\("pfm_account_link_key_ok", \{ p_key: given \}\)/.test(fn) && /data === true/.test(fn.slice(fn.indexOf('async function scheduledCaller'), fn.indexOf('async function fetchAccountPage')))
     && !/PFM_ACCOUNT_LINK_KEY/.test(fn), 'the timer key is checked by the database against Vault (the only copy); the function reads no secret of its own');
   ok(serve.indexOf('adminMember(') < serve.indexOf('action === "pfm_accounts_sync") return await pfmAccountsSync(supabase, body, member)'), 'from the page, the action needs an active admin member');
+  const smmBranch = serve.slice(serve.indexOf('if (!admin && smmRead) {'), serve.indexOf('if (!admin) {'));
+  ok(/authorizeStaffKey\(staffKey, \["admin", "smm"\]\)/.test(serve) && /action !== "pfm_account_choices"\) return json\(\{ ok: false, error: "unauthorized" \}, 403\)/.test(smmBranch) && !/pfm_account_pick|adminMember|assignManager/.test(smmBranch),
+    'an SMM key can read the account list (pfm_account_choices) and nothing else');
   const fetcher = fn.slice(fn.indexOf('async function fetchAccountPage'), fn.indexOf('async function pfmAccountsSync'));
   ok(!/console\./.test(fetcher) && !/JSON\.stringify/.test(fetcher), 'the raw account list is never logged or re-serialised');
   const sync = fn.slice(fn.indexOf('async function pfmAccountsSync'), fn.indexOf('const MANAGER_SLUG'));
