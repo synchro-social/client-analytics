@@ -37740,3 +37740,10 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Seen:** after 755 went live, the same card still held with greyed note buttons. The check that a stored column was fully read counted the raw stored rows (4) against the rows the loader kept (2, twins dropped) and called the column unread.
 - **Fix:** `_prodLegacyRawFieldCount` counts a note and its canonical twin once, the same rule the loader uses. `test/canonical-coverage-stale-twin.js` covers it (two cases added). No runtime flag.
 - **Lesson:** 755 was proven on the coverage test and the loader, not on the real card end to end; the live card was the test that caught it. Check the card on the real site before saying a notes fix is done.
+
+## 759. [2026-11-26 UTC, BUILT, MR OPEN on GitLab (thread "Make the calendar lag-free")] Calendar Sheet: the wheel stopped moving the cards while a field sat under the pointer
+
+- Seen: with Sheet fit on, scrolling the Sheet with a plain mouse wheel "hangs for a second or two" although the page never froze (owner's own 60 s of scrolling recorded: 832 wheel moves, one frame gap of 136 ms, no long task over 100 ms).
+- Cause: `_calSheetFitWheel` (fragment 160) left the wheel alone whenever the pointer was over any `input` or `select`. A Sheet with 105 cards has 525 such fields; each time one slid under the resting pointer, the wheel did nothing until the pointer moved off it. Reproduced on the live page: wheel over a card's name field moved the cards 0 px, over the thumbnail 300 px.
+- Fix: only the field that has the focus keeps the wheel. A field the pointer merely rests on lets the cards move.
+- Proof: test/calendar-sheet-fit-window-browser.js gains the place "field" (plain wheel, Shift+wheel and sideways wheel over a card's name field); 2 checks fail on the old code, 266 pass on the new.

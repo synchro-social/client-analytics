@@ -1332,7 +1332,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const main = document.getElementById('mainWrap');
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
         if (!view || !main || !t || !main.contains(t)) return;
-        if (t.closest('input, select, [contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), .cal-preview-overlay, .cal-prompt-overlay')) return;
+        // A field the pointer merely rests on must not swallow the wheel (the Sheet sat still for a second or two while
+        // one passed under the pointer); only the field being typed in keeps it.
+        const fld = t.closest('input, select');
+        if (fld && fld === document.activeElement) return;
+        if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), .cal-preview-overlay, .cal-prompt-overlay')) return;
         const strip = view.querySelector('#calStrip');
         if (!strip) return;
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1;
