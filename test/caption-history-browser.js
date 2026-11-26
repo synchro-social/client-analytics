@@ -146,7 +146,7 @@ async function shot(page, name) {
 }
 async function waitFor(fn, ms) { const end = Date.now() + (ms || 15000); while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; }
 const histBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-hist-open`;
-const redoBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-redo-open:not(.cal-cap-hist-open)`;
+const redoBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)`;
 const capSel = pid => `.cal-card[data-pid="${pid}"] textarea[data-fld="caption"]`;
 const captionOf = (page, pid) => page.evaluate(s => (document.querySelector(s) || {}).value || '', capSel(pid));
 const modalText = page => page.evaluate(() => (document.querySelector('#calPromptModal') || {}).innerText || '');
