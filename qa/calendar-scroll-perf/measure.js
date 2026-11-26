@@ -147,7 +147,7 @@ async function measure(browser, origin, n) {
     worstMs: Math.round(pick('worst')), styleMs: Math.round(pick('style')), layoutMs: Math.round(pick('layout')), scriptMs: Math.round(pick('script')), busyMs: Math.round(pick('task')) };
 }
 
-module.exports = { openSheet, cards, NAME };
+module.exports = { openSheet, cards, NAME, usePhoto: jpeg => { PHOTO = jpeg; } };
 if (require.main === module) (async () => {
   const server = await serveStatic();
   const browser = await chromium.launch();

@@ -251,6 +251,7 @@ async function pointAt(page, where) {
     if (where === 'card') { const r = box(card.querySelector('.cal-card-body')); return { x: r.left + r.width / 2, y: r.top + 60 }; }
     if (where === 'between') { const a = box(card), b = box(next); return { x: (a.right + b.left) / 2, y: a.top + 120 }; }
     if (where === 'caption') { const r = box(card.querySelector('textarea.cal-fld-cap')); return { x: r.left + 20, y: r.top + 12 }; }
+    if (where === 'field') { const r = box(card.querySelector('input.cal-fld-name')); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     if (where === 'toolbar') { const r = box(document.querySelector('#calView .cal-toolbar')); return { x: r.left + r.width * 0.45, y: r.top + 4 }; }
     if (where === 'empty') { const r = box(strip); return { x: r.right - 8, y: r.top + 80 }; }
     return null;
@@ -285,7 +286,7 @@ async function wheelCases(engineName, browser, origin) {
     const { ctx, page } = await staffPage(browser, origin, { flag: { staff: [ME] }, zoom: 'xs', viewport: { width: w, height: h }, reduced: true });
     const r = await page.evaluate(fitReport);
     expect(r.pageH <= r.inner, `${L}: nothing scrolls up or down`);
-    for (const where of ['card', 'between', 'caption', 'empty', 'toolbar']) {
+    for (const where of ['card', 'between', 'caption', 'field', 'empty', 'toolbar']) {
       await page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 300; });
       const before = await stripLeft(page);
       await realWheel(page, where, 120, 0);
