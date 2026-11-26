@@ -2,11 +2,11 @@
 'use strict';
 /* global CAL_SUPABASE_URL, _syncviewEfHeaders */
     // Projects section of the Hub page (/hub). Reads projects-hub-read (admin role key) and draws
-    // two pages (This week, Projects) from whatever rows exist. Nothing about a project is written here: a new
+    // one page (Projects) from whatever rows exist. Nothing about a project is written here: a new
     // project, status word or labelled field in the tables just shows up. It never writes anything.
     var PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
     window.SvHubProjects = (function () {
-        var PH = { data: null, error: '', state: { page: 'week', priority: 'all', open: {}, minorOpen: false } };
+        var PH = { data: null, error: '', state: { page: 'projects', priority: 'all', open: {}, minorOpen: false } };
         var GOOD = ['active', 'on track', 'in progress', 'live', 'running', 'going well', 'started'];
         var AMBER = ['waiting', 'at risk', 'needs attention'];
         var RED = ['blocked', 'stuck', 'late', 'overdue'];
@@ -124,26 +124,6 @@
           return '<div class="card"><div class="card-h"><span>' + PH.esc(title) + ' (' + list.length + ')</span></div>' +
             (list.length ? list.map(PH.line).join('') : '<p class="note">' + PH.esc(empty) + '</p>') + '</div>';
         };
-        PH.shippedThisWeek = function () {
-          var mon = PH.weekStart(PH.today());
-          return PH.data.projects.filter(function (p) { return PH.isDoneProject(p) && p.done_at && PH.localDay(p.done_at) >= mon; });
-        };
-
-        PH.pageWeek = function () {
-          var D = PH.data, today = PH.today(), mon = PH.weekStart(today), sun = PH.addDays(mon, 6);
-          var live = D.projects.filter(function (p) { return p.importance !== 'minor' && !PH.isDoneProject(p); });
-          var late = live.filter(PH.overdue);
-          var dueWeek = live.filter(function (p) { return p.due_date && p.due_date >= today && p.due_date <= sun; });
-          var waiting = live.filter(function (p) { return p.waiting_on; });
-          var shipped = PH.shippedThisWeek();
-          var h = PH.header('This week', PH.short(mon) + ' to ' + PH.short(sun));
-          h += PH.group('Overdue', PH.sorted(late), 'Nothing late');
-          h += PH.group('Due this week', PH.sorted(dueWeek), 'Nothing due');
-          h += PH.group('Waiting on others', PH.sorted(waiting), 'Nothing waiting');
-          h += PH.group('Shipped this week', shipped, 'Nothing yet');
-          return h;
-        };
-
         PH.chips = function () {
           var S = PH.state, h = '<div class="chips">';
           [['all', 'All'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].forEach(function (c) {
@@ -164,9 +144,8 @@
           return h;
         };
 
-        var PAGES = { week: ['pageWeek', 'This week'], projects: ['pageProjects', 'Projects'] };
+        var PAGES = { projects: ['pageProjects', 'Projects'] };
         var ICONS = {
-            week: '<svg viewBox="0 0 16 16"><path d="M2 3h12v11H2zM2 6.5h12M5 1.5v3M11 1.5v3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
             projects: '<svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>'
         };
         var loading = false;

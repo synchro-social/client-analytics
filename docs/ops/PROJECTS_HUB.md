@@ -14,7 +14,7 @@ Locked to `service_role`; no browser role can read or write them. RLS is on.
 
 - Every key in a row's `details` object is shown as a labelled line. An `https://` value becomes a link; anything else is plain text.
 - `status` words `active`, `on track`, `in progress`, `live`, `running` show green; `blocked`, `at risk`, `waiting`, `stuck` show red; every other word is grey. Any word works, and it also becomes a filter chip.
-- A task is finished when its status is `done`, `completed`, `complete`, `closed` or `shipped`, or when `done_at` is set. Set `done_at` when finishing a task so it shows under Done this week.
+- A task is finished when its status is `done`, `completed`, `complete`, `closed` or `shipped`, or when `done_at` is set. Set `done_at` when finishing a task.
 - A project with no update (and no edit) for 7 days gets a "quiet" mark unless its status is done, paused, on hold, idea, someday or backlog. This is what keeps the page honest: stale items show up instead of hiding.
 - Retire a project with `archived = true`; do not delete it. Writing an update does not bump the project row, but the page reads the newest of the project's own edit time and its latest update.
 
@@ -39,5 +39,5 @@ insert into projects_hub_tasks (project_id, title, due_date) values ('<project i
 - `importance = 'major'` is the main list (Big picture). `minor` goes in a collapsed Minor section. A project is major only if it is a big-picture project: a system or dashboard being built, a team or role change, a budget or plan decision, an account or tool problem. One post, one client task or one photo request is minor.
 - The row shows only the name, status, who it waits on, the due date and the `Next step` detail, so write those as 2 to 6 words. The summary, owner, other details, tasks and updates show only after a click.
 - Status colours: green for active and in progress; amber for waiting, at risk; red for blocked, stuck and overdue (a project past its due date shows a red overdue pill); grey for everything else (not started, parked).
-- Filter by priority. This week lists overdue, due this week, waiting on others and shipped this week (set `done_at`), for major projects only.
+- Filter by priority (High, Medium, Low; needs the deployed `projects-hub-read` that returns `priority`). There is no This week page and no Sign out button (removed 26 Nov 2026).
 - The migration is additive. The read function works before and after it is applied (new fields just come back empty), so there is no required order.

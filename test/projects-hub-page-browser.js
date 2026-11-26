@@ -63,7 +63,7 @@ async function contrast(page, selector) {
 
 async function open(browser, opts) {
   const h = await openHub(browser, BASE, Object.assign({ reader: 'projects-hub-read' }, opts), reply);
-  await h.page.goto(BASE + '/hub/#projects/week');
+  await h.page.goto(BASE + '/hub/#projects/projects');
   await h.page.waitForSelector('.ah-main h1, .ah-main .err, .ah-gate', { timeout: 5000 });
   return h;
 }
@@ -74,17 +74,10 @@ async function open(browser, opts) {
   try {
     {
       const { ctx, page, errors, state } = await open(browser, {});
-      if (process.env.PH_SHOTS) await page.screenshot({ path: process.env.PH_SHOTS + '/week.png', fullPage: true });
-      ok(/THIS WEEK/i.test(await page.locator('.ah-main h1').innerText()), 'This week is the first page');
-      const cards = await page.locator('.card').allInnerTexts();
-      ok(cards.some(c => c.startsWith('OVERDUE (1)') && c.includes('Project <b>one</b>')), 'the project past its date is under Overdue');
-      ok(cards.some(c => c.startsWith('DUE THIS WEEK (1)') && c.includes('Project two')), 'the project due this week is listed');
-      ok(cards.some(c => c.startsWith('WAITING ON OTHERS (1)') && c.includes('Kasper')), 'Waiting on others shows who it waits on');
-      ok(cards.some(c => c.startsWith('SHIPPED THIS WEEK (1)') && c.includes('Shipped one') && !c.includes('long ago')), 'only what shipped this week is under Shipped');
-      ok(!cards.some(c => c.includes('Minor thing')), 'minor projects stay off This week');
-      ok(await page.locator('.ah-main').innerText().then(t => !t.includes('Newest update') && !t.includes('Long summary')), 'no long text on This week');
+      ok(/PROJECTS/i.test(await page.locator('.ah-main h1').innerText()), 'Projects is the first page');
       ok(/Read /.test(await page.locator('.stamp').innerText()), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
+      ok(await page.locator('.ah-nav', { hasText: 'This week' }).count() === 0, 'there is no This week page');
 
       await page.locator('.ah-nav', { hasText: 'Projects' }).click();
       ok(await page.locator('.ph-row').count() === 4, 'Projects shows three big ones plus the one minor row in its section');
@@ -135,15 +128,13 @@ async function open(browser, opts) {
     }
     {
       const e = await open(browser, { body: reply({ projects: [], tasks: [] }) });
-      ok((await e.page.locator('.ah-main').innerText()).toLowerCase().includes('nothing late'), 'an empty week reads as empty, not broken');
-      await e.page.locator('.ah-nav', { hasText: 'Projects' }).click();
       ok((await e.page.locator('.ah-main').innerText()).toLowerCase().includes('no projects yet'), 'no projects shows a plain note');
       await e.ctx.close();
       const r = await open(browser, { status: 403, body: { ok: false, error: 'forbidden' } });
       ok((await r.page.locator('.ah-main .err').innerText()).includes('admin keys only'), 'a non-admin key gets the admin only message');
       await r.ctx.close();
       const ph = await open(browser, { viewport: { width: 390, height: 800 } });
-      for (const name of ['This week', 'Projects']) {
+      for (const name of ['Projects']) {
         await ph.page.locator('.ah-nav', { hasText: name }).click();
         const overflow = await ph.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         ok(overflow <= 1, 'phone width: ' + name + ' has no sideways page scroll (' + overflow + 'px)');
