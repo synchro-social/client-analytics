@@ -488,6 +488,9 @@ jobs:
           Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js
           One shared client follows the client tabs; team tabs and client links ignore it|node docs/syncview-design/tests/shared-client-browser.js
           Urgent ping uses the stamp the database holds, and a refused ping can be refreshed|node docs/syncview-design/tests/urgent-ping-fresh-round-browser.js
+          Hub page gate: staff-only, signed-out and non-admin visitors see nothing (mocked)|node test/hub-page-gate-browser.js
+          Ads Hub page: Insights, Dashboard, Analysis and Ads read the local answers (mocked)|node test/ads-hub-page-browser.js
+          Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
           Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js

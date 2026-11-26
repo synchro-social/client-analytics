@@ -641,6 +641,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         for (const c of settable) {
             const key = c + '_status';
             if (_calNormStatus(post[key] || '') === status) continue;
+            /* The gate again, here where the status is written: Set all to filters by it first (so its
+               confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
+            if (_calReviewBlockReason(post, c, status)) continue;
             _calNoteEditBase(pid, key, post[key]);
             post[key] = status;
             staged[key] = status;
