@@ -92,7 +92,10 @@ ok(!/_calCompHasContent/.test(kasper),
    an automatic router and an approve-onward that both target Kasper Approval,
    which is the likelier source of cards arriving stranded without anyone
    choosing to send them. */
-const WRITERS = ['_calStatusPick', '_calSetAllStatus', '_calApplyAutoStatus', '_calReviewApplyApprove'];
+/* Set all to stages through _calSetAllStage (shared with the bulk Post it), so the stager is the writer now;
+   _calSetAllStatus still filters by the gate first and is asserted separately just below. */
+const WRITERS = ['_calStatusPick', '_calSetAllStage', '_calApplyAutoStatus', '_calReviewApplyApprove'];
+ok(/_calReviewBlockReason/.test(stripNonCode(extractFunction(INDEX, '_calSetAllStatus'))), '_calSetAllStatus filters by the gate before it asks _calSetAllStage to write');
 for (const fn of WRITERS) {
   const src = stripNonCode(extractFunction(INDEX, fn));
   ok(/_calReviewBlockReason/.test(src), fn + ' consults the gate before writing a component status');
@@ -363,7 +366,7 @@ while ((am = anyFn.exec(code))) {
   if (writes) allWriters.add(am[1]);
 }
 const GATED = {
-  _calStatusPick: '_calReviewBlockReason', _calSetAllStatus: '_calReviewBlockReason',
+  _calStatusPick: '_calReviewBlockReason', _calSetAllStage: '_calReviewBlockReason',
   _calApplyAutoStatus: '_calReviewBlockReason', _calReviewApplyApprove: '_calReviewBlockReason',
   _kasperApproveComp: '_calReviewBlockReason',
   _sxrStatusPick: '_sxrReviewBlockReason', _sxrSetAllStatus: '_sxrReviewBlockReason',
