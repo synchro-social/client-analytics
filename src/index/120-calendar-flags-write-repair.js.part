@@ -1165,7 +1165,15 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         return twins.length === 1 ? String(twins[0].id) : ref;
     }
     function _prodCanonicalCoversLegacy(canonicalRows, legacyRows) {
-        const legacy = Array.isArray(legacyRows) ? legacyRows : [];
+        /* A row already marked canonical came FROM the thread the server holds,
+           so it is never a legacy message that could be lost. Counting it made a
+           card stuck for good once a stale copy of the browser's own note (id c_...)
+           had been saved back beside its canonical twin (id pc_...): the stored
+           list then held two rows per note, the thread held one, the multiset
+           test below failed, and the card stayed on "legacy_retained" with every
+           note button greyed out as "Notes are still loading" (one client card,
+           25 Nov 2026; 11 cards). Only the non-canonical rows are tested. */
+        const legacy = (Array.isArray(legacyRows) ? legacyRows : []).filter(row => !(row && row.canonical === true));
         if (!legacy.length) return true;
         const canonical = Array.isArray(canonicalRows) ? canonicalRows : [];
         if (!canonical.length) return false;
