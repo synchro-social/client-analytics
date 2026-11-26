@@ -116,7 +116,6 @@
         AH.weeks = function (campaignId, n) {
           var D = AH.data, rows = AH.forCampaign(campaignId), label = AH.resultLabel(campaignId);
           var last = AH.lastCompleteWeek();
-          if (AH.addDays(D.lastDate, -6) > last) last = AH.weekStart(D.lastDate);
           var out = [];
           for (var i = n - 1; i >= 0; i--) {
             var mon = AH.addDays(last, -7 * i);

@@ -3,7 +3,7 @@
 
 export const REPULL_DAYS = 8; // late-attributed results land in the trailing days
 export const WINDOW_DAYS = 30; // wide ranges can return zeros, so always pull in windows
-export const INSIGHT_FIELDS = 'date_start,ad_id,adset_id,campaign_id,spend,impressions,reach,inline_link_clicks,actions,video_play_actions,video_thruplay_watched_actions';
+export const INSIGHT_FIELDS = 'date_start,ad_id,adset_id,campaign_id,spend,impressions,reach,inline_link_clicks,actions,conversions,video_play_actions,video_thruplay_watched_actions';
 
 export class TokenError extends Error {}
 
@@ -26,7 +26,7 @@ export function resultSpec(adset) {
   if (goal === 'LANDING_PAGE_VIEWS') return ['Landing page views', ['landing_page_view', 'omni_landing_page_view']];
   if (po.custom_conversion_id) return ['Custom conversion', ['offsite_conversion.custom.' + po.custom_conversion_id]];
   const ev = String(po.custom_event_type || '').toLowerCase();
-  if (ev) return [ev.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) + ' events', ['offsite_conversion.fb_pixel_' + ev, 'omni_' + ev, ev + '_website']];
+  if (ev) return [ev.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) + ' events', [ev + '_website', 'offsite_conversion.fb_pixel_' + ev, 'omni_' + ev]];
   if (goal === 'LEAD_GENERATION' || goal === 'QUALITY_LEAD') return ['Leads', ['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead']];
   if (goal === 'LINK_CLICKS') return ['Link clicks', ['link_click']];
   return ['Results', ['link_click']];
@@ -38,7 +38,7 @@ export function dailyRow(r, typesByAdset) {
     spend: Math.round(num(r.spend) * 100) / 100,
     impressions: Math.round(num(r.impressions)), reach: Math.round(num(r.reach)),
     link_clicks: Math.round(num(r.inline_link_clicks)),
-    results: Math.round(actionValue(r.actions, typesByAdset[r.adset_id] || ['link_click'])),
+    results: Math.round(actionValue((r.actions || []).concat(r.conversions || []), typesByAdset[r.adset_id] || ['link_click'])),
     landing_page_views: Math.round(actionValue(r.actions, ['landing_page_view'])),
     video_plays: Math.round(actionValue(r.video_play_actions, ['video_view'])),
     thruplays: Math.round(actionValue(r.video_thruplay_watched_actions, ['video_view'])),

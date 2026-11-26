@@ -33,16 +33,14 @@ const none = () => ({ ok: true, generated_at: new Date().toISOString(), projects
       await h.page.click('#hubGate button.go');
       await h.page.waitForSelector('.ah-nav');
       ok(h.state.calls.verify === 1, 'the typed key was checked with the server');
-      ok(await h.page.locator('.ah-nav').count() === 6, 'the sidebar lists the four Ads pages and the two Projects pages');
+      ok(await h.page.locator('.ah-nav').count() === 5, 'the sidebar lists the four Ads pages and the one Projects page');
       ok(/Test Admin/.test(await h.page.locator('.ah-who').innerText()), 'the sidebar says who is signed in');
       await h.page.locator('.ah-nav', { hasText: 'Projects' }).click();
       ok((await h.page.evaluate(() => location.hash)) === '#projects/projects', 'the address remembers the page');
       await h.page.reload();
       await h.page.waitForSelector('.ah-nav.on');
       ok((await h.page.locator('.ah-nav.on').innerText()).trim() === 'Projects', 'a reload comes back to the same page');
-      await h.page.click('#hubOut');
-      await h.page.waitForSelector('#hubGate');
-      ok(await h.page.locator('.ah-nav').count() === 0, 'sign-out returns to the form');
+      ok(await h.page.locator('#hubOut').count() === 0, 'there is no sign-out button');
       ok(h.errors.length === 0, 'no page errors: ' + h.errors.join('; '));
       await h.ctx.close();
     }

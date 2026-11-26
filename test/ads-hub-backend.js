@@ -68,6 +68,10 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   ok(F.resultSpec({ optimization_goal: 'X', promoted_object: { custom_conversion_id: '77' } })[1][0] === 'offsite_conversion.custom.77', 'custom conversion goal');
   const row = F.dailyRow({ date_start: '2026-02-01', ad_id: 'a', adset_id: 's', campaign_id: 'c', spend: '3.456', impressions: '10', reach: '9', inline_link_clicks: '2', actions: [{ action_type: 'lead', value: '4' }, { action_type: 'landing_page_view', value: '5' }], video_play_actions: [{ action_type: 'video_view', value: '6' }] }, { s: ['lead'] });
   ok(row.spend === 3.46 && row.results === 4 && row.landing_page_views === 5 && row.video_plays === 6 && row.thruplays === 0, 'an insights row becomes a daily row');
+  const rowSch = F.dailyRow({ date_start: '2026-11-20', ad_id: 'a', adset_id: 's', campaign_id: 'c', spend: '9', impressions: '10', reach: '9', inline_link_clicks: '2', actions: [{ action_type: 'link_click', value: '2' }], conversions: [{ action_type: 'schedule_website', value: '2' }] }, { s: F.resultSpec({ optimization_goal: 'OFFSITE_CONVERSIONS', promoted_object: { custom_event_type: 'SCHEDULE' } })[1] });
+  ok(rowSch.results === 2, 'a Schedule result that Meta only reports in the conversions list is counted');
+  ok(F.INSIGHT_FIELDS.split(',').includes('conversions'), 'the insights pull asks for the conversions list');
+  ok(!/last = AH\.weekStart\(D\.lastDate\)/.test(require('fs').readFileSync(require('path').join(__dirname, '../hub/hub-ads.js'), 'utf8')), 'Insights never promotes the current part week to Last week');
   const w = F.windows(new Date('2026-01-01'), new Date('2026-03-15'));
   ok(w.length === 3 && F.iso(w[0][1]) === '2026-01-30' && F.iso(w[2][1]) === '2026-03-15', 'long ranges are pulled in 30 day windows');
 

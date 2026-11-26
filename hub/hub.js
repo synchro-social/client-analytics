@@ -98,16 +98,12 @@ function _syncviewEfHeaders(headers, url) {
       }).join('');
     }).join('');
     root.innerHTML = '<div class="ah-shell"><nav class="ah-side" aria-label="Hub"><div class="ah-logo"><span>SYNC</span><span class="ah-logo-sub">HUB</span></div>' + nav +
-      '<div class="ah-who">' + esc(SV_HUB_VERIFIED.member.name) + '<br><button type="button" id="hubOut">Sign out</button></div></nav>' +
+      '<div class="ah-who">' + esc(SV_HUB_VERIFIED.member.name) + '</div></nav>' +
       '<div class="ah-content" id="hubContent"></div></div>';
     root.querySelector('.ah-side').addEventListener('click', function (e) {
       var b = e.target.closest('.ah-nav');
       if (!b) return;
       go(b.dataset.sec, b.dataset.id, true);
-    });
-    root.querySelector('#hubOut').addEventListener('click', function () {
-      forgetOwn(); SV_HUB_VERIFIED = null;
-      gate('Signed out of this page. You stay signed in to SyncView.');
     });
     var at = parseHash();
     go(at.sec, at.page, false);
