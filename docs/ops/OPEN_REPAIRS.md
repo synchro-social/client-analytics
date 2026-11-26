@@ -37762,4 +37762,5 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - Ads: ads that never delivered are hidden behind one "Show N that never ran" button; the filter is by campaign instead of a list of 24 ad set names.
 - Projects: the status word is not repeated when the row already says "Waiting on X"; no priority chip on the row (the filter does that).
 - Phone: the four menu items fit without sideways scrolling.
+- Second pass: the details drawer stops at the last day an ad ran (it drew 15 flat zero days) and hides the empty Results line; Dashboard lost the "correlation with spend" note; the Insights footnote is one line; opened Projects rows no longer repeat Next step or the project name on each task, and show open tasks before done ones; phone: Ads filter no longer wider than the screen, Analysis drops the Status column and shortens names so Spend is visible, campaign chips scroll in one row; Active filter with nothing running says so.
 - Proof: ads-hub-page-browser (53 checks), projects-hub-page-browser, hub-page-gate-browser all pass; screenshots before and after on real numbers.

@@ -303,7 +303,7 @@
           h += '<div class="bigrow"><div class="big">' + m.f(m.g(cur)) + '</div><span class="chart-cap">' + AH.esc(m.l) + ' by week, ' + AH.esc(cid === 'all' ? 'all campaigns' : D.campaigns[cid].name) + '</span></div>';
           h += '<div class="ah-chartwrap">' + AH.line({ labels: wks.map(function (a) { return 'wk ' + AH.short(a.start); }), series: series, aria: m.l + ' by week' }) + '</div>';
           h += '<div class="chart-cap"><span>wk ' + AH.short(wks[0].start) + '</span><span>wk ' + AH.short(cur.start) + '</span></div><div class="legend">' + legend + '</div>';
-          h += '<p class="note">Weeks run Monday to Sunday in the ad account time zone. Reach counts each person once per week. Results are what each campaign is built for, as Meta counts them.</p></div>';
+          h += '<p class="note">Weeks run Monday to Sunday. Results are what each campaign is built to get, as Meta counts them.</p></div>';
 
           var byAd = {};
           AH.inRange(rows, wk, wkEnd).forEach(function (r) { (byAd[r.ad_id] = byAd[r.ad_id] || []).push(r); });
@@ -357,10 +357,6 @@
             var series = [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
             h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: series, w: 420, h: 110, aria: m.l }) + '</div>';
             h += '<div class="chart-cap"><span>' + (ser[0] ? AH.esc(ser[0].label) : '') + '</span><span>' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
-            if (m.k === 'results' && gran === 'week') {
-              var w8 = AH.weeks(cid, 8), c = AH.correlation(w8.map(function (a) { return a.spend; }), w8.map(function (a) { return a.results; }));
-              h += '<p class="note" style="font-family:var(--mono);font-size:12px">Correlation with spend ' + (c == null ? AH.dash : c.toFixed(2)) + ' · 8 weeks</p>';
-            }
             if (m.k === 'results') h += '<p class="note" style="font-size:12px">' + AH.esc(label) + '</p>';
             h += '</div>';
           });
@@ -470,7 +466,7 @@
             if (!S.never && !ran[a.id]) return false;
             return S.adset === 'all' || a.campaign_id === S.adset;
           });
-          if (!ads.length) return h + '<div class="empty">No ads match this filter.</div>';
+          if (!ads.length) return h + '<div class="empty">' + (S.status === 'active' && S.adset === 'all' ? 'No ads are running right now.' : 'No ads match this filter.') + '</div>';
           h += '<div class="grid">';
           ads.forEach(function (ad) {
             var st = AH.adStats(ad), on = AH.isActive(ad.effective_status), c = D.campaigns[ad.campaign_id];
@@ -493,7 +489,8 @@
           var a = AH.sum(rows, label);
           var start = rows.length ? rows.reduce(function (m, r) { return r.date < m ? r.date : m; }, '9') : null;
           var days = [];
-          if (start) for (var d = start; d <= D.lastDate; d = AH.addDays(d, 1)) days.push(d);
+          var end = rows.length ? rows.reduce(function (m, r) { return r.date > m ? r.date : m; }, '0') : null;   // stop at the last day it ran, not at today
+          if (start) for (var d = start; d <= end; d = AH.addDays(d, 1)) days.push(d);
           var by = {}; rows.forEach(function (r) { by[r.date] = AH.sum([r], label); });
           var z = AH.blank();
           var h = '<div class="panel" style="position:relative"><button class="x" data-act="close" aria-label="Close">×</button><h2>' + AH.esc(ent.name) + '</h2>';
@@ -504,8 +501,8 @@
             h += '<div class="tile" style="cursor:default;min-height:0"><div class="l">' + t[0] + '</div><div class="v" style="font-size:20px">' + t[1] + '</div></div>';
           });
           h += '</div><div class="big" style="font-size:16px">Daily trend</div>';
-          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: 'var(--ah-ink)', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }], w: 460, h: 130 }) + '</div>';
-          h += '<div class="legend"><span><i style="background:var(--ah-ink)"></i>Spend</span><span><i style="background:var(--ah-navy)"></i>Results (own scale)</span></div>';
+          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: 'var(--ah-ink)', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }].filter(function (se, i) { return i === 0 || se.v.some(function (v) { return v > 0; }); }), w: 460, h: 130 }) + '</div>';
+          h += '<div class="legend"><span><i style="background:var(--ah-ink)"></i>Spend</span>' + (a.results ? '<span><i style="background:var(--ah-navy)"></i>Results (own scale)</span>' : '') + '</div>';
           h += '<p class="note">' + (days.length ? AH.short(days[0]) + ' to ' + AH.short(days[days.length - 1]) + ', all time.' : 'This one never spent money.') + '</p></div>';
           return h;
         };

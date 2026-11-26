@@ -51,7 +51,6 @@
         };
         PH.fields = function (details) {
           var keys = Object.keys(details || {}).filter(function (k) { return k !== 'Next step'; });
-          if (details && details['Next step'] != null) keys.unshift('Next step');
           if (!keys.length) return '';
           return '<dl class="ph-fields">' + keys.map(function (k) { return '<dt>' + PH.esc(k) + '</dt><dd>' + PH.value(details[k]) + '</dd>'; }).join('') + '</dl>';
         };
@@ -76,10 +75,10 @@
         };
 
         PH.projectName = function (id) { var p = PH.data.byId[id]; return p ? p.name : ''; };
-        PH.taskRow = function (t, flag) {
-          var proj = t.project_id ? PH.projectName(t.project_id) : '';
+        PH.taskRow = function (t, flag, inProject) {
+          var proj = !inProject && t.project_id ? PH.projectName(t.project_id) : '';
           return '<div class="top-ad"><div class="t"><div class="nm" title="' + PH.esc(t.title) + '">' + PH.esc(t.title) + '</div>' +
-            '<div class="note">' + PH.esc([proj, t.owner].filter(Boolean).join(' · ') || 'No project') + '</div></div>' +
+            '<div class="note">' + PH.esc([proj, t.owner].filter(Boolean).join(' · ') || (inProject ? '' : 'No project')) + '</div></div>' +
             '<div class="ah-num">' + (flag || '') + (t.due_date ? ' <span class="pill flat">' + PH.esc(PH.short(t.due_date)) + '</span>' : '') + '</div></div>';
         };
         PH.taskCard = function (title, tasks, flag, empty) {
@@ -107,13 +106,13 @@
             '<span class="ph-name">' + PH.esc(p.name) + '</span><span class="ph-chips">' + chips + '</span>' +
             (PH.next(p) ? '<span class="ph-next">' + PH.esc(PH.next(p)) + '</span>' : '') + '</button>';
           if (isOpen) {
-            var tasks = PH.data.tasks.filter(function (t) { return t.project_id === p.id; });
+            var tasks = PH.data.tasks.filter(function (t) { return t.project_id === p.id; }).sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0); });
             h += '<div class="ph-more">';
             if (p.summary) h += '<p class="ph-sum">' + PH.esc(p.summary) + '</p>';
             if (p.owner) h += '<div class="note">Owner: ' + PH.esc(p.owner) + '</div>';
             if (p.link && /^https?:\/\/[^\s"<>]+$/i.test(p.link)) h += '<div class="note"><a href="' + PH.esc(p.link) + '" target="_blank" rel="noopener noreferrer">Open link</a></div>';
             h += PH.fields(p.details);
-            if (tasks.length) h += '<div class="ph-sub">Tasks (' + tasks.length + ')</div>' + tasks.map(function (t) { return PH.taskRow(t, t.done ? '<span class="pill good">done</span>' : ''); }).join('');
+            if (tasks.length) h += '<div class="ph-sub">Tasks (' + tasks.length + ')</div>' + tasks.map(function (t) { return PH.taskRow(t, t.done ? '<span class="pill good">done</span>' : '', true); }).join('');
             if (p.updates.length) h += '<div class="ph-sub">Updates (' + p.updates.length + ')</div>' + p.updates.slice(0, 5).map(function (u) {
               return '<div class="ph-upd"><div class="note">' + PH.esc(PH.short(PH.localDay(u.created_at))) + (u.kind ? ' · ' + PH.esc(u.kind) : '') + '</div><div>' + PH.esc(u.body) + '</div></div>';
             }).join('');

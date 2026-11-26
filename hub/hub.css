@@ -174,3 +174,13 @@ body { font-family: 'Archivo', Arial, sans-serif; -webkit-font-smoothing: antial
   .ah .ah-nav { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 2px; font-size: 11px; text-align: center; }
 }
 .ah td .name .sub { font-size: 11px; color: var(--ah-mute); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) {
+  .ah select { max-width: 100%; }
+  .ah .name { max-width: 128px; }
+  .ah table th:nth-child(2), .ah table td:nth-child(2) { display: none; }
+  .ah th, .ah td { padding: 8px 5px; }
+}
+@media (max-width: 560px) {
+  .ah .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .ah .chips .chip { flex: none; max-width: 220px; }
+}

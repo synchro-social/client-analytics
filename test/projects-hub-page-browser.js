@@ -95,7 +95,7 @@ async function open(browser, opts) {
       const t = await open1.innerText();
       ok(t.includes('Long summary one') && t.includes('Late task') && t.includes('Newest update'), 'summary, tasks and updates open on click');
       const dts = await open1.locator('dt').allInnerTexts();
-      ok(dts[0].toLowerCase() === 'next step', 'Next step is pinned first in the details (' + dts.join(',') + ')');
+      ok(!dts.map(d => d.toLowerCase()).includes('next step'), 'Next step is not repeated inside the opened row (' + dts.join(',') + ')');
       ok(await open1.locator('a[href="https://example.test/doc"]').count() >= 1, 'an https value becomes a link');
       ok(await open1.locator('a[href^="javascript"]').count() === 0, 'a javascript: value never becomes a link');
       await page.locator('summary[data-act="minor"]').click();
