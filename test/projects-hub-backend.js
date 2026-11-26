@@ -64,5 +64,15 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   }
   ok(/revoke all on sequence public\.projects_hub_updates_id_seq from public, anon, authenticated, service_role;/.test(mig), 'the updates sequence revokes all four roles');
   ok(!/to (anon|authenticated|public)\b/.test(mig.replace(/^\s*--.*$/gm, '')), 'nothing is granted to a browser role');
+  // ---- v2 columns
+  const raw2 = { projects: [{ id: 'q1', name: 'N', status: 'active', importance: 'minor', priority: 'high', waiting_on: 'W', due_date: '2026-12-01', done_at: null, link: 'https://x.test', source_id: 'hidden-key', details: {}, archived: false, updated_at: new Date().toISOString() }, { id: 'q2', name: 'M', status: 'x', importance: 'weird', priority: 'urgent', details: {}, archived: false, updated_at: new Date().toISOString() }], updates: [], tasks: [] };
+  const v2 = await (await get('ADMIN', 'GET', { ...deps, load: async () => raw2 })).json();
+  const q1 = v2.projects.find((p) => p.id === 'q1'), q2 = v2.projects.find((p) => p.id === 'q2');
+  ok(q1.importance === 'minor' && q1.priority === 'high' && q1.waiting_on === 'W' && q1.due_date === '2026-12-01' && q1.link === 'https://x.test', 'the new project fields are passed through');
+  ok(!('source_id' in q1) && !JSON.stringify(v2).includes('hidden-key'), 'source_id is never returned');
+  ok(q2.importance === 'major' && q2.priority === null, 'an unknown importance or priority falls back to safe values');
+  const mig2 = read('supabase/migrations/20261126170000_projects_hub_minimal.sql');
+  ok(/importance text not null default 'major'/.test(mig2) && /check \(importance in \('major', 'minor'\)\)/.test(mig2) && /unique index if not exists projects_hub_projects_source_id_key/.test(mig2), 'the v2 migration adds importance with a check and a unique source_id');
+  ok(!/\b(drop|delete|truncate)\b/i.test(mig2.replace(/^\s*--.*$/gm, '')) && !/\bgrant\b/i.test(mig2.replace(/^\s*--.*$/gm, '')), 'the v2 migration only adds, never drops or grants');
   console.log('projects-hub-backend: ' + passed + ' checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

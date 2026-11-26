@@ -24,6 +24,9 @@ export function projectOut(r, updates) {
   return {
     id: r.id, name: text(r.name, 200), status: text(r.status, 60) || 'active', owner: text(r.owner, 100),
     summary: text(r.summary, 2000), details: obj(r.details), sort_order: Number(r.sort_order) || 0,
+    importance: r.importance === 'minor' ? 'minor' : 'major',
+    waiting_on: text(r.waiting_on, 100), priority: ['high', 'medium', 'low'].includes(r.priority) ? r.priority : null,
+    due_date: r.due_date || null, done_at: r.done_at || null, link: text(r.link, 500),
     last_activity: stamps.length ? stamps[stamps.length - 1] : null,
     updates: mine.map((u) => ({ id: u.id, body: text(u.body, 4000), kind: text(u.kind, 40), details: obj(u.details), created_at: u.created_at })),
   };

@@ -1,6 +1,6 @@
 # Projects Hub
 
-The Projects section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not in the Kasper tab; files in `hub/`, shared with the Ads section, see [ADS_HUB.md](ADS_HUB.md)) that shows the owner's ongoing projects and what is happening on each. The page is written once and draws whatever rows exist, so a new project, a new status word or a new labelled field needs no code change.
+The Projects section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not in the Kasper tab; files in `hub/`, shared with the Ads section, see [ADS_HUB.md](ADS_HUB.md)) that shows the owner's ongoing projects and what is happening on each. The page is deliberately short: only the big picture projects are listed, as one row each (name, status, who it waits on, due date, one Next step line). Everything else sits behind a click or in a collapsed Minor section. The page is written once and draws whatever rows exist, so a new project, a new status word or a new labelled field needs no code change.
 
 ## Tables (migration `20261124170000_projects_hub.sql`)
 
@@ -32,3 +32,12 @@ insert into projects_hub_tasks (project_id, title, due_date) values ('<project i
 ## Reading and go-live
 
 `projects-hub-read` (GET, `x-syncview-key` of the admin role) returns `projects` (with their latest 30 updates), `tasks` (open ones plus those finished in the last 400 days) and `generated_at`, which the page shows as the Read stamp. It deploys on merge, but only after the migration is applied (`select to_regclass('public.projects_hub_projects') is not null;`). The page is live after the next site publish.
+
+## Short page rules (26 Nov 2026, migration `20261126170000_projects_hub_minimal.sql`)
+
+- New columns on projects: `importance` (`major` default, or `minor`), `waiting_on`, `priority` (high, medium, low), `due_date`, `done_at`, `link`, and a hidden unique `source_id` (the agent's match key; the read function never returns it).
+- `importance = 'major'` is the main list (Big picture). `minor` goes in a collapsed Minor section. A project is major only if it is a big-picture project: a system or dashboard being built, a team or role change, a budget or plan decision, an account or tool problem. One post, one client task or one photo request is minor.
+- The row shows only the name, status, who it waits on, the due date and the `Next step` detail, so write those as 2 to 6 words. The summary, owner, other details, tasks and updates show only after a click.
+- Status colours: green for active and in progress; amber for waiting, at risk; red for blocked, stuck and overdue (a project past its due date shows a red overdue pill); grey for everything else (not started, parked).
+- Filter by priority. This week lists overdue, due this week, waiting on others and shipped this week (set `done_at`), for major projects only.
+- The migration is additive. The read function works before and after it is applied (new fields just come back empty), so there is no required order.

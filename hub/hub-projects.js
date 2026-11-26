@@ -6,12 +6,11 @@
     // project, status word or labelled field in the tables just shows up. It never writes anything.
     var PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
     window.SvHubProjects = (function () {
-        var PH = { data: null, error: '', state: { page: 'week', status: 'all', open: {} } };
+        var PH = { data: null, error: '', state: { page: 'week', priority: 'all', open: {}, minorOpen: false } };
         var GOOD = ['active', 'on track', 'in progress', 'live', 'running', 'going well', 'started'];
-        var WARN = ['blocked', 'at risk', 'waiting', 'stuck', 'needs attention', 'late'];
+        var AMBER = ['waiting', 'at risk', 'needs attention'];
+        var RED = ['blocked', 'stuck', 'late', 'overdue'];
         var DONE = ['done', 'completed', 'complete', 'closed', 'shipped'];
-        var QUIET_OK = DONE.concat(['paused', 'on hold', 'idea', 'someday', 'backlog']);
-        var QUIET_DAYS = 7;
 
         PH.esc = function (s) {
           return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -34,13 +33,15 @@
           if (days < 1) return 'today';
           return days === 1 ? 'yesterday' : days + ' days ago';
         };
-        PH.quiet = function (p) {
-          var d = new Date(p.last_activity); if (!p.last_activity || isNaN(d)) return false;
-          return QUIET_OK.indexOf(PH.word(p.status)) < 0 && (Date.now() - d.getTime()) / 864e5 > QUIET_DAYS;
-        };
-        PH.pill = function (status) {
-          var w = PH.word(status), cls = DONE.indexOf(w) >= 0 ? 'flat' : GOOD.indexOf(w) >= 0 ? 'good' : WARN.indexOf(w) >= 0 ? 'bad' : 'flat';
-          return '<span class="pill ' + cls + '">' + PH.esc(status || 'unknown') + '</span>';
+        PH.isDoneProject = function (p) { return !!p.done_at || DONE.indexOf(PH.word(p.status)) >= 0; };
+        PH.overdue = function (p) { return !!p.due_date && p.due_date < PH.today() && !PH.isDoneProject(p); };
+        PH.pill = function (p) {
+          var w = PH.word(p.status), cls = 'flat', label = p.status || 'unknown';
+          if (PH.overdue(p)) { cls = 'bad'; label = 'overdue'; }
+          else if (GOOD.indexOf(w) >= 0 || DONE.indexOf(w) >= 0) cls = 'good';
+          else if (AMBER.indexOf(w) >= 0) cls = 'warn';
+          else if (RED.indexOf(w) >= 0) cls = 'bad';
+          return '<span class="pill ' + cls + '">' + PH.esc(label) + '</span>';
         };
         PH.value = function (v) {
           if (v === null || v === undefined || v === '') return '–';
@@ -49,7 +50,8 @@
           return PH.esc(v);
         };
         PH.fields = function (details) {
-          var keys = Object.keys(details || {});
+          var keys = Object.keys(details || {}).filter(function (k) { return k !== 'Next step'; });
+          if (details && details['Next step'] != null) keys.unshift('Next step');
           if (!keys.length) return '';
           return '<dl class="ph-fields">' + keys.map(function (k) { return '<dt>' + PH.esc(k) + '</dt><dd>' + PH.value(details[k]) + '</dd>'; }).join('') + '</dl>';
         };
@@ -85,71 +87,81 @@
             (tasks.length ? tasks.map(function (t) { return PH.taskRow(t, flag); }).join('') : '<p class="note">' + PH.esc(empty) + '</p>') + '</div>';
         };
 
-        PH.pageWeek = function () {
-          var D = PH.data, today = PH.today(), mon = PH.weekStart(today), sun = PH.addDays(mon, 6);
-          var open = D.tasks.filter(function (t) { return !PH.isDone(t); });
-          var overdue = open.filter(function (t) { return t.due_date && t.due_date < today; });
-          var week = open.filter(function (t) { return t.due_date && t.due_date >= today && t.due_date <= sun; });
-          var later = open.filter(function (t) { return !t.due_date || t.due_date > sun; });
-          var doneWeek = D.tasks.filter(function (t) { return PH.isDone(t) && t.done_at && PH.localDay(t.done_at) >= mon; });
-          var quiet = D.projects.filter(PH.quiet);
-          var tile = function (l, v, n) { return '<div class="tile"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="n">' + n + '</div></div>'; };
-          var h = PH.header('This week', PH.short(mon) + ' to ' + PH.short(sun));
-          h += '<div class="card"><div class="tiles">' +
-            tile('Open tasks', open.length, 'Not done yet') +
-            tile('Done this week', doneWeek.length, 'Finished since Monday') +
-            tile('Overdue', overdue.length, overdue.length ? 'Past their date' : 'Nothing late') +
-            tile('Quiet projects', quiet.length, 'No update in ' + QUIET_DAYS + ' days') + '</div></div>';
-          h += PH.taskCard('Overdue', overdue, '<span class="pill bad">late</span>', 'Nothing is overdue.');
-          h += PH.taskCard('Due this week', week, '', 'Nothing is due this week.');
-          h += PH.taskCard('Later or no date', later, '', 'Nothing else is open.');
-          h += PH.taskCard('Done this week', doneWeek, '<span class="pill good">done</span>', 'Nothing finished yet this week.');
-          var recent = [];
-          D.projects.forEach(function (p) { p.updates.slice(0, 5).forEach(function (u) { recent.push({ p: p, u: u }); }); });
-          recent.sort(function (a, b) { return String(b.u.created_at).localeCompare(String(a.u.created_at)); });
-          h += '<div class="card"><div class="card-h"><span>Latest updates</span></div>' + (recent.length ? recent.slice(0, 8).map(function (r) {
-            return '<div class="top-ad"><div class="t"><div class="nm">' + PH.esc(r.p.name) + '</div><div class="note">' + PH.esc(r.u.body) + '</div></div><div class="ah-num">' + PH.esc(PH.ago(r.u.created_at)) + '</div></div>';
-          }).join('') : '<p class="note">No updates yet.</p>') + '</div>';
-          return h;
-        };
-
-        PH.statuses = function () {
-          var by = {};
-          PH.data.projects.forEach(function (p) { var k = PH.word(p.status) || 'unknown'; by[k] = by[k] || { label: p.status || 'unknown', n: 0 }; by[k].n++; });
-          return by;
-        };
-        PH.chips = function () {
-          var by = PH.statuses(), S = PH.state;
-          var h = '<div class="chips"><button class="chip all' + (S.status === 'all' ? ' on' : '') + '" data-act="status" data-id="all">All projects (' + PH.data.projects.length + ')</button>';
-          Object.keys(by).sort().forEach(function (k) {
-            h += '<button class="chip' + (S.status === k ? ' on' : '') + '" data-act="status" data-id="' + PH.esc(k) + '">' + PH.esc(by[k].label) + ' (' + by[k].n + ')</button>';
+        PH.next = function (p) { var v = p.details && p.details['Next step']; return v == null ? '' : String(v); };
+        PH.chip = function (text, cls) { return '<span class="pill ' + (cls || 'flat') + '">' + PH.esc(text) + '</span>'; };
+        PH.rank = { high: 0, medium: 1, low: 2 };
+        PH.sorted = function (list) {
+          return list.slice().sort(function (a, b) {
+            var pa = a.priority in PH.rank ? PH.rank[a.priority] : 3, pb = b.priority in PH.rank ? PH.rank[b.priority] : 3;
+            return (pa - pb) || String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || (a.sort_order - b.sort_order);
           });
-          return h + '</div>';
         };
-        PH.projectCard = function (p) {
-          var isOpen = !!PH.state.open[p.id], quiet = PH.quiet(p), last = p.updates[0];
-          var tasks = PH.data.tasks.filter(function (t) { return t.project_id === p.id; });
-          var h = '<div class="card ph-card"><div class="card-h"><span>' + PH.esc(p.name) + '</span>' + PH.pill(p.status) + '</div>';
-          if (p.owner) h += '<div class="note">Owner: ' + PH.esc(p.owner) + '</div>';
-          if (p.summary) h += '<p class="ph-sum">' + PH.esc(p.summary) + '</p>';
-          h += '<div class="note">Last update ' + PH.esc(PH.ago(p.last_activity)) + (quiet ? ' <span class="pill warn">quiet</span>' : '') + '</div>';
-          if (last) h += '<p class="note">' + PH.esc(last.body) + '</p>';
-          h += '<button type="button" class="chip" data-act="toggle" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '">' + (isOpen ? 'Hide details' : 'Show details') + '</button>';
+        PH.line = function (p) {
+          // One short row: name, status, who it waits on, due date, next step. Everything else is behind "details".
+          var isOpen = !!PH.state.open[p.id], chips = PH.pill(p);
+          if (p.waiting_on) chips += ' ' + PH.chip('Waiting: ' + p.waiting_on, 'warn');
+          if (p.due_date) chips += ' ' + PH.chip(PH.short(p.due_date), PH.overdue(p) ? 'bad' : 'flat');
+          if (p.priority === 'high') chips += ' ' + PH.chip('high', 'flat');
+          var h = '<div class="ph-row' + (isOpen ? ' open' : '') + '"><button type="button" class="ph-head" data-act="toggle" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '">' +
+            '<span class="ph-name">' + PH.esc(p.name) + '</span><span class="ph-chips">' + chips + '</span>' +
+            (PH.next(p) ? '<span class="ph-next">' + PH.esc(PH.next(p)) + '</span>' : '') + '</button>';
           if (isOpen) {
+            var tasks = PH.data.tasks.filter(function (t) { return t.project_id === p.id; });
+            h += '<div class="ph-more">';
+            if (p.summary) h += '<p class="ph-sum">' + PH.esc(p.summary) + '</p>';
+            if (p.owner) h += '<div class="note">Owner: ' + PH.esc(p.owner) + '</div>';
+            if (p.link && /^https?:\/\/[^\s"<>]+$/i.test(p.link)) h += '<div class="note"><a href="' + PH.esc(p.link) + '" target="_blank" rel="noopener noreferrer">Open link</a></div>';
             h += PH.fields(p.details);
-            if (tasks.length) h += '<div class="card-h"><span>Tasks (' + tasks.length + ')</span></div>' + tasks.map(function (t) { return PH.taskRow(t, t.done ? '<span class="pill good">done</span>' : ''); }).join('');
-            h += '<div class="card-h"><span>Updates (' + p.updates.length + ')</span></div>' + (p.updates.length ? p.updates.map(function (u) {
-              return '<div class="ph-upd"><div class="note">' + PH.esc(PH.short(PH.localDay(u.created_at))) + (u.kind ? ' · ' + PH.esc(u.kind) : '') + '</div><div>' + PH.esc(u.body) + '</div>' + PH.fields(u.details) + '</div>';
-            }).join('') : '<p class="note">No updates yet.</p>');
+            if (tasks.length) h += '<div class="ph-sub">Tasks (' + tasks.length + ')</div>' + tasks.map(function (t) { return PH.taskRow(t, t.done ? '<span class="pill good">done</span>' : ''); }).join('');
+            if (p.updates.length) h += '<div class="ph-sub">Updates (' + p.updates.length + ')</div>' + p.updates.slice(0, 5).map(function (u) {
+              return '<div class="ph-upd"><div class="note">' + PH.esc(PH.short(PH.localDay(u.created_at))) + (u.kind ? ' · ' + PH.esc(u.kind) : '') + '</div><div>' + PH.esc(u.body) + '</div></div>';
+            }).join('');
+            h += '</div>';
           }
           return h + '</div>';
         };
+        PH.group = function (title, list, empty) {
+          return '<div class="card"><div class="card-h"><span>' + PH.esc(title) + ' (' + list.length + ')</span></div>' +
+            (list.length ? list.map(PH.line).join('') : '<p class="note">' + PH.esc(empty) + '</p>') + '</div>';
+        };
+        PH.shippedThisWeek = function () {
+          var mon = PH.weekStart(PH.today());
+          return PH.data.projects.filter(function (p) { return PH.isDoneProject(p) && p.done_at && PH.localDay(p.done_at) >= mon; });
+        };
+
+        PH.pageWeek = function () {
+          var D = PH.data, today = PH.today(), mon = PH.weekStart(today), sun = PH.addDays(mon, 6);
+          var live = D.projects.filter(function (p) { return p.importance !== 'minor' && !PH.isDoneProject(p); });
+          var late = live.filter(PH.overdue);
+          var dueWeek = live.filter(function (p) { return p.due_date && p.due_date >= today && p.due_date <= sun; });
+          var waiting = live.filter(function (p) { return p.waiting_on; });
+          var shipped = PH.shippedThisWeek();
+          var h = PH.header('This week', PH.short(mon) + ' to ' + PH.short(sun));
+          h += PH.group('Overdue', PH.sorted(late), 'Nothing late');
+          h += PH.group('Due this week', PH.sorted(dueWeek), 'Nothing due');
+          h += PH.group('Waiting on others', PH.sorted(waiting), 'Nothing waiting');
+          h += PH.group('Shipped this week', shipped, 'Nothing yet');
+          return h;
+        };
+
+        PH.chips = function () {
+          var S = PH.state, h = '<div class="chips">';
+          [['all', 'All'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].forEach(function (c) {
+            h += '<button type="button" class="chip' + (c[0] === 'all' ? ' all' : '') + (S.priority === c[0] ? ' on' : '') + '" data-act="priority" data-id="' + c[0] + '">' + c[1] + '</button>';
+          });
+          return h + '</div>';
+        };
         PH.pageProjects = function () {
-          var S = PH.state, list = PH.data.projects.filter(function (p) { return S.status === 'all' || (PH.word(p.status) || 'unknown') === S.status; });
-          var h = PH.header('Projects', list.length + ' shown') + PH.chips();
-          list.sort(function (a, b) { return (a.sort_order - b.sort_order) || String(b.last_activity || '').localeCompare(String(a.last_activity || '')); });
-          if (!list.length) return h + '<div class="card"><p class="note">No projects yet. Each project appears here as soon as it is added to the Projects tables, and each update shows under it.</p></div>';
-          return h + '<div class="grid">' + list.map(PH.projectCard).join('') + '</div>';
+          var S = PH.state, all = PH.data.projects.filter(function (p) { return !PH.isDoneProject(p) && (S.priority === 'all' || p.priority === S.priority); });
+          var major = PH.sorted(all.filter(function (p) { return p.importance !== 'minor'; }));
+          var minor = PH.sorted(all.filter(function (p) { return p.importance === 'minor'; }));
+          var h = PH.header('Projects', major.length + ' big picture') + PH.chips();
+          if (!PH.data.projects.length) return h + '<div class="card"><p class="note">No projects yet.</p></div>';
+          h += PH.group('Big picture', major, 'Nothing here');
+          if (minor.length) {
+            h += '<details class="card ph-minor"' + (S.minorOpen ? ' open' : '') + '><summary data-act="minor">Minor (' + minor.length + ')</summary>' + minor.map(PH.line).join('') + '</details>';
+          }
+          return h;
         };
 
         var PAGES = { week: ['pageWeek', 'This week'], projects: ['pageProjects', 'Projects'] };
@@ -182,8 +194,9 @@
             p.ah.addEventListener('click', function (e) {
                 var el = e.target.closest('[data-act]'); if (!el) return;
                 var act = el.dataset.act, id = el.dataset.id;
-                if (act === 'status') S.status = id;
+                if (act === 'priority') S.priority = id;
                 else if (act === 'toggle') S.open[id] = !S.open[id];
+                else if (act === 'minor') { e.preventDefault(); S.minorOpen = !S.minorOpen; }
                 else return;
                 draw(root);
             });
