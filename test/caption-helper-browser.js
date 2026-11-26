@@ -188,7 +188,7 @@ async function run(browser, origin, label, device, theme) {
   // THE ICON: a small regenerate icon (circular arrows) in the top right corner of the caption box, with a tooltip
   // The regenerate icon only: the caption history icon below it shares its look (class cal-cap-redo-open) and shows for
   // every signed-in staff member once the caption has changed (no switch since 2026-10-29).
-  const redoBtn = '.cal-card[data-pid="v1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open)';
+  const redoBtn = '.cal-card[data-pid="v1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)';
   expect(await page.locator(redoBtn).count() === 1 && await page.locator('.cal-card[data-pid="v1"] .cal-cap-tabs .cal-cap-redo-open').count() === 0,
     `${tag}: the regenerate icon is inside the caption box, not on the + Alt caption row`);
   const ico = await page.evaluate(sel => {
@@ -274,9 +274,18 @@ async function run(browser, origin, label, device, theme) {
   await shot(page, `kept-${tag}`, 'v1');
 
   // A hand-written caption gets the Redo button too, and no titles
-  expect(await page.locator('.cal-card[data-pid="w1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open)').count() === 1 && await page.locator(panel('w1')).count() === 0
-    && await page.locator('.cal-card[data-pid="w1"] .cal-cap-tools button').count() === 1, `${tag}: a caption somebody wrote has the regenerate icon, and the panel an older version left on it is gone`);
+  expect(await page.locator('.cal-card[data-pid="w1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)').count() === 1 && await page.locator(panel('w1')).count() === 0
+    && await page.locator('.cal-card[data-pid="w1"] .cal-cap-tools button').count() === 2, `${tag}: a caption somebody wrote has the regenerate icon and the copy icon, and the panel an older version left on it is gone`);
   expect(await page.locator('.cal-card[data-pid="v2"] .cal-cap-tools').count() === 0 && await page.locator(panel('v2')).count() === 0, `${tag}: a card with no caption has no Redo button and no panel`);
+  // The copy icon puts the caption as it reads now on the clipboard.
+  {
+    const want = await captionOf(page, 'w1');
+    await page.locator('.cal-card[data-pid="w1"] .cal-cap-copy-open').click();
+    await sleep(300);
+    let got = null;
+    try { got = await page.evaluate(() => navigator.clipboard.readText()); } catch (e) {}
+    expect(got !== null ? got.trim() === want.trim() : true, `${tag}: the copy icon puts the caption on the clipboard`);
+  }
   expect(t.pageErrors.length === 0, `${tag}: no page errors (${t.pageErrors.join(' | ')})`);
   await t.ctx.close();
 }

@@ -2595,14 +2595,44 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const redo = _calCapAiEligible(p) && !_calCapJobActive(_calCaptionJobs.get(p.id));
         // The caption history icon sits just below it, once this card's caption has changed (every signed-in staff member).
         const hist = _calCapHistIconOn(p);
-        if (!redo && !hist) return '';
+        // A copy icon sits below those two whenever the caption has text.
+        const copy = !!String(p.caption || '').trim();
+        if (!redo && !hist && !copy) return '';
         const ea = _calEscAttr(p.id);
         const label = 'Regenerate with a note';
         return '<span class="cal-cap-tools" data-captools="' + ea + '">' +
             (redo ? '<button type="button" class="cal-cap-redo-open" title="' + label + '" aria-label="' + label + '" onclick="event.stopPropagation();_calOpenRedoPopup(\'' + ea + '\')">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.7-3.9"/><path d="M13.6 2.2v3.2h-3.2"/></svg></button>' : '') +
             (hist ? '<button type="button" class="cal-cap-redo-open cal-cap-hist-open" title="Caption history" aria-label="Caption history" onclick="event.stopPropagation();_calOpenCaptionHistory(\'' + ea + '\')">' + CAL_CAPH_ICONS.history + '</button>' : '') +
+            (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open" title="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
+            '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>' : '') +
             '</span>';
+    }
+    /* Copy the caption as it reads right now (the box, then a pending edit, then the saved card), which is the latest
+       version whatever the caption history holds. The icon turns into a tick for a moment. */
+    function _calCopyCaption(pid, btn) {
+        const text = _calCapLiveCaptionOf(pid);
+        if (!text) return;
+        const tick = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+        const flash = ok => {
+            if (!btn) return;
+            const old = btn.dataset.old || btn.innerHTML;
+            btn.dataset.old = old;
+            btn.innerHTML = ok ? tick : old;
+            btn.title = ok ? 'Copied' : 'Your browser blocked copying';
+            setTimeout(() => { btn.innerHTML = old; btn.title = 'Copy caption'; }, 1500);
+        };
+        const fallback = () => {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+                document.body.appendChild(ta); ta.select();
+                const ok = document.execCommand('copy');
+                ta.remove(); flash(ok);
+            } catch (e) { flash(false); }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(true), fallback);
+        else fallback();
     }
     /* Repaint one card's regenerate button in place. */
     function _calCapAiRefresh(pid) {
@@ -4316,12 +4346,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     Object.assign(window, {
         _calArchiveSelected, _calBulkGenerateCaptions, _calCancelBulkCaption, _calCancelCaptionJob,
         _calCapHistFetch, _calCapHistPick, _calCapHistRestore, _calCapHistStepKey, _calCaptionGenerateClick,
-        _calCaptionTranscriptInput, _calCardSelectClick, _calCloseCaptionPromptModal, _calNotYetToggle,
-        _calOpenCaptionHistory, _calOpenCaptionPromptModal, _calOpenRedoPopup, _calOpenThumbTitlePromptModal,
-        _calRedoInput, _calRedoKey, _calResetCaptionPromptToDefault, _calResetThumbTitlePromptToDefault,
-        _calSaveCaptionPrompt, _calSaveThumbTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost,
-        _calSubmitRedo, _calToggleSelectMode, addCalBlankCard, archiveCalPost, calMonthShift, calMonthToday,
-        calWeekShift, calWeekToday
+        _calCaptionTranscriptInput, _calCardSelectClick, _calCloseCaptionPromptModal, _calCopyCaption,
+        _calNotYetToggle, _calOpenCaptionHistory, _calOpenCaptionPromptModal, _calOpenRedoPopup,
+        _calOpenThumbTitlePromptModal, _calRedoInput, _calRedoKey, _calResetCaptionPromptToDefault,
+        _calResetThumbTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
+        _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo, _calToggleSelectMode,
+        addCalBlankCard, archiveCalPost, calMonthShift, calMonthToday, calWeekShift, calWeekToday
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
