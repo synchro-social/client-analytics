@@ -77,14 +77,22 @@ Deno.serve(async (req: Request) => {
     );
     const actor = await authorizeBrowserWrite(supabase, req, client, "calendar-reorder");
 
-    for (const item of parsed.items) {
-      const { data, error } = await supabase.from("calendar_posts")
-        .update({ order_index: item.order_index, updated_at: now })
-        .eq("client", client)
-        .eq("id", item.id)
-        .select("id");
-      if (error) throw new Error("calendar reorder failed");
-      if (Array.isArray(data) && data.length) {
+    // Rows are independent, so write them a few at a time instead of one after
+    // the other (a long batch used to take one database round trip per card).
+    const WIDTH = 8;
+    for (let i = 0; i < parsed.items.length; i += WIDTH) {
+      const chunk = parsed.items.slice(i, i + WIDTH);
+      const results = await Promise.all(chunk.map(async (item) => {
+        const { data, error } = await supabase.from("calendar_posts")
+          .update({ order_index: item.order_index, updated_at: now })
+          .eq("client", client)
+          .eq("id", item.id)
+          .select("id");
+        if (error) throw new Error("calendar reorder failed");
+        return { item, hit: Array.isArray(data) && data.length > 0 };
+      }));
+      for (const { item, hit } of results) {
+        if (!hit) continue;
         updated++;
         events.push({
           client,
