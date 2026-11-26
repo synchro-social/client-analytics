@@ -1677,6 +1677,9 @@
             transition: opacity 0.22s ease-out, transform 0.22s ease-out; }
         .cal-refreshing:not([hidden]), .app-refresh-pill:not([hidden]) { opacity: 1; transform: translate(-50%, 0); }
         .cal-refreshing[hidden], .app-refresh-pill[hidden] { display: inline-flex; }
+        /* The hidden pill stays in the page so it can fade, but its spinner must not keep turning out of sight: a
+           running animation makes the browser draw a new frame 60 times a second for nothing. */
+        .cal-refreshing[hidden] .cal-refresh-spin, .app-refresh-pill[hidden] .cal-refresh-spin { animation: none; }
         .app-refresh-pill .cal-refresh-spin { width: 11px; height: 11px; border: 2px solid var(--border);
             border-top-color: var(--text-muted); border-radius: 50%; animation: cal-spin var(--sv-spin-dur) linear infinite; }
         .cal-refresh-spin { width: 11px; height: 11px; border: 2px solid var(--border);

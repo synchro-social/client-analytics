@@ -892,7 +892,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const expanded = !!(wrap && wrap.classList.contains('expanded'));
         // Setting the height to auto below resets the inner scroll; a re-measure
         // (resize, fonts, a background repaint) must not move the person's place.
-        const keepTop = ta.scrollTop;
+        // Only an open caption can scroll inside itself, so only an open one is asked for its place (asking forces
+        // the browser to lay the page out again, which adds up across a full Sheet).
+        const keepTop = (focused || expanded) ? ta.scrollTop : 0;
         if (!measured) ta.style.height = 'auto';
         const full = measured ? measured.full : ta.scrollHeight + 2;
         const collapsedH = measured ? measured.collapsedH : _calCapCollapsedH(ta);
@@ -908,7 +910,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // used to grow past the bottom with no way to read the rest (the
         // wheel slides the strip). Cap it to a screen-fitting height and let
         // it scroll; _calWireShiftScroll hands the wheel to it.
-        const capH = _calCapOpenMaxH(ta);
+        const capH = (focused || expanded) ? _calCapOpenMaxH(ta) : 0;
         const scrolls = (focused || expanded) && capH > 0 && target > capH;
         if (scrolls) target = Math.max(capH, collapsedH);
         ta.style.height = target + 'px';
@@ -1045,6 +1047,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calCapResizeObs() {
         if (_calCapRO || typeof ResizeObserver === 'undefined') return _calCapRO;
         _calCapRO = new ResizeObserver(entries => {
+            const due = [];
             for (const e of entries) {
                 const ta = e.target;
                 if (!ta.isConnected) { _calCapRO.unobserve(ta); continue; }
@@ -1059,8 +1062,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 const w = Math.round(ta.clientWidth);
                 if (!phone && ta._capLastW === w) continue;
                 ta._capLastW = w;
-                _calRefreshCaption(ta, document.activeElement === ta);
+                due.push(ta);
             }
+            if (due.length === 1) _calRefreshCaption(due[0], document.activeElement === due[0]);
+            else if (due.length) _calRefreshCaptionsTogether(due, false, true);
         });
         return _calCapRO;
     }
@@ -1070,11 +1075,31 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calCapFontsHooked = true;
         document.fonts.ready.then(() => { try { _calAutosizeTextareas(document); } catch (e) {} });
     }
+    /* Size many caption and notes boxes in three passes: let each take its natural height, read them all, then
+       size them all. Sizing one box at a time made the browser lay the whole page out once per box (a 118-card
+       Sheet froze for about 3 seconds on every redraw). A box that is pinned open or has the cursor keeps its own
+       inner scroll place, so it is sized on its own, the old way, afterwards. focusAware: treat the box with the
+       cursor as open (callers that always sized every box as closed leave it off). */
+    function _calRefreshCaptionsTogether(list, noteWidth, focusAware) {
+        const all = Array.from(list || []);
+        const active = focusAware ? document.activeElement : null;
+        const own = t => { if (t === active) return true; const w = t.closest('.cal-cap-wrap'); return !!(w && w.classList.contains('expanded')); };
+        const open = all.filter(own);
+        const boxes = all.filter(t => !own(t) && t.getClientRects().length);
+        boxes.forEach(t => { t.style.height = 'auto'; });
+        const sizes = boxes.map(t => ({ full: t.scrollHeight + 2, collapsedH: _calCapCollapsedH(t), width: t.clientWidth }));
+        boxes.forEach((t, i) => {
+            // The width is now known, so the resize watcher's first report for this box has nothing to redo.
+            if (noteWidth && t.classList.contains('cal-fld-cap')) t._capLastW = Math.round(sizes[i].width);
+            try { _calRefreshCaption(t, false, sizes[i]); } catch (e) {}
+        });
+        open.forEach(t => { try { _calRefreshCaption(t, t === active); } catch (e) {} });
+    }
     function _calAutosizeTextareas(container) {
         _calCapHookFonts();
         const root = container || document;
         const ro = _calCapResizeObs();
-        root.querySelectorAll('.cal-fld-cap, .cal-fld-tweaks').forEach(t => _calRefreshCaption(t, false));
+        _calRefreshCaptionsTogether(root.querySelectorAll('.cal-fld-cap, .cal-fld-tweaks'), !!ro);
         if (ro) root.querySelectorAll('.cal-fld-cap').forEach(t => {
             if (t.dataset.capRo !== '1') { t.dataset.capRo = '1'; ro.observe(t); }
         });
