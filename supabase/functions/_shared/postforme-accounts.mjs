@@ -71,20 +71,23 @@ export function planLinks(accounts, profiles) {
     const net = NETWORKS[a.platform];
     if (!net) { needs.push(person(a, 'network_not_supported')); continue; }
     if (a.status !== 'connected') { needs.push(person(a, 'not_connected')); continue; }
-    if (!net.handle) { needs.push(person(a, 'no_saved_handle_for_network')); continue; }
+    // Facebook and LinkedIn have no saved handle to compare, so they match on the Post for Me external_id equal to the
+    // client's slug or full name (the team sets it when sending the connect link). Same uniqueness rules as a handle match.
+    const byName = !net.handle;
     const user = normalizeHandle(a.username);
     const hits = rows.filter(p => {
+      if (byName) return externalIdIsClient(a.external_id, p);
       const saved = str(p[net.handle]);
       if (!saved) return false;
       if (user && normalizeHandle(saved) === user) return true;
       return a.platform === 'youtube' && !!a.user_id && saved === a.user_id;
     });
-    if (!hits.length) { needs.push(person(a, 'no_client_matches')); continue; }
+    if (!hits.length) { needs.push(person(a, byName ? 'no_saved_handle_for_network' : 'no_client_matches')); continue; }
     if (hits.length > 1) { needs.push(person(a, 'several_clients_match', hits.map(p => p.slug).sort())); continue; }
     const p = hits[0];
     if (p.archived_at) { needs.push(person(a, 'only_an_archived_client_matches', [p.slug])); continue; }
     if (slotValue(p, net.field)) { needs.push(person(a, 'slot_holds_another_account', [p.slug])); continue; }
-    const match = user && normalizeHandle(p[net.handle]) === user ? net.handle : 'youtube_channel_id=user_id';
+    const match = byName ? 'external_id=name' : user && normalizeHandle(p[net.handle]) === user ? net.handle : 'youtube_channel_id=user_id';
     wanted.push({ account: a, slug: p.slug, field: net.field, match });
   }
   // Two accounts for one slot: neither links.
