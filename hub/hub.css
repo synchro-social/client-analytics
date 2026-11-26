@@ -125,6 +125,21 @@
         .ah .ph-fields dd { margin:0; overflow-wrap:anywhere }
         .ah .ph-upd { border-top:1px solid var(--ah-line); padding:8px 0; font-size:13px }
         .ah .ph-card .chip { margin-top:8px }
+        .ah .ph-row { border-bottom:1px solid var(--ah-line) }
+        .ah .ph-head { display:block; width:100%; text-align:left; background:transparent; border:0; padding:10px 6px; cursor:pointer; font:inherit; color:var(--ah-ink) }
+        .ah .ph-head:hover, .ah .ph-head:focus-visible { background:var(--ah-lime-soft); color:var(--ah-ink) }
+        .ah .ph-name { font-weight:700; font-size:15px; margin-right:8px }
+        .ah .ph-chips { display:inline-flex; gap:6px; flex-wrap:wrap; vertical-align:middle }
+        .ah .ph-next { display:block; font-size:13px; color:#333; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+        .ah .ph-more { padding:4px 6px 12px }
+        .ah .ph-sub { font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--ah-mute); margin:12px 0 4px }
+        .ah .ph-minor summary { cursor:pointer; font-weight:700; padding:2px 0; color:var(--ah-ink) }
+        .ah .ph-minor summary:hover { background:var(--ah-lime-soft); color:var(--ah-ink) }
+        .ah .chip:hover { background:var(--ah-lime-soft); color:var(--ah-ink) }
+        .ah .chip.all:hover { background:#c7f25a; color:#000 }
+        .ah .ah-nav:hover { background:#2a2a2a; color:#fff }
+        .ah .ah-nav.on:hover { background:var(--ah-lime); color:#000 }
+        .ah .pill.flat { background:#ddd; color:#333 }
 /* no-hardcoded-colors: allow-end */
 
 /* ---- page frame (own page, no SyncView header) ---- */

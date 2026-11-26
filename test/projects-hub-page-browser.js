@@ -32,21 +32,33 @@ function reply(over) {
     ok: true,
     generated_at: new Date().toISOString(),
     projects: [
-      { id: 'p1', name: 'Project <b>one</b>', status: 'active', owner: 'Owner A', summary: 'Summary one', details: { 'Next step': 'Do it', Link: 'https://example.test/doc', Bad: 'javascript:alert(1)', Extra: { a: 1 } }, sort_order: 1, last_activity: ago(1),
-        updates: [{ id: 2, body: 'Newest update', kind: 'note', details: { Where: 'Here' }, created_at: ago(1) }, { id: 1, body: 'Older update', kind: null, details: {}, created_at: ago(5) }] },
-      { id: 'p2', name: 'Project two', status: 'blocked', owner: null, summary: null, details: {}, sort_order: 2, last_activity: ago(20),
-        updates: [{ id: 3, body: 'Stale news', kind: null, details: {}, created_at: ago(20) }] },
-      { id: 'p3', name: 'Project three', status: 'Brand New Word', owner: null, summary: 'New status', details: { 'Brand new field': 'shows up' }, sort_order: 3, last_activity: ago(30), updates: [] },
-      { id: 'p4', name: 'Project four', status: 'paused', owner: null, summary: null, details: {}, sort_order: 4, last_activity: ago(40), updates: [] },
+      { id: 'p1', name: 'Project <b>one</b>', status: 'in progress', owner: 'Owner A', summary: 'Long summary one', importance: 'major', priority: 'high', waiting_on: null, due_date: ymd(dayOffset(-3)), done_at: null, link: 'https://example.test/doc',
+        details: { Zeta: 'last', Link: 'https://example.test/doc', Bad: 'javascript:alert(1)', 'Next step': 'Do it now' }, sort_order: 2, last_activity: ago(1),
+        updates: [{ id: 2, body: 'Newest update', kind: 'note', details: {}, created_at: ago(1) }] },
+      { id: 'p2', name: 'Project two', status: 'waiting', owner: null, summary: null, importance: 'major', priority: 'medium', waiting_on: 'Kasper', due_date: inWeek, done_at: null, link: null, details: { 'Next step': 'Wait' }, sort_order: 1, last_activity: ago(20), updates: [] },
+      { id: 'p3', name: 'Project three', status: 'Brand New Word', owner: null, summary: 'New status', importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: null, link: null, details: { 'Brand new field': 'shows up' }, sort_order: 3, last_activity: ago(30), updates: [] },
+      { id: 'p4', name: 'Minor thing', status: 'blocked', owner: null, summary: null, importance: 'minor', priority: 'low', waiting_on: null, due_date: null, done_at: null, link: null, details: { 'Next step': 'Later' }, sort_order: 4, last_activity: ago(40), updates: [] },
+      { id: 'p5', name: 'Shipped one', status: 'done', owner: null, summary: null, importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: new Date().toISOString(), link: null, details: {}, sort_order: 5, last_activity: ago(0), updates: [] },
+      { id: 'p6', name: 'Shipped long ago', status: 'done', owner: null, summary: null, importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: ago(30), link: null, details: {}, sort_order: 6, last_activity: ago(30), updates: [] },
     ],
     tasks: [
       { id: 't1', project_id: 'p1', title: 'Late task', status: 'todo', owner: 'Owner A', due_date: ymd(dayOffset(-3)), done: false, done_at: null, details: {} },
-      { id: 't2', project_id: 'p1', title: 'This week task', status: 'todo', owner: null, due_date: inWeek, done: false, done_at: null, details: {} },
-      { id: 't3', project_id: null, title: 'Undated task', status: 'todo', owner: null, due_date: null, done: false, done_at: null, details: {} },
-      { id: 't4', project_id: 'p2', title: 'Finished task', status: 'done', owner: null, due_date: null, done: true, done_at: new Date().toISOString(), details: {} },
-      { id: 't5', project_id: 'p2', title: 'Finished long ago', status: 'done', owner: null, due_date: null, done: true, done_at: ago(30), details: {} },
     ],
   }, over || {});
+}
+
+// WCAG contrast of the text colour against the first non-transparent background up the tree
+async function contrast(page, selector) {
+  return page.evaluate(sel => {
+    const el = document.querySelector(sel);
+    const parse = c => (c.match(/[\d.]+/g) || []).map(Number);
+    const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    let bg = null;
+    for (let n = el; n && !bg; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c.length >= 3 && (c.length === 3 || c[3] > 0.5)) bg = c; }
+    const fg = parse(getComputedStyle(el).color);
+    const a = lum(fg), b = lum(bg || [255, 255, 255]);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }, selector);
 }
 
 async function open(browser, opts) {
@@ -64,49 +76,66 @@ async function open(browser, opts) {
       const { ctx, page, errors, state } = await open(browser, {});
       if (process.env.PH_SHOTS) await page.screenshot({ path: process.env.PH_SHOTS + '/week.png', fullPage: true });
       ok(/THIS WEEK/i.test(await page.locator('.ah-main h1').innerText()), 'This week is the first page');
-      const tiles = await page.locator('.tile').allInnerTexts();
-      const tile = name => tiles.find(t => t.startsWith(name)) || '';
-      ok(/\b3\b/.test(tile('Open tasks')), 'Open tasks counts the three not-done tasks');
-      ok(/\b1\b/.test(tile('Done this week')), 'Done this week counts only the task finished this week');
-      ok(/\b1\b/.test(tile('Overdue')), 'Overdue counts the one past its date');
-      ok(/\b2\b/.test(tile('Quiet projects')), 'Quiet projects counts active-looking ones with no update in 7 days (blocked and the new word), not the paused one');
       const cards = await page.locator('.card').allInnerTexts();
-      ok(cards.some(c => c.startsWith('OVERDUE (1)') && c.includes('Late task')), 'the late task is under Overdue');
-      ok(cards.some(c => c.startsWith('DUE THIS WEEK (1)') && c.includes('This week task')), 'the dated task is under Due this week');
-      ok(cards.some(c => c.startsWith('LATER OR NO DATE (1)') && c.includes('Undated task')), 'the undated task is under Later or no date');
-      ok(cards.some(c => c.startsWith('DONE THIS WEEK (1)') && c.includes('Finished task') && !c.includes('long ago')), 'only the task finished this week is under Done');
-      ok(await page.locator('.ah-main').innerText().then(t => t.includes('Newest update')), 'Latest updates shows the newest update');
+      ok(cards.some(c => c.startsWith('OVERDUE (1)') && c.includes('Project <b>one</b>')), 'the project past its date is under Overdue');
+      ok(cards.some(c => c.startsWith('DUE THIS WEEK (1)') && c.includes('Project two')), 'the project due this week is listed');
+      ok(cards.some(c => c.startsWith('WAITING ON OTHERS (1)') && c.includes('Kasper')), 'Waiting on others shows who it waits on');
+      ok(cards.some(c => c.startsWith('SHIPPED THIS WEEK (1)') && c.includes('Shipped one') && !c.includes('long ago')), 'only what shipped this week is under Shipped');
+      ok(!cards.some(c => c.includes('Minor thing')), 'minor projects stay off This week');
+      ok(await page.locator('.ah-main').innerText().then(t => !t.includes('Newest update') && !t.includes('Long summary')), 'no long text on This week');
       ok(/Read /.test(await page.locator('.stamp').innerText()), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
 
       await page.locator('.ah-nav', { hasText: 'Projects' }).click();
-      ok(await page.locator('.ph-card').count() === 4, 'Projects shows all four projects');
-      const chips = await page.locator('.chip').allInnerTexts();
-      ok(chips.some(c => c.startsWith('Brand New Word')) && chips.some(c => c.startsWith('blocked')), 'status chips are built from the words in the data, including a new one');
-      ok(await page.locator('.ph-card', { hasText: 'Project two' }).locator('.pill.warn').count() === 1, 'a project with no update in 20 days is marked quiet');
-      ok(await page.locator('.ph-card', { hasText: 'Project four' }).locator('.pill.warn').count() === 0, 'a paused project is never marked quiet');
-      ok(await page.locator('.ph-card', { hasText: 'Project <b>one</b>' }).count() === 1 && await page.locator('.ph-card b').count() === 0, 'a name with html in it is shown as text, not as markup');
-      await page.locator('.ph-card', { hasText: 'Project <b>one</b>' }).locator('[data-act="toggle"]').click();
-      const open1 = page.locator('.ph-card', { hasText: 'Project <b>one</b>' });
-      const t = (await open1.innerText()).toLowerCase();
-      ok(t.includes('next step') && t.includes('do it') && t.includes('older update') && t.includes('where') && t.includes('late task'), 'details, tasks and the update timeline open on click');
-      ok(await open1.locator('a[href="https://example.test/doc"]').count() === 1, 'an https value becomes a link');
+      ok(await page.locator('.ph-row').count() === 4, 'Projects shows three big ones plus the one minor row in its section');
+      ok(await page.locator('details.ph-minor').count() === 1 && await page.locator('details.ph-minor[open]').count() === 0, 'the minor section is collapsed at first');
+      const bigNames = await page.locator('.card:not(.ph-minor) .ph-name').allInnerTexts();
+      ok(bigNames[0] === 'Project <b>one</b>' && bigNames[1] === 'Project two' && bigNames[2] === 'Project three', 'big picture sorts high priority first, then medium, then no priority');
+      ok(!bigNames.includes('Shipped one') && !bigNames.includes('Minor thing'), 'shipped and minor projects are not in the big picture list');
+      ok(await page.locator('.ph-row b').count() === 0, 'a name with html in it is shown as text, not as markup');
+      ok(await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('.ph-next').innerText() === 'Do it now', 'the Next step shows as one short line under the name');
+      ok(!(await page.locator('.ah-main').innerText()).includes('Long summary'), 'the long summary is hidden until the row is opened');
+      ok(await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('.pill.bad').first().innerText().then(t => t === 'overdue'), 'a project past its date shows a red overdue pill');
+      ok(await page.locator('.ph-row', { hasText: 'Project two' }).locator('.pill.warn').count() >= 1, 'waiting shows amber');
+      await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('[data-act="toggle"]').click();
+      const open1 = page.locator('.ph-row', { hasText: 'Project <b>one</b>' });
+      const t = await open1.innerText();
+      ok(t.includes('Long summary one') && t.includes('Late task') && t.includes('Newest update'), 'summary, tasks and updates open on click');
+      const dts = await open1.locator('dt').allInnerTexts();
+      ok(dts[0].toLowerCase() === 'next step', 'Next step is pinned first in the details (' + dts.join(',') + ')');
+      ok(await open1.locator('a[href="https://example.test/doc"]').count() >= 1, 'an https value becomes a link');
       ok(await open1.locator('a[href^="javascript"]').count() === 0, 'a javascript: value never becomes a link');
-      await page.locator('.chip', { hasText: 'Brand New Word' }).click();
-      ok(await page.locator('.ph-card').count() === 1, 'the status chip filters the list');
-      await page.locator('.ph-card [data-act="toggle"]').click();
-      ok((await page.locator('.ph-card').innerText()).toLowerCase().includes('brand new field'), 'a brand new details field shows up with no code change');
+      await page.locator('summary[data-act="minor"]').click();
+      ok(await page.locator('details.ph-minor[open]').count() === 1 && (await page.locator('details.ph-minor').innerText()).includes('Minor thing'), 'the minor section opens on click');
+      await page.locator('.chip', { hasText: 'High' }).click();
+      ok(await page.locator('.ph-row').count() === 1, 'the High filter leaves only high priority projects');
+      await page.locator('.chip.all').click();
       ok(!/NaN|Infinity|undefined|null/.test(await page.locator('.ah').innerText()), 'no NaN, undefined or null anywhere');
+
+      // never light text on a light background, including hover
+      await page.locator('.ph-head').first().hover();
+      ok(await contrast(page, '.ph-head:hover .ph-name') >= 4.5, 'a hovered row keeps readable text');
+      await page.locator('.chip', { hasText: 'Medium' }).hover();
+      ok(await contrast(page, '.chip:hover') >= 4.5, 'a hovered chip keeps readable text');
+      await page.locator('.chip.all').hover();
+      ok(await contrast(page, '.chip.all:hover') >= 4.5, 'the hovered All chip keeps readable text');
+      await page.locator('.ah-nav:not(.on)').first().hover();
+      ok(await contrast(page, '.ah-nav:hover') >= 4.5, 'a hovered menu item keeps readable text');
+      await page.locator('summary[data-act="minor"]').hover();
+      ok(await contrast(page, 'summary[data-act="minor"]:hover') >= 4.5, 'the hovered Minor heading keeps readable text');
+      for (const sel of ['.pill.warn', '.pill.bad', '.pill.good', '.pill.flat']) {
+        if (await page.locator(sel).count()) ok(await contrast(page, sel) >= 4.5, sel + ' is readable');
+      }
 
       state.fail = true; await page.locator('.ah-nav.on').click();
       await page.waitForSelector('.err', { timeout: 3000 });
       ok((await page.locator('.err').first().innerText()).includes('Could not refresh'), 'a failed reload keeps the old data and says so');
-      ok(await page.locator('.ph-card').count() > 0, 'old data stays after a failed reload');
+      ok(await page.locator('.ph-row').count() > 0, 'old data stays after a failed reload');
       await ctx.close();
     }
     {
       const e = await open(browser, { body: reply({ projects: [], tasks: [] }) });
-      ok((await e.page.locator('.ah-main').innerText()).toLowerCase().includes('nothing is overdue'), 'an empty week reads as empty, not broken');
+      ok((await e.page.locator('.ah-main').innerText()).toLowerCase().includes('nothing late'), 'an empty week reads as empty, not broken');
       await e.page.locator('.ah-nav', { hasText: 'Projects' }).click();
       ok((await e.page.locator('.ah-main').innerText()).toLowerCase().includes('no projects yet'), 'no projects shows a plain note');
       await e.ctx.close();
