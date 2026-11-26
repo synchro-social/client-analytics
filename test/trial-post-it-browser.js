@@ -220,6 +220,22 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(r2.btns.find((b) => b.t === 'Post it' && b.on) && !r2.btns.some((b) => b.t === 'Approve all versions'), 'set all: Post it is on and Approve all versions is gone now that every version is approved');
     await page.close();
   }
+  // 6. A version out on trial reads "Trial" in a colour of its own where its parts read Approved (Juan, 25 Nov 2026).
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const label = 'trial pill ' + w + 'px';
+    fresh();
+    T.by.p_t1.versions.forEach((v) => { v.status = 'on trial'; });
+    T.by.p_t1.sw.scheduled_at = new Date().toISOString();
+    const page = await open(w, h);
+    page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-parts'), null, { timeout: 15000 }).catch(() => {});
+    const pills = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-parts .cal-fld-substatus-trigger')].map((b) => ({
+      t: (b.querySelector('.cal-fld-substatus-label') || {}).textContent, cls: /cal-fld-status-on-trial/.test(b.className), bg: getComputedStyle(b).backgroundColor })));
+    ok(pills.length === 3 && pills.every((x) => x.t === 'Trial' && x.cls), label + ': the three part pills of a version on trial read Trial (' + JSON.stringify(pills.map((x) => x.t)) + ')');
+    const ap = await page.evaluate(() => { const d = document.createElement('button'); d.className = 'cal-fld-substatus-trigger cal-fld-status-approved'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
+    ok(pills.length === 3 && pills.every((x) => x.bg !== ap && x.bg !== 'rgba(0, 0, 0, 0)'), label + ': in a colour of its own, not the Approved green (' + (pills[0] && pills[0].bg) + ' vs ' + ap + ')');
+    await page.close();
+  }
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.close();
   console.log(`\ntrial-post-it-browser: ${passed} passed, ${failures.length} failed`);

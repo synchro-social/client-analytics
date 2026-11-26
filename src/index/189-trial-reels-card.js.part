@@ -1470,10 +1470,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const word = _trlPartWord(sel, part), borrowed = _trlInherits(shape, sel, part);
             // Polish (item 2): the pill shows the version's status as a normal card shows its own; "follows A" is
             // said by the hover and the accessible name only, never squeezed into the pill.
-            const shown = word;
+            // Juan, 25 Nov: a version out on trial reads "Trial", in a colour of its own, where an approved part read
+            // "Approved" and looked like a post that had not started (the menu still sets the real status).
+            const onTrial = sel.status === 'on trial' && word === 'Approved';
+            const shown = onTrial ? 'Trial' : word;
             const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({ card_status: word }, sel)) && !['dropped', 'lost', 'winner'].includes(sel.status);
             const urgent = pingOnPill && word === 'Kasper Approval';
-            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + _calStatusSlug(word) + '"'
+            return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(word)) + '"'
                 + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
                 + (borrowed ? ' data-tip="' + _calEscAttr('Using Version A\'s ' + TRL_PART_NAME[part] + ': it follows Version A\'s approval.') + '"' : '')
                 + ' aria-label="' + _calEscAttr('Version ' + sel.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version A\'s' : '')) + '">'
@@ -1486,8 +1489,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const on = sel && v.letter === sel.letter;
             const cells = TRL_PARTS.map(([part, label]) => {
                 const word = _trlPartWord(v, part), borrowed = _trlInherits(shape, v, part);
-                return '<td data-l="' + _calEscAttr(_calStatusSlug(word)) + '" title="' + _calEscAttr(label + ': ' + word + (borrowed ? ' (follows Version A)' : '')) + '">'
-                    + _calEsc(TRL_SHORT[word] || word) + (borrowed ? '<span class="trl-grid-a">·A</span>' : '') + '</td>';
+                const onTrial = v.status === 'on trial' && word === 'Approved';
+                return '<td data-l="' + _calEscAttr(onTrial ? 'on-trial' : _calStatusSlug(word)) + '" title="' + _calEscAttr(label + ': ' + (onTrial ? 'Trial' : word) + (borrowed ? ' (follows Version A)' : '')) + '">'
+                    + _calEsc(onTrial ? 'Trial' : (TRL_SHORT[word] || word)) + (borrowed ? '<span class="trl-grid-a">·A</span>' : '') + '</td>';
             }).join('');
             const life = v.client_pass_at ? 'Client: not this one' : v.status === 'on trial' ? 'Trial' : '';
             const vl = _calEscAttr(v.letter);
