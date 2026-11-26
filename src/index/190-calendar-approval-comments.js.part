@@ -6,7 +6,7 @@ import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
-  _calIsYouTubeCard, _calNormStatus, _prodCommentAddRoutesLegacy, _writeUiBindRepairAck,
+  _calIsYouTubeCard, _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
   _writeUiComponentHasWorkItem, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
   _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
@@ -2078,7 +2078,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             }
         };
         absorb(a); absorb(b);
-        return Array.from(out.values());
+        const merged = Array.from(out.values());
+        // A note and its canonical twin are one note (see _prodDropCanonicalTwins). The guard keeps
+        // this function usable on its own, as the suites that load it by itself do.
+        return typeof _prodDropCanonicalTwins === 'function' ? _prodDropCanonicalTwins(merged) : merged;
     }
     /* Merge the per-component comment threads of `other` into `winner` in place
        so neither side's comments/resolutions are lost when a poll picks one row
