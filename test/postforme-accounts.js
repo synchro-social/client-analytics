@@ -74,6 +74,20 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(why.spc_FixtureIg0003 === 'slot_holds_another_account', 'a filled slot is never overwritten');
   ok(why.spc_FixtureIg0004 === 'no_client_matches', 'no match does not link');
   ok(why.spc_FixtureFb0001 === 'no_saved_handle_for_network' && why.spc_FixtureLi0001 === 'no_saved_handle_for_network', 'Facebook and LinkedIn need a person (no saved handle to match)');
+  {
+    const nm = [prof('namedone', { slug: 'namedone', display_name: 'Named One' }), prof('namedtwo', { display_name: 'Shared Name' }), prof('namedthree', { display_name: 'shared name' }),
+      prof('namedfull', { display_name: 'Named Full', extra: { postforme_facebook_account_id: 'spc_FixtureNmFull1' } })];
+    const ac = [raw('spc_FixtureNmFb001', 'facebook', 'Some Page', { external_id: 'Named One' }), raw('spc_FixtureNmLi001', 'linkedin', 'Some Co', { external_id: 'named one' }),
+      raw('spc_FixtureNmIg001', 'instagram', 'someone', { external_id: 'Named One' }), raw('spc_FixtureNmTt001', 'tiktok', 'someone', { external_id: 'Named One' }),
+      raw('spc_FixtureNmFb002', 'facebook', 'Dup Page', { external_id: 'Shared Name' }), raw('spc_FixtureNmFb003', 'facebook', 'Other Page', { external_id: 'Named Full' }),
+      raw('spc_FixtureNmFb004', 'facebook', 'Gone Page', { external_id: 'Named One', status: 'disconnected' })];
+    const np = m.planLinks(ac.map(m.safeAccount), nm);
+    ok(same(np.links.map(l => l.account_id + '>' + l.field).sort(), ['spc_FixtureNmFb001>postforme_facebook_account_id', 'spc_FixtureNmLi001>postforme_linkedin_account_id']),
+      'Facebook and LinkedIn link when the external_id equals the client name; Instagram and TikTok never link by name');
+    const nw = Object.fromEntries(np.needs_person.map(n => [n.account_id, n.reason]));
+    ok(nw.spc_FixtureNmFb002 === 'no_saved_handle_for_network' || nw.spc_FixtureNmFb002 === 'several_clients_match', 'a name two clients share does not link');
+    ok(nw.spc_FixtureNmFb003 === 'slot_holds_another_account' && nw.spc_FixtureNmFb004 === 'not_connected', 'a filled slot is never overwritten and a disconnected page does not link');
+  }
   ok(why.spc_FixtureIg0005 === 'not_connected', 'a disconnected account does not link');
   ok(why.spc_FixtureIg0006 === 'only_an_archived_client_matches', 'a match with an archived client only does not link');
   ok(why.spc_FixtureIg0007 === 'several_accounts_match' && why.spc_FixtureIg0008 === 'several_accounts_match', 'two accounts for one slot: neither links');
