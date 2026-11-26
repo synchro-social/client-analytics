@@ -79,7 +79,7 @@ const CORS = { 'access-control-allow-origin': '*' };
       const base0 = L.readShape(vs, { client: false, mainLink: mainLink(pid), cardStatus: null, card: cardF(pid) });
       const out = V.readShapeV2(base0, vs, { client: false, cardLetter: 'A', card: cardF(pid), mainLink: mainLink(pid) });
       return Object.assign({ enabled: true, winner_letter: null }, out, { scheduled: V.isScheduled(t.sw, cardOf(pid)), gate: V.gate(vs, { cardLetter: 'A', current }),
-        scheduled_at: t.sw.scheduled_at, trial_closed: false, start_on: false });
+        scheduled_at: t.sw.scheduled_at, trial_closed: !!t.sw.trial_closed_at, start_on: false });
     };
     if (b.action === 'list') return reply({ ok: true, cards: { p_t1: shapeOf('p_t1'), p_t2: shapeOf('p_t2') } });
     if (b.action === 'read') return reply(Object.assign({ ok: true }, T.by[b.post_id] ? shapeOf(b.post_id) : { enabled: false }));
@@ -234,6 +234,23 @@ const CORS = { 'access-control-allow-origin': '*' };
     ok(pills.length === 3 && pills.every((x) => x.t === 'Trial' && x.cls), label + ': the three part pills of a version on trial read Trial (' + JSON.stringify(pills.map((x) => x.t)) + ')');
     const ap = await page.evaluate(() => { const d = document.createElement('button'); d.className = 'cal-fld-substatus-trigger cal-fld-status-approved'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
     ok(pills.length === 3 && pills.every((x) => x.bg !== ap && x.bg !== 'rgba(0, 0, 0, 0)'), label + ': in a colour of its own, not the Approved green (' + (pills[0] && pills[0].bg) + ' vs ' + ap + ')');
+    await page.close();
+  }
+  // 7. A trial ended without a winner (Juan, 26 Nov 2026): the versions read "no clear winner", their part pills still read
+  // what the parts say (Approved), are not Trial coloured, and can still be opened to change the status. On trial too.
+  for (const life of ['no clear winner', 'on trial']) {
+    const label = 'part pills of a version that is ' + life;
+    fresh();
+    T.by.p_t1.versions.forEach((v) => { v.status = life; });
+    if (life === 'no clear winner') T.by.p_t1.sw.trial_closed_at = new Date().toISOString();
+    else T.by.p_t1.sw.scheduled_at = new Date().toISOString();
+    const page = await open(1440, 900);
+    page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-parts'), null, { timeout: 15000 }).catch(() => {});
+    const pills = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-parts .cal-fld-substatus-trigger')].map((b) => ({
+      t: (b.querySelector('.cal-fld-substatus-label') || {}).textContent, off: b.disabled, trial: /cal-fld-status-on-trial/.test(b.className) })));
+    ok(pills.length === 3 && pills.every((x) => !x.off), label + ': the three pills can be opened (' + JSON.stringify(pills.map((x) => x.off)) + ')');
+    ok(pills.every((x) => (life === 'on trial' ? x.t === 'Trial' : x.t === 'Approved' && !x.trial)), label + ': read ' + (life === 'on trial' ? 'Trial' : 'Approved, not Trial') + ' (' + JSON.stringify(pills.map((x) => x.t)) + ')');
     await page.close();
   }
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

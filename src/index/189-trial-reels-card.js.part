@@ -1474,7 +1474,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // "Approved" and looked like a post that had not started (the menu still sets the real status).
             const onTrial = sel.status === 'on trial' && word === 'Approved';
             const shown = onTrial ? 'Trial' : word;
-            const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({ card_status: word }, sel)) && !['dropped', 'lost', 'winner'].includes(sel.status);
+            const can = !borrowed && !sel._saving && _trlStatusPickOn(post, Object.assign({}, sel, { card_status: word })) && !['dropped', 'lost', 'winner'].includes(sel.status);
             const urgent = pingOnPill && word === 'Kasper Approval';
             return '<div class="cal-fld-substatus-wrap trl-part' + (urgent ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(word)) + '"'
                 + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + p + '\',\'' + sl + '\',\'' + part + '\',this)"' : ' disabled')
