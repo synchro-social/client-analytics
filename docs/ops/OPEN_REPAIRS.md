@@ -37727,3 +37727,10 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - **Proof:** `test/calendar-caption-sizing-browser.js` (new, offline, 11 checks; in `calendar-unit-tests.yml` and the suite registry): fails on the old code (356 layouts, 1 hidden animation). `calendar-sheet-caption-wheel-browser`, `calendar-sheet-fit-window-browser` (256), `calendar-light-cards-browser`, `notes-caption-composer-browser`, `post-caption-format-browser`, `caption-helper-browser` pass.
 - **Left:** a full redraw of 118 cards still takes about 0.3 seconds (building the cards). The single-box loops in 130 and the light-card code are unchanged.
 - **Way back:** revert the MR.
+
+## 758. [2026-11-26 UTC, BUILT, MR OPEN on GitLab (SyncView supervisor thread)] Trial Reels: part pills could not be opened after a trial ended (or while it ran)
+- **Report (the SMM, 26 Nov, with a screenshot):** after "End without a winner" the card said "The trial ended without a winner." and the Video, Thumbnail and Caption pills would not open, so the status could not be changed.
+- **Cause:** a version in a lifecycle state (on trial, no clear winner) is sent with no one-word status, and the page let that empty value override the pill's own word, so the pills were greyed. The server already accepts these edits and keeps the lifecycle word.
+- **Fixed (page only, no switch, ships to everyone):** the pill's own word is used, so part pills open on a version that is on trial or ended without a winner. They keep reading what the parts say (Approved), never Trial, after the end.
+- **Tests:** trial-post-it-browser section 7 (pills open and read right, both states); it fails without the fix.
+- **Not changed:** the server, the data, the strip (still says the trial ended; no restart button).
