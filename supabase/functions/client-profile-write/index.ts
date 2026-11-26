@@ -536,9 +536,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // The hourly timer may call pfm_accounts_sync only; its key is checked against Vault once the client exists.
   const linkKey = clean(req.headers.get("x-pfm-link-key"));
   const staffKey = clean(req.headers.get("x-syncview-key"));
-  const auth = staffKey ? authorizeStaffKey(staffKey, ["admin"]) : { ok: false, role: null };
+  const auth = staffKey ? authorizeStaffKey(staffKey, ["admin", "smm"]) : { ok: false, role: null };
   const admin = auth.ok && auth.role === "admin";
-  if (!linkKey && !admin) return json({ ok: false, error: "unauthorized" }, auth.role ? 403 : 401);
+  // An SMM key may only READ the account list for the Post tab (pfm_account_choices); every save stays admin-only.
+  const smmRead = auth.ok && auth.role === "smm";
+  if (!linkKey && !admin && !smmRead) return json({ ok: false, error: "unauthorized" }, auth.role ? 403 : 401);
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -549,6 +551,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     try { body = JSON.parse(raw || "{}") as JsonMap; } catch (_e) { return json({ ok: false, error: "bad_json" }, 400); }
     const action = clean(body.action);
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
+    if (!admin && smmRead) {
+      if (action !== "pfm_account_choices") return json({ ok: false, error: "unauthorized" }, 403);
+      return await pfmAccountChoices(supabase, body);
+    }
     if (!admin) {
       if (!(await scheduledCaller(supabase, linkKey))) return json({ ok: false, error: "unauthorized" }, 401);
       if (action !== "pfm_accounts_sync") return json({ ok: false, error: "unauthorized" }, 403);

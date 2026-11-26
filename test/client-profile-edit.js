@@ -59,8 +59,10 @@ function ok(cond, msg) { if (!cond) { console.error('FAIL ' + msg); process.exit
 
   const fn = read('supabase/functions/client-profile-write/index.ts');
   const serve = fn.slice(fn.indexOf('Deno.serve('));
-  ok(/authorizeStaffKey\(staffKey, \["admin"\]\)/.test(serve) && serve.indexOf('authorizeStaffKey') < serve.indexOf('req.text()'),
-    'the admin role key is checked before the body is read');
+  ok(/authorizeStaffKey\(staffKey, \["admin", "smm"\]\)/.test(serve) && serve.indexOf('authorizeStaffKey') < serve.indexOf('req.text()'),
+    'the admin or SMM role key is checked before the body is read');
+  ok(/const admin = auth\.ok && auth\.role === "admin"/.test(serve) && /if \(!admin && smmRead\) \{\s*if \(action !== "pfm_account_choices"\)/.test(serve),
+    'an SMM key reaches only the read; every save still needs the admin key');
   ok(!/client_access|x-syncview-client-token|ANALYTICS_MIRROR_WRITE_KEY/.test(fn), 'no client token or n8n key can reach it');
   ok(/adminMember\(/.test(serve) && /clean\(m\.role\) !== "admin"/.test(fn), 'the editor must be an active admin team member');
   ok(/const mode = await authority\(supabase\);/.test(serve) && /if \(mode !== "sheet"\) return json\(\{ ok: false, error: "authority_not_sheet" \}, 409\)/.test(serve), 'it still refuses unless the Sheet is the main copy, except the native save below');
