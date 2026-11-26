@@ -98,10 +98,11 @@
         };
         PH.line = function (p) {
           // One short row: name, status, who it waits on, due date, next step. Everything else is behind "details".
-          var isOpen = !!PH.state.open[p.id], chips = PH.pill(p);
-          if (p.waiting_on) chips += ' ' + PH.chip('Waiting: ' + p.waiting_on, 'warn');
+          var isOpen = !!PH.state.open[p.id], chips = '';
+          // "waiting" says the same as the Waiting on chip, so show only one of them
+          if (!(p.waiting_on && PH.word(p.status) === 'waiting') || PH.overdue(p)) chips = PH.pill(p);
+          if (p.waiting_on) chips += ' ' + PH.chip('Waiting on ' + p.waiting_on, 'warn');
           if (p.due_date) chips += ' ' + PH.chip(PH.short(p.due_date), PH.overdue(p) ? 'bad' : 'flat');
-          if (p.priority === 'high') chips += ' ' + PH.chip('high', 'flat');
           var h = '<div class="ph-row' + (isOpen ? ' open' : '') + '"><button type="button" class="ph-head" data-act="toggle" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '">' +
             '<span class="ph-name">' + PH.esc(p.name) + '</span><span class="ph-chips">' + chips + '</span>' +
             (PH.next(p) ? '<span class="ph-next">' + PH.esc(PH.next(p)) + '</span>' : '') + '</button>';
@@ -135,7 +136,7 @@
           var S = PH.state, all = PH.data.projects.filter(function (p) { return !PH.isDoneProject(p) && (S.priority === 'all' || p.priority === S.priority); });
           var major = PH.sorted(all.filter(function (p) { return p.importance !== 'minor'; }));
           var minor = PH.sorted(all.filter(function (p) { return p.importance === 'minor'; }));
-          var h = PH.header('Projects', major.length + ' big picture') + PH.chips();
+          var h = PH.header('Projects', '') + PH.chips();
           if (!PH.data.projects.length) return h + '<div class="card"><p class="note">No projects yet.</p></div>';
           h += PH.group('Big picture', major, 'Nothing here');
           if (minor.length) {

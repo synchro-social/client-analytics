@@ -37754,3 +37754,12 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - Fix: Insights always shows the last complete Monday to Sunday week; the refresh asks for `conversions` and prefers `schedule_website`; This week and Sign out removed; the deploy list names `projects-hub-read` and `ads-hub-refresh`.
 - After merge: play the manual deploy job, then call ads-hub-refresh once with `{"backfill_days": 120}` so old days are re-read with the new result rule.
 - Proof: tests/ads-hub-backend (3 new checks), hub-page-gate-browser, projects-hub-page-browser all pass.
+
+## 761. [2026-11-26 UTC, BUILT, MR OPEN on GitLab (thread "Make the Hub page fully usable")] Hub page: full click-through pass, less noise on every page
+- Insights: only campaigns that spent in the last 8 weeks get a chip; the ad set table (same rows as Top ads) and a footer pointing to a Leads page that does not exist are gone; an ad with no results says "No results" instead of "0 results · – each".
+- Dashboard: eight charts instead of thirteen, one Day / Week / Month switch for the page instead of one per chart.
+- Analysis: Reach and Freq columns removed (they added up daily numbers, which is wrong); ads and ad sets show their campaign under the name.
+- Ads: ads that never delivered are hidden behind one "Show N that never ran" button; the filter is by campaign instead of a list of 24 ad set names.
+- Projects: the status word is not repeated when the row already says "Waiting on X"; no priority chip on the row (the filter does that).
+- Phone: the four menu items fit without sideways scrolling.
+- Proof: ads-hub-page-browser (53 checks), projects-hub-page-browser, hub-page-gate-browser all pass; screenshots before and after on real numbers.

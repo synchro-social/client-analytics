@@ -168,3 +168,9 @@ body { font-family: 'Archivo', Arial, sans-serif; -webkit-font-smoothing: antial
   .ah .ah-who { display: none; }
   .ah .ah-shell { min-height: 0; }
 }
+@media (max-width: 560px) {
+  .ah .ah-logo { display: none; }
+  .ah .ah-side { gap: 0; padding: 4px; }
+  .ah .ah-nav { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 2px; font-size: 11px; text-align: center; }
+}
+.ah td .name .sub { font-size: 11px; color: var(--ah-mute); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
