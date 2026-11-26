@@ -3515,7 +3515,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const hdr = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
         try {
             const [rowsRes, flagRes] = await Promise.all([
-                fetch(CAL_PH_URL + '?select=id,scheduled_date,kind,title&client=eq.' + encodeURIComponent(slug) + '&order=created_at.asc&limit=500', { headers: hdr }),
+                fetch(CAL_PH_URL + '?select=id,scheduled_date,kind,title&client=eq.' + encodeURIComponent(slug) + '&order=created_at.asc,id.asc&limit=500', { headers: hdr }),
                 _isClientLink ? Promise.resolve(null) : fetch(CAL_PH_FLAG_URL, { headers: hdr }).catch(() => null),
             ]);
             if (!rowsRes.ok) throw new Error('HTTP ' + rowsRes.status);
