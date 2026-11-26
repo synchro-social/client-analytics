@@ -796,6 +796,10 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/calendar-light-cards-browser.js
+      - name: Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/calendar-caption-sizing-browser.js
       - name: Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
