@@ -64,7 +64,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(/\n  SUMMARY_NOTE,\n\]\.join\(" "\);/.test(idx), 'the summary note is in the instructions every link gets');
   const call = idx.slice(idx.indexOf('if (method === "tools/call")'), idx.indexOf('return rpcError(id, -32601'));
   assert.ok(/background\(logActivity\(writeActivity, activityRow\(\{ member, tool: toolName, args: callArgs, ok, error \}\)\)\)/.test(call), 'the row goes out in the background');
-  assert.ok(/const text = await callTool\(toolName, callArgs, member\);[\s\S]{0,120}const outcome = outcomeOf\(toolName, text\);\n\s*log\(outcome\.ok, outcome\.error\);/.test(call), 'a returned reply is logged by its outcome, not as a blanket success');
+  assert.ok(/const text = await callTool\(toolName, callArgs, member(?:, \(\) => advisorFor\(req\))?\);[\s\S]{0,120}const outcome = outcomeOf\(toolName, text\);\n\s*log\(outcome\.ok, outcome\.error\);/.test(call), 'a returned reply is logged by its outcome, not as a blanket success');
   assert.ok(!/log\(true\)/.test(call), 'nothing is logged as a success just for not throwing');
   assert.ok(/catch \(e\) \{\n\s*log\(false, \(e as Error\)\.message\);/.test(call), 'failure is logged');
   assert.ok(!/await logActivity|await log\(/.test(call), 'the reply never waits for the log');
