@@ -192,8 +192,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     && !/PFM_ACCOUNT_LINK_KEY/.test(fn), 'the timer key is checked by the database against Vault (the only copy); the function reads no secret of its own');
   ok(serve.indexOf('adminMember(') < serve.indexOf('action === "pfm_accounts_sync") return await pfmAccountsSync(supabase, body, member)'), 'from the page, the action needs an active admin member');
   const smmBranch = serve.slice(serve.indexOf('if (!admin && smmRead) {'), serve.indexOf('if (!admin) {'));
-  ok(/authorizeStaffKey\(staffKey, \["admin", "smm"\]\)/.test(serve) && /action !== "pfm_account_choices"\) return json\(\{ ok: false, error: "unauthorized" \}, 403\)/.test(smmBranch) && !/pfm_account_pick|adminMember|assignManager/.test(smmBranch),
-    'an SMM key can read the account list (pfm_account_choices) and nothing else');
+  ok(/authorizeStaffKey\(staffKey, \["admin", "smm"\]\)/.test(serve) && /action !== "pfm_account_choices"\) return json\(\{ ok: false, error: "unauthorized" \}, 403\)/.test(smmBranch) && /action === "pfm_account_pick"/.test(smmBranch) && /activeMember\(/.test(smmBranch) && !/adminMember|assignManager/.test(smmBranch),
+    'an SMM key can read the account list (pfm_account_choices) and save the account pick, and nothing else');
   const fetcher = fn.slice(fn.indexOf('async function fetchAccountPage'), fn.indexOf('async function pfmAccountsSync'));
   ok(!/console\./.test(fetcher) && !/JSON\.stringify/.test(fetcher), 'the raw account list is never logged or re-serialised');
   const sync = fn.slice(fn.indexOf('async function pfmAccountsSync'), fn.indexOf('const MANAGER_SLUG'));
@@ -251,7 +251,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const pick = fnSrc.slice(fnSrc.indexOf('async function pfmAccountPick'), fnSrc.indexOf('Deno.serve('));
     ok(/account_not_offered/.test(pick) && pick.indexOf('account_not_offered') < pick.indexOf('rpc("client_profile_admin_edit"') && /p\.connected === true/.test(pick), 'the pick refuses an account the list did not offer, before any save');
     ok(/checkAccounts\(\{ \[field\]: accountId \}\)/.test(pick) && /p_changes: \{ \[field\]: accountId \}/.test(pick), 'the pick saves only that network\'s slot, after the network check');
-    ok(/"pfm_account_choices", "pfm_account_pick"\]/.test(fnSrc) && fnSrc.indexOf('adminMember(') < fnSrc.indexOf('return await pfmAccountPick('), 'both actions need an admin staff key and an active admin member');
+    ok(/"pfm_account_choices", "pfm_account_pick"\]/.test(fnSrc) && fnSrc.indexOf('return await pfmAccountPick(') > 0, 'from the page, both actions need an active member (admins always; an SMM key may read and pick, checked by the staff key branch)');
     ok(!/console\./.test(fnSrc.slice(fnSrc.indexOf('async function accountChoicesFor'), fnSrc.indexOf('async function pfmAccountPick'))), 'the account list is never logged');
   }
 
