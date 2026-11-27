@@ -178,6 +178,16 @@ async function adminMember(supabase: SupabaseClient, memberId: string): Promise<
   return { id: clean(m.id), name: clean(m.name) };
 }
 
+// An SMM may also save the account pick (Sidney, 27 Nov 2026): any active staff member, named in the audit as the actor.
+async function activeMember(supabase: SupabaseClient, memberId: string): Promise<{ id: string; name: string } | null> {
+  if (!memberId) return null;
+  const { data, error } = await supabase.from("team_members").select("id,name,active").eq("id", memberId).eq("active", true).maybeSingle();
+  if (error) throw error;
+  const m = data as JsonMap | null;
+  if (!m || !clean(m.name)) return null;
+  return { id: clean(m.id), name: clean(m.name) };
+}
+
 // Fails closed: a missing, malformed or unreadable flag is never read as
 // "sheet", so an edit can never reach the Sheet after authority has moved.
 async function authority(supabase: SupabaseClient): Promise<string> {
@@ -538,7 +548,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const staffKey = clean(req.headers.get("x-syncview-key"));
   const auth = staffKey ? authorizeStaffKey(staffKey, ["admin", "smm"]) : { ok: false, role: null };
   const admin = auth.ok && auth.role === "admin";
-  // An SMM key may only READ the account list for the Post tab (pfm_account_choices); every save stays admin-only.
+  // An SMM key may read the account list and save the account pick for the Post tab (pfm_account_choices, pfm_account_pick); every other save stays admin-only.
   const smmRead = auth.ok && auth.role === "smm";
   if (!linkKey && !admin && !smmRead) return json({ ok: false, error: "unauthorized" }, auth.role ? 403 : 401);
   try {
@@ -552,6 +562,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const action = clean(body.action);
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
     if (!admin && smmRead) {
+      if (action === "pfm_account_pick") {
+        const who = await activeMember(supabase, clean(body.member_id));
+        if (!who) return json({ ok: false, error: "member_required" }, 403);
+        return await pfmAccountPick(supabase, body, who);
+      }
       if (action !== "pfm_account_choices") return json({ ok: false, error: "unauthorized" }, 403);
       return await pfmAccountChoices(supabase, body);
     }
