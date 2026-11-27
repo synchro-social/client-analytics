@@ -32,6 +32,7 @@ import { forgiveArgs } from "./forgive.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
+import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic, withAdvisorNote } from "./advisor.mjs";
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -1257,7 +1258,7 @@ function voiceDeps(author: string) {
 
 // ---- Tool handlers -------------------------------------------------------
 
-async function callTool(name: string, rawArgs: JsonMap, member: string): Promise<string> {
+async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false): Promise<string> {
   await refreshCatalog();
   const args = forgiveArgs(name, rawArgs) as JsonMap;
   // A malformed cap stops new spending only; job checks, details and imports keep working.
@@ -1454,6 +1455,16 @@ async function callTool(name: string, rawArgs: JsonMap, member: string): Promise
   if (name === "clients") return await listClients(db());
   if (name === "client_filming_plan") return await filmingPlan(db(), String(args.client || ""), String(args.month || ""));
   if (name === "client_style") return await clientStyle(db(), String(args.client || ""));
+  // The Advisor rides on client_brain's topic text. Only a personal link whose row says so may read it.
+  if (name === "client_brain" && parseAdvisorTopic(String(args.topic || ""))) {
+    if (!(await advisorOk())) return ADVISOR_REFUSAL;
+    const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
+    const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+    return await advisorRead(String(args.topic || ""), {
+      read: async (p: string) => { const r = await gh(`contents/advisor/${enc(p)}?ref=${ref}`, true); return { ok: r.ok, status: r.status, text: r.ok ? await r.text() : "" }; },
+      list: async (p: string) => { const r = await gh(`contents/advisor/${enc(p)}?ref=${ref}`); const j = r.ok ? await r.json().catch(() => null) : null; return { ok: r.ok && Array.isArray(j), status: r.status, names: Array.isArray(j) ? j.map((i: { name: string }) => String(i.name)) : [] }; },
+    });
+  }
   // The handbook is also reachable through the existing topic and fact_id fields, so a chat that has not refreshed its tool list can still use it.
   const handbookTopic = /^\s*handbook(?::\s*([^\s].*))?\s*$/i.exec(String(args.topic || ""));
   if (name === "client_brain" && (String(args.handbook || "").trim() || handbookTopic)) return await handbookRead(String(args.handbook || (handbookTopic && handbookTopic[1]) || "start"));
@@ -1945,14 +1956,31 @@ const OAUTH = makeOAuth({
   checkPass: async (pass: string) => !!(await memberForPass(pass)),
 });
 
-async function memberFor(req: Request): Promise<string | null> {
+async function passFor(req: Request): Promise<string | null> {
   const url = new URL(req.url);
   const bearer = (req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "").trim();
-  if (!url.searchParams.get("key") && isOAuthToken(bearer)) {
-    const pass = await OAUTH.passFromToken(bearer);
-    return pass ? memberForPass(pass) : null;
+  if (!url.searchParams.get("key") && isOAuthToken(bearer)) return (await OAUTH.passFromToken(bearer)) || null;
+  return (url.searchParams.get("key") || bearer).trim();
+}
+
+async function memberFor(req: Request): Promise<string | null> {
+  const pass = await passFor(req);
+  return pass ? memberForPass(pass) : null;
+}
+
+// May this very link read the Advisor? Looked up by the link's own key, only
+// when asked: an active row with advisor_access = true that is not the Team
+// link. Any failure (including a missing column) answers no.
+async function advisorFor(req: Request): Promise<boolean> {
+  try {
+    const pass = await passFor(req);
+    if (!pass || !/^[0-9a-f]{16,64}$/i.test(pass)) return false;
+    const { data, error } = await db().from("hf_team_members").select("name,active,advisor_access").eq("token", pass).maybeSingle();
+    if (error || !data || !data.active) return false;
+    return advisorAllowed(String(data.name), data.advisor_access);
+  } catch (_e) {
+    return false;
   }
-  return memberForPass((url.searchParams.get("key") || bearer).trim());
 }
 
 Deno.serve(async (req) => {
@@ -1999,7 +2027,7 @@ Deno.serve(async (req) => {
     });
   }
   if (method === "ping") return reply({ jsonrpc: "2.0", id, result: {} });
-  if (method === "tools/list") return reply({ jsonrpc: "2.0", id, result: { tools: teamTools(TOOLS, member) } });
+  if (method === "tools/list") return reply({ jsonrpc: "2.0", id, result: { tools: withAdvisorNote(teamTools(TOOLS, member), await advisorFor(req)) } });
   if (method === "resources/list") {
     return reply({ jsonrpc: "2.0", id, result: { resources: [{ uri: VIEWER_URI, name: "Result viewer", description: "Shows finished images and videos in the chat.", mimeType: VIEWER_MIME }] } });
   }
@@ -2021,7 +2049,7 @@ Deno.serve(async (req) => {
       background(logActivity(writeActivity, activityRow({ member, tool: toolName, args: callArgs, ok, error })));
     };
     try {
-      const text = await callTool(toolName, callArgs, member);
+      const text = await callTool(toolName, callArgs, member, () => advisorFor(req));
       // A refusal returned as text is logged as a failure, not a success.
       const outcome = outcomeOf(toolName, text);
       log(outcome.ok, outcome.error);
