@@ -32,7 +32,7 @@ import { forgiveArgs } from "./forgive.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
-import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic, withAdvisorNote } from "./advisor.mjs";
+import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
@@ -2027,7 +2027,7 @@ Deno.serve(async (req) => {
     });
   }
   if (method === "ping") return reply({ jsonrpc: "2.0", id, result: {} });
-  if (method === "tools/list") return reply({ jsonrpc: "2.0", id, result: { tools: withAdvisorNote(teamTools(TOOLS, member), await advisorFor(req)) } });
+  if (method === "tools/list") return reply({ jsonrpc: "2.0", id, result: { tools: teamTools(TOOLS, member) } });
   if (method === "resources/list") {
     return reply({ jsonrpc: "2.0", id, result: { resources: [{ uri: VIEWER_URI, name: "Result viewer", description: "Shows finished images and videos in the chat.", mimeType: VIEWER_MIME }] } });
   }

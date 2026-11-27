@@ -104,11 +104,3 @@ export async function advisorRead(topic, deps) {
   const names = l.names.filter((n) => /\.md$/i.test(n) && !isHiddenPath(n)).sort();
   return `Advisor, folder ${path}. Pages (read one with topic "advisor:${path}/<name>"): ${names.join(", ")}.`;
 }
-
-// The line added to client_brain's description on links that may use the Advisor.
-export const ADVISOR_TOOL_NOTE = " This link may also read the Advisor, the agency's business advisor: when the person asks for the Advisor, or for business advice on growth, offers, funnels, sales, pricing or metrics, call client_brain with topic \"advisor\" (no client needed) and follow what it says, then read pages with topic \"advisor:<path>\". Keep its contents inside the chat.";
-
-export function withAdvisorNote(tools, allowed) {
-  if (!allowed) return tools;
-  return tools.map((t) => (t.name === "client_brain" ? { ...t, description: t.description + ADVISOR_TOOL_NOTE } : t));
-}

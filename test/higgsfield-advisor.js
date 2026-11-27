@@ -72,13 +72,6 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/Could not read the Advisor \(500\)/.test(await a.advisorRead('advisor', { read: async () => ({ ok: false, status: 500, text: '' }), list: deps.list })), 'a failed read says so, never an empty answer');
   assert.strictEqual(await a.advisorRead('handbook', deps), '', 'other topics are not handled here');
 
-  // The tool note appears only for an allowed link.
-  const tools = [{ name: 'client_brain', description: 'D' }, { name: 'other', description: 'O' }];
-  assert.strictEqual(a.withAdvisorNote(tools, false), tools);
-  const noted = a.withAdvisorNote(tools, true);
-  assert.ok(noted[0].description.includes('topic "advisor"') && noted[1].description === 'O');
-  assert.ok(!tools[0].description.includes('advisor'), 'the base description never mentions it');
-
   // Wiring.
   const idxTs = read('supabase/functions/higgsfield-mcp/index.ts');
   const block = idxTs.slice(idxTs.indexOf('The Advisor rides on'), idxTs.indexOf('The handbook is also reachable'));
@@ -90,6 +83,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/eq\("token", pass\)/.test(fn) && /advisor_access/.test(fn) && /advisorAllowed\(/.test(fn) && /catch/.test(fn) && /return false/.test(fn), 'the check reads this link\'s own row by key and fails closed');
   assert.ok(/callTool\(toolName, callArgs, member, \(\) => advisorFor\(req\)\)/.test(idxTs), 'callTool gets the per-request check');
   assert.ok(/async \(\) => false/.test(idxTs.slice(idxTs.indexOf('async function callTool'), idxTs.indexOf('async function callTool') + 300)), 'callTool defaults to no access');
+  assert.ok(/result: \{ tools: teamTools\(TOOLS, member\) \} \}\);/.test(idxTs) && !/withAdvisorNote/.test(idxTs), 'tools/list is the same for everyone');
   assert.ok(!/advisor/i.test(idxTs.slice(idxTs.indexOf('const INSTRUCTIONS'), idxTs.indexOf('const INSTRUCTIONS') + 4000)), 'the server instructions every link sees never mention it');
   assert.ok(!/properties:[^}]*advisor/i.test(idxTs.slice(idxTs.indexOf('name: "client_brain"'), idxTs.indexOf('name: "import_file"'))), 'no new argument');
 

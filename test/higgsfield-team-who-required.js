@@ -70,7 +70,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(team[2], tools[2], 'other tools are untouched');
   assert.strictEqual(tools[0].description, 'Save to the brain.', 'the shared list itself is never changed');
   assert.strictEqual(who.teamTools(tools, 'Pat'), tools, 'personal links get the descriptions unchanged');
-  assert.ok(/if \(method === "tools\/list"\) return reply\(\{ jsonrpc: "2\.0", id, result: \{ tools: withAdvisorNote\(teamTools\(TOOLS, member\), await advisorFor\(req\)\) \} \}\);/.test(idx), 'tools/list serves the per-link list');
+  assert.ok(/if \(method === "tools\/list"\) return reply\(\{ jsonrpc: "2\.0", id, result: \{ tools: teamTools\(TOOLS, member\) \} \}\);/.test(idx), 'tools/list serves the per-link list');
 
   // Guide topics: "broll", "b roll", "B-Roll" and the existing "b-roll" all
   // reach the b-roll guide.
