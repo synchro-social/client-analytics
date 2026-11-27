@@ -124,6 +124,12 @@
             a.start = mon; a.end = AH.addDays(mon, 6);
             out.push(a);
           }
+          // one campaign: do not draw the weeks before it started, keep at least four points
+          if (campaignId !== 'all') {
+            var first = 0; while (first < out.length && !out[first].spend) first++;
+            first = Math.min(Math.max(first - 1, 0), out.length - 4);
+            if (first > 0) out = out.slice(first);
+          }
           return out;
         };
         AH.lastCompleteWeek = function () {
@@ -212,8 +218,8 @@
             segs.forEach(function (sg) {
               sg.forEach(function (p) {
                 var isLast = p[2] === lastIdx && si === 0;
-                out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (isLast ? 5 : 3.5) + '" fill="' + (isLast ? 'var(--ah-lime)' : s.color) + '" stroke="' + s.color + '" stroke-width="' + (isLast ? 1.5 : 0) + '"><title>' +
-                  AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]])) + '</title></circle>';
+                out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (isLast ? 5 : 3.5) + '" fill="' + (isLast ? 'var(--ah-lime)' : s.color) + '" stroke="' + s.color + '" stroke-width="' + (isLast ? 1.5 : 0) + '"/>' +
+                  '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="12" fill="transparent"><title>' + AH.esc(o.labels[p[2]] + ': ' + (s.fmt ? s.fmt(vals[p[2]]) : vals[p[2]])) + '</title></circle>';
               });
             });
           });
@@ -222,7 +228,7 @@
         };
 
         /* Page renderers. Each returns an HTML string; app.js wires the clicks. */
-        AH.state = { page: 'insights',  campaign: 'all', tile: 'spend', dash: {}, ana: { level: 'ad', range: 28, from: '', to: '', sort: 'spend', dir: -1 }, ads: { status: 'all', adset: 'all' }, tip: {} };
+        AH.state = { page: 'insights',  campaign: 'all', tile: 'spend', gran: 'week', ana: { level: 'ad', range: 28, from: '', to: '', sort: 'spend', dir: -1 }, ads: { status: 'all', adset: 'all', never: false }, tip: {} };
 
         AH.stamp = function () {
           var m = AH.data.meta, d = m.generated_at ? new Date(m.generated_at) : null;
@@ -250,7 +256,9 @@
 
         AH.chips = function () {
           var D = AH.data, spent = {};
-          D.daily.forEach(function (r) { spent[r.campaign_id] = (spent[r.campaign_id] || 0) + r.spend; });
+          var since = AH.addDays(D.lastDate, -56);
+          D.daily.forEach(function (r) { if (r.date >= since && r.spend > 0) spent[r.campaign_id] = (spent[r.campaign_id] || 0) + r.spend; });
+          if (AH.state.campaign !== 'all' && D.campaigns[AH.state.campaign]) spent[AH.state.campaign] = spent[AH.state.campaign] || 0;
           var ids = Object.keys(spent).sort(function (a, b) { return (D.campaigns[b].created_time || '').localeCompare(D.campaigns[a].created_time || ''); });
           var h = '<div class="chips"><button class="chip all' + (AH.state.campaign === 'all' ? ' on' : '') + '" data-act="camp" data-id="all">All campaigns</button>';
           ids.forEach(function (id) {
@@ -301,22 +309,7 @@
           h += '<div class="bigrow"><div class="big">' + m.f(m.g(cur)) + '</div><span class="chart-cap">' + AH.esc(m.l) + ' by week, ' + AH.esc(cid === 'all' ? 'all campaigns' : D.campaigns[cid].name) + '</span></div>';
           h += '<div class="ah-chartwrap">' + AH.line({ labels: wks.map(function (a) { return 'wk ' + AH.short(a.start); }), series: series, aria: m.l + ' by week' }) + '</div>';
           h += '<div class="chart-cap"><span>wk ' + AH.short(wks[0].start) + '</span><span>wk ' + AH.short(cur.start) + '</span></div><div class="legend">' + legend + '</div>';
-          h += '<p class="note">Weeks run Monday to Sunday in the ad account time zone. Reach counts each person once per week. Results are what each campaign is built for, as Meta counts them.</p></div>';
-
-          var by = {};
-          AH.inRange(rows, wk, wkEnd).forEach(function (r) { (by[r.adset_id] = by[r.adset_id] || []).push(r); });
-          var ids = Object.keys(by).sort(function (a, b) { return AH.sum(by[b]).spend - AH.sum(by[a]).spend; });
-          h += '<div class="card"><div class="card-h"><span>Results by ad set, last week</span></div>';
-          if (!ids.length) h += '<p class="note">No ad set spent money last week.</p>';
-          else {
-            h += '<div class="scroll"><table><thead><tr><th>Ad set</th><th>Spend</th><th>Results</th><th>Cost per result</th><th>CTR</th></tr></thead><tbody>';
-            ids.forEach(function (id) {
-              var a = AH.sum(by[id], D.campaigns[by[id][0].campaign_id].result_label), as = D.adsets[id];
-              h += '<tr><td><div class="name" title="' + AH.esc(as.name) + '">' + AH.esc(as.name) + '<div style="font-size:11px;color:var(--ah-mute)">' + AH.esc(D.campaigns[as.campaign_id].name) + '</div></div></td><td class="ah-num">' + AH.money(a.spend) + '</td><td class="ah-num">' + AH.int(a.results) + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(a)) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(a)) + '</td></tr>';
-            });
-            h += '</tbody></table></div>';
-          }
-          h += '</div>';
+          h += '<p class="note">Weeks run Monday to Sunday. Results are what each campaign is built to get, as Meta counts them.</p></div>';
 
           var byAd = {};
           AH.inRange(rows, wk, wkEnd).forEach(function (r) { (byAd[r.ad_id] = byAd[r.ad_id] || []).push(r); });
@@ -325,9 +318,9 @@
           h += '<div class="card"><div class="card-h"><span>Top ads, last week</span></div>';
           if (!list.length) h += '<p class="note">No ad spent money last week.</p>';
           list.slice(0, 8).forEach(function (o) {
-            h += '<div class="top-ad" data-act="open" data-type="ad" data-id="' + o.ad.id + '" style="cursor:pointer">' + AH.thumb(o.ad) + '<div class="t"><div class="nm">' + AH.esc(o.ad.name) + '</div><div class="sub">' + AH.esc(D.adsets[o.ad.adset_id].name) + '</div></div><div class="m"><b>' + AH.money(o.a.spend) + '</b> spend<br>' + AH.int(o.a.results) + (o.a.results === 1 ? ' result · ' : ' results · ') + AH.money(AH.derived.cpr(o.a)) + ' each<br>CTR ' + AH.pct(AH.derived.ctr(o.a)) + '</div></div>';
+            h += '<div class="top-ad" data-act="open" data-type="ad" data-id="' + o.ad.id + '" style="cursor:pointer">' + AH.thumb(o.ad) + '<div class="t"><div class="nm">' + AH.esc(o.ad.name) + '</div><div class="sub">' + AH.esc(D.adsets[o.ad.adset_id].name) + '</div></div><div class="m"><b>' + AH.money(o.a.spend) + '</b> spend<br>' + (o.a.results ? AH.int(o.a.results) + (o.a.results === 1 ? ' result · ' : ' results · ') + AH.money(AH.derived.cpr(o.a)) + ' each' : 'No results') + '<br>CTR ' + AH.pct(AH.derived.ctr(o.a)) + '</div></div>';
           });
-          h += '</div><p class="foot">Bookings and sales are tracked separately in the Leads page.</p>';
+          h += '</div>';
           return h;
         };
 
@@ -355,28 +348,21 @@
         AH.pageDashboard = function () {
           var S = AH.state, cid = S.campaign, label = AH.resultLabel(cid);
           var h = AH.header('Dashboard', 'Last data day: ' + AH.short(AH.data.lastDate), true);
-          h += '<div class="grid">';
-          AH.metrics.forEach(function (m) {
-            var gran = S.dash[m.k] || 'week';
+          h += '<div class="ctrl"><div class="toggle">';
+          ['day', 'week', 'month'].forEach(function (g) { h += '<button data-act="gran" data-g="' + g + '" class="' + (g === (S.gran || 'week') ? 'on' : '') + '">' + g[0].toUpperCase() + g.slice(1) + '</button>'; });
+          h += '</div></div><div class="grid">';
+          AH.metrics.filter(function (m) { return ['spend', 'results', 'cpr', 'link_clicks', 'ctr', 'cpc', 'reach', 'freq'].indexOf(m.k) >= 0; }).forEach(function (m) {
+            var gran = S.gran || 'week';
             if (m.weekOnly) gran = 'week';
             var ser = AH.series(cid, gran, label), cur = ser[ser.length - 1], prev = ser[ser.length - 2];
             var unit = { day: 'Day', week: 'Week', month: 'Month' }[gran];
             var val = cur ? m.g(cur) : null;
             var d = cur && prev ? AH.delta(m, cur, prev) : null;
             h += '<div class="card dcard"><div class="card-h"><span>' + AH.esc(m.l) + ' by ' + unit.toLowerCase() + '</span>' + AH.infoBtn('d' + m.k) + '</div>' + AH.tipBox('d' + m.k, m.info);
-            h += '<div class="toggle">';
-            ['day', 'week', 'month'].forEach(function (g) {
-              var dis = m.weekOnly && g !== 'week';
-              h += '<button data-act="gran" data-id="' + m.k + '" data-g="' + g + '" class="' + (g === gran ? 'on' : '') + '"' + (dis ? ' disabled title="Reach cannot be added up across days"' : '') + '>' + g[0].toUpperCase() + g.slice(1) + '</button>';
-            });
-            h += '</div><div class="row"><div class="big">' + (cur ? m.f(val) : AH.dash) + ' ' + (d || '') + '</div><span class="chart-cap">' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
+            h += '<div class="row"><div class="big">' + (cur ? m.f(val) : AH.dash) + ' ' + (d || '') + '</div><span class="chart-cap">' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
             var series = [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
             h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: series, w: 420, h: 110, aria: m.l }) + '</div>';
             h += '<div class="chart-cap"><span>' + (ser[0] ? AH.esc(ser[0].label) : '') + '</span><span>' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
-            if (m.k === 'results' && gran === 'week') {
-              var w8 = AH.weeks(cid, 8), c = AH.correlation(w8.map(function (a) { return a.spend; }), w8.map(function (a) { return a.results; }));
-              h += '<p class="note" style="font-family:var(--mono);font-size:12px">Correlation with spend ' + (c == null ? AH.dash : c.toFixed(2)) + ' · 8 weeks</p>';
-            }
             if (m.k === 'results') h += '<p class="note" style="font-size:12px">' + AH.esc(label) + '</p>';
             h += '</div>';
           });
@@ -407,19 +393,17 @@
           var g = AH.groupRows(A.level, rows), names = { campaign: D.campaigns, adset: D.adsets, ad: D.ads };
           var list = Object.keys(g).map(function (id) {
             var cid = g[id][0].campaign_id, a = AH.sum(g[id], D.campaigns[cid].result_label);
-            return { id: id, name: names[A.level][id].name, status: AH.entityStatus(A.level, id), a: a };
+            return { id: id, sub: A.level === 'campaign' ? '' : D.campaigns[cid].name, name: names[A.level][id].name, status: AH.entityStatus(A.level, id), a: a };
           });
           var cols = [
             ['name', 'Name', function (o) { return o.name.toLowerCase(); }],
             ['status', 'Status', function (o) { return o.status; }],
             ['spend', 'Spend', function (o) { return o.a.spend; }],
-            ['reach', 'Reach*', function (o) { return o.a.reach; }],
             ['clicks', 'Clicks', function (o) { return o.a.link_clicks; }],
             ['ctr', 'CTR', function (o) { return AH.derived.ctr(o.a); }],
             ['cpc', 'CPC', function (o) { return AH.derived.cpc(o.a); }],
             ['results', 'Results', function (o) { return o.a.results; }],
-            ['cpr', 'Cost / result', function (o) { return AH.derived.cpr(o.a); }],
-            ['freq', 'Freq*', function (o) { return AH.derived.freq(o.a); }]
+            ['cpr', 'Cost / result', function (o) { return AH.derived.cpr(o.a); }]
           ];
           var sc = cols.filter(function (c) { return c[0] === A.sort; })[0] || cols[2];
           list.sort(function (x, y) {
@@ -429,14 +413,16 @@
             return (a > b ? 1 : a < b ? -1 : 0) * A.dir;
           });
           var tot = AH.sum(rows, null);
+          var kinds = {}; list.forEach(function (o) { kinds[D.campaigns[g[o.id][0].campaign_id].result_label] = 1; });
+          var mixed = Object.keys(kinds).length > 1;   // bookings and page views must never be added together
           var h = '<div class="scroll"><table><thead><tr>' + cols.map(function (c) {
             return '<th data-act="sort" data-id="' + c[0] + '" class="' + (c[0] === sc[0] ? 'sorted' : '') + '">' + c[1] + (c[0] === sc[0] ? (A.dir < 0 ? ' ▼' : ' ▲') : '') + '</th>';
           }).join('') + '</tr></thead><tbody>';
           list.forEach(function (o) {
-            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" title="' + AH.esc(o.name) + '">' + AH.esc(o.name) + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.reach) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td><td class="ah-num">' + AH.dec(AH.derived.freq(o.a)) + '</td></tr>';
+            h += '<tr class="row" data-act="open" data-type="' + A.level + '" data-id="' + o.id + '"><td><div class="name" title="' + AH.esc(o.name) + '">' + AH.esc(o.name) + (o.sub ? '<div class="sub">' + AH.esc(o.sub) + '</div>' : '') + '</div></td><td>' + (AH.isActive(o.status) ? 'Active' : 'Paused') + '</td><td class="ah-num">' + AH.money(o.a.spend) + '</td><td class="ah-num">' + AH.int(o.a.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(o.a)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(o.a)) + '</td><td class="ah-num">' + AH.int(o.a.results) + (mixed ? '<div class="sub">' + AH.esc(D.campaigns[g[o.id][0].campaign_id].result_label) + '</div>' : '') + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(o.a)) + '</td></tr>';
           });
-          if (!list.length) h += '<tr><td colspan="10" style="text-align:center;color:var(--ah-mute);padding:24px">Nothing spent in this period.</td></tr>';
-          else h += '<tr class="tot"><td>Total</td><td></td><td class="ah-num">' + AH.money(tot.spend) + '</td><td class="ah-num">' + AH.int(tot.reach) + '</td><td class="ah-num">' + AH.int(tot.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(tot)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(tot)) + '</td><td class="ah-num">' + AH.int(tot.results) + '</td><td class="ah-num">' + AH.money(AH.derived.cpr(tot)) + '</td><td class="ah-num">' + AH.dec(AH.derived.freq(tot)) + '</td></tr>';
+          if (!list.length) h += '<tr><td colspan="8" style="text-align:center;color:var(--ah-mute);padding:24px">Nothing spent in this period.</td></tr>';
+          else h += '<tr class="tot"><td>Total</td><td></td><td class="ah-num">' + AH.money(tot.spend) + '</td><td class="ah-num">' + AH.int(tot.link_clicks) + '</td><td class="ah-num">' + AH.pct(AH.derived.ctr(tot)) + '</td><td class="ah-num">' + AH.money(AH.derived.cpc(tot)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.int(tot.results)) + '</td><td class="ah-num">' + (mixed ? AH.dash : AH.money(AH.derived.cpr(tot))) + '</td></tr>';
           return h + '</tbody></table></div>';
         };
         AH.pageAnalysis = function () {
@@ -449,7 +435,7 @@
           h += '<button data-act="range" data-id="custom" class="' + (A.range === 'custom' ? 'on' : '') + '">Custom</button></div>';
           if (A.range === 'custom') h += '<input type="date" id="ahDfrom" value="' + AH.esc(rng[0]) + '"> <input type="date" id="ahDto" value="' + AH.esc(rng[1]) + '">';
           h += '</div><div class="card" id="anatable">' + AH.anaTable() + '</div>';
-          h += '<p class="foot">*Reach and frequency here add up the daily numbers, so people seen on several days are counted more than once. The true weekly reach is on Insights. Totals add results of different kinds. Click a row for its trend.</p>';
+          h += '<p class="foot">Click a row for its daily trend. Reach and frequency are on Insights, because they cannot be added across days.</p>';
           return h;
         };
 
@@ -473,21 +459,27 @@
           var D = AH.data, S = AH.state.ads;
           var h = AH.header('Ads', 'Every ad, newest first', false);
           var adsets = {};
-          D.entities.ads.forEach(function (a) { adsets[a.adset_id] = D.adsets[a.adset_id].name + ' (' + D.campaigns[a.campaign_id].name.slice(0, 24) + ')'; });
+          D.entities.ads.forEach(function (a) { adsets[a.campaign_id] = D.campaigns[a.campaign_id].name; });
+          var ran = {};
+          D.daily.forEach(function (r) { if (r.spend > 0) ran[r.ad_id] = 1; });
           h += '<div class="ctrl"><div class="toggle">';
           [['all', 'All'], ['active', 'Active'], ['paused', 'Paused']].forEach(function (s) { h += '<button data-act="astatus" data-id="' + s[0] + '" class="' + (S.status === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; });
-          h += '</div><select id="ahAdset"><option value="all">All ad sets</option>' + Object.keys(adsets).map(function (id) { return '<option value="' + id + '"' + (S.adset === id ? ' selected' : '') + '>' + AH.esc(adsets[id]) + '</option>'; }).join('') + '</select></div>';
+          h += '</div><select id="ahAdset"><option value="all">All campaigns</option>' + Object.keys(adsets).map(function (id) { return '<option value="' + id + '"' + (S.adset === id ? ' selected' : '') + '>' + AH.esc(adsets[id]) + '</option>'; }).join('') + '</select>';
+          var neverCount = D.entities.ads.filter(function (a) { return !ran[a.id]; }).length;
+          if (neverCount) h += '<button type="button" class="chip' + (S.never ? ' on' : '') + '" data-act="never">' + (S.never ? 'Hide' : 'Show') + ' ' + neverCount + ' that never ran</button>';
+          h += '</div>';
           var ads = D.entities.ads.slice().sort(function (a, b) { return (b.created_time || '').localeCompare(a.created_time || ''); }).filter(function (a) {
             if (S.status === 'active' && !AH.isActive(a.effective_status)) return false;
             if (S.status === 'paused' && AH.isActive(a.effective_status)) return false;
-            return S.adset === 'all' || a.adset_id === S.adset;
+            if (!S.never && !ran[a.id]) return false;
+            return S.adset === 'all' || a.campaign_id === S.adset;
           });
-          if (!ads.length) return h + '<div class="empty">No ads match this filter.</div>';
+          if (!ads.length) return h + '<div class="empty">' + (S.status === 'active' && S.adset === 'all' ? 'No ads are running right now.' : 'No ads match this filter.') + '</div>';
           h += '<div class="grid">';
           ads.forEach(function (ad) {
             var st = AH.adStats(ad), on = AH.isActive(ad.effective_status), c = D.campaigns[ad.campaign_id];
             var a = AH.sum(D.daily.filter(function (r) { return r.ad_id === ad.id; }), c.result_label);
-            h += '<div class="adcard" data-act="open" data-type="ad" data-id="' + ad.id + '" style="cursor:pointer"><div class="h">' + AH.thumb(ad) + '<div><div class="nm">' + AH.esc(ad.name) + '</div><div class="sub">' + AH.esc(D.adsets[ad.adset_id].name) + '</div><div class="st"><i class="' + (on ? 'on' : '') + '"></i>' + (on ? 'Active' : 'Paused') + (st.fatigue ? ' <span class="tag">Fatigue</span>' : '') + '</div></div></div>';
+            h += '<div class="adcard" data-act="open" data-type="ad" data-id="' + ad.id + '" style="cursor:pointer"><div class="h">' + AH.thumb(ad) + '<div><div class="nm">' + AH.esc(ad.name) + '</div><div class="sub">' + AH.esc(c.name) + '</div><div class="st"><i class="' + (on ? 'on' : '') + '"></i>' + (on ? 'Active' : 'Paused') + (st.fatigue ? ' <span class="tag">Fatigue</span>' : '') + '</div></div></div>';
             h += '<div class="kv"><div><b>' + AH.money(a.spend) + '</b><span>Spend</span></div><div><b>' + AH.int(a.results) + '</b><span>Results</span></div><div><b>' + AH.money(AH.derived.cpr(a)) + '</b><span>Cost / result</span></div></div>';
             h += '<div class="sub">' + (st.ranDays ? 'Ran ' + st.ranDays + ' day' + (st.ranDays === 1 ? '' : 's') + ', ' + AH.short(st.first) + ' to ' + AH.short(st.last) : 'Never delivered') + '</div></div>';
           });
@@ -505,19 +497,20 @@
           var a = AH.sum(rows, label);
           var start = rows.length ? rows.reduce(function (m, r) { return r.date < m ? r.date : m; }, '9') : null;
           var days = [];
-          if (start) for (var d = start; d <= D.lastDate; d = AH.addDays(d, 1)) days.push(d);
+          var end = rows.length ? rows.reduce(function (m, r) { return r.date > m ? r.date : m; }, '0') : null;   // stop at the last day it ran, not at today
+          if (start) for (var d = start; d <= end; d = AH.addDays(d, 1)) days.push(d);
           var by = {}; rows.forEach(function (r) { by[r.date] = AH.sum([r], label); });
           var z = AH.blank();
           var h = '<div class="panel" style="position:relative"><button class="x" data-act="close" aria-label="Close">×</button><h2>' + AH.esc(ent.name) + '</h2>';
-          h += '<div style="color:var(--ah-mute);font-size:12px">' + AH.esc(type === 'campaign' ? 'Campaign' : type === 'adset' ? 'Ad set in ' + D.campaigns[ent.campaign_id].name : 'Ad in ' + D.adsets[ent.adset_id].name) + '</div>';
+          h += '<div style="color:var(--ah-mute);font-size:12px">' + AH.esc(type === 'campaign' ? 'Campaign' : type === 'adset' ? 'Ad set in ' + D.campaigns[ent.campaign_id].name : 'Ad in ' + (D.campaigns[ent.campaign_id] ? D.campaigns[ent.campaign_id].name : 'an unknown campaign')) + '</div>';
           if (type === 'ad') h += ent.thumb ? '<img class="pv" src="' + AH.esc(ent.thumb) + '" alt="Creative preview">' : '<div class="ph">No preview image saved for this ad yet</div>';
           h += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);margin-top:10px">';
           [['Spend', AH.money(a.spend)], ['Results', AH.int(a.results) + ' <span style="font-size:12px;font-weight:400">' + AH.esc(label) + '</span>'], ['Cost per result', AH.money(AH.derived.cpr(a))], ['CTR', AH.pct(AH.derived.ctr(a))], ['CPC', AH.money(AH.derived.cpc(a))], ['Link clicks', AH.int(a.link_clicks)]].forEach(function (t) {
             h += '<div class="tile" style="cursor:default;min-height:0"><div class="l">' + t[0] + '</div><div class="v" style="font-size:20px">' + t[1] + '</div></div>';
           });
           h += '</div><div class="big" style="font-size:16px">Daily trend</div>';
-          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: 'var(--ah-ink)', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }], w: 460, h: 130 }) + '</div>';
-          h += '<div class="legend"><span><i style="background:var(--ah-ink)"></i>Spend</span><span><i style="background:var(--ah-navy)"></i>Results (own scale)</span></div>';
+          h += '<div class="ah-chartwrap">' + AH.line({ labels: days.map(AH.short), series: [{ v: days.map(function (x) { return (by[x] || z).spend; }), color: 'var(--ah-ink)', fill: true, fmt: function (v) { return AH.money(v); } }, { v: days.map(function (x) { return (by[x] || z).results; }), color: 'var(--ah-navy)', fmt: AH.int }].filter(function (se, i) { return i === 0 || se.v.some(function (v) { return v > 0; }); }), w: 460, h: 130 }) + '</div>';
+          h += '<div class="legend"><span><i style="background:var(--ah-ink)"></i>Spend</span>' + (a.results ? '<span><i style="background:var(--ah-navy)"></i>Results (own scale)</span>' : '') + '</div>';
           h += '<p class="note">' + (days.length ? AH.short(days[0]) + ' to ' + AH.short(days[days.length - 1]) + ', all time.' : 'This one never spent money.') + '</p></div>';
           return h;
         };
@@ -561,11 +554,12 @@
                 if (act === 'camp') S.campaign = id;
                 else if (act === 'tile') S.tile = id;
                 else if (act === 'tip') S.tip[id] = !S.tip[id];
-                else if (act === 'gran') S.dash[id] = el.dataset.g;
+                else if (act === 'gran') S.gran = el.dataset.g;
                 else if (act === 'level') S.ana.level = id;
                 else if (act === 'range') { S.ana.range = id === 'custom' ? 'custom' : +id; if (id === 'custom' && !S.ana.from) { var r = AH.anaRange(); S.ana.from = r[0]; S.ana.to = r[1]; } }
                 else if (act === 'sort') { if (S.ana.sort === id) S.ana.dir *= -1; else { S.ana.sort = id; S.ana.dir = id === 'name' || id === 'status' ? 1 : -1; } }
                 else if (act === 'astatus') S.ads.status = id;
+                else if (act === 'never') S.ads.never = !S.ads.never;
                 else if (act === 'open') { p.drawer.innerHTML = AH.drawer(el.dataset.type, id); p.drawer.hidden = false; p.drawer.focus(); return; }
                 else if (act === 'close') return closeDrawer();
                 draw(root);
