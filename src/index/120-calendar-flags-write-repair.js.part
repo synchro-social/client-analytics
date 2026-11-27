@@ -965,12 +965,22 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // marks a legacy row as covered by canonical content that differs
         // from it, permitting a lossy replacement.
         const body = String(item.body == null ? (item.text == null ? '' : item.text) : item.body);
-        const author = String(
+        /* The same note carries the author as "Alex" in the browser's copy and
+           "Alex Rivera" in the server's, and the same instant as "...Z" in one
+           and "...+00:00" in the other. Compared as text those differ and the card
+           was held as if a note were missing (second affected card, 27 Nov 2026).
+           So the author is its first word, lower case, and the time is the instant
+           in milliseconds when it parses. The words (body, above) stay exact and
+           must still match, so two different notes never compare equal. */
+        const authorFull = String(
             item.author_key || item.author_name || item.author || item.by || item.role || ''
-        );
-        const when = String(
+        ).trim();
+        const author = authorFull.toLowerCase().split(/\s+/)[0] || '';
+        const whenRaw = String(
             item.source_created_at || item.created_at || item.at || item.ts || ''
         );
+        const whenMs = Date.parse(whenRaw);
+        const when = isFinite(whenMs) ? String(whenMs) : whenRaw;
         // Structurally injective by CONSTRUCTION, not by assumption about
         // what field values can contain: JSON.stringify escapes any delimiter
         // a field could otherwise forge, so no combination of body/author/
