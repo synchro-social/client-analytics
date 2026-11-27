@@ -1532,6 +1532,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     // words are unsent) and no pageshow follows then; pagehide, which comes only as the page really goes, holds it
     // until the page is shown again.
     let _rsLeaving = false, _rsLeaveTimer = 0;
+    window.svReviewSaveBusy = () => { try { return !!(R.S && R.S.inflight && Object.keys(R.S.inflight).length); } catch (e) { return false; } };
     const _rsMarkLeaving = (soft) => {
         try {
             if (!(R.S && R.S.inflight && Object.keys(R.S.inflight).length)) return;

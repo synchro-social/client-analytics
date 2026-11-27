@@ -1552,6 +1552,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     addEventListener('beforeunload', _calMarkLeaving);
     addEventListener('pagehide', _calMarkLeaving);
     addEventListener('pageshow', () => { _calLeaving = false; });
+    /* A save on its way, or an edit waiting its turn, holds back the update self-reload (350): a hidden tab that reloads
+       itself on a publish would otherwise cut it off (live, 27 Nov: each reload_mid_save report came with a new build). */
+    window.svCalSaveBusy = () => {
+        try { return _calInflightCount > 0 || Object.keys(_calPendingEdits).length > 0 || Object.keys(_calSaveInFlight).some(k => _calSaveInFlight[k]); } catch (e) { return false; }
+    };
     function _calInflightNote(delta, card) {
         _calInflightCount = Math.max(0, _calInflightCount + delta);
         if (card) {
