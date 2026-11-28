@@ -87,6 +87,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(!/advisor/i.test(idxTs.slice(idxTs.indexOf('const INSTRUCTIONS'), idxTs.indexOf('const INSTRUCTIONS') + 4000)), 'the server instructions every link sees never mention it');
   assert.ok(!/properties:[^}]*advisor/i.test(idxTs.slice(idxTs.indexOf('name: "client_brain"'), idxTs.indexOf('name: "import_file"'))), 'no new argument');
 
+  assert.ok(/import \{[^}]*\bgh\b[^}]*\} from "\.\/clientinfo\.ts"/.test(idxTs), 'index.ts imports gh, which the Advisor read uses (a missing import broke the live call)');
+
   // The allow-list is data: a column, default false; no names in code.
   const mig = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /hf_advisor_access/.test(f));
   assert.strictEqual(mig.length, 1);
