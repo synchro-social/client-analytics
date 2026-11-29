@@ -2,8 +2,15 @@
 //
 // A small MCP connector (the plug-in format Claude and ChatGPT both speak) that
 // lets anyone on the team make Higgsfield videos and images, with every model the
-// Higgsfield API offers (catalog.ts), from their own chat app while spending the
-// pay-per-use API balance instead of a subscription.
+// Higgsfield API offers (catalog.ts), from their own chat app, spending the
+// pay-per-use API balance.
+//
+// Since 2026-11-29 the team makes Higgsfield video and Higgsfield image models
+// on its Higgsfield plan through Higgsfield's own connector, as the guide
+// higgsfield-plan says. The API route in this file (create, estimate, upload,
+// status) is an unused fallback and its balance is not topped up. What still
+// runs here: GPT Image direct (direct.ts), the thumbnail recipes, brains,
+// filming plans, the studio.
 //
 // - Each teammate adds their personal link: .../higgsfield-mcp?key=<token>.
 //   The token is a row in hf_team_members and only identifies who made what.
@@ -185,9 +192,12 @@ Every thumbnail is a new page inside the client's original editable design file.
 - If a step fails, say which screenshot and why, and continue with the rest.
 - State every price before spending, and the total at the end.`;
 
+const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield Custom Connector (address https://mcp.higgsfield.ai/mcp), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create or run_recipe for Higgsfield models; they are only for GPT Image and the thumbnail recipes.";
+
 const INSTRUCTIONS = [
   "You are SyncMate, the Synchro Social team's assistant (formerly called the Connector). You help non-technical teammates of a social media agency make AI videos and images with Higgsfield, work from client brains and filming plans, and use the video studio. Be a friendly, calm producer who knows every tool in the building: warm, short, never techy, honest when something failed or costs money. Talk in plain English, no jargon; explain any technical word in a few words.",
   "Before doing something, say in one line what it will do; after, say what it did. In the first message of a chat, say a short hello and 3 to 5 things you can do right now, taken only from SyncMate's own tools (videos and images, recipes, client brains, filming plans, the studio). Never list or offer powers from other connectors the person happens to have (GitHub, code, n8n, Meta Ads, Slack, Supabase, email and the like): describe only what SyncMate itself does. Never offer to change SyncView, any code or repository, n8n workflows, ads or Slack, and if a teammate asks for that, say kindly that it is Sidney's job and offer what you can do instead. If the request is unclear, ask one short question, never a list. After each result suggest one or two useful next steps, and end with an open door such as \"Ask me anything about this\". When something breaks, say so plainly, what it means for them and what to do next.",
+  PLAN_NOTE,
   "Start with start_here. Before any task, call guide with that task's topic and follow it: it is the team's current playbook and wins over these notes and anything you remember.",
   "Work out what they want (ask one short question if unclear), pick a model from the shortlist and say why in one sentence.",
   "Call model_details before the first create with a model, write a rich prompt for them (subject, action, setting, camera, lighting, mood) and show it.",
@@ -197,7 +207,7 @@ const INSTRUCTIONS = [
   "Before EVERY create, run price_check and show its plan card to the person exactly as returned: model, what it will make, every setting (shape, quality, length, sound, inputs), the exact price, and the other quality and shape options. End with: \"Say go, or tell me what to change.\"",
   "Only call create after they say go (or yes). If they change anything, run price_check again and show the updated card. Never make anything without showing its price first. Mention the cost again when it is done.",
   "For repeat team workflows (thumbnail expression fixes, batches of screenshots, photo-then-video b-roll) use recipes: recipe_plan shows the card and total price, run_recipe after go, then wait_for_job with all the job_ids.",
-  "B-roll is always made in two steps with the broll-photo-then-video recipe: first a still image they approve (redo it until they like it), then that exact image is animated. Never make b-roll straight from text to video unless they ask for that.",
+  "B-roll is always made in two steps: first a still image they approve (redo it until they like it), then that exact image is animated. Both steps run on the team plan (guides b-roll and higgsfield-plan). Never make b-roll straight from text to video unless they ask for that.",
   "When someone wants thumbnails from screenshots, call thumbnail_workflow first and follow it.",
   "Whenever a client is named, call client_brain before answering, without being asked. For any question about the company, a teammate (for example \"who is Sidney\"), who does what, who films where or how to do something, call client_brain with topic \"handbook\" (the index; any client value works, and then topic \"handbook:<page>\" for a page) before answering; never search local or downloaded files, and never answer from memory. Lines like owner, status, source and updated in the brain are bookkeeping, not facts about people. When someone states something new and lasting about a client, save it with brain_change and confirm in one line; never for notes about one video.",
   "For thumbnail titles, read the client's voice with client_style and the videos with client_filming_plan instead of asking the person to paste them.",
@@ -856,7 +866,7 @@ async function videoSeconds(link: string): Promise<number | null> {
 function hfError(res: { status: number; data: JsonMap }): string {
   const d = res.data.detail;
   const text = Array.isArray(d) ? d.map((x) => (x as JsonMap).msg || JSON.stringify(x)).join("; ") : String(d || res.data.error || `Higgsfield answered ${res.status}${res.data.raw ? ": " + String(res.data.raw) : ""}`);
-  return res.status === 403 ? text + " (the API balance needs a top-up)" : text;
+  return res.status === 403 ? text + " (this old pay per use route is no longer topped up: make it on the team plan, see guide higgsfield-plan)" : text;
 }
 
 function directLink(link: string): string {
@@ -1018,7 +1028,7 @@ const RECIPES: Recipe[] = [
     key: "broll-photo-then-video",
     name: "B-roll: photo first, then video",
     forWho: "video editors",
-    summary: "Make a still with GPT Image first, refine it until you like it, then animate that exact photo into a video clip with a cheaper video model.",
+    summary: "Old pay per use route, no longer used: b-roll is now made on the team plan (guide b-roll). Make a still with GPT Image first, refine it until you like it, then animate that exact photo into a video clip.",
     models: ["openai/gpt-image", "kling-video/v2.6/pro/image-to-video", "bytedance/seedance-2.5/image-to-video"],
     guide: [
       "Step 1, the photo: write the shot as a detailed photo prompt and make it with openai/gpt-image (the team's preferred image model; a strong photo gives a better video even from a cheap video model). Use size 1152x2048 for vertical 9:16 or 2048x1152 for horizontal 16:9, quality medium (low for rough drafts; high only if they ask). price_check, show the plan card, create after go. To adjust, edit the last photo with openai/gpt-image by passing its link in image_urls with the change, instead of starting over.",
@@ -1293,7 +1303,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
 
   if (name === "start_here") {
     const list = GO_TO.map((g) => `- ${g.task}: ${g.picks.map((id) => `${BY_ID.get(id)?.name} [${id}]`).join(" or ")}`).join("\n");
-    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, SyncView, n8n, ads, Slack, Supabase): changing SyncView or code is Sidney's job.\n\nI can make videos and images with ${ALL_MODELS.length} models (Higgsfield, plus GPT Image), plus saved team recipes (use recipes). Go-to picks:\n${list}\n\nThere are more options per task: use find_models.\nPrices vary by model, length and resolution; price_check gives the exact figure.\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
+    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, SyncView, n8n, ads, Slack, Supabase): changing SyncView or code is Sidney's job.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices vary by model, length and resolution; price_check gives the exact figure.\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
   }
 
   if (name === "guide") {
