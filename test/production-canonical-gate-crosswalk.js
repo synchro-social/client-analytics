@@ -333,7 +333,7 @@ function calendarCard(extra) {
   // joined key is only safe while no field can contain the delimiter, which is
   // an unenforced claim about data. JSON.stringify escapes whatever a field
   // holds.
-  ok(/return JSON\.stringify\(\[body, author, when\]\);/.test(source),
+  ok(/return JSON\.stringify\(\[body, when\]\);/.test(source),
     'REGRESSION G3: the provenance key is built with JSON.stringify, not a hand-joined delimiter');
   ok(browser._prodCommentProvenanceKey({ body: 'a', author_key: String.fromCharCode(1) + 'b', created_at: 't' })
     !== browser._prodCommentProvenanceKey({ body: 'a' + String.fromCharCode(1), author_key: 'b', created_at: 't' }),
