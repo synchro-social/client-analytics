@@ -611,3 +611,9 @@ Why: the Instagram check counted everyday words ("do", "rn", "np", "of course") 
 - Tested: five pinned runs with made-up profiles (executions 706313 to 706317), 84 offline cases as expected, and one live test through the real webhook (execution 706318, test email, utm_source test): pass, established, 3.0 s. Its log row is marked is_test; Meta was not told and no alert went out.
 - Full entry: the Ads lane's lead guard change file, "Update 25 Nov 2026 17:30 UTC".
 Undo: publish version `91692bc3` again.
+
+## 2026-11-29 Doctor ads lead guard: strict rule for the new experts page (owner's go 19:08 UTC, Ads lane)
+Why: the new page /experts-who-teach (a copy of /doctors for experts who sell a course, program or membership) is advertised with a follower promise that also draws would-be influencers, so it gets the same strict rule as the specialty "Other": an unsure person gets no calendar and is reviewed in the 9:00 list.
+- Sales, Doctors Lead Guard (`BKJgWtWqRjEcuyGz`), node "Apply Lead Rule" only: before `814fd36c`, after `eb1003b4` (draft saved 19:08:40 UTC, published right after). The one condition `specialty === 'other'` became `(specialty === 'other' || f.page === '/experts-who-teach')`, plus one comment line. No connection changed. The combining mark range in the name cleaner is now written as escapes, same meaning.
+- Tested live through the real webhook, test email, utm_source test: page /experts-who-teach with no handle answered junk (other_unchecked); page /doctors with no handle answered unsure as before. The two log rows are marked is_test; Meta was not told.
+Undo: publish version `814fd36c` again.
