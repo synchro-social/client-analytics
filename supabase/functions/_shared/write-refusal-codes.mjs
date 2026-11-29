@@ -191,6 +191,7 @@ export const REFUSAL_CODES=Object.freeze([
 // origin only. test/write-refusal-browser-codes.js fails when the page gains
 // a code that is missing here.
 export const BROWSER_REFUSAL_CODES=Object.freeze([
+  "card_save_failed",
   "client_scope_unavailable",
   "intent_conflict",
   "legacy_committed_tweak_retire_failed",
@@ -224,6 +225,7 @@ export const BROWSER_REFUSAL_CODES=Object.freeze([
   "source_repair_receipt_required",
   "status_commit_required",
   "status_reapply_required",
+  "trial_swap_moved",
   "write_failed",
   "write_gate_closed",
   "write_pending"
