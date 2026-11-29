@@ -37766,3 +37766,9 @@ Found live by Sidney (laptop, 1920x1200 at 125% Windows scaling, Chromium, dark)
 - Proof: ads-hub-page-browser (53 checks), projects-hub-page-browser, hub-page-gate-browser all pass; screenshots before and after on real numbers.
 
 Third pass (live browser walk): drawer subtitle names the campaign; a single campaign chart no longer draws leading flat zero weeks; chart points have a larger hover area; selected chips and toggles are clearly highlighted; Analysis totals no longer add different result types together (mixed types show a dash and each row names its result type).
+
+## 757. [2026-11-27 UTC, BUILT, MR OPEN on GitLab (thread "Fix notes stuck on still loading")] Notes: the same note under a shorter author name or another time format no longer holds the card
+
+- **Seen:** after 756 was live the first card was fixed, but a second affected card was still held. The browser's copy of a note had the author's first name only and a time ending "Z"; the server's copy had the full name and "+00:00". The same-note check compares text, so it saw a missing note and held the card.
+- **Fix:** `_prodCommentProvenanceKey` compares the author's first word (lower case) and the time as milliseconds. The words must still match exactly, so different notes stay different (tests: a different body, time or author each still count as different).
+- **Do not merge on its own:** on cards the page can now adopt, notes marked done only in the stored list, and still open on the server, show as open again. Count on 27 Nov: 377 notes on 187 cards (364 never touched on the server, 13 changed there). Resolving them on the server first needs the owner's go.

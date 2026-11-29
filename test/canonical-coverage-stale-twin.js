@@ -26,7 +26,7 @@ const ctx = vm.createContext({});
 vm.runInContext(extract('_prodCommentProvenanceKey') + '\n' + extract('_prodCanonicalCoversLegacy') + '\n' + extract('_prodDropCanonicalTwins') + '\n' + extract('_prodLegacyRawFieldCount'), ctx);
 const covers = ctx._prodCanonicalCoversLegacy;
 
-const base = { body: 'Tweaks are on Frame.', author: 'Kasper', created_at: '2026-11-25T17:16:14.258+00:00' };
+const base = { body: 'Tweaks are on Frame.', author: 'Alex', created_at: '2026-11-25T17:16:14.258+00:00' };
 const mine = Object.assign({ id: 'c_1' }, base);
 const twin = Object.assign({ id: 'pc_1', canonical: true }, base);
 
@@ -53,5 +53,13 @@ ok(drop([twin]) !== undefined && drop(list) !== list, 'a changed list is a new a
 const raw = JSON.stringify([mine, twin]);
 ok(ctx._prodLegacyRawFieldCount(raw) === 1, 'a stored note and its twin count as one stored row (the card is not held as unread)');
 ok(ctx._prodLegacyRawFieldCount(JSON.stringify([mine, other])) === 2, 'two different stored notes count as two');
+// The same note written two ways (first name only, "Z" against "+00:00") is the same note.
+const plain = { id: 'c_9', body: 'Tweaks are on Frame.', author: 'Alex', created_at: '2026-11-10T14:55:23.878Z' };
+const server = { id: 'pc_9', canonical: true, body: 'Tweaks are on Frame.', author: 'Alex Rivera', created_at: '2026-11-10T14:55:23.878+00:00' };
+ok(covers([server], [plain]) === true, 'first name against full name, Z against +00:00: the same note is covered');
+ok(ids(drop([plain, server])) === 'pc_9', 'and the pair collapses to the server row');
+ok(covers([server], [Object.assign({}, plain, { body: 'Tweaks are on Frame' })]) === false, 'a different body is still a different note');
+ok(covers([server], [Object.assign({}, plain, { created_at: '2026-11-10T14:55:24.878Z' })]) === false, 'a different time is still a different note');
+ok(covers([server], [Object.assign({}, plain, { author: 'Raha' })]) === false, 'a different author is still a different note');
 if (failures) process.exit(1);
 console.log('canonical-coverage-stale-twin: all passed');
