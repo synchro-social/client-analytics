@@ -54,3 +54,7 @@ The Ads supervisor's hourly watch adds one line: open Ads Hub, check the Read st
 ## Safety
 
 The repo is public. No ad numbers, ad names, pictures, keys or client names go in code, tests or MR text; tests use made-up rows. The tables hold ad numbers and ad names only: no lead forms, no names of people.
+
+## Periods on every page (29 Nov 2026)
+
+Insights, Dashboard, Analysis and Ads each have a Period box (last week, this week so far, last 7, 14, 28 or 90 days, this month so far, last month, all time, custom dates). Each page remembers its own choice; Insights opens on last week, Dashboard on 90 days, Analysis on 28 days, Ads on all time. The arrows compare with the period right before it, and are left out when there is no full earlier period of data. Reach cannot be added across days, so a period shows the average of the full Monday to Sunday weeks inside it ("Reach per week"). The campaign chips list every campaign that spent money in the chosen period. The refresher now keeps 26 weeks of weekly reach and tries up to 24 picture downloads per run (two sources per ad), so one picture that will not load can no longer stop the ads behind it from getting one.

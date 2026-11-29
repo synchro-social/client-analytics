@@ -6,7 +6,7 @@
     // project, status word or labelled field in the tables just shows up. It never writes anything.
     var PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
     window.SvHubProjects = (function () {
-        var PH = { data: null, error: '', state: { page: 'projects', priority: 'all', open: {}, minorOpen: false } };
+        var PH = { data: null, error: '', state: { page: 'projects', priority: 'all', waiting: 'all', open: {}, minorOpen: false, doneOpen: false } };
         var GOOD = ['active', 'on track', 'in progress', 'live', 'running', 'going well', 'started'];
         var AMBER = ['waiting', 'at risk', 'needs attention'];
         var RED = ['blocked', 'stuck', 'late', 'overdue'];
@@ -131,17 +131,60 @@
           });
           return h + '</div>';
         };
+        /* Who the open projects are waiting on, with counts, so "what is stuck on Kasper" is one click. */
+        PH.waitChips = function (open) {
+          var S = PH.state, by = {};
+          open.forEach(function (p) { if (p.waiting_on) by[p.waiting_on] = (by[p.waiting_on] || 0) + 1; });
+          var names = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; });
+          if (!names.length) return '';
+          var h = '<div class="chips"><span class="plabel" style="align-self:center">Waiting on</span><button type="button" class="chip all' + (S.waiting === 'all' ? ' on' : '') + '" data-act="waiting" data-id="all">Anyone</button>';
+          names.forEach(function (n) { h += '<button type="button" class="chip' + (S.waiting === n ? ' on' : '') + '" data-act="waiting" data-id="' + PH.esc(n) + '">' + PH.esc(n) + ' (' + by[n] + ')</button>'; });
+          return h + '</div>';
+        };
+        PH.tile = function (label, value, note, cls) {
+          return '<div class="tile" style="cursor:default;min-height:0"><div class="l">' + PH.esc(label) + '</div><div class="v">' + PH.esc(value) + '</div>' + (note ? '<div class="n"><span class="pill ' + (cls || 'flat') + '">' + PH.esc(note) + '</span></div>' : '') + '</div>';
+        };
+        PH.doneDay = function (p) { return p.done_at ? PH.localDay(p.done_at) : PH.localDay(p.last_activity); };
+        PH.recent = function () {
+          var D = PH.data, rows = [];
+          D.projects.forEach(function (p) { (p.updates || []).forEach(function (u) { rows.push({ p: p, u: u }); }); });
+          rows.sort(function (a, b) { return String(b.u.created_at).localeCompare(String(a.u.created_at)); });
+          rows = rows.slice(0, 8);
+          if (!rows.length) return '';
+          return '<div class="card"><div class="card-h"><span>Latest news</span></div>' + rows.map(function (r) {
+            return '<div class="ph-upd"><div class="note">' + PH.esc(PH.short(PH.localDay(r.u.created_at))) + ' · ' + PH.esc(r.p.name) + '</div><div>' + PH.esc(r.u.body) + '</div></div>';
+          }).join('') + '</div>';
+        };
         PH.pageProjects = function () {
-          var S = PH.state, all = PH.data.projects.filter(function (p) { return !PH.isDoneProject(p) && (S.priority === 'all' || p.priority === S.priority); });
+          var S = PH.state, D = PH.data, today = PH.today();
+          var openAll = D.projects.filter(function (p) { return !PH.isDoneProject(p); });
+          var doneAll = D.projects.filter(PH.isDoneProject);
+          var cutoff = PH.addDays(today, -30);
+          var doneRecent = doneAll.filter(function (p) { return PH.doneDay(p) >= cutoff; }).length;
+          var overdue = openAll.filter(PH.overdue).length, quiet = openAll.filter(function (p) { var l = PH.latest(p); return l && l < PH.addDays(today, -7); }).length;
+          var all = openAll.filter(function (p) { return (S.priority === 'all' || p.priority === S.priority) && (S.waiting === 'all' || p.waiting_on === S.waiting); });
           var major = PH.sorted(all.filter(function (p) { return p.importance !== 'minor'; }));
           var minor = PH.sorted(all.filter(function (p) { return p.importance === 'minor'; }));
-          var h = PH.header('Projects', '') + PH.chips();
-          if (!PH.data.projects.length) return h + '<div class="card"><p class="note">No projects yet.</p></div>';
+          var h = PH.header('Projects', '');
+          if (!D.projects.length) return h + '<div class="card"><p class="note">No projects yet.</p></div>';
+          h += '<div class="tiles ph-tiles" style="margin-bottom:14px">' + PH.tile('Open projects', openAll.length, openAll.filter(function (p) { return p.importance !== 'minor'; }).length + ' big picture') +
+            PH.tile('Overdue', overdue, overdue ? 'needs a decision' : 'none', overdue ? 'bad' : 'good') +
+            PH.tile('Quiet for a week', quiet, quiet ? 'no news for 7 days' : 'all moving', quiet ? 'warn' : 'good') +
+            PH.tile('Finished, 30 days', doneRecent, doneAll.length + ' finished in all', doneRecent ? 'good' : 'flat') + '</div>';
+          h += PH.chips() + PH.waitChips(openAll);
           h += PH.group('Big picture', major, 'Nothing here');
           if (minor.length) {
             h += '<details class="card ph-minor"' + (S.minorOpen ? ' open' : '') + '><summary data-act="minor">Minor (' + minor.length + ')</summary>' + minor.map(PH.line).join('') + '</details>';
           }
+          h += PH.recent();
+          if (doneAll.length) {
+            var ds = doneAll.slice().sort(function (a, b) { return PH.doneDay(b).localeCompare(PH.doneDay(a)); });
+            h += '<details class="card ph-minor"' + (S.doneOpen ? ' open' : '') + '><summary data-act="donesec">Finished (' + doneAll.length + ')</summary>' + ds.map(function (p) { return PH.line(p).replace('</span></button>', '</span><span class="ph-next">Finished ' + PH.esc(PH.short(PH.doneDay(p))) + '</span></button>'); }).join('') + '</details>';
+          }
           return h;
+        };
+        PH.latest = function (p) {
+          return PH.localDay(p.last_activity);
         };
 
         var PAGES = { projects: ['pageProjects', 'Projects'] };
@@ -174,6 +217,8 @@
                 var el = e.target.closest('[data-act]'); if (!el) return;
                 var act = el.dataset.act, id = el.dataset.id;
                 if (act === 'priority') S.priority = id;
+                else if (act === 'waiting') S.waiting = id;
+                else if (act === 'donesec') { e.preventDefault(); S.doneOpen = !S.doneOpen; }
                 else if (act === 'toggle') S.open[id] = !S.open[id];
                 else if (act === 'minor') { e.preventDefault(); S.minorOpen = !S.minorOpen; }
                 else return;

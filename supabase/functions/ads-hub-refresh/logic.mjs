@@ -95,7 +95,7 @@ export async function refresh(deps) {
   const [camps, adsets, ads] = await Promise.all([
     get(act + '/campaigns', { fields: 'id,name,effective_status,objective,daily_budget,created_time', limit: '200' }),
     get(act + '/adsets', { fields: 'id,name,campaign_id,optimization_goal,promoted_object', limit: '500' }),
-    get(act + '/ads', { fields: 'id,name,campaign_id,adset_id,effective_status,created_time,creative.thumbnail_width(240).thumbnail_height(240){thumbnail_url}', limit: '500' }),
+    get(act + '/ads', { fields: 'id,name,campaign_id,adset_id,effective_status,created_time,creative.thumbnail_width(240).thumbnail_height(240){thumbnail_url,image_url}', limit: '500' }),
   ]);
   const specs = {}; const typesByAdset = {}; const labelByCampaign = {};
   for (const a of adsets) {
@@ -115,10 +115,10 @@ export async function refresh(deps) {
   const freq = {};
   for (const r of await get(act + '/insights', { level: 'ad', time_range: tr(addDays(dateTo, -6), dateTo), fields: 'ad_id,frequency', limit: '500' })) freq[r.ad_id] = num(r.frequency);
 
-  // Weekly reach, 13 Monday to Sunday weeks ending with the last full week.
+  // Weekly reach, 26 Monday to Sunday weeks ending with the last full week.
   const dow = (dateTo.getUTCDay() + 6) % 7; // 0 = Monday
   const lastSunday = dow === 6 ? dateTo : addDays(dateTo, -(dow + 1));
-  const firstMonday = addDays(lastSunday, -(13 * 7 - 1));
+  const firstMonday = addDays(lastSunday, -(26 * 7 - 1));
   const wargs = { time_increment: '7', time_range: tr(firstMonday, lastSunday), limit: '500' };
   const weekly = [];
   for (const r of await get(act + '/insights', { ...wargs, level: 'account', fields: 'reach,spend' })) weekly.push({ week_start: r.date_start, level: 'account', entity_id: 'account', reach: Math.round(num(r.reach)), spend: Math.round(num(r.spend) * 100) / 100 });
@@ -127,14 +127,17 @@ export async function refresh(deps) {
   const ents = [];
   for (const c of camps) ents.push({ kind: 'campaign', id: c.id, name: String(c.name).replace(/\s+/g, ' ').trim(), campaign_id: c.id, effective_status: c.effective_status, objective: c.objective || null, daily_budget: c.daily_budget ? Number(c.daily_budget) / 100 : null, created_time: c.created_time || null, result_label: labelByCampaign[c.id] || 'Results' });
   for (const a of adsets) ents.push({ kind: 'adset', id: a.id, name: String(a.name).replace(/\s+/g, ' ').trim(), campaign_id: a.campaign_id });
-  let thumbsLeft = 12; // keep one run short; the rest follow on the next runs
+  let thumbsLeft = 12, attemptsLeft = 24; // keep one run short; the rest follow on the next runs. A picture that will not fetch must not use up the whole budget, or the ads behind it never get one.
   for (const a of ads) {
     const e = { kind: 'ad', id: a.id, name: String(a.name).replace(/\s+/g, ' ').trim(), campaign_id: a.campaign_id, adset_id: a.adset_id, effective_status: a.effective_status, created_time: a.created_time || null, frequency_7d: a.id in freq ? Math.round(freq[a.id] * 100) / 100 : null };
-    const url = a.creative && a.creative.thumbnail_url;
-    if (url && !deps.haveThumb.has(a.id) && thumbsLeft > 0) {
-      thumbsLeft--;
-      const b64 = await deps.thumbB64(url);
-      if (b64) e.thumb = b64; // only set when we have one, so an old picture is never wiped
+    const urls = a.creative ? [a.creative.thumbnail_url, a.creative.image_url].filter(Boolean) : [];
+    if (urls.length && !deps.haveThumb.has(a.id) && thumbsLeft > 0) {
+      for (const url of urls) {
+        if (attemptsLeft <= 0) break;
+        attemptsLeft--;
+        const b64 = await deps.thumbB64(url);
+        if (b64) { e.thumb = b64; thumbsLeft--; break; } // only set when we have one, so an old picture is never wiped
+      }
     }
     ents.push(e);
   }
