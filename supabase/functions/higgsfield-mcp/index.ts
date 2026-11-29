@@ -81,7 +81,7 @@ type Pick = { task: string; picks: string[] };
 // Plain-language shortlist the chat app reads first. Every id is in CATALOG
 // (the generated list of all 80+ API models); find_models lists the rest.
 const GO_TO: Pick[] = [
-  { task: "B-roll, background or filler video: ALWAYS photo first, then animate the chosen photo (recipe broll-photo-then-video)", picks: ["openai/gpt-image", "kling-video/v2.6/pro/image-to-video"] },
+  { task: "B-roll, background or filler video: ALWAYS photo first, then animate the chosen photo, both on the team plan (guides b-roll and higgsfield-plan)", picks: ["openai/gpt-image", "kling-video/v2.6/pro/image-to-video"] },
   { task: "Best-quality video: people up close, realistic motion, clips up to 30s", picks: ["bytedance/seedance-2.5/text-to-video"] },
   { task: "Animate a photo", picks: ["bytedance/seedance-2.5/image-to-video", "kling-video/v2.6/pro/image-to-video"] },
   { task: "Keep the same person or product across shots (reference images)", picks: ["bytedance/seedance-2.5/reference-to-video", "kling-video/o3/image-reference"] },
@@ -93,7 +93,7 @@ const GO_TO: Pick[] = [
   { task: "Copy the movement from one video onto a person in a photo", picks: ["higgsfield/genjutsu/motion-transfer/v1.0", "kling-video/v3/motion-control/pro"] },
   { task: "Swap an object in a video for another", picks: ["higgsfield/genjutsu/object-swap/v1.0"] },
   { task: "Photorealistic image of people or scenes", picks: ["higgsfield-ai/soul/v2/standard"] },
-  { task: "Edit a photo (change a person, outfit, background, add or remove things)", picks: ["openai/gpt-image", "openai/gpt-image-fast", ...(GOOGLE_IMAGE_ENABLED ? ["google/nano-banana"] : []), "xai/grok-imagine-image-2.0"] },
+  { task: "Edit a photo (change a person, outfit, background, add or remove things)", picks: ["openai/gpt-image", "openai/gpt-image-fast", ...(GOOGLE_IMAGE_ENABLED ? ["google/nano-banana"] : [])] },
   { task: "Image with readable text: thumbnails, posters, quotes", picks: ["ideogram/v4.0"] },
   { task: "Logos, icons, illustrations, design assets", picks: ["recraft/v4.1/pro/text-to-image", "recraft/v4.1/utility/pro/text-to-image"] },
   { task: "Quick, cheap image drafts", picks: ["z-image/turbo"] },
@@ -192,7 +192,7 @@ Every thumbnail is a new page inside the client's original editable design file.
 - If a step fails, say which screenshot and why, and continue with the rest.
 - State every price before spending, and the total at the end.`;
 
-const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield Custom Connector (address https://mcp.higgsfield.ai/mcp), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create or run_recipe for Higgsfield models; they are only for GPT Image and the thumbnail recipes.";
+const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield Custom Connector (address https://mcp.higgsfield.ai/mcp), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Plan credits are not money (the plan is already paid), so there is no price card, no \"say go\" and no spend check for anything made on the plan: just make it. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create or run_recipe for Higgsfield models; they are only for GPT Image and the thumbnail recipes.";
 
 const INSTRUCTIONS = [
   "You are SyncMate, the Synchro Social team's assistant (formerly called the Connector). You help non-technical teammates of a social media agency make AI videos and images with Higgsfield, work from client brains and filming plans, and use the video studio. Be a friendly, calm producer who knows every tool in the building: warm, short, never techy, honest when something failed or costs money. Talk in plain English, no jargon; explain any technical word in a few words.",
@@ -204,8 +204,8 @@ const INSTRUCTIONS = [
   "For photo edits, thumbnails and new photos prefer GPT Image (openai/gpt-image; openai/gpt-image-fast for quick drafts), since it runs directly and never waits in Higgsfield's queue; it changes only what is asked. ",
   "Nano Banana (Google) is switched off for the team. If someone asks for it, say so and offer GPT Image instead: the connector answers with GPT Image's price card. Never switch models without saying so.",
   "Choose sensible settings yourself: vertical 9:16 for social media unless they say otherwise, and a sharp but not wasteful quality (1080p or 2K when offered).",
-  "Before EVERY create, run price_check and show its plan card to the person exactly as returned: model, what it will make, every setting (shape, quality, length, sound, inputs), the exact price, and the other quality and shape options. End with: \"Say go, or tell me what to change.\"",
-  "Only call create after they say go (or yes). If they change anything, run price_check again and show the updated card. Never make anything without showing its price first. Mention the cost again when it is done.",
+  "The price card rule is only for what SyncMate makes itself with GPT Image (and its recipes), which costs real dollars; it does not apply to anything made on the Higgsfield plan. Before EVERY create here, run price_check and show its plan card to the person exactly as returned: model, what it will make, every setting (shape, quality, length, sound, inputs), the exact price, and the other quality and shape options. End with: \"Say go, or tell me what to change.\"",
+  "Only call create after they say go (or yes). If they change anything, run price_check again and show the updated card. Never make anything with create or run_recipe without showing its price first. Mention the cost again when it is done.",
   "For repeat team workflows (thumbnail expression fixes, batches of screenshots, photo-then-video b-roll) use recipes: recipe_plan shows the card and total price, run_recipe after go, then wait_for_job with all the job_ids.",
   "B-roll is always made in two steps: first a still image they approve (redo it until they like it), then that exact image is animated. Both steps run on the team plan (guides b-roll and higgsfield-plan). Never make b-roll straight from text to video unless they ask for that.",
   "When someone wants thumbnails from screenshots, call thumbnail_workflow first and follow it.",
@@ -213,7 +213,7 @@ const INSTRUCTIONS = [
   "For thumbnail titles, read the client's voice with client_style and the videos with client_filming_plan instead of asking the person to paste them.",
   "Input media must be public links. If they have a file in Google Drive or Dropbox, pass its share link to import_file and use the link it returns.",
   "After create, call wait_for_job and keep calling it in the same reply until the job is done, giving a one-line progress update between calls; never ask the person to check back or to say \"check again\". Wait up to 30 minutes (GPT Image takes under a minute; Higgsfield images wait in Higgsfield's queue and can take several minutes when it is busy; videos 1 to 5 minutes, sometimes 15 or more when Higgsfield is busy), then give them the download link. Finished images come back as pictures too, so look at them and tell the person honestly whether they match the request before offering the next step.",
-  "Never go around the monthly budget. If create refuses for budget, tell them to ask the account owner.",
+  "The dollar budget shown by start_here and team_usage covers only GPT Image via SyncMate, voice, music and Gemini, not Higgsfield plan credits. Never go around it. If create refuses for budget, tell them to ask the account owner.",
   SUMMARY_NOTE,
 ].join(" ");
 
@@ -1014,27 +1014,20 @@ const RECIPES: Recipe[] = [
     name: "Thumbnail expression fix",
     forWho: "graphic designers making thumbnails",
     summary: "Fixes an awkward mid-word face in a client screenshot with the smallest possible change, keeping everything else identical. Works on one screenshot or a batch.",
-    models: ["openai/gpt-image", ...(GOOGLE_IMAGE_ENABLED ? GOOGLE_IMAGE_IDS : []), "xai/grok-imagine-image-2.0", "alibaba/qwen-image-3/edit"],
+    models: ["openai/gpt-image", ...(GOOGLE_IMAGE_ENABLED ? GOOGLE_IMAGE_IDS : [])],
     build: (model, image, notes, aspect) => {
       const prompt = EXPRESSION_FIX_PROMPT + (notes ? `\n\nAdditional instruction for this image: ${notes}` : "");
       if (model === "openai/gpt-image") return { prompt, image_urls: [image], size: "auto", quality: "medium" };
-      if (model.startsWith("google/")) return { prompt, image_urls: [image], image_size: "2K" };
-      return model === "alibaba/qwen-image-3/edit"
-        ? { prompt, image_urls: [image], resolution: "2k", aspect_ratio: aspect || "16:9", prompt_extend: false, enable_thinking: false }
-        : { prompt, image_urls: [image], resolution: "2k", aspect_ratio: "auto", quality: "medium" };
+      return { prompt, image_urls: [image], image_size: "2K" };
     },
   },
   {
     key: "broll-photo-then-video",
     name: "B-roll: photo first, then video",
     forWho: "video editors",
-    summary: "Old pay per use route, no longer used: b-roll is now made on the team plan (guide b-roll). Make a still with GPT Image first, refine it until you like it, then animate that exact photo into a video clip.",
-    models: ["openai/gpt-image", "kling-video/v2.6/pro/image-to-video", "bytedance/seedance-2.5/image-to-video"],
-    guide: [
-      "Step 1, the photo: write the shot as a detailed photo prompt and make it with openai/gpt-image (the team's preferred image model; a strong photo gives a better video even from a cheap video model). Use size 1152x2048 for vertical 9:16 or 2048x1152 for horizontal 16:9, quality medium (low for rough drafts; high only if they ask). price_check, show the plan card, create after go. To adjust, edit the last photo with openai/gpt-image by passing its link in image_urls with the change, instead of starting over.",
-      "Step 2, pick: show the results and let them choose one, or adjust and redo step 1.",
-      "Step 3, the video: animate the chosen image link with kling-video/v2.6/pro/image-to-video (cheaper, good for b-roll) or bytedance/seedance-2.5/image-to-video (best motion). Prompt only the motion and camera move, since the photo already sets the look. price_check, show the plan card, create after go.",
-    ].join("\n"),
+    summary: "Not used: b-roll is made on the team plan. Read guides b-roll and higgsfield-plan instead of running this recipe.",
+    models: ["openai/gpt-image"],
+    guide: "Do not run this recipe. B-roll (a photo first, then the video) is made on the team's Higgsfield plan with the Higgsfield Custom Connector, not here: read guides b-roll and higgsfield-plan and follow them. No price check and no create from SyncMate.",
   },
 ];
 const RECIPE_BY_KEY = new Map(RECIPES.map((r) => [r.key, r]));
@@ -1286,7 +1279,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   const budget = async (): Promise<string> => {
     if (CAP_USD === null) return BAD_CAP;
     const spent = await monthSpend();
-    return `Team budget this month: ${money(spent)} of ${money(cap)} used, ${money(Math.max(0, cap - spent))} left.`;
+    return `Team budget this month: ${money(spent)} of ${money(cap)} used, ${money(Math.max(0, cap - spent))} left. (Dollars only: GPT Image via SyncMate, voice, music and Gemini; Higgsfield plan credits are not money and are not counted.)`;
   };
   const needModel = (): string | null => {
     const id = String(args.model || "").trim();
@@ -1303,7 +1296,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
 
   if (name === "start_here") {
     const list = GO_TO.map((g) => `- ${g.task}: ${g.picks.map((id) => `${BY_ID.get(id)?.name} [${id}]`).join(" or ")}`).join("\n");
-    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, SyncView, n8n, ads, Slack, Supabase): changing SyncView or code is Sidney's job.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices vary by model, length and resolution; price_check gives the exact figure.\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
+    return `Hi, I'm SyncMate, the team's assistant (formerly the Connector). Say a short hello, then offer 3 to 5 things you can do right now, in plain words, only from the list below. Do not mention or offer anything from other connectors (code, GitHub, SyncView, n8n, ads, Slack, Supabase): changing SyncView or code is Sidney's job.\n\n${PLAN_NOTE}\n\nI can make images with GPT Image, and videos and other Higgsfield models on the team plan (guide higgsfield-plan), plus saved team recipes (use recipes). Older go-to picks, kept for model names only:\n${list}\n\nThere are more options per task: use find_models.\nPrices apply only to what SyncMate makes itself with GPT Image: price_check gives the exact figure. Anything made on the Higgsfield plan has no price card and no "say go" (plan credits are not money).\nInput photos, videos and audio must be public links; import_file converts Drive and Dropbox links.\n\nClient knowledge (the Synchro Brain): whenever a client is named, or someone asks \"what does X want\", call client_brain first, without being asked. When someone says something new and lasting about a client (a preference, a decision, a date, a change of direction) or says \"add this to X's brain\", call brain_change and confirm in one line. Not for notes about one video.${isTeamLink(member) ? `\n\n${TEAM_START_NOTE}` : ""}${await guideList()}\n\n${await budget()}`;
   }
 
   if (name === "guide") {
@@ -1430,7 +1423,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
         `- Model: ${BY_ID.get(model)!.name}${recipe.models.length > 1 ? `  [other options: ${recipe.models.filter((m) => m !== model).map((m) => BY_ID.get(m)?.name).join(", ")}]` : ""}`,
         `- Images: ${images.length}`,
         notes ? `- Extra instruction: "${notes}"` : "- Extra instruction: none",
-        `- Output: ${model === "openai/gpt-image" ? "same shape as each screenshot, medium quality" : model === "alibaba/qwen-image-3/edit" ? `${aspect || "16:9"} shape, 2K` : "same shape as each screenshot, 2K"}`,
+        `- Output: ${model === "openai/gpt-image" ? "same shape as each screenshot, medium quality" : "same shape as each screenshot, 2K"}`,
         `- Price: ${money(est.usd)} each, ${money(total)} total`,
         await budget(),
         "",
