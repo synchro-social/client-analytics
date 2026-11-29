@@ -24,7 +24,7 @@ const sandbox = {
   _srpState: {}, console,
 };
 vm.createContext(sandbox);
-vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, tdyState, _tdyDropOldDay, _tdyTakeEarly };', sandbox);
+vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, _tdyWalkList, tdyState, _tdyDropOldDay, _tdyTakeEarly };', sandbox);
 const api = sandbox.api;
 
 let failed = 0;
@@ -49,6 +49,14 @@ ok(note.indexOf('tdy-note') >= 0 && note.indexOf('tdy-note') < note.indexOf('tdy
 ok(/role="status"/.test(api._tdySkeletonHtml()), 'the skeleton announces itself as loading');
 ok(!/Loading your day/.test(src), 'the old text loader is gone');
 ok(!/syncview_today_scope|_tdySetScope/.test(src), 'the My / All switch and its saved setting are gone');
+
+// A caption marked N/A is done: no "Captions to write" row, no walk-through stop (Juan, 2026-11-27).
+const capPost = (id, cs) => ({ id, client: 'fixture', name: 'Cap ' + id, scheduled_date: soon, status: 'Draft', caption: '', caption_status: cs, asset_url: 'x' });
+const capJobs = api._tdyJobs({ open: [], posts: [capPost('c1', 'N/A'), capPost('c2', 'n/a'), capPost('c3', 'In Progress'), capPost('c4', '')], capTweaks: [] });
+const capIds = capJobs.find(j => j.key === 'captions').rows.map(x => x.p.id).sort();
+ok(capIds.join(',') === 'c3,c4', 'Captions to write skips cards whose caption is N/A (got ' + capIds.join(',') + ')');
+const walkIds = api._tdyWalkList({ posts: [capPost('c1', 'N/A'), capPost('c3', 'In Progress')] }).map(x => x.id);
+ok(walkIds.join(',') === 'c3', 'the walk-through skips a post whose only gap is an N/A caption (got ' + walkIds.join(',') + ')');
 
 // Dates to move counts only To Do work with a past due date.
 const past = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);

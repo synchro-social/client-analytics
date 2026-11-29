@@ -315,7 +315,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const reads = Promise.all([
                 _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_OPEN)),
                 _tdyRest('production_deliverables_browser_v1', DSEL + '&status=' + _tdyIn(TDY_PAST_SMM) + '&status_at=gte.' + encodeURIComponent(monday)),
-                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+                _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
                     + '&scheduled_date=gte.' + today + '&scheduled_date=lte.' + _tdyIso(_tdyDays(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc'),
                 /* Captions the client or Kasper sent back. Not limited to the
                    14-day window: a caption waiting on tweaks stays here until
@@ -590,12 +590,15 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     /* Captions to write: caption parts sent back for tweaks come first (they
        are somebody waiting), then the empty captions; each group by upload
        date. A post in both groups shows once, as tweaks. */
+    /* A caption the SMM marked N/A is done: the post will never have one, so
+       an empty caption on it is not work to do (Juan, 2026-11-27). */
+    function _tdyCapNA(p) { return /^n\/?a$/i.test(String(p && p.caption_status || '').trim()); }
     function _tdyCaptionRows(d) {
         const liveCal = p => !['Archived', 'Posted', 'Scheduled'].includes(p.status);
         const tw = (d.capTweaks || []).filter(p => liveCal(p) && /^tweaks? needed$/i.test(String(p.caption_status || '').trim()))
             .map(p => ({ kind: 'post', p, at: p.scheduled_date || '', tweak: _tdyCapNote(p) || true }));
         const ids = new Set(tw.map(x => String(x.p.id)));
-        const empty = d.posts.filter(p => liveCal(p) && !String(p.caption || '').trim() && !ids.has(String(p.id))).map(p => ({ kind: 'post', p, at: p.scheduled_date || '' }));
+        const empty = d.posts.filter(p => liveCal(p) && !String(p.caption || '').trim() && !_tdyCapNA(p) && !ids.has(String(p.id))).map(p => ({ kind: 'post', p, at: p.scheduled_date || '' }));
         return _tdySortByDate(tw).concat(_tdySortByDate(empty));
     }
     function _tdyJobs(d) {
@@ -644,7 +647,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdyWalkList(d) {
         const approving = p => /smm approval/i.test(p.video_status || '') || /smm approval/i.test(p.graphic_status || '') || /smm approval/i.test(p.status || '');
         return d.posts.filter(p => !['Archived', 'Posted', 'Scheduled'].includes(p.status)
-            && (approving(p) || _calSmmMediaGap(p) || !String(p.caption || '').trim()))
+            && (approving(p) || _calSmmMediaGap(p) || (!String(p.caption || '').trim() && !_tdyCapNA(p))))
             .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
     }
     /* MY CLIENTS (owner, 2026-10-07): under the greeting, the clients this
@@ -691,7 +694,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             const approving = /smm approval/i.test((p.video_status || '') + (p.graphic_status || '') + (p.status || ''));
             const step = (ok, text, bad) => `<div class="${ok ? 'ok' : bad ? 'bad' : ''}"><span class="tdy-ck"></span>${_calEsc(text)}</div>`;
             return head + scope + _tdyClientsHtml(d) + `<div class="tdy-focus"><div class="tdy-n">Post ${i + 1} of ${list.length} · ${_calEsc(_tdyShortDate(p.scheduled_date))}</div>${_tdyAvatar(p.client, name)}<h2>${_calEsc(p.name || 'Untitled post')}</h2><div class="tdy-cn">${_calEsc(name)}</div>
-                <div class="tdy-steps">${step(!gap.video, gap.video ? 'Video link missing' : 'Video link in place', gap.video)}${step(!gap.thumb, gap.thumb ? 'Thumbnail link missing' : 'Thumbnail link in place', gap.thumb)}${step(!!String(p.caption || '').trim(), String(p.caption || '').trim() ? 'Caption written' : 'Caption to write', !String(p.caption || '').trim())}${step(!approving && !gap.video && !gap.thumb, approving ? 'Approve and send to Kasper' : 'Nothing waiting on your approval', false)}</div>
+                <div class="tdy-steps">${step(!gap.video, gap.video ? 'Video link missing' : 'Video link in place', gap.video)}${step(!gap.thumb, gap.thumb ? 'Thumbnail link missing' : 'Thumbnail link in place', gap.thumb)}${step(!!String(p.caption || '').trim() || _tdyCapNA(p), String(p.caption || '').trim() ? 'Caption written' : _tdyCapNA(p) ? 'Caption not needed (N/A)' : 'Caption to write', !String(p.caption || '').trim() && !_tdyCapNA(p))}${step(!approving && !gap.video && !gap.thumb, approving ? 'Approve and send to Kasper' : 'Nothing waiting on your approval', false)}</div>
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(p.id))})">${_tdyIco('calendar')}Open card</button>${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}${list.length > 1 ? '<button type="button" class="tdy-b" onclick="_tdyWalkNext()">Skip</button>' : ''}</div></div>` + _tdyTrail(today, d.names);
         }
         const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
