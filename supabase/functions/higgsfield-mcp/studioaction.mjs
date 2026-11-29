@@ -17,6 +17,7 @@ import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
+import { frameUploadTest } from "./frameuploadtest.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -98,6 +99,11 @@ export const STUDIO_ACTIONS = {
       label: "the name shown in front of the comment (optional, default ALFRED)",
     },
     run: (deps, args) => frameComment(deps.frameWrite(), args),
+  },
+  frame_upload_test: {
+    does: "Frame.io write test, test client only: finds the test client's folder (CLIENTS > 2026 > the newest month folder holding it), makes a \"Connector test\" subfolder there (reused if it exists), puts one tiny text file in it and returns the folder link, or the exact reason it failed. Never deletes or renames anything. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the test client's name (required; any other client is refused)" },
+    run: (deps, args) => frameUploadTest(deps.frameWrite(), args),
   },
   make_music: {
     does: "Make a music track with ElevenLabs Music. Only when the person says yes: the Sound Bank (sound_bank action, free and usually better) comes first, then Music Bank. First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",

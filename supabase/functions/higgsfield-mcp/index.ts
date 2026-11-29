@@ -1822,6 +1822,29 @@ function frameWriteDeps(member: string, teamLink: boolean) {
       ready();
       return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "video", strict: true });
     },
+    // Any Frame.io V4 call, for the write test (frameuploadtest.mjs). Paths must start with /accounts.
+    call: async (method: string, path: string, body?: unknown) => {
+      ready();
+      if (!path.startsWith("/accounts")) throw new Error("not a Frame.io account path");
+      let token = await frameTokens!.get();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const headers: Record<string, string> = { Authorization: "Bearer " + token, "x-api-key": clientId, Accept: "application/json" };
+        if (body !== undefined) headers["Content-Type"] = "application/json";
+        const r = await fetch("https://api.frame.io/v4" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+        if (r.status === 401 && attempt === 0) { frameTokens!.drop(); token = await frameTokens!.get(); continue; }
+        const text = await r.text().catch(() => "");
+        let json: unknown = {};
+        try { json = text ? JSON.parse(text) : {}; } catch { /* not JSON */ }
+        return { status: r.status, json, text: text.slice(0, 500) };
+      }
+      return { status: 401, json: {}, text: "" };
+    },
+    // The bytes go to the signed address Frame.io gave, with no Frame.io login on it.
+    put: async (url: string, bytes: Uint8Array, headers: Record<string, string>) => {
+      if (!/^https:\/\//i.test(url)) throw new Error("upload address is not https");
+      const r = await fetch(url, { method: "PUT", headers, body: bytes, signal: AbortSignal.timeout(30000) });
+      return { status: r.status, text: (await r.text().catch(() => "")).slice(0, 500) };
+    },
     post: async (path: string, body: unknown) => {
       ready();
       let token = await frameTokens!.get();
