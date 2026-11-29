@@ -13,6 +13,7 @@
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
 import { trialReels } from "./trialreels.mjs";
+import { requestTrials, trialRequests } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
@@ -75,6 +76,24 @@ export const STUDIO_ACTIONS = {
       views: "update: 24 hour numbers, also watch_time_s, shares, saves, follows (optional)",
     },
     run: (deps, args) => trialReels(deps.trials(), args),
+  },
+  request_trials: {
+    does: "Ask for trial reels of a video: the request goes into a queue and NOTHING is made yet; a later step makes the trial versions and sends the link. Test client only for now. Answers with the request id.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      video_link: "link to the finished video, starting with http or https (required)",
+      note: "anything the maker should know (optional, up to 500 characters)",
+      versions: "how many trial versions, 2 to 6 (optional, default 3)",
+    },
+    run: (deps, args) => requestTrials(deps.trialRequests(), args),
+  },
+  trial_requests: {
+    does: "List recent trial reel requests (newest first, up to 20) or show one by its id: status, client, video, who asked, result link or error. Read only.",
+    args: {
+      id: "one request's id from request_trials (optional)",
+      status: "only this status: queued, working, done, failed or cancelled (optional)",
+    },
+    run: (deps, args) => trialRequests(deps.trialRequests(), args),
   },
   sound_bank: {
     does: "Search the team's Sound Bank (Google Sheet): finished film-score music, layers, risers and hits (Film Score), trending songs (Viral Songs) and sound effects (SFX), by feel, type, who it suits, energy, length. Use it BEFORE making AI music: it is free and usually better. Read only.",

@@ -1504,7 +1504,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1684,6 +1684,37 @@ function trialDeps(author: string) {
       if (v.all === true) return true;
       const slug = (s: unknown) => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9&]/g, "");
       return Array.isArray(v.clients) && (v.clients as unknown[]).some((c) => slug(c) === slug(client));
+    },
+  };
+}
+
+// studio_action "request_trials" / "trial_requests" (trialrequests.mjs): the request queue, in
+// studio_trial_requests (service role only). A missing table answers { missing: true }.
+function trialRequestDeps(author: string) {
+  const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  return {
+    author,
+    insert: async (row: JsonMap) => {
+      const { data, error } = await db().from("studio_trial_requests").insert(row).select("*").maybeSingle();
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("queue the trial request", error);
+      return { row: data };
+    },
+    findQueued: async (q: { client: string; video_link: string }) => {
+      const { data, error } = await db().from("studio_trial_requests").select("*").ilike("client", q.client).eq("video_link", q.video_link).eq("status", "queued").order("created_at", { ascending: false }).limit(1);
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("read the trial requests", error);
+      return (data && data[0]) || null;
+    },
+    list: async (q: { id: string | null; status: string | null; limit: number }) => {
+      let s = db().from("studio_trial_requests").select("*");
+      if (q.id) s = s.eq("id", q.id);
+      if (q.status) s = s.eq("status", q.status);
+      const { data, error } = await s.order("created_at", { ascending: false }).limit(Math.min(q.limit || 20, 20));
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("read the trial requests", error);
+      return data || [];
     },
   };
 }
