@@ -37772,3 +37772,9 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Seen:** after 756 was live the first card was fixed, but a second affected card was still held. The browser's copy of a note had the author's first name only and a time ending "Z"; the server's copy had the full name and "+00:00". The same-note check compares text, so it saw a missing note and held the card.
 - **Fix:** `_prodCommentProvenanceKey` compares the author's first word (lower case) and the time as milliseconds. The words must still match exactly, so different notes stay different (tests: a different body, time or author each still count as different).
 - **Do not merge on its own:** on cards the page can now adopt, notes marked done only in the stored list, and still open on the server, show as open again. Count on 27 Nov: 377 notes on 187 cards (364 never touched on the server, 13 changed there). Resolving them on the server first needs the owner's go.
+
+## 762. [2026-11-29 UTC, BUILT, MR OPEN on GitLab (thread "Fix notes stuck on still loading")] Notes: the author is no longer part of the same-note check
+
+- **Seen:** after 757 was live the first two checked cards were fixed, but cards where a team note was typed in the app were still held: the browser's copy names the author "Synchro Social" (the shared staff name), the server's copy names the person, so the check saw a missing note.
+- **Fix:** `_prodCommentProvenanceKey` is now the exact words plus the instant in milliseconds. A note is the same note when both match; a different body or time is still a different note (tests). The older test that pinned the key's shape (`production-canonical-gate-crosswalk`) is updated to the new shape.
+- **Numbers:** two of this thread's earlier entries share a number with other entries (a second `## 756.` at the end of the 26 Nov block and a second `## 757.` after the 761 block); read them as 756b and 757b.

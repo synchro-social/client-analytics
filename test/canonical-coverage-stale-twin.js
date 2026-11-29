@@ -60,6 +60,6 @@ ok(covers([server], [plain]) === true, 'first name against full name, Z against 
 ok(ids(drop([plain, server])) === 'pc_9', 'and the pair collapses to the server row');
 ok(covers([server], [Object.assign({}, plain, { body: 'Tweaks are on Frame' })]) === false, 'a different body is still a different note');
 ok(covers([server], [Object.assign({}, plain, { created_at: '2026-11-10T14:55:24.878Z' })]) === false, 'a different time is still a different note');
-ok(covers([server], [Object.assign({}, plain, { author: 'Raha' })]) === false, 'a different author is still a different note');
+ok(covers([server], [Object.assign({}, plain, { author: 'Synchro Social' })]) === true, 'the shared staff name against the real name: the same note');
 if (failures) process.exit(1);
 console.log('canonical-coverage-stale-twin: all passed');

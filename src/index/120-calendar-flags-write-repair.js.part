@@ -965,17 +965,12 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // marks a legacy row as covered by canonical content that differs
         // from it, permitting a lossy replacement.
         const body = String(item.body == null ? (item.text == null ? '' : item.text) : item.body);
-        /* The same note carries the author as "Alex" in the browser's copy and
-           "Alex Rivera" in the server's, and the same instant as "...Z" in one
-           and "...+00:00" in the other. Compared as text those differ and the card
-           was held as if a note were missing (second affected card, 27 Nov 2026).
-           So the author is its first word, lower case, and the time is the instant
-           in milliseconds when it parses. The words (body, above) stay exact and
-           must still match, so two different notes never compare equal. */
-        const authorFull = String(
-            item.author_key || item.author_name || item.author || item.by || item.role || ''
-        ).trim();
-        const author = authorFull.toLowerCase().split(/\s+/)[0] || '';
+        /* The same note is stored with a different author text on each side: the
+           copy kept in the browser says Synchro Social (the shared staff name) or a
+           first name, the copy on the server says the real name. So the author is NOT part of
+           the key. The words (body, exact) and the instant (milliseconds when it
+           parses, so Z equals +00:00) identify a note; two different notes
+           with the same words in the same millisecond are not a real case. */
         const whenRaw = String(
             item.source_created_at || item.created_at || item.at || item.ts || ''
         );
@@ -988,7 +983,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         // apostrophes in this comment on purpose: the source extractor the
         // tests use tracks quote characters but not comments, so a stray
         // apostrophe desynchronises its brace matching.)
-        return JSON.stringify([body, author, when]);
+        return JSON.stringify([body, when]);
     }
     /* A legacy comment column we FAILED TO FULLY READ is not an empty column.
 
