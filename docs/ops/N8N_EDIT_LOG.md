@@ -617,3 +617,9 @@ Why: the new page /experts-who-teach (a copy of /doctors for experts who sell a 
 - Sales, Doctors Lead Guard (`BKJgWtWqRjEcuyGz`), node "Apply Lead Rule" only: before `814fd36c`, after `eb1003b4` (draft saved 19:08:40 UTC, published right after). The one condition `specialty === 'other'` became `(specialty === 'other' || f.page === '/experts-who-teach')`, plus one comment line. No connection changed. The combining mark range in the name cleaner is now written as escapes, same meaning.
 - Tested live through the real webhook, test email, utm_source test: page /experts-who-teach with no handle answered junk (other_unchecked); page /doctors with no handle answered unsure as before. The two log rows are marked is_test; Meta was not told.
 Undo: publish version `814fd36c` again.
+
+## 2026-11-29 Doctor ads lead guard: never block the calendar (owner's go 21:19 UTC, Ads lane)
+Why: the owner does not want the Instagram check to keep anyone from the calendar on any page (a real expert with a personal account cannot be read). The check only decides what Meta hears.
+- Sales, Doctors Lead Guard (`BKJgWtWqRjEcuyGz`), node "Answer Page" only: before `eb1003b4`, after `6bc12f87` (saved and published 21:19 UTC). The answer to the page says "unsure" when the true verdict is "junk"; pass and unsure are unchanged. The log keeps the true verdict and reason (so the 9:00 list still shows them). The Booked Call to Meta workflow still sends only bookings whose logged verdict is pass, and tests never go to Meta. The browser Lead pixel still fires only after a pass.
+- Tested live through the webhook with test details: made-up handle on /experts-who-teach and on /doctors with specialty Other both answered unsure (log rows junk, is_test); a matching real account answered pass. Meta was not told (meta_lead_sent empty).
+Undo: publish version `eb1003b4` again.
