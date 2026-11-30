@@ -37786,3 +37786,10 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Fix:** (1) `_calFlushCardSave` re-derives the overall from the statuses the save means whenever the save carries `status`. (2) a whole-card send of an existing card leaves out `order_index` and `scheduled_date` unless they were edited. (3) every selected issue is sent on its own; only a refused one is rolled back and the toast says "N of M updated".
 - **Not proven:** the exact queue that produced the stale overall was not replayed in a live browser; the fix removes the way a stale overall can go out rather than a single trigger. Check the audit log for flip-back pairs after it is live. `calendar-upsert` (frozen) was not touched; ignoring `order_index` for existing rows there stays open.
 - **Proof:** `test/calendar-overall-status-recompute.js` (new), `prod-picker-pending-write` (new bulk case), `prod-optimistic-rollback` (call site updated), `prod-write-gateway-browser` passes.
+
+## 772. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Files menu and Templates: say which batch a Frame or raw folder came from
+
+- **Seen (huddle, 30 Nov):** a new card's Files menu opened an old folder, and Templates' "Latest frame folders" lacked the newest ones.
+- **Cause:** the `brain` `folders` lookup walks a client's batches newest first and keeps only batches that have a saved delivery or footage folder. One active client has 14 batches and one saved Frame folder, so every card shows that one. Nothing fills a batch's folder automatically.
+- **Fix (browser only):** the Files menu names the batch next to the folder ("Batch name, date") and Templates says batches with no saved folder are skipped. The `brain` function was not touched (another lane has a held change there).
+- **Still open:** filling the folders (saving a card's Frame folder to its batch) needs a decision on who owns it; a per-card folder needs the lookup to report the newest batch even when it has none.
