@@ -136,8 +136,8 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => frameUpload(deps.frameWrite(), args),
   },
   frame_version: {
-    does: "Stack a new Frame.io file on top of an old one as a version stack (old kept underneath), once per old file. Frame.io allows 10 a minute: when paused it says so, call again. Only on Sidney's and Kasper's own links, never the shared team link.",
-    args: { old_file_id: "the old file's Frame.io id (required)", new_file_id: "the new file's id, file_id from frame_upload (required)" },
+    does: "Stack a new Frame.io file on top of an old one as a version stack (old kept underneath), once per old file. If the old one is already a version stack (or a file inside one), the new file is added to that stack as the newest version instead; if Frame.io refuses, it says so and nothing is changed. Frame.io allows 10 a minute: when paused it says so, call again. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { old_file_id: "the old file's Frame.io id, or the id of the version stack it is in (stack_id from frame_plan) (required)", new_file_id: "the new file's id, file_id from frame_upload (required)" },
     run: (deps, args) => frameVersion(deps.frameWrite(), args),
   },
   frame_finish: {

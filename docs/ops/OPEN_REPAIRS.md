@@ -37787,7 +37787,24 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Not proven:** the exact queue that produced the stale overall was not replayed in a live browser; the fix removes the way a stale overall can go out rather than a single trigger. Check the audit log for flip-back pairs after it is live. `calendar-upsert` (frozen) was not touched; ignoring `order_index` for existing rows there stays open.
 - **Proof:** `test/calendar-overall-status-recompute.js` (new), `prod-picker-pending-write` (new bulk case), `prod-optimistic-rollback` (call site updated), `prod-write-gateway-browser` passes.
 
-## 771. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix dropped saves in Kasper's review")] Kasper's review: first press refused ("NOT saved") when the browser store is nearly full, second press double-saves
+## 772. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Files menu and Templates: say which batch a Frame or raw folder came from
+
+- **Seen (huddle, 30 Nov):** a new card's Files menu opened an old folder, and Templates' "Latest frame folders" lacked the newest ones.
+- **Cause:** the `brain` `folders` lookup walks a client's batches newest first and keeps only batches that have a saved delivery or footage folder. One active client has 14 batches and one saved Frame folder, so every card shows that one. Nothing fills a batch's folder automatically.
+- **Fix (browser only):** the Files menu names the batch next to the folder ("Batch name, date") and Templates says batches with no saved folder are skipped. The `brain` function was not touched (another lane has a held change there).
+- **Still open:** filling the folders (saving a card's Frame folder to its batch) needs a decision on who owns it; a per-card folder needs the lookup to report the newest batch even when it has none.
+## 773. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Calendar: the multi-select bar is readable in dark mode, platform tags no longer run down the card
+
+- **Seen (huddle, 30 Nov):** in dark mode the select bar went near white while its labels stayed white ("Color:", Mark posted, Done); with many platforms on, the tag column ran 140 to 180 px down the card over the controls.
+- **Fix:** the select bar and the bulk caption bar use the toast surface (dark in both themes) with the toast text colour; the platform column wraps into a second column after four tags (max height 92 px).
+- **Proof:** `dark-contrast` (1038 checks), `no-hardcoded-colors`. Not screenshotted on the live page.
+## 771. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] New post dialog: the graphic designer can be left "Not assigned"
+
+- **Seen (huddle, 30 Nov):** a new batch could leave the video editor on "Not assigned" but not the graphic designer, so the thumbnail always landed on the default designer.
+- **Fix:** the dialog shows a Graphic designer picker (Assigned automatically, Not assigned) for Thumbnail and Video + Thumbnail posts; Not assigned sends `unassigned: true` on the graphics items. `production-write` accepts that on graphics as well as video (it already planned assignees per team). Section 4 fingerprint for `production-write` re-pinned.
+- **Proof:** `intake-not-assigned`, `native-post-editor-picker`, `create-post-picker`, `f27-section4-deploy-lane`, `prod-write-gateway-browser`.
+- **After merge:** the function deploys through the Section 4 lane; do not merge while a Section 4 release is running.
+## 774. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix dropped saves in Kasper's review")] Kasper's review: first press refused ("NOT saved") when the browser store is nearly full, second press double-saves
 
 - **Seen (30 Nov):** reviewing two clients' batches, Kasper met "changes were NOT saved" banners, repeated presses and identical change requests twice on the same card (about 20 cards across two clients). Every card's data is intact and every duplicate is word-for-word identical; the only wrong state was one caption left at Kasper Approval although its change text had saved.
 - **Evidence:** the browser reports (Save problems) show his Linux Chrome at 95 to 100 percent store fill on every report that day, 25 "page reloaded while a save was running" reports, three comment refusals and three approve refusals. The server side was clean in the same minutes: no 4xx or 5xx from any Edge Function or the API, calendar-upsert and production-write all answered 200 in under 7 s. On the audit log each double card shows: press one saves the comment, press two (30 to 110 s later) commits the status.

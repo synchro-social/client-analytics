@@ -409,6 +409,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
            settled, even when the roster read failed, because choosing nobody
            needs no roster. Last, so the suggestion stays on top. */
         if (state.videoEditorStatus === 'ready' || state.videoEditorStatus === 'unavailable') editorItems.push({ value: CAL_NATIVE_EDITOR_NONE, label: 'Not assigned' });
+        /* The graphic designer has one default and no roster to choose from, so the only choice
+           here is "Not assigned" (owner 2026-11-30): the thumbnail then lands unassigned in
+           Production instead of on the default designer. */
+        const designerItems = [{ value: '', label: 'Assigned automatically' }, { value: CAL_NATIVE_EDITOR_NONE, label: 'Not assigned' }];
+        const designerPickerHtml = (mode === 'thumbnail' || mode === 'both') ? `
+                <div class="cal-native-editor-row">
+                    <label class="cal-native-editor-label" for="calNativeDesignerBtn">Graphic designer</label>
+                    ${_svSelectHtml('calNativeDesigner', designerItems, state.graphicDesignerId,
+                        'Assigned automatically',
+                        { onchange: '_calSetNativePostDesigner()' })}
+                </div>` : '';
         const editorPickerHtml = (mode === 'video' || mode === 'both') ? `
                 <div class="cal-native-editor-row">
                     <label class="cal-native-editor-label" for="calNativeEditorBtn">Video editor</label>
@@ -467,6 +478,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
                 </div>
                 ${editorPickerHtml}
+                ${designerPickerHtml}
                 <div class="cal-native-batch-block" style="margin-top: 14px;">
                     <span class="cal-native-field-label">Batch</span>
                     <div class="cal-native-batch-tabs" role="radiogroup" aria-label="Choose a batch">
@@ -758,7 +770,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calSetNativePostState({
             clientName, clientSlug, surface, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
             batchName: '', postNames: [],
-            videoEditors: [], videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
+            videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
         _calNativeDraftRestore(_calNativePostState);
         const editorState = _calNativePostState;
@@ -913,6 +925,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
         const chosenEditorId = String(state.videoEditorId || '');
         const videoUnassigned = (mode === 'video' || mode === 'both') && chosenEditorId === CAL_NATIVE_EDITOR_NONE;
+        const graphicUnassigned = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_NONE;
         const videoAssigneeId = (mode === 'video' || mode === 'both')
             && chosenEditorId
             && chosenEditorId !== rankedFirstEditorId
@@ -939,6 +952,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             surface, choice, mode, post_count: postCount, client_slug: state.clientSlug,
             video_assignee_id: videoAssigneeId,
             ...(videoUnassigned ? { video_unassigned: true } : {}),
+            ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
@@ -951,7 +965,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 const payload = {
                     operation: 'intake_create', surface, client_slug: state.clientSlug,
                     request_id: requestId, source_edited_at: sourceEditedAt,
-                    items: _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned)
+                    items: _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned, graphicUnassigned)
                 };
                 if (choice === 'latest') {
                     payload.batch_id = String(latest.id || '');

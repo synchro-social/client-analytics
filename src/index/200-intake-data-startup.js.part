@@ -1077,7 +1077,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         // (owner 2026-08-19: the parent must mention it is a sample).
         return name + (surface === 'sxr' ? ' · Samples · ' : ' · ') + formatted;
     }
-    function _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned) {
+    function _linearIntakeItems(mode, videos, requestId, surface, videoAssigneeId, videoUnassigned, graphicUnassigned) {
         const safeRequest = String(requestId || '').replace(/[^a-z0-9]+/gi, '').toLowerCase().slice(-28);
         // Samples children are titled 'Sample Video N' (owner 2026-08-19); the
         // gateway composes the graphics half and prefixes it the same way.
@@ -1115,7 +1115,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 team: 'graphics', videoNumber: number, brief: _linearThumbnailBrief(video || {}),
                 due_date: video && video.dueDate || null,
                 status: PROD_CREATED_STATUS, card_id: cardId, sort_key: index,
-                ...(postName ? { name: postName } : {})
+                ...(postName ? { name: postName } : {}),
+                ...(graphicUnassigned === true ? { unassigned: true } : {})
             });
         });
         return items;

@@ -1146,7 +1146,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const col = (label, items) => `<div><div class="tpl-brain-spec-label">${label}</div>${items.length
             ? items.map(i => `<a class="tpl-batch-row" href="${_tplEscAttr(i.url)}" target="_blank" rel="noopener"><span>${_tplEsc(i.name || 'Untitled batch')}</span><span class="tpl-batch-meta">${_tplEsc([_tplFolderHost(i.url), _tplFolderDate(i.at)].filter(Boolean).join(', '))}</span></a>`).join('')
             : _NOT_SET}</div>`;
-        return `<div class="tpl-folders">${col('Latest frame folders', f.frame)}${col('Latest raw footage', f.raw)}</div>`;
+        return `<div class="tpl-folders">${col('Latest frame folders', f.frame)}${col('Latest raw footage', f.raw)}</div><div class="tpl-brain-empty-note">Only batches with a saved folder are listed. A newer batch that has none yet is skipped; save its folder in the batch panel in Production.</div>`;
     }
     function tplBrainRetry() { if (_templatesSelected) { _tplBrainEnsure(_templatesSelected, true); _maybeRerenderTemplates(); } }
     function tplBrainSetTab(tab) { _tplBrainTab = tab; _maybeRerenderTemplates(); }
