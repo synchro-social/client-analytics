@@ -19,6 +19,7 @@ import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
 import { frameUploadTest } from "./frameuploadtest.mjs";
+import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -123,6 +124,26 @@ export const STUDIO_ACTIONS = {
     does: "Frame.io write test, test client only: finds the test client's folder (CLIENTS > 2026 > the newest month folder holding it), makes a \"Connector test\" subfolder there (reused if it exists), puts one tiny text file in it and returns the folder link, or the exact reason it failed. Never deletes or renames anything. Only on Sidney's and Kasper's own links, never the shared team link.",
     args: { client: "the test client's name (required; any other client is refused)" },
     run: (deps, args) => frameUploadTest(deps.frameWrite(), args),
+  },
+  frame_plan: {
+    does: "Frame.io upload plan, read only: finds the client's folder (CLIENTS > 2026 > the newest month folder holding it, or the month you name), says what is in it and which files in your list have the same name as an old file (stack candidates). Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the client's name (required)", month: "a month number or name, e.g. 11 or November (optional; default newest month that has the client)", files: "[{name, size}] to check against old files (optional)" },
+    run: (deps, args) => framePlan(deps.frameWrite(), args),
+  },
+  frame_upload: {
+    does: "Upload finished videos to a client's Frame.io folder. Without go it shows the plan card (exact folder, exact files, the stack question) and changes nothing. With go: true (only after the person said go) it makes the client folder if missing and one Frame.io file per video, and returns one-time upload addresses: the PC helper sends the bytes, the cloud never gets them. Never deletes, renames or overwrites. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the client's name (required)", files: "[{name, size in bytes, type (optional)}] (required)", stack: "ask (default), yes (new file on top of the old same-name one) or no (separate files)", month: "month number or name (optional)", go: "true only after the person said go (optional)" },
+    run: (deps, args) => frameUpload(deps.frameWrite(), args),
+  },
+  frame_version: {
+    does: "Stack a new Frame.io file on top of an old one as a version stack (old kept underneath), once per old file. Frame.io allows 10 a minute: when paused it says so, call again. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { old_file_id: "the old file's Frame.io id (required)", new_file_id: "the new file's id, file_id from frame_upload (required)" },
+    run: (deps, args) => frameVersion(deps.frameWrite(), args),
+  },
+  frame_finish: {
+    does: "After uploading: checks every file in the client's folder is processed, then reuses (or, with share: true, makes) one share on the folder and returns Frame.io's SHORT link (f.io/...), never a per-file link. Does not write to SyncView. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the client's name (required)", folder_id: "the client folder's id from frame_plan or frame_upload (required)", share: "true to make a share when there is none (optional)" },
+    run: (deps, args) => frameFinish(deps.frameWrite(), args),
   },
   make_music: {
     does: "Make a music track with ElevenLabs Music. Only when the person says yes: the Sound Bank (sound_bank action, free and usually better) comes first, then Music Bank. First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",

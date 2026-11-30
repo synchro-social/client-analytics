@@ -16,12 +16,12 @@ export const YEAR_NAME = "2026";
 export const SUBFOLDER = "Connector test";
 export const FILE_NAME = "connector-test.txt";
 export const FILE_TEXT = "Connector write test. Safe to delete.\n";
-const MONTH_RE = /^\s*(\d{1,2})\s*\.\s*(january|february|march|april|may|june|july|august|september|october|november|december)\s+2026\s*$/i;
+export const MONTH_RE = /^\s*(\d{1,2})\s*\.\s*(january|february|march|april|may|june|july|august|september|october|november|december)\s+2026\s*$/i;
 const MAX_PAGES = 20;
 
-const clean = (v) => String(v == null ? "" : v).trim();
-const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
-const squash = (v) => clean(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const clean = (v) => String(v == null ? "" : v).trim();
+export const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+export const squash = (v) => clean(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 // Frame.io's own words for a failure, with anything that could be a token or a signed address taken out.
 export function safeText(res) {
@@ -33,17 +33,17 @@ export function safeText(res) {
   return t.replace(/https?:\/\/\S+/gi, "[link]").replace(/bearer\s+\S+/gi, "[token]").replace(/[A-Za-z0-9_\-.~+/=]{40,}/g, "[cut]").replace(/\s+/g, " ").slice(0, 300);
 }
 
-class Step extends Error {}
-const stop = (step, res) => new Step(`Failed at ${step}: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}.`);
+export class Step extends Error {}
+export const stop = (step, res) => new Step(`Failed at ${step}: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}.`);
 
-async function ask(deps, step, method, path, body) {
+export async function ask(deps, step, method, path, body) {
   let res;
   try { res = await deps.call(method, path, body); } catch (e) { throw new Step(`Failed at ${step}: Frame.io did not answer (${safeText({ text: e && e.message }) || "no reason given"}).`); }
   if (!res || res.status < 200 || res.status >= 300) throw stop(step, res);
   return res;
 }
 
-async function listAll(deps, step, path) {
+export async function listAll(deps, step, path) {
   const out = [];
   let next = path + (path.includes("?") ? "&" : "?") + "page_size=100";
   for (let page = 0; next; page++) {
@@ -56,18 +56,18 @@ async function listAll(deps, step, path) {
   return out;
 }
 
-const folderIn = async (deps, step, acct, folderId) => (await listAll(deps, step, `/accounts/${acct}/folders/${folderId}/children`));
-const isFolder = (x) => x && x.type === "folder";
+export const folderIn = async (deps, step, acct, folderId) => (await listAll(deps, step, `/accounts/${acct}/folders/${folderId}/children`));
+export const isFolder = (x) => x && x.type === "folder";
 
-// The CLIENTS project's root folder: { acct, root }.
-async function findProject(deps) {
+// The CLIENTS project's root folder: { acct, root, project }.
+export async function findProject(deps) {
   const accounts = await listAll(deps, "listing the Frame.io accounts", "/accounts");
   for (const a of accounts) {
     const acct = clean(a.id);
     if (!acct) continue;
     for (const w of await listAll(deps, "listing the workspaces", `/accounts/${acct}/workspaces`)) {
       for (const p of await listAll(deps, "listing the projects", `/accounts/${acct}/workspaces/${clean(w.id)}/projects`)) {
-        if (same(p.name, PROJECT_NAME) && clean(p.root_folder_id)) return { acct, root: clean(p.root_folder_id) };
+        if (same(p.name, PROJECT_NAME) && clean(p.root_folder_id)) return { acct, root: clean(p.root_folder_id), project: clean(p.id) };
       }
     }
   }

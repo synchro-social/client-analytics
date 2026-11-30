@@ -90,6 +90,14 @@ export function cleanSummary(raw) {
   return cleanLine(raw, SUMMARY_MAX);
 }
 
+// Frame.io upload actions: the client is in its own column; the summary says how many files and which folder.
+function frameDetail(action, inner) {
+  if (!/^frame_(plan|upload|version|finish)$/.test(action)) return "";
+  const n = Array.isArray(inner.files) ? inner.files.length : 0;
+  const bits = [n ? `${n} file(s)` : "", inner.go === true ? "go" : "", inner.folder_id ? `folder ${cleanLine(inner.folder_id, 40)}` : "", inner.month ? `month ${cleanLine(inner.month, 20)}` : ""].filter(Boolean);
+  return bits.join(", ");
+}
+
 // The row for one tool call. "who" is kept only on the team link; personal
 // links already carry the person's name in member_name.
 export function activityRow({ member, tool, args, ok, error }) {
@@ -104,7 +112,7 @@ export function activityRow({ member, tool, args, ok, error }) {
     who: isTeamLink(member) ? (cleanWho(a.who) || null) : null,
     tool: cleanLine(String(tool ?? ""), 60),
     client: cleanLine(a.client, 120) || cleanLine(inner.client, 120) || null,
-    summary: tool === "studio_action" ? cleanSummary(`[${action || "no action"}] ${said}`) : (said || null),
+    summary: tool === "studio_action" ? cleanSummary(`[${action || "no action"}] ${said || frameDetail(action, inner)}`) : (said || null),
     ok: ok === true,
     error: ok === true ? null : (cleanLine(String(error ?? ""), ERROR_MAX) || "error"),
   };

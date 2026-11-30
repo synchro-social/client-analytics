@@ -291,7 +291,7 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
 
   // studio_action: one tool, "review_notes" is its first action and answers what videoCards answers.
   const sa = await import(path.join(dir, 'studioaction.mjs'));
-  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'review_queue', 'tool_save', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'sound_bank', 'frame_comment', 'frame_upload_test', 'make_music', 'watch_video']);
+  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'review_queue', 'tool_save', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'sound_bank', 'frame_comment', 'frame_upload_test', 'frame_plan', 'frame_upload', 'frame_version', 'frame_finish', 'make_music', 'watch_video']);
   const saDeps = { reviewNotes: () => deps() };
   const direct = await v.videoCards(deps(), { client: 'Test', videos: [7, 8], batch: 'latest' });
   assert.strictEqual(await sa.studioAction(saDeps, 'review_notes', { client: 'Test', videos: [7, 8], batch: 'latest' }), direct);
