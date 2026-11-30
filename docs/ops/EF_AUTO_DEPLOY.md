@@ -31,6 +31,9 @@ the GitLab project's `main`.
 - `calendar-upsert` and `sample-review-upsert`: frozen.
 - `production-write`, `deliverable-write`, `batch-write`: Section 4 needs the
   sealed-bundle lane, which is not ported. A push that changes one goes red.
+  Exception (owner go, 30 Nov 2026): the MANUAL job may deploy `production-write`
+  (list it in `.gitlab/deploy-functions.txt`); the live-source gate and the attestation
+  still run, the sealed backup does not, and the automatic job still refuses it.
 - `linear-inbound`, `linear-outbound`: retired.
 - `client-token-verify`: deliberately manual.
 - `notify`, `production-comments`, `production-archive`, `client-onboarding`,

@@ -31,8 +31,13 @@ const DRIFT_WINDOW = 40;
 const REQUEST_FILE = path.join(ROOT, '.gitlab', 'deploy-functions.txt');
 
 // Refused by this lane, in both modes. The reason is printed.
-function refusal(slug) {
+// Section 4 functions the owner has allowed the MANUAL job to deploy (the live-source gate and the
+// attestation still run; the automatic job keeps refusing them). production-write: owner go, 30 Nov 2026,
+// for graphic "Not assigned". The sealed backup step is skipped; the previous source stays in git.
+const MANUAL_SECTION4_ALLOWED = Object.freeze(['production-write']);
+function refusal(slug, mode) {
   if (MANUAL_ONLY[slug]) return MANUAL_ONLY[slug];
+  if (F27_LANE.includes(slug) && mode === 'manual' && MANUAL_SECTION4_ALLOWED.includes(slug)) return null;
   if (F27_LANE.includes(slug)) {
     return 'SECTION 4: needs the sealed-bundle lane (capture, seal, store, verify before deploy), which is not ported to GitLab. Not deployed.';
   }
@@ -195,11 +200,11 @@ function main() {
   const { picked, migrationHold } = mode === 'auto' ? selectAuto(sha) : selectManual();
   console.log(`Mode: ${mode}. Commit: ${sha.slice(0, 12)}. Functions considered: ${picked.length ? picked.join(', ') : 'none'}`);
 
-  const refused = picked.filter(s => refusal(s));
-  for (const s of refused) console.log(`REFUSED ${s}: ${refusal(s)}`);
+  const refused = picked.filter(s => refusal(s, mode));
+  for (const s of refused) console.log(`REFUSED ${s}: ${refusal(s, mode)}`);
   if (mode === 'manual' && refused.length) fail('the list names function(s) this lane refuses (above); nothing was deployed');
 
-  let candidates = picked.filter(s => !refusal(s));
+  let candidates = picked.filter(s => !refusal(s, mode));
   if (migrationHold.length && candidates.length) {
     for (const s of candidates) console.log(`HELD ${s}: this push adds migration(s) ${migrationHold.join(', ')} without the cope marker. Apply them, then run the manual job with FUNCTIONS.`);
     fail('held for a migration');
