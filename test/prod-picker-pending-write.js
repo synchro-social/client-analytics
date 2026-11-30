@@ -96,6 +96,16 @@ function harness(gateway) {
     ok(env.row.status === 'approved', 'the row that was sent keeps its new value');
     ok(env.row2.status === 'todo', 'the row that was held back returns to its own value');
   }
+  // --- a bulk change keeps going after one card is refused (2026-11-30) ------
+  {
+    let n = 0;
+    const { env, run } = harness(async () => { if (++n === 1) throw Object.assign(new Error('w'), { code: 'write_failed' }); return { ok: true }; });
+    await run('status', ['d1', 'd2'], 'approved');
+    ok(n === 2, 'the second card is still sent after the first is refused');
+    ok(env.row.status === 'in_progress', 'only the refused card goes back');
+    ok(env.row2.status === 'approved', 'the card that was sent keeps its new value');
+    ok(env.toasts.length === 1 && /^1 of 2 updated/.test(env.toasts[0]), 'the toast says how many landed');
+  }
   if (failures) { console.log('\n' + failures + ' check(s) failed'); process.exit(1); }
   console.log('\nprod-picker-pending-write: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
