@@ -5,7 +5,7 @@ const assert = require('assert');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp');
-const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333', FOLD = '44444444-4444-4444-8444-444444444444';
+const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333', FOLD = '44444444-4444-4444-8444-444444444444', STK = '55555555-5555-4555-8555-555555555555', V1 = '66666666-6666-4666-8666-666666666666', V2 = '77777777-7777-4777-8777-777777777777';
 
 function fake(over = {}) {
   const tree = {
@@ -18,8 +18,9 @@ function fake(over = {}) {
   const log = [];
   const files = over.files || { [U1]: { id: U1, name: 'reel-1.mp4', parent_id: FOLD, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'reel-1.mp4', parent_id: FOLD, status: 'uploaded', type: 'file' } };
   const shares = over.shares || [];
+  const stacks = over.stacks || {};
   return {
-    log, tree, shares, files,
+    log, tree, shares, files, stacks,
     allowed: async () => over.allowed !== false,
     now: () => (over.now ? over.now() : 1000),
     call: async (method, p, body) => {
@@ -34,6 +35,10 @@ function fake(over = {}) {
       if (method === 'GET' && (m = /^\/accounts\/acct\/files\/([^/?]+)$/.exec(p))) return files[m[1]] ? { status: 200, json: { data: files[m[1]] } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
       if (method === 'POST' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/folders$/.exec(p))) { const nf = { type: 'folder', id: 'new-' + body.data.name, name: body.data.name }; tree[m[1]].push(nf); tree[nf.id] = []; return { status: 201, json: { data: nf } }; }
       if (method === 'POST' && /\/files\/local_upload$/.test(p)) return { status: 201, json: { data: { id: 'file-' + body.data.name, media_type: 'video/mp4', upload_urls: [{ size: body.data.file_size, url: 'https://s3.example/signed?sig=abc' }] } } };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)\/children/.exec(p))) return stacks[m[1]] ? { status: 200, json: { data: stacks[m[1]].kids.map((id) => ({ id, type: 'file' })) } } : { status: 404, json: {} };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)$/.exec(p))) return stacks[m[1]] ? { status: 200, json: { data: { id: m[1], type: 'version_stack', name: 'reel-1.mp4', parent_id: FOLD } } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
+      if (method === 'PATCH' && (m = /^\/accounts\/acct\/files\/([^/?]+)\/move$/.exec(p))) { const st = stacks[body.data.parent_id]; if (!st) return { status: 404, json: {} }; if (over.moveOnTop) st.kids.push(m[1]); else st.kids.unshift(m[1]); if (files[m[1]]) files[m[1]].parent_id = body.data.parent_id; return { status: 200, json: { data: { id: m[1] } } }; }
+      if (method === 'PATCH' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)\/versions$/.exec(p))) { const st = stacks[m[1]]; st.kids = st.kids.filter((k) => k !== body.data.target_file_id).concat(body.data.target_file_id); return { status: 200, json: { data: {} } }; }
       if (method === 'POST' && /\/version_stacks$/.test(p)) return { status: 201, json: { data: { id: 'stack1' } } };
       if (method === 'GET' && /\/projects\/proj\/shares/.test(p)) return { status: 200, json: { data: shares } };
       if (method === 'POST' && /\/projects\/proj\/shares$/.test(p)) return { status: 201, json: { data: { id: 's9', short_url: 'https://f.io/abc123', view_url: 'https://next.example/share/x/view/f1' } } };
@@ -138,6 +143,43 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   m.resetPacing();
   d = fake({ call: async (me, p) => (/version_stacks/.test(p) ? { status: 422, json: { errors: [{ title: 'Unprocessable', detail: 'bad ids' }] } } : null) });
   assert(/answered 422 \(Unprocessable: bad ids\)/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+
+  // version, old is already a stack (several versions): new file moved in, then to top; nothing created, deleted or renamed
+  const stackFiles = () => ({ [V1]: { id: V1, parent_id: STK, status: 'processed', type: 'file' }, [V2]: { id: V2, parent_id: STK, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'reel-1.mp4', parent_id: FOLD, status: 'uploaded', type: 'file' } });
+  for (const oldId of [STK, V2]) { // the stack id itself, or a file that sits inside it
+    m.resetPacing();
+    d = fake({ files: stackFiles(), stacks: { [STK]: { kids: [V1, V2] } } });
+    t = await m.frameVersion(d, { old_file_id: oldId, new_file_id: U2 });
+    assert(/^Stacked/.test(t) && t.includes('stack_id: ' + STK) && /moved to the top/.test(t), t);
+    assert.deepStrictEqual(d.stacks[STK].kids, [V1, V2, U2]);
+    assert(d.log.includes(`PATCH /accounts/acct/files/${U2}/move`) && d.log.includes(`PATCH /accounts/acct/version_stacks/${STK}/versions`));
+    assert(!d.log.some((l) => /^(DELETE|PUT)/.test(l) || /^POST .*version_stacks/.test(l)), d.log.join('\n'));
+  }
+  // Frame already puts the moved file on top: no reorder call
+  m.resetPacing();
+  d = fake({ files: stackFiles(), moveOnTop: true, stacks: { [STK]: { kids: [V1, V2] } } });
+  assert(/already on top/.test(await m.frameVersion(d, { old_file_id: STK, new_file_id: U2 })) && !d.log.some((l) => /\/versions$/.test(l)));
+  // loose old file still takes the create-stack route, no move
+  m.resetPacing();
+  d = fake();
+  assert(/^Stacked/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })) && !d.log.some((l) => /^PATCH/.test(l)));
+  // move refused: Frame's status and message, plainly nothing changed, no separate stack made
+  m.resetPacing();
+  d = fake({ files: stackFiles(), stacks: { [STK]: { kids: [V1, V2] } }, call: async (me, p) => (me === 'PATCH' && /\/move$/.test(p) ? { status: 422, json: { errors: [{ title: 'Unprocessable', detail: 'does not reside in the specified parent folder' }] } } : null) });
+  t = await m.frameVersion(d, { old_file_id: STK, new_file_id: U2 });
+  assert(/answered 422 \(Unprocessable: does not reside/.test(t) && /Nothing was changed/.test(t), t);
+  assert(!d.log.some((l) => /POST .*version_stacks|\/versions$/.test(l)), d.log.join('\n'));
+  // reorder refused: says the file is in the stack but may not be on top
+  m.resetPacing();
+  d = fake({ files: stackFiles(), stacks: { [STK]: { kids: [V1, V2] } }, call: async (me, p) => (me === 'PATCH' && /\/versions$/.test(p) ? { status: 422, json: { errors: [{ title: 'Unprocessable', detail: 'cannot reorder' }] } } : null) });
+  t = await m.frameVersion(d, { old_file_id: STK, new_file_id: U2 });
+  assert(/answered 422 \(Unprocessable: cannot reorder\)/.test(t) && /may not be on top/.test(t), t);
+  // plan lists stack id and version count; upload with stack yes passes the stack id as old_file_id
+  d = fake({ tree: { [FOLD]: [{ type: 'version_stack', id: STK, name: 'reel-1.mp4' }] }, stacks: { [STK]: { kids: [V1, V2] } } });
+  t = await m.framePlan(d, { client: 'Client A', files });
+  assert(t.includes(`stack_id: ${STK}, 2 version(s)`) && t.includes('pass it as old_file_id'), t);
+  t = await m.frameUpload(d, { client: 'Client A', files, stack: 'yes', go: true });
+  assert.strictEqual(JSON.parse(/```json\n([\s\S]*)\n```/.exec(t)[1]).uploads[0].old_file_id, STK, t);
 
   // finish: waiting files pause, then reuse existing share, else only make one with share:true; short link only
   d = fake({ tree: { [FOLD]: [{ type: 'file', id: U1, name: 'a.mp4', status: 'processed' }, { type: 'file', id: U2, name: 'b.mp4', status: 'processing' }] } });

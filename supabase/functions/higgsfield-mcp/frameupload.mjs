@@ -12,6 +12,9 @@
 // failure answers with Frame.io's status and message, never a key or token):
 //   * stack call:   POST /accounts/{a}/folders/{folder}/version_stacks  body {data:{file_ids:[old,new]}}   (createStack; the order in
 //                   file_ids that puts the NEW file on top is assumed to be [old,new], as asked; check the first real stack)
+//   * add to stack: PATCH /accounts/{a}/files/{new}/move  body {data:{parent_id:<stack id>}}                (moveInto; documented, untested for stacks)
+//   * reorder:      PATCH /accounts/{a}/version_stacks/{stack}/versions  body {data:{target_file_id,move_to:"top"}}  (moveToTop)
+//   * stack read:   GET /accounts/{a}/version_stacks/{id} and .../children (oldest to newest assumed)       (stackInfo, stackKids)
 //   * file status:  data.status on a file ("created"/"uploaded"/"processing" are not finished)              (fileState)
 //   * file parent:  data.parent_id on a file                                                               (fileInfo)
 //   * shares:       GET/POST /accounts/{a}/projects/{project}/shares, body {data:{name,access,asset_ids}},
@@ -44,6 +47,18 @@ const fileInfo = async (deps, acct, id) => {
   const d = (r.json && r.json.data) || {};
   return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: clean(d.status).toLowerCase(), type: clean(d.type) };
 };
+// A stack id or a file id: { id, name, parent, status, type } or null when Frame.io has no such version stack (404).
+const stackInfo = async (deps, acct, id) => {
+  let r;
+  try { r = await deps.call("GET", `/accounts/${acct}/version_stacks/${id}`); } catch (e) { throw new Step(`Failed at reading a version stack: Frame.io did not answer (${safeText({ text: e && e.message }) || "no reason given"}).`); }
+  if (r && r.status === 404) return null;
+  if (!r || r.status < 200 || r.status >= 300) throw new Step(`Failed at reading a version stack: Frame.io answered ${r && r.status ? r.status : "nothing"}${safeText(r) ? ` (${safeText(r)})` : ""}.`);
+  const d = (r.json && r.json.data) || {};
+  return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: "", type: "version_stack" };
+};
+const stackKids = (deps, acct, stackId) => listAll(deps, "reading the versions in the stack", `/accounts/${acct}/version_stacks/${stackId}/children`);
+const moveInto = (deps, acct, fileId, parentId) => deps.call("PATCH", `/accounts/${acct}/files/${fileId}/move`, { data: { parent_id: parentId } });
+const moveToTop = (deps, acct, stackId, fileId) => deps.call("PATCH", `/accounts/${acct}/version_stacks/${stackId}/versions`, { data: { target_file_id: fileId, move_to: "top" } });
 const fileState = (status) => (BROKEN.has(status) ? "broken" : NOT_DONE.has(status) ? "waiting" : "done");
 const createStack = (deps, acct, folder, oldId, newId) =>
   deps.call("POST", `/accounts/${acct}/folders/${folder}/version_stacks`, { data: { file_ids: [oldId, newId] } });
@@ -127,14 +142,20 @@ export async function framePlan(deps, args) {
     if (where.kids) {
       const files = where.kids.filter((k) => k && k.type === "file"), stacks = where.kids.filter((k) => k && k.type === "version_stack"), dirs = where.kids.filter(isFolder);
       lines.push(`It holds ${files.length} file(s), ${stacks.length} version stack(s) and ${dirs.length} folder(s).`);
-      const shown = where.kids.filter((k) => k && k.name).slice(0, 25).map((k) => `- ${nameOf(k)}${k.type === "folder" ? " (folder)" : k.type === "version_stack" ? " (stack)" : ""}`);
+      const top = where.kids.filter((k) => k && k.name).slice(0, 25);
+      const counts = new Map();
+      for (const k of top.filter((x) => x.type === "version_stack").slice(0, 15)) {
+        try { counts.set(clean(k.id), (await stackKids(deps, where.acct, clean(k.id))).length); } catch (e) { if (!failText(e)) throw e; }
+      }
+      const stackTag = (k) => ` (stack, stack_id: ${clean(k.id)}, ${counts.has(clean(k.id)) ? `${counts.get(clean(k.id))} version(s)` : "versions not counted"})`;
+      const shown = top.map((k) => `- ${nameOf(k)}${k.type === "folder" ? " (folder)" : k.type === "version_stack" ? stackTag(k) : ""}`);
       if (shown.length) lines.push(...shown, where.kids.length > 25 ? `...and ${where.kids.length - 25} more.` : "");
       lines.push(`folder_id: ${clean(where.clientFolder.id)}`);
     }
     if (names.length) {
       const m = matchesFor(where.kids, names);
       if (!m.length) lines.push("None of the files you listed has the same name as something already there, so there is nothing to stack on.");
-      else lines.push(`Same name already there (stack candidates): ${m.map((x) => `${x.name}${x.old.length > 1 ? ` (${x.old.length} copies, so stacking needs a choice)` : x.old[0].type === "version_stack" ? " (already a stack)" : ""}`).join("; ")}.`);
+      else lines.push(`Same name already there (stack candidates): ${m.map((x) => `${x.name}${x.old.length > 1 ? ` (${x.old.length} copies, so stacking needs a choice)` : x.old[0].type === "version_stack" ? ` (already a stack, stack_id: ${x.old[0].id}; pass it as old_file_id to add a version)` : ""}`).join("; ")}.`);
     }
     return lines.filter(Boolean).join("\n");
   } catch (e) { const t = failText(e); if (t) return t; throw e; }
@@ -156,10 +177,10 @@ export async function frameUpload(deps, args) {
   try {
     const where = await locate(deps, client, a.month);
     const matches = matchesFor(where.kids, files.map((f) => f.name));
-    const many = matches.filter((m) => m.old.length > 1), already = matches.filter((m) => m.old.length === 1 && m.old[0].type === "version_stack");
-    if (stack === "yes" && (many.length || already.length)) {
-      const w = [...many.map((m) => `${m.name} (${m.old.length} files with that name)`), ...already.map((m) => `${m.name} (already a stack)`)].join("; ");
-      return `Stopped: cannot stack these safely: ${w}. Stack only works on one plain old file per name. Choose stack "no" for them or sort them out in Frame.io first. Nothing was changed.`;
+    const many = matches.filter((m) => m.old.length > 1);
+    if (stack === "yes" && many.length) {
+      const w = many.map((m) => `${m.name} (${m.old.length} files with that name)`).join("; ");
+      return `Stopped: cannot stack these safely: ${w}. Stack only works on one old file or stack per name. Choose stack "no" for them or sort them out in Frame.io first. Nothing was changed.`;
     }
     const sizeLine = (f) => `${f.name} (${mb(f.size)})`;
     if (!go) {
@@ -219,12 +240,14 @@ export async function frameVersion(deps, args) {
   if (stackTimes.length >= STACKS_PER_MINUTE) return `Paused, call again: Frame.io allows 10 version stacks a minute and ${stackTimes.length} were just made. Try this one again in about ${Math.max(1, Math.ceil((60000 - (now - stackTimes[0])) / 1000))} seconds. Nothing was changed.`;
   try {
     const { acct } = await findProject(deps);
-    const oldF = await fileInfo(deps, acct, oldId), newF = await fileInfo(deps, acct, newId);
-    if (oldF.type === "version_stack") return "Stopped: the old id is already a version stack, not a single file. Nothing was changed.";
-    if (!oldF.parent || oldF.parent !== newF.parent) return "Stopped: the old and new files are not in the same folder (or Frame.io did not say which folder they are in), so they cannot be stacked. Nothing was changed.";
+    const newF = await fileInfo(deps, acct, newId);
+    const oldF = await readOld(deps, acct, oldId);
     const st = newF.status === "created" || newF.status === "uploading" ? "waiting" : fileState(newF.status) === "broken" ? "broken" : "done"; // stacking only needs the bytes in, not processing
     if (st === "broken") return `Stopped: Frame.io says the new file ${newF.name || ""} failed (${newF.status}). Upload it again. Nothing was changed.`;
     if (st === "waiting") return `Paused, call again: the new file ${newF.name || ""} is still ${newF.status || "not finished"} in Frame.io. Check the helper has sent all its bytes, then try again in a minute. Nothing was changed.`;
+    let stack = oldF.type === "version_stack" ? oldF : (oldF.parent && oldF.parent !== newF.parent ? await stackInfo(deps, acct, oldF.parent) : null);
+    if (stack) return addToStack(deps, acct, stack, newF, now);
+    if (!oldF.parent || oldF.parent !== newF.parent) return "Stopped: the old and new files are not in the same folder (or Frame.io did not say which folder they are in), so they cannot be stacked. Nothing was changed.";
     let res;
     try { res = await createStack(deps, acct, oldF.parent, oldId, newId); } catch (e) { return `Frame.io did not answer when stacking (${safeText({ text: e && e.message }) || "no reason given"}). Check the folder before trying again.`; }
     stackTimes.push(now);
@@ -234,6 +257,40 @@ export async function frameVersion(deps, args) {
     const id = clean(res.json && res.json.data && res.json.data.id);
     return `Stacked: ${newF.name || "the new file"} is now a newer version on top, with the old file kept underneath.${id ? `\nstack_id: ${id}` : ""}\nThe order Frame.io puts on top was not confirmed live yet: open it once and check the new one is on top. Nothing was deleted or renamed.`;
   } catch (e) { const t = failText(e); if (t) return t; throw e; }
+}
+
+// The old id may be a loose file, a file inside a stack, or a version stack id (some Frame.io answers for a stack id come from /files too).
+async function readOld(deps, acct, id) {
+  let r;
+  try { r = await deps.call("GET", `/accounts/${acct}/files/${id}`); } catch (e) { throw new Step(`Failed at reading a file: Frame.io did not answer (${safeText({ text: e && e.message }) || "no reason given"}).`); }
+  if (r && r.status === 404) {
+    const s = await stackInfo(deps, acct, id);
+    if (s) return s;
+    throw new Step("Stopped: Frame.io has no file or version stack with that old_file_id. Nothing was changed.");
+  }
+  if (!r || r.status < 200 || r.status >= 300) throw new Step(`Failed at reading a file: Frame.io answered ${r && r.status ? r.status : "nothing"}${safeText(r) ? ` (${safeText(r)})` : ""}.`);
+  const d = (r.json && r.json.data) || {};
+  return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: clean(d.status).toLowerCase(), type: clean(d.type) };
+}
+
+// Put the new file into an existing version stack, then on top. Never deletes, renames or overwrites.
+async function addToStack(deps, acct, stack, newF, now) {
+  const fail = (what, res, tail) => `Failed at ${what}: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}. ${tail}`;
+  if (newF.parent === stack.id) return "Stopped: the new file is already inside that version stack. Nothing was changed.";
+  if (stack.parent && newF.parent && stack.parent !== newF.parent) return "Stopped: the version stack and the new file are not in the same folder, so the new file was not added. Nothing was changed.";
+  let mv;
+  try { mv = await moveInto(deps, acct, newF.id, stack.id); } catch (e) { return `Frame.io did not answer when adding the file to the stack (${safeText({ text: e && e.message }) || "no reason given"}). Check the stack before trying again. Nothing was changed as far as known.`; }
+  if (mv && mv.status === 429) return "Paused, call again: Frame.io says it is busy. Try again in a minute. Nothing was changed.";
+  if (!mv || mv.status < 200 || mv.status >= 300) return fail("adding the new file to the version stack", mv, "Nothing was changed: no separate stack was made, nothing was deleted.");
+  const kids = (await stackKids(deps, acct, stack.id).catch((e) => { if (failText(e)) return null; throw e; }));
+  const last = kids && kids.length ? clean(kids[kids.length - 1].id) : "";
+  const head = `${newF.name || "the new file"} is now inside the version stack (stack_id: ${stack.id})`;
+  if (last.toLowerCase() === newF.id.toLowerCase()) return `Stacked: ${head}, already on top. The older versions stay underneath. Nothing was deleted or renamed.`;
+  stackTimes.push(now);
+  let top;
+  try { top = await moveToTop(deps, acct, stack.id, newF.id); } catch (e) { return `Added to the stack, but moving it to the top got no answer from Frame.io (${safeText({ text: e && e.message }) || "no reason given"}). ${head}; open it and check which version is on top. Nothing was deleted or renamed.`; }
+  if (!top || top.status < 200 || top.status >= 300) return fail("moving the new version to the top", top, `${head} but may not be on top: open it and move it by hand if needed. Nothing was deleted or renamed.`);
+  return `Stacked: ${head} and moved to the top. The older versions stay underneath.\nThe stack order is read as oldest to newest; check once in Frame.io that the new one is on top. Nothing was deleted or renamed.`;
 }
 
 // ---------- frame_finish ----------
