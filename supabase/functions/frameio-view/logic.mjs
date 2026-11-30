@@ -165,7 +165,7 @@ async function listAll(ctx, path, budget, found) {
 }
 
 // The share's item that a /share/<id>/view/<file> link names: on any page of the share, inside a shared folder (at
-// any depth), or as an older version inside a version stack. { pick, file? } or null when it is not there.
+// any depth), or as an older version inside a version stack (the stack comes back, so its newest version plays). { pick } or null when it is not there.
 async function findInShare(ctx, acct, shareId, id) {
   const budget = { left: MAX_SEARCH_CALLS };
   const names = (a) => !!a && (a.id === id || (!!a.head_version && a.head_version.id === id));
@@ -191,7 +191,9 @@ async function findInShare(ctx, acct, shareId, id) {
   const isFile = (k) => k.type === 'file' && k.id === id;
   for (const s of stacks) {
     const file = (await listAll(ctx, '/accounts/' + acct + '/version_stacks/' + s.id + '/children', budget, isFile)).find(isFile);
-    if (file) return { pick: s, file };
+    // The named file is an older version inside this stack: play the stack's newest version, as Frame.io's own
+    // page does for the same link (a version stacked later, by a person or by the AI editor, must show up).
+    if (file) return { pick: s };
   }
   return null;
 }
