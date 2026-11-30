@@ -128,11 +128,11 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(/if \(name === "studio_profile_save"\) return await studioProfileSave\(db\(\), String\(args\.client \|\| ""\), args\.profile, args\.replace === true, author\);/.test(idx),
     'the save is signed with the same author brain_change uses');
   // Reads the one profile file; saves only through recordChange; never writes a client file directly.
-  assert.ok(/contents\/clients\/\$\{folder\}\/\$\{PROFILE_FILE\}\?ref=/.test(ci));
+  assert.ok(/contents\/clients\/\$\{folder\}\/\$\{file\}\?ref=/.test(ci) && /file: string = PROFILE_FILE/.test(ci));
   const saveFn = ci.slice(ci.indexOf('export async function studioProfileSave'));
   assert.ok(/await recordChange\(\{/.test(saveFn), 'saved through the shared change path');
   assert.ok(!/method: "PUT"/.test(ci), 'studioprofile.ts never PUTs a brain file itself');
-  assert.ok(/text: profileChangeText\(where\.folder, stamped\)/.test(saveFn));
+  assert.ok(/text: profileChangeText\(where\.folder, main\)/.test(saveFn));
   assert.ok(/if \(!where\.folder\) return `Could not save:/.test(saveFn), 'no unmatched profile files');
   // Two saves seconds apart: the second starts from the first, not the old file.
   const filed = (at, profile, folder = 'demo') => ({ text: `# SyncView change for ${folder}\n\n- received: ${at}\n- brain folder: ${folder}\n\nVIDEO PROFILE\n\n\`\`\`json\n${JSON.stringify(profile)}\n\`\`\`\n` });
@@ -153,7 +153,102 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(list.some((x) => x.includes('fonts.main')) && list.some((x) => x.includes('subtitles.style')) && list.some((x) => x.includes('handle')));
   assert.ok(list.some((x) => x.includes('approved709.cube') && x.includes('studio zip')), 'a named kit file is flagged');
   assert.ok(list.some((x) => x.includes('no music route')), 'a music tool the connector lacks is flagged');
-  assert.ok(/profileChecklist\(stamped\)/.test(ci) && /not ready to use as a complete profile/.test(ci), 'the reply carries the checklist');
+  assert.ok(/profileChecklist\(main\)/.test(ci) && /not ready to use as a complete profile/.test(ci), 'the reply carries the checklist');
+
+
+  // ---- Older-notes overflow -------------------------------------------------
+  const cap = 2500; // a small cap keeps the fixtures small; the real one is PROFILE_MAX_CHARS
+  const look = { colours: { accent: '#112233' }, hook_style: 'big white words, top third', music: 'soft piano, low', avoid: ['stock music'] };
+  const mk = (n, extra = {}) => {
+    const lessons = [];
+    for (let i = 0; i < n; i++) lessons.push(`2026-0${1 + (i % 9)}-1${i % 10} lesson ${i}: ${'detail '.repeat(20)}`.trim());
+    return p.stampProfile({ ...look, lessons, ...extra }, 'tester', '2026-11-29T00:00:00.000Z');
+  };
+  const big = mk(40);
+  assert.ok(p.profileJson(big).length > cap, 'fixture is over the cap');
+  const r1 = p.splitProfileForCap(big, null, { max: cap });
+  assert.strictEqual(r1.ok, true);
+  assert.ok(p.profileJson(r1.main).length <= cap, 'main is under the cap');
+  assert.ok(r1.moved > 0 && r1.older && r1.older.entries.length === r1.moved);
+  // look fields are never touched
+  for (const k of Object.keys(look)) assert.deepStrictEqual(r1.main[k], look[k], `${k} stays`);
+  // nothing lost: kept + moved is exactly the original lessons
+  const kept = r1.main.lessons || [];
+  const movedNotes = r1.older.entries.map((e) => e.note);
+  assert.deepStrictEqual([...movedNotes, ...kept].slice().sort(), big.lessons.slice().sort(), 'every note is in one of the two files');
+  // oldest first by the notes own dates: every moved date <= every kept date
+  const dOf = (t) => /^(\d{4}-\d{2}-\d{2})/.exec(t)[1];
+  assert.ok(Math.max(...movedNotes.map(dOf).map((d) => Date.parse(d))) <= Math.min(...kept.map(dOf).map((d) => Date.parse(d))), 'oldest moved first');
+  assert.deepStrictEqual(movedNotes.map(dOf), movedNotes.map(dOf).slice().sort(), 'older file is oldest first');
+  assert.ok(r1.main.older_notes.file === p.OLDER_FILE && r1.main.older_notes.count === r1.moved, 'the profile points at the older file');
+  assert.ok(/oldest notes?/.test(r1.line) && r1.line.includes(p.OLDER_FILE) && !r1.line.includes('\n'), 'one plain line');
+  // idempotent
+  const r2 = p.splitProfileForCap(r1.main, r1.older, { max: cap });
+  assert.strictEqual(r2.moved, 0); assert.strictEqual(r2.older, null);
+  assert.deepStrictEqual(r2.main, r1.main, 'running it again changes nothing');
+  // a profile already under the cap is returned as it is
+  const small = mk(2);
+  const r3 = p.splitProfileForCap(small, null, { max: cap });
+  assert.deepStrictEqual(r3.main, small); assert.strictEqual(r3.older, null); assert.strictEqual(r3.line, '');
+  // moved notes are appended to an existing older file without duplicates, oldest first
+  const r4 = p.splitProfileForCap(mk(60), r1.older, { max: cap });
+  assert.strictEqual(r4.ok, true);
+  assert.ok(r4.older.entries.length >= r1.older.entries.length);
+  assert.ok(r1.older.entries.every((e) => r4.older.entries.some((x) => x.note === e.note)), 'earlier older notes are kept');
+  assert.strictEqual(new Set(r4.older.entries.map((e) => e.field + e.note)).size, r4.older.entries.length, 'no duplicate entries');
+  assert.ok(p.profileJson(r4.main).length <= cap && r4.main.older_notes.count === r4.older.entries.length);
+  // text notes are split by line, undated notes keep insertion order, mixed fields order by date
+  const txt = p.stampProfile({ ...look, notes: Array.from({ length: 30 }, (_, i) => `note ${i} ${'x'.repeat(100)}`).join('\n') }, 't', 'now');
+  const r5 = p.splitProfileForCap(txt, null, { max: cap });
+  assert.ok(r5.ok && r5.older.entries[0].note.startsWith('note 0 ') && r5.older.entries[1].note.startsWith('note 1 '), 'undated notes move in insertion order');
+  assert.ok(p.profileJson(r5.main).length <= cap && typeof r5.main.notes === 'string' && r5.main.notes.split('\n')[0] === `note ${r5.moved} ${'x'.repeat(100)}`);
+  const mixed = p.stampProfile({ ...look, lessons: ['2026-03-01 new ' + 'y'.repeat(900), '2026-01-01 old ' + 'y'.repeat(900)], notes: '2026-02-01 mid ' + 'y'.repeat(900) }, 't', 'now');
+  const r6 = p.splitProfileForCap(mixed, null, { max: 2000 });
+  assert.ok(r6.ok && r6.older.entries[0].note.startsWith('2026-01-01 old'), 'the oldest date moves first across fields');
+  // a profile that cannot fit even with every note moved is refused with a clear message, nothing changed
+  const heavy = p.stampProfile({ hook_style: 'h'.repeat(1400), music: 'm'.repeat(1400), preferred_style: 'p'.repeat(1400), lessons: ['2026-01-01 a'] }, 't', 'now');
+  const r7 = p.splitProfileForCap(heavy, null, { max: 3000 });
+  assert.strictEqual(r7.ok, false);
+  assert.ok(/even with every note moved/.test(r7.message) && /nothing was changed/.test(r7.message));
+  // a full older file is refused too
+  const r8 = p.splitProfileForCap(mk(60), r1.older, { max: cap, olderMax: 500 });
+  assert.strictEqual(r8.ok, false); assert.ok(/older-notes file/.test(r8.message));
+  // input is not mutated
+  const frozen = JSON.parse(JSON.stringify(big)); p.splitProfileForCap(big, null, { max: cap }); assert.deepStrictEqual(big, frozen);
+  // the pointer is connector-owned: a caller cannot set it, and a merge keeps the stamp fields out
+  assert.deepStrictEqual(p.profileProblems({ older_notes: 'x' }), []);
+  assert.ok(!('older_notes' in p.stampProfile({ notes: 'a', older_notes: { count: 9 } }, 't', 'now')));
+  // the real cap holds for a real size
+  const real = p.splitProfileForCap(mk(140, { notes: 'z'.repeat(1400) }), null);
+  assert.ok(real.ok && p.profileJson(real.main).length <= p.PROFILE_MAX_CHARS && p.profileJson(real.older).length <= p.PROFILE_MAX_CHARS);
+  assert.ok(p.profileChangeText('demo', real.older, p.OLDER_FILE).length <= MAX_CHANGE_CHARS && p.profileChangeText('demo', real.main).length <= MAX_CHANGE_CHARS, 'both filed changes fit the brain limit');
+  // the older file is filed apart from the profile, and pending reads keep them apart
+  const olderText = p.profileChangeText('demo', r1.older, p.OLDER_FILE);
+  assert.ok(olderText.startsWith(p.PROFILE_MARKER) && olderText.includes(`/demo/${p.OLDER_FILE} (replacing`));
+  const filedText = (at, text) => ({ text: `# SyncView change for demo\n\n- received: ${at}\n- brain folder: demo\n\n${text}\n` });
+  const mainText = p.profileChangeText('demo', r1.main);
+  const both = [filedText('2026-11-29T10:00:00.000Z', olderText), filedText('2026-11-29T10:00:05.000Z', mainText)];
+  assert.deepStrictEqual(p.pickPendingProfile(both, '', 'demo'), r1.main, 'the profile read ignores the older-notes change');
+  assert.deepStrictEqual(p.pickPendingProfile(both, '', 'demo', p.OLDER_FILE), r1.older, 'the older read ignores the profile change');
+  assert.strictEqual(p.pickPendingProfile([both[1]], '', 'demo', p.OLDER_FILE), null);
+  // reading: the profile says older notes exist; "<client> older notes" asks for the file
+  const shownMain = p.profileReply('Test Client', p.profileJson(r1.main));
+  assert.ok(shownMain.includes('OLDER NOTES:') && shownMain.includes('Test Client older notes') && shownMain.includes(p.SAVE_REMINDER));
+  assert.ok(!p.profileReply('Test Client', p.profileJson(small)).includes('OLDER NOTES'));
+  assert.deepStrictEqual(p.parseOlderRequest('Test Client older notes'), { client: 'Test Client', older: true });
+  assert.deepStrictEqual(p.parseOlderRequest('Test Client (older notes)'), { client: 'Test Client', older: true });
+  assert.deepStrictEqual(p.parseOlderRequest('Test Client'), { client: 'Test Client', older: false });
+  assert.deepStrictEqual(p.parseOlderRequest('older notes'), { client: 'older notes', older: false });
+  assert.ok(p.olderReply('Test Client', p.profileJson(r1.older)).includes('nothing was deleted'));
+  assert.ok(p.olderReply('Test Client', '{oops').startsWith('Could not read'));
+  // wiring: no new argument, no new tool, the older file goes through the same save path, read back, filed first
+  assert.ok(!/older/i.test(idx.slice(idx.indexOf('name: "studio_profile",'), idx.indexOf('name: "pipeline_pass"'))), 'tool definitions did not change');
+  assert.ok(/splitProfileForCap\(stamped, olderDoc\)/.test(saveFn) && !/Shorten the notes\.`;\s*const result/.test(saveFn), 'an oversize save is split, not refused');
+  const olderAt = saveFn.indexOf('profileChangeText(where.folder, split.older, OLDER_FILE)');
+  assert.ok(olderAt > 0 && olderAt < saveFn.indexOf('profileChangeText(where.folder, main)'), 'the older file is filed before the profile');
+  assert.ok(/Could not confirm the save/.test(saveFn) && /olderBack/.test(saveFn), 'the read-back covers the older file too');
+  const viewFn0 = ci.slice(ci.indexOf('export async function studioProfile('), ci.indexOf('export async function studioProfileSave'));
+  assert.ok(/asked\.older/.test(viewFn0) && /parseOlderRequest\(clientArg\)/.test(viewFn0));
 
   // The draft reads brief.md and editing.md only (never money.md).
   const viewFn = ci.slice(ci.indexOf('export async function studioProfile('), ci.indexOf('export async function studioProfileSave'));

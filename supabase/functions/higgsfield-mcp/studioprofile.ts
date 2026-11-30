@@ -10,11 +10,11 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, PROFILE_FILE, PROFILE_MAX_CHARS, draftReply, mergeProfile, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, stampProfile } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, mergeProfile, olderReply, parseOlderRequest, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
 
-async function readProfile(folder: string): Promise<{ text?: string; missing?: boolean; error?: string }> {
+async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
-  const r = await gh(`contents/clients/${folder}/${PROFILE_FILE}?ref=${ref}`, true);
+  const r = await gh(`contents/clients/${folder}/${file}?ref=${ref}`, true);
   if (r.status === 404) return { missing: true };
   if (!r.ok) return { error: String(r.status) };
   return { text: await r.text() };
@@ -23,10 +23,10 @@ async function readProfile(folder: string): Promise<{ text?: string; missing?: b
 // Saves filed after the profile file was last written, which the brain has not
 // processed yet. Best effort: any failure here returns null and the save starts
 // from the file, as before.
-async function readPendingProfile(folder: string): Promise<unknown | null> {
+async function readPendingProfile(folder: string, file: string = PROFILE_FILE): Promise<unknown | null> {
   try {
     const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
-    const c = await gh(`commits?path=${encodeURIComponent(`clients/${folder}/${PROFILE_FILE}`)}&sha=${ref}&per_page=1`, false);
+    const c = await gh(`commits?path=${encodeURIComponent(`clients/${folder}/${file}`)}&sha=${ref}&per_page=1`, false);
     // Without the file's write date every old input would look pending, so any
     // doubt here means "start from the file".
     if (!c.ok) return null;
@@ -53,11 +53,11 @@ async function readPendingProfile(folder: string): Promise<unknown | null> {
     // <date>-<folder>-<8 hex>.md: the folder part must be exactly this client's.
     const names: string[] = (all as string[])
       .filter((n: string) => n.slice(0, 10) >= day && /^\d{4}-\d{2}-\d{2}-(.+)-[0-9a-f]{8}\.md$/.exec(n)?.[1] === folder);
-    const files = await Promise.all(names.slice(-10).map(async (n) => {
+    const files = await Promise.all(names.slice(file === OLDER_FILE ? -40 : -10).map(async (n) => {
       const r = await gh(`contents/inputs/syncview-changes/${n}?ref=${ref}`, true);
       return { text: r.ok ? await r.text() : "" };
     }));
-    return pickPendingProfile(files, since, folder);
+    return pickPendingProfile(files, since, folder, file);
   } catch (_e) {
     return null;
   }
@@ -80,14 +80,23 @@ export async function savedProfileText(db: SupabaseClient, client: string): Prom
   }
 }
 
-export async function studioProfile(db: SupabaseClient, client: string): Promise<string> {
+export async function studioProfile(db: SupabaseClient, clientArg: string): Promise<string> {
   if (!brainConfigured()) return "The Synchro Brain is not connected on the server (no brain token set).";
+  // "<client> older notes" reads the older-notes file instead (no new argument).
+  const asked = parseOlderRequest(clientArg);
+  const client = asked.client;
   const found = await findClient(db, client);
   if (!found.plan) return `Which client? ${found.choices?.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const p = found.plan;
   const where = await brainFolder(p.client_slug, p.client_name);
   if (where.error) return where.error;
   if (!where.folder) return `${p.client_name} has no folder in the Synchro Brain yet.`;
+  if (asked.older) {
+    const old = await readProfile(where.folder, OLDER_FILE);
+    if (old.error) return `Could not read ${p.client_name}'s older notes (${old.error}). Try again in a minute.`;
+    if (old.text === undefined) return `${p.client_name} has no older notes: nothing has been moved out of the video profile.`;
+    return olderReply(p.client_name, old.text);
+  }
   const prof = await readProfile(where.folder);
   if (prof.error) return `Could not read ${p.client_name}'s video profile (${prof.error}). Try again in a minute.`;
   if (prof.text !== undefined) return profileReply(p.client_name, prof.text);
@@ -136,19 +145,32 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
     if (pending) current = pending;
   }
   const stamped = stampProfile(mergeProfile(current, profile), member, new Date().toISOString());
-  const json = profileJson(stamped);
-  if (json.length > PROFILE_MAX_CHARS) return `Could not save: the profile is ${json.length} characters, more than ${PROFILE_MAX_CHARS}. Shorten the notes.`;
-  const result = await recordChange({
-    slug: p.client_slug,
-    text: profileChangeText(where.folder, stamped),
-    factId: profileFactId(where.folder),
-    heading: "Video profile",
-    from: `${member} via Claude connector`,
-    role: "Claude connector",
-    folders: where.folders,
-    gh: (path: string, init: RequestInit) => gh(path, false, init),
-    branch: Deno.env.get("BRAIN_BRANCH") || "main",
-  });
+  // Over the size limit: the oldest notes move to a second file instead of the save being refused.
+  // The older file is read every save so its pointer in the profile is never lost.
+  let olderDoc: unknown = null;
+  const oldFile = await readProfile(where.folder, OLDER_FILE);
+  if (oldFile.error) return `Could not read ${p.client_name}'s older notes (${oldFile.error}), so nothing was saved. Try again in a minute.`;
+  if (oldFile.text !== undefined) {
+    try { olderDoc = JSON.parse(oldFile.text); } catch (_e) { return `Could not save: ${p.client_name}'s older-notes file is not valid JSON. Ask Sidney to fix ${OLDER_FILE} in the brain; nothing was changed.`; }
+  }
+  const pendingOlder = await readPendingProfile(where.folder, OLDER_FILE);
+  if (pendingOlder) olderDoc = pendingOlder;
+  // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
+  const expected = Number((current as { older_notes?: { count?: number } } | null)?.older_notes?.count) || 0;
+  const have = Array.isArray((olderDoc as { entries?: unknown[] } | null)?.entries) ? (olderDoc as { entries: unknown[] }).entries.length : 0;
+  if (!replace && expected > have) return `Could not save yet: ${p.client_name}'s older notes from the last save are still being filed in the Synchro Brain. Wait a minute and save again; nothing was changed.`;
+  const split = splitProfileForCap(stamped, olderDoc) as { ok: boolean; message?: string; main: Record<string, unknown>; older: Record<string, unknown> | null; line: string };
+  if (!split.ok) return String(split.message);
+  const main = split.main;
+  const json = profileJson(main);
+  const filing = { slug: p.client_slug, from: `${member} via Claude connector`, role: "Claude connector", folders: where.folders, gh: (path: string, init: RequestInit) => gh(path, false, init), branch: Deno.env.get("BRAIN_BRANCH") || "main" };
+  const olderJson = split.older ? profileJson(split.older) : "";
+  // The older file is filed first: if the profile then fails, the notes sit in both files, never in neither.
+  if (split.older) {
+    const o = await recordChange({ ...filing, text: profileChangeText(where.folder, split.older, OLDER_FILE), factId: profileFactId(where.folder) + ".older", heading: "Video profile, older notes" });
+    if (!o.ok) return "Could not save: the older notes could not be filed, so nothing was changed.";
+  }
+  const result = await recordChange({ ...filing, text: profileChangeText(where.folder, main), factId: profileFactId(where.folder), heading: "Video profile" });
   if (!result.ok) return result.error === "text_too_long" ? "Could not save: the profile is too long; shorten the notes." : "Could not save: the profile was empty.";
   // Read it back: the filed change must show up with exactly what was sent.
   let back = await readPendingProfile(where.folder);
@@ -160,7 +182,18 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   if (!back || profileJson(back) !== json) {
     return `Could not confirm the save: ${p.client_name}'s video profile was sent to the Synchro Brain, but reading it back did not show it yet, so it may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
   }
-  const todo = profileChecklist(stamped);
+  if (split.older) {
+    let olderBack = await readPendingProfile(where.folder, OLDER_FILE);
+    if (!olderBack || profileJson(olderBack) !== olderJson) {
+      const filedOlder = await readProfile(where.folder, OLDER_FILE);
+      if (filedOlder.text !== undefined) { try { olderBack = JSON.parse(filedOlder.text); } catch (_e) { /* keep */ } }
+    }
+    if (!olderBack || profileJson(olderBack) !== olderJson) {
+      return `Could not confirm the save: ${p.client_name}'s video profile and its older notes were sent to the Synchro Brain, but reading the older notes back did not show them yet, so they may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
+    }
+  }
+  const moved = split.line ? `${split.line}\n\n` : "";
+  const todo = profileChecklist(main);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
-  return `Saved and read back: it matches. ${p.client_name}'s video profile will be filed in the Synchro Brain within a few minutes (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
+  return `${moved}Saved and read back: it matches. ${p.client_name}'s video profile will be filed in the Synchro Brain within a few minutes (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
 }

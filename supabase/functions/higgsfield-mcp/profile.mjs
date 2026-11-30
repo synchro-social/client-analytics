@@ -15,6 +15,8 @@
 // other field is kept as it is.
 
 export const PROFILE_FILE = "video-profile.json";
+// The older-notes overflow, in the same brain folder (see splitProfileForCap).
+export const OLDER_FILE = "video-profile-older.json";
 export const PROFILE_MARKER = "VIDEO PROFILE";
 export const SCHEMA_VERSION = 1;
 // The whole input file must stay under the brain's 8000 character limit
@@ -45,7 +47,8 @@ const TEXT_FIELDS = new Set(["hook_style", "music", "preferred_style", "handle",
 const LIST_FIELDS = new Set(["avoid"]);
 const TEXT_OR_LIST_FIELDS = new Set(["platform"]);
 // Set by the connector on save, never by the caller.
-const STAMP_FIELDS = new Set(["schema", "updated_by", "updated_at"]);
+// older_notes is the pointer to the older-notes file, kept by splitProfileForCap.
+const STAMP_FIELDS = new Set(["schema", "updated_by", "updated_at", "older_notes"]);
 
 // The brain keeps money out of every file the team reads (POLICY, "Money").
 // Same patterns as synchro-brain scripts/check_brain.py.
@@ -143,11 +146,13 @@ export function profileJson(profile) {
 // The text filed through recordChange. It starts with the marker the brain's
 // policy recognises, names the target file, and carries the whole profile, so
 // the brain writes it exactly as given and never has to merge.
-export function profileChangeText(folder, profile) {
+export function profileChangeText(folder, profile, file = PROFILE_FILE) {
   return [
     PROFILE_MARKER,
-    `Write this JSON, exactly as given, to clients/${folder}/${PROFILE_FILE} (replacing the file if it exists).`,
-    "It is the complete profile; do not merge it, and do not change any .md file, the brief or the Look facts for it.",
+    `Write this JSON, exactly as given, to clients/${folder}/${file} (replacing the file if it exists).`,
+    file === OLDER_FILE
+      ? "It is the complete older-notes file (the oldest notes moved out of the video profile); do not merge it, and do not change any .md file, the brief or the Look facts for it."
+      : "It is the complete profile; do not merge it, and do not change any .md file, the brief or the Look facts for it.",
     "",
     "```json",
     profileJson(profile).trimEnd(),
@@ -188,7 +193,35 @@ export function profileReply(clientName, text) {
   } catch (_e) {
     return `Could not read ${clientName}'s video profile: the file is not valid JSON. Here is what it says, so it can be fixed with studio_profile_save:\n\n${String(text).slice(0, PROFILE_MAX_CHARS)}`;
   }
-  return `${clientName}, video profile from the Synchro Brain (clients/…/${PROFILE_FILE}):\n\n${profileJson(parsed)}\n\n${SAVE_REMINDER}`;
+  return `${clientName}, video profile from the Synchro Brain (clients/…/${PROFILE_FILE}):\n\n${profileJson(parsed)}\n\n${olderNotesLine(clientName, parsed)}${SAVE_REMINDER}`;
+}
+
+// One line, only when older notes exist: they are not shown here, and how to read them.
+export function olderNotesLine(clientName, profile) {
+  const o = isObj(profile) ? profile.older_notes : null;
+  if (!isObj(o)) return "";
+  const n = Number(o.count) > 0 ? `${o.count} older note${Number(o.count) === 1 ? "" : "s"}` : "Older notes";
+  return `OLDER NOTES: ${n} for this client ${Number(o.count) === 1 ? "is" : "are"} filed apart in ${OLDER_FILE} and are not shown above. Read them only when asked, by calling studio_profile with the client as "${clientName} older notes".\n\n`;
+}
+
+// "<client> older notes" in the studio_profile client argument asks for the
+// older-notes file instead of the profile (no new argument, no new tool).
+export function parseOlderRequest(client) {
+  const raw = String(client || "");
+  const m = /[\s,:|(-]*\bolder[ -]notes\b\)?\s*$/i.exec(raw);
+  if (!m || m.index === 0) return { client: raw.trim(), older: false };
+  return { client: raw.slice(0, m.index).trim(), older: true };
+}
+
+// What studio_profile answers for an "older notes" request.
+export function olderReply(clientName, text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (_e) {
+    return `Could not read ${clientName}'s older notes: the file is not valid JSON. Here is what it says:\n\n${String(text).slice(0, PROFILE_MAX_CHARS)}`;
+  }
+  return `${clientName}, older video notes from the Synchro Brain (clients/…/${OLDER_FILE}), oldest first. These were moved out of the main profile to keep it short; nothing was deleted. The main profile (studio_profile without "older notes") is the current look.\n\n${profileJson(parsed)}`;
 }
 
 // What studio_profile answers when there is no file yet: what the brain already
@@ -220,7 +253,7 @@ export function extractProfileJson(text) {
 // profile file was last written (empty if it does not exist yet). Returns the
 // profile of the newest change filed after sinceIso, or null when the file is
 // already up to date. folder (when given) must match the change's brain folder line.
-export function pickPendingProfile(files, sinceIso, folder = "") {
+export function pickPendingProfile(files, sinceIso, folder = "", file = PROFILE_FILE) {
   const since = Date.parse(sinceIso || "") || 0;
   let best = null;
   for (const f of files || []) {
@@ -228,6 +261,9 @@ export function pickPendingProfile(files, sinceIso, folder = "") {
     if (!text.includes(PROFILE_MARKER)) continue;
     // The change must name this client's folder, not just resemble it.
     if (folder && !text.includes(`\n- brain folder: ${folder}\n`)) continue;
+    // The main profile and the older-notes file are filed as separate changes; tell them apart by the file named.
+    const isOlder = text.includes(`/${OLDER_FILE} (`);
+    if ((file === OLDER_FILE) !== isOlder) continue;
     const r = /^- received: (\S+)/m.exec(text);
     const at = r ? Date.parse(r[1]) : NaN;
     if (!(at > since)) continue;
@@ -262,4 +298,124 @@ export function profileChecklist(profile) {
   for (const f of files) out.push(`it names the file ${f}; the connector cannot see the studio kit, so check it is bundled in the studio zip and not only on someone's computer`);
   if (/eleven\s?labs|music_v\d|suno|udio/i.test(String(p.music || ""))) out.push("the music rule names a music tool, but the connector has no music route yet: music is a manual step for the social media manager");
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Older-notes overflow. A profile only grows, so when a save would push it
+// over PROFILE_MAX_CHARS the OLDEST notes move to a second file in the same
+// brain folder (OLDER_FILE) instead of the save being refused. Only the
+// free-text note fields move; the look fields (hook_style, music, colours,
+// fonts, subtitles, avoid, ...) never do. Nothing is deleted.
+
+// The fields that hold lessons and notes: a list (one entry per item) or text
+// (one entry per line, oldest first as people append). Everything else is look.
+export const NOTE_FIELDS = ["lessons", "notes"];
+
+const DATE_AT = /(?:^|[\[(\s])(\d{4}-\d{2}-\d{2})(?!\d)/;
+function entryDate(note) {
+  if (typeof note === "string") {
+    const m = DATE_AT.exec(note.slice(0, 24));
+    return m ? m[1] : null;
+  }
+  if (isObj(note)) {
+    for (const k of ["date", "at", "when", "added"]) {
+      if (typeof note[k] === "string" && /^\d{4}-\d{2}-\d{2}/.test(note[k])) return note[k].slice(0, 10);
+    }
+  }
+  return null;
+}
+
+// Every note of the profile as { field, idx, note, date }, then ordered oldest
+// first: by the note's own date, an undated note counting as the date of the
+// note before it in its field (the first undated ones as oldest of all), ties
+// by field order then insertion order.
+export function profileNotes(profile) {
+  const out = [];
+  NOTE_FIELDS.forEach((field, fi) => {
+    const v = profile[field];
+    let items = [];
+    if (Array.isArray(v)) items = v;
+    else if (typeof v === "string") items = v.split(/\r?\n/).filter((l) => l.trim() !== "");
+    let carry = "";
+    items.forEach((note, idx) => {
+      const date = entryDate(note);
+      if (date) carry = date;
+      out.push({ field, fi, idx, note, date, key: date || carry });
+    });
+  });
+  return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.fi - b.fi || a.idx - b.idx));
+}
+
+const noteSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// profile: the merged and stamped profile about to be filed. olderDoc: the
+// current older-notes file as a parsed object, or null. Returns
+//   { ok: true, main, older, moved, line }  main is what to file as the profile;
+//     older is the older-notes file to file too, or null when nothing moved;
+//     moved counts notes moved by this call; line is one plain sentence (or "").
+//   { ok: false, message }  when it cannot be made to fit.
+// Pure and idempotent: feeding main and older back in changes nothing.
+export function splitProfileForCap(profile, olderDoc, opts = {}) {
+  const max = opts.max || PROFILE_MAX_CHARS;
+  const olderMax = opts.olderMax || PROFILE_MAX_CHARS;
+  const prior = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];
+  const base = {};
+  for (const [k, v] of Object.entries(isObj(profile) ? profile : {})) if (k !== "older_notes") base[k] = v;
+  const withPointer = (p, total, newest) => {
+    if (!total) return p;
+    return { ...p, older_notes: { file: OLDER_FILE, count: total, ...(newest ? { newest } : {}) } };
+  };
+  const newestOf = (entries) => entries.reduce((m, e) => (e && e.date && e.date > m ? e.date : m), "") || undefined;
+  const size = (p, entries) => profileJson(withPointer(p, entries.length, newestOf(entries))).length;
+
+  if (size(base, prior) <= max) {
+    return { ok: true, main: withPointer(base, prior.length, newestOf(prior)), older: null, moved: 0, line: "" };
+  }
+
+  const notes = profileNotes(base);
+  const rebuild = (n) => {
+    const p = { ...base };
+    for (const field of NOTE_FIELDS) {
+      if (!(field in base)) continue;
+      const kept = notes.slice(n).filter((x) => x.field === field).sort((a, b) => a.idx - b.idx).map((x) => x.note);
+      if (!kept.length) delete p[field];
+      else p[field] = Array.isArray(base[field]) ? kept : kept.join("\n");
+    }
+    return p;
+  };
+  const entryOf = (x) => ({ field: x.field, date: x.date || null, note: x.note });
+  const dedupe = (moved) => {
+    const all = prior.slice();
+    for (const e of moved) if (!all.some((p) => p && p.field === e.field && noteSame(p.note, e.note))) all.push(e);
+    return all;
+  };
+
+  let n = 0;
+  let all = dedupe([]);
+  while (n <= notes.length && size(rebuild(n), all) > max) {
+    n++;
+    if (n <= notes.length) all = dedupe(notes.slice(0, n).map(entryOf));
+  }
+  if (n > notes.length) {
+    const lookSize = size(rebuild(notes.length), all);
+    return {
+      ok: false,
+      message: `Could not save: even with every note moved to the older-notes file, the look fields alone make the profile ${lookSize} characters, more than ${max}. Shorten the look fields (hook style, rules, subtitles) and save again; nothing was changed.`,
+    };
+  }
+  const moved = notes.slice(0, n).map(entryOf);
+  const older = {
+    schema: SCHEMA_VERSION,
+    kind: "older-notes",
+    entries: all,
+    updated_by: base.updated_by || "",
+    updated_at: base.updated_at || "",
+  };
+  if (profileJson(older).length > olderMax) {
+    return { ok: false, message: `Could not save: the older-notes file would be more than ${olderMax} characters. Ask for the oldest notes to be trimmed from it first; nothing was changed.` };
+  }
+  const dates = moved.map((e) => e.date).filter(Boolean).sort();
+  const span = dates.length ? ` (${dates[0]}${dates.length > 1 && dates[dates.length - 1] !== dates[0] ? ` to ${dates[dates.length - 1]}` : ""})` : "";
+  const line = `The profile was getting too long, so the ${n} oldest note${n === 1 ? "" : "s"}${span} moved to ${OLDER_FILE}; nothing was lost, and the look is unchanged.`;
+  return { ok: true, main: withPointer(rebuild(n), all.length, newestOf(all)), older, moved: n, line };
 }
