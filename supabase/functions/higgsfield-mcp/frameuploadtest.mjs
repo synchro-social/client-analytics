@@ -1,8 +1,7 @@
 // studio_action "frame_upload_test": a minimal Frame.io WRITE test for the test client only.
 // It finds the client's folder (CLIENTS project > "2026" > "<N>. <Month> 2026" > client folder, names matched
 // without regard to case), makes one subfolder "Connector test" there (reused when it exists) and puts one tiny
-// text file in it (skipped when it is already there). It never deletes or renames anything, and it never makes the
-// project, year, month or client folders: a missing one is reported. Ids come from Frame.io at run time.
+// text file in it (skipped when it is already there). It never deletes or renames anything. A missing client folder is made in the newest month folder; a missing project, year or month folder is reported, never made. Ids come from Frame.io at run time.
 // Plain JavaScript with no Deno parts, so a unit test can run it. deps:
 //   allowed()                          -> true or false
 //   isTestClient(name)                 -> true or false (optional; production leaves it out and the TEST_CLIENT_RE guard is used)
@@ -97,8 +96,18 @@ export async function frameUploadTest(deps, args) {
       const hit = (await folderIn(deps, `reading the "${clean(m.name)}" folder`, acct, clean(m.id))).find((f) => isFolder(f) && squash(f.name) === squash(client));
       if (hit) { clientFolder = hit; inMonth = clean(m.name); break; }
     }
-    if (!clientFolder) throw new Step(`Failed: the test client has no folder in any of the ${months.length} month folder(s) of "${YEAR_NAME}". Nothing was changed.`);
-    steps.push(`found the client folder in "${inMonth}"`);
+    let clientNote;
+    if (clientFolder) { steps.push(`FOUND the client folder in "${inMonth}" (not created)`); clientNote = "found, not created"; }
+    else {
+      const newest = months[0];
+      const looked = months.map((m) => clean(m.name)).join(", ");
+      const made = await ask(deps, `creating the client folder in "${clean(newest.name)}" (looked in: ${looked})`, "POST", `/accounts/${acct}/folders/${clean(newest.id)}/folders`, { data: { name: client } });
+      clientFolder = (made.json && made.json.data) || {};
+      if (!clean(clientFolder.id)) throw new Step(`Failed at creating the client folder: Frame.io answered ${made.status} but gave no folder. Check "${clean(newest.name)}" before trying again.`);
+      inMonth = clean(newest.name);
+      steps.push(`CREATED the client folder in "${inMonth}" (it was missing from all ${months.length} month folders: ${looked})`);
+      clientNote = "created just now";
+    }
 
     let sub = (await folderIn(deps, "reading the client folder", acct, clean(clientFolder.id))).find((f) => isFolder(f) && same(f.name, SUBFOLDER));
     if (sub) steps.push(`reused the existing "${SUBFOLDER}" folder`);
@@ -124,7 +133,7 @@ export async function frameUploadTest(deps, args) {
       if (!put || put.status < 200 || put.status >= 300) throw stop("sending the file", put);
       steps.push(`uploaded ${FILE_NAME} (${bytes.length} bytes)`);
     }
-    return `Frame.io write test passed: ${steps.join("; ")}.\nFolder: ${link}\nNothing was deleted or renamed.`;
+    return `Frame.io write test passed: ${steps.join("; ")}.\nClient folder: ${clientNote}, in "${inMonth}".\nConnector test folder: ${link}\nNothing was deleted or renamed.`;
   } catch (e) {
     if (e instanceof Step) return `Frame.io write test did not finish. ${e.message}\nDone before that: ${steps.length ? steps.join("; ") : "nothing"}. Nothing was deleted.`;
     throw e;

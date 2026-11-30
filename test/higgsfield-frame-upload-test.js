@@ -31,7 +31,7 @@ function fake(over = {}) {
       if (method === 'GET' && p.startsWith('/accounts/acct/workspaces/ws/projects')) return { status: 200, json: { data: [{ name: 'Other', root_folder_id: 'no' }, { name: 'Clients', root_folder_id: 'root' }] } };
       if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/children/.exec(p))) return { status: 200, json: { data: tree[m[1]] || [] } };
       if (method === 'POST' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/folders$/.exec(p))) {
-        const nf = { type: 'folder', id: 'new-sub', name: body.data.name, view_url: 'https://next.example/folder/new' };
+        const nf = { type: 'folder', id: 'new-' + body.data.name.replace(/\s/g, '_'), name: body.data.name, view_url: 'https://next.example/folder/new' };
         tree[m[1]].push(nf); tree[nf.id] = []; return { status: 201, json: { data: nf } };
       }
       if (method === 'POST' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/files\/local_upload$/.exec(p))) {
@@ -53,8 +53,9 @@ function fake(over = {}) {
   let d = fake();
   let t = await frameUploadTest(d, { client: 'client a' });
   assert(/^Frame\.io write test passed/.test(t), t);
-  assert(/found the client folder in "11\. NOVEMBER 2026"/.test(t) && /created the "Connector test" folder/.test(t) && /uploaded connector-test\.txt \(\d+ bytes\)/.test(t), t);
-  assert(/Folder: https:\/\/next\.example\/folder\/new/.test(t), t);
+  assert(/FOUND the client folder in "11\. NOVEMBER 2026" \(not created\)/.test(t) && /created the "Connector test" folder/.test(t) && /uploaded connector-test\.txt \(\d+ bytes\)/.test(t), t);
+  assert(/Client folder: found, not created, in "11\. NOVEMBER 2026"/.test(t), t);
+  assert(/Connector test folder: https:\/\/next\.example\/folder\/new/.test(t), t);
   assert.strictEqual(d.puts.length, 1);
   assert.strictEqual(d.puts[0].headers['x-amz-acl'], 'private');
   assert.strictEqual(new TextDecoder().decode(d.puts[0].bytes), mod.FILE_TEXT);
@@ -86,10 +87,21 @@ function fake(over = {}) {
   d = fake({ tree: { y26: [{ type: 'folder', id: 'x', name: 'Misc' }] } });
   t = await frameUploadTest(d, { client: 'Client A' });
   assert(/no month folder/.test(t) && /Nothing was changed/.test(t), t);
+  // client folder missing everywhere: created in the newest month folder (highest N), then the rest continues
   d = fake({ tree: { m11: [], m10: [] } });
   t = await frameUploadTest(d, { client: 'Client A' });
-  assert(/has no folder in any of the 2 month folder/.test(t), t);
-  assert(!d.log.some((l) => l.startsWith('POST')));
+  assert(/^Frame\.io write test passed/.test(t), t);
+  assert(/CREATED the client folder in "11\. NOVEMBER 2026" \(it was missing from all 2 month folders: 11\. NOVEMBER 2026, 10\. October 2026\)/.test(t), t);
+  assert(/Client folder: created just now, in "11\. NOVEMBER 2026"/.test(t) && /Connector test folder: https/.test(t), t);
+  assert.deepStrictEqual(d.log.filter((l) => l.startsWith('POST')), ['POST /accounts/acct/folders/m11/folders', 'POST /accounts/acct/folders/new-Client_A/folders', 'POST /accounts/acct/folders/new-Connector_test/files/local_upload']);
+  assert.strictEqual(d.tree.m11[0].name, 'Client A');
+  assert.strictEqual(d.tree.m10.length, 0);
+  assert(!d.log.some((l) => /^(DELETE|PATCH|PUT)/.test(l)));
+  // creating the client folder is refused by Frame.io: the failure names the month folders looked at, nothing else is made
+  d = fake({ tree: { m11: [], m10: [] }, call: async (m, p) => (m === 'POST' && p === '/accounts/acct/folders/m11/folders' ? { status: 403, json: { errors: [{ title: 'Forbidden', detail: 'No write access' }] } } : null) });
+  t = await frameUploadTest(d, { client: 'Client A' });
+  assert(/Failed at creating the client folder in "11\. NOVEMBER 2026" \(looked in: 11\. NOVEMBER 2026, 10\. October 2026\): Frame\.io answered 403 \(Forbidden: No write access\)/.test(t), t);
+  assert.strictEqual(d.log.filter((l) => l.startsWith('POST')).length, 1);
 
   // Frame's refusal is shown with status and text, with tokens and signed links cut out
   d = fake({ call: async (m, p) => (m === 'POST' && /\/folders$/.test(p) ? { status: 403, json: { errors: [{ title: 'Forbidden', detail: 'No write access, Bearer abc.def https://x.example/a?sig=1 ' + 'k'.repeat(60) }] } } : null) });
