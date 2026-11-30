@@ -49,7 +49,7 @@ const createStack = (deps, acct, folder, oldId, newId) =>
   deps.call("POST", `/accounts/${acct}/folders/${folder}/version_stacks`, { data: { file_ids: [oldId, newId] } });
 const listShares = (deps, acct, project) => listAll(deps, "reading the project's shares", `/accounts/${acct}/projects/${project}/shares`);
 const makeShare = (deps, acct, project, name, folderId) =>
-  ask(deps, "making the share", "POST", `/accounts/${acct}/projects/${project}/shares`, { data: { name, access: "public", asset_ids: [folderId] } });
+  ask(deps, "making the share", "POST", `/accounts/${acct}/projects/${project}/shares`, { data: { type: "asset", name, access: "public", asset_ids: [folderId] } });
 
 // ---------- finding the client's folder ----------
 

@@ -36,7 +36,7 @@ function fake(over = {}) {
       if (method === 'POST' && /\/files\/local_upload$/.test(p)) return { status: 201, json: { data: { id: 'file-' + body.data.name, media_type: 'video/mp4', upload_urls: [{ size: body.data.file_size, url: 'https://s3.example/signed?sig=abc' }] } } };
       if (method === 'POST' && /\/version_stacks$/.test(p)) return { status: 201, json: { data: { id: 'stack1' } } };
       if (method === 'GET' && /\/projects\/proj\/shares/.test(p)) return { status: 200, json: { data: shares } };
-      if (method === 'POST' && /\/projects\/proj\/shares$/.test(p)) return { status: 201, json: { data: { id: 's9', short_url: 'https://f.io/abc123', view_url: 'https://next.example/share/x/view/f1' } } };
+      if (method === 'POST' && /\/projects\/proj\/shares$/.test(p)) { if (!body || !body.data || body.data.type !== 'asset') return { status: 422, json: { errors: [{ detail: 'type missing' }] } }; return { status: 201, json: { data: { id: 's9', short_url: 'https://f.io/abc123', view_url: 'https://next.example/share/x/view/f1' } } }; }
       return { status: 404, json: { errors: [{ title: 'Not Found', detail: 'nope' }] } };
     },
   };
