@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// studio_action frame_plan / frame_upload / frame_version / frame_finish (frameupload.mjs). Offline: Frame.io is faked.
+'use strict';
+const assert = require('assert');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp');
+const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333', FOLD = '44444444-4444-4444-8444-444444444444';
+
+function fake(over = {}) {
+  const tree = {
+    root: [{ type: 'folder', id: 'y26', name: '2026' }],
+    y26: [{ type: 'folder', id: 'm10', name: '10. October 2026' }, { type: 'folder', id: 'm11', name: '11. November 2026' }],
+    m10: [], m11: [{ type: 'folder', id: FOLD, name: 'Client A' }],
+    [FOLD]: [{ type: 'file', id: U1, name: 'reel-1.mp4', status: 'processed' }, { type: 'file', id: U3, name: 'other.mp4', status: 'processed' }],
+    ...(over.tree || {}),
+  };
+  const log = [];
+  const files = over.files || { [U1]: { id: U1, name: 'reel-1.mp4', parent_id: FOLD, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'reel-1.mp4', parent_id: FOLD, status: 'uploaded', type: 'file' } };
+  const shares = over.shares || [];
+  return {
+    log, tree, shares, files,
+    allowed: async () => over.allowed !== false,
+    now: () => (over.now ? over.now() : 1000),
+    call: async (method, p, body) => {
+      log.push(method + ' ' + p);
+      if (over.call) { const r = await over.call(method, p, body); if (r) return r; }
+      let m;
+      if (p.startsWith('/accounts?')) return { status: 200, json: { data: [{ id: 'acct' }] } };
+      if (p.startsWith('/accounts/acct/workspaces?')) return { status: 200, json: { data: [{ id: 'ws' }] } };
+      if (p.startsWith('/accounts/acct/workspaces/ws/projects')) return { status: 200, json: { data: [{ id: 'proj', name: 'Clients', root_folder_id: 'root' }] } };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/children/.exec(p))) return { status: 200, json: { data: tree[m[1]] || [] } };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)$/.exec(p))) return { status: 200, json: { data: { id: m[1], name: m[1] === FOLD ? 'Client A' : 'Elsewhere' } } };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/files\/([^/?]+)$/.exec(p))) return files[m[1]] ? { status: 200, json: { data: files[m[1]] } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
+      if (method === 'POST' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/folders$/.exec(p))) { const nf = { type: 'folder', id: 'new-' + body.data.name, name: body.data.name }; tree[m[1]].push(nf); tree[nf.id] = []; return { status: 201, json: { data: nf } }; }
+      if (method === 'POST' && /\/files\/local_upload$/.test(p)) return { status: 201, json: { data: { id: 'file-' + body.data.name, media_type: 'video/mp4', upload_urls: [{ size: body.data.file_size, url: 'https://s3.example/signed?sig=abc' }] } } };
+      if (method === 'POST' && /\/version_stacks$/.test(p)) return { status: 201, json: { data: { id: 'stack1' } } };
+      if (method === 'GET' && /\/projects\/proj\/shares/.test(p)) return { status: 200, json: { data: shares } };
+      if (method === 'POST' && /\/projects\/proj\/shares$/.test(p)) return { status: 201, json: { data: { id: 's9', short_url: 'https://f.io/abc123', view_url: 'https://next.example/share/x/view/f1' } } };
+      return { status: 404, json: { errors: [{ title: 'Not Found', detail: 'nope' }] } };
+    },
+  };
+}
+const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
+
+(async () => {
+  const m = await import(pathToFileURL(path.join(dir, 'frameupload.mjs')).href);
+  const files = [{ name: 'reel-1.mp4', size: 5242880 }, { name: 'reel-2.mp4', size: 2048 }];
+
+  // plan: read only, finds the folder, shows stack candidates
+  let d = fake();
+  let t = await m.framePlan(d, { client: 'client a', files });
+  assert(/found in "11\. November 2026"/.test(t) && /stack candidates\): reel-1\.mp4/.test(t) && t.includes('folder_id: ' + FOLD), t);
+  assert.strictEqual(posts(d).length, 0);
+  assert(/not there yet; it would be made in "11\. November 2026"/.test(await m.framePlan(fake(), { client: 'Client Z' })));
+  assert(/Failed: no month folder matching "march"/.test(await m.framePlan(fake(), { client: 'Client A', month: 'march' })));
+  assert(/found in "10\. October 2026"|not there yet; it would be made in "10\. October 2026"/.test(await m.framePlan(fake(), { client: 'Client A', month: '10' })));
+
+  // gate: team link refused, nothing called
+  d = fake({ allowed: false });
+  for (const [f, a] of [[m.framePlan, { client: 'Client A' }], [m.frameUpload, { client: 'Client A', files, go: true }], [m.frameVersion, { old_file_id: U1, new_file_id: U2 }], [m.frameFinish, { client: 'Client A', folder_id: FOLD }]]) assert(/^Refused/.test(await f(d, a)));
+  assert.strictEqual(d.log.length, 0);
+
+  // upload card (no go): asks the stack question, writes nothing
+  d = fake();
+  t = await m.frameUpload(d, { client: 'Client A', files });
+  assert(/nothing is uploaded yet/.test(t) && /stack the new ones on top \(old kept underneath\), or upload as separate files\?/.test(t) && /1\. reel-1\.mp4 \(5 MB\)/.test(t) && /Say go/.test(t), t);
+  assert.strictEqual(posts(d).length, 0);
+  // go with the question still open: stops
+  t = await m.frameUpload(d, { client: 'Client A', files, go: true });
+  assert(/^Stopped/.test(t) && posts(d).length === 0, t);
+  // validation
+  assert(/^Give files/.test(await m.frameUpload(d, { client: 'Client A' })));
+  assert(/twice/.test(await m.frameUpload(d, { client: 'Client A', files: [files[0], { name: 'REEL-1.mp4', size: 3 }] })));
+  assert(/Fix the size/.test(await m.frameUpload(d, { client: 'Client A', files: [{ name: 'a.mp4', size: 0 }] })));
+  assert(/Fix this file name/.test(await m.frameUpload(d, { client: 'Client A', files: [{ name: '../a.mp4', size: 4 }] })));
+
+  // go with stack yes: makes files, returns addresses, old id for the clash only, no bytes, no delete
+  t = await m.frameUpload(d, { client: 'Client A', files, stack: 'yes', go: true });
+  assert(/^Frame\.io is ready for 2 file\(s\)/.test(t), t);
+  const json = JSON.parse(/```json\n([\s\S]*)\n```/.exec(t)[1]);
+  assert.strictEqual(json.uploads[0].old_file_id, U1);
+  assert.strictEqual(json.uploads[1].old_file_id, null);
+  assert.strictEqual(json.uploads[0].parts[0].url, 'https://s3.example/signed?sig=abc');
+  assert.strictEqual(posts(d).length, 2);
+  assert(!d.log.some((l) => /^(DELETE|PATCH|PUT)/.test(l)));
+  // stack no: same-name allowed, no old ids
+  d = fake();
+  t = await m.frameUpload(d, { client: 'Client A', files, stack: 'no', go: true });
+  assert(JSON.parse(/```json\n([\s\S]*)\n```/.exec(t)[1]).uploads.every((u) => u.old_file_id === null));
+  // missing client folder is made in the newest month, then files made
+  d = fake();
+  t = await m.frameUpload(d, { client: 'Client Z', files: [files[1]], go: true });
+  assert.deepStrictEqual(posts(d), ['POST /accounts/acct/folders/m11/folders', 'POST /accounts/acct/folders/new-Client Z/files/local_upload'], t);
+  // two old files with the same name: stack yes is refused
+  d = fake({ tree: { [FOLD]: [{ type: 'file', id: U1, name: 'reel-1.mp4' }, { type: 'file', id: U3, name: 'REEL-1.mp4' }] } });
+  assert(/^Stopped: cannot stack/.test(await m.frameUpload(d, { client: 'Client A', files, stack: 'yes', go: true })));
+  // Frame refuses mid-way: plain text with status, no signed link, what was done is listed
+  d = fake({ call: async (me, p, b) => (/local_upload/.test(p) && b.data.name === 'reel-2.mp4' ? { status: 403, json: { errors: [{ title: 'Forbidden', detail: 'No write https://x.example/s?sig=1 Bearer tok.en' }] } } : null) });
+  t = await m.frameUpload(d, { client: 'Client A', files, stack: 'no', go: true });
+  assert(/did not finish/.test(t) && /answered 403 \(Forbidden: No write/.test(t) && /made reel-1\.mp4/.test(t) && !/x\.example|tok\.en/.test(t), t);
+
+  // version: stacks [old,new], pacing, once only
+  m.resetPacing();
+  d = fake();
+  t = await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 });
+  assert(/^Stacked/.test(t) && /stack_id: stack1/.test(t), t);
+  const sp = posts(d).find((l) => /version_stacks/.test(l));
+  assert.strictEqual(sp, `POST /accounts/acct/folders/${FOLD}/version_stacks`);
+  assert(/^Stopped: that old file was already stacked/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+  assert(/^Give old_file_id/.test(await m.frameVersion(d, { old_file_id: 'x', new_file_id: U2 })));
+  assert(/same file/.test(await m.frameVersion(d, { old_file_id: U2, new_file_id: U2 })));
+  d = fake({ files: { [U1]: { id: U1, parent_id: FOLD, status: 'processed', type: 'file' }, [U2]: { id: U2, parent_id: 'elsewhere', status: 'uploaded' } } });
+  m.resetPacing();
+  assert(/not in the same folder/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+  d = fake({ files: { [U1]: { id: U1, parent_id: FOLD, type: 'file' }, [U2]: { id: U2, name: 'n.mp4', parent_id: FOLD, status: 'created' } } });
+  assert(/^Paused, call again/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+  assert(!d.log.some((l) => /version_stacks/.test(l)));
+  // pacing: the 10th stack in a minute is paused without calling Frame.io; later it works again
+  m.resetPacing();
+  let clock = 5000;
+  d = fake({ now: () => clock });
+  for (let i = 0; i < m.STACKS_PER_MINUTE; i++) {
+    const o = `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    d.files[o] = { id: o, parent_id: FOLD, type: 'file', status: 'processed' };
+    assert(/^Stacked/.test(await m.frameVersion(d, { old_file_id: o, new_file_id: U2 })));
+  }
+  const before = d.log.length;
+  assert(/^Paused, call again/.test(await m.frameVersion(d, { old_file_id: U3, new_file_id: U2 })));
+  assert.strictEqual(d.log.length, before);
+  clock += 61000;
+  d.files[U3] = { id: U3, parent_id: FOLD, type: 'file' };
+  assert(/^Stacked/.test(await m.frameVersion(d, { old_file_id: U3, new_file_id: U2 })));
+  // Frame 429 and failure text
+  m.resetPacing();
+  d = fake({ call: async (me, p) => (/version_stacks/.test(p) ? { status: 429, json: {} } : null) });
+  assert(/^Paused, call again/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+  m.resetPacing();
+  d = fake({ call: async (me, p) => (/version_stacks/.test(p) ? { status: 422, json: { errors: [{ title: 'Unprocessable', detail: 'bad ids' }] } } : null) });
+  assert(/answered 422 \(Unprocessable: bad ids\)/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+
+  // finish: waiting files pause, then reuse existing share, else only make one with share:true; short link only
+  d = fake({ tree: { [FOLD]: [{ type: 'file', id: U1, name: 'a.mp4', status: 'processed' }, { type: 'file', id: U2, name: 'b.mp4', status: 'processing' }] } });
+  t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD, share: true });
+  assert(/^Paused, call again: 1 of 2/.test(t) && !d.log.some((l) => /shares/.test(l)), t);
+  d = fake({ shares: [{ id: 's1', name: 'x', asset_ids: [FOLD], short_url: 'https://f.io/old111' }] });
+  t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD, share: true });
+  assert(/reused/.test(t) && /https:\/\/f\.io\/old111/.test(t) && posts(d).length === 0, t);
+  d = fake();
+  t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD });
+  assert(/no share on this folder yet/.test(t) && posts(d).length === 0, t);
+  t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD, share: true });
+  assert(/made a new share/.test(t) && /https:\/\/f\.io\/abc123/.test(t) && !/next\.example|\/view\//.test(t), t);
+  d = fake({ shares: [{ id: 's1', asset_ids: [FOLD], short_url: 'https://next.frame.io/share/x/view/f1' }] });
+  t = await m.frameFinish(d, { client: 'Client A', folder_id: FOLD, share: true });
+  assert(/no short link/.test(t) && !/next\.frame\.io/.test(t), t);
+  assert(/not Client B/.test(await m.frameFinish(fake(), { client: 'Client B', folder_id: FOLD })));
+
+  // wiring
+  const { studioAction, ACTION_NAMES } = await import(pathToFileURL(path.join(dir, 'studioaction.mjs')).href);
+  for (const n of ['frame_plan', 'frame_upload', 'frame_version', 'frame_finish']) assert(ACTION_NAMES.includes(n), n);
+  assert(/^Refused/.test(await studioAction({ frameWrite: () => fake({ allowed: false }) }, 'Frame-Plan', { client: 'Client A' })));
+  const who = await import(pathToFileURL(path.join(dir, 'who.mjs')).href);
+  const row = who.activityRow({ member: 'm', tool: 'studio_action', args: { action: 'frame_upload', args: { client: 'Client A', files, go: true } }, ok: true });
+  assert.strictEqual(row.client, 'Client A');
+  assert(/^\[frame_upload\] 2 file\(s\), go/.test(row.summary), row.summary);
+  console.log('frame upload actions: ok');
+})().catch((e) => { console.error(e); process.exit(1); });

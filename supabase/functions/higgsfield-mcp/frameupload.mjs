@@ -1,0 +1,274 @@
+// studio_action "frame_plan", "frame_upload", "frame_version" and "frame_finish": put a client's finished videos
+// into the client's Frame.io folder, optionally stacked as a new version on top of the old file, then share the folder.
+// Built on frameuploadtest.mjs (the live write test): same folder search (CLIENTS project > "2026" > "<N>. <Month> 2026" >
+// client folder), same Frame.io V4 calls through deps.call. The cloud NEVER gets file bytes: frame_upload returns one-time
+// upload addresses and the person's PC helper PUTs the bytes. Nothing in Frame.io is ever deleted, renamed or overwritten.
+// Plain JavaScript with no Deno parts, so a unit test can run it. deps (same object as the write test's, plus an optional clock):
+//   allowed()                          -> true or false (Sidney's and Kasper's own links only)
+//   call(method, path, body)           -> { status, json, text } for one Frame.io V4 call (path starts with /accounts), or throws
+//   now()                              -> milliseconds (optional; Date.now by default)
+//
+// V4 FIELD NAMES NOT YET CONFIRMED LIVE (each sits in ONE small function below so a live failure is a one-line fix; every
+// failure answers with Frame.io's status and message, never a key or token):
+//   * stack call:   POST /accounts/{a}/folders/{folder}/version_stacks  body {data:{file_ids:[old,new]}}   (createStack; the order in
+//                   file_ids that puts the NEW file on top is assumed to be [old,new], as asked; check the first real stack)
+//   * file status:  data.status on a file ("created"/"uploaded"/"processing" are not finished)              (fileState)
+//   * file parent:  data.parent_id on a file                                                               (fileInfo)
+//   * shares:       GET/POST /accounts/{a}/projects/{project}/shares, body {data:{name,access,asset_ids}},
+//                   the short link in data.short_url (must start https://f.io/)                              (listShares, makeShare)
+// local_upload (name, file_size -> upload_urls[], media_type) is the same call the live write test already uses.
+
+import { MONTH_RE, Step, ask, clean, findProject, folderIn, isFolder, listAll, safeText, same, squash } from "./frameuploadtest.mjs";
+
+export const MAX_FILES = 40;
+export const MAX_BYTES = 20 * 1024 * 1024 * 1024;
+export const STACKS_PER_MINUTE = 9; // Frame.io allows 10 a minute; keep one spare
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
+const NOT_DONE = new Set(["created", "uploading", "uploaded", "processing", "queued", "pending", "transcoding"]);
+const BROKEN = new Set(["failed", "error", "errored", "upload_failed"]);
+const NOT_ALLOWED = "Refused: this is only for Sidney and Kasper's own links, not the shared team link. Nothing was changed.";
+
+const stackTimes = [];     // when this server last made stacks (best effort: it forgets on restart, Frame.io's own 429 is the real limit)
+const stackedOld = new Set(); // old file ids stacked by this server
+export function resetPacing() { stackTimes.length = 0; stackedOld.clear(); }
+
+const nameOf = (x) => clean(x && x.name);
+const mb = (n) => (n >= 1048576 ? `${Math.round((n / 1048576) * 10) / 10} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const failText = (e) => (e instanceof Step ? e.message : null);
+
+// ---------- one-function Frame.io calls ----------
+
+const fileInfo = async (deps, acct, id) => {
+  const r = await ask(deps, "reading a file", "GET", `/accounts/${acct}/files/${id}`);
+  const d = (r.json && r.json.data) || {};
+  return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: clean(d.status).toLowerCase(), type: clean(d.type) };
+};
+const fileState = (status) => (BROKEN.has(status) ? "broken" : NOT_DONE.has(status) ? "waiting" : "done");
+const createStack = (deps, acct, folder, oldId, newId) =>
+  deps.call("POST", `/accounts/${acct}/folders/${folder}/version_stacks`, { data: { file_ids: [oldId, newId] } });
+const listShares = (deps, acct, project) => listAll(deps, "reading the project's shares", `/accounts/${acct}/projects/${project}/shares`);
+const makeShare = (deps, acct, project, name, folderId) =>
+  ask(deps, "making the share", "POST", `/accounts/${acct}/projects/${project}/shares`, { data: { name, access: "public", asset_ids: [folderId] } });
+
+// ---------- finding the client's folder ----------
+
+const monthMatches = (monthName, want) => {
+  const w = clean(want).toLowerCase();
+  if (!w) return true;
+  if (/^\d{1,2}$/.test(w)) return Number(MONTH_RE.exec(clean(monthName))[1]) === Number(w);
+  return clean(monthName).toLowerCase().includes(w) || squash(monthName) === squash(w);
+};
+
+// { acct, project, months (newest first, filtered by month), clientFolder|null, inMonth, newest, kids|null }
+async function locate(deps, client, month) {
+  const { acct, root, project } = await findProject(deps);
+  const year = (await folderIn(deps, "reading the project's folders", acct, root)).find((f) => isFolder(f) && same(f.name, "2026"));
+  if (!year) throw new Step('Failed: the CLIENTS project has no "2026" folder. Nothing was changed.');
+  const all = (await folderIn(deps, 'reading the "2026" folder', acct, clean(year.id)))
+    .filter((f) => isFolder(f) && MONTH_RE.test(clean(f.name)))
+    .sort((x, y) => Number(MONTH_RE.exec(clean(y.name))[1]) - Number(MONTH_RE.exec(clean(x.name))[1]));
+  const months = all.filter((m) => monthMatches(m.name, month));
+  if (!months.length) throw new Step(clean(month) ? `Failed: no month folder matching "${clean(month)}" inside "2026". Nothing was changed.` : 'Failed: no month folder like "11. November 2026" inside "2026". Nothing was changed.');
+  for (const m of months) {
+    const hit = (await folderIn(deps, `reading the "${nameOf(m)}" folder`, acct, clean(m.id))).find((f) => isFolder(f) && squash(f.name) === squash(client));
+    if (hit) return { acct, project, months, clientFolder: hit, inMonth: nameOf(m), newest: months[0], kids: await folderIn(deps, "reading the client folder", acct, clean(hit.id)) };
+  }
+  return { acct, project, months, clientFolder: null, inMonth: "", newest: months[0], kids: null };
+}
+
+// For each wanted file name, the existing same-name files or stacks in the client folder.
+function matchesFor(kids, names) {
+  const out = [];
+  for (const n of names) {
+    const old = (kids || []).filter((k) => k && (k.type === "file" || k.type === "version_stack") && same(k.name, n)).map((k) => ({ id: clean(k.id), type: k.type }));
+    if (old.length) out.push({ name: n, old });
+  }
+  return out;
+}
+
+const describe = (where) => where.clientFolder
+  ? `found in "${where.inMonth}"`
+  : `not there yet; it would be made in "${nameOf(where.newest)}" (looked in: ${where.months.map(nameOf).join(", ")})`;
+
+function parseFiles(raw) {
+  if (!Array.isArray(raw) || !raw.length) return { error: "Give files: a list like [{name, size}] of the finished videos to upload (size in bytes)." };
+  if (raw.length > MAX_FILES) return { error: `At most ${MAX_FILES} files in one go; split the list.` };
+  const files = [];
+  for (const f of raw) {
+    const name = clean(f && f.name);
+    const size = Number(f && f.size);
+    if (!name || /[\\/]/.test(name) || name.length > 200) return { error: `Fix this file name: "${name.slice(0, 60)}" (needs a plain file name, no folders).` };
+    if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) return { error: `Fix the size of "${name.slice(0, 60)}": whole bytes, at least 1 and at most 20 GB.` };
+    files.push({ name, size, type: clean(f && f.type) });
+  }
+  const seen = new Set();
+  for (const f of files) {
+    if (seen.has(f.name.toLowerCase())) return { error: `Fix this: "${f.name.slice(0, 60)}" is in the list twice. Rename one or drop it, then ask again.` };
+    seen.add(f.name.toLowerCase());
+  }
+  return { files };
+}
+
+const gate = async (deps) => ((await deps.allowed()) ? "" : NOT_ALLOWED);
+
+// ---------- frame_plan ----------
+
+export async function framePlan(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  const no = await gate(deps); if (no) return no;
+  const client = clean(a.client);
+  if (!client) return "Give client: the client's name as it is written in the Frame.io folder. Nothing was changed.";
+  let names = [];
+  if (a.files != null) { const p = parseFiles(a.files); if (p.error) return p.error; names = p.files.map((f) => f.name); }
+  try {
+    const where = await locate(deps, client, a.month);
+    const lines = [`Frame.io plan for ${client} (read only, nothing changed):`, `Client folder: ${describe(where)}.`];
+    if (where.kids) {
+      const files = where.kids.filter((k) => k && k.type === "file"), stacks = where.kids.filter((k) => k && k.type === "version_stack"), dirs = where.kids.filter(isFolder);
+      lines.push(`It holds ${files.length} file(s), ${stacks.length} version stack(s) and ${dirs.length} folder(s).`);
+      const shown = where.kids.filter((k) => k && k.name).slice(0, 25).map((k) => `- ${nameOf(k)}${k.type === "folder" ? " (folder)" : k.type === "version_stack" ? " (stack)" : ""}`);
+      if (shown.length) lines.push(...shown, where.kids.length > 25 ? `...and ${where.kids.length - 25} more.` : "");
+      lines.push(`folder_id: ${clean(where.clientFolder.id)}`);
+    }
+    if (names.length) {
+      const m = matchesFor(where.kids, names);
+      if (!m.length) lines.push("None of the files you listed has the same name as something already there, so there is nothing to stack on.");
+      else lines.push(`Same name already there (stack candidates): ${m.map((x) => `${x.name}${x.old.length > 1 ? ` (${x.old.length} copies, so stacking needs a choice)` : x.old[0].type === "version_stack" ? " (already a stack)" : ""}`).join("; ")}.`);
+    }
+    return lines.filter(Boolean).join("\n");
+  } catch (e) { const t = failText(e); if (t) return t; throw e; }
+}
+
+// ---------- frame_upload ----------
+
+export async function frameUpload(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  const no = await gate(deps); if (no) return no;
+  const client = clean(a.client);
+  if (!client) return "Give client: the client's name as it is written in the Frame.io folder. Nothing was changed.";
+  const parsed = parseFiles(a.files); if (parsed.error) return parsed.error + " Nothing was changed.";
+  const files = parsed.files;
+  const stack = clean(a.stack || "ask").toLowerCase();
+  if (!["ask", "yes", "no"].includes(stack)) return 'Give stack as "ask", "yes" or "no". Nothing was changed.';
+  const go = a.go === true;
+  const steps = [];
+  try {
+    const where = await locate(deps, client, a.month);
+    const matches = matchesFor(where.kids, files.map((f) => f.name));
+    const many = matches.filter((m) => m.old.length > 1), already = matches.filter((m) => m.old.length === 1 && m.old[0].type === "version_stack");
+    if (stack === "yes" && (many.length || already.length)) {
+      const w = [...many.map((m) => `${m.name} (${m.old.length} files with that name)`), ...already.map((m) => `${m.name} (already a stack)`)].join("; ");
+      return `Stopped: cannot stack these safely: ${w}. Stack only works on one plain old file per name. Choose stack "no" for them or sort them out in Frame.io first. Nothing was changed.`;
+    }
+    const sizeLine = (f) => `${f.name} (${mb(f.size)})`;
+    if (!go) {
+      const lines = ["Frame.io upload plan (nothing is uploaded yet):", `Client: ${client}`,
+        `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${nameOf(where.newest)}" > ${client} (will be created: ${describe(where)})`}`,
+        `Files (${files.length}):`, ...files.map((f, i) => `${i + 1}. ${sizeLine(f)}`)];
+      if (stack === "yes") lines.push(matches.length ? `Stacking: YES. The new file goes on top of the old one for: ${matches.map((m) => m.name).join(", ")}. The old ones stay underneath.` : "Stacking: YES, but nothing has the same name yet, so these are plain new files.");
+      else if (stack === "no") lines.push(matches.length ? `Stacking: NO. These will be separate files next to the old ones with the same name: ${matches.map((m) => m.name).join(", ")}.` : "Stacking: NO (nothing has the same name anyway).");
+      else if (matches.length) lines.push(`These already exist in the folder: ${matches.map((m) => m.name).join(", ")}.`, "Question: stack the new ones on top (old kept underneath), or upload as separate files? Tell me which, then say go.");
+      else lines.push("Stacking: none needed, nothing has the same name.");
+      lines.push("Nothing will be deleted, renamed or overwritten in Frame.io.", "Say go, or tell me what to change. (After go, call studio_action frame_upload again with the same args and go: true.)");
+      return lines.join("\n");
+    }
+    if (stack === "ask" && matches.length) return `Stopped: ${matches.map((m) => m.name).join(", ")} already exist(s) in the folder and you have not said whether to stack. Ask the person: stack the new ones on top, or upload as separate files? Then call again with stack "yes" or "no". Nothing was changed.`;
+
+    // go: make the client folder if it is missing, then one local_upload per file
+    let folder = where.clientFolder;
+    if (!folder) {
+      const made = await ask(deps, `creating the client folder in "${nameOf(where.newest)}"`, "POST", `/accounts/${where.acct}/folders/${clean(where.newest.id)}/folders`, { data: { name: client } });
+      folder = (made.json && made.json.data) || {};
+      if (!clean(folder.id)) throw new Step(`Failed at creating the client folder: Frame.io answered ${made.status} but gave no folder. Check "${nameOf(where.newest)}" before trying again.`);
+      steps.push(`created the client folder in "${nameOf(where.newest)}"`);
+    } else steps.push(`used the existing client folder in "${where.inMonth}"`);
+    const uploads = [];
+    for (const f of files) {
+      const made = await ask(deps, `asking Frame.io for an upload address for ${f.name}`, "POST", `/accounts/${where.acct}/folders/${clean(folder.id)}/files/local_upload`, { data: { name: f.name, file_size: f.size } });
+      const d = (made.json && made.json.data) || {};
+      const parts = Array.isArray(d.upload_urls) ? d.upload_urls.map((u) => ({ url: clean(u && u.url), size: Number(u && u.size) || 0 })).filter((u) => /^https:\/\//i.test(u.url)) : [];
+      if (!clean(d.id) || !parts.length) throw new Step(`Failed at asking Frame.io for an upload address for ${f.name}: it gave no file or no address.`);
+      const m = stack === "yes" ? matches.find((x) => same(x.name, f.name)) : null;
+      uploads.push({ name: f.name, file_id: clean(d.id), old_file_id: m ? m.old[0].id : null, content_type: clean(f.type) || clean(d.media_type) || "application/octet-stream", parts });
+      steps.push(`made ${f.name} in Frame.io (waiting for its bytes)`);
+    }
+    const body = { account_id: where.acct, folder_id: clean(folder.id), folder_url: clean(folder.view_url) || null, uploads };
+    return `Frame.io is ready for ${uploads.length} file(s) in ${client}'s folder${where.clientFolder ? "" : " (folder made just now)"}.\n`
+      + "Upload addresses are one-time and expire, so the PC helper should send the bytes now: for each upload, PUT the file's bytes in order to its parts (part 1 first; each part is `size` bytes except the last) with headers Content-Type = content_type and x-amz-acl = private. File bytes never come here.\n"
+      + (uploads.some((u) => u.old_file_id) ? "Then, for each upload that has old_file_id, call studio_action frame_version with old_file_id and new_file_id (file_id), one at a time.\n" : "")
+      + "Then call frame_finish with this client and folder_id.\nNothing was deleted, renamed or overwritten.\n```json\n" + JSON.stringify(body, null, 1) + "\n```";
+  } catch (e) {
+    const t = failText(e);
+    if (t) return `Frame.io upload did not finish. ${t}\nDone before that: ${steps.length ? steps.join("; ") : "nothing"}. Nothing was deleted.`;
+    throw e;
+  }
+}
+
+// ---------- frame_version ----------
+
+export async function frameVersion(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  const no = await gate(deps); if (no) return no;
+  const oldId = clean(a.old_file_id), newId = clean(a.new_file_id);
+  if (!UUID.test(oldId) || !UUID.test(newId)) return "Give old_file_id and new_file_id: the two Frame.io file ids (new_file_id is file_id from frame_upload; old_file_id from its upload list). Nothing was changed.";
+  if (oldId.toLowerCase() === newId.toLowerCase()) return "Fix this: old_file_id and new_file_id are the same file. Nothing was changed.";
+  if (stackedOld.has(oldId.toLowerCase())) return "Stopped: that old file was already stacked a moment ago. A file is stacked once only. Nothing was changed.";
+  const now = typeof deps.now === "function" ? deps.now() : Date.now();
+  while (stackTimes.length && now - stackTimes[0] >= 60000) stackTimes.shift();
+  if (stackTimes.length >= STACKS_PER_MINUTE) return `Paused, call again: Frame.io allows 10 version stacks a minute and ${stackTimes.length} were just made. Try this one again in about ${Math.max(1, Math.ceil((60000 - (now - stackTimes[0])) / 1000))} seconds. Nothing was changed.`;
+  try {
+    const { acct } = await findProject(deps);
+    const oldF = await fileInfo(deps, acct, oldId), newF = await fileInfo(deps, acct, newId);
+    if (oldF.type === "version_stack") return "Stopped: the old id is already a version stack, not a single file. Nothing was changed.";
+    if (!oldF.parent || oldF.parent !== newF.parent) return "Stopped: the old and new files are not in the same folder (or Frame.io did not say which folder they are in), so they cannot be stacked. Nothing was changed.";
+    const st = newF.status === "created" || newF.status === "uploading" ? "waiting" : fileState(newF.status) === "broken" ? "broken" : "done"; // stacking only needs the bytes in, not processing
+    if (st === "broken") return `Stopped: Frame.io says the new file ${newF.name || ""} failed (${newF.status}). Upload it again. Nothing was changed.`;
+    if (st === "waiting") return `Paused, call again: the new file ${newF.name || ""} is still ${newF.status || "not finished"} in Frame.io. Check the helper has sent all its bytes, then try again in a minute. Nothing was changed.`;
+    let res;
+    try { res = await createStack(deps, acct, oldF.parent, oldId, newId); } catch (e) { return `Frame.io did not answer when stacking (${safeText({ text: e && e.message }) || "no reason given"}). Check the folder before trying again.`; }
+    stackTimes.push(now);
+    if (res && res.status === 429) return "Paused, call again: Frame.io says it is busy with version stacks (10 a minute). Try again in a minute. Nothing was changed.";
+    if (!res || res.status < 200 || res.status >= 300) return `Failed at making the version stack: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}. Nothing was deleted.`;
+    stackedOld.add(oldId.toLowerCase());
+    const id = clean(res.json && res.json.data && res.json.data.id);
+    return `Stacked: ${newF.name || "the new file"} is now a newer version on top, with the old file kept underneath.${id ? `\nstack_id: ${id}` : ""}\nThe order Frame.io puts on top was not confirmed live yet: open it once and check the new one is on top. Nothing was deleted or renamed.`;
+  } catch (e) { const t = failText(e); if (t) return t; throw e; }
+}
+
+// ---------- frame_finish ----------
+
+export async function frameFinish(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  const no = await gate(deps); if (no) return no;
+  const client = clean(a.client), folderId = clean(a.folder_id);
+  if (!client) return "Give client: the client's name. Nothing was changed.";
+  if (!UUID.test(folderId)) return "Give folder_id: the folder's id from frame_plan or frame_upload. Nothing was changed.";
+  try {
+    const { acct, project } = await findProject(deps);
+    const folder = (await ask(deps, "reading the folder", "GET", `/accounts/${acct}/folders/${folderId}`)).json;
+    const fname = nameOf(folder && folder.data);
+    if (squash(fname) !== squash(client)) return `Stopped: that folder is called "${fname.slice(0, 60)}", not ${client}. Check the folder_id. Nothing was changed.`;
+    const kids = await folderIn(deps, "reading the folder", acct, folderId);
+    const files = kids.filter((k) => k && k.type === "file");
+    const waiting = files.filter((f) => fileState(clean(f.status).toLowerCase()) === "waiting"), broken = files.filter((f) => fileState(clean(f.status).toLowerCase()) === "broken");
+    const stacks = kids.filter((k) => k && k.type === "version_stack").length;
+    if (broken.length) return `Stopped: Frame.io marks ${broken.length} file(s) as failed: ${broken.slice(0, 8).map((f) => nameOf(f)).join(", ")}. Upload those again. No share was made.`;
+    if (waiting.length) return `Paused, call again: ${waiting.length} of ${files.length} file(s) are not processed yet: ${waiting.slice(0, 8).map((f) => `${nameOf(f)} (${clean(f.status) || "?"})`).join(", ")}. Try again in a minute. No share was made.`;
+    const checked = `Checked ${files.length} file(s)${stacks ? ` and ${stacks} version stack(s) (stacks are listed by Frame.io, their files are not checked one by one)` : ""}: all processed.`;
+    const shareName = `${fname} delivery`;
+    const shares = await listShares(deps, acct, project);
+    const holds = (s) => [].concat(s.asset_ids || [], (s.assets || []).map((x) => x && x.id)).map(clean).includes(folderId);
+    let share = shares.find((s) => holds(s)) || shares.find((s) => same(s.name, shareName));
+    let how = "reused the folder's existing share";
+    if (!share) {
+      if (a.share !== true) return `${checked}\nThere is no share on this folder yet. Say go and I will make one (call frame_finish again with share: true). Nothing was changed.`;
+      share = (await makeShare(deps, acct, project, shareName, folderId)).json;
+      share = (share && share.data) || {};
+      how = "made a new share on the folder";
+    }
+    const link = clean(share.short_url);
+    if (!SHORT_LINK.test(link)) return `${checked}\nThe share exists but Frame.io gave no short link (f.io/...). I will not hand out a long or per-file link; open the share in Frame.io and copy its short link. Nothing else was changed.`;
+    return `${checked}\nShare ${how}.\nShort link (the whole folder, not one file): ${link}\nWriting this link onto the SyncView card is not done by this action; paste it there by hand. Nothing was deleted or renamed.`;
+  } catch (e) { const t = failText(e); if (t) return t; throw e; }
+}
