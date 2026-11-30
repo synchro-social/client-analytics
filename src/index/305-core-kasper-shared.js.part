@@ -93,11 +93,25 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_ONBOARDING_SEEN_KEY = 'syncview_kasper_onboarding_seen_v1';
     const KASPER_CACHE_KEY = 'syncview_kasper_review_cache_v1';
     const KASPER_FILMING_CACHE_KEY = 'syncview_kasper_filming_v3';
+    /* Whether a card has to stay in the browser's copy even when the store is short of room: a part he decided that
+       has not finished saving, a repair waiting to be re-sent, a note he is typing, or a refused save he has not
+       acted on. Every other card is read again from the server when the board opens. */
+    function _kasperCardMustStay(it) {
+        const p = it && it.post;
+        if (!p) return false;
+        if (p._writeUiRetrySourceAt || p._writeUiKasperRepair || p._writeUiPrecommittedNative) return true;
+        if (Array.isArray(p._writeUiRepairRefs) && p._writeUiRepairRefs.length) return true;
+        if (it._touchedComps && it._touchedComps.size) return true;
+        if (it._saving && Object.keys(it._saving).some(k => it._saving[k])) return true;
+        const d = it._drafts;
+        if (d && (d.video || d.graphic || d.caption)) return true;
+        return !!(_kasperState.saveAlerts && _kasperState.saveAlerts[String(p.id)]);
+    }
     function _kasperPersistCache() {
         try {
-            const payload = {
+            const build = (slim, noHistory) => JSON.stringify({
                 savedAt: Date.now(),
-                items: _kasperState.items.map(it => ({
+                items: _kasperState.items.filter(it => !slim || _kasperCardMustStay(it)).map(it => ({
                     post: it.post,
                     client: it.client,
                     slug: it.slug,
@@ -115,20 +129,24 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                     // since its sub-status is no longer at Kasper Approval.
                     _touchedComps: it._touchedComps ? Array.from(it._touchedComps) : [],
                 })),
-                history: _kasperState.history,
+                history: noHistory ? [] : _kasperState.history,
                 dismissed: _kasperState.dismissed || {},
                 closed: _kasperState.closed || {},
                 saveAlerts: _kasperState.saveAlerts || {},   // a refused decision stays on screen across a reload until he acts
                 smmByClient: _kasperState.smmByClient ? [..._kasperState.smmByClient.entries()] : [],
                 sxrRepairs: _kasperState.sxrRepairs || [],
-            };
-            const json = JSON.stringify(payload);
-            try { localStorage.setItem(KASPER_CACHE_KEY, json); }
-            catch (full) {
-                // A full store refused his tweaks (2026-10-30): free the caches the server rebuilds, then retry once.
-                _writeUiFreeRebuildableStorage();
-                localStorage.setItem(KASPER_CACHE_KEY, json);
-            }
+            });
+            const attempt = json => { try { localStorage.setItem(KASPER_CACHE_KEY, json); return true; } catch (full) { return false; } };
+            if (attempt(build(false, false))) return true;
+            // A full store refused his tweaks (2026-10-30): free the caches the server rebuilds, then retry once.
+            _writeUiFreeRebuildableStorage();
+            if (attempt(build(false, false))) return true;
+            /* Still no room (30 Nov: the first press on a card was refused after its status had already gone through,
+               so he pressed again and the card got a second change request). The cache is only a copy for painting the
+               board before the server answers, so keep the cards that must stay, then drop the history too. */
+            if (attempt(build(true, false))) return true;
+            if (attempt(build(true, true))) return true;
+            localStorage.setItem(KASPER_CACHE_KEY, build(true, true));
             return true;
         } catch (e) { return false; }
     }

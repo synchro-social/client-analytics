@@ -2869,6 +2869,11 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
                 localStorage.removeItem(key);
             }
         } catch (e) {}
+        /* The per-client Calendar and Samples display caches are rebuilt from the server too, and a Kasper who opens many
+           clients' cards in a day fills the store with them (his store read 95 to 100 percent full on 30 Nov, and the first
+           press on a card was refused while the second, after this had run once, went through). The journal path already
+           freed them; the board's own cache write did not. */
+        _writeUiRepairEvictDisplayCaches();
     }
     function _writeUiRepairJournalWrite(rows) {
         const payload = JSON.stringify(rows);
