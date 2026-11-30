@@ -197,6 +197,9 @@ function merge(card, linear) {
 export const isFrame = (link) => /^https?:\/\/(f\.io|next\.frame\.io|app\.frame\.io|[a-z0-9-]+\.frame\.io)\//i.test(clean(link));
 export const firstLink = (raw) => (clean(raw).match(/https?:\/\/[^\s<>"']+/) || [""])[0].replace(/[),.;]+$/, "");
 
+// A batch name that reads like a throwaway or a test.
+const THROWAWAY = /\b(test|tests|testing|demo|dummy|sandbox|scratch|throwaway|sample)\b/i;
+
 function batchLabel(b) {
   return b ? clean(b.name) || b.id : "no batch";
 }
@@ -285,6 +288,19 @@ export async function videoCards(deps, args) {
   if (wanted.length) {
     // The newest batch that has any of the numbers; a number it lacks comes from the newest batch that has it.
     const main = [...inBatch].filter((v) => wanted.includes(v.num)).sort((x, y) => rank(x) - rank(y))[0];
+    // No batch asked for: do not silently pick when a number is in more than one batch,
+    // or when the batch it would come from looks like a throwaway while a newer real one exists.
+    if (!clean(a.batch) && main) {
+      const withNum = (n) => [...new Set(inBatch.filter((v) => v.num === n && v.batch).map((v) => v.batch))];
+      const several = wanted.filter((n) => withNum(n).length > 1);
+      const looksTest = (b) => THROWAWAY.test(clean(b && b.name));
+      const newerReal = main.batch && looksTest(main.batch) ? allBatches.filter((b) => allBatches.indexOf(b) < allBatches.indexOf(main.batch) && !looksTest(b)) : [];
+      if (several.length || newerReal.length) {
+        const options = [...new Set([...several.flatMap(withNum), ...newerReal, ...(newerReal.length ? [main.batch] : [])])].sort((x, y) => allBatches.indexOf(x) - allBatches.indexOf(y));
+        const why = several.length ? `Video${several.length > 1 ? "s" : ""} ${several.join(", ")} ${several.length > 1 ? "are" : "is"} in more than one batch` : `The newest batch with video ${wanted.join(", ")} looks like a test batch, and ${name} has a newer one`;
+        return `Which batch? ${why}. ${name}'s batches, newest first:\n${options.slice(0, 15).map((b) => `- ${batchLabel(b)}`).join("\n")}\nAsk the person which one, then call again with batch.`;
+      }
+    }
     for (const n of wanted) {
       const hits = inBatch.filter((v) => v.num === n).sort((x, y) => rank(x) - rank(y));
       if (!hits.length) continue;

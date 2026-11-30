@@ -80,8 +80,11 @@ async function open(browser, opts) {
       ok(await page.locator('.ah-nav', { hasText: 'This week' }).count() === 0, 'there is no This week page');
 
       await page.locator('.ah-nav', { hasText: 'Projects' }).click();
-      ok(await page.locator('.ph-row').count() === 4, 'Projects shows three big ones plus the one minor row in its section');
-      ok(await page.locator('details.ph-minor').count() === 1 && await page.locator('details.ph-minor[open]').count() === 0, 'the minor section is collapsed at first');
+      ok(await page.locator('.ph-row').count() === 6, 'Projects shows three big ones, the minor row and the two finished ones in their collapsed sections');
+      ok(await page.locator('details.ph-minor').count() === 2 && await page.locator('details.ph-minor[open]').count() === 0, 'the minor and finished sections are collapsed at first');
+      ok(await page.locator('.ph-tiles .tile').count() === 4, 'a row of four summary boxes sits above the list');
+      ok(/Open projects/.test(await page.locator('.ph-tiles').innerText()) && /Overdue/.test(await page.locator('.ph-tiles').innerText()), 'the boxes say how many are open and overdue');
+      ok(await page.locator('details.ph-minor', { hasText: 'Finished' }).locator('.ph-name', { hasText: 'Shipped one' }).count() === 1, 'a finished project is still findable under Finished');
       const bigNames = await page.locator('.card:not(.ph-minor) .ph-name').allInnerTexts();
       ok(bigNames[0] === 'Project <b>one</b>' && bigNames[1] === 'Project two' && bigNames[2] === 'Project three', 'big picture sorts high priority first, then medium, then no priority');
       ok(!bigNames.includes('Shipped one') && !bigNames.includes('Minor thing'), 'shipped and minor projects are not in the big picture list');
@@ -99,10 +102,10 @@ async function open(browser, opts) {
       ok(await open1.locator('a[href="https://example.test/doc"]').count() >= 1, 'an https value becomes a link');
       ok(await open1.locator('a[href^="javascript"]').count() === 0, 'a javascript: value never becomes a link');
       await page.locator('summary[data-act="minor"]').click();
-      ok(await page.locator('details.ph-minor[open]').count() === 1 && (await page.locator('details.ph-minor').innerText()).includes('Minor thing'), 'the minor section opens on click');
+      ok(await page.locator('details.ph-minor[open]').count() === 1 && (await page.locator('details.ph-minor[open]').innerText()).includes('Minor thing'), 'the minor section opens on click');
       await page.locator('.chip', { hasText: 'High' }).click();
-      ok(await page.locator('.ph-row').count() === 1, 'the High filter leaves only high priority projects');
-      await page.locator('.chip.all').click();
+      ok(await page.locator('details:not(.ph-minor) .ph-row, .card:not(.ph-minor) .ph-row').count() === 1, 'the High filter leaves only high priority projects');
+      await page.locator('.chip.all').first().first().click();
       ok(!/NaN|Infinity|undefined|null/.test(await page.locator('.ah').innerText()), 'no NaN, undefined or null anywhere');
 
       // never light text on a light background, including hover
@@ -110,7 +113,7 @@ async function open(browser, opts) {
       ok(await contrast(page, '.ph-head:hover .ph-name') >= 4.5, 'a hovered row keeps readable text');
       await page.locator('.chip', { hasText: 'Medium' }).hover();
       ok(await contrast(page, '.chip:hover') >= 4.5, 'a hovered chip keeps readable text');
-      await page.locator('.chip.all').hover();
+      await page.locator('.chip.all').first().hover();
       ok(await contrast(page, '.chip.all:hover') >= 4.5, 'the hovered All chip keeps readable text');
       await page.locator('.ah-nav:not(.on)').first().hover();
       ok(await contrast(page, '.ah-nav:hover') >= 4.5, 'a hovered menu item keeps readable text');

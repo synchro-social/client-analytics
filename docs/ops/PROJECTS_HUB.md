@@ -41,3 +41,7 @@ insert into projects_hub_tasks (project_id, title, due_date) values ('<project i
 - Status colours: green for active and in progress; amber for waiting, at risk; red for blocked, stuck and overdue (a project past its due date shows a red overdue pill); grey for everything else (not started, parked).
 - Filter by priority (High, Medium, Low; needs the deployed `projects-hub-read` that returns `priority`). There is no This week page and no Sign out button (removed 26 Nov 2026).
 - The migration is additive. The read function works before and after it is applied (new fields just come back empty), so there is no required order.
+
+## Progress view (29 Nov 2026)
+
+The Projects page now opens with four boxes (open, overdue, quiet for a week, finished in 30 days), a "Waiting on" row of people with counts, a "Latest news" card of the newest updates across projects, and a collapsed Finished section so done projects can be found again.
