@@ -3826,6 +3826,19 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         state.mode = mode;
         _calRenderNativePostChoice();
     }
+    function _calSetNativePostDesigner() {
+        const state = _calNativePostState;
+        if (!state) return;
+        const input = document.getElementById('calNativeDesigner');
+        const chosen = String(input && input.value || '');
+        if (chosen && chosen !== CAL_NATIVE_EDITOR_NONE) return;
+        const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
+        state.batchChoice = selected
+            ? { value: selected.value, batchId: String(selected.dataset.batchId || '') }
+            : null;
+        state.graphicDesignerId = chosen;
+        _calRenderNativePostChoice();
+    }
     function _calSetNativePostEditor() {
         const state = _calNativePostState;
         if (!state) return;
@@ -3955,7 +3968,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calOnCaptionBlur, _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange,
         _calOnFieldBlur, _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave,
         _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
-        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
+        _calSetNativePostDesigner, _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calStatusPick,
         _calStatusToggleMenu, _calThumbClick, _calToggleCaption, closeCalLightbox
     });
 export {

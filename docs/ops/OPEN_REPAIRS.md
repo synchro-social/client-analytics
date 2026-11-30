@@ -37798,3 +37798,9 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Seen (huddle, 30 Nov):** in dark mode the select bar went near white while its labels stayed white ("Color:", Mark posted, Done); with many platforms on, the tag column ran 140 to 180 px down the card over the controls.
 - **Fix:** the select bar and the bulk caption bar use the toast surface (dark in both themes) with the toast text colour; the platform column wraps into a second column after four tags (max height 92 px).
 - **Proof:** `dark-contrast` (1038 checks), `no-hardcoded-colors`. Not screenshotted on the live page.
+## 771. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] New post dialog: the graphic designer can be left "Not assigned"
+
+- **Seen (huddle, 30 Nov):** a new batch could leave the video editor on "Not assigned" but not the graphic designer, so the thumbnail always landed on the default designer.
+- **Fix:** the dialog shows a Graphic designer picker (Assigned automatically, Not assigned) for Thumbnail and Video + Thumbnail posts; Not assigned sends `unassigned: true` on the graphics items. `production-write` accepts that on graphics as well as video (it already planned assignees per team). Section 4 fingerprint for `production-write` re-pinned.
+- **Proof:** `intake-not-assigned`, `native-post-editor-picker`, `create-post-picker`, `f27-section4-deploy-lane`, `prod-write-gateway-browser`.
+- **After merge:** the function deploys through the Section 4 lane; do not merge while a Section 4 release is running.

@@ -59,8 +59,10 @@ ok(/intakeOpenLoad\(supabase, "video", "assignee_load_unavailable"\)/.test(gatew
   'the balancer counts only open video work, now in the aggregate that counts it');
 
 // ---- 2: an override is accepted, validated, and video-only ------------------
-ok(/normalizeTeam\(item\.team\) !== "video"/.test(gateway),
-  'a graphics override is still refused — that team has one default designer, so there is nothing to choose');
+ok(/clean\(item\.assignee_id\) && normalizeTeam\(item\.team\) !== "video"/.test(gateway),
+  'a graphics override naming a person is still refused — that team has one default designer, so there is nothing to choose');
+ok(/normalizeTeam\(item\.team\) !== "video" && normalizeTeam\(item\.team\) !== "graphics"/.test(gateway),
+  '"Not assigned" (unassigned: true) is accepted for graphics as well as video (30 Nov 2026)');
 ok(/await assertEligibleAssignee\(supabase, requestedByTeam\[team\], team, nativeEpochByTeam\[team\]\)/.test(gateway),
   'a chosen editor goes through the same eligibility check as every other assignee write');
 ok(/intake_assignee_override_conflict/.test(gateway),
