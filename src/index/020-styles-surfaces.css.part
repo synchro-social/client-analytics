@@ -1159,7 +1159,7 @@
            tub, anchored bottom-left. Sits over the gradient padding so it
            doesn't change the card's height or width. Muted by default;
            click colours an icon in to mark the post is going there. */
-        .cal-card-platforms { position: absolute; left: 8px; top: 38px; z-index: 3; display: flex; flex-direction: column; gap: 3px; padding: 0; }
+        .cal-card-platforms { position: absolute; left: 8px; top: 38px; z-index: 3; display: flex; flex-direction: column; flex-wrap: wrap; gap: 3px; padding: 0; max-height: 92px; align-content: flex-start; }
         .cal-card-platform-btn { width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--sv-bg-rgba-255-255-255-0_78); box-shadow: 0 1px 3px var(--sv-shadow-rgba-0-0-0-0_18); color: var(--sv-fg-555); padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: color 0.12s, background 0.12s, transform 0.08s, opacity 0.12s; opacity: 0.78; }
         .cal-card-platform-btn svg { width: 12px; height: 12px; display: block; }
         .cal-card-platform-btn:hover:not(:disabled) { color: var(--text-primary); opacity: 1; }
@@ -1627,9 +1627,9 @@
         .cal-card-selected .cal-card-select-check { background: var(--sv-bg-2563eb); border-color: var(--sv-border-fff); color: var(--sv-fg-fff);
             box-shadow: 0 6px 16px var(--sv-shadow-rgba-37-99-235-0_42), 0 0 0 3px var(--sv-shadow-fff); }
         .cal-select-bar { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 80;
-            display: flex; align-items: center; gap: 12px; padding: 9px 11px 9px 18px; background: var(--text-primary);
+            display: flex; align-items: center; gap: 12px; padding: 9px 11px 9px 18px; background: var(--toast-bg);
             border-radius: 13px; box-shadow: 0 10px 30px var(--sv-shadow-rgba-0-0-0-0_32); }
-        .cal-select-count { color: var(--white); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+        .cal-select-count { color: var(--toast-color); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
         .cal-select-bar button { font-family: inherit; font-size: 0.78rem; font-weight: 700; border: 0;
             border-radius: 8px; cursor: pointer; padding: 8px 15px; }
         .cal-select-archive { background: var(--err-solid-bg); color: var(--err-solid-fg); }
@@ -3515,14 +3515,14 @@
         html.sv-staff-phone .cal-cap-redo-open svg { width: 20px; height: 20px; }
         html.sv-staff-phone .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-right: 9px; }
 
-        .cal-bulk-cap-bar { position: fixed; bottom: 24px; right: 24px; z-index: 320; background: var(--text-primary); color: var(--white); padding: 10px 14px; border-radius: 12px; box-shadow: 0 8px 26px var(--sv-shadow-rgba-0-0-0-0_22); font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0s linear 0.2s; }
+        .cal-bulk-cap-bar { position: fixed; bottom: 24px; right: 24px; z-index: 320; background: var(--toast-bg); color: var(--toast-color); padding: 10px 14px; border-radius: 12px; box-shadow: 0 8px 26px var(--sv-shadow-rgba-0-0-0-0_22); font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0s linear 0.2s; }
         .cal-bulk-cap-bar.is-active { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0s linear 0s; }
         /* Inner text span is a flex row so the inline spinner sits at a
            comfortable distance from the "G" of "Generating…". Without this
            the spinner is rendered as inline-block with zero word-spacing
            and visually crashes into the first letter. */
         .cal-bulk-cap-bar [data-bulk-cap-text] { display: inline-flex; align-items: center; gap: 8px; }
-        .cal-bulk-cap-bar .cal-bulk-cap-cancel { background: var(--sv-bg-rgba-255-255-255-0_15); color: var(--white); border: none; border-radius: 7px; padding: 4px 9px; font-family: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+        .cal-bulk-cap-bar .cal-bulk-cap-cancel { background: var(--sv-bg-rgba-255-255-255-0_15); color: var(--toast-color); border: none; border-radius: 7px; padding: 4px 9px; font-family: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
         .cal-bulk-cap-bar .cal-bulk-cap-cancel:hover { background: var(--sv-bg-rgba-255-255-255-0_25); }
         .cal-bulk-cap-bar .cal-bulk-cap-spin { display: inline-block; width: 12px; height: 12px; border: 1.8px solid var(--sv-border-rgba-255-255-255-0_3); border-top-color: var(--sv-border-fff); border-radius: 50%; animation: cal-cap-spin var(--sv-spin-dur) linear infinite; }
 
