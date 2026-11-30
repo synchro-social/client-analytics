@@ -2051,6 +2051,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-strip-drag-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; a bare page with the real strip drag functions, no backend, no hosted credentials. Hovering the gap between two cards proposes the slot at once, a release in a gap is a drop, Escape restores the order without a redraw, and the edge scroll moves the strip at a steady pace.",
+      "reproduce": "node test/calendar-strip-drag-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-sheet-full-width-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

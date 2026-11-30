@@ -3130,6 +3130,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         if (strip.dataset.dropWired === '1') return;
         strip.dataset.dropWired = '1';
+        _calWireDragPlacement(strip);
         strip.addEventListener('drop', () => {
             // Reordering the Sheet is SMM-always / client-only-in-collab. It is NOT the Month and Week day drag
             // (_calCanDragCards, staff only since 2026-10-18): the Sheet reorder is a separate, earlier decision, so
@@ -3199,55 +3200,112 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             persistCalReorder(moved, prevOrder);
         });
     }
-    /* Auto-scroll the organizer strip while dragging a card. The browser's
-       native edge-scroll fires only when the pointer is within ~15px of the
-       viewport edge, which is unusably narrow and easy to miss. We use a
-       generous ~110px zone measured against the strip itself and accelerate
-       toward the edge so a card can be moved across a long strip in one go. */
+    /* Where the dragged card goes, decided on the STRIP, not on each card. The old rule lived on the
+       cards only, so hovering the gap between two cards (or the strip's padding) proposed nothing and a
+       release there counted as "no drop" and put everything back. Now any pointer position inside the
+       strip maps to a slot: the card goes before the first other card whose middle is past the pointer.
+       One move per animation frame, and only when the slot really changed, so a fast pointer costs no
+       more than a slow one. Works along the row, or down a stacked column when the cards stack. */
+    let _calDragPlace = null;   // { x, y, raf }
+    function _calDragSlot(strip, dragging, x, y) {
+        const others = Array.from(strip.children).filter(c => c !== dragging && c.classList && c.classList.contains('cal-card'));
+        if (!others.length) return null;
+        const first = others[0].getBoundingClientRect();
+        const second = others[1] ? others[1].getBoundingClientRect() : null;
+        const vertical = !!second && Math.abs(second.top - first.top) > first.height * 0.5 && Math.abs(second.left - first.left) < first.width * 0.5;
+        for (const c of others) {
+            const r = c.getBoundingClientRect();
+            if (vertical ? y < r.top + r.height / 2 : x < r.left + r.width / 2) return c;
+        }
+        return 'end';
+    }
+    function _calPlaceDragged(strip) {
+        const st = _calDragPlace;
+        if (!st) return;
+        st.raf = null;
+        const dragging = strip.querySelector('.cal-card.dragging');
+        if (!dragging) return;
+        const slot = _calDragSlot(strip, dragging, st.x, st.y);
+        if (slot == null) return;
+        if (slot === 'end') {
+            const last = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card')).pop();
+            if (last && last !== dragging) strip.insertBefore(dragging, last.nextSibling);
+        } else if (dragging.nextElementSibling !== slot) {
+            strip.insertBefore(dragging, slot);
+        }
+    }
+    function _calWireDragPlacement(strip) {
+        strip.addEventListener('dragover', (e) => {
+            if (!strip.querySelector('.cal-card.dragging')) return;
+            // Allow the drop everywhere in the strip, so a release in a gap is a drop and not a cancel.
+            e.preventDefault();
+            try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+            if (!_calDragPlace) _calDragPlace = { x: 0, y: 0, raf: null };
+            _calDragPlace.x = e.clientX; _calDragPlace.y = e.clientY;
+            if (_calDragPlace.raf == null) _calDragPlace.raf = requestAnimationFrame(() => _calPlaceDragged(strip));
+        });
+    }
+    /* Auto-scroll the organizer strip while dragging a card. The browser's native edge-scroll fires only
+       when the pointer is within ~15px of the viewport edge, which is unusably narrow, so the strip has
+       its own hot zone (~110px at each end). Speed is in pixels per SECOND and scales with how deep the
+       pointer is in the zone (a gentle floor at the inner edge, a firm top speed at the very end), so it
+       no longer depends on how many frames the page manages: the old per-frame step crawled whenever a
+       frame was slow and raced when frames were fast ("super fast, then super slow", 30 Nov). The card is
+       re-placed after every scroll step, because the cards slide under a still pointer. */
     function _calWireDragEdgeScroll(strip) {
         if (!strip || strip.dataset.dragScrollWired === '1') return;
         strip.dataset.dragScrollWired = '1';
         const EDGE_PX = 110;          // width of the hot zone at each end
-        const MAX_SPEED = 28;         // pixels per frame at the very edge
+        const MIN_SPEED = 160;        // px per second at the inner edge of the zone
+        const MAX_SPEED = 1100;       // px per second at the very end
         let lastClientX = null;
+        let lastClientY = 0;
         let active = false;
         let rafId = null;
-        const tick = () => {
+        let lastT = 0;
+        const speedFor = depth => MIN_SPEED + (MAX_SPEED - MIN_SPEED) * Math.pow(Math.max(0, Math.min(1, depth)), 1.6);
+        const tick = (t) => {
             rafId = null;
             if (!active || lastClientX == null) return;
             const max = strip.scrollWidth - strip.clientWidth;
             if (max <= 0) { active = false; return; }
+            const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016);
+            lastT = t;
             const rect = strip.getBoundingClientRect();
             const fromLeft = lastClientX - rect.left;
             const fromRight = rect.right - lastClientX;
             let delta = 0;
-            if (fromLeft < EDGE_PX && fromLeft > -EDGE_PX) {
-                delta = -MAX_SPEED * Math.max(0, Math.min(1, (EDGE_PX - fromLeft) / EDGE_PX));
-            } else if (fromRight < EDGE_PX && fromRight > -EDGE_PX) {
-                delta = MAX_SPEED * Math.max(0, Math.min(1, (EDGE_PX - fromRight) / EDGE_PX));
-            }
+            if (fromLeft < EDGE_PX && fromLeft > -EDGE_PX) delta = -speedFor((EDGE_PX - fromLeft) / EDGE_PX) * dt;
+            else if (fromRight < EDGE_PX && fromRight > -EDGE_PX) delta = speedFor((EDGE_PX - fromRight) / EDGE_PX) * dt;
             if (delta !== 0) {
                 const next = Math.max(0, Math.min(max, strip.scrollLeft + delta));
-                if (next !== strip.scrollLeft) strip.scrollLeft = next;
+                if (next !== strip.scrollLeft) {
+                    strip.scrollLeft = next;
+                    if (!_calDragPlace) _calDragPlace = { x: lastClientX, y: lastClientY, raf: null };
+                    _calDragPlace.x = lastClientX; _calDragPlace.y = lastClientY;
+                    _calPlaceDragged(strip);
+                }
                 rafId = requestAnimationFrame(tick);
             } else {
                 active = false;
             }
         };
         const onDragOver = (e) => {
-            // Only kick in while a card is being dragged — preventDefault on
-            // the card / strip dragover already happens in the card handler.
             if (!strip.querySelector('.cal-card.dragging')) return;
-            lastClientX = e.clientX;
-            if (!active) { active = true; if (rafId == null) rafId = requestAnimationFrame(tick); }
+            lastClientX = e.clientX; lastClientY = e.clientY;
+            if (!active) { active = true; lastT = 0; if (rafId == null) rafId = requestAnimationFrame(tick); }
         };
-        const stop = () => { active = false; lastClientX = null; if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; } };
+        const stop = () => {
+            active = false; lastClientX = null; lastT = 0;
+            if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
+            if (_calDragPlace && _calDragPlace.raf != null) { cancelAnimationFrame(_calDragPlace.raf); }
+            _calDragPlace = null;
+        };
         strip.addEventListener('dragover', onDragOver);
         strip.addEventListener('drop', stop);
         strip.addEventListener('dragleave', (e) => {
-            // Only stop when the pointer actually leaves the strip — dragleave
-            // fires for child elements too, so check relatedTarget.
-            if (!e.relatedTarget || !strip.contains(e.relatedTarget)) stop();
+            // Only stop when the pointer actually leaves the strip: dragleave fires for child elements too.
+            if (!e.relatedTarget || !strip.contains(e.relatedTarget)) { active = false; lastClientX = null; }
         });
         document.addEventListener('dragend', stop);
     }
@@ -3306,27 +3364,39 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         card.addEventListener('dragstart', (e) => {
             if (e.target.closest('input, textarea, select, button')) { e.preventDefault(); return; }
             e.dataTransfer.effectAllowed = 'move';
+            // The order on screen before this drag, so a cancelled drag can put the cards back without a redraw.
+            card._calDragOrigin = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card')).map(c => c.dataset.pid);
+            card._calDragDropped = false;
             card.classList.add('dragging');
         });
+        // A drop on the strip is a real drop; remember it before dragend asks.
+        strip.addEventListener('drop', () => { card._calDragDropped = true; }, { capture: true });
         card.addEventListener('dragend', (e) => {
             card.classList.remove('dragging');
-            /* A drag that ended with no drop (Escape, or released outside the
-               strip) saved nothing, but the cards had already been moved on
-               screen as the pointer passed over them and nothing put them
-               back. The strip showed an order that did not exist, and the next
-               real drop read the order from the screen and saved the abandoned
-               move with it. Redraw from what is actually stored. */
-            if (e && e.dataTransfer && e.dataTransfer.dropEffect === 'none') {
+            /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
+               had already been moved on screen as the pointer passed over them. Put them back in the order they
+               had when the drag began: by moving the existing cards, not by redrawing the whole board (the redraw
+               is what kept the board busy for seconds after a cancelled drag). Falls back to a redraw only if the
+               recorded order no longer matches the cards on screen. */
+            const noDrop = !card._calDragDropped && (!e || !e.dataTransfer || e.dataTransfer.dropEffect === 'none');
+            if (!noDrop) return;
+            const origin = card._calDragOrigin || [];
+            const byPid = new Map(Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).map(c => [c.dataset.pid, c]));
+            if (origin.length && origin.length === byPid.size && origin.every(id => byPid.has(id))) {
+                // Walk back to front: the last card stays where it is, and each earlier card goes just before the one after it.
+                let ref = byPid.get(origin[origin.length - 1]);
+                // The last card of the original order must also end up after every other card.
+                const lastCard = ref;
+                const tail = Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).pop();
+                if (tail && tail !== lastCard) strip.insertBefore(lastCard, tail.nextSibling);
+                for (let i = origin.length - 2; i >= 0; i--) {
+                    const el = byPid.get(origin[i]);
+                    if (el.nextElementSibling !== ref) strip.insertBefore(el, ref);
+                    ref = el;
+                }
+            } else {
                 try { _calRenderBody({ preserveScroll: true }); } catch (err) {}
             }
-        });
-        card.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            const dragging = strip.querySelector('.cal-card.dragging');
-            if (!dragging || dragging === card) return;
-            const rect = card.getBoundingClientRect();
-            const after = (e.clientX - rect.left) > rect.width / 2;
-            strip.insertBefore(dragging, after ? card.nextSibling : card);
         });
     }
     let _calReorderInFlight = false;
