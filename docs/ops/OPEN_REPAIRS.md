@@ -37793,3 +37793,8 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Cause:** the `brain` `folders` lookup walks a client's batches newest first and keeps only batches that have a saved delivery or footage folder. One active client has 14 batches and one saved Frame folder, so every card shows that one. Nothing fills a batch's folder automatically.
 - **Fix (browser only):** the Files menu names the batch next to the folder ("Batch name, date") and Templates says batches with no saved folder are skipped. The `brain` function was not touched (another lane has a held change there).
 - **Still open:** filling the folders (saving a card's Frame folder to its batch) needs a decision on who owns it; a per-card folder needs the lookup to report the newest batch even when it has none.
+## 773. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Calendar: the multi-select bar is readable in dark mode, platform tags no longer run down the card
+
+- **Seen (huddle, 30 Nov):** in dark mode the select bar went near white while its labels stayed white ("Color:", Mark posted, Done); with many platforms on, the tag column ran 140 to 180 px down the card over the controls.
+- **Fix:** the select bar and the bulk caption bar use the toast surface (dark in both themes) with the toast text colour; the platform column wraps into a second column after four tags (max height 92 px).
+- **Proof:** `dark-contrast` (1038 checks), `no-hardcoded-colors`. Not screenshotted on the live page.
