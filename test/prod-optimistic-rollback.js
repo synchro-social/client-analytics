@@ -106,7 +106,7 @@ const stillOurs = new Function(lift('_prodOptimisticStillOurs') + '\nreturn _pro
 }
 
 // --- the call site actually uses it ------------------------------------------
-ok(/if \(!_prodOptimisticStillOurs\(entry\)\) return;/.test(INDEX),
+ok(/!_prodOptimisticStillOurs\(entry\)\) return false;/.test(INDEX),
   'the rollback loop consults the guard before restoring anything');
 
 /* --- the SAME-VALUE conflict, which the field-only guard could not see -------

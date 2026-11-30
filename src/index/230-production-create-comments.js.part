@@ -709,52 +709,53 @@ import {
                 _prodState.adapter = null;
                 _prodRender();
             }
-            try {
-                for (const issue of issues) {
-                    /* null means an earlier change to this same field on this
-                       issue is still saving, so nothing was sent. Counting it
-                       as written toasted "Status updated" for a value the
-                       server never saw, and the first change's receipt then
-                       put the old value back. Same answer as the rename path
-                       (_prodCommitTitle): say so, and let the catch below put
-                       the row back to what is actually being saved. */
+            /* Every selected issue gets its own try. A bulk change used to stop at the first
+               refusal and snap every later row back, so "Unassigned" on three cards changed one
+               and the other two reverted (reported 2026-11-30). Now a refused or held issue is
+               rolled back alone, the rest are still sent, and the toast says how many landed. */
+            const rollBackEntry = entry => {
+                /* Only roll back a row that still holds exactly what we optimistically wrote.
+                 * A 409 write_conflict carries the authoritative row, and _prodGatewayWrite applies
+                 * it through _prodApplyGatewayRow BEFORE it throws. Rolling that back would discard
+                 * the reload the toast is telling the reader about, and leave the OLD local value on
+                 * the SERVER's updated_at, a pair that fails its own CAS forever. If the field no
+                 * longer matches our patch, something newer than us owns it; leave it alone. */
+                if (!entry || !_prodOptimisticStillOurs(entry)) return false;
+                Object.assign(entry.row, entry.before);
+                return true;
+            };
+            const failed = [];
+            for (let n = 0; n < issues.length; n++) {
+                const issue = issues[n];
+                try {
+                    /* null means an earlier change to this same field on this issue is still
+                       saving, so nothing was sent. Counting it as written toasted "Status updated"
+                       for a value the server never saw. */
                     const receipt = await _prodGatewayWrite(issue, operation, fieldsFor());
                     if (!receipt) throw Object.assign(new Error('write_pending'), { code: 'write_pending' });
                     completed++;
+                } catch (error) {
+                    const pendingOnly = !!error && error.code === 'write_pending';
+                    // OPEN_REPAIRS 101: leave a server record of the refusal (no UI).
+                    // A change held back by this tab's own in-flight write was never sent, so it is not one.
+                    if (!pendingOnly) _writeUiRecordFailure('production', kind, error, { id: String(issue && issue.id || '') });
+                    failed.push({ issue, error, pendingOnly });
+                    if (rollBackEntry(optimistic[n])) { _prodState.adapter = null; _prodRender(); }
                 }
+            }
+            if (!failed.length) {
                 _prodToast(completed > 1 ? completed + ' issues updated' : (kind === 'status' ? 'Status updated' : kind === 'assign' ? 'Assignee updated' : 'Due date updated'));
-            } catch (error) {
-                const pendingOnly = !!error && error.code === 'write_pending';
-                // OPEN_REPAIRS 101: leave a server record of the refusal (no UI).
-                // A change held back by this tab's own in-flight write was never sent, so it is not one.
-                if (!pendingOnly) _writeUiRecordFailure('production', kind, error, { id: String(issues[completed] && issues[completed].id || '') });
-                let rolledBack = false;
-                optimistic.slice(completed).forEach(entry => {
-                    if (!entry) return;
-                    /* Only roll back a row that still holds exactly what we
-                     * optimistically wrote.
-                     *
-                     * A 409 write_conflict carries the authoritative row, and
-                     * _prodGatewayWrite applies it through _prodApplyGatewayRow
-                     * BEFORE it throws. Rolling that back would discard the
-                     * reload the toast is simultaneously telling the reader
-                     * about, and leave the OLD local status sitting on the
-                     * SERVER's updated_at -- a pair that then fails its own CAS
-                     * forever, so the retry the toast asks for can never
-                     * succeed. If the field no longer matches our patch,
-                     * something newer than us owns it; leave it alone. */
-                    if (!_prodOptimisticStillOurs(entry)) return;
-                    Object.assign(entry.row, entry.before);
-                    rolledBack = true;
-                });
-                if (rolledBack) {
-                    _prodState.adapter = null;
-                    _prodRender();
-                }
-                const current = issues[Math.min(completed, issues.length - 1)];
-                _prodToast(pendingOnly
+            } else if (issues.length === 1) {
+                const only = failed[0];
+                _prodToast(only.pendingOnly
                     ? 'Another change to this sub-issue is still saving. Try again in a moment.'
-                    : _prodWriteErrorText(error, current, operation));
+                    : _prodWriteErrorText(only.error, only.issue, operation));
+            } else {
+                const first = failed[0];
+                _prodToast(completed + ' of ' + issues.length + ' updated, ' + failed.length + ' not changed. '
+                    + (first.pendingOnly
+                        ? 'Another change to the same card is still saving; try those again in a moment.'
+                        : _prodWriteErrorText(first.error, first.issue, operation)));
             }
         }
         function _prodLabelColorStyle(label) {

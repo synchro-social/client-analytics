@@ -1944,6 +1944,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             CAL_WHOLE_CARD_STATUS_FIELDS.forEach(k => { if (k in edits) ownStatus[k] = edits[k]; });
             const ownView = Object.assign({}, post, ownStatus);
             if (_writeUiApplyOverallStatus('calendar', ownView, edits, wasNewRow, true)) ownStatus.status = ownView.status;
+            /* A bucket that carries only an overall `status` (a trailing flush or a journal
+               replay queued while the Production bridge was moving the same card) was
+               sending that stale value as is: live 2026-11-30 a Set all to Posted was undone
+               1.6 s after it landed by a second save holding the overall the bridge had just
+               computed from a caption that had not moved yet. The overall is only ever
+               derived from the parts, so derive it here too, from the statuses this save means. */
+            else if ('status' in edits && !wasNewRow) {
+                ownView.status = computeOverallStatus(ownView);
+                edits.status = ownView.status;
+                ownStatus.status = ownView.status;
+            }
             // Build the payload. v1 (and any brand-new row, regardless of
             // flag) sends the whole card. v2 sends a FIELD-LEVEL PATCH — only
             // the columns this edit touched — which is exactly what the upsert
@@ -2025,6 +2036,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 }
                 for (const k of CAL_WHOLE_CARD_STATUS_FIELDS) {
                     if (k in wirePost) wirePost[k] = ownStatus[k];
+                }
+                /* Same rule for the order and the date: this tab's copy can hold an older
+                   order than the one a reorder saved since (a reorder does stamp the row's
+                   updated_at, so the newer-wins merge can keep the older local order), and
+                   sending it whole put an old order back after a status change (25 Nov, one
+                   client, a dozen cards). A reorder or a move sends its own field in `edits`. */
+                if (!wasNewRow) {
+                    for (const k of ['order_index', 'scheduled_date']) {
+                        if (!(k in edits)) delete wirePost[k];
+                    }
                 }
             }
             // comments_base_at = the sheet's updated_at this browser last saw.
