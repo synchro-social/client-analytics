@@ -3132,6 +3132,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         strip.dataset.dropWired = '1';
         _calWireDragPlacement(strip);
         strip.addEventListener('drop', () => {
+            _calDragDropped = true;
             // Reordering the Sheet is SMM-always / client-only-in-collab. It is NOT the Month and Week day drag
             // (_calCanDragCards, staff only since 2026-10-18): the Sheet reorder is a separate, earlier decision, so
             // it keeps its own gate (review of #2208: gating it on _calCanDragCards stopped a client's reorder saving).
@@ -3207,6 +3208,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
        One move per animation frame, and only when the slot really changed, so a fast pointer costs no
        more than a slow one. Works along the row, or down a stacked column when the cards stack. */
     let _calDragPlace = null;   // { x, y, raf }
+    let _calDragDropped = false; // a drop landed on the strip during this drag (set once, in the strip's drop wiring)
     function _calDragSlot(strip, dragging, x, y) {
         const others = Array.from(strip.children).filter(c => c !== dragging && c.classList && c.classList.contains('cal-card'));
         if (!others.length) return null;
@@ -3366,11 +3368,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             e.dataTransfer.effectAllowed = 'move';
             // The order on screen before this drag, so a cancelled drag can put the cards back without a redraw.
             card._calDragOrigin = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card')).map(c => c.dataset.pid);
-            card._calDragDropped = false;
+            _calDragDropped = false;
             card.classList.add('dragging');
         });
-        // A drop on the strip is a real drop; remember it before dragend asks.
-        strip.addEventListener('drop', () => { card._calDragDropped = true; }, { capture: true });
         card.addEventListener('dragend', (e) => {
             card.classList.remove('dragging');
             /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
@@ -3378,7 +3378,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                had when the drag began: by moving the existing cards, not by redrawing the whole board (the redraw
                is what kept the board busy for seconds after a cancelled drag). Falls back to a redraw only if the
                recorded order no longer matches the cards on screen. */
-            const noDrop = !card._calDragDropped && (!e || !e.dataTransfer || e.dataTransfer.dropEffect === 'none');
+            const noDrop = !_calDragDropped && (!e || !e.dataTransfer || e.dataTransfer.dropEffect === 'none');
             if (!noDrop) return;
             const origin = card._calDragOrigin || [];
             const byPid = new Map(Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).map(c => [c.dataset.pid, c]));

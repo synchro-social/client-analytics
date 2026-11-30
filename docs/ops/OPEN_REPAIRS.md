@@ -37812,7 +37812,7 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Fix:** `_kasperPersistCache` now frees every rebuildable cache (including the per-client Calendar and Samples displays) and, if there is still no room, keeps only the cards that must stay (an unsaved decision, a repair, a draft, an unacted alert) and drops the history, before it returns false. Test `test/kasper-cache-slim-persist.js`.
 - **Not proven / still open:** the existing browser test `repair-checkpoint-browser.js` needs Firefox, which this sandbox lacks, so it ran in CI only. What fills the store beyond these caches is unmeasured. Kasper clearing the site data once also helps; the Save problems page (admin) shows store fill per report.
 
-## 774. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Calendar Sheet: dragging a card to reorder feels immediate
+## 775. [2026-11-30 UTC, BUILT, MR OPEN on GitLab (thread "Fix Carolina huddle SyncView bugs")] Calendar Sheet: dragging a card to reorder feels immediate
 
 - **Seen (huddle, owner, 30 Nov):** hovering between two cards took a while to show the new spot; the edge scroll raced then crawled; Escape did nothing; after letting go the card kept moving for seconds; the order sometimes lagged or was lost.
 - **Cause:** (1) the only hover handler lived on the cards, so the gap between two cards proposed nothing, and a release in a gap was "no drop" and redrew everything. (2) the edge scroll moved a fixed number of pixels per frame, so its speed followed the page's frame rate. (3) a cancelled drag redrew the whole board to put cards back.

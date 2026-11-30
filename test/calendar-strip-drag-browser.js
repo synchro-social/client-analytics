@@ -19,10 +19,10 @@ const html = `<!doctype html><style>
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1000, height: 400 } });
   await page.setContent(html);
-  await page.evaluate(`let _calDragPlace = null; const _calRenderBody = () => { window.__redraws = (window.__redraws||0)+1; };
+  await page.evaluate(`let _calDragPlace = null; let _calDragDropped = false; const _calRenderBody = () => { window.__redraws = (window.__redraws||0)+1; };
     ${fns}
     const strip = document.getElementById('calStrip');
-    window.__drops = 0; strip.addEventListener('drop', () => { window.__drops++; });
+    window.__drops = 0; strip.addEventListener('drop', () => { _calDragDropped = true; window.__drops++; });
     _calWireDragPlacement(strip); _calWireDragEdgeScroll(strip);
     strip.querySelectorAll('.cal-card').forEach(_calWireDragOnCard);
     window.order = () => Array.from(strip.children).map(c => c.dataset.pid).join('');`);
