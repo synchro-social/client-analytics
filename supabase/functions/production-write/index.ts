@@ -6545,8 +6545,10 @@ async function handleIntakeCreate(
     }
     // "Not assigned" (owner 2026-10-23): a VIDEO item may ask for nobody,
     // spelled exactly `unassigned: true`, and never beside a named editor.
+    // Graphics may too (30 Nov 2026), so a new batch can leave the designer open.
     if (item.unassigned !== undefined
-        && (item.unassigned !== true || normalizeTeam(item.team) !== "video")) {
+        && (item.unassigned !== true
+            || (normalizeTeam(item.team) !== "video" && normalizeTeam(item.team) !== "graphics"))) {
       throw new GatewayError(400, "intake_assignee_override_not_allowed", { item_index: index });
     }
     if (item.unassigned === true && clean(item.assignee_id)) {

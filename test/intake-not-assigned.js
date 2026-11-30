@@ -51,8 +51,10 @@ function shape(item) {
 assert.doesNotThrow(() => shape({ team: 'video', unassigned: true }));
 assert.doesNotThrow(() => shape({ team: 'video' }));
 pass('a video item may say unassigned: true, and an item that says nothing is unchanged');
+assert.doesNotThrow(() => shape({ team: 'graphics', unassigned: true }));
+pass('a graphics item may say unassigned: true too (30 Nov 2026)');
 for (const [label, item, code] of [
-  ['graphics', { team: 'graphics', unassigned: true }, 'intake_assignee_override_not_allowed'],
+  ['an unknown team', { team: 'audio', unassigned: true }, 'intake_assignee_override_not_allowed'],
   ['false', { team: 'video', unassigned: false }, 'intake_assignee_override_not_allowed'],
   ['string', { team: 'video', unassigned: 'yes' }, 'intake_assignee_override_not_allowed'],
   ['beside an editor', { team: 'video', unassigned: true, assignee_id: 'ed-1' }, 'intake_assignee_override_conflict'],
@@ -133,3 +135,13 @@ const row = (assignee, extra = {}) => ({ id: 'del-' + Math.random(), team: 'vide
 
   console.log(JSON.stringify({ suite: 'intake-not-assigned', checks, status: 'PASS' }));
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+// ---- the dialog: the graphic designer can be left open (30 Nov 2026) --------
+{
+  const dialog = fs.readFileSync(path.join(__dirname, '..', 'src/index/180-calendar-native-post-media.js.part'), 'utf8');
+  const intake = fs.readFileSync(path.join(__dirname, '..', 'src/index/200-intake-data-startup.js.part'), 'utf8');
+  assert.ok(/designerPickerHtml = \(mode === 'thumbnail' \|\| mode === 'both'\)/.test(dialog), 'the designer picker shows for thumbnail work only');
+  assert.ok(/graphic_unassigned: true/.test(dialog), 'the choice is part of the idempotency signature');
+  assert.ok(/\.\.\.\(graphicUnassigned === true \? \{ unassigned: true \} : \{\}\)/.test(intake), 'only the graphics item carries unassigned: true');
+  pass('the dialog offers Not assigned for the graphic designer and sends it on the graphics item only');
+}

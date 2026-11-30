@@ -298,7 +298,8 @@ console.log('1) toggle first; new batch is the first, default card; the dropdown
       linear_parent_ids: { graphics: TEMPTING_PARENTS.graphics } }),
   ], [['bat-a', 4]]);
 
-  const modeBlock = html.slice(0, html.indexOf('aria-label="Choose a batch"'));
+  const modeEnd = html.indexOf('cal-native-editor-row');
+  const modeBlock = html.slice(0, modeEnd > 0 ? modeEnd : html.indexOf('aria-label="Choose a batch"'));
   ok(modeBlock.includes('class="cal-native-mode-toggle"')
     && [...modeBlock.matchAll(/<span>([^<]*)<\/span>/g)].map(m => m[1]).join('|') === 'Video + Thumbnail|Video only|Thumbnail only',
     'the post-shape toggle renders its three modes first');
