@@ -37819,3 +37819,7 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 - **Fix:** the strip itself decides the slot from the pointer (one move per frame, only when the slot changes, along a row or down a stacked column) and allows the drop everywhere inside it; edge scroll speed is in pixels per second, easing from a gentle floor to a firm top speed, and re-places the card after each step; a cancelled drag (Escape or release outside) puts the cards back by moving them, not redrawing.
 - **Not reproduced live:** the five-second lag after a drop was not measured in the real app; if it remains after this is live, record a performance trace of a drop.
 - **Proof:** `test/calendar-strip-drag-browser.js` (new, real Chromium drag), `calendar-reorder-smoothness`, `calendar-client-reorder-caption`.
+
+## 776. Frame viewer can name the folder a file sits in (30 Nov 2026)
+
+`frameio-view` has a new part `folder`: given a card's Frame link it answers with the project folder link the file sits in, so a batch with no saved delivery folder can be filled in. Nothing calls it yet. Saving the answer to the batch and a backfill of existing batches are separate steps. Test: `test/frameio-folder-lookup.js`.
