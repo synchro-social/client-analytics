@@ -317,7 +317,7 @@ function deps(f, over = {}) {
     eq(await named('/view/' + F4), F4, 'a file inside a shared folder plays that file, not the first video');
     eq(await named('/view/' + S3), F3, 'a version stack inside a shared folder plays its newest version');
     eq(await named('/view/' + S2), F2, 'a file on the second page of the share plays that file');
-    eq(await named('/view/' + F1_OLD), F1_OLD, 'an older version named by its own id plays that version');
+    eq(await named('/view/' + F1_OLD), F1, 'a link naming an older version in a stack plays the stack\'s newest version (a new version stacked later shows up)');
     eq(await named('/view/' + S1), F1, 'a top-level stack still plays its newest version');
     eq(await named('/view/' + GONE), 'file_not_in_share', 'a named file that is not in the share is refused, never swapped for another video');
     eq(await named(''), F1, 'a bare share (no file named) still plays its first video');
