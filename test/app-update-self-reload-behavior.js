@@ -226,6 +226,18 @@ ok(wouldLoseWork() === true,
   ok(wouldLoseWork() === true, 'every other open dialog still counts');
 }
 
+// --- 10. A save on its way is work (27 Nov: hidden tabs reloaded on a publish mid save) ---
+{
+  NODES = [];
+  ok(wouldLoseWork() === false, 'nothing open and no save running is clean');
+  windowStub.svCalSaveBusy = () => true;
+  ok(wouldLoseWork() === true, 'a Calendar card save on its way blocks the self-reload');
+  windowStub.svCalSaveBusy = () => false; windowStub.svReviewSaveBusy = () => true;
+  ok(wouldLoseWork() === true, 'so does a review board save on its way');
+  windowStub.svReviewSaveBusy = () => false;
+  ok(wouldLoseWork() === false, 'and once both finish the tab is clean again');
+}
+
 console.log(failures === 0
   ? '\nAll self-reload safety-condition checks passed.'
   : '\n' + failures + ' check(s) FAILED.');

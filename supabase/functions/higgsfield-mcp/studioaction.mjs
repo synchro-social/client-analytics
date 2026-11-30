@@ -13,10 +13,12 @@
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
 import { trialReels } from "./trialreels.mjs";
+import { requestTrials, trialRequests } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
+import { frameUploadTest } from "./frameuploadtest.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -76,6 +78,24 @@ export const STUDIO_ACTIONS = {
     },
     run: (deps, args) => trialReels(deps.trials(), args),
   },
+  request_trials: {
+    does: "Ask for trial reels of a video: the request goes into a queue and NOTHING is made yet; a later step makes the trial versions and sends the link. Test client only for now. Answers with the request id.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      video_link: "link to the finished video, starting with http or https (required)",
+      note: "anything the maker should know (optional, up to 500 characters)",
+      versions: "how many trial versions, 2 to 6 (optional, default 3)",
+    },
+    run: (deps, args) => requestTrials(deps.trialRequests(), args),
+  },
+  trial_requests: {
+    does: "List recent trial reel requests (newest first, up to 20) or show one by its id: status, client, video, who asked, result link or error. Read only.",
+    args: {
+      id: "one request's id from request_trials (optional)",
+      status: "only this status: queued, working, done, failed or cancelled (optional)",
+    },
+    run: (deps, args) => trialRequests(deps.trialRequests(), args),
+  },
   sound_bank: {
     does: "Search the team's Sound Bank (Google Sheet): finished film-score music, layers, risers and hits (Film Score), trending songs (Viral Songs) and sound effects (SFX), by feel, type, who it suits, energy, length. Use it BEFORE making AI music: it is free and usually better. Read only.",
     args: {
@@ -98,6 +118,11 @@ export const STUDIO_ACTIONS = {
       label: "the name shown in front of the comment (optional, default ALFRED)",
     },
     run: (deps, args) => frameComment(deps.frameWrite(), args),
+  },
+  frame_upload_test: {
+    does: "Frame.io write test, test client only: finds the test client's folder (CLIENTS > 2026 > the newest month folder holding it), makes a \"Connector test\" subfolder there (reused if it exists), puts one tiny text file in it and returns the folder link, or the exact reason it failed. Never deletes or renames anything. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the test client's name (required; any other client is refused)" },
+    run: (deps, args) => frameUploadTest(deps.frameWrite(), args),
   },
   make_music: {
     does: "Make a music track with ElevenLabs Music. Only when the person says yes: the Sound Bank (sound_bank action, free and usually better) comes first, then Music Bank. First call shows the card and changes nothing; call again with go: true after they say go. Tracks run 3 seconds to 5 minutes; a daily and monthly money guard for the whole team stops anyone using up a batch of credits. Returns a job_id: wait_for_job gives the MP3 link.",

@@ -611,3 +611,25 @@ Why: the Instagram check counted everyday words ("do", "rn", "np", "of course") 
 - Tested: five pinned runs with made-up profiles (executions 706313 to 706317), 84 offline cases as expected, and one live test through the real webhook (execution 706318, test email, utm_source test): pass, established, 3.0 s. Its log row is marked is_test; Meta was not told and no alert went out.
 - Full entry: the Ads lane's lead guard change file, "Update 25 Nov 2026 17:30 UTC".
 Undo: publish version `91692bc3` again.
+
+## 2026-11-29 /experts-who-teach landing page: Doctors Partial Lead Capture edited and published (two versions)
+
+Workflow: Sales Doctors Partial Lead Capture (`8nq6jGbpmCDZxnQz`)
+Version before: `1be64de0-be24-4ac0-8191-c07f9440ff6d`      Versions after: `7b2805fc-e88b-4a52-9e14-e0e812a76e33` (about 19:22 UTC), then `43d509a4-e56d-42de-81d9-b9b2344947ad` (about 19:27 UTC); both published
+Changed: a "Page Alias" code step in front of Authenticate and Normalize rewrites the page `/experts-who-teach` to `educators`, so the new page uses the educator calendar and wording, and flags `raw.page = experts-who-teach` in the stored lead. Second version: the stored lead keeps that flag for the recovery email. Other pages are unchanged.
+Why: Sidney's go (29 Nov 2026, 19:20 UTC) so leads from the new ad page book correctly.
+Tested: read-only review by the Ads lane (19:58 UTC). No live test lead; the first real lead from the page is the test (check `raw.page`).
+Undo: restore version `1be64de0-be24-4ac0-8191-c07f9440ff6d` in n8n (workflow history), then publish.
+
+## 2026-11-29 /experts-who-teach landing page: Instant Booking Link and Booking Recovery Dispatch edited and published
+
+Workflow: Sales Doctors Instant Booking Link (`cM3G9REliKpwicnR`)
+Version before: `871657b2-1d03-4938-a14f-d155522914d9`      Versions after: `55365905-d11e-4529-9835-e1fb73c6187a` (about 19:22 UTC), then `aa407bde-0381-461b-b4a1-bf78efb4f06f` (about 19:27 UTC); both published
+Changed: the same "Page Alias" step (`/experts-who-teach` is treated as `educators`; flag kept as `raw.page`). Other pages unchanged.
+
+Workflow: Booking Recovery Dispatch (`nQ4vnZ8bmG3E3Lor`)
+Version before: `24ae0b2b-07c5-49d3-9417-05f1f4c82f0d`      Version after: `384c5b0e-9228-4f39-9300-d976703b541d` (about 19:27 UTC, published)
+Changed: one line. The recovery email for leads with `raw.page = experts-who-teach` links back to `/experts-who-teach`; every other lead is unchanged (still `/doctors-who-teach` for educators from the old page).
+Why: Sidney's go (29 Nov 2026, 19:20 UTC) and his yes on the card at 19:23 UTC.
+Tested: no live test lead; the first real lead is the test.
+Undo: restore the "before" version of each workflow in n8n (workflow history), then publish.

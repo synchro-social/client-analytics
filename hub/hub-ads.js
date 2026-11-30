@@ -112,25 +112,70 @@
           return c && c[weekMon] != null ? c[weekMon] : 0;
         };
 
-        /* Weekly buckets for the chosen campaign, oldest first. */
-        AH.weeks = function (campaignId, n) {
-          var D = AH.data, rows = AH.forCampaign(campaignId), label = AH.resultLabel(campaignId);
-          var last = AH.lastCompleteWeek();
-          var out = [];
-          for (var i = n - 1; i >= 0; i--) {
-            var mon = AH.addDays(last, -7 * i);
-            var a = AH.sum(AH.inRange(rows, mon, AH.addDays(mon, 6)), label);
-            a.reach = AH.weekReach(campaignId, mon);
-            a.start = mon; a.end = AH.addDays(mon, 6);
-            out.push(a);
+        /* ---------- periods ---------- */
+        /* Every page has its own period (what the owner is looking at) and a matching "before" period for the arrows. */
+        AH.PRESETS = [['last_week', 'Last week'], ['this_week', 'This week so far'], ['last_7', 'Last 7 days'], ['last_14', 'Last 14 days'], ['last_28', 'Last 28 days'],
+          ['this_month', 'This month so far'], ['last_month', 'Last month'], ['last_90', 'Last 90 days'], ['all', 'All time'], ['custom', 'Custom dates']];
+        AH.yesterday = function () { return AH.addDays(AH.today(), -1); };
+        AH.range = function (page) {
+          var D = AH.data, P = AH.state.per[page] || { k: 'last_28' }, k = P.k, t = AH.today(), y = AH.yesterday(), from, to, prev = null, label;
+          var n = { last_7: 7, last_14: 14, last_28: 28, last_90: 90 }[k];
+          if (k === 'last_week') { from = AH.lastCompleteWeek(); to = AH.addDays(from, 6); prev = [AH.addDays(from, -7), AH.addDays(from, -1)]; }
+          else if (k === 'this_week') { from = AH.weekStart(t); to = y < from ? from : y; prev = [AH.addDays(from, -7), AH.addDays(from, -7 + AH.daysBetween(from, to))]; }
+          else if (n) { to = y; from = AH.addDays(y, -(n - 1)); }
+          else if (k === 'this_month') { from = AH.monthStart(t); to = y < from ? from : y; var pm = AH.toDate(from); pm.setUTCMonth(pm.getUTCMonth() - 1); var pf = AH.iso(pm); prev = [pf, AH.addDays(pf, AH.daysBetween(from, to))]; }
+          else if (k === 'last_month') { var e = AH.addDays(AH.monthStart(t), -1); from = AH.monthStart(e); to = e; var q = AH.toDate(from); q.setUTCMonth(q.getUTCMonth() - 1); var qf = AH.iso(q); prev = [qf, AH.addDays(from, -1)]; }
+          else if (k === 'all') { from = D.firstDate; to = D.lastDate > y ? D.lastDate : y; }
+          else { from = P.from || AH.addDays(y, -27); to = P.to || y; k = 'custom'; if (from > to) { var x = from; from = to; to = x; } }
+          var days = AH.daysBetween(from, to) + 1;
+          if (!prev && k !== 'all') prev = [AH.addDays(from, -days), AH.addDays(from, -1)];
+          var thin = !!prev && prev[1] < D.firstDate || !!prev && prev[0] < D.firstDate && AH.daysBetween(D.firstDate, prev[1]) < 0.7 * days;
+          if (thin) prev = null;
+          var preset = AH.PRESETS.filter(function (p) { return p[0] === k; })[0];
+          label = k === 'custom' || k === 'all' ? AH.short(from) + ' to ' + AH.short(to) + (k === 'all' ? ' (all time)' : '') : preset[1] + ', ' + AH.short(from) + ' to ' + (to.slice(5, 7) === from.slice(5, 7) ? +to.slice(8) : AH.short(to));
+          return { k: k, from: from, to: to, days: days, prev: prev, thin: thin, label: label };
+        };
+        AH.periodBar = function (page) {
+          var P = AH.state.per[page], R = AH.range(page);
+          var h = '<div class="ctrl periodbar"><label class="plabel" for="ahPeriod">Period</label><select id="ahPeriod" data-page="' + page + '">' + AH.PRESETS.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === R.k ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>';
+          if (R.k === 'custom') h += '<input type="date" id="ahDfrom" data-page="' + page + '" value="' + AH.esc(R.from) + '"> <input type="date" id="ahDto" data-page="' + page + '" value="' + AH.esc(R.to) + '">';
+          h += '<span class="pnote">' + (R.prev ? 'Arrows compare with ' + AH.short(R.prev[0]) + ' to ' + AH.short(R.prev[1]) : R.thin ? 'No arrows: we do not have a full earlier period to compare with' : 'No earlier period to compare with') + '</span></div>';
+          return h;
+        };
+        /* Unique reach exists only per full Monday to Sunday week, so a period reports the average of the full weeks inside it. */
+        AH.periodAgg = function (cid, from, to) {
+          var rows = AH.forCampaign(cid), label = AH.resultLabel(cid), a = AH.sum(AH.inRange(rows, from, to), label), D = AH.data;
+          a.reach = null; a.fImp = 0; a.fReach = 0; a.reachWeeks = 0;
+          var wsum = 0, mon = AH.weekStart(from); if (mon < from) mon = AH.addDays(mon, 7);
+          for (; AH.addDays(mon, 6) <= to; mon = AH.addDays(mon, 7)) {
+            var r = AH.weekReach(cid, mon);
+            if (r == null) continue;
+            wsum += r; a.reachWeeks++; a.fReach += r;
+            a.fImp += AH.sum(AH.inRange(rows, mon, AH.addDays(mon, 6)), null).impressions;
           }
-          // one campaign: do not draw the weeks before it started, keep at least four points
-          if (campaignId !== 'all') {
-            var first = 0; while (first < out.length && !out[first].spend) first++;
-            first = Math.min(Math.max(first - 1, 0), out.length - 4);
-            if (first > 0) out = out.slice(first);
-          }
+          if (a.reachWeeks) a.reach = Math.round(wsum / a.reachWeeks);
+          a.start = from; a.end = to;
+          return a;
+        };
+        AH.autoGran = function (days) { return days <= 35 ? 'day' : days <= 150 ? 'week' : 'month'; };
+        AH.granFor = function (R, weekOnly) { var g = AH.state.gran; if (weekOnly) return 'week'; if (!g || g === 'auto') g = AH.autoGran(R.days); if (g === 'day' && R.days > 120) g = 'week'; return g; };
+        AH.buckets = function (from, to, gran) {
+          var out = [], d;
+          if (gran === 'day') { for (d = from; d <= to; d = AH.addDays(d, 1)) out.push({ start: d, end: d, label: AH.short(d) }); }
+          else if (gran === 'week') { for (d = AH.weekStart(from); d <= to; d = AH.addDays(d, 7)) out.push({ start: d < from ? from : d, end: AH.addDays(d, 6) > to ? to : AH.addDays(d, 6), label: 'wk ' + AH.short(d), mon: d, full: d >= from && AH.addDays(d, 6) <= to }); }
+          else { for (d = AH.monthStart(from); d <= to; ) { var nx = AH.toDate(d); nx.setUTCMonth(nx.getUTCMonth() + 1); var nm = AH.iso(nx); out.push({ start: d < from ? from : d, end: AH.addDays(nm, -1) > to ? to : AH.addDays(nm, -1), label: AH.monthLabel(d) }); d = nm; } }
           return out;
+        };
+        /* One stat object per bucket across the period. */
+        AH.series = function (cid, R, gran) {
+          var rows = AH.forCampaign(cid), label = AH.resultLabel(cid);
+          return AH.buckets(R.from, R.to, gran).map(function (b) {
+            var a = AH.sum(AH.inRange(rows, b.start, b.end), label);
+            a.label = b.label; a.start = b.start; a.fImp = 0; a.fReach = 0;
+            a.reach = gran === 'week' && b.full ? AH.weekReach(cid, b.mon) : null;
+            if (a.reach != null) { a.fImp = a.impressions; a.fReach = a.reach; }
+            return a;
+          });
         };
         AH.lastCompleteWeek = function () {
           var mon = AH.weekStart(AH.today());
@@ -143,7 +188,7 @@
           cpc: function (a) { return AH.div(a.spend, a.link_clicks); },
           cpm: function (a) { return AH.div(a.spend * 1000, a.impressions); },
           cpr: function (a) { return AH.div(a.resSpend, a.results); },
-          freq: function (a) { return AH.div(a.impressions, a.reach); },
+          freq: function (a) { return a.fReach > 0 ? a.fImp / a.fReach : null; },
           hold: function (a) { return AH.div(a.thru * 100, a.plays); }
         };
         /* low: a drop is good news (shown green) */
@@ -228,7 +273,7 @@
         };
 
         /* Page renderers. Each returns an HTML string; app.js wires the clicks. */
-        AH.state = { page: 'insights',  campaign: 'all', tile: 'spend', gran: 'week', ana: { level: 'ad', range: 28, from: '', to: '', sort: 'spend', dir: -1 }, ads: { status: 'all', adset: 'all', never: false }, tip: {} };
+        AH.state = { page: 'insights',  campaign: 'all', tile: 'spend', gran: 'auto', per: { insights: { k: 'last_week' }, dashboard: { k: 'last_90' }, analysis: { k: 'last_28' }, ads: { k: 'all' } }, ana: { level: 'ad', sort: 'spend', dir: -1 }, ads: { status: 'all', adset: 'all', never: false, sort: 'new' }, tip: {} };
 
         AH.stamp = function () {
           var m = AH.data.meta, d = m.generated_at ? new Date(m.generated_at) : null;
@@ -242,6 +287,8 @@
           if (AH.reloadError) return '<div class="ah-notice">Could not reload just now, so this may be out of date. ' + AH.esc(AH.reloadError) + '</div>';
   if (m.refresh_failed) return '<div class="ah-notice">The last refresh failed, so this is the previous data. ' + AH.esc(m.refresh_error || '') + '</div>';
           if (!AH.data.daily.length) return '<div class="ah-notice soft">No ad data has been loaded yet.</div>';
+          var running = AH.data.entities.ads.some(function (a) { return AH.isActive(a.effective_status); });
+          if (!running && AH.data.lastDate < AH.addDays(AH.today(), -2)) return '<div class="ah-notice soft">No ads are running right now. The last day with spend was ' + AH.short(AH.data.lastDate) + ', so periods after that show zeros.</div>';
           var d = m.generated_at ? new Date(m.generated_at) : null;
           if (d && !isNaN(d) && (Date.now() - d.getTime()) / 36e5 > 12) return '<div class="ah-notice soft">These numbers were last refreshed ' + AH.esc(d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ', so the most recent days are missing.</div>';
           return '';
@@ -255,9 +302,8 @@
         };
 
         AH.chips = function () {
-          var D = AH.data, spent = {};
-          var since = AH.addDays(D.lastDate, -56);
-          D.daily.forEach(function (r) { if (r.date >= since && r.spend > 0) spent[r.campaign_id] = (spent[r.campaign_id] || 0) + r.spend; });
+          var D = AH.data, spent = {}, R = AH.range(AH.state.page);
+          D.daily.forEach(function (r) { if (r.date >= R.from && r.date <= R.to && r.spend > 0) spent[r.campaign_id] = (spent[r.campaign_id] || 0) + r.spend; });
           if (AH.state.campaign !== 'all' && D.campaigns[AH.state.campaign]) spent[AH.state.campaign] = spent[AH.state.campaign] || 0;
           var ids = Object.keys(spent).sort(function (a, b) { return (D.campaigns[b].created_time || '').localeCompare(D.campaigns[a].created_time || ''); });
           var h = '<div class="chips"><button class="chip all' + (AH.state.campaign === 'all' ? ' on' : '') + '" data-act="camp" data-id="all">All campaigns</button>';
@@ -276,47 +322,54 @@
         };
 
         /* ---------------- Insights ---------------- */
+        AH.granToggle = function () {
+          var g = AH.state.gran || 'auto', h = '<div class="toggle" title="How the chart is cut up">';
+          [['auto', 'Auto'], ['day', 'Day'], ['week', 'Week'], ['month', 'Month']].forEach(function (x) { h += '<button data-act="gran" data-g="' + x[0] + '" class="' + (g === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; });
+          return h + '</div>';
+        };
         AH.pageInsights = function () {
           var D = AH.data, S = AH.state, cid = S.campaign;
           var rows = AH.forCampaign(cid), label = AH.resultLabel(cid);
-          var wk = AH.lastCompleteWeek(), wkEnd = AH.addDays(wk, 6);
-          var wks = AH.weeks(cid, 13), cur = wks[wks.length - 1], prev = wks[wks.length - 2];
-          wk = cur.start; wkEnd = cur.end;
-          var title = 'Last week, ' + AH.short(cur.start) + ' to ' + (cur.end.slice(5, 7) === cur.start.slice(5, 7) ? +cur.end.slice(8) : AH.short(cur.end));
-          var tileKeys = ['spend', 'reach', 'link_clicks', 'ctr', 'cpc', 'results', 'cpr', 'freq'];
-          var h = AH.header('Insights', title, true);
-          h += '<div class="card"><div class="card-h"><span>' + AH.esc(title.replace('Last week,', 'Last week:')) + '</span>' + AH.infoBtn('insights') + '</div>';
-          h += AH.tipBox('insights', 'Each box is last week, Monday to Sunday, with the change compared to the week before. Green is good news, red is bad news. For costs, a drop is good. Click a box to chart it.');
+          var R = AH.range('insights');
+          var cur = AH.periodAgg(cid, R.from, R.to), prev = R.prev ? AH.periodAgg(cid, R.prev[0], R.prev[1]) : null;
+          var h = AH.header('Insights', R.label, true) + AH.periodBar('insights');
+          h += '<div class="card"><div class="card-h"><span>' + AH.esc(R.label) + '</span>' + AH.infoBtn('insights') + '</div>';
+          h += AH.tipBox('insights', 'Each box adds up the period you picked, with the change compared to the period right before it. Green is good news, red is bad news. For costs, a drop is good. Click a box to chart it.');
           h += '<div class="tiles">';
-          tileKeys.forEach(function (k) {
+          ['spend', 'reach', 'link_clicks', 'ctr', 'cpc', 'results', 'cpr', 'freq'].forEach(function (k) {
             var m = AH.metric(k), v = m.g(cur), note = '';
-            var empty = cur.days === 0 && k !== 'reach' && k !== 'freq';
+            var empty = cur.days === 0 && !m.weekOnly;
+            var name = m.l;
             if (k === 'results') note = AH.esc(label) + (cid === 'all' ? ' (biggest spend)' : '');
             if (k === 'cpr' && !AH.ok(v)) note = cur.results === 0 && cur.days > 0 ? 'No results yet' : '';
-            if (k === 'reach' && cur.reach == null) note = 'Weekly reach not loaded yet';
-            var d = (k === 'reach' || k === 'freq') && (cur.reach == null || prev.reach == null) ? null : AH.delta(m, cur, prev);
-            h += '<button class="tile' + (S.tile === k ? ' on' : '') + '" data-act="tile" data-id="' + k + '"><div class="l">' + m.l + '</div><div class="v">' + (empty ? AH.dash : m.f(v)) + '</div>' +
+            if (m.weekOnly) {
+              if (cur.reach == null) note = R.days < 7 ? 'Measured per full week, so not available for ' + R.days + ' days' : 'No full week with reach data in this period';
+              else if (cur.reachWeeks > 1) { note = 'Average over ' + cur.reachWeeks + ' full weeks'; if (k === 'reach') name = 'Reach per week'; }
+            }
+            var d = prev && (!m.weekOnly || (cur.reach != null && prev.reach != null)) ? AH.delta(m, cur, prev) : null;
+            h += '<button class="tile' + (S.tile === k ? ' on' : '') + '" data-act="tile" data-id="' + k + '"><div class="l">' + name + '</div><div class="v">' + (empty ? AH.dash : m.f(v)) + '</div>' +
               (d ? d : '') + (note ? '<div class="n">' + note + '</div>' : '') + '</button>';
           });
           h += '</div>';
-          var m = AH.metric(S.tile);
-          var series = [{ v: wks.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
+          var m = AH.metric(S.tile), gran = AH.granFor(R, m.weekOnly), ser = AH.series(cid, R, gran);
+          var series = [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
           var legend = '<span><i style="background:var(--ah-ink)"></i>' + m.l + '</span>';
           if (S.tile === 'spend') {
-            series.push({ v: wks.map(function (a) { return a.results; }), color: 'var(--ah-navy)', fmt: AH.int });
+            series.push({ v: ser.map(function (a) { return a.results; }), color: 'var(--ah-navy)', fmt: AH.int });
             legend += '<span><i style="background:var(--ah-navy)"></i>Results (own scale)</span>';
           }
-          h += '<div class="bigrow"><div class="big">' + m.f(m.g(cur)) + '</div><span class="chart-cap">' + AH.esc(m.l) + ' by week, ' + AH.esc(cid === 'all' ? 'all campaigns' : D.campaigns[cid].name) + '</span></div>';
-          h += '<div class="ah-chartwrap">' + AH.line({ labels: wks.map(function (a) { return 'wk ' + AH.short(a.start); }), series: series, aria: m.l + ' by week' }) + '</div>';
-          h += '<div class="chart-cap"><span>wk ' + AH.short(wks[0].start) + '</span><span>wk ' + AH.short(cur.start) + '</span></div><div class="legend">' + legend + '</div>';
-          h += '<p class="note">Weeks run Monday to Sunday. Results are what each campaign is built to get, as Meta counts them.</p></div>';
+          h += '<div class="bigrow"><div class="big">' + m.f(m.g(cur)) + '</div><span class="chart-cap">' + AH.esc(m.l) + ' by ' + gran + ', ' + AH.esc(cid === 'all' ? 'all campaigns' : D.campaigns[cid].name) + '</span></div>';
+          h += '<div class="ctrl" style="margin:0 0 4px">' + (m.weekOnly ? '' : AH.granToggle()) + '</div>';
+          h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: series, aria: m.l + ' by ' + gran }) + '</div>';
+          h += '<div class="chart-cap"><span>' + AH.esc(ser.length ? ser[0].label : '') + '</span><span>' + AH.esc(ser.length ? ser[ser.length - 1].label : '') + '</span></div><div class="legend">' + legend + '</div>';
+          h += '<p class="note">Weeks run Monday to Sunday. Results are what each campaign is built to get, as Meta counts them.' + (m.weekOnly ? ' Reach and frequency are counted per full week only.' : '') + '</p></div>';
 
           var byAd = {};
-          AH.inRange(rows, wk, wkEnd).forEach(function (r) { (byAd[r.ad_id] = byAd[r.ad_id] || []).push(r); });
+          AH.inRange(rows, R.from, R.to).forEach(function (r) { (byAd[r.ad_id] = byAd[r.ad_id] || []).push(r); });
           var list = Object.keys(byAd).map(function (id) { var ad = D.ads[id]; return { ad: ad, a: AH.sum(byAd[id], D.campaigns[ad.campaign_id].result_label) }; });
           list.sort(function (x, y) { return (y.a.results - x.a.results) || (y.a.spend - x.a.spend); });
-          h += '<div class="card"><div class="card-h"><span>Top ads, last week</span></div>';
-          if (!list.length) h += '<p class="note">No ad spent money last week.</p>';
+          h += '<div class="card"><div class="card-h"><span>Top ads in this period</span></div>';
+          if (!list.length) h += '<p class="note">No ad spent money in this period.</p>';
           list.slice(0, 8).forEach(function (o) {
             h += '<div class="top-ad" data-act="open" data-type="ad" data-id="' + o.ad.id + '" style="cursor:pointer">' + AH.thumb(o.ad) + '<div class="t"><div class="nm">' + AH.esc(o.ad.name) + '</div><div class="sub">' + AH.esc(D.adsets[o.ad.adset_id].name) + '</div></div><div class="m"><b>' + AH.money(o.a.spend) + '</b> spend<br>' + (o.a.results ? AH.int(o.a.results) + (o.a.results === 1 ? ' result · ' : ' results · ') + AH.money(AH.derived.cpr(o.a)) + ' each' : 'No results') + '<br>CTR ' + AH.pct(AH.derived.ctr(o.a)) + '</div></div>';
           });
@@ -325,44 +378,19 @@
         };
 
         /* ---------------- Dashboard ---------------- */
-        AH.series = function (cid, gran, label) {
-          var D = AH.data, rows = AH.forCampaign(cid), out = [];
-          if (gran === 'week') return AH.weeks(cid, 12).map(function (a) { a.label = 'wk ' + AH.short(a.start); return a; });
-          if (gran === 'day') {
-            for (var i = 29; i >= 0; i--) {
-              var d = AH.addDays(D.lastDate, -i), a = AH.sum(AH.inRange(rows, d, d), label);
-              a.start = d; a.label = AH.short(d); out.push(a);
-            }
-            return out;
-          }
-          var m = AH.monthStart(D.lastDate), months = [];
-          for (var j = 0; j < 6; j++) { months.unshift(m); var p = AH.toDate(m); p.setUTCMonth(p.getUTCMonth() - 1); m = AH.iso(p); }
-          months = months.filter(function (x) { return x >= AH.monthStart(D.firstDate); });
-          months.forEach(function (ms) {
-            var p = AH.toDate(ms); p.setUTCMonth(p.getUTCMonth() + 1); var end = AH.addDays(AH.iso(p), -1);
-            var a = AH.sum(AH.inRange(rows, ms, end), label); a.start = ms; a.label = AH.monthLabel(ms); out.push(a);
-          });
-          return out;
-        };
-
         AH.pageDashboard = function () {
-          var S = AH.state, cid = S.campaign, label = AH.resultLabel(cid);
-          var h = AH.header('Dashboard', 'Last data day: ' + AH.short(AH.data.lastDate), true);
-          h += '<div class="ctrl"><div class="toggle">';
-          ['day', 'week', 'month'].forEach(function (g) { h += '<button data-act="gran" data-g="' + g + '" class="' + (g === (S.gran || 'week') ? 'on' : '') + '">' + g[0].toUpperCase() + g.slice(1) + '</button>'; });
-          h += '</div></div><div class="grid">';
+          var S = AH.state, cid = S.campaign, R = AH.range('dashboard');
+          var cur = AH.periodAgg(cid, R.from, R.to), prev = R.prev ? AH.periodAgg(cid, R.prev[0], R.prev[1]) : null, label = AH.resultLabel(cid);
+          var h = AH.header('Dashboard', R.label, true) + AH.periodBar('dashboard');
+          h += '<div class="ctrl">' + AH.granToggle() + '</div><div class="grid">';
           AH.metrics.filter(function (m) { return ['spend', 'results', 'cpr', 'link_clicks', 'ctr', 'cpc', 'reach', 'freq'].indexOf(m.k) >= 0; }).forEach(function (m) {
-            var gran = S.gran || 'week';
-            if (m.weekOnly) gran = 'week';
-            var ser = AH.series(cid, gran, label), cur = ser[ser.length - 1], prev = ser[ser.length - 2];
-            var unit = { day: 'Day', week: 'Week', month: 'Month' }[gran];
-            var val = cur ? m.g(cur) : null;
-            var d = cur && prev ? AH.delta(m, cur, prev) : null;
-            h += '<div class="card dcard"><div class="card-h"><span>' + AH.esc(m.l) + ' by ' + unit.toLowerCase() + '</span>' + AH.infoBtn('d' + m.k) + '</div>' + AH.tipBox('d' + m.k, m.info);
-            h += '<div class="row"><div class="big">' + (cur ? m.f(val) : AH.dash) + ' ' + (d || '') + '</div><span class="chart-cap">' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
-            var series = [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }];
-            h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: series, w: 420, h: 110, aria: m.l }) + '</div>';
-            h += '<div class="chart-cap"><span>' + (ser[0] ? AH.esc(ser[0].label) : '') + '</span><span>' + (cur ? AH.esc(cur.label) : '') + '</span></div>';
+            var gran = AH.granFor(R, m.weekOnly), ser = AH.series(cid, R, gran);
+            var val = m.g(cur), d = prev && (!m.weekOnly || (cur.reach != null && prev.reach != null)) ? AH.delta(m, cur, prev) : null;
+            var cap = m.weekOnly ? (cur.reachWeeks > 1 ? 'avg of ' + cur.reachWeeks + ' weeks' : cur.reach == null ? 'needs a full week' : '') : 'in this period';
+            h += '<div class="card dcard"><div class="card-h"><span>' + AH.esc(m.l) + ' by ' + gran + '</span>' + AH.infoBtn('d' + m.k) + '</div>' + AH.tipBox('d' + m.k, m.info);
+            h += '<div class="row"><div class="big">' + m.f(val) + ' ' + (d || '') + '</div><span class="chart-cap">' + cap + '</span></div>';
+            h += '<div class="ah-chartwrap">' + AH.line({ labels: ser.map(function (a) { return a.label; }), series: [{ v: ser.map(m.g), color: 'var(--ah-ink)', fill: true, fmt: m.f }], w: 420, h: 110, aria: m.l }) + '</div>';
+            h += '<div class="chart-cap"><span>' + (ser[0] ? AH.esc(ser[0].label) : '') + '</span><span>' + (ser.length ? AH.esc(ser[ser.length - 1].label) : '') + '</span></div>';
             if (m.k === 'results') h += '<p class="note" style="font-size:12px">' + AH.esc(label) + '</p>';
             h += '</div>';
           });
@@ -370,12 +398,7 @@
         };
 
         /* ---------------- Analysis ---------------- */
-        AH.anaRange = function () {
-          var A = AH.state.ana, D = AH.data;
-          if (A.range === 'custom' && A.from && A.to) return [A.from, A.to];
-          var n = A.range === 'custom' ? 28 : A.range;
-          return [AH.addDays(D.lastDate, -(n - 1)), D.lastDate];
-        };
+        AH.anaRange = function () { var R = AH.range('analysis'); return [R.from, R.to]; };
         AH.entityStatus = function (type, id) {
           var D = AH.data;
           if (type === 'campaign') return D.campaigns[id].effective_status;
@@ -427,14 +450,10 @@
         };
         AH.pageAnalysis = function () {
           var A = AH.state.ana, rng = AH.anaRange();
-          var h = AH.header('Analysis', AH.short(rng[0]) + ' to ' + AH.short(rng[1]), false);
+          var h = AH.header('Analysis', AH.short(rng[0]) + ' to ' + AH.short(rng[1]), false) + AH.periodBar('analysis');
           h += '<div class="ctrl"><div class="toggle">';
           [['campaign', 'Campaigns'], ['adset', 'Ad sets'], ['ad', 'Ads']].forEach(function (l) { h += '<button data-act="level" data-id="' + l[0] + '" class="' + (A.level === l[0] ? 'on' : '') + '">' + l[1] + '</button>'; });
-          h += '</div><div class="toggle">';
-          [7, 14, 28, 90].forEach(function (n) { h += '<button data-act="range" data-id="' + n + '" class="' + (A.range === n ? 'on' : '') + '">' + n + ' days</button>'; });
-          h += '<button data-act="range" data-id="custom" class="' + (A.range === 'custom' ? 'on' : '') + '">Custom</button></div>';
-          if (A.range === 'custom') h += '<input type="date" id="ahDfrom" value="' + AH.esc(rng[0]) + '"> <input type="date" id="ahDto" value="' + AH.esc(rng[1]) + '">';
-          h += '</div><div class="card" id="anatable">' + AH.anaTable() + '</div>';
+          h += '</div></div><div class="card" id="anatable">' + AH.anaTable() + '</div>';
           h += '<p class="foot">Click a row for its daily trend. Reach and frequency are on Insights, because they cannot be added across days.</p>';
           return h;
         };
@@ -456,29 +475,35 @@
           return { ranDays: dates.length, first: dates[0], last: dates[dates.length - 1], fatigue: fatigue };
         };
         AH.pageAds = function () {
-          var D = AH.data, S = AH.state.ads;
-          var h = AH.header('Ads', 'Every ad, newest first', false);
+          var D = AH.data, S = AH.state.ads, R = AH.range('ads');
+          var h = AH.header('Ads', R.k === 'all' ? 'Every ad, all time' : R.label, false) + AH.periodBar('ads');
           var adsets = {};
           D.entities.ads.forEach(function (a) { adsets[a.campaign_id] = D.campaigns[a.campaign_id].name; });
-          var ran = {};
-          D.daily.forEach(function (r) { if (r.spend > 0) ran[r.ad_id] = 1; });
+          var ran = {}, stat = {};
+          D.daily.forEach(function (r) { if (r.spend > 0 && r.date >= R.from && r.date <= R.to) ran[r.ad_id] = 1; });
           h += '<div class="ctrl"><div class="toggle">';
           [['all', 'All'], ['active', 'Active'], ['paused', 'Paused']].forEach(function (s) { h += '<button data-act="astatus" data-id="' + s[0] + '" class="' + (S.status === s[0] ? 'on' : '') + '">' + s[1] + '</button>'; });
-          h += '</div><select id="ahAdset"><option value="all">All campaigns</option>' + Object.keys(adsets).map(function (id) { return '<option value="' + id + '"' + (S.adset === id ? ' selected' : '') + '>' + AH.esc(adsets[id]) + '</option>'; }).join('') + '</select>';
+          h += '</div><select id="ahAdset" aria-label="Campaign"><option value="all">All campaigns</option>' + Object.keys(adsets).map(function (id) { return '<option value="' + id + '"' + (S.adset === id ? ' selected' : '') + '>' + AH.esc(adsets[id]) + '</option>'; }).join('') + '</select>';
+          h += '<select id="ahSort" aria-label="Sort ads">' + [['new', 'Newest first'], ['spend', 'Most spend'], ['results', 'Most results'], ['cpr', 'Lowest cost per result'], ['ctr', 'Best CTR']].map(function (o) { return '<option value="' + o[0] + '"' + (S.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
           var neverCount = D.entities.ads.filter(function (a) { return !ran[a.id]; }).length;
-          if (neverCount) h += '<button type="button" class="chip' + (S.never ? ' on' : '') + '" data-act="never">' + (S.never ? 'Hide' : 'Show') + ' ' + neverCount + ' that never ran</button>';
+          if (neverCount) h += '<button type="button" class="chip' + (S.never ? ' on' : '') + '" data-act="never">' + (S.never ? 'Hide' : 'Show') + ' ' + neverCount + ' with no spend' + (R.k === 'all' ? '' : ' in this period') + '</button>';
           h += '</div>';
+          D.entities.ads.forEach(function (ad) { stat[ad.id] = AH.sum(AH.inRange(D.daily.filter(function (r) { return r.ad_id === ad.id; }), R.from, R.to), D.campaigns[ad.campaign_id].result_label); });
+          var sorts = { new: null, spend: function (a) { return stat[a.id].spend; }, results: function (a) { return stat[a.id].results; }, cpr: function (a) { return AH.derived.cpr(stat[a.id]); }, ctr: function (a) { return AH.derived.ctr(stat[a.id]); } };
           var ads = D.entities.ads.slice().sort(function (a, b) { return (b.created_time || '').localeCompare(a.created_time || ''); }).filter(function (a) {
             if (S.status === 'active' && !AH.isActive(a.effective_status)) return false;
             if (S.status === 'paused' && AH.isActive(a.effective_status)) return false;
             if (!S.never && !ran[a.id]) return false;
             return S.adset === 'all' || a.campaign_id === S.adset;
           });
+          if (sorts[S.sort]) {
+            var f = sorts[S.sort], lowBest = S.sort === 'cpr';
+            ads = ads.filter(function (a) { return AH.ok(f(a)) || !lowBest; }).sort(function (a, b) { var x = f(a), y = f(b); if (!AH.ok(x)) return 1; if (!AH.ok(y)) return -1; return lowBest ? x - y : y - x; });
+          }
           if (!ads.length) return h + '<div class="empty">' + (S.status === 'active' && S.adset === 'all' ? 'No ads are running right now.' : 'No ads match this filter.') + '</div>';
           h += '<div class="grid">';
           ads.forEach(function (ad) {
-            var st = AH.adStats(ad), on = AH.isActive(ad.effective_status), c = D.campaigns[ad.campaign_id];
-            var a = AH.sum(D.daily.filter(function (r) { return r.ad_id === ad.id; }), c.result_label);
+            var st = AH.adStats(ad), on = AH.isActive(ad.effective_status), c = D.campaigns[ad.campaign_id], a = stat[ad.id];
             h += '<div class="adcard" data-act="open" data-type="ad" data-id="' + ad.id + '" style="cursor:pointer"><div class="h">' + AH.thumb(ad) + '<div><div class="nm">' + AH.esc(ad.name) + '</div><div class="sub">' + AH.esc(c.name) + '</div><div class="st"><i class="' + (on ? 'on' : '') + '"></i>' + (on ? 'Active' : 'Paused') + (st.fatigue ? ' <span class="tag">Fatigue</span>' : '') + '</div></div></div>';
             h += '<div class="kv"><div><b>' + AH.money(a.spend) + '</b><span>Spend</span></div><div><b>' + AH.int(a.results) + '</b><span>Results</span></div><div><b>' + AH.money(AH.derived.cpr(a)) + '</b><span>Cost / result</span></div></div>';
             h += '<div class="sub">' + (st.ranDays ? 'Ran ' + st.ranDays + ' day' + (st.ranDays === 1 ? '' : 's') + ', ' + AH.short(st.first) + ' to ' + AH.short(st.last) : 'Never delivered') + '</div></div>';
@@ -556,7 +581,6 @@
                 else if (act === 'tip') S.tip[id] = !S.tip[id];
                 else if (act === 'gran') S.gran = el.dataset.g;
                 else if (act === 'level') S.ana.level = id;
-                else if (act === 'range') { S.ana.range = id === 'custom' ? 'custom' : +id; if (id === 'custom' && !S.ana.from) { var r = AH.anaRange(); S.ana.from = r[0]; S.ana.to = r[1]; } }
                 else if (act === 'sort') { if (S.ana.sort === id) S.ana.dir *= -1; else { S.ana.sort = id; S.ana.dir = id === 'name' || id === 'status' ? 1 : -1; } }
                 else if (act === 'astatus') S.ads.status = id;
                 else if (act === 'never') S.ads.never = !S.ads.never;
@@ -565,11 +589,17 @@
                 draw(root);
             });
             p.ah.addEventListener('change', function (e) {
-                if (e.target.id === 'ahDfrom') S.ana.from = e.target.value;
-                else if (e.target.id === 'ahDto') S.ana.to = e.target.value;
-                else if (e.target.id === 'ahAdset') S.ads.adset = e.target.value;
+                var t = e.target, pg = t.dataset && t.dataset.page, P = pg && S.per[pg];
+                if (t.id === 'ahPeriod' && P) {
+                    var r0 = AH.range(pg);
+                    P.k = t.value;
+                    if (t.value === 'custom') { P.from = r0.from; P.to = r0.to; }
+                } else if (t.id === 'ahDfrom' && P) P.from = t.value;
+                else if (t.id === 'ahDto' && P) P.to = t.value;
+                else if (t.id === 'ahAdset') S.ads.adset = t.value;
+                else if (t.id === 'ahSort') S.ads.sort = t.value;
                 else return;
-                if (S.ana.from && S.ana.to && S.ana.from > S.ana.to) { var t = S.ana.from; S.ana.from = S.ana.to; S.ana.to = t; }
+                if (P && P.k === 'custom' && (!P.from || !P.to)) return;
                 draw(root);
             });
             p.ah.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });

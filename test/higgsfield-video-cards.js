@@ -96,15 +96,38 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   out = await v.videoCards(deps(), { client: 'Test', videos: 'the funny ones' });
   assert.ok(out.startsWith('Give videos'), out);
 
-  // Videos 7, 8 and 12: 7 and 8 from the newest batch, 12 only in the older one.
-  let d = deps();
-  out = await v.videoCards(d, { client: 'Test Client', videos: [7, 8, 12] });
-  assert.ok(out.startsWith('Test Client: 3 video cards from SyncView (read only).'), out);
-  assert.strictEqual(who.outcomeOf('video_cards', out).ok, true);
+  // Video 7 is in two batches and no batch was asked for: it asks which, listing both, newest first.
+  out = await v.videoCards(deps(), { client: 'Test Client', videos: [7, 8, 12] });
+  assert.ok(out.startsWith('Which batch?'), out);
+  assert.ok(out.includes('Video 7 is in more than one batch'), out);
+  assert.ok(out.indexOf(NEW.name) < out.indexOf(OLD.name), 'newest batch listed first');
+  assert.strictEqual(who.outcomeOf('video_cards', out).ok, false, 'an ask is logged as not done');
+  // Numbers that are each in one batch only are not ambiguous: 8 from the newest, 12 from the older.
+  out = await v.videoCards(deps(), { client: 'Test Client', videos: [8, 12] });
   let body = parse(out);
-  assert.deepStrictEqual(body.videos.map((x) => [x.video, x.batch]), [[7, NEW.name], [8, NEW.name], [12, OLD.name]]);
+  assert.deepStrictEqual(body.videos.map((x) => [x.video, x.batch]), [[8, NEW.name], [12, OLD.name]]);
   assert.ok(body.notes.some((n) => n.includes('Video 12 is not in') && n.includes(OLD.name)), 'says 12 came from another batch');
-  assert.ok(body.notes.some((n) => n.includes('Video 7 is also in') && n.includes(OLD.name)), 'says 7 is in another batch too');
+  // A throwaway-looking newest batch while a newer real one exists: asks instead of picking it.
+  {
+    const THROW = { id: 'b0', name: 'Scratch test batch', status: 'active', purpose: 'calendar', created_at: '2026-08-01T00:00:00Z', footage_folder_url: '', filming_doc_url: '' };
+    const REAL = { id: 'b3', name: 'Real Batch Nov', status: 'active', purpose: 'calendar', created_at: '2026-11-01T00:00:00Z', footage_folder_url: '', filming_doc_url: '' };
+    const dd = deps();
+    dd.batches = async () => [THROW, REAL];
+    dd.deliverables = async () => [item('t1', 'b0', 'Video 5'), item('r2', 'b3', 'Video 6')];
+    dd.cards = async () => [];
+    out = await v.videoCards(dd, { client: 'Test Client', videos: [5] });
+    assert.ok(out.startsWith('Which batch?') && out.includes('looks like a test batch') && out.includes(REAL.name) && out.includes(THROW.name), out);
+    out = await v.videoCards(dd, { client: 'Test Client', videos: [5], batch: 'Scratch' });
+    assert.ok(out.startsWith('Test Client: 1 video card'), out);
+  }
+
+  // Video 7 with the batch given: no ask.
+  let d = deps();
+  out = await v.videoCards(d, { client: 'Test Client', videos: [7, 8], batch: 'latest' });
+  assert.ok(out.startsWith('Test Client: 2 video cards from SyncView (read only).'), out);
+  assert.strictEqual(who.outcomeOf('video_cards', out).ok, true);
+  body = parse(out);
+  assert.deepStrictEqual(body.videos.map((x) => [x.video, x.batch]), [[7, NEW.name], [8, NEW.name]]);
   assert.deepStrictEqual(d.calls.frameio, ['https://f.io/abcDEF12'], 'Frame.io asked only for the card that has a Frame.io link');
 
   const seven = body.videos[0];
@@ -153,19 +176,19 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   // A number nobody has.
   out = await v.videoCards(deps(), { client: 'Test', videos: [40] });
   assert.ok(out.startsWith('Could not find video 40 for Test Client'), out);
-  out = await v.videoCards(deps(), { client: 'Test', videos: [7, 40] });
-  assert.ok(parse(out).notes.includes('Not found: video 40.'));
+  out = await v.videoCards(deps(), { client: 'Test', videos: [7, 40], batch: 'latest' });
+  assert.ok(parse(out).notes.some((n) => n.startsWith('Not found: video 40')));
 
   // Frame.io failing, or switched off: the rest still answers.
-  out = await v.videoCards(deps({ frameFails: true }), { client: 'Test', videos: [7] });
+  out = await v.videoCards(deps({ frameFails: true }), { client: 'Test', videos: [7], batch: 'latest' });
   body = parse(out);
   assert.strictEqual(body.videos[0].frameio_problem, 'Frame.io is busy right now. Try again in a minute.');
   assert.strictEqual(body.videos[0].notes.length, 3);
   d = deps();
-  out = await v.videoCards(d, { client: 'Test', videos: [7], frameio: false });
+  out = await v.videoCards(d, { client: 'Test', videos: [7], batch: 'latest', frameio: false });
   assert.strictEqual(d.calls.frameio.length, 0);
   assert.ok(parse(out).notes.some((n) => n.includes('frameio false')));
-  out = await v.videoCards(deps({ noFrame: true }), { client: 'Test', videos: [7] });
+  out = await v.videoCards(deps({ noFrame: true }), { client: 'Test', videos: [7], batch: 'latest' });
   assert.deepStrictEqual(parse(out).videos[0].frameio_notes, []);
 
   // Too many videos asked for.
@@ -176,7 +199,7 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   const huge = { ...CARDS[0], video_tweaks: JSON.stringify(Array.from({ length: 120 }, (_, i) => ({ id: 'h' + i, body: 'x'.repeat(900), author: 'A', is_tweak: true, created_at: '2026-10-14T10:00:00Z' }))) };
   const big = deps();
   big.cards = async () => [huge, CARDS[1]];
-  out = await v.videoCards(big, { client: 'Test', videos: [7] });
+  out = await v.videoCards(big, { client: 'Test', videos: [7], batch: 'latest' });
   body = parse(out);
   assert.ok(out.length <= v.MAX_CHARS + 200, 'stays inside the answer limit');
   assert.ok(body.notes.some((n) => n.includes('[cut]') && n.includes('video 7')));
@@ -188,20 +211,20 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     const stale = { ...CARDS[0], id: 'p7old', video_status: 'Approved', asset_url: 'https://f.io/STALE999', video_tweaks: '' };
     dd.cards = async () => [stale, ...CARDS];
     dd.deliverables = async () => ITEMS.map((x) => (x.id === 'd7' ? { ...x, card_id: 'p7' } : x));
-    let b = parse(await v.videoCards(dd, { client: 'Test', videos: [7] }));
+    let b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
     assert.strictEqual(b.videos[0].syncview_card.endsWith('/p7'), true, 'the card the work item names wins over a stale back link');
     assert.strictEqual(b.videos[0].latest_edit, 'https://f.io/abcDEF12');
     assert.strictEqual(b.videos.length, 1, 'the stale card is not shown on its own');
     // card_id names a card that points elsewhere: no card is joined, and it says so.
     dd.deliverables = async () => ITEMS.map((x) => (x.id === 'd7' ? { ...x, card_id: 'p8' } : x));
-    b = parse(await v.videoCards(dd, { client: 'Test', videos: [7] }));
+    b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
     assert.strictEqual(b.videos[0].syncview_card, null);
     assert.strictEqual(b.videos[0].latest_edit, null);
     assert.ok(/do not point at each other/.test(b.videos[0].card_problem));
     assert.strictEqual(b.videos[0].brief, 'Script: say hello. Raw footage at 1:33.', 'the work item itself still answers');
     // No card_id and two cards pointing back: none is picked (no reliance on row order).
     dd.deliverables = async () => ITEMS;
-    b = parse(await v.videoCards(dd, { client: 'Test', videos: [7] }));
+    b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
     assert.strictEqual(b.videos[0].syncview_card, null);
     assert.ok(/More than one Calendar card/.test(b.videos[0].card_problem));
   }
@@ -221,7 +244,7 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
     const dd = deps({ noFrame: true });
     dd.cards = async () => [{ ...CARDS[0], video_tweaks: JSON.stringify([{ id: 'a', body: 'no flag' }, { id: 'c', body: 'resolved', resolved: 1 }]) }, CARDS[1]];
     dd.comments = async () => [];
-    const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7] }));
+    const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
     assert.strictEqual(b.videos[0].open_tweaks, 1);
   }
 
@@ -262,17 +285,17 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   {
     const dd = deps();
     dd.frameio = async () => ({ ...FRAME, comments_truncated: true });
-    const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7] }));
+    const b = parse(await v.videoCards(dd, { client: 'Test', videos: [7], batch: 'latest' }));
     assert.ok(/more than 2 Frame\.io notes; only the first 2 are listed/.test(b.videos[0].frameio_problem), b.videos[0].frameio_problem);
   }
 
   // studio_action: one tool, "review_notes" is its first action and answers what videoCards answers.
   const sa = await import(path.join(dir, 'studioaction.mjs'));
-  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'review_queue', 'tool_save', 'tool_list', 'tool_get', 'trial_reels', 'sound_bank', 'frame_comment', 'make_music', 'watch_video']);
+  assert.deepStrictEqual(sa.ACTION_NAMES, ['review_notes', 'review_queue', 'tool_save', 'tool_list', 'tool_get', 'trial_reels', 'request_trials', 'trial_requests', 'sound_bank', 'frame_comment', 'frame_upload_test', 'make_music', 'watch_video']);
   const saDeps = { reviewNotes: () => deps() };
-  const direct = await v.videoCards(deps(), { client: 'Test', videos: [7, 8] });
-  assert.strictEqual(await sa.studioAction(saDeps, 'review_notes', { client: 'Test', videos: [7, 8] }), direct);
-  assert.strictEqual(await sa.studioAction(saDeps, 'Review notes', JSON.stringify({ client: 'Test', videos: [7, 8] })), direct, 'loose action name and JSON-text args');
+  const direct = await v.videoCards(deps(), { client: 'Test', videos: [7, 8], batch: 'latest' });
+  assert.strictEqual(await sa.studioAction(saDeps, 'review_notes', { client: 'Test', videos: [7, 8], batch: 'latest' }), direct);
+  assert.strictEqual(await sa.studioAction(saDeps, 'Review notes', JSON.stringify({ client: 'Test', videos: [7, 8], batch: 'latest' })), direct, 'loose action name and JSON-text args');
   let reply = await sa.studioAction(saDeps, 'make_coffee', {});
   assert.ok(reply.startsWith('Unknown studio action "make_coffee". Studio actions:\n- review_notes: '), reply);
   assert.ok(/args: client \(/.test(reply), 'lists the args in plain words');
@@ -312,7 +335,7 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   const index = read('index.ts');
   assert.ok(/name: "studio_action"/.test(index), 'tool listed');
   assert.ok(!/name: "video_cards"/.test(index), 'no separate video_cards tool');
-  assert.ok(/if \(name === "studio_action"\) return await withPendingSaveNote\(member, args, await studioAction\(\{ reviewNotes: videoCardDeps, frameWrite: \(\) => frameWriteDeps\(member, isTeamLink\(member\)\), sounds: \(\) => soundDeps\(\), queue: \(\) => reviewQueueDeps\(member, isTeamLink\(member\)\), tools: \(\) => sharedToolDeps\(author\), trials: \(\) => trialDeps\(author\), watch: \(\) => watchDeps\(author\), music: \(\) => musicDeps\(author\) \}, args\.action, args\.args\)\)/.test(index), 'tool routed');
+  assert.ok(/if \(name === "studio_action"\) return await withPendingSaveNote\(member, args, await studioAction\(\{ reviewNotes: videoCardDeps, frameWrite: \(\) => frameWriteDeps\(member, isTeamLink\(member\)\), sounds: \(\) => soundDeps\(\), queue: \(\) => reviewQueueDeps\(member, isTeamLink\(member\)\), tools: \(\) => sharedToolDeps\(author\), trials: \(\) => trialDeps\(author\), trialRequests: \(\) => trialRequestDeps\(author\), watch: \(\) => watchDeps\(author\), music: \(\) => musicDeps\(author\) \}, args\.action, args\.args\)\)/.test(index), 'tool routed');
   assert.ok(/from "\.\.\/frameio-view\/logic\.mjs"/.test(index), 'reuses the Watch here Frame.io lookup');
   const depsSrc = index.slice(index.indexOf('function videoCardDeps()'), index.indexOf('// One fp_settings value'));
   assert.ok(depsSrc.length > 100);
