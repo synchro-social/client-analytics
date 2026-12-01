@@ -538,7 +538,7 @@ export async function lookup(rawLink, deps, opts = {}) {
     signal: (ms) => (typeof AbortSignal.any === 'function' ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(ms)]) : ctrl.signal),
   };
   const client = opts.client === true || opts.comments === false;
-  const part = client ? 'video' : (['video', 'comments', 'list'].includes(opts.part) ? opts.part : 'all');
+  const part = client ? 'video' : (['video', 'comments', 'list', 'folder'].includes(opts.part) ? opts.part : 'all');
   try {
     if (part === 'list') {
       const got = await listLink(ctx, link);
@@ -549,6 +549,20 @@ export async function lookup(rawLink, deps, opts = {}) {
         ok: true, name: got.name, videos, truncated: got.cut || got.rows.length > MAX_LIST_VIDEOS,
         open_url: got.openUrl, fetched_at: new Date(deps.now()).toISOString(), took_ms: deps.now() - started,
       };
+    }
+    if (part === 'folder') {
+      // The folder the file sits in, as a Frame project folder link, so a batch can remember its delivery folder.
+      const f = await resolveLink(ctx, link, deps.cache);
+      const got = await api(ctx, '/accounts/' + f.acct + '/files/' + f.file.id);
+      const data = (got && got.data) || f.file || {};
+      const parent = clean(data.parent_id);
+      let project = clean(data.project_id);
+      if (isUuid(parent) && !isUuid(project)) {
+        const fold = await api(ctx, '/accounts/' + f.acct + '/folders/' + parent);
+        project = clean(fold && fold.data && fold.data.project_id);
+      }
+      if (!isUuid(parent) || !isUuid(project)) throw fail('link_not_found');
+      return { ok: true, folder_url: 'https://next.frame.io/project/' + project.toLowerCase() + '/' + parent.toLowerCase(), fetched_at: new Date(deps.now()).toISOString(), took_ms: deps.now() - started };
     }
     const found = await resolveLink(ctx, link, deps.cache);
     // opts.strict: the exact file or a refusal. A folder link (bare, or naming a folder) does not say which video.
