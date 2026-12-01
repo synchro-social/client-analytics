@@ -22,6 +22,8 @@ export const SCHEMA_VERSION = 1;
 // The whole input file must stay under the brain's 8000 character limit
 // (MAX_CHANGE_CHARS), with room for the lines around the JSON.
 export const PROFILE_MAX_CHARS = 15000;
+// The older-notes file is filed as one brain change, which the brain caps at 20000 characters with its own lines around the JSON.
+export const OLDER_MAX_CHARS = 19000;
 const TEXT_MAX = 1500;
 const LIST_MAX = 30;
 const DEPTH_MAX = 4;
@@ -75,7 +77,13 @@ export function profileProblems(p) {
     if (typeof v === "string") {
       if (v.length > TEXT_MAX) out.push(`${path} is longer than ${TEXT_MAX} characters.`);
       const money = MONEY.exec(v);
-      if (money) out.push(`${path} mentions money (the words "${money[0].trim().slice(0, 40)}"); money never goes in a video profile. Reword it without that word and save again.`);
+      if (money) {
+        const w = money[0].trim().slice(0, 40);
+        const amount = /\d/.test(w);
+        out.push(amount
+          ? `${path} has an amount of money ("${w}"). The Synchro Brain keeps every amount out of these files, whatever it is for, and refuses the same text when filing. Say what it is for and leave the number out, then save again.`
+          : `${path} mentions money (the words "${w}"); money never goes in a video profile. Reword it without that word and save again.`);
+      }
       if (SECRET.test(v)) out.push(`${path} looks like a password or key; leave it out.`);
     } else if (Array.isArray(v)) {
       if (v.length > LIST_MAX) out.push(`${path} has more than ${LIST_MAX} items.`);
@@ -168,7 +176,7 @@ export function profileFactId(folder) {
 // Said after every profile read and every review_notes answer, so SyncMate saves
 // what the person approves without being asked (Sidney, 2026-11-02: saves had
 // stopped happening during tweak jobs).
-export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges), without asking, and say it in one line. Save once more with a one-line recap when each video is finished. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
+export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges), without asking, and say it in one line. Save once more with a one-line recap when each video is finished. BEFORE ADDING A NEW FIELD, LOOK AT THE FIELDS ABOVE: if the topic already has one (music, thumbnails, captions, timing...), save into that field with the old and new rule merged into one short rule, never a new field such as music_latest or thumbnail_checks. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
 
 // client_brain's answer with the client's saved video look added, so every
 // new session sees how this client's videos are edited without being asked
@@ -197,11 +205,16 @@ export function profileReply(clientName, text) {
 }
 
 // One line, only when older notes exist: they are not shown here, and how to read them.
+// Rule fields moved out to keep the profile short are listed by name, so a session knows to read them.
 export function olderNotesLine(clientName, profile) {
   const o = isObj(profile) ? profile.older_notes : null;
   if (!isObj(o)) return "";
-  const n = Number(o.count) > 0 ? `${o.count} older note${Number(o.count) === 1 ? "" : "s"}` : "Older notes";
-  return `OLDER NOTES: ${n} for this client ${Number(o.count) === 1 ? "is" : "are"} filed apart in ${OLDER_FILE} and are not shown above. Read them only when asked, by calling studio_profile with the client as "${clientName} older notes".\n\n`;
+  const n = Number(o.count) > 0 ? `${o.count} older item${Number(o.count) === 1 ? "" : "s"}` : "Older items";
+  const rules = isObj(o.rules) ? Object.entries(o.rules) : [];
+  const ruleLine = rules.length
+    ? `RULES MOVED OUT OF THIS PROFILE (still in force, kept in the older file): ${rules.map(([k, v]) => `${k} (${v})`).join("; ")}. Before any job these rules touch, read them by calling studio_profile with the client as "${clientName} older notes". `
+    : "";
+  return `OLDER NOTES: ${n} for this client ${Number(o.count) === 1 ? "is" : "are"} filed apart in ${OLDER_FILE} and are not shown above. ${ruleLine}Read them only when asked or when a job needs them, by calling studio_profile with the client as "${clientName} older notes".\n\n`;
 }
 
 // "<client> older notes" in the studio_profile client argument asks for the
@@ -221,7 +234,7 @@ export function olderReply(clientName, text) {
   } catch (_e) {
     return `Could not read ${clientName}'s older notes: the file is not valid JSON. Here is what it says:\n\n${String(text).slice(0, PROFILE_MAX_CHARS)}`;
   }
-  return `${clientName}, older video notes from the Synchro Brain (clients/…/${OLDER_FILE}), oldest first. These were moved out of the main profile to keep it short; nothing was deleted. The main profile (studio_profile without "older notes") is the current look.\n\n${profileJson(parsed)}`;
+  return `${clientName}, older video notes from the Synchro Brain (clients/…/${OLDER_FILE}), oldest first. These were moved out of the main profile to keep it short; nothing was deleted. Entries marked rule: true are rules still in force (their names are listed in the main profile); entries marked archived: true are old versions kept for the record only. The main profile (studio_profile without "older notes") is the current look.\n\n${profileJson(parsed)}`;
 }
 
 // What studio_profile answers when there is no file yet: what the brain already
@@ -348,74 +361,143 @@ export function profileNotes(profile) {
 
 const noteSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// A save works on the whole profile: rule fields moved to the older file by an
+// earlier save are put back first (hydrate), so a change to one of them merges
+// like any other field, and the split below decides again what moves.
+export function hydrateMovedRules(profile, olderDoc) {
+  const out = { ...(isObj(profile) ? profile : {}) };
+  const entries = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];
+  for (const e of entries) if (e && e.rule === true && typeof e.field === "string" && !(e.field in out)) out[e.field] = e.note;
+  if (isObj(out.older_notes) && "rules" in out.older_notes) {
+    const { rules: _r, ...rest } = out.older_notes;
+    out.older_notes = rest;
+  }
+  return out;
+}
+
+// Rule fields that never move: the standard look fields, notes, stamps, and any
+// rule the team marked FUNDAMENTAL at the start of its text.
+const KNOWN_FIELDS = new Set(Object.keys(PROFILE_FIELDS));
+const pinned = (k, v) => KNOWN_FIELDS.has(k) || NOTE_FIELDS.includes(k) || STAMP_FIELDS.has(k) || (typeof v === "string" && /\bFUNDAMENTAL\b/.test(v.slice(0, 60)));
+const summary = (v) => {
+  const t = (typeof v === "string" ? v : JSON.stringify(v)).replace(/\s+/g, " ").trim();
+  return t.length > 80 ? t.slice(0, 77) + "..." : t;
+};
+
 // profile: the merged and stamped profile about to be filed. olderDoc: the
 // current older-notes file as a parsed object, or null. Returns
 //   { ok: true, main, older, moved, line }  main is what to file as the profile;
-//     older is the older-notes file to file too, or null when nothing moved;
-//     moved counts notes moved by this call; line is one plain sentence (or "").
+//     older is the older-notes file to file too, or null when it does not change;
+//     moved counts notes and rule fields moved by this call; line is one plain sentence (or "").
 //   { ok: false, message }  when it cannot be made to fit.
-// Pure and idempotent: feeding main and older back in changes nothing.
+// Order of moving: the oldest notes first, then the biggest extra rule fields
+// (never the standard look fields, never a FUNDAMENTAL rule). Pure and idempotent:
+// feeding main and older back in changes nothing.
 export function splitProfileForCap(profile, olderDoc, opts = {}) {
   const max = opts.max || PROFILE_MAX_CHARS;
-  const olderMax = opts.olderMax || PROFILE_MAX_CHARS;
-  const prior = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];
+  const olderMax = opts.olderMax || OLDER_MAX_CHARS;
+  const entriesAll = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];
+  const indexed = isObj(profile) && isObj(profile.older_notes) && isObj(profile.older_notes.rules) ? profile.older_notes.rules : {};
   const base = {};
   for (const [k, v] of Object.entries(isObj(profile) ? profile : {})) if (k !== "older_notes") base[k] = v;
-  const withPointer = (p, total, newest) => {
-    if (!total) return p;
-    return { ...p, older_notes: { file: OLDER_FILE, count: total, ...(newest ? { newest } : {}) } };
+  // Older entries kept as they are. A rule entry the profile has again (same text) is dropped, to be moved again if
+  // it must; one the profile changed or removed becomes an archived old version; one still listed in the index stays.
+  const prior = [];
+  for (const e of entriesAll) {
+    if (!(e && e.rule === true)) { prior.push(e); continue; }
+    if (e.field in base) {
+      if (!noteSame(base[e.field], e.note)) prior.push({ field: e.field, date: null, note: e.note, archived: true });
+    } else if (e.field in indexed) prior.push(e);
+    else prior.push({ field: e.field, date: null, note: e.note, archived: true });
+  }
+  const withPointer = (p, entries) => {
+    if (!entries.length) return p;
+    const rules = {};
+    for (const e of entries) if (e && e.rule === true) rules[e.field] = summary(e.note);
+    const newest = entries.reduce((m, e) => (e && e.date && e.date > m ? e.date : m), "") || undefined;
+    return { ...p, older_notes: { file: OLDER_FILE, count: entries.length, ...(newest ? { newest } : {}), ...(Object.keys(rules).length ? { rules } : {}) } };
   };
-  const newestOf = (entries) => entries.reduce((m, e) => (e && e.date && e.date > m ? e.date : m), "") || undefined;
-  const size = (p, entries) => profileJson(withPointer(p, entries.length, newestOf(entries))).length;
+  const size = (p, entries) => profileJson(withPointer(p, entries)).length;
+  const sameEntries = (a, b) => a.length === b.length && a.every((e, i) => noteSame(e, b[i]));
+  const olderDocOf = (entries) => ({ schema: SCHEMA_VERSION, kind: "older-notes", entries, updated_by: base.updated_by || "", updated_at: base.updated_at || "" });
 
   if (size(base, prior) <= max) {
-    return { ok: true, main: withPointer(base, prior.length, newestOf(prior)), older: null, moved: 0, line: "" };
+    const changed = !sameEntries(prior, entriesAll);
+    return { ok: true, main: withPointer(base, prior), older: changed ? olderDocOf(prior) : null, moved: 0, line: "" };
   }
 
-  const notes = profileNotes(base);
+  const notes = profileNotes(base).map((x) => ({ ...x, type: "note" }));
+  const extras = Object.keys(base)
+    .filter((k) => !pinned(k, base[k]))
+    .map((k) => ({ type: "rule", field: k, size: JSON.stringify(base[k]).length }))
+    .sort((a, b) => b.size - a.size || (a.field < b.field ? -1 : 1));
+  const moves = [...notes, ...extras];
   const rebuild = (n) => {
     const p = { ...base };
+    const gone = new Set(moves.slice(0, n).filter((x) => x.type === "rule").map((x) => x.field));
+    for (const f of gone) delete p[f];
+    const kept = moves.slice(n).filter((x) => x.type === "note");
     for (const field of NOTE_FIELDS) {
       if (!(field in base)) continue;
-      const kept = notes.slice(n).filter((x) => x.field === field).sort((a, b) => a.idx - b.idx).map((x) => x.note);
-      if (!kept.length) delete p[field];
-      else p[field] = Array.isArray(base[field]) ? kept : kept.join("\n");
+      const mine = kept.filter((x) => x.field === field).sort((a, b) => a.idx - b.idx).map((x) => x.note);
+      if (!mine.length) delete p[field];
+      else p[field] = Array.isArray(base[field]) ? mine : mine.join("\n");
     }
     return p;
   };
-  const entryOf = (x) => ({ field: x.field, date: x.date || null, note: x.note });
+  const entryOf = (x) => (x.type === "rule" ? { field: x.field, date: null, note: base[x.field], rule: true } : { field: x.field, date: x.date || null, note: x.note });
   const dedupe = (moved) => {
     const all = prior.slice();
-    for (const e of moved) if (!all.some((p) => p && p.field === e.field && noteSame(p.note, e.note))) all.push(e);
+    for (const e of moved) if (!all.some((p) => p && p.field === e.field && noteSame(p.note, e.note) && (p.rule === true) === (e.rule === true))) all.push(e);
     return all;
   };
 
   let n = 0;
   let all = dedupe([]);
-  while (n <= notes.length && size(rebuild(n), all) > max) {
+  while (n <= moves.length && size(rebuild(n), all) > max) {
     n++;
-    if (n <= notes.length) all = dedupe(notes.slice(0, n).map(entryOf));
+    if (n <= moves.length) all = dedupe(moves.slice(0, n).map(entryOf));
   }
-  if (n > notes.length) {
-    const lookSize = size(rebuild(notes.length), all);
+  if (n > moves.length) {
+    const lookSize = size(rebuild(moves.length), all);
     return {
       ok: false,
-      message: `Could not save: even with every note moved to the older-notes file, the look fields alone make the profile ${lookSize} characters, more than ${max}. Shorten the look fields (hook style, rules, subtitles) and save again; nothing was changed.`,
+      message: `Could not save: even with every note and every extra rule moved to the older-notes file, the standard look fields alone make the profile ${lookSize} characters, more than ${max}. Shorten the look fields (hook style, rules, subtitles) and save again; nothing was changed.`,
     };
   }
-  const moved = notes.slice(0, n).map(entryOf);
-  const older = {
-    schema: SCHEMA_VERSION,
-    kind: "older-notes",
-    entries: all,
-    updated_by: base.updated_by || "",
-    updated_at: base.updated_at || "",
-  };
-  if (profileJson(older).length > olderMax) {
+  // The older file has a ceiling too. Old versions kept only for the record go first (the brain's history keeps them anyway).
+  let dropped = 0;
+  while (profileJson(olderDocOf(all)).length > olderMax) {
+    const at = all.findIndex((e) => e && e.archived === true);
+    if (at < 0) break;
+    all = all.filter((_e, i) => i !== at);
+    dropped++;
+  }
+  if (profileJson(olderDocOf(all)).length > olderMax) {
     return { ok: false, message: `Could not save: the older-notes file would be more than ${olderMax} characters. Ask for the oldest notes to be trimmed from it first; nothing was changed.` };
   }
-  const dates = moved.map((e) => e.date).filter(Boolean).sort();
+  const movedItems = moves.slice(0, n);
+  const noteMoves = movedItems.filter((x) => x.type === "note");
+  const ruleMoves = movedItems.filter((x) => x.type === "rule");
+  const dates = noteMoves.map((x) => x.date).filter(Boolean).sort();
   const span = dates.length ? ` (${dates[0]}${dates.length > 1 && dates[dates.length - 1] !== dates[0] ? ` to ${dates[dates.length - 1]}` : ""})` : "";
-  const line = `The profile was getting too long, so the ${n} oldest note${n === 1 ? "" : "s"}${span} moved to ${OLDER_FILE}; nothing was lost, and the look is unchanged.`;
-  return { ok: true, main: withPointer(rebuild(n), all.length, newestOf(all)), older, moved: n, line };
+  const parts = [];
+  if (noteMoves.length) parts.push(`the ${noteMoves.length} oldest note${noteMoves.length === 1 ? "" : "s"}${span}`);
+  if (ruleMoves.length) parts.push(`${ruleMoves.length} extra rule${ruleMoves.length === 1 ? "" : "s"} (${ruleMoves.map((x) => x.field).join(", ")}), still in force and listed in the profile`);
+  const line = `The profile was getting too long, so ${parts.join(" and ")} moved to ${OLDER_FILE}; nothing was lost, and the look is unchanged.${dropped ? ` ${dropped} old version${dropped === 1 ? "" : "s"} kept only for the record were dropped from that file (the brain's history still has them).` : ""}`;
+  return { ok: true, main: withPointer(rebuild(n), all), older: olderDocOf(all), moved: n, line };
+}
+
+// A new field that looks like another take on a field the profile already has
+// (music_latest next to music): a plain hint for the save reply, or "".
+export function similarFieldHint(current, change) {
+  const have = Object.keys(isObj(current) ? current : {}).filter((k) => !STAMP_FIELDS.has(k));
+  const hints = [];
+  for (const k of Object.keys(isObj(change) ? change : {})) {
+    if (STAMP_FIELDS.has(k) || have.includes(k) || change[k] === null) continue;
+    const head = k.split("_")[0];
+    const twin = have.find((h) => h !== k && (h.split("_")[0] === head || h.startsWith(k) || k.startsWith(h)));
+    if (twin) hints.push(`"${k}" is new but "${twin}" already exists`);
+  }
+  return hints.length ? `Heads up: ${hints.join("; ")}. Next time merge the new rule into the existing field (one short rule per topic) instead of adding another field, and tidy these when convenient.` : "";
 }
