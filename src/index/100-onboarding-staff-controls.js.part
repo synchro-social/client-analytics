@@ -410,6 +410,10 @@ import {
           _obField({id:'pain_points', label:'What are the PAIN points of the customers you help?', help:'The more detail, the better.', type:'textarea', required:true}),
           _obField({id:'desired_outcomes', label:'What are the DESIRED OUTCOMES of the customers you help?', help:'The more detail, the better.', type:'textarea', required:true}),
           _obField({id:'process', label:'What is your PROCESS for helping clients get from where they are to where they want to go?', help:'The more detail, the better.', type:'textarea', required:true}),
+          _obField({id:'brand_colours_fonts', label:'Your brand colours and fonts (optional)', help:'Names or colour codes, if you know them.', type:'text'}),
+          _obField({id:'rebrand_planned', label:'Is a rebrand coming in the next 6 months? (optional)', help:'If yes, tell us roughly when so we do not build your look twice.', type:'text', placeholder:'No, or Yes, around…'}),
+          _obField({id:'brand_feel', label:'3 words you want people to feel when they land on your page (optional)', type:'text'}),
+          _obField({id:'brand_look_refs', label:'Pages or brands whose look you love (optional)', help:'Instagram accounts, a Pinterest board, websites.', type:'textarea', rows:2, placeholder:'Paste any links…'}),
         ]},
         { id:'s3', n:'3', c:'var(--sv-misc-8a6fe0)', title:'Style', intro:'Tell us the direction you want for your videos. None of this is locked in — it just points us the right way, and we fine-tune everything (fonts, colours, music, the lot) together as we go.', fields:[
           _obCreators(),
@@ -423,10 +427,11 @@ import {
             _obField({id:'video_reference', label:'Video reference — links (optional)', help:'Paste links to videos or reels whose look you like.', type:'textarea', rows:2, placeholder:'Paste any links…'}),
             _obField({id:'video_reference_desc', label:'…or describe the video look you want (optional)', help:'In your own words — editing, captions, fonts, pacing, vibe.', type:'textarea', rows:2, placeholder:'Describe what you\'re going for…'}),
           ]),
-          _obSubgroup('Thumbnail', 'var(--sv-bg-a073e0)', [
+          _obSubgroup('Thumbnail & carousel', 'var(--sv-bg-a073e0)', [
             _obThumbPicker(),
             _obField({id:'thumbnail_reference', label:'Thumbnail reference — links (optional)', help:'Paste links or images of thumbnails / covers you like (Pinterest, screenshots, etc.).', type:'textarea', rows:2, placeholder:'Paste any links…'}),
             _obField({id:'thumbnail_reference_desc', label:'…or describe the thumbnail you want (optional)', help:'In your own words — colours, text, style, mood.', type:'textarea', rows:2, placeholder:'Describe what you\'re going for…'}),
+            _obField({id:'carousel_reference', label:'Any carousel styles you love? (optional)', help:'Paste links or screenshots of carousels you like.', type:'textarea', rows:2, placeholder:'Paste any links…'}),
           ]),
           _obSubgroup('Anything else', 'var(--sv-bg-c46fc6)', [
             _obField({id:'dos_donts', label:'Anything we must always include, or never include?', help:'Anything we should keep in mind for every video.', type:'textarea', rows:2}),
@@ -437,8 +442,21 @@ import {
           _obField({id:'sample_clip', label:'A sample clip of you (optional but ideal)', help:'Record ~30 seconds talking to the camera like a normal video, and paste the link.', type:'url', placeholder:'https://…', driveNote:true}),
         ]},
         { id:'s5', n:'5', c:'var(--sv-misc-b65fce)', title:'Photos & source material', intro:'All optional — share whatever you already have.', fields:[
-          _obField({id:'photos_link', label:'Link to photos of you', help:'A few clear, recent, high-quality photos.', type:'url', placeholder:'https://…', driveNote:true}),
+          _obField({id:'photos_link', label:'Link to photos of you', help:'20 or more clear photos of you from the last 4 to 5 months: different angles and expressions, good light, no sunglasses, and at least 1 full-height photo.', type:'url', placeholder:'https://…', driveNote:true}),
           _obField({id:'source_material', label:'Content to pull from', help:'Podcasts, talks, videos — anything we can create from. Any link works: a Google Drive/Dropbox folder, a YouTube channel, a podcast, etc.', type:'url', placeholder:'Paste any link…', driveNote:true}),
+        ]},
+        { id:'s5a', n:'5', c:'var(--sv-misc-b65fce)', title:'Your look on camera', intro:'All optional. This helps us design a look for your graphics that fits you.', fields:[
+          _obField({id:'outfit_photos', label:'Photos of 3 to 5 outfits you love wearing on camera (optional)', type:'url', placeholder:'https://…', driveNote:true}),
+          _obField({id:'colours_wear', label:'Colours you love wearing, and colours you never wear (optional)', type:'text'}),
+          _obField({id:'signature_items', label:'Anything people know you for? (optional)', help:'For example glasses, a hat, jewellery, a hairstyle.', type:'text'}),
+          _obField({id:'styling_help', label:'Would you like styling help for shoots? (optional)', type:'radio', options:[['yes','Yes'],['maybe','Maybe'],['no','No']]}),
+        ]},
+        { id:'s5b', n:'5', c:'var(--sv-misc-b65fce)', title:'Where you film', intro:'Optional.', fields:[
+          _obField({id:'film_location', label:'Where will you film? (optional)', type:'radio', options:[['home','Home'],['office','Office'],['studio','Studio'],['clinic','Clinic'],['other','Other']]}),
+          _obField({id:'film_space_video', label:'A short phone video walking through the spaces you could film in (optional)', help:'Please film it at the time of day you usually shoot.', type:'url', placeholder:'https://…', driveNote:true}),
+        ]},
+        { id:'s5c', n:'5', c:'var(--sv-misc-b65fce)', title:'AI images of you', intro:'Optional.', fields:[
+          _obField({id:'ai_images_permission', label:'Can we make AI images of you for thumbnails, carousels and B-roll? (optional)', help:'If you say no, we only use your real photos.', type:'radio', options:[['yes','Yes'],['review','Yes, but show me each one first'],['no','No']]}),
         ]},
         { id:'s6', n:'6', c:'var(--sv-misc-c560bc)', title:'Goals', fields:[
           _obField({id:'success', label:'What would make this a win for you?', type:'textarea', required:true}),

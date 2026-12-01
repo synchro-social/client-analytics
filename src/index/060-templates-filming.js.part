@@ -587,6 +587,10 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _obvRow('Pain points', _obvEsc(_obvText(a,'pain_points'))),
         _obvRow('Desired outcomes', _obvEsc(_obvText(a,'desired_outcomes'))),
         _obvRow('Process', _obvEsc(_obvText(a,'process'))),
+        _obvRow('Brand colours and fonts', _obvEsc(_obvText(a,'brand_colours_fonts'))),
+        _obvRow('Rebrand coming', _obvEsc(_obvText(a,'rebrand_planned'))),
+        _obvRow('3 words they want people to feel', _obvEsc(_obvText(a,'brand_feel'))),
+        _obvRow('Pages and brands they love', _obvLinkify(_obvText(a,'brand_look_refs'))),
       ].join('');
 
       const style = [
@@ -602,6 +606,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _obvRow('Thumbnail style', _obvThumb(a)),
         _obvRow('Thumbnail reference', _obvLinkify(_obvText(a,'thumbnail_reference'))),
         _obvRow('Thumbnail look wanted', _obvEsc(_obvText(a,'thumbnail_reference_desc'))),
+        _obvRow('Carousel styles they love', _obvLinkify(_obvText(a,'carousel_reference'))),
         // legacy fields (older form) — render only if present on old submissions.
         _obvRow('Colours', _obvEsc(_obvText(a,'color_prefs'))),
         _obvRow('Text / fonts', _obvEsc(_obvText(a,'text_prefs'))),
@@ -614,6 +619,13 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       const assets = [
         _obvRow('Photos', _obvLink(_obvText(a,'photos_link'))),
         _obvRow('Source material', _obvLink(_obvText(a,'source_material'))),
+        _obvRow('Outfits they love', _obvLink(_obvText(a,'outfit_photos'))),
+        _obvRow('Colours they wear / never wear', _obvEsc(_obvText(a,'colours_wear'))),
+        _obvRow('Signature items', _obvEsc(_obvText(a,'signature_items'))),
+        _obvRow('Styling help', _obvEsc(_obvText(a,'styling_help'))),
+        _obvRow('Where they film', _obvEsc(_obvText(a,'film_location'))),
+        _obvRow('Filming space video', _obvLink(_obvText(a,'film_space_video'))),
+        _obvRow('AI images of them', _obvEsc(({yes:'Yes',review:'Yes, but show each one first',no:'No'})[a.ai_images_permission]||_obvText(a,'ai_images_permission'))),
       ].join('');
 
       const goals = [
