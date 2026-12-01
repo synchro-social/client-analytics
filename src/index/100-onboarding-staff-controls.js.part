@@ -718,8 +718,15 @@ import {
         let first=null; miss.forEach(k=>{ const q=document.querySelector('[data-ob-q="'+k+'"]'); if(q){ q.classList.add('ob-missing'); const sec=q.closest('.ob-sec'); if(sec) sec.classList.remove('collapsed'); const sg=q.closest('.ob-subgroup'); if(sg) sg.classList.remove('collapsed'); if(!first) first=q; } });
         if(first) first.scrollIntoView({behavior:'smooth',block:'center'}); return;
       }
+      if(typeof navigator!=='undefined' && navigator.onLine===false){
+        _obSaveDraft();
+        err.style.display='block'; err.textContent='You seem to be offline. Your answers are saved on this device. Reconnect, then press Submit again.';
+        return;
+      }
       err.style.display='none';
-      const btn=document.getElementById('obSubmit'); btn.disabled=true; btn.textContent='Submitting…';
+      _obSubmitting=true;
+      const btn=document.getElementById('obSubmit'); btn.disabled=true; btn.textContent='Saving a safe copy…';
+      _obSaveDraft();
       const slug=(typeof wlNormalizeClient==='function')?wlNormalizeClient((d.first_name+' '+d.last_name).trim()):'';
       const now=new Date().toISOString();
       const _aiFunnel = (OB_VARIANT==='ai');
@@ -733,17 +740,24 @@ import {
         if(via==='primary'){ try{ _obBackupSend({ kind:'submitted', id:submission.id, funnel:submission.funnel, note:'primary submit succeeded', submission }, 8000).catch(()=>{}); }catch(e){} }
         _obThankYou(d);
       };
-      // Primary (retry once for transient blips) -> Edge capture -> n8n fallback -> hard fail.
+      // Backup FIRST: park the full answers in the safe store (Edge, then n8n fallback) before the
+      // main save. A failed or slow backup never blocks the main save (capped at 6 s).
+      // Then: Primary (retry once for transient blips) -> Edge capture -> n8n fallback -> hard fail.
       // A fallback capture still counts as delivered: it is durably stored and alerts the team.
-      _obPost(primaryUrl, { submission }, 20000)
+      const _safeCopy = Promise.race([
+        _obBackupSend({ kind:'submit-pending', id:submission.id, funnel:submission.funnel, note:'safe copy before main save', submission }, 6000).catch(()=>{}),
+        new Promise(res=>setTimeout(res,6000))
+      ]);
+      _safeCopy.then(()=>{ btn.textContent='Sending…'; return _obPost(primaryUrl, { submission }, 20000); })
         .then(()=>finish('primary'))
         .catch(()=> new Promise(res=>setTimeout(res,1500))
           .then(()=>_obPost(primaryUrl, { submission }, 20000))
           .then(()=>finish('primary'))
           .catch(e2=>_obBackupSend({ kind:'submit-fallback', id:submission.id, funnel:submission.funnel, note:'primary submit failed: '+((e2&&e2.message)||'network'), submission }, 15000)
             .then(()=>finish('fallback'))
-            .catch(e3=>_obSubmitFailed(btn, err, d, e3))));
+            .catch(e3=>{ _obSubmitting=false; _obSubmitFailed(btn, err, d, e3); })));
     }
+    let _obSubmitting=false;
 
     function _obDraftWorks(){ try{ const k='__ob_probe__'; localStorage.setItem(k,'1'); localStorage.removeItem(k); return true; }catch(e){ return false; } }
     function _obSubmitFailed(btn, err, d, e){
@@ -791,7 +805,7 @@ import {
     const OB_DRAFT_SYNC_MS=25000;
     let _obDraftSyncTimer=null, _obDraftSyncAt=0, _obLastSyncBody='';
     function _obDraftPayload(){
-      if(_obDone) return null;
+      if(_obDone || _obSubmitting) return null;
       let d=null; try{ d=_obSerialize(); }catch(e){ return null; }
       if(!d || !(d.first_name||d.last_name||d.email||d.phone)) return null;
       return { kind:'draft', id:_obSubId(), funnel:(OB_VARIANT==='ai'?'ai':'standard'), note:'autosaved draft', draft:d };
@@ -808,6 +822,7 @@ import {
       try{ _obBackupSend(p, 10000).then(function(){ _obLastSyncBody=body; }).catch(function(){}); }catch(e){}
     }
     function _obDraftBeacon(){
+      if(!_obDone) _obSaveDraft();   // keep the on-device copy current the instant the page hides
       const p=_obDraftPayload(); if(!p) return;
       const body=JSON.stringify(p); if(body===_obLastSyncBody) return;
       let sent=false;
@@ -833,6 +848,9 @@ import {
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
       _obStyleSel(); _obBrollSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
+      if((d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
+        form.insertAdjacentHTML('afterbegin','<div class="ob-info-panel" id="obRestored">We restored the answers you had already typed. Nothing was lost.</div>');
+      }
     }
 
     function _obInjectStyles(){

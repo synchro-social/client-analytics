@@ -64,7 +64,11 @@ Deno.serve(async (req: Request) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  const { error } = await supabase.from("onboarding_fallback").upsert({
+  // A finished submission is never replaced by an unfinished copy (a late autosaved draft or the
+  // safe copy sent before the main save). No stored row is ever read: an unfinished copy only
+  // UPDATES a row that is not finished, and otherwise INSERTS only if the row does not exist.
+  const FINISHED = ["submitted", "submit-fallback"];
+  const row = {
     id,
     kind,
     funnel,
@@ -74,7 +78,19 @@ Deno.serve(async (req: Request) => {
     note: String(body.note || ""),
     created_at: now,
     updated_at: now,
-  }, { onConflict: "id" });
+  };
+  let error: { message: string } | null = null;
+  if (FINISHED.includes(kind)) {
+    ({ error } = await supabase.from("onboarding_fallback").upsert(row, { onConflict: "id" }));
+  } else {
+    const { created_at: _c, ...patch } = row;
+    const upd = await supabase.from("onboarding_fallback").update(patch)
+      .eq("id", id).not("kind", "in", '("submitted","submit-fallback")');
+    error = upd.error;
+    if (!error) {
+      ({ error } = await supabase.from("onboarding_fallback").upsert(row, { onConflict: "id", ignoreDuplicates: true }));
+    }
+  }
   if (error) return json({ ok: false, error: error.message }, 500);
 
   if (kind === "submit-fallback") {
