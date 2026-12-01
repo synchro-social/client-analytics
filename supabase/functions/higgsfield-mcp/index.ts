@@ -403,7 +403,7 @@ const TOOLS = [
   },
   {
     name: "studio_profile_save",
-    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Only after the person has seen the profile and agreed. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it will be filed within a few minutes.",
+    description: "Save a client's video profile to the Synchro Brain, filed with who sent it like brain_change. Only after the person has seen the profile and agreed. By default the fields given are merged into the current profile (objects key by key, lists and text replaced, null removes a field); set replace to true to save the whole profile as given. Fields: " + Object.entries(PROFILE_FIELDS).map(([k, v]) => `${k} (${v})`).join("; ") + ". Any other field is kept. Never put money, passwords or keys in it. Afterwards say it waits for the next Brain filing run.",
     inputSchema: {
       type: "object",
       required: ["client", "profile"],

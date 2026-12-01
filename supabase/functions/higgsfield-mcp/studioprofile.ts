@@ -195,5 +195,5 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   const moved = split.line ? `${split.line}\n\n` : "";
   const todo = profileChecklist(main);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
-  return `${moved}Saved and read back: it matches. ${p.client_name}'s video profile will be filed in the Synchro Brain within a few minutes (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
+  return `${moved}Saved and read back: it matches. ${p.client_name}'s video profile waits for the next Brain filing run (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;
 }

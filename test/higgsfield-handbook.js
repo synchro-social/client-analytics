@@ -40,7 +40,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const other = h.handbookChangeText('team', 'x');
   assert.ok(/do not apply it until he says yes/.test(other), 'other pages: a suggestion that waits for Sidney');
   assert.ok(/Sidney has to say yes/.test(h.handbookChangeReply('team', true)) && !/Saved/.test(h.handbookChangeReply('team', true).replace('instead of "Saved"', '')), 'other pages: reply is a suggestion');
-  assert.ok(/filed in the handbook page "videographers"/.test(h.handbookChangeReply('videographers', true)), 'videographers: filed');
+  assert.ok(/next Brain filing run for the handbook page "videographers"/.test(h.handbookChangeReply('videographers', true)), 'videographers: filed');
 
   // Wiring.
   const info = read('supabase/functions/higgsfield-mcp/clientinfo.ts');

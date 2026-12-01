@@ -276,7 +276,7 @@ Stock b-roll or only their own footage?
   assert.strictEqual(puts.length, 0, 'a refused question id writes nothing');
   // Without question_id, brain_change is unchanged.
   const plain = await ci.brainChange(db, 'Fixture Client', 'Prefers calm openings.', '', 'Robin (team)');
-  assert.strictEqual(plain, 'Sent. It will be filed in Fixture Client\'s brain within a few minutes.');
+  assert.strictEqual(plain, 'Sent. It waits for the next Brain filing run for Fixture Client\'s brain.');
   assert.ok(!Buffer.from(puts[0].body.content, 'base64').toString('utf8').includes('answers question'), 'a plain change names no question');
 
   // markAnswered on its own: only that block, only when open.
