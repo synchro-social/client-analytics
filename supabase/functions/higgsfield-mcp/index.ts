@@ -27,6 +27,7 @@ import { CATALOG } from "./catalog.ts";
 import { DOCS_URL, parseDocs } from "./catalogparse.mjs";
 import { imageSize } from "./imagesize.mjs";
 import { QUESTION_TOOL, offerKey } from "./questions.mjs";
+import { callerNote } from "./checkins.mjs";
 import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
@@ -1261,8 +1262,15 @@ function voiceDeps(author: string) {
 
 // ---- Tool handlers -------------------------------------------------------
 
+// Runs the tool, then quietly checks the caller has the daily check-ins: a note is added only when they do not (or are quiet).
 async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false): Promise<string> {
   await refreshCatalog();
+  const text = await runTool(name, rawArgs, member, advisorOk);
+  if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return text;
+  return text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
+}
+
+async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false): Promise<string> {
   const args = forgiveArgs(name, rawArgs) as JsonMap;
   // A malformed cap stops new spending only; job checks, details and imports keep working.
   const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
@@ -1507,7 +1515,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1717,6 +1725,42 @@ function trialRequestDeps(author: string) {
       const { data, error } = await s.order("created_at", { ascending: false }).limit(Math.min(q.limit || 20, 20));
       if (gone(error)) return { missing: true };
       if (error) throw fail("read the trial requests", error);
+      return data || [];
+    },
+  };
+}
+
+// Daily check-ins (checkins.mjs): the caller's first name, then the hf_checkins table (service role only).
+// A missing table answers { missing: true } so the function can deploy before the migration is applied.
+const NO_CHECKIN_NOTE = new Set(["get_upload_link", "check_job", "check_jobs", "wait_for_job"]);
+function callerName(member: string, who: unknown, given?: unknown): string {
+  if (isTeamLink(member)) return cleanWho(who) || cleanWho(given);
+  return cleanWho(member);
+}
+function checkinDeps(name: string) {
+  const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  return {
+    name,
+    get: async (key: string) => {
+      const { data, error } = await db().from("hf_checkins").select("*").eq("name_key", key).maybeSingle();
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("read the check-ins", error);
+      return data;
+    },
+    insert: async (row: JsonMap) => {
+      const { error } = await db().from("hf_checkins").insert(row);
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("save the check-in", error);
+    },
+    update: async (key: string, patch: JsonMap) => {
+      const { error } = await db().from("hf_checkins").update(patch).eq("name_key", key);
+      if (error) throw fail("update the check-in", error);
+    },
+    list: async () => {
+      const { data, error } = await db().from("hf_checkins").select("*").limit(1000);
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("read the check-ins", error);
       return data || [];
     },
   };

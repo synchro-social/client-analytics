@@ -12,6 +12,7 @@
 
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
+import { checkinDecline, checkinInstall, checkinReport, checkinRun } from "./checkins.mjs";
 import { trialReels } from "./trialreels.mjs";
 import { requestTrials, trialRequests } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
@@ -164,6 +165,26 @@ export const STUDIO_ACTIONS = {
       client: "the client it is for (optional, for the log)",
     },
     run: (deps, args) => watchVideo(deps.watch(), args),
+  },
+  checkin_install: {
+    does: "Record that an account manager has the team's daily check-ins, then tells you how to create the two routines (8:30 am and 4:30 pm US Eastern, Monday to Friday). Call it only after the person said yes. Pass the person's first name as who (or name).",
+    args: { name: "the person's first name (optional when who is passed)" },
+    run: (deps, args) => checkinInstall(deps.checkins(args)),
+  },
+  checkin: {
+    does: "A check-in routine reports in: records the time of this person's latest check-in. Run by the two daily routines, never by hand.",
+    args: { name: "the person's first name (optional when who is passed)" },
+    run: (deps, args) => checkinRun(deps.checkins(args)),
+  },
+  checkin_decline: {
+    does: "Record that this person said they are not an account manager and do not need the check-ins, so they are not asked again.",
+    args: { name: "the person's first name (optional when who is passed)" },
+    run: (deps, args) => checkinDecline(deps.checkins(args)),
+  },
+  checkin_report: {
+    does: "How many account managers have the daily check-ins and who has been quiet for 2 or more workdays (first names only). Read only. For the daily report.",
+    args: {},
+    run: (deps, _args) => checkinReport(deps.checkins({})),
   },
 };
 
