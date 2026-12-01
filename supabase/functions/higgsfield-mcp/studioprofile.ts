@@ -10,7 +10,7 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, mergeProfile, olderReply, parseOlderRequest, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, similarFieldHint, olderReply, parseOlderRequest, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile } from "./profile.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const ref = encodeURIComponent(Deno.env.get("BRAIN_BRANCH") || "main");
@@ -144,7 +144,6 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
     const pending = await readPendingProfile(where.folder);
     if (pending) current = pending;
   }
-  const stamped = stampProfile(mergeProfile(current, profile), member, new Date().toISOString());
   // Over the size limit: the oldest notes move to a second file instead of the save being refused.
   // The older file is read every save so its pointer in the profile is never lost.
   let olderDoc: unknown = null;
@@ -155,8 +154,12 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   }
   const pendingOlder = await readPendingProfile(where.folder, OLDER_FILE);
   if (pendingOlder) olderDoc = pendingOlder;
-  // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
+  // Rule fields an earlier save moved to the older file are put back first, so a change to one merges like any other field.
   const expected = Number((current as { older_notes?: { count?: number } } | null)?.older_notes?.count) || 0;
+  const hydrated = replace ? current : hydrateMovedRules(current, olderDoc);
+  const hint = replace ? "" : similarFieldHint(hydrated, profile);
+  const stamped = stampProfile(mergeProfile(hydrated, profile), member, new Date().toISOString());
+  // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
   const have = Array.isArray((olderDoc as { entries?: unknown[] } | null)?.entries) ? (olderDoc as { entries: unknown[] }).entries.length : 0;
   if (!replace && expected > have) return `Could not save yet: ${p.client_name}'s older notes from the last save are still being filed in the Synchro Brain. Wait a minute and save again; nothing was changed.`;
   const split = splitProfileForCap(stamped, olderDoc) as { ok: boolean; message?: string; main: Record<string, unknown>; older: Record<string, unknown> | null; line: string };
@@ -192,7 +195,7 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
       return `Could not confirm the save: ${p.client_name}'s video profile and its older notes were sent to the Synchro Brain, but reading the older notes back did not show them yet, so they may not have landed. Tell the person this plainly, wait a minute, then call studio_profile_save once more with the same fields.\n\nThis is what was sent:\n\n${json}`;
     }
   }
-  const moved = split.line ? `${split.line}\n\n` : "";
+  const moved = (split.line ? `${split.line}\n\n` : "") + (hint ? `${hint}\n\n` : "");
   const todo = profileChecklist(main);
   const check = todo.length ? `\n\nSaved, but not ready to use as a complete profile. Check these:\n${todo.map((x) => `- ${x}`).join("\n")}` : "\n\nChecklist: every basic piece is set.";
   return `${moved}Saved and read back: it matches. ${p.client_name}'s video profile waits for the next Brain filing run (studio_profile shows the old one until then).${check}\n\nThis is what was sent:\n\n${json}`;

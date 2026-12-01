@@ -209,12 +209,69 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   const heavy = p.stampProfile({ hook_style: 'h'.repeat(1400), music: 'm'.repeat(1400), preferred_style: 'p'.repeat(1400), lessons: ['2026-01-01 a'] }, 't', 'now');
   const r7 = p.splitProfileForCap(heavy, null, { max: 3000 });
   assert.strictEqual(r7.ok, false);
-  assert.ok(/even with every note moved/.test(r7.message) && /nothing was changed/.test(r7.message));
+  assert.ok(/even with every note and every extra rule moved/.test(r7.message) && /nothing was changed/.test(r7.message));
   // a full older file is refused too
   const r8 = p.splitProfileForCap(mk(60), r1.older, { max: cap, olderMax: 500 });
   assert.strictEqual(r8.ok, false); assert.ok(/older-notes file/.test(r8.message));
   // input is not mutated
   const frozen = JSON.parse(JSON.stringify(big)); p.splitProfileForCap(big, null, { max: cap }); assert.deepStrictEqual(big, frozen);
+  // ---- Extra rule fields overflow (profiles with many invented fields and no notes) ----
+  const rule = (name, n) => [name, `${name} rule: ${'detail '.repeat(n)}`.trim()];
+  const rich = p.stampProfile({ ...look, ...Object.fromEntries([rule('zz_small', 5), rule('aa_big', 90), rule('mm_mid', 50)]), timing_rules: 'FUNDAMENTAL: ' + 'q'.repeat(300) }, 'tester', '2026-12-01T00:00:00.000Z');
+  assert.ok(p.profileJson(rich).length > 1500);
+  const q1 = p.splitProfileForCap(rich, null, { max: 1500 });
+  assert.strictEqual(q1.ok, true);
+  assert.ok(p.profileJson(q1.main).length <= 1500, 'main fits after moving extra rules');
+  assert.ok(!('aa_big' in q1.main) && 'zz_small' in q1.main, 'the biggest extra moves first, the small one stays');
+  assert.ok('timing_rules' in q1.main, 'a FUNDAMENTAL rule never moves');
+  for (const k of Object.keys(look)) assert.deepStrictEqual(q1.main[k], look[k], `${k} stays`);
+  const bigEntry = q1.older.entries.find((e) => e.field === 'aa_big');
+  assert.ok(bigEntry && bigEntry.rule === true && bigEntry.note === rich.aa_big, 'the whole rule text is in the older file');
+  assert.ok(q1.main.older_notes.rules.aa_big.length <= 80, 'the profile lists the moved rule by name with a short summary');
+  assert.ok(/extra rule/.test(q1.line) && q1.line.includes('aa_big') && !q1.line.includes('\n'));
+  const q2 = p.splitProfileForCap(q1.main, q1.older, { max: 1500 });
+  assert.strictEqual(q2.moved, 0); assert.strictEqual(q2.older, null); assert.deepStrictEqual(q2.main, q1.main, 'idempotent with moved rules');
+  // a save changing a moved rule: hydrate, merge, split. The new text wins and the old one is archived.
+  const hydrated = p.hydrateMovedRules(q1.main, q1.older);
+  assert.strictEqual(hydrated.aa_big, rich.aa_big); assert.ok(!('rules' in hydrated.older_notes));
+  const edited = p.stampProfile(p.mergeProfile(hydrated, { aa_big: 'one short merged rule' }), 't', 'now');
+  const q3 = p.splitProfileForCap(edited, q1.older, { max: 1500 });
+  assert.strictEqual(q3.ok, true); assert.strictEqual(q3.main.aa_big, 'one short merged rule');
+  assert.ok(q3.older.entries.some((e) => e.field === 'aa_big' && e.archived === true && e.note === rich.aa_big), 'old text kept as an archived version');
+  assert.ok(!(q3.main.older_notes && q3.main.older_notes.rules && q3.main.older_notes.rules.aa_big) || q3.main.older_notes.rules.aa_big === 'one short merged rule'.slice(0, 80));
+  // removing a moved rule (null) archives it and does not bring it back
+  const gone = p.stampProfile(p.mergeProfile(p.hydrateMovedRules(q1.main, q1.older), { aa_big: null }), 't', 'now');
+  const q4 = p.splitProfileForCap(gone, q1.older, { max: 1500 });
+  assert.ok(!('aa_big' in q4.main) && q4.older.entries.some((e) => e.field === 'aa_big' && e.archived === true));
+  // when the profile shrinks enough, moved rules need not be moved again; the entry is dropped from the live list
+  const shrunk = p.stampProfile(p.mergeProfile(p.hydrateMovedRules(q1.main, q1.older), { aa_big: 'tiny', mm_mid: 'tiny' }), 't', 'now');
+  const q5 = p.splitProfileForCap(shrunk, q1.older, { max: 1500 });
+  assert.ok(q5.main.aa_big === 'tiny' && p.profileJson(q5.main).length <= 1500);
+  // old versions kept only for the record are dropped when the older file is full; live rules never are
+  const archivedFull = { ...q1.older, entries: [...q1.older.entries, ...Array.from({ length: 20 }, (_, i) => ({ field: 'old' + i, date: null, note: 'x'.repeat(200), archived: true }))] };
+  const q6 = p.splitProfileForCap(rich, archivedFull, { max: 1500, olderMax: 3000 });
+  assert.strictEqual(q6.ok, true); assert.ok(p.profileJson(q6.older).length <= 3000);
+  assert.ok(q6.older.entries.some((e) => e.rule === true && e.field === 'aa_big'), 'a live moved rule stays');
+  assert.ok(/kept only for the record were dropped/.test(q6.line));
+  // the real size: a 47-extra-field profile near the real cap fits, in two files that both fit the brain limit
+  const many = { ...look, notes: 'short' };
+  for (let i = 0; i < 47; i++) many['extra_' + String(i).padStart(2, '0')] = 'r'.repeat(330 + (i % 5) * 10);
+  const real2 = p.splitProfileForCap(p.stampProfile(many, 't', 'now'), null);
+  assert.ok(real2.ok && p.profileJson(real2.main).length <= p.PROFILE_MAX_CHARS && p.profileJson(real2.older).length <= p.OLDER_MAX_CHARS);
+  assert.ok(p.profileChangeText('demo', real2.older, p.OLDER_FILE).length <= MAX_CHANGE_CHARS && p.profileChangeText('demo', real2.main).length <= MAX_CHANGE_CHARS);
+  // the profile read tells a session which rules were moved out and how to read them
+  const line = p.olderNotesLine('Test Client', q1.main);
+  assert.ok(line.includes('RULES MOVED OUT') && line.includes('aa_big') && line.includes('Test Client older notes'));
+  // a new field that repeats a topic gets a hint; a new topic or a stamp does not
+  assert.ok(/"music_latest" is new but "music" already exists/.test(p.similarFieldHint({ music: 'a' }, { music_latest: 'b' })));
+  assert.strictEqual(p.similarFieldHint({ music: 'a' }, { music: 'b', zoom: 'c' }), '');
+  assert.ok(p.SAVE_REMINDER.includes('BEFORE ADDING A NEW FIELD'));
+  // an amount of money gets a plain, specific refusal; a money word keeps the old one
+  const dollars = p.profileProblems({ notes: 'tip: $5 for the prop' });
+  assert.ok(dollars.some((x) => /amount of money/.test(x) && /leave the number out/.test(x)));
+  assert.ok(p.profileProblems({ notes: 'ask about the retainer' }).some((x) => /mentions money/.test(x)));
+  assert.ok(/hydrateMovedRules\(current, olderDoc\)/.test(ci), 'the save puts moved rules back before merging');
+
   // the pointer is connector-owned: a caller cannot set it, and a merge keeps the stamp fields out
   assert.deepStrictEqual(p.profileProblems({ older_notes: 'x' }), []);
   assert.ok(!('older_notes' in p.stampProfile({ notes: 'a', older_notes: { count: 9 } }, 't', 'now')));
