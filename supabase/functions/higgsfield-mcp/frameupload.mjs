@@ -51,7 +51,7 @@ const fileInfo = async (deps, acct, id) => {
 const stackInfo = async (deps, acct, id) => {
   let r;
   try { r = await deps.call("GET", `/accounts/${acct}/version_stacks/${id}`); } catch (e) { throw new Step(`Failed at reading a version stack: Frame.io did not answer (${safeText({ text: e && e.message }) || "no reason given"}).`); }
-  if (r && r.status === 404) return null;
+  if (r && (r.status === 404 || r.status === 422)) return null; // Frame answers 422 "not a ..." when the id is of another kind
   if (!r || r.status < 200 || r.status >= 300) throw new Step(`Failed at reading a version stack: Frame.io answered ${r && r.status ? r.status : "nothing"}${safeText(r) ? ` (${safeText(r)})` : ""}.`);
   const d = (r.json && r.json.data) || {};
   return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: "", type: "version_stack" };
@@ -263,7 +263,7 @@ export async function frameVersion(deps, args) {
 async function readOld(deps, acct, id) {
   let r;
   try { r = await deps.call("GET", `/accounts/${acct}/files/${id}`); } catch (e) { throw new Step(`Failed at reading a file: Frame.io did not answer (${safeText({ text: e && e.message }) || "no reason given"}).`); }
-  if (r && r.status === 404) {
+  if (r && (r.status === 404 || r.status === 422)) { // a stack id read as a file answers 422 "is not a file" (seen live)
     const s = await stackInfo(deps, acct, id);
     if (s) return s;
     throw new Step("Stopped: Frame.io has no file or version stack with that old_file_id. Nothing was changed.");
