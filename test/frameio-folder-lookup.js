@@ -11,7 +11,7 @@ function fake(file, folder, stack) {
     const p = String(url).replace('https://api.frame.io/v4', '');
     if (p === '/accounts') return resp(200, { data: [{ id: ACCT }] });
     if (p === '/accounts/' + ACCT + '/files/' + FILE) return resp(200, { data: file });
-    if (stack && p === '/accounts/' + ACCT + '/files/' + stack.id) return resp(200, { data: stack });
+    if (stack && p === '/accounts/' + ACCT + '/version_stacks/' + stack.id) return resp(200, { data: stack });
     if (p === '/accounts/' + ACCT + '/folders/' + DIR) return resp(200, { data: folder });
     return resp(404, {});
   };
