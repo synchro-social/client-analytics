@@ -71,6 +71,6 @@ export function handbookChangeText(page, whatChanged) {
 export function handbookChangeReply(page, filed) {
   if (!filed) return "";
   return handbookOpen(page)
-    ? `Sent. It will be filed in the handbook page "${page}" within a few minutes.`
+    ? `Sent. It waits for the next Brain filing run for the handbook page "${page}".`
     : `Sent as a suggestion for the handbook page "${page}". Sidney has to say yes before it goes in; say that instead of "Saved".`;
 }

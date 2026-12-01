@@ -302,13 +302,13 @@ export async function brainChange(db: SupabaseClient, client: string, whatChange
       await reopenClaim(where.folder, question.id, path);
       return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : SAY_WHAT_CHANGED;
     }
-    return `Sent, and question ${question.id} is marked answered. It will be filed in ${p.client_name}'s brain within a few minutes.`;
+    return `Sent, and question ${question.id} is marked answered. It waits for the next Brain filing run for ${p.client_name}'s brain.`;
   }
   // Same slug and folder match as SyncView's button, so the file is identical.
   const result = await recordChange({ ...file, factId });
   if (!result.ok) return result.error === "text_too_long" ? "That is too long to send in one change; split it up." : SAY_WHAT_CHANGED;
   if (!findClientFolder(where.folders, p.client_slug)) return `Sent, but ${p.client_name} has no Synchro Brain folder yet, so a person has to place it by hand. It will not show in client_brain until then; say that instead of "Saved".`;
-  return `Sent. It will be filed in ${p.client_name}'s brain within a few minutes.`;
+  return `Sent. It waits for the next Brain filing run for ${p.client_name}'s brain.`;
 }
 
 // Marks one question answered in questions.md (status and answered line),
