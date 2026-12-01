@@ -555,8 +555,16 @@ export async function lookup(rawLink, deps, opts = {}) {
       const f = await resolveLink(ctx, link, deps.cache);
       const got = await api(ctx, '/accounts/' + f.acct + '/files/' + f.file.id);
       const data = (got && got.data) || f.file || {};
-      const parent = clean(data.parent_id);
+      let parent = clean(data.parent_id);
       let project = clean(data.project_id);
+      // A version inside a stack has the stack as its parent: the folder is the stack's own parent.
+      if (isUuid(parent)) {
+        const up = await api(ctx, '/accounts/' + f.acct + '/files/' + parent);
+        if (up && up.data && up.data.type === 'version_stack' && isUuid(up.data.parent_id)) {
+          parent = clean(up.data.parent_id);
+          project = clean(up.data.project_id) || project;
+        }
+      }
       if (isUuid(parent) && !isUuid(project)) {
         const fold = await api(ctx, '/accounts/' + f.acct + '/folders/' + parent);
         project = clean(fold && fold.data && fold.data.project_id);
