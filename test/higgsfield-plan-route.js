@@ -15,7 +15,7 @@ const src = fs.readFileSync(path.join(DIR, 'index.ts'), 'utf8');
 (async () => {
   const { planRouteAnswer, PLAN_ROUTE_TEXT } = await import(path.join(DIR, 'planroute.mjs'));
   assert.ok(!/\$|dollar price|USD/.test(PLAN_ROUTE_TEXT.replace('Do not talk about dollars', '')), 'no price in the answer');
-  assert.ok(/Higgsfield Custom Connector/.test(PLAN_ROUTE_TEXT), 'points to the plan connector');
+  assert.ok(/Higgsfield custom connector/.test(PLAN_ROUTE_TEXT), 'points to the plan connector');
   assert.ok(/Nothing was made/.test(planRouteAnswer('create', 'xai/grok-imagine-image-2.0')), 'create says nothing was made');
 
   const pc = src.indexOf('if (name === "price_check" || name === "create") {\n    const id = needModel();');
