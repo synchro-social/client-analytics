@@ -935,6 +935,27 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     function _prodStripEphemeralCanonicalPosts(posts) {
         return (Array.isArray(posts) ? posts : []).map(_prodStripEphemeralCanonicalState);
     }
+    /* A background refresh that takes the server's copy of a card hands the page a brand new card object, and the
+       link verdicts and note thread reads live only on the object they were earned on. Without them the card
+       reads as "link not checked yet" until someone closes and reopens its Notes, so Send says "Notes are still
+       loading" and Mark done is refused (canonical_comment_read_required), and retrying changes nothing
+       (2026-12-02: 7 refusals on 6 cards in 3 hours). The verdicts move across only when the card still points at
+       the same deliverables in the same client: a re-pointed card must be checked again, as before. The
+       containers are shared, not copied, so a check still running on the old object lands on the new one. */
+    function _prodCarryEphemeralCanonicalState(prev, next) {
+        if (!prev || !next || prev === next || typeof prev !== 'object' || typeof next !== 'object') return next;
+        if (String(prev.id || '') !== String(next.id || '')) return next;
+        const components = ['video', 'graphic', 'caption', 'title'];
+        if (_prodCardBindingToken('calendar', prev, components) !== _prodCardBindingToken('calendar', next, components)) return next;
+        // Only the two verdicts that make the thread usable. The in-flight mark would hold Send on "loading"
+        // forever if copied, and the legacy read verdict is re-derived from the server copy.
+        for (const key of ['_canonicalCrosswalk', '_canonicalCommentReads']) {
+            if (!prev[key] || typeof prev[key] !== 'object') continue;
+            if (next[key] && typeof next[key] === 'object' && Object.keys(next[key]).length) continue;
+            next[key] = prev[key];
+        }
+        return next;
+    }
     /* PROVENANCE INVARIANT for overwriting legacy card storage.
 
        A canonical projection may REPLACE non-empty legacy card content only

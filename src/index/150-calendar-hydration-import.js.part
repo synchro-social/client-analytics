@@ -1849,6 +1849,9 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 // now be a reconciled copy (neither lp nor fp), so key off fp:
                 // anything but the server row unions with the server's comments.
                 _calMergePostComments(winner, winner === fp ? lp : fp);
+                // A refresh that takes the server's copy must not lose what this tab already learned about the
+                // card's note thread (see _prodCarryEphemeralCanonicalState).
+                if (winner !== lp) winner = _prodCarryEphemeralCanonicalState(lp, winner);
                 // Record the server version we just observed as the base for
                 // the server's next 3-way comment merge. Only ever advanced by
                 // a real server read or save echo — never by an optimistic
