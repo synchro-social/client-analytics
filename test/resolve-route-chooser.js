@@ -89,7 +89,7 @@ check('SMM + open change-requests resolves every open one, THEN runs the real ap
 check('the destination is the manager\'s own pick: client, else Kasper (never "approved")',
   /const pickDest = dest === 'client' \? 'client' : 'kasper';/.test(approve), true);
 check('a refused approve is checked BEFORE any request is marked done',
-  /_calReviewBlockReason\(post, comp, _calSmmApproveTo\(pickDest\)\)[\s\S]*?_calResolveTweaksDone\(post, comp, ids\)/.test(approve), true);
+  /_calReviewBlockReason\(post, comp, _calSmmApproveTo\(pickDest, post\[comp \+ '_status'\], post\)\)[\s\S]*?_calResolveTweaksDone\(post, comp, ids\)/.test(approve), true);
 check('the send tells the manager how many were marked done, with Undo', /_calTellTweaksDone/.test(approve) && /actionLabel: 'Undo'/.test(grabFunc('_calTellTweaksDone')), true);
 check('no open change-requests → routes directly (unchanged path)',
   /_calReviewApplyApprove\(pid, comp, dest\);/.test(approve), true);
@@ -101,8 +101,9 @@ const apply = grabFunc('_calReviewApplyApprove');
    different question than the thing it guards. So the routing is pinned by
    EXECUTING the shared helper, which is stronger than the regex it replaces, and
    apply is pinned to asking it rather than carrying its own copy. */
-const smmDest = new Function(grabFunc('_calSmmApproveTo') + '\nreturn _calSmmApproveTo;')();
-check('apply routes the SMM dest through the shared helper', /_calSmmApproveTo\(dest\)/.test(apply), true);
+// The Alfred Review switch is off in this isolated copy: approve goes to Kasper.
+const smmDest = new Function('svAlfredReviewOn', 'svTrialCardOn', '_calNormStatus', grabFunc('_calSmmApproveTo') + '\nreturn _calSmmApproveTo;')(() => false, () => false, v => v);
+check('apply routes the SMM dest through the shared helper', /_calSmmApproveTo\(dest, post\[subKey\], post\)/.test(apply), true);
 check("routes 'client' to Client Approval", smmDest('client'), 'Client Approval');
 check("an old queued retry carrying 'approved' still routes to Approved", smmDest('approved'), 'Approved');
 check('routes anything else to Kasper Approval', smmDest('kasper'), 'Kasper Approval');

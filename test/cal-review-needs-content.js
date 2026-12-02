@@ -305,7 +305,8 @@ ok(/_sxrAutoResolveDestStatus/.test(stripComments(extractFunction(INDEX, '_sxrRe
   && /_sxrAutoResolveDestStatus/.test(stripComments(extractFunction(INDEX, '_sxrApplyAutoStatus'), ' ')),
   'and so do the samples twins');
 const autoDest = new Function(extractFunction(INDEX, '_calAutoResolveDestStatus') + '\nreturn _calAutoResolveDestStatus;')();
-const approveTo = new Function(extractFunction(INDEX, '_calSmmApproveTo') + '\nreturn _calSmmApproveTo;')();
+// The Alfred Review switch (and the trial-card check it uses) are off in this isolated copy: approve goes to Kasper.
+const approveTo = new Function('svAlfredReviewOn', 'svTrialCardOn', '_calNormStatus', extractFunction(INDEX, '_calSmmApproveTo') + '\nreturn _calSmmApproveTo;')(() => false, () => false, v => v);
 ok(autoDest('kasper') === 'Kasper Approval' && autoDest('approved') === 'Approved' && autoDest('client') === 'Client Approval',
   'the chooser route resolves its three destinations');
 ok(autoDest('') === 'Client Approval' && approveTo('') === 'Kasper Approval',
