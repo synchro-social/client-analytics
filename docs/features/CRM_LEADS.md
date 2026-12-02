@@ -399,3 +399,24 @@ from, matched by workflow name and calendar.
 - The Leads list is one table: Name, Stage, Where they came from, Niche, Next step, Due. It splits into Cold leads (Dream 100) and Warm leads (everyone else), and each section folds. Stage, Where they came from, Niche and Due filter when you click their title; Name sorts. Rows alternate a faint background, with faint column lines.
 - Search opens its own results panel (stage, source, niche, contact, next step). A result opens the person.
 - Drag and drop between stages is gone with the stage sections; change a stage in the person panel.
+
+## Ads tab
+
+`/leads` > **Ads** is the ad leads view: name, email, ad (`utm_content`),
+calendar, the day they came in, status (form only, booked, rescheduled,
+cancelled, no-show, call done, signed) and the call time. Clicking a name shows
+the answers and an Instagram link. Tests are hidden behind a button.
+
+- **The data lives in Supabase.** Each time the tab opens, the `crm-leads`
+  action `ads` first brings in every iClosed strategy call (or status change)
+  not stored yet: it reads iClosed (`GET /v1/eventCalls`, read only, Edge
+  secret `ICLOSED_API`) and writes each one through the same idempotent
+  `ingest` n8n uses, as a `form_submit` event (no stage change) with key
+  `iclosed-<id>-<status>`. The first open is the backfill. Then the tab is read
+  from `crm_people` (lead type `ad_lead`, plus anyone with such an event) and
+  their latest iClosed event (ad, calendar, status, call time, answers as
+  `q1..q8` / `a1..a8`).
+- Rules: `supabase/functions/_shared/ads-leads-core.mjs`; tests:
+  `test/ads-leads.js` and the Ads checks in `crm-leads-browser.js`.
+- iClosed keeps utm values per contact, not per booking, so the ad shown is
+  the contact's newest `utm_content`.

@@ -142,6 +142,9 @@ async function run(browser, origin, viewport) {
       }
       if (body.action === 'note') return json({ ok: true, person });
       state.actions.push(body.action);
+      if (body.action === 'ads') return json({ ok: true, rows: [
+        { id: 'a1', name: 'Made Up Doctor', email: 'made.up@example.com', calendar: 'Doctor Strategy Call', ad: 'Static 17K', booked_at: '2026-12-01T10:00:00Z', call_at: '2026-12-05T15:00:00Z', status: 'booked', instagram: 'made.up', test: false, answers: [{ q: 'Instagram handle', a: '@made.up' }, { q: 'When do you want to start?', a: 'Now' }] },
+        { id: 'a2', name: 'Test Person', email: 'test@example.com', calendar: 'Doctor Strategy Call', ad: '', booked_at: '2026-11-30T10:00:00Z', call_at: '2026-12-04T15:00:00Z', status: 'cancelled', instagram: '', test: true, answers: [] }] });
       if (body.action === 'today' && state.todayDelay) { const ms = state.todayDelay; state.todayDelay = 0; await new Promise(res => setTimeout(res, ms)); }
       if (body.action === 'today') {
         return json({ ok: true,
@@ -189,7 +192,14 @@ async function run(browser, origin, viewport) {
   await page.waitForSelector('#crmHome .crm-home-tile', { timeout: 30000 });
   expect(new URL(page.url()).pathname === '/leads', label + ': the address is /leads');
   const tiles = await page.locator('#crmHome .crm-home-tile .crm-tile-name').allInnerTexts();
-  expect(tiles.join() === 'Today,Leads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Report and Automations (' + tiles.join() + ')');
+  expect(tiles.join() === 'Today,Leads,Ads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Ads, Report and Automations (' + tiles.join() + ')');
+  await page.locator('#crmHome [data-crm-nav="ads"]').click();
+  await page.locator('#crmAds table').waitFor({ timeout: 5000 });
+  expect(await page.locator('#crmAds tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
+  await page.locator('#crmAds tbody button').first().click();
+  expect(await page.locator('#crmAds a[href="https://instagram.com/made.up"]').count() === 1 && (await page.locator('#crmAds dl').innerText()).includes('When do you want to start?'), label + ': clicking a name shows the answers and the Instagram link');
+  await page.locator('#crmTop [data-crm-nav="home"]').click();
+  await page.locator('#crmHome').waitFor({ timeout: 5000 });
   expect(await page.locator('#crmHome #crmSearch').count() === 1, label + ': the home page has the search bar');
   expect(await page.locator('#crmTop [data-crm-nav="home"][aria-current="page"]').count() === 1 && await page.locator('#crmTop [data-crm-nav="today"]').count() === 1, label + ': the section menu stays on the home page too');
   expect(await page.locator('#crmSide').isHidden(), label + ': no side menu on the home page');

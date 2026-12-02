@@ -41,6 +41,7 @@ import {
   altEmailPatch, altEmails, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
+import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
 } from "../_shared/crm-sequences-core.mjs";
@@ -583,6 +584,45 @@ async function mergePeople(db: SupabaseClient, body: Record<string, unknown>, ac
   return json({ ok: true, person: person || null });
 }
 
+
+// Ads tab. The data lives in Supabase: each open first brings in any iClosed
+// strategy call (or status change) not stored yet, through the same idempotent
+// ingest n8n uses, then reads the ad leads back from crm_people / crm_events.
+// iClosed is read with GET only (edge secret ICLOSED_API). Logs counts only.
+async function syncIclosed(db: SupabaseClient) {
+  const key = Deno.env.get("ICLOSED_API");
+  if (!key) return { ok: false, error: "iclosed_not_configured" };
+  const calls: unknown[] = [];
+  for (let page = 0; page < 20; page++) {
+    const r = await fetch("https://public.api.iclosed.io/v1/eventCalls?limit=100&page=" + page, { headers: { Authorization: "Bearer " + key } });
+    if (!r.ok) return { ok: false, error: "iclosed_" + r.status };
+    const d = await r.json().catch(() => null);
+    const list = d && d.data && Array.isArray(d.data.eventCalls) ? d.data.eventCalls : [];
+    calls.push(...list);
+    if (list.length < 100) break;
+  }
+  const have = new Set(((must(await db.from("crm_events").select("detail->>idempotency_key").like("detail->>idempotency_key", SYNC_KEY_PREFIX + "%").limit(5000)) || []) as any[]).map(x => x.idempotency_key));
+  let added = 0, failed = 0;
+  for (const row of adRows(calls)) {
+    if (have.has(syncKey(row)) || !row.email) continue;
+    const res = await ingest(db, ingestBodyFor(row) as Record<string, unknown>);
+    if (res.ok) added++; else failed++;
+  }
+  return { ok: true, added, failed };
+}
+
+async function adsView(db: SupabaseClient) {
+  const sync = await syncIclosed(db);
+  const events = (must(await db.from("crm_events").select("person_id,occurred_at,detail").like("detail->>idempotency_key", SYNC_KEY_PREFIX + "%").limit(5000)) || []) as any[];
+  const adPeople = (must(await db.from("crm_people").select(PERSON_COLUMNS).eq("lead_type", "ad_lead").order("created_at", { ascending: false }).limit(LIST_MAX)) || []) as any[];
+  const seen = new Set(adPeople.map(p => p.id));
+  const missing = Array.from(new Set(events.map(e => e.person_id))).filter(id => !seen.has(id));
+  const extra = missing.length ? ((must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", missing.slice(0, 500))) || []) as any[]) : [];
+  const people = adPeople.concat(extra);
+  console.log(JSON.stringify({ fn: "crm-leads", action: "ads", people: people.length, sync }));
+  return json({ ok: true, rows: tabRows(people, events), sync: sync.ok ? { added: sync.added, failed: sync.failed } : { error: sync.error } });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -633,6 +673,7 @@ Deno.serve(async (req: Request) => {
     if (action === "sequences") return await sequencesView(db);
     if (action === "systems") return await systemsView(db);
     if (action === "report") return await reportView(db);
+    if (action === "ads") return await adsView(db);
     if (action === "duplicates") return await duplicatesView(db);
     if (action === "merge") return await mergePeople(db, body, actor);
     if (action === "step_edit") return await stepEdit(db, body, actor);

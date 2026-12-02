@@ -43,8 +43,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     const CRM_LOST_REASONS = [['price', 'Price'], ['trust', 'Trust'], ['timing', 'Timing'], ['budget', 'Budget'], ['no_show', 'No-show']];
     const CRM_OUTCOMES = [['won', 'Won'], ['lost', 'Lost'], ['follow_up', 'Follow-up'], ['pending', 'Pending']];
     const CRM_TYPE_HINTS = { dream100: 'Someone we picked to reach out to', ad_lead: 'Filled in the form on an ad', past_call: 'Had a call with Kasper before', email: 'On our email list', referral: 'Came to us by word of mouth' };
-    const CRM_TABS = [['today', 'Today'], ['pipeline', 'Leads'], ['report', 'Report']];
-    const CRM_PAGE_NAMES = { today: 'Today', pipeline: 'Leads', report: 'Report', sequences: 'Automations', seq: 'Automations' };
+    const CRM_TABS = [['today', 'Today'], ['pipeline', 'Leads'], ['ads', 'Ads'], ['report', 'Report']];
+    const CRM_PAGE_NAMES = { today: 'Today', pipeline: 'Leads', ads: 'Ads', report: 'Report', sequences: 'Automations', seq: 'Automations' };
     const CRM_CHANNELS = { sms: 'Text', email: 'Email', 'email+sms': 'Email and text', 'sms+email': 'Text and email', telegram: 'Telegram', meta_event: 'Meta event', none: 'None' };
     const CRM_AUDIENCES = { all: '', lost_price: 'If lost on price', lost_trust: 'If lost on trust', lost_other: 'Any other reason' };
     const CRM_HOLD_REASONS = {
@@ -464,10 +464,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + [['home', 'Home']].concat(CRM_HOME_TILES).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
             + '</nav>' + (t === 'home' ? '' : _crmSearchHtml());
     }
-    const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];
+    const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['ads', 'Ads', 'Who booked from an ad, and their answers'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];
     function _crmHomeFact(key) {
         if (key === 'today') { const t = _crmState.today; if (!t) return null; const n = t.calls.length + t.due.length; return [n, n ? (n === 1 ? 'thing to do' : 'things to do') : 'all caught up']; }
         if (key === 'pipeline') { if (!_crmState.loaded) return null; const n = _crmState.people.length, o = _crmState.people.filter(_crmOverdue).length; return [n, (n === 1 ? 'person' : 'people') + (o ? ', ' + o + ' overdue' : '')]; }
+        if (key === 'ads') { const a = _crmState.ads; if (!a) return null; const n = a.rows.filter(r => !r.test && (r.status === 'booked' || r.status === 'rescheduled')).length; return [n, n === 1 ? 'call coming up' : 'calls coming up']; }
         if (key === 'report') { if (!_crmState.loaded) return null; const n = _crmState.people.filter(p => ['call1_booked', 'call1_done', 'call2_done'].includes(p.stage)).length; return [n, n === 1 ? 'call booked or done' : 'calls booked or done']; }
         if (key === 'sequences') { if (!_crmState.seqs) return null; const n = _crmSeqGroups().reduce((a, g) => a + g.items.filter(x => x.live).length, 0); return [n, 'sending']; }
         return null;
@@ -489,6 +490,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); return; }
         if (_crmState.tab === 'today') { body.innerHTML = '<div id="crmToday"></div>'; _crmPaintToday(); _crmLoadToday(!!_crmState.today); return; }
         if (_crmState.tab === 'seq') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSequences(); _crmLoadSequences(!!_crmState.seqs); return; }
+        if (_crmState.tab === 'ads') { body.innerHTML = '<div id="crmAds"></div>'; _crmPaintAds(); _crmLoadAds(!!_crmState.ads); return; }
         if (_crmState.tab === 'report') { body.innerHTML = '<div id="crmReport"></div>'; _crmPaintReport(); _crmLoadReport(!!_crmState.report); return; }
         if (_crmState.tab === 'person') { body.innerHTML = ''; return; }
         if (_crmState.tab === 'sequences' || _crmState.tab === 'step') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSeqOverview(); _crmLoadSequences(!!_crmState.seqs); return; }
@@ -1793,6 +1795,51 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + dupes.map(g => '<li class="crm-row crm-dup"><span class="crm-dup-names">' + g.map(o => '<button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc(_crmSourceName(o.source_id) || _crmLabel(CRM_LEAD_TYPES, o.lead_type)) + '</span>').join('<span class="crm-dotsep" aria-hidden="true">+</span>') + '</span>'
                 + '<button type="button" class="crm-btn crm-btn-soft"' + (_crmState.merging ? ' disabled' : '') + ' title="Keeps the first one and moves the other’s history, contact details and tags into it" onclick="_crmMerge(' + _jsAttrArg(g[0].id) + ',' + _jsAttrArg(g[1].id) + ')">' + (_crmState.mergeArm === g[1].id ? 'Yes, merge' : 'Merge') + '</button></li>').join('') + '</ul></section>' : '');
     }
+
+    /* Ads tab: every iClosed strategy call, read live through crm-leads `ads`
+       (docs/features/CRM_LEADS.md, "Ads tab"). Click a row for its answers. */
+    const CRM_AD_STATUS = { form_only: 'Form only', booked: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', no_show: 'No-show', call_done: 'Call done', won: 'Signed' };
+    async function _crmLoadAds(background) {
+        if (_crmState.adsLoading) return;
+        _crmState.adsLoading = true;
+        const gen = _crmState.gen;
+        if (!background) { _crmState.adsError = ''; _crmPaintAds(); }
+        try {
+            const r = await _crmCall('ads', {});
+            if (gen !== _crmState.gen) return;
+            _crmState.ads = { rows: Array.isArray(r.rows) ? r.rows : [] };
+            _crmState.adsError = '';
+        } catch (e) {
+            if (gen === _crmState.gen) _crmState.adsError = e && e.code === 'iclosed_not_configured' ? 'The iClosed key is not set up yet.' : _crmErrorText(e);
+        } finally {
+            _crmState.adsLoading = false;
+            if (gen === _crmState.gen) _crmPaintAds();
+        }
+    }
+    function _crmAdDate(iso) {
+        const d = new Date(iso || '');
+        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    }
+    function _crmToggleAd(id) { _crmState.adOpen = _crmState.adOpen === id ? '' : id; _crmPaintAds(); }
+    function _crmToggleAdTests() { _crmState.adTests = !_crmState.adTests; _crmPaintAds(); }
+    function _crmPaintAds() {
+        const el = document.getElementById('crmAds');
+        if (!el) return;
+        if (!_crmState.ads && _crmLoadingOr(el, true, _crmState.adsError, '_crmLoadAds(false)', 'report')) return;
+        const all = _crmState.ads.rows, rows = all.filter(r => _crmState.adTests || !r.test), tests = all.length - all.filter(r => !r.test).length;
+        const line = r => {
+            const open = _crmState.adOpen === r.id;
+            const ig = r.instagram ? '<a class="crm-link" href="https://instagram.com/' + encodeURIComponent(r.instagram) + '" target="_blank" rel="noopener">@' + _calEsc(r.instagram) + '</a>' : '';
+            return '<tr class="crm-ad-row' + (open ? ' is-open' : '') + '"><th scope="row"><button type="button" class="crm-link" aria-expanded="' + open + '" onclick="_crmToggleAd(' + _jsAttrArg(r.id) + ')">' + _calEsc(r.name || r.email) + '</button>' + (r.test ? ' <span class="crm-muted">test</span>' : '') + '</th>'
+                + '<td>' + _calEsc(r.email) + '</td><td>' + _calEsc(r.ad || '') + '</td><td>' + _calEsc(r.calendar.replace(/\s*strategy call\s*/i, '')) + '</td>'
+                + '<td>' + _calEsc(_crmAdDate(r.booked_at)) + '</td><td>' + _calEsc(CRM_AD_STATUS[r.status] || r.status) + '</td><td>' + _calEsc(_crmWhen(r.call_at)) + '</td></tr>'
+                + (open ? '<tr class="crm-ad-answers"><td colspan="7">' + (ig ? '<p>Instagram: ' + ig + '</p>' : '') + '<dl>' + r.answers.map(a => '<dt>' + _calEsc(a.q) + '</dt><dd>' + _calEsc(a.a) + '</dd>').join('') + '</dl></td></tr>' : '');
+        };
+        el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Ads</h1><p class="crm-sub">Everyone who came from an ad, newest first. New iClosed bookings are brought in each time you open this. Click a name for their answers.</p></header>'
+            + (tests ? '<p><button type="button" class="crm-btn crm-btn-soft" onclick="_crmToggleAdTests()">' + (_crmState.adTests ? 'Hide' : 'Show') + ' ' + tests + ' test booking' + (tests === 1 ? '' : 's') + '</button></p>' : '')
+            + (rows.length ? '<table class="crm-report crm-ads"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Ad</th><th scope="col">Calendar</th><th scope="col">Came in</th><th scope="col">Status</th><th scope="col">Call with Kasper</th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table>' : '<p class="crm-sub">No ad leads yet.</p>');
+    }
+    window._crmToggleAd = _crmToggleAd; window._crmToggleAdTests = _crmToggleAdTests; window._crmLoadAds = _crmLoadAds;
     function _crmMount(el) { _crmRenderPage(el); _crmWire(el); }
     window._crmMountPage = _crmMount;
     // A reload on /leads can reach navTo('leads') before this file has run: fill the empty shell now.
