@@ -28,6 +28,10 @@ verify_jwt = false
 [functions.hiring-automation]
 verify_jwt = false
 
+# Public website hiring form door (replaces the iClosed application events). Rate limit, honeypot, no reads.
+[functions.hiring-apply]
+verify_jwt = false
+
 # A1 calendar write port. Browser/reconciler/n8n callers route here only through
 # the runtime canary flag; old n8n calendar-upsert-post stays live as fallback.
 [functions.calendar-upsert]
