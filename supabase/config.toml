@@ -307,3 +307,9 @@ verify_jwt = false
 
 [functions.post-media-refresh]
 verify_jwt = false
+
+# Cloud-edit footage helper: hands out signed upload and download links for the
+# cloud-edit-footage bucket. JWT off because callers are chat tools, not
+# Supabase clients; it was deployed by hand and is brought into the repo as is.
+[functions.cloud-edit-links]
+verify_jwt = false
