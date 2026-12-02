@@ -106,14 +106,18 @@ Deno.serve(async (req) => {
 
     for (const { kind, row } of due) {
       if (Date.now() - started > BUDGET_MS) { results.push({ id: row.id, result: "deferred" }); continue; }
+      // The attempt is written BEFORE the work, so a run that dies part-way (memory, time) cannot be first in
+      // line again every hour and starve the other posts.
+      const table = kind === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
+      const { data: pre } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
+      await db.from(table).update(triedPatch(pre || row, kind, new Date().toISOString(), "attempt started and did not finish")).eq("id", row.id);
       const out: any = await refreshPost({ row, kind, pfm: (m: string, p: string, b?: unknown) => pfm(pfmKey, m, p, b), copyMedia: (u: string) => copyMedia(pfmKey, u), nowMs: Date.now() });
       // Re-read the row just before writing, so a change made while the files were copying is never undone.
-      const table = kind === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
       const { data: fresh } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
       const base = fresh || row;
       const nowIso = new Date().toISOString();
       const refreshed = out.result === "refreshed";
-      const patch = refreshed ? rowPatch(base, kind, out, nowIso) : triedPatch(base, kind, nowIso);
+      const patch = refreshed ? rowPatch(base, kind, out, nowIso) : triedPatch(base, kind, nowIso, String(out.reason || out.result));
       const { error } = await db.from(table).update(patch).eq("id", row.id);
       results.push({ id: row.id, client: row.client, kind, post_id: postIdOf(row, kind), result: out.result, reason: out.reason, saved: !error });
     }

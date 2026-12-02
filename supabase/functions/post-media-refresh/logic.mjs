@@ -135,18 +135,23 @@ export async function refreshPost({ row, kind, pfm, copyMedia, nowMs }) {
 export function rowPatch(row, kind, result, nowIso) {
   if (kind === 'tiktok') {
     const patch = { options_json: { ...(row.options_json || {}), media_refreshed_at: nowIso } };
+    delete patch.options_json.media_refresh_error;
     const pb = row.post_body;
     if (pb && Array.isArray(pb.media)) {
       patch.post_body = { ...pb, media: pb.media.map((m) => ({ ...m, url: result.map[m.url] || m.url, ...(m.thumbnail_url ? { thumbnail_url: result.map[m.thumbnail_url] || m.thumbnail_url } : {}) })) };
     }
     return patch;
   }
-  return { options: { ...(row.options || {}), media_refreshed_at: nowIso } };
+  const options = { ...(row.options || {}), media_refreshed_at: nowIso };
+  delete options.media_refresh_error;
+  return { options };
 }
 
-// A renewal that did not happen: only the attempt time is written, so the post is retried after RETRY_MS.
-export function triedPatch(row, kind, nowIso) {
-  return kind === 'tiktok'
-    ? { options_json: { ...(row.options_json || {}), media_refresh_tried_at: nowIso } }
-    : { options: { ...(row.options || {}), media_refresh_tried_at: nowIso } };
+// A renewal that did not happen (or is about to be tried): the attempt time is written, so the post is retried
+// only after RETRY_MS, and the reason is kept on the row (media_refresh_error) for whoever looks.
+export function triedPatch(row, kind, nowIso, reason = '') {
+  const key = kind === 'tiktok' ? 'options_json' : 'options';
+  const next = { ...(row[key] || {}), media_refresh_tried_at: nowIso };
+  if (reason) next.media_refresh_error = reason; else delete next.media_refresh_error;
+  return { [key]: next };
 }

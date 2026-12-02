@@ -113,7 +113,8 @@ const copyOk = async (u) => u.replace('/old', '/new');
   ok(!moving.calls.some((c) => c.startsWith('PUT')), 'no PUT after an edit during the copy');
   ok(!L.isDue(row({ options: { media_refresh_tried_at: iso(NOW - 3600000) } }), 'instagram', NOW), 'failed an hour ago: waits');
   ok(L.isDue(row({ options: { media_refresh_tried_at: iso(NOW - 7 * 3600000) } }), 'instagram', NOW), 'failed 7 hours ago: tried again');
-  eq(L.triedPatch({ options: { a: 1 } }, 'instagram', 'T'), { options: { a: 1, media_refresh_tried_at: 'T' } }, 'attempt marker only');
+  eq(L.triedPatch({ options: { a: 1 } }, 'instagram', 'T', 'copy_failed'), { options: { a: 1, media_refresh_tried_at: 'T', media_refresh_error: 'copy_failed' } }, 'attempt marker and reason');
+  eq(L.triedPatch({ options: { media_refresh_error: 'x' } }, 'instagram', 'T').options.media_refresh_error, undefined, 'a clean attempt clears the reason');
 
   // ---- row patches
   const ig = L.rowPatch({ options: { network: 'linkedin' } }, 'instagram', out, iso(NOW));
