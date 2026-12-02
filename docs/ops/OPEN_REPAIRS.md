@@ -37823,3 +37823,9 @@ Third pass (live browser walk): drawer subtitle names the campaign; a single cam
 ## 776. Frame viewer can name the folder a file sits in (30 Nov 2026)
 
 `frameio-view` has a new part `folder`: given a card's Frame link it answers with the project folder link the file sits in, so a batch with no saved delivery folder can be filled in. Nothing calls it yet. Saving the answer to the batch and a backfill of existing batches are separate steps. Test: `test/frameio-folder-lookup.js`.
+
+## 777. [2026-12-02 UTC, BUILT, MR OPEN on GitLab (thread "Stop Kasper's full browser storage for good")] Browser storage kept filling up and refusing saves; the page now looks after it
+
+Kasper's Chrome stayed at 95 to 100 percent full (about 26 refused saves in 3 hours on 2 Dec), and every fix so far (615, 774) freed space only at the moment of a refused save. Measured on a staff browser: the saved Analytics numbers alone were 11.7 million characters (a browser gives about 5 million in all), plus a per-client calendar cache for every client opened.
+
+New head script `src/index/004-storage-steward.html.part`, first on the page: (1) a rebuildable cache over 900,000 characters is refused at write time as a quota error, so its writer falls back (Analytics already spills to IndexedDB); (2) a refused write frees the least recently written rebuildable caches one at a time and retries; (3) each load deletes oversized caches and trims a store above 2.4 million characters to 1.6 million; (4) a new `EPOCH` clears every rebuildable cache once on the next load of every browser, so this fixes Kasper without any action from him; (5) the link `/?fix_storage=1` wipes local data, keeping sign-in and anything unsent, and goes home. Never touched: sign-in, drafts, unsent saves, the repair journal, preferences, a cache carrying an unsent repair. To force another clean on everyone, change `EPOCH`. Test: `test/storage-steward.js`.
