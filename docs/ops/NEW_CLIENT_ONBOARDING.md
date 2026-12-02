@@ -40,6 +40,7 @@
 **Research / prep**
 - [ ] SyncView standard/AI intake is visible in the protected onboarding inbox; record the durable
       job/receipt when F110 ships. A Slack alert is a convenience, not the source of truth. → [§2](#2-intake)
+- [ ] When the client finishes onboarding (or as soon as the form is in), tell **Rocio** (designer) to start the **brand look**. She reads the onboarding form and builds the **shooting look** and the **online look** in Higgsfield; then the SMM sets up a **samples card** and **Kasper** approves it.
 - [ ] Scrape 5–10 of their Instagram **reels** and write the **keywords** + **content_description**. → [§3](#3-research-keywords--content_description)
 
 **SYNCVIEW Google Sheet** (`10QQ…QqAU8`)
