@@ -365,8 +365,10 @@ function covered(source, extra) {
     pre._calToggleCommentDone(preLegacy[0].id);
     const preRow = pre._calCommentsFor(pre.calState.posts[0], 'video')
       .find(c => c.id === preLegacy[0].id);
-    ok(pre.spy.lifecycle.length === 1 && (!preRow || preRow.done !== true),
-      '(b) TEETH: reverted, the click goes to the refused native lifecycle and nothing is marked done');
+    // Since the old-style-note fix in _calToggleCommentDone, an old-style row never goes to the native resolve even when
+    // the hold is reverted, so the click still lands on the card's own copy (test/cal-legacy-note-mark-done.js).
+    ok(pre.spy.lifecycle.length === 0 && preRow && preRow.done === true,
+      '(b) reverted hold: an old-style note still never goes to the refused native lifecycle, and is marked done');
   }
 
   // ── (c) a covered card is byte-unchanged ─────────────────────────────────
