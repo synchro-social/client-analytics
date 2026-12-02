@@ -24,6 +24,10 @@ const ROLES: Record<string, { slug: string; label: string }> = {
   "account-manager": { slug: "client-success-content-manager-application", label: "Account Manager" },
   "community-manager": { slug: "community-manager-application", label: "Community Manager" },
 };
+// n8n alert workflow "Hiring - Website Application Alert" (Sidney chose to keep this address in the repo, 2 Dec).
+// The HIRING_ALERT_WEBHOOK secret wins if it is ever set.
+const ALERT_HOOK_DEFAULT =
+  "https://synchrosocial.app.n8n.cloud/webhook/hiring-website-alert-ee817f94e211215956fb95805ec43fcb66c70c99feabdf1e";
 const MAX_BODY = 64 * 1024;
 const MAX_PER_HOUR = 40;
 
@@ -115,7 +119,7 @@ Deno.serve(async (req: Request) => {
   if (error || !row) return json({ ok: false, error: "unavailable" }, 502);
 
   if (row.created === true) {
-    const hook = Deno.env.get("HIRING_ALERT_WEBHOOK");
+    const hook = Deno.env.get("HIRING_ALERT_WEBHOOK") || ALERT_HOOK_DEFAULT;
     if (hook) {
       try {
         await fetch(hook, {
