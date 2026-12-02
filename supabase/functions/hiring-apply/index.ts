@@ -1,7 +1,7 @@
 // Supabase Edge Function: hiring-apply
 //
 // Public door for the hiring application form on synchrosocial.com
-// (Account Manager and Community Manager pages). It replaces the iClosed
+// (Account Manager, Community Manager and Video Editor pages). It replaces the iClosed
 // application events. The website cannot hold a database key, so it posts the
 // form here; this function checks it and saves it into the same
 // public.hiring_applications table that Kasper's Hiring Process tab already
@@ -23,6 +23,7 @@ const CORS: Record<string, string> = {
 const ROLES: Record<string, { slug: string; label: string }> = {
   "account-manager": { slug: "client-success-content-manager-application", label: "Account Manager" },
   "community-manager": { slug: "community-manager-application", label: "Community Manager" },
+  "video-editor": { slug: "video-editor-application", label: "Video Editor" },
 };
 // n8n alert workflow "Hiring - Website Application Alert" (Sidney chose to keep this address in the repo, 2 Dec).
 // The HIRING_ALERT_WEBHOOK secret wins if it is ever set.
