@@ -35,6 +35,7 @@
         var KEEP_ON_RESET = /identity|draft|outbox|pending|repair|journal|theme|queue_diag/i;
         var touched = {};
         try { touched = JSON.parse(LS.getItem(META_KEY) || '{}') || {}; } catch (e) { touched = {}; }
+        if (typeof Storage === 'undefined' || !Storage.prototype || !Storage.prototype.setItem) return;
         var rawSet = Storage.prototype.setItem;
 
         function rebuildable(k) {

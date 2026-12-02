@@ -1,8 +1,8 @@
 'use strict';
-/* Storage steward (src/index/004-storage-steward.html.part): runs the real head script against a fake
+/* Storage steward (src/index/006-storage-steward.html.part): runs the real head script against a fake
    5-million-character localStorage and checks it frees space by itself. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
-const src = fs.readFileSync(path.join(__dirname, '..', 'src/index/004-storage-steward.html.part'), 'utf8')
+const src = fs.readFileSync(path.join(__dirname, '..', 'src/index/006-storage-steward.html.part'), 'utf8')
   .replace(/^<script>/, '').replace(/<\/script>\s*$/, '');
 const QUOTA = 5000000;
 function boot(initial, search) {
