@@ -402,18 +402,20 @@ from, matched by workflow name and calendar.
 
 ## Ads tab
 
-`/leads` > **Ads** lists every iClosed strategy call (calendars named
-"... Strategy Call"), newest first: name, email, ad (`utm_content`), calendar,
-the day it came in, status (booked, rescheduled, cancelled, no-show, call
-done, signed) and the call time. Clicking a name shows the booking's answers
-and an Instagram link. Test bookings (the `sidney.laruel+` address or a
-`utm_source` containing "test") are hidden behind a button.
+`/leads` > **Ads** is the ad leads view: name, email, ad (`utm_content`),
+calendar, the day they came in, status (form only, booked, rescheduled,
+cancelled, no-show, call done, signed) and the call time. Clicking a name shows
+the answers and an Instagram link. Tests are hidden behind a button.
 
-- Read live from the iClosed public API (`GET /v1/eventCalls`, read only) by
-  the `crm-leads` action `ads`, behind the same Leads access as `list`.
-  Nothing is stored and nothing is written to iClosed.
-- Needs the Edge secret `ICLOSED_API` (the iClosed API key). Without it the
-  tab says the key is not set up.
+- **The data lives in Supabase.** Each time the tab opens, the `crm-leads`
+  action `ads` first brings in every iClosed strategy call (or status change)
+  not stored yet: it reads iClosed (`GET /v1/eventCalls`, read only, Edge
+  secret `ICLOSED_API`) and writes each one through the same idempotent
+  `ingest` n8n uses, as a `form_submit` event (no stage change) with key
+  `iclosed-<id>-<status>`. The first open is the backfill. Then the tab is read
+  from `crm_people` (lead type `ad_lead`, plus anyone with such an event) and
+  their latest iClosed event (ad, calendar, status, call time, answers as
+  `q1..q8` / `a1..a8`).
 - Rules: `supabase/functions/_shared/ads-leads-core.mjs`; tests:
   `test/ads-leads.js` and the Ads checks in `crm-leads-browser.js`.
 - iClosed keeps utm values per contact, not per booking, so the ad shown is
