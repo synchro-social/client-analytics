@@ -967,6 +967,49 @@ function canonicalRow(body, extra) {
     ok(seen[0] === 'loading', 'reopen: a client link resets to loading and re-verifies');
   }
 
+  // ================================================ a failed re-read does not undo a loaded thread
+  {
+    // 2 Dec 2026: a staff re-read that failed or was cut off stamped the card 'error', and Send and Mark done
+    // were refused until the Notes were closed and reopened. A thread that already loaded stays usable.
+    const threads = { 'dlv-1': { items: [canonicalRow('First note', { id: 'c-first' })] } };
+    const app = makeApp({ deliverables: [DELIVERABLE], threads });
+    app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    const post = app.calState.posts[0];
+    ok(post._canonicalCommentReads['dlv-1'].status === 'ready', 'failed re-read: first open is ready');
+    delete threads['dlv-1'];  // the next read answers status 'error'
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(post._canonicalCommentReads['dlv-1'].status === 'ready'
+      && app._prodCanonicalCommentGate(post, 'video').ready,
+    'failed re-read: the thread that already loaded stays ready, so Send and Mark done are not refused');
+    ok(post.video_comments.map(r => r.id).join() === 'c-first', 'failed re-read: the rows already on the card are left as they are');
+    threads['dlv-1'] = { status: 'loading' };  // a superseded read reports the newer read's state
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(post._canonicalCommentReads['dlv-1'].status === 'ready', 'failed re-read: a read cut off by a newer one does not downgrade it either');
+    threads['dlv-1'] = { status: 'forbidden' };  // a real refusal is not a slow read
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(post._canonicalCommentReads['dlv-1'].status === 'error', 'failed re-read: a real refusal (forbidden) still ends as error');
+  }
+  {
+    // No answer at all (signed out or switched person while the read was out) is not a slow read.
+    const app = makeApp({ deliverables: [DELIVERABLE], threads: { 'dlv-1': { items: [] } } });
+    app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    const base = app._prodComments.readCanonical;
+    app._prodComments.readCanonical = async () => undefined;
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(app.calState.posts[0]._canonicalCommentReads['dlv-1'].status === 'error',
+      'failed re-read: no answer at all (signed out or switched person) is not kept as ready');
+    app._prodComments.readCanonical = base;
+  }
+  {
+    // A FIRST read that fails has nothing to keep and still ends as error.
+    const app = makeApp({ deliverables: [DELIVERABLE], threads: {} });
+    app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(app.calState.posts[0]._canonicalCommentReads['dlv-1'].status === 'error', 'failed first read: still error');
+  }
+
   if (failures) {
     console.error(`\n${failures} canonical projection invocation check(s) failed`);
     process.exit(1);

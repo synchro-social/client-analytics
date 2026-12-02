@@ -1851,7 +1851,31 @@ import {
                 Accept: 'application/json',
                 'Content-Type': 'application/json'
             }, PROD_COMMENTS_EF_URL);
+            /* Every load runs through here so a caller that was told "a newer load took over" can wait for that
+               newer load instead of reading a half finished state (the card's note thread stamped as failed while
+               its real read was still on its way, 2026-12-02: Send and Mark done refused with
+               canonical_comment_read_required and stayed refused). */
+            const loadsInFlight = new Map();
+            // Registers a load that has started; the returned function takes it off again when it ends.
+            function trackLoad(id) {
+                const key = String(id || '').trim();
+                if (!key) return () => {};
+                let release = () => {};
+                const run = new Promise(resolve => { release = resolve; });
+                // A set, not "the latest": a load that returns at once (nothing to do) or an older-page load
+                // must not hide a refresh that is still out.
+                if (!loadsInFlight.has(key)) loadsInFlight.set(key, new Set());
+                const runs = loadsInFlight.get(key);
+                runs.add(run);
+                return () => {
+                    runs.delete(run);
+                    if (!runs.size && loadsInFlight.get(key) === runs) loadsInFlight.delete(key);
+                    release();
+                };
+            }
             async function load(id, options) {
+                const finishLoad = trackLoad(id);
+                try {
                 id = String(id || '').trim();
                 options = options || {};
                 if (!id) return;
@@ -2035,6 +2059,7 @@ import {
                 }
                 repaint(id);
                 return stateFor(id);
+                } finally { finishLoad(); }
             }
             function ensure(id) {
                 if (!stateFor(id)) load(id);
@@ -2075,6 +2100,16 @@ import {
                     canonicalOnly: true,
                     clientSurface: options.clientSurface || null
                 });
+                /* A newer load for the same thread may have taken over while this one was out (its answer is
+                   dropped, so the state is the newer load's "loading" or "refreshing"). Report the state the
+                   newer load ends in, not the one it started from. Bounded: three hand overs at most. */
+                const loadKey = String(id || '').trim();
+                for (let hop = 0; hop < 3; hop++) {
+                    const pending = stateFor(id);
+                    const runs = loadsInFlight.get(loadKey);
+                    if (!pending || !runs || !runs.size || (pending.status !== 'loading' && !pending.refreshing)) break;
+                    await Promise.all([...runs].map(run => run.catch(() => {})));
+                }
                 for (let page = 1; page < 20; page++) {
                     const state = stateFor(id);
                     if (!state || state.status !== 'ready' || !state.hasMore || !state.cursor) break;
@@ -2210,6 +2245,7 @@ import {
             if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
             if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
             const groups = new Map();
+            const keptReady = new Set();
             components.forEach(component => {
                 const deliverableId = _writeUiNativeId(post, component);
                 if (!deliverableId) return;
@@ -2228,6 +2264,7 @@ import {
                 // Client links always re-verify from 'loading'.
                 const priorRead = post._canonicalCommentReads[deliverableId];
                 const keepPriorReady = !_isClientLink && priorRead && priorRead.status === 'ready';
+                if (keepPriorReady) keptReady.add(deliverableId);
                 if (!keepPriorReady) {
                     post._canonicalCommentReads[deliverableId] = {
                         status: 'loading',
@@ -2257,6 +2294,15 @@ import {
                         clientSurface
                     });
                 if (!thread || thread.status !== 'ready') {
+                    /* A staff re-read that fails (a slow answer, a timeout, a dropped connection) must not undo
+                       a thread this card already loaded and was authorized to use: the person would be refused
+                       on Send and Mark done until they closed and reopened the card (2026-12-02). The older
+                       verdict stays, and the rows already on the card are left as they are. A first read, a client link, and a
+                       real refusal (sign in, forbidden) still end as they did. Lifecycle writes read the thread again themselves
+                       (_writeUiCurrentCardCommentForResolve), so nothing is written from stale rows. */
+                    // No answer at all (the person signed out or switched while it was out) is not a slow read.
+                    const failedOnly = !!thread && (thread.status === 'error' || thread.status === 'loading');
+                    if (keptReady.has(deliverableId) && failedOnly) return;
                     post._canonicalCommentReads[deliverableId] = {
                         status: 'error',
                         client: false,
