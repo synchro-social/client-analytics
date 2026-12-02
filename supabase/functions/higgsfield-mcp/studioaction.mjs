@@ -14,7 +14,7 @@ import { videoCards } from "./videocards.mjs";
 import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
 import { checkinDecline, checkinInstall, checkinReport, checkinRun } from "./checkins.mjs";
 import { trialReels } from "./trialreels.mjs";
-import { requestTrials, trialRequests } from "./trialrequests.mjs";
+import { requestTrials, trialRequests, trialRunner } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
@@ -104,6 +104,16 @@ export const STUDIO_ACTIONS = {
       status: "only this status: queued, working, done, failed or cancelled (optional)",
     },
     run: (deps, args) => trialRequests(deps.trialRequests(), args),
+  },
+  trial_runner: {
+    does: "For the trial reel runner only: step \"guide\" gives the steps; \"claim\" takes the oldest queued request and marks it working; \"finish\" marks it done with the Frame.io folder link and gives the message to send; \"fail\" marks it failed with a reason. Test client only. Makes and sends nothing itself.",
+    args: {
+      step: "guide, claim, finish or fail (default guide)",
+      id: "finish or fail: the request id from claim",
+      result_link: "finish: the short Frame.io folder link (https://f.io/...)",
+      error: "fail: a plain reason",
+    },
+    run: (deps, args) => trialRunner(deps.trialRequests(), args),
   },
   sound_bank: {
     does: "Search the team's Sound Bank (Google Sheet): finished film-score music, layers, risers and hits (Film Score), trending songs (Viral Songs) and sound effects (SFX), by feel, type, who it suits, energy, length. Use it BEFORE making AI music: it is free and usually better. Read only.",
