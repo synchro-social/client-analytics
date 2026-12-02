@@ -12,7 +12,7 @@ returns text language sql immutable set search_path to 'public', 'pg_temp'
 as $fn$
   with t as (
     select coalesce(regexp_replace(coalesce(p_status, ''),
-      '^[\s  -​]+|[\s  -​]+$', '', 'g'), '') as v
+      '^[\s   -     　﻿]+|[\s   -     　﻿]+$', '', 'g'), '') as v
   )
   select case
     when v = '' then 'In Progress'
