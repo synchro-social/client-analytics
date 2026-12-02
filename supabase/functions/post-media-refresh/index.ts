@@ -39,27 +39,43 @@ async function pfm(key: string, method: string, path: string, body?: unknown) {
   }
 }
 
-// Copies one stored file into a fresh Post For Me storage slot. The whole file is read first so the upload goes
-// with a known length (as post-source does). Returns the new public address, or "" when anything is off.
+// Copies one stored file into a fresh Post For Me storage slot. The file is streamed straight from the old
+// address into the new slot with its known length (a 100MB+ video held whole ran the function out of memory on
+// the first live run). A small file that the stream upload refuses is retried once from memory.
 async function copyMedia(key: string, url: string): Promise<string> {
-  try {
-    const src = await fetch(url, { signal: AbortSignal.timeout(50000) });
-    if (!src.ok) { await src.body?.cancel().catch(() => {}); return ""; }
-    const declared = Number(src.headers.get("content-length") || 0);
-    if (declared > MAX_BYTES) { await src.body?.cancel().catch(() => {}); return ""; }
-    const bytes = new Uint8Array(await src.arrayBuffer());
-    if (!bytes.length || bytes.length > MAX_BYTES) return "";
+  const BUFFER_MAX = 60 * 1024 * 1024;
+  const slotFor = async () => {
     const slot = await pfm(key, "POST", "/media/create-upload-url");
-    const uploadUrl = clean(slot.data?.upload_url), mediaUrl = clean(slot.data?.media_url);
-    if (!slot.ok || !uploadUrl || !mediaUrl) return "";
-    const put = await fetch(uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": src.headers.get("content-type") || "application/octet-stream" },
-      body: bytes,
-      signal: AbortSignal.timeout(60000),
-    });
-    await put.body?.cancel().catch(() => {});
-    return put.ok ? mediaUrl : "";
+    return { uploadUrl: clean(slot.data?.upload_url), mediaUrl: clean(slot.data?.media_url), ok: slot.ok };
+  };
+  try {
+    const src = await fetch(url, { signal: AbortSignal.timeout(120000) });
+    const len = Number(src.headers.get("content-length") || 0);
+    const type = src.headers.get("content-type") || "application/octet-stream";
+    if (!src.ok || !src.body || !len || len > MAX_BYTES) { await src.body?.cancel().catch(() => {}); return ""; }
+    const slot = await slotFor();
+    if (!slot.ok || !slot.uploadUrl || !slot.mediaUrl) { await src.body.cancel().catch(() => {}); return ""; }
+    try {
+      const put = await fetch(slot.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": type, "Content-Length": String(len) },
+        body: src.body,
+        // @ts-ignore: needed for a streamed request body
+        duplex: "half",
+        signal: AbortSignal.timeout(120000),
+      });
+      await put.body?.cancel().catch(() => {});
+      if (put.ok) return slot.mediaUrl;
+    } catch (_e) { /* fall through to the in-memory retry for small files */ }
+    if (len > BUFFER_MAX) return "";
+    const again = await fetch(url, { signal: AbortSignal.timeout(60000) });
+    if (!again.ok) { await again.body?.cancel().catch(() => {}); return ""; }
+    const bytes = new Uint8Array(await again.arrayBuffer());
+    const slot2 = await slotFor();
+    if (!slot2.ok || !slot2.uploadUrl || !slot2.mediaUrl) return "";
+    const put2 = await fetch(slot2.uploadUrl, { method: "PUT", headers: { "Content-Type": type }, body: bytes, signal: AbortSignal.timeout(60000) });
+    await put2.body?.cancel().catch(() => {});
+    return put2.ok ? slot2.mediaUrl : "";
   } catch {
     return "";
   }
