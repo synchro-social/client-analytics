@@ -1755,6 +1755,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         if (mode === 'smm') {
             if (s === 'For SMM Approval') return { st: 'wait' };
+            if (s === 'Alfred Review') return { st: 'ok', route: 'alfred' };
             if (s === 'Kasper Approval') return { st: 'ok', route: 'kasper' };
             if (s === 'Client Approval' || s === 'Approved' || s === 'Scheduled' || s === 'Posted') return { st: 'ok', route: 'client' };
             if (s === 'Tweaks Needed') return { st: 'chg' };

@@ -110,6 +110,7 @@ const DELIVERABLE_STATUS_ENUMS = Object.freeze([
   'todo',
   'in_progress',
   'smm_approval',
+  'alfred_review',
   'kasper_approval',
   'client_approval',
   'tweak',

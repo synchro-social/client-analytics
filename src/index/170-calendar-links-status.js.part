@@ -560,7 +560,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        deliberately: blocking Approved/Scheduled/Posted would break bulk edits on
        legacy cards that were completed before the calendar carried media at all,
        which is a real workflow, not a hypothetical. */
-    const CAL_REVIEW_STATUSES = new Set(['For SMM Approval', 'Kasper Approval', 'Client Approval']);
+    const CAL_REVIEW_STATUSES = new Set(['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
     function _calStatusNeedsContent(status) {
         return CAL_REVIEW_STATUSES.has(_calNormStatus(status || ''));
     }
