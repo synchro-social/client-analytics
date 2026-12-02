@@ -22,6 +22,7 @@ import { frameComment } from "./framecomment.mjs";
 import { frameUploadTest } from "./frameuploadtest.mjs";
 import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
+import { calendarSummary } from "./calendarsummary.mjs";
 
 export const STUDIO_ACTIONS = {
   review_notes: {
@@ -33,6 +34,11 @@ export const STUDIO_ACTIONS = {
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
+  },
+  calendar_summary: {
+    does: "How a client's Calendar stands, to tell when a shoot is needed: video cards counted as waiting (not scheduled yet), scheduled and live, by status, plus how many days ahead are dated, cards with no date, cards past their date and week by week counts. Read only.",
+    args: { client: "the client's name as SyncView shows it (required)" },
+    run: (deps, args) => calendarSummary(deps.calendar(), args),
   },
   review_queue: {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
