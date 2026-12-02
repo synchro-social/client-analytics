@@ -1,11 +1,19 @@
--- ef-auto-deploy: functions-cope-without-this
 --
 -- New review status "Alfred Review" (calendar and samples) / alfred_review (Production), between For SMM Approval
--- and Kasper Approval. Nothing in the database restricts status words (no check constraint on deliverables.status
--- or the calendar status columns), so the Edge Functions and the pages work before this file runs. What this file
--- teaches the database: the Production <-> Calendar status bridge, the overall-status ranking (the lowest rank wins:
--- Tweaks 0, In Progress 1, SMM 2, Alfred 3, Kasper 4, Client 5, Approved 6, Scheduled 7, Posted 8), the samples
--- ranking, and the Workload view's status name. Idempotent; safe to run twice.
+-- and Kasper Approval. The database teaches it in three ways:
+--   1. deliverables_status_check lists the allowed Production statuses; alfred_review is added (every other value
+--      kept, read from the live definition on 2026-12-02). Without this Postgres refuses every Production write of
+--      alfred_review. The Edge Functions that write it (production-write and the rest) therefore HOLD until this file
+--      is applied: there is no functions-cope marker on purpose.
+--   2. The Production <-> Calendar status bridge and the overall-status ranking (the lowest rank wins: Tweaks 0,
+--      In Progress 1, SMM 2, Alfred 3, Kasper 4, Client 5, Approved 6, Scheduled 7, Posted 8) and the samples ranking.
+--   3. The Workload view's status name and type.
+-- The calendar status columns are plain text (no check), so the Calendar needs nothing. Idempotent; safe to run twice.
+
+alter table public.deliverables drop constraint if exists deliverables_status_check;
+alter table public.deliverables add constraint deliverables_status_check check (status = any (array[
+  'triage','backlog','todo','in_progress','smm_approval','alfred_review','kasper_approval','client_approval',
+  'tweak','approved','scheduled','posted','canceled','duplicate']::text[]));
 
 create or replace function public.production_native_calendar_status_norm(p_status text)
 returns text language sql immutable set search_path to 'public', 'pg_temp'
