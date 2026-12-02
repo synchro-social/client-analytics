@@ -65,6 +65,44 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   for (let i = 0; i < 25; i++) table.push({ id: `00000000-0000-4000-8000-9${String(i).padStart(11, '0')}`, created_at: `2026-11-30T00:00:${String(i).padStart(2, '0')}Z`, status: 'done', client: OK, video_link: 'https://e.com/' + i, versions: 3 });
   assert.strictEqual((await lst({})).split('\n').length, 20, 'max 20');
 
+
+  // Step 3: the runner's side (trial_runner).
+  const runDeps = () => ({
+    ...mk(false)(),
+    claimNext: async () => { const r = table.filter((t) => t.status === 'queued').sort((x, y) => x.created_at.localeCompare(y.created_at))[0]; if (r) r.status = 'working'; return r || null; },
+    get: async (id) => table.find((t) => t.id === id) || null,
+    update: async (id, patch) => Object.assign(table.find((t) => t.id === id), patch),
+  });
+  const run = (args) => sa.studioAction({ trialRequests: runDeps }, 'trial_runner', args);
+  assert.ok(sa.ACTION_NAMES.includes('trial_runner'), 'runner listed as an action');
+  assert.ok(/step by step/.test(await run({})), 'guide');
+  table = [];
+  assert.ok(/Nothing is queued/.test(await run({ step: 'claim' })));
+  await req({ client: OK, video_link: LINK, versions: 4 });
+  await req({ client: OK, video_link: 'https://example.com/v/9.mp4' });
+  const c1 = await run({ step: 'claim' });
+  assert.ok(/Claimed request/.test(c1) && /now working/.test(c1) && c1.includes(LINK), 'oldest first: ' + c1);
+  assert.strictEqual(table[0].status, 'working');
+  assert.strictEqual(table[1].status, 'queued');
+  const id = table[0].id;
+  assert.ok(/Give id/.test(await run({ step: 'finish', id: 'x' })));
+  assert.ok(/short Frame.io folder link/.test(await run({ step: 'finish', id, result_link: 'https://example.com/x' })));
+  assert.strictEqual(table[0].status, 'working', 'bad link changes nothing');
+  assert.ok(/only a working request/.test(await run({ step: 'finish', id: table[1].id, result_link: 'https://f.io/abc123' })), 'queued cannot be finished');
+  const fin = await run({ step: 'finish', id, result_link: 'https://f.io/abc123' });
+  assert.ok(/marked done/.test(fin) && /Hi Ana/.test(fin) && /4 trial reel versions/.test(fin) && fin.includes('https://f.io/abc123'), fin);
+  assert.strictEqual(table[0].status, 'done');
+  assert.strictEqual(table[0].result_link, 'https://f.io/abc123');
+  assert.ok(/only a working request/.test(await run({ step: 'fail', id, error: 'x' })), 'done cannot be failed');
+  await run({ step: 'claim' });
+  assert.ok(/Give error/.test(await run({ step: 'fail', id: table[1].id })));
+  assert.ok(/marked failed/.test(await run({ step: 'fail', id: table[1].id, error: 'upload stopped' })));
+  assert.strictEqual(table[1].error, 'upload stopped');
+  assert.ok(/Unknown step/.test(await run({ step: 'zzz' })));
+  table.push({ id: '00000000-0000-4000-8000-777777777777', client: 'Some Other Co', status: 'working', versions: 3, video_link: LINK });
+  assert.ok(/test client/.test(await run({ step: 'finish', id: '00000000-0000-4000-8000-777777777777', result_link: 'https://f.io/abc' })), 'other client refused');
+  assert.ok(!/name: "trial_runner"/.test(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8')), 'no new top-level tool');
+
   // The real default rule is the trial reels test client rule (the module imports it, never a name of its own).
   const tr = await import(path.join(dir, 'trialrequests.mjs'));
   assert.ok(/test client/.test(await tr.requestTrials({ author: 'Ana', insert: async () => ({}), findQueued: async () => null }, { client: 'Some Other Co', video_link: LINK })));

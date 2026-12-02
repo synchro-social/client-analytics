@@ -65,3 +65,57 @@ export async function trialRequests(deps, args) {
   if (!list.length) return rid ? "No trial reel request with that id." : `No trial reel requests${status ? ` with status ${status}` : ""} yet.`;
   return list.map(show).join("\n");
 }
+
+// ---------- Step 3: the runner's side of the queue (studio_action "trial_runner") ----------
+// The runner is a Claude session on the studio account. It claims one queued request, makes the versions with the studio
+// tools, uploads them to the client's Frame.io folder (frame_plan, frame_upload, frame_finish), then reports back here.
+// This action only moves the request through its states and writes the message to send. It never makes, uploads or
+// sends anything itself. Extra deps: deps.claimNext() -> row | null | {missing: true} (oldest queued test client row,
+// switched to working in one step so two runners never take the same one), deps.get(id), deps.update(id, patch) -> row | null.
+export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "trial_runner"). Test client only for now.
+1. step "claim": takes the oldest queued request and marks it working. Nothing queued means there is nothing to do.
+2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list).
+3. Upload them to the client's Frame.io folder with frame_plan, frame_upload and frame_finish. The Frame.io account is the shared one already set up; no separate login.
+4. step "finish" with id and result_link (the short f.io folder link): marks the request done and gives the message to send to the person who asked.
+5. Send that message as a Slack direct message to the person named in "requested_by" (on the test client, the test user). Messages to anyone else are drafts only.
+6. Anything fails: step "fail" with id and a plain reason. The request is kept, never retried silently.`;
+
+const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
+
+function dmFor(r) {
+  const who = r.requested_by ? `Hi ${String(r.requested_by).split(/\s+/)[0]}, ` : "Hi, ";
+  return `${who}your ${r.versions} trial reel versions for ${r.client} are ready to look at in Frame.io: ${r.result_link}\nVideo requested: ${r.video_link}`;
+}
+
+export async function trialRunner(deps, args) {
+  const step = text(args.step || "guide", 20).toLowerCase();
+  if (step === "guide") return RUNNER_GUIDE;
+  if (step === "claim") {
+    const row = await deps.claimNext();
+    if (row && row.missing) return NOT_SET_UP_READ;
+    if (!row) return "Nothing is queued. Nothing to do.";
+    if (!isTest(deps, String(row.client))) return TEST_ONLY;
+    return `Claimed request ${row.id} (now working): ${row.versions} trial versions of ${row.video_link} for ${row.client}${row.requested_by ? `, asked by ${row.requested_by}` : ""}${row.note ? `, note "${row.note}"` : ""}. Next: make the versions (trial_reels guide), then step finish or fail.`;
+  }
+  if (step === "finish" || step === "fail") {
+    const id = text(args.id, 60);
+    if (!ID_RE.test(id)) return "Give id: the request id from step claim.";
+    const row = await deps.get(id);
+    if (row && row.missing) return NOT_SET_UP_READ;
+    if (!row) return "No trial reel request with that id.";
+    if (!isTest(deps, String(row.client))) return TEST_ONLY;
+    if (row.status !== "working") return `Refused: request ${id} is "${row.status}"; only a working request can be ${step === "finish" ? "finished" : "failed"}.`;
+    const now = new Date().toISOString();
+    if (step === "fail") {
+      const reason = text(args.error || args.reason, 501);
+      if (!reason) return "Give error: a plain reason it failed.";
+      await deps.update(id, { status: "failed", error: reason.slice(0, 500), updated_at: now });
+      return `Request ${id} marked failed: ${reason.slice(0, 500)}. It stays in the list; nothing is retried by itself.`;
+    }
+    const link = text(args.result_link, 301);
+    if (!SHORT_LINK.test(link)) return "Give result_link: the short Frame.io folder link (https://f.io/...). Nothing changed.";
+    const done = await deps.update(id, { status: "done", result_link: link, error: null, updated_at: now });
+    return `Request ${id} marked done. Send this as a Slack direct message to ${row.requested_by || "the person who asked"}:\n${dmFor({ ...row, ...(done || {}), result_link: link })}`;
+  }
+  return `Unknown step "${step}". Steps: guide, claim, finish, fail.`;
+}
