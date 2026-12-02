@@ -9,7 +9,7 @@ import { _calCommentsFor, _calCommentsForView, _calPendingEdits, _calSaveInFligh
 import { _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameWarm } from './187-frame-viewer.js';
-import { svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
+import { svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiErrWhere, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiStackWhere } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
@@ -1755,6 +1755,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         if (mode === 'smm') {
             if (s === 'For SMM Approval') return { st: 'wait' };
+            if (s === 'Alfred Review') return { st: 'ok', route: 'alfred' };
             if (s === 'Kasper Approval') return { st: 'ok', route: 'kasper' };
             if (s === 'Client Approval' || s === 'Approved' || s === 'Scheduled' || s === 'Posted') return { st: 'ok', route: 'client' };
             if (s === 'Tweaks Needed') return { st: 'chg' };
@@ -2564,8 +2565,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const fin = (calState.posts || []).filter(p => R.S.finished.has(p.id)).map(p => _rsModel(p, R.mode, null));
             // "You can still change your mind" speaks of posts already reviewed: with none in the strip (nothing waiting and
             // nothing reviewed) the client link says only "Nothing else waiting" (owner's yes, 2026-10-31, session Linkpolish).
-            const done = R.mode === 'client' ? (fin.length ? 'You can still change your mind' : '') : 'Approve sends to Kasper';
-            _rsPut(sh, '<b class="num">' + (open ? open + ' waiting for you' : 'Nothing else waiting') + '</b><span class="num">' + (open ? (R.mode === 'smm' ? 'Approve sends to Kasper' : '') : done) + '</span>');
+            const done = R.mode === 'client' ? (fin.length ? 'You can still change your mind' : '') : (svAlfredReviewOn() ? 'Approve sends to Alfred' : 'Approve sends to Kasper');
+            _rsPut(sh, '<b class="num">' + (open ? open + ' waiting for you' : 'Nothing else waiting') + '</b><span class="num">' + (open ? (R.mode === 'smm' ? (svAlfredReviewOn() ? 'Approve sends to Alfred' : 'Approve sends to Kasper') : '') : done) + '</span>');
             // The divider stands between waiting and reviewed posts, never alone before the reviewed ones.
             added = _rsPatch(sl, q.map(m => _rsChip(m, cur)).join('') + (fin.length ? (q.length ? '<span class="sk-sep" aria-hidden="true"></span>' : '') + fin.map(m => {
                 const ch = m.parts.some(x => x.st === 'chg');
@@ -3092,7 +3093,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const k = x.key, n = _rsLname(k), open = !busy && R.S.menu === k;
         // While the save runs the pressed button already says the result (past tense, with its spinner), so the click is answered
         // at once; a refused save puts the part back and says so (speed pass, session Swift).
-        const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? 'Approved to Kasper' : 'Approved') : R.mode === 'smm' ? 'Approve to Kasper' : (trialWord || 'Approve the ' + n);
+        const label = busy === 'client' ? 'Approved to client' : busy === 'aat' ? 'Approved after tweaks' : busy === 'ok' ? (R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approved to Alfred' : 'Approved to Kasper') : 'Approved') : R.mode === 'smm' ? (svAlfredReviewOn() && !((_rsCur() || {}).trial) ? 'Approve to Alfred' : 'Approve to Kasper') : (trialWord || 'Approve the ' + n);
         /* A trial card's SMM approve always goes to Kasper (plan, per-version routing), so the SMM's "Approve to client" is
            not offered on its video: it read "client" and did what "Approve to Kasper" does (Nightreel, 2026-10-30). The
            status menu still sends a whole card to the client. */

@@ -1441,6 +1441,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         if (s === 'posted') return 'posted';
         if (s === 'approved') return 'approved';
         if (s.includes('smm')) return 'smm_approval';
+        if (s.includes('alfred')) return 'alfred_review';
         if (s.includes('kasper')) return 'kasper_approval';
         if (s.includes('client')) return 'client_approval';
         if (s === 'backlog') return 'backlog';
@@ -1454,7 +1455,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         const status = String(value || '').trim().toLowerCase();
         return ({
             backlog: 'Backlog', todo: 'Todo', in_progress: 'In Progress',
-            smm_approval: 'For SMM Approval', kasper_approval: 'Kasper Approval',
+            smm_approval: 'For SMM Approval', alfred_review: 'Alfred Review', kasper_approval: 'Kasper Approval',
             client_approval: 'Client Approval', tweak: 'Tweaks Needed',
             approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted',
             canceled: 'Canceled', duplicate: 'Duplicate'
@@ -3867,14 +3868,14 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        and the picker reads top-down from "not applicable" into the real
        pipeline. It is SMM-set ONLY -- nothing computes it, and In Progress
        stays the default for every new component. */
-    const CAL_STATUSES  = ['N/A','In Progress','For SMM Approval','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
+    const CAL_STATUSES  = ['N/A','In Progress','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
     /* Worst → best. Overall card status is the lowest-priority sub-status.
        Must stay in lock-step with the n8n linear-status-sync PRIORITY table.
        N/A is DELIBERATELY absent: a lane marked not-applicable must not drag
        the card's overall status in either direction, and computeOverallStatus
        skips anything without a priority. Adding it here would also break the
        lock-step above. */
-    const CAL_PRIORITY = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Kasper Approval':3,'Client Approval':4,'Approved':5,'Scheduled':6,'Posted':7 };
+    const CAL_PRIORITY = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Alfred Review':3,'Kasper Approval':4,'Client Approval':5,'Approved':6,'Scheduled':7,'Posted':8 };
     const CAL_COMPONENTS = ['video','graphic','caption'];
     /* Review components: the set that flows through the review panels, the
        Kasper queue, the Notes feed and unread/seen tracking. The YouTube TITLE
@@ -3886,7 +3887,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     const CAL_REVIEW_COMPONENTS = ['video','graphic','caption','title'];
     /* The title reuses the existing status vocabulary, minus the publishing-only
        states (Scheduled / Posted) that don't apply to a title. */
-    const CAL_TITLE_STATUSES = ['In Progress','For SMM Approval','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
+    const CAL_TITLE_STATUSES = ['In Progress','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
     /* Title review applies to YouTube cards only. */
     function _calIsYouTubeCard(post) { return _calPostPlatforms(post).includes('youtube'); }
     /* Per-client, cross-device toggle for the title-review feature (mirrors
@@ -3917,6 +3918,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         const v = String(s || '').trim();
         if (!v || /^draft$/i.test(v)) return 'In Progress';
         if (/^(for )?kasper approval$/i.test(v)) return 'Kasper Approval';
+        if (/^(for )?alfred review$/i.test(v)) return 'Alfred Review';
         if (/^smm approval$/i.test(v)) return 'For SMM Approval';
         const m = CAL_STATUSES.find(x => x.toLowerCase() === v.toLowerCase());
         return m || v;

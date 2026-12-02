@@ -1771,8 +1771,8 @@ function publicLeavesAreSafe(value) {
   'the browser holds its candidate before out-of-band deactivation and zero-mutation readback');
 
   // ---- F136: exact imported 13 x 13 policy, not a copied oracle ----------
-  ok(policy.DELIVERABLE_STATUSES.length === 13,
-    'the authoritative gateway policy exposes exactly 13 statuses');
+  ok(policy.DELIVERABLE_STATUSES.length === 14,
+    'the authoritative gateway policy exposes exactly 14 statuses');
   ok(source.includes('supabase/functions/production-write/policy.mjs')
     && /(?:await\s+)?import\(/.test(source),
   'the live matrix imports the gateway policy source directly');
@@ -1859,17 +1859,19 @@ function publicLeavesAreSafe(value) {
    * tuple count (3042) and zero-proof count (118) are functions of the status
    * vocabulary alone and are unchanged, which is the check that this ruling
    * widened permissions without touching the status set itself.
+   * Re-derived 2026-12-02 for the 14th status (alfred_review): 14x14 = 196 pairs, so 3528 tuples, 2744 accepted,
+   * 784 forbidden, 392 creative pairs and 127 zero-proofs over the two contexts.
    */
-  ok(expectedTuples * 2 === 3042
-    && expectedAcceptedPerContext * 2 === 2366
-    && expectedForbiddenPerContext * 2 === 676
-    && flattenedCreative.size * 2 === 338
-    && expectedZeroProofs === 118
+  ok(expectedTuples * 2 === 3528
+    && expectedAcceptedPerContext * 2 === 2744
+    && expectedForbiddenPerContext * 2 === 784
+    && flattenedCreative.size * 2 === 392
+    && expectedZeroProofs === 127
     && /policyAccepted === expectedAcceptedPerContext \* 2/.test(matrixRunner)
     && /forbidden === expectedForbiddenPerContext \* 2/.test(matrixRunner)
     && /zeroProofs === expectedZeroProofs/.test(matrixRunner)
     && /cas_fenced_count:\s*2/.test(matrixRunner),
-  'the exact dual-context totals are derived as 3042/2366/676/338/118 plus two UI CAS fences');
+  'the exact dual-context totals are derived as 3528/2744/784/392/127 plus two UI CAS fences');
   ok(/\.prod-row\[data-prod-row=/.test(matrixRunner)
     && /\.prod-detail\[data-prod-detail=/.test(matrixRunner)
     && /#prodLayer \.prod-pop/.test(matrixControl)

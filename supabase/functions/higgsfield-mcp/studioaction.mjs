@@ -38,6 +38,7 @@ export const STUDIO_ACTIONS = {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
     args: {
       client: "only this client (optional)",
+      stage: "\"alfred\" for the cards the SMM sent to Alfred Review (what Alfred works from); leave out for the cards waiting on Kasper (optional)",
       downloads_from: "start the 10 download links at this item number, to get the rest of a long list (optional, default 0)",
       downloads: "false for a quicker answer with no download links (optional)",
       parts: "false to leave out the thumbnails, titles, captions and card-only videos waiting on Kasper (optional)",

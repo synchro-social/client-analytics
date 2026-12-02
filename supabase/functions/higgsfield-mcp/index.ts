@@ -1955,8 +1955,8 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
   const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
   return {
     allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null,
-    items: async () => {
-      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", "kasper_approval").order("id").range(from, to));
+    items: async (stage?: string) => {
+      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", stage === "alfred" ? "alfred_review" : "kasper_approval").order("id").range(from, to));
       if (error) throw fail("the work items", error);
       return data || [];
     },
@@ -1965,8 +1965,8 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
       if (error) throw fail("the client list", error);
       return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
     },
-    parts: async () => {
-      const at = "Kasper Approval";
+    parts: async (stage?: string) => {
+      const at = stage === "alfred" ? "Alfred Review" : "Kasper Approval";
       const { data, error } = await readAllPages((from, to) => db().from("calendar_posts")
         .select("id,client,name,status,video_status,graphic_status,title_status,caption_status,video_status_at,graphic_status_at,title_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt,video_deliverable_id")
         .or(`video_status.eq.${at},graphic_status.eq.${at},title_status.eq.${at},caption_status.eq.${at}`).or("status.is.null,status.not.ilike.archived").order("id").range(from, to));

@@ -2,6 +2,7 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "alfred-review-status-migration.js",
     "storage-steward.js",
     "ci-changes.js",
     "carousel-folder-preview-resolver.js",
@@ -2043,6 +2044,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. On the staff Calendar Sheet with 118 cards: a full redraw lays the page out a handful of times, not once per caption box; the boxes end up exactly as sized one at a time; a caption pinned open keeps its open height and inner scroll place; the hidden Refreshing pill animates nothing and its spinner turns when shown.",
       "reproduce": "node test/calendar-caption-sizing-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "alfred-review-switch-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. The Alfred Review status behind alfred_review_staff: menus, the SMM approve route, the overall ranking and the status word maps, with the switch off, naming someone else, and on.",
+      "reproduce": "node test/alfred-review-switch-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

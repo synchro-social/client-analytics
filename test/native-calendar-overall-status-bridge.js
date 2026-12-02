@@ -211,6 +211,8 @@ if (!haveServer) {
     ok('migration applies', true);
     psql('t', sql);
     ok('migration applies twice (idempotent)', true);
+    // The Alfred Review status teaches the same functions its rank (20261202150000).
+    psql('t', fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', '20261202150000_alfred_review_status.sql'), 'utf8'));
     ok('the old trigger is still the one trigger on deliverables, still tgtype 17 with no WHEN',
       one(`select count(*)||'|'||min(tgtype)||'|'||bool_and(tgqual is null)::text||'|'||bool_and(tgenabled='O')::text
            from pg_trigger where tgrelid='public.deliverables'::regclass and tgname='zzz_native_calendar_status_project';`) === '1|17|true|true');

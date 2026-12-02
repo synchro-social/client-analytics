@@ -27,7 +27,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // The list: the card's own, read from the page, not a copy typed here.
   const page = fs.readFileSync(path.join(ROOT, 'src/index/120-calendar-flags-write-repair.js.part'), 'utf8');
   const CAL = JSON.parse(page.match(/const CAL_STATUSES\s*=\s*(\[[^\]]*\]);/)[1].replace(/'/g, '"'));
-  const expected = CAL.slice(0, CAL.indexOf('Approved') + 1).filter((s) => s !== 'N/A');
+  const expected = CAL.slice(0, CAL.indexOf('Approved') + 1).filter((s) => s !== 'N/A' && s !== 'Alfred Review'); // trial versions do not use Alfred Review yet
   ok(JSON.stringify(L.VERSION_STATUSES) === JSON.stringify(expected), 'the version list is the card list up to Approved, in its order, without N/A: ' + expected.join(', '));
   for (const s of ['N/A', 'Scheduled', 'Posted', 'approved', 'Draft', '']) {
     ok(set(three(), 'B', s).error === 'status_invalid', 'refused as a version status: ' + JSON.stringify(s));

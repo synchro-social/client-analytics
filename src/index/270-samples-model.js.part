@@ -1,4 +1,5 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import {
   _svPreserveFocus, fetchEssentials, showConfirm, showNotify, showToast
@@ -167,8 +168,8 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
 
     /* Status vocabulary: the calendar's set MINUS the publishing-only
        Scheduled/Posted (samples never schedule). Terminal = Approved (+Archived). */
-    const SXR_STATUSES  = ['In Progress','For SMM Approval','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
-    const SXR_PRIORITY  = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Kasper Approval':3,'Client Approval':4,'Approved':5 };
+    const SXR_STATUSES  = ['In Progress','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
+    const SXR_PRIORITY  = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Alfred Review':3,'Kasper Approval':4,'Client Approval':5,'Approved':6 };
     /* Two components only — no caption, no title. `graphic` renders as "Thumbnail". */
     const SXR_COMPONENTS = ['video','graphic'];
     const SXR_REVIEW_COMPONENTS = ['video','graphic'];
@@ -2448,7 +2449,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
            components and both are expected to exist. */
         const _sxrMenuBlocked = {};
         if (which) {
-            for (const s of SXR_STATUSES) {
+            for (const s of svAlfredStatusList(SXR_STATUSES)) {
                 const reason = _sxrReviewBlockReason(post, which, s);
                 if (reason) _sxrMenuBlocked[s] = reason;
             }
@@ -2483,7 +2484,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
        asset_url and thumbnail_url -- which is why the content predicate is
        _kasperCompReviewable rather than a samples-local copy of it. A second
        copy is exactly the drift this log exists to prevent. */
-    const SXR_REVIEW_STATUSES = new Set(['For SMM Approval', 'Kasper Approval', 'Client Approval']);
+    const SXR_REVIEW_STATUSES = new Set(['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
     function _sxrStatusNeedsContent(status) {
         return SXR_REVIEW_STATUSES.has(_sxrNormStatus(status || ''));
     }
@@ -2562,7 +2563,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
                 ? `Apply to ${sxrSettable.map(c => COMP_LABELS[c]).join(', ')} — ${sxrSkipped.map(c => COMP_LABELS[c]).join(' & ')} ${sxrSkipped.length === 1 ? 'has' : 'have'} no work item`
                 : 'Apply to Video & Thumbnail';
         menu.innerHTML = _sxrStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_sxrEsc(sxrHeadLabel)}</div>`
-            + SXR_STATUSES.map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
+            + svAlfredStatusList(SXR_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220), menuH = menu.offsetHeight;
