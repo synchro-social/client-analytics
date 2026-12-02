@@ -991,6 +991,18 @@ function canonicalRow(body, extra) {
     ok(post._canonicalCommentReads['dlv-1'].status === 'error', 'failed re-read: a real refusal (forbidden) still ends as error');
   }
   {
+    // No answer at all (signed out or switched person while the read was out) is not a slow read.
+    const app = makeApp({ deliverables: [DELIVERABLE], threads: { 'dlv-1': { items: [] } } });
+    app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    const base = app._prodComments.readCanonical;
+    app._prodComments.readCanonical = async () => undefined;
+    await app._prodProjectCanonicalCardComments('calendar', 'card-1');
+    ok(app.calState.posts[0]._canonicalCommentReads['dlv-1'].status === 'error',
+      'failed re-read: no answer at all (signed out or switched person) is not kept as ready');
+    app._prodComments.readCanonical = base;
+  }
+  {
     // A FIRST read that fails has nothing to keep and still ends as error.
     const app = makeApp({ deliverables: [DELIVERABLE], threads: {} });
     app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];

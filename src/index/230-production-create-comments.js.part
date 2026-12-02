@@ -1860,8 +1860,12 @@ import {
                 const key = String(id || '').trim();
                 const run = loadNow(id, options);
                 if (key) {
-                    loadsInFlight.set(key, run);
-                    const drop = () => { if (loadsInFlight.get(key) === run) loadsInFlight.delete(key); };
+                    // A set, not "the latest": a load that returns at once (nothing to do) or an older-page load
+                    // must not hide a refresh that is still out.
+                    if (!loadsInFlight.has(key)) loadsInFlight.set(key, new Set());
+                    const runs = loadsInFlight.get(key);
+                    runs.add(run);
+                    const drop = () => { runs.delete(run); if (!runs.size && loadsInFlight.get(key) === runs) loadsInFlight.delete(key); };
                     run.then(drop, drop);
                 }
                 return run;
@@ -2096,9 +2100,9 @@ import {
                 const loadKey = String(id || '').trim();
                 for (let hop = 0; hop < 3; hop++) {
                     const pending = stateFor(id);
-                    const newer = loadsInFlight.get(loadKey);
-                    if (!pending || !newer || (pending.status !== 'loading' && !pending.refreshing)) break;
-                    await newer.catch(() => {});
+                    const runs = loadsInFlight.get(loadKey);
+                    if (!pending || !runs || !runs.size || (pending.status !== 'loading' && !pending.refreshing)) break;
+                    await Promise.all([...runs].map(run => run.catch(() => {})));
                 }
                 for (let page = 1; page < 20; page++) {
                     const state = stateFor(id);
@@ -2290,7 +2294,8 @@ import {
                        verdict stays, and the rows already on the card are left as they are. A first read, a client link, and a
                        real refusal (sign in, forbidden) still end as they did. Lifecycle writes read the thread again themselves
                        (_writeUiCurrentCardCommentForResolve), so nothing is written from stale rows. */
-                    const failedOnly = !thread || thread.status === 'error' || thread.status === 'loading';
+                    // No answer at all (the person signed out or switched while it was out) is not a slow read.
+                    const failedOnly = !!thread && (thread.status === 'error' || thread.status === 'loading');
                     if (keptReady.has(deliverableId) && failedOnly) return;
                     post._canonicalCommentReads[deliverableId] = {
                         status: 'error',
