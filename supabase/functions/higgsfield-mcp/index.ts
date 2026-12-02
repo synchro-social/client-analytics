@@ -1718,6 +1718,30 @@ function trialRequestDeps(author: string) {
       if (error) throw fail("read the trial requests", error);
       return (data && data[0]) || null;
     },
+    // Runner side (trialrunner in trialrequests.mjs): take the oldest queued row and mark it working in one guarded update.
+    claimNext: async () => {
+      for (let i = 0; i < 5; i++) {
+        const { data, error } = await db().from("studio_trial_requests").select("id").eq("status", "queued").order("created_at", { ascending: true }).limit(1);
+        if (gone(error)) return { missing: true };
+        if (error) throw fail("read the trial requests", error);
+        if (!data || !data[0]) return null;
+        const { data: got, error: e2 } = await db().from("studio_trial_requests").update({ status: "working", updated_at: new Date().toISOString() }).eq("id", data[0].id).eq("status", "queued").select("*");
+        if (e2) throw fail("claim the trial request", e2);
+        if (got && got[0]) return got[0];
+      }
+      return null;
+    },
+    get: async (id: string) => {
+      const { data, error } = await db().from("studio_trial_requests").select("*").eq("id", id).maybeSingle();
+      if (gone(error)) return { missing: true };
+      if (error) throw fail("read the trial request", error);
+      return data;
+    },
+    update: async (id: string, patch: JsonMap) => {
+      const { data, error } = await db().from("studio_trial_requests").update(patch).eq("id", id).select("*").maybeSingle();
+      if (error) throw fail("update the trial request", error);
+      return data;
+    },
     list: async (q: { id: string | null; status: string | null; limit: number }) => {
       let s = db().from("studio_trial_requests").select("*");
       if (q.id) s = s.eq("id", q.id);
