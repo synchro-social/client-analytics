@@ -1798,7 +1798,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 
     /* Ads tab: every iClosed strategy call, read live through crm-leads `ads`
        (docs/features/CRM_LEADS.md, "Ads tab"). Click a row for its answers. */
-    const CRM_AD_STATUS = { booked: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', no_show: 'No-show', call_done: 'Call done', won: 'Signed' };
+    const CRM_AD_STATUS = { form_only: 'Form only', booked: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', no_show: 'No-show', call_done: 'Call done', won: 'Signed' };
     async function _crmLoadAds(background) {
         if (_crmState.adsLoading) return;
         _crmState.adsLoading = true;
@@ -1835,9 +1835,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + '<td>' + _calEsc(_crmAdDate(r.booked_at)) + '</td><td>' + _calEsc(CRM_AD_STATUS[r.status] || r.status) + '</td><td>' + _calEsc(_crmWhen(r.call_at)) + '</td></tr>'
                 + (open ? '<tr class="crm-ad-answers"><td colspan="7">' + (ig ? '<p>Instagram: ' + ig + '</p>' : '') + '<dl>' + r.answers.map(a => '<dt>' + _calEsc(a.q) + '</dt><dd>' + _calEsc(a.a) + '</dd>').join('') + '</dl></td></tr>' : '');
         };
-        el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Ads</h1><p class="crm-sub">Everyone who booked a strategy call, newest first. Click a name for their answers.</p></header>'
+        el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Ads</h1><p class="crm-sub">Everyone who came from an ad, newest first. New iClosed bookings are brought in each time you open this. Click a name for their answers.</p></header>'
             + (tests ? '<p><button type="button" class="crm-btn crm-btn-soft" onclick="_crmToggleAdTests()">' + (_crmState.adTests ? 'Hide' : 'Show') + ' ' + tests + ' test booking' + (tests === 1 ? '' : 's') + '</button></p>' : '')
-            + (rows.length ? '<table class="crm-report crm-ads"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Ad</th><th scope="col">Calendar</th><th scope="col">Came in</th><th scope="col">Status</th><th scope="col">Call with Kasper</th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table>' : '<p class="crm-sub">No bookings yet.</p>');
+            + (rows.length ? '<table class="crm-report crm-ads"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Ad</th><th scope="col">Calendar</th><th scope="col">Came in</th><th scope="col">Status</th><th scope="col">Call with Kasper</th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table>' : '<p class="crm-sub">No ad leads yet.</p>');
     }
     window._crmToggleAd = _crmToggleAd; window._crmToggleAdTests = _crmToggleAdTests; window._crmLoadAds = _crmLoadAds;
     function _crmMount(el) { _crmRenderPage(el); _crmWire(el); }
