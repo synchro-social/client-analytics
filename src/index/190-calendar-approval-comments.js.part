@@ -3853,7 +3853,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const otherOpen = list.filter(c => !c.parent_id && !c.done && !c.deleted && _calMsgIsTweak(c) && c.id !== rootId).length;
         const deferToChooser = !wasDone && _calCommentRole() === 'smm' && otherOpen === 0;
         const canonicalGate = _prodCanonicalCommentGate(post, comp);
-        if (canonicalGate.linked) {
+        /* An old-style note (id c_..., only in the card's *_tweaks text) has no native row yet, so the native resolve
+           has nothing to address: it needs the row's version and timestamp and died before any request, leaving Mark
+           done silently doing nothing. Such a note takes the card's own copy path below, which saves and redraws. */
+        if (canonicalGate.linked && root.canonical) {
             if (deferToChooser) {
                 _calResolveLastTweak(pid, comp, rootId);
                 return;

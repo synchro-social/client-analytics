@@ -1,0 +1,165 @@
+<script>
+    /* STORAGE STEWARD (2026-12-02). A browser gives this site about 5 million characters of
+       localStorage. Kasper's Chrome sat at 95 to 100 percent full, so saves were refused (see
+       OPEN_REPAIRS 615 and 2466). Measured on a staff browser: one saved copy of the Analytics
+       numbers alone was 11.7 million characters. Every writer used to cope on its own; this runs
+       first and looks after the whole store, with no person involved:
+         1. A rebuildable cache over KEY_CAP characters is refused at write time (as a quota error,
+            which every existing writer already handles by dropping that cache or using IndexedDB).
+         2. A write the browser refuses frees the least recently written rebuildable caches, one by
+            one, and retries.
+         3. On every load a store above SOFT_CAP is trimmed to TARGET, and an oversized cache is
+            deleted.
+         4. A new EPOCH below clears all rebuildable caches once on the next load of every browser.
+         5. /?fix_storage=1 wipes local data (keeping sign-in and anything unsent) and reloads: the
+            backup link for one person.
+       Never touched: sign-in, drafts, unsent saves, the repair journal, preferences. A cache that
+       carries an unacknowledged repair stays too. */
+    (function () {
+        var LS;
+        try { LS = window.localStorage; if (!LS) return; } catch (e) { return; }
+        if (window.svStorage) return;
+        var EPOCH = '2026-12-02', EPOCH_KEY = 'syncview_store_epoch_v1', META_KEY = 'syncview_store_meta_v1';
+        var KEY_CAP = 900000, SOFT_CAP = 2400000, TARGET = 1600000;
+        var EXACT = {
+            'syncview_analyticsCache_v1': 1, 'syncview_production_cache_v1': 1, 'syncview_today_cache_v1': 1,
+            'syncview_today_paint_v1': 1, 'sv.tplCache.v1': 1, 'syncview_templatesCache_v1': 1,
+            'syncview_tabSummaryCache_v2': 1, 'syncview_kasper_filming_v3': 1, 'syncview_tiktokQueueCache_v1': 1,
+            'syncview_workload_v2': 1, 'syncview_workloadBoardCache_v2': 1, 'syncview_linearIssuesCache_v1': 1,
+            'syncview_kasper_review_cache_v1': 1, 'syncview_filmingPlansCache_v1': 1, 'sv_crm_cache_v1': 1,
+            'syncview_smmWeeklyReportsCache_v1': 1, 'syncview_kasper_editors_v3': 1
+        };
+        var PREFIX = ['syncview_calCache_v2:', 'syncview_calCache_v1:', 'syncview_samplesCache_v1:',
+            'syncview_sxr_cache_v2_', 'syncview_sxr_cache_v1_', 'syncview_kasper_cal_'];
+        var REPAIR = ['_writeUiRetrySourceAt', '_writeUiKasperRepair'];
+        var KEEP_ON_RESET = /identity|draft|outbox|pending|repair|journal|theme|queue_diag/i;
+        var touched = {};
+        try { touched = JSON.parse(LS.getItem(META_KEY) || '{}') || {}; } catch (e) { touched = {}; }
+        if (typeof Storage === 'undefined' || !Storage.prototype || !Storage.prototype.setItem) return;
+        var rawSet = Storage.prototype.setItem;
+
+        function rebuildable(k) {
+            if (EXACT[k] === 1) return true;
+            for (var i = 0; i < PREFIX.length; i++) if (k.indexOf(PREFIX[i]) === 0) return true;
+            return false;
+        }
+        function names() {
+            var a = [];
+            try { for (var i = 0; i < LS.length; i++) a.push(LS.key(i) || ''); } catch (e) {}
+            return a;
+        }
+        function val(k) { try { return LS.getItem(k); } catch (e) { return null; } }
+        function held(v) {
+            for (var i = 0; i < REPAIR.length; i++) if (v.indexOf(REPAIR[i]) >= 0) return true;
+            return false;
+        }
+        function isQuota(err) {
+            return !!err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014
+                || /quota/i.test(String(err.message || '')));
+        }
+        function quotaError() {
+            try { return new DOMException('SyncView cache too large for browser storage', 'QuotaExceededError'); }
+            catch (e) { var x = new Error('QuotaExceededError'); x.name = 'QuotaExceededError'; return x; }
+        }
+        function usage() {
+            var total = 0, ns = names();
+            for (var i = 0; i < ns.length; i++) { var v = val(ns[i]); total += ns[i].length + (v ? v.length : 0); }
+            return total;
+        }
+        /* Rebuildable caches, least recently written first (never-seen ones first, bigger first). */
+        function candidates(skip) {
+            var out = [], ns = names();
+            for (var i = 0; i < ns.length; i++) {
+                var k = ns[i];
+                if (k === skip || !rebuildable(k)) continue;
+                var v = val(k);
+                if (v == null || held(v)) continue;
+                out.push({ k: k, n: k.length + v.length, t: touched[k] || 0 });
+            }
+            out.sort(function (a, b) { return a.t - b.t || b.n - a.n; });
+            return out;
+        }
+        function drop(k) { try { LS.removeItem(k); } catch (e) {} delete touched[k]; }
+        function trimTo(target, skip) {
+            var total = usage(), list = candidates(skip);
+            for (var i = 0; i < list.length && total > target; i++) { drop(list[i].k); total -= list[i].n; }
+        }
+        function retryAfterFreeing(k, v) {
+            var list = candidates(k);
+            for (var i = 0; i < list.length; i++) {
+                drop(list[i].k);
+                try { rawSet.call(LS, k, v); return true; }
+                catch (err) { if (!isQuota(err)) throw err; }
+            }
+            return false;
+        }
+        var trimTimer = 0;
+        function trimSoon() {
+            if (trimTimer) return;
+            trimTimer = setTimeout(function () { trimTimer = 0; try { if (usage() > SOFT_CAP) trimTo(TARGET); } catch (e) {} }, 3000);
+        }
+        function saveMeta() {
+            try {
+                var keep = {};
+                for (var k in touched) if (rebuildable(k) && val(k) != null) keep[k] = touched[k];
+                rawSet.call(LS, META_KEY, JSON.stringify(keep));
+            } catch (e) {}
+        }
+
+        Storage.prototype.setItem = function (key, value) {
+            if (this !== LS) return rawSet.apply(this, arguments);
+            var k = String(key), v = String(value);
+            if (v.length > KEY_CAP && rebuildable(k)) throw quotaError();
+            touched[k] = Date.now();
+            try { rawSet.call(this, k, v); }
+            catch (err) {
+                if (!isQuota(err) || !retryAfterFreeing(k, v)) throw err;
+            }
+            if (v.length > 100000) trimSoon();
+        };
+        try {
+            document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveMeta(); });
+            window.addEventListener('pagehide', saveMeta);
+        } catch (e) {}
+
+        function reset(done) {
+            names().forEach(function (k) {
+                if (!KEEP_ON_RESET.test(k) || rebuildable(k)) drop(k);
+            });
+            try { sessionStorage.clear(); } catch (e) {}
+            var finish = function () { try { LS.setItem(EPOCH_KEY, EPOCH); } catch (e) {} if (done) done(); };
+            try {
+                if (!indexedDB || !indexedDB.databases) return finish();
+                var guard = setTimeout(finish, 2500);
+                indexedDB.databases().then(function (dbs) {
+                    var all = (dbs || []).filter(function (d) { return d && /^syncview/i.test(d.name || ''); }).map(function (d) {
+                        return new Promise(function (res) {
+                            var r = indexedDB.deleteDatabase(d.name);
+                            r.onsuccess = r.onerror = r.onblocked = function () { res(); };
+                        });
+                    });
+                    return Promise.all(all);
+                }).then(function () { clearTimeout(guard); finish(); }, function () { clearTimeout(guard); finish(); });
+            } catch (e) { finish(); }
+        }
+        window.svStorage = { usage: usage, trim: function () { trimTo(TARGET); }, reset: reset, softCap: SOFT_CAP, keyCap: KEY_CAP };
+
+        try {
+            if (/[?&]fix_storage=1(&|$)/.test(location.search)) {
+                reset(function () { location.replace('/'); });
+                return;
+            }
+            // Oversized caches go first (a saved copy from before the cap), then the one-time epoch clean, then the trim.
+            names().forEach(function (k) {
+                if (!rebuildable(k)) return;
+                var v = val(k);
+                if (v && v.length > KEY_CAP && !held(v)) drop(k);
+            });
+            if (LS.getItem(EPOCH_KEY) !== EPOCH) {
+                candidates('').forEach(function (c) { drop(c.k); });
+                rawSet.call(LS, EPOCH_KEY, EPOCH);
+            }
+            if (usage() > SOFT_CAP) trimTo(TARGET);
+        } catch (e) {}
+    })();
+</script>
