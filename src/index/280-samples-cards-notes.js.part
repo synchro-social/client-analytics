@@ -1,4 +1,5 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import {
   _prodCommentAddRoutesLegacy, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
@@ -833,8 +834,12 @@ import {
     const _SXR_REVIEW_CFG = { client: { reviewStatus: 'Client Approval', approveTo: 'Approved' }, smm: { reviewStatus: 'For SMM Approval', approveTo: 'Kasper Approval' } };
     /* One definition of where an SMM approval lands, so the pre-resolve guard
        and the approve cannot disagree. Calendar twin: _calSmmApproveTo. */
-    function _sxrSmmApproveTo(dest) {
-        return dest === 'client' ? 'Client Approval' : (dest === 'approved' ? 'Approved' : 'Kasper Approval');
+    function _sxrSmmApproveTo(dest, cur) {
+        if (dest === 'client') return 'Client Approval';
+        if (dest === 'approved') return 'Approved';
+        // With the Alfred Review switch on, approve sends the part to Alfred first (calendar twin: _calSmmApproveTo).
+        if (svAlfredReviewOn() && _sxrNormStatus(cur || '') !== 'Alfred Review') return 'Alfred Review';
+        return 'Kasper Approval';
     }
     /* The resolve chooser's auto-route destination. Default differs from the
        approve-onward above for the same reason as the calendar twin
@@ -1020,7 +1025,7 @@ import {
         if (showApprove) {
             if (mode === 'smm') {
                 const primary = seenByKasper ? 'client' : 'kasper', alt = seenByKasper ? 'kasper' : 'client';
-                const lbl = d => d === 'kasper' ? 'Kasper' : 'Client';
+                const lbl = d => d === 'kasper' ? (svAlfredReviewOn() ? 'Alfred' : 'Kasper') : 'Client';
                 const dis = approveEnabled ? '' : 'disabled';
                 const altIdle = 'Approve and send to ' + lbl(alt) + ' instead';
                 approveControl = `<div class="cal-review-approve-split"><button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button><button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_sxrEscAttr(altIdle)}" title="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _sxrEscAttr(altIdle)}" onclick="_sxrReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button></div>`;
@@ -1248,7 +1253,7 @@ import {
                 const ids = open.map(t => t.id);
                 /* Refuse before the tweak thread is touched -- see the
                    calendar twin in _calReviewApprove. */
-                const _blocked = _sxrReviewBlockReason(post, comp, _sxrSmmApproveTo(pickDest));
+                const _blocked = _sxrReviewBlockReason(post, comp, _sxrSmmApproveTo(pickDest, post[comp + '_status']));
                 if (_blocked) {
                     showNotify('Nothing to review yet', _blocked
                         + ' Nothing was changed — the change requests are still open.');
@@ -1300,7 +1305,7 @@ import {
         if (_isClientLink) { const cur = String(post[subKey] || '').trim().toLowerCase(); if (cur !== 'client approval' && cur !== 'tweaks needed') return; }
         const prev = Object.assign({ [subKey]: post[subKey], status: post.status, [`client_${comp}_approved_at`]: post[`client_${comp}_approved_at`], kasper_seen: post.kasper_seen }, resolvedBefore || {});
         let approveTo = _SXR_REVIEW_CFG[mode].approveTo;
-        if (mode === 'smm') approveTo = _sxrSmmApproveTo(dest);
+        if (mode === 'smm') approveTo = _sxrSmmApproveTo(dest, post[subKey]);
         /* Guarded before the kasper_seen stamp, or the sample is marked seen
            for a review that never happened. Calendar twin: _calReviewApplyApprove. */
         const _sxrBlocked = _sxrReviewBlockReason(post, comp, approveTo);

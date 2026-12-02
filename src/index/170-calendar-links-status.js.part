@@ -47,7 +47,8 @@ import {
 import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -349,12 +350,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            stops holding the whole card's status down. */
         const _menuBlocked = {};
         if (which) {
-            for (const s of (which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES)) {
+            for (const s of svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES)) {
                 const reason = _calReviewBlockReason(post, which, s);
                 if (reason) _menuBlocked[s] = reason;
             }
         }
-        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + (which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES).map(s => {
+        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES).map(s => {
             const blocked = _menuBlocked[s];
             return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled title="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
         }).join('')
@@ -507,7 +508,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             ? `Apply to ${settable.map(c => COMP_LABELS[c]).join(', ')} — ${skipped.map(c => COMP_LABELS[c]).join(' & ')} ${skipped.length === 1 ? 'is' : 'are'} not linked`
             : 'Apply to all three components';
         menu.innerHTML = _calStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_calEsc(headLabel)}</div>`
-            + CAL_STATUSES.map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
+            + svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220);
@@ -602,8 +603,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        BEFORE it resolves the SMM's ticked change-requests -- resolving first
        and being refused second marks tweaks done for an approval that never
        happened. */
-    function _calSmmApproveTo(dest) {
-        return dest === 'client' ? 'Client Approval' : (dest === 'approved' ? 'Approved' : 'Kasper Approval');
+    function _calSmmApproveTo(dest, cur, post) {
+        if (dest === 'client') return 'Client Approval';
+        if (dest === 'approved') return 'Approved';
+        /* With the Alfred Review switch on, the SMM's approve sends the part to Alfred first; a part already at Alfred
+           Review goes on to Kasper. The SMM sends it on from the status menu or by approving it again. */
+        /* A trial card keeps its own per-version routing (straight to Kasper): Alfred Review is not in it yet. */
+        if (svAlfredReviewOn() && _calNormStatus(cur || '') !== 'Alfred Review' && !(post && svTrialCardOn(post))) return 'Alfred Review';
+        return 'Kasper Approval';
     }
     /* Where the RESOLVE CHOOSER's auto-route lands. Note the default differs
        from _calSmmApproveTo above -- there, an unrecognised dest means Kasper;

@@ -799,6 +799,10 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/calendar-light-cards-browser.js
+      - name: Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/alfred-review-switch-browser.js
       - name: Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

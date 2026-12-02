@@ -1441,6 +1441,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         if (s === 'posted') return 'posted';
         if (s === 'approved') return 'approved';
         if (s.includes('smm')) return 'smm_approval';
+        if (s.includes('alfred')) return 'alfred_review';
         if (s.includes('kasper')) return 'kasper_approval';
         if (s.includes('client')) return 'client_approval';
         if (s === 'backlog') return 'backlog';
@@ -1454,7 +1455,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         const status = String(value || '').trim().toLowerCase();
         return ({
             backlog: 'Backlog', todo: 'Todo', in_progress: 'In Progress',
-            smm_approval: 'For SMM Approval', kasper_approval: 'Kasper Approval',
+            smm_approval: 'For SMM Approval', alfred_review: 'Alfred Review', kasper_approval: 'Kasper Approval',
             client_approval: 'Client Approval', tweak: 'Tweaks Needed',
             approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted',
             canceled: 'Canceled', duplicate: 'Duplicate'

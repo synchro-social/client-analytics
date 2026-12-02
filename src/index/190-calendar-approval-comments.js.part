@@ -49,7 +49,7 @@ import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComments, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
@@ -553,7 +553,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             if (_reviewMode === 'smm') {
                 const primary = _seenByKasper ? 'client' : 'kasper';
                 const alt = _seenByKasper ? 'kasper' : 'client';
-                const lbl = d => d === 'kasper' ? 'Kasper' : 'Client';
+                const lbl = d => d === 'kasper' ? (svAlfredReviewOn() ? 'Alfred' : 'Kasper') : 'Client';
                 const dis = approveEnabled ? '' : 'disabled';
                 // data-idle-title is the title this control shows WITHOUT a
                 // draft in flight -- '' for the main segment, the routing
@@ -805,7 +805,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                    them -- so a refused approve would leave the thread
                    resolved and the status where it was, which is the one
                    outcome nobody asked for. */
-                const _blocked = _calReviewBlockReason(post, comp, _calSmmApproveTo(pickDest));
+                const _blocked = _calReviewBlockReason(post, comp, _calSmmApproveTo(pickDest, post[comp + '_status'], post));
                 if (_blocked) {
                     showNotify('Nothing to review yet', _blocked
                         + ' Nothing was changed — the change requests are still open.');
@@ -950,7 +950,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // brand-new post) or straight to the client. Only a client approval
         // stamps the client_<comp>_approved_at sign-off timestamp.
         let approveTo = _CAL_REVIEW_CFG[mode].approveTo;
-        if (mode === 'smm') approveTo = _calSmmApproveTo(dest);
+        if (mode === 'smm') approveTo = _calSmmApproveTo(dest, post[subKey], post);
         // Routing to Kasper means this component has now appeared in Kasper
         // review — record it on the post's cross-device kasper_seen column so
         // every device (each SMM, Kasper) treats it as no-longer-brand-new.
