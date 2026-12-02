@@ -103,6 +103,18 @@ const copyOk = async (u) => u.replace('/old', '/new');
   eq(lost.reason, 'changed_other_fields_restored', 'lost settings detected and original restored');
   eq(orig.calls.filter((c) => c.startsWith('PUT')).length, 2, 'second PUT is the restore');
 
+  // ---- overrides with their own media are left alone; a change during the copy stops the swap; failed rows back off
+  eq((await L.refreshPost({ row: row(), kind: 'instagram', pfm: fakePfm({ ...post(), account_configurations: [{ social_account_id: 'spc_a', configuration: { media: [{ url: H + 'o' }] } }] }), copyMedia: copyOk, nowMs: NOW })).reason, 'override_media', 'override media skipped');
+  let g = 0;
+  const moving = fakePfm(post());
+  const mv = async (m, p2, b) => { const r = await moving(m, p2, b); if (m === 'GET' && ++g >= 2 && r.data) r.data = { ...r.data, updated_at: 'later' }; return r; };
+  mv.calls = moving.calls;
+  eq((await L.refreshPost({ row: row(), kind: 'instagram', pfm: mv, copyMedia: copyOk, nowMs: NOW })).reason, 'changed_while_copying', 'post edited during the copy');
+  ok(!moving.calls.some((c) => c.startsWith('PUT')), 'no PUT after an edit during the copy');
+  ok(!L.isDue(row({ options: { media_refresh_tried_at: iso(NOW - 3600000) } }), 'instagram', NOW), 'failed an hour ago: waits');
+  ok(L.isDue(row({ options: { media_refresh_tried_at: iso(NOW - 7 * 3600000) } }), 'instagram', NOW), 'failed 7 hours ago: tried again');
+  eq(L.triedPatch({ options: { a: 1 } }, 'instagram', 'T'), { options: { a: 1, media_refresh_tried_at: 'T' } }, 'attempt marker only');
+
   // ---- row patches
   const ig = L.rowPatch({ options: { network: 'linkedin' } }, 'instagram', out, iso(NOW));
   eq(ig, { options: { network: 'linkedin', media_refreshed_at: iso(NOW) } }, 'instagram marker only');

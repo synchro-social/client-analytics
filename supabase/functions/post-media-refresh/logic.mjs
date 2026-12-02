@@ -22,6 +22,11 @@ const ms = (v) => { const t = Date.parse(clean(v)); return Number.isNaN(t) ? NaN
 export function postIdOf(row, kind) {
   return clean(kind === 'tiktok' ? row && row.upload_post_id : row && row.post_id);
 }
+export function triedOf(row, kind) {
+  const o = (kind === 'tiktok' ? row && row.options_json : row && row.options) || {};
+  return clean(o.media_refresh_tried_at);
+}
+export const RETRY_MS = 6 * 3600 * 1000; // a post that could not be renewed is retried after this, so it cannot block the others
 export function markerOf(row, kind) {
   const o = (kind === 'tiktok' ? row && row.options_json : row && row.options) || {};
   return clean(o.media_refreshed_at);
@@ -33,9 +38,21 @@ export function isDue(row, kind, nowMs) {
   if (!postIdOf(row, kind)) return false;
   const when = ms(row.scheduled_for);
   if (Number.isNaN(when) || when - nowMs < MIN_LEAD_MS) return false;
+  const tried = ms(triedOf(row, kind));
+  if (!Number.isNaN(tried) && nowMs - tried < RETRY_MS) return false;
   const since = ms(markerOf(row, kind)) || ms(row.created_at);
   if (Number.isNaN(since)) return false;
   return nowMs - since >= STALE_MS;
+}
+
+// A post whose per-platform or per-account settings carry their own media list is not touched: only the top
+// level list is renewed here, so renewing part of it would report success and still fail at publish.
+export function hasOverrideMedia(post) {
+  const has = (o) => !!(o && typeof o === 'object' && Array.isArray(o.media) && o.media.length);
+  const pc = post && post.platform_configurations;
+  if (pc && typeof pc === 'object' && Object.values(pc).some(has)) return true;
+  const ac = post && post.account_configurations;
+  return Array.isArray(ac) && ac.some((a) => has(a && a.configuration));
 }
 
 // Every Post For Me storage address a post holds (video or image, plus a cover image), without repeats.
@@ -79,6 +96,7 @@ export async function refreshPost({ row, kind, pfm, copyMedia, nowMs }) {
   if (clean(post.status).toLowerCase() !== 'scheduled') return { result: 'skipped', reason: 'not_scheduled_' + clean(post.status) };
   const due = ms(post.scheduled_at);
   if (Number.isNaN(due) || due - nowMs < MIN_LEAD_MS) return { result: 'skipped', reason: 'too_close' };
+  if (hasOverrideMedia(post)) return { result: 'skipped', reason: 'override_media' };
   const urls = mediaUrls(post);
   if (!urls.length) return { result: 'skipped', reason: 'no_storage_media' };
 
@@ -91,7 +109,8 @@ export async function refreshPost({ row, kind, pfm, copyMedia, nowMs }) {
   // The post may have started publishing while the files were copying: look again just before the swap.
   const again = await pfm('GET', path);
   if (!again.ok || clean(again.data && again.data.status).toLowerCase() !== 'scheduled') return { result: 'skipped', reason: 'changed_while_copying' };
-  const put = await pfm('PUT', path, updateBody(post, map));
+  if (clean(again.data.updated_at) !== clean(post.updated_at) || mediaUrls(again.data).join('|') !== urls.join('|')) return { result: 'skipped', reason: 'changed_while_copying' };
+  const put = await pfm('PUT', path, updateBody(again.data, map));
   if (!put.ok) return { result: 'failed', reason: 'update_refused_' + put.status };
   const check = await pfm('GET', path);
   const nowUrls = check.ok ? mediaUrls(check.data) : [];
@@ -123,4 +142,11 @@ export function rowPatch(row, kind, result, nowIso) {
     return patch;
   }
   return { options: { ...(row.options || {}), media_refreshed_at: nowIso } };
+}
+
+// A renewal that did not happen: only the attempt time is written, so the post is retried after RETRY_MS.
+export function triedPatch(row, kind, nowIso) {
+  return kind === 'tiktok'
+    ? { options_json: { ...(row.options_json || {}), media_refresh_tried_at: nowIso } }
+    : { options: { ...(row.options || {}), media_refresh_tried_at: nowIso } };
 }

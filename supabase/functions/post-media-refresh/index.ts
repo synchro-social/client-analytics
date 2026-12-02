@@ -13,12 +13,12 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey } from "../_shared/staff-role-auth.ts";
-import { MIN_LEAD_MS, isDue, postIdOf, refreshPost, rowPatch } from "./logic.mjs";
+import { MIN_LEAD_MS, isDue, postIdOf, refreshPost, rowPatch, triedPatch } from "./logic.mjs";
 
 const PFM = "https://api.postforme.dev/v1";
 const MAX_ROWS_PER_TICK = 4;
-const BUDGET_MS = 110000;           // stop starting new rows after this; the next hour continues
-const MAX_BYTES = 450 * 1024 * 1024;
+const BUDGET_MS = 30000;            // stop starting new rows after this; one row can take a minute, the timer waits 150s
+const MAX_BYTES = 150 * 1024 * 1024; // held in memory once, like post-source does
 const clean = (v: unknown): string => String(v == null ? "" : v).trim();
 
 function json(obj: unknown, status = 200): Response {
@@ -39,24 +39,24 @@ async function pfm(key: string, method: string, path: string, body?: unknown) {
   }
 }
 
-// Copies one stored file into a fresh Post For Me storage slot, streaming (never held whole in memory).
-// Returns the new public address, or "" when anything is off.
+// Copies one stored file into a fresh Post For Me storage slot. The whole file is read first so the upload goes
+// with a known length (as post-source does). Returns the new public address, or "" when anything is off.
 async function copyMedia(key: string, url: string): Promise<string> {
   try {
-    const src = await fetch(url, { signal: AbortSignal.timeout(60000) });
-    if (!src.ok || !src.body) { await src.body?.cancel().catch(() => {}); return ""; }
-    const len = Number(src.headers.get("content-length") || 0);
-    if (!len || len > MAX_BYTES) { await src.body.cancel().catch(() => {}); return ""; }
+    const src = await fetch(url, { signal: AbortSignal.timeout(50000) });
+    if (!src.ok) { await src.body?.cancel().catch(() => {}); return ""; }
+    const declared = Number(src.headers.get("content-length") || 0);
+    if (declared > MAX_BYTES) { await src.body?.cancel().catch(() => {}); return ""; }
+    const bytes = new Uint8Array(await src.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_BYTES) return "";
     const slot = await pfm(key, "POST", "/media/create-upload-url");
     const uploadUrl = clean(slot.data?.upload_url), mediaUrl = clean(slot.data?.media_url);
-    if (!slot.ok || !uploadUrl || !mediaUrl) { await src.body.cancel().catch(() => {}); return ""; }
+    if (!slot.ok || !uploadUrl || !mediaUrl) return "";
     const put = await fetch(uploadUrl, {
       method: "PUT",
-      headers: { "Content-Type": src.headers.get("content-type") || "application/octet-stream", "Content-Length": String(len) },
-      body: src.body,
-      // @ts-ignore: needed for a streamed request body
-      duplex: "half",
-      signal: AbortSignal.timeout(100000),
+      headers: { "Content-Type": src.headers.get("content-type") || "application/octet-stream" },
+      body: bytes,
+      signal: AbortSignal.timeout(60000),
     });
     await put.body?.cancel().catch(() => {});
     return put.ok ? mediaUrl : "";
@@ -107,14 +107,15 @@ Deno.serve(async (req) => {
     for (const { kind, row } of due) {
       if (Date.now() - started > BUDGET_MS) { results.push({ id: row.id, result: "deferred" }); continue; }
       const out: any = await refreshPost({ row, kind, pfm: (m: string, p: string, b?: unknown) => pfm(pfmKey, m, p, b), copyMedia: (u: string) => copyMedia(pfmKey, u), nowMs: Date.now() });
-      if (out.result === "refreshed") {
-        const nowIso = new Date().toISOString();
-        const patch = rowPatch(row, kind, out, nowIso);
-        const { error } = await db.from(kind === "tiktok" ? "tiktok_uploads" : "instagram_uploads").update(patch).eq("id", row.id);
-        results.push({ id: row.id, client: row.client, kind, post_id: postIdOf(row, kind), result: "refreshed", saved: !error });
-      } else {
-        results.push({ id: row.id, client: row.client, kind, post_id: postIdOf(row, kind), result: out.result, reason: out.reason });
-      }
+      // Re-read the row just before writing, so a change made while the files were copying is never undone.
+      const table = kind === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
+      const { data: fresh } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
+      const base = fresh || row;
+      const nowIso = new Date().toISOString();
+      const refreshed = out.result === "refreshed";
+      const patch = refreshed ? rowPatch(base, kind, out, nowIso) : triedPatch(base, kind, nowIso);
+      const { error } = await db.from(table).update(patch).eq("id", row.id);
+      results.push({ id: row.id, client: row.client, kind, post_id: postIdOf(row, kind), result: out.result, reason: out.reason, saved: !error });
     }
     return json({ ok: true, checked: (ig.data || []).length + (tt.data || []).length, due: due.length, results });
   } catch (e) {
