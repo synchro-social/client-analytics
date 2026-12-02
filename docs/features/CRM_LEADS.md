@@ -399,3 +399,22 @@ from, matched by workflow name and calendar.
 - The Leads list is one table: Name, Stage, Where they came from, Niche, Next step, Due. It splits into Cold leads (Dream 100) and Warm leads (everyone else), and each section folds. Stage, Where they came from, Niche and Due filter when you click their title; Name sorts. Rows alternate a faint background, with faint column lines.
 - Search opens its own results panel (stage, source, niche, contact, next step). A result opens the person.
 - Drag and drop between stages is gone with the stage sections; change a stage in the person panel.
+
+## Ads tab
+
+`/leads` > **Ads** lists every iClosed strategy call (calendars named
+"... Strategy Call"), newest first: name, email, ad (`utm_content`), calendar,
+the day it came in, status (booked, rescheduled, cancelled, no-show, call
+done, signed) and the call time. Clicking a name shows the booking's answers
+and an Instagram link. Test bookings (the `sidney.laruel+` address or a
+`utm_source` containing "test") are hidden behind a button.
+
+- Read live from the iClosed public API (`GET /v1/eventCalls`, read only) by
+  the `crm-leads` action `ads`, behind the same Leads access as `list`.
+  Nothing is stored and nothing is written to iClosed.
+- Needs the Edge secret `ICLOSED_API` (the iClosed API key). Without it the
+  tab says the key is not set up.
+- Rules: `supabase/functions/_shared/ads-leads-core.mjs`; tests:
+  `test/ads-leads.js` and the Ads checks in `crm-leads-browser.js`.
+- iClosed keeps utm values per contact, not per booking, so the ad shown is
+  the contact's newest `utm_content`.

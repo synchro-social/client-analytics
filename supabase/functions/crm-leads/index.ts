@@ -41,6 +41,7 @@ import {
   altEmailPatch, altEmails, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
+import { adRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
 } from "../_shared/crm-sequences-core.mjs";
@@ -583,6 +584,27 @@ async function mergePeople(db: SupabaseClient, body: Record<string, unknown>, ac
   return json({ ok: true, person: person || null });
 }
 
+
+// Ads tab: every iClosed strategy call, read live from iClosed (GET only).
+// Key: edge secret ICLOSED_API. Answers carry contact details, so this is
+// behind the same Leads access as `list`, and logs counts only.
+async function adsView() {
+  const key = Deno.env.get("ICLOSED_API");
+  if (!key) return json({ ok: false, error: "iclosed_not_configured" }, 503);
+  const calls: unknown[] = [];
+  for (let page = 0; page < 20; page++) {
+    const r = await fetch("https://public.api.iclosed.io/v1/eventCalls?limit=100&page=" + page, { headers: { Authorization: "Bearer " + key } });
+    if (!r.ok) return json({ ok: false, error: "iclosed_" + r.status }, 502);
+    const d = await r.json().catch(() => null);
+    const list = d && d.data && Array.isArray(d.data.eventCalls) ? d.data.eventCalls : [];
+    calls.push(...list);
+    if (list.length < 100) break;
+  }
+  const rows = adRows(calls);
+  console.log("ads rows", rows.length);
+  return json({ ok: true, rows });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -633,6 +655,7 @@ Deno.serve(async (req: Request) => {
     if (action === "sequences") return await sequencesView(db);
     if (action === "systems") return await systemsView(db);
     if (action === "report") return await reportView(db);
+    if (action === "ads") return await adsView();
     if (action === "duplicates") return await duplicatesView(db);
     if (action === "merge") return await mergePeople(db, body, actor);
     if (action === "step_edit") return await stepEdit(db, body, actor);
