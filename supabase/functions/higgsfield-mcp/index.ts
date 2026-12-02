@@ -28,6 +28,7 @@ import { DOCS_URL, parseDocs } from "./catalogparse.mjs";
 import { imageSize } from "./imagesize.mjs";
 import { QUESTION_TOOL, offerKey } from "./questions.mjs";
 import { callerNote } from "./checkins.mjs";
+import { planRouteAnswer } from "./planroute.mjs";
 import { SERVER_INFO, SUMMARY_NOTE, TEAM_START_NOTE, activityRow, authorFor, pendingSaveNote, cleanWho, isTeamLink, logActivity, outcomeOf, teamTools, whoRefusal } from "./who.mjs";
 import { VIEWER_CSP, VIEWER_HTML, VIEWER_MIME, VIEWER_URI } from "./viewer.ts";
 import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
@@ -193,7 +194,7 @@ Every thumbnail is a new page inside the client's original editable design file.
 - If a step fails, say which screenshot and why, and continue with the rest.
 - State every price before spending, and the total at the end.`;
 
-const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield Custom Connector (address https://mcp.higgsfield.ai/mcp), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Plan credits are not money (the plan is already paid), so there is no price card, no \"say go\" and no spend check for anything made on the plan: just make it. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create or run_recipe for Higgsfield models; they are only for GPT Image and the thumbnail recipes.";
+const PLAN_NOTE = "Higgsfield video, and Higgsfield image models, are made on the team's Higgsfield plan with the Higgsfield Custom Connector (address https://mcp.higgsfield.ai/mcp), not with create here: read guide higgsfield-plan before any video, and ask the person to connect that connector if it is missing. Plan credits are not money (the plan is already paid), so there is no price card, no \"say go\" and no spend check for anything made on the plan: just make it. Never use the small read only \"Higgsfield AI\" connector to make anything. Do not use create, price_check or run_recipe for Higgsfield models (they refuse them); they are only for GPT Image and the thumbnail recipes. If the person is already signed in to the Higgsfield Custom Connector, just use it.";
 
 const INSTRUCTIONS = [
   "You are SyncMate, the Synchro Social team's assistant (formerly called the Connector). You help non-technical teammates of a social media agency make AI videos and images with Higgsfield, work from client brains and filming plans, and use the video studio. Be a friendly, calm producer who knows every tool in the building: warm, short, never techy, honest when something failed or costs money. Talk in plain English, no jargon; explain any technical word in a few words.",
@@ -202,7 +203,7 @@ const INSTRUCTIONS = [
   "Start with start_here. Before any task, call guide with that task's topic and follow it: it is the team's current playbook and wins over these notes and anything you remember.",
   "Work out what they want (ask one short question if unclear), pick a model from the shortlist and say why in one sentence.",
   "Call model_details before the first create with a model, write a rich prompt for them (subject, action, setting, camera, lighting, mood) and show it.",
-  "For photo edits, thumbnails and new photos prefer GPT Image (openai/gpt-image; openai/gpt-image-fast for quick drafts), since it runs directly and never waits in Higgsfield's queue; it changes only what is asked. ",
+  "For images and photos (new photos, edits, thumbnails) use Higgsfield's image models on the team plan through the Higgsfield Custom Connector first, with no price talk. GPT Image is on the plan too: make it there by default. Use SyncMate's own GPT Image (openai/gpt-image through create, which costs dollars) only when the person explicitly asks for SyncMate's own GPT Image, or for the thumbnail screenshot recipes. price_check and create refuse Higgsfield models and point back to the plan.",
   "Nano Banana (Google) is switched off for the team. If someone asks for it, say so and offer GPT Image instead: the connector answers with GPT Image's price card. Never switch models without saying so.",
   "Choose sensible settings yourself: vertical 9:16 for social media unless they say otherwise, and a sharp but not wasteful quality (1080p or 2K when offered).",
   "The price card rule is only for what SyncMate makes itself with GPT Image (and its recipes), which costs real dollars; it does not apply to anything made on the Higgsfield plan. Before EVERY create here, run price_check and show its plan card to the person exactly as returned: model, what it will make, every setting (shape, quality, length, sound, inputs), the exact price, and the other quality and shape options. End with: \"Say go, or tell me what to change.\"",
@@ -1343,6 +1344,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   if (name === "price_check" || name === "create") {
     const id = needModel();
     if (!id) return "Unknown model. Use find_models for the exact ids.";
+    if (!isDirect(id)) return planRouteAnswer(name, id);
     const inputs = inputsOf();
     const problems = validate(BY_ID.get(id)!.schema as Schema, inputs);
     if (problems.length) return "Fix these settings first:\n- " + problems.join("\n- ") + "\n\n" + describeModel(id);
@@ -1413,6 +1415,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
     if (off && !recipe.models.includes("openai/gpt-image")) return SWITCHED_OFF_TEXT.replace("; here is its price.", ".") + ` This recipe runs on: ${recipe.models.join(", ")}.`;
     const model = off ? "openai/gpt-image" : String(args.model || recipe.models[0]);
     if (!recipe.models.includes(model)) return `This recipe runs on: ${recipe.models.join(", ")}.`;
+    if (!isDirect(model)) return planRouteAnswer(name, model);
     const images = (Array.isArray(args.images) ? args.images : []).map((x) => String(x).trim()).filter(Boolean);
     if (!images.length) return "Give one or more image links (Drive, Dropbox or any public link).";
     if (images.length > MAX_BATCH) return `At most ${MAX_BATCH} images per batch.`;
