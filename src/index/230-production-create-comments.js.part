@@ -1856,21 +1856,26 @@ import {
                its real read was still on its way, 2026-12-02: Send and Mark done refused with
                canonical_comment_read_required and stayed refused). */
             const loadsInFlight = new Map();
-            function load(id, options) {
+            // Registers a load that has started; the returned function takes it off again when it ends.
+            function trackLoad(id) {
                 const key = String(id || '').trim();
-                const run = loadNow(id, options);
-                if (key) {
-                    // A set, not "the latest": a load that returns at once (nothing to do) or an older-page load
-                    // must not hide a refresh that is still out.
-                    if (!loadsInFlight.has(key)) loadsInFlight.set(key, new Set());
-                    const runs = loadsInFlight.get(key);
-                    runs.add(run);
-                    const drop = () => { runs.delete(run); if (!runs.size && loadsInFlight.get(key) === runs) loadsInFlight.delete(key); };
-                    run.then(drop, drop);
-                }
-                return run;
+                if (!key) return () => {};
+                let release = () => {};
+                const run = new Promise(resolve => { release = resolve; });
+                // A set, not "the latest": a load that returns at once (nothing to do) or an older-page load
+                // must not hide a refresh that is still out.
+                if (!loadsInFlight.has(key)) loadsInFlight.set(key, new Set());
+                const runs = loadsInFlight.get(key);
+                runs.add(run);
+                return () => {
+                    runs.delete(run);
+                    if (!runs.size && loadsInFlight.get(key) === runs) loadsInFlight.delete(key);
+                    release();
+                };
             }
-            async function loadNow(id, options) {
+            async function load(id, options) {
+                const finishLoad = trackLoad(id);
+                try {
                 id = String(id || '').trim();
                 options = options || {};
                 if (!id) return;
@@ -2054,6 +2059,7 @@ import {
                 }
                 repaint(id);
                 return stateFor(id);
+                } finally { finishLoad(); }
             }
             function ensure(id) {
                 if (!stateFor(id)) load(id);
