@@ -976,7 +976,7 @@ import {
             if (_prodState.tab === 'backlog') return status === 'backlog' || status === 'triage';
             if (_prodState.tab === 'all') return true;
             // Active hides approved (owner decision 2026-07-18) - matches the artifact active set.
-            return ['todo','prog','smm','kasper','client','tweak','scheduled'].includes(_prodArtifactStatus(status));
+            return ['todo','prog','smm','alfred','kasper','client','tweak','scheduled'].includes(_prodArtifactStatus(status));
         }
         // F37 — "My issues" and "Assigned to me" bind to the member id the staff
         // sign-in verified, never to a name heuristic. The previous projection
