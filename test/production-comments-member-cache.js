@@ -110,7 +110,7 @@ class Query {
 
 globalThis.__memberCacheClient = () => ({
   from: table => new Query(table),
-  rpc: async name => ({
+  rpc: async name => /^production_comment_read_(open|page)$/.test(name) ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : ({
     data: name === 'production_comment_read_authorize' ? { ok: true, authorized: true } : { ok: true, allowed: true },
     error: null,
   }),

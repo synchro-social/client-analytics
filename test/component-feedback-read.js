@@ -94,7 +94,7 @@ class Query {
     } catch (error) { return Promise.reject(error).then(resolve, reject); }
   }
 }
-globalThis.__feedbackClient = () => ({ from: table => new Query(table), rpc: async name => ({ data: name === 'production_comment_read_authorize'
+globalThis.__feedbackClient = () => ({ from: table => new Query(table), rpc: async name => /^production_comment_read_(open|page)$/.test(name) ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : ({ data: name === 'production_comment_read_authorize'
   ? { ok: true, authorized: auditAllowed } : { ok: true, allowed: true }, error: null }) });
 globalThis.Deno = { env: { get: name => ({ SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fictional-service', ROLE_KEY_SMM: 'fictional-staff', ROLE_KEY_CREATIVE: 'fictional-creative' }[name]) }, serve: fn => { handler = fn; } };
 globalThis.fetch = () => { throw new Error('network forbidden'); };
