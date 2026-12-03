@@ -17,16 +17,16 @@ const LETTER_RE = /^[A-G]$/;
 // A new version is added A to E only (plan 2026-11-trial-version-card, step 2); F and G already logged stay readable,
 // replaceable and fillable.
 const ADD_LETTERS = ["A", "B", "C", "D", "E"];
-// Test client only until Sidney says otherwise (2026-10-26).
+// The test client rule. Trial reels are open to every client now (Sidney, 2026-12-03); this stays exported because
+// trial_requests and the Frame.io write test still use it.
 export const TEST_CLIENT_RE = /^sidney[\s_-]*laruel$/i;
-const TEST_ONLY = "Refused: trial reels run only on the test client until Sidney says otherwise.";
 // Once a version is on a SyncView card (post_id), approving, change requests and dropping belong to SyncView.
 const CARD_OWNED = ["approved", "change asked", "dropped", "waiting"];
 // The winner is picked only on the SyncView card (Sidney, 2026-10-27): the studio never writes these.
 const CARD_ONLY = ["winner", "lost", "no clear winner"];
 const NO_WINNER = "the winner is picked on the SyncView card, never by the studio";
 
-export const GUIDE = `Trial reels, step by step (studio_action "trial_reels"). Test client only until Sidney says otherwise.
+export const GUIDE = `Trial reels, step by step (studio_action "trial_reels").
 1. Read the client: client_brain, studio_profile (hook_style, music) and the base rules.
 2. Get the video BEFORE its hook is added (review_notes download) and transcribe it with studio_transcribe. A finished video that already has a hook: pass --cover x,y,w,h to render so the new hook replaces it.
 3. Proven hooks: Sandcastles (top_hooks, search_my_videos on the client's niche) and the client's own best reels (client_brain "Proven hooks"). Not Virlo.
@@ -34,7 +34,7 @@ export const GUIDE = `Trial reels, step by step (studio_action "trial_reels"). T
 5. SAMPLES FIRST: no hook look saved? trial_reels.py looks, show it, save the pick with studio_profile_save (hook_style). Then trial_reels.py sheet, show the sheet and WAIT for the person's picks.
 6. Picks get "pick": true and one other change each ("music": a Music Bank file, with --voice the voice-only mix, or "first_frame": seconds). trial_reels.py render (the hook stays the whole video), then pre_send_check.py check with --base (a version's own *_base.mp4 when listed) and verify on every file.
 7. Log: trial_reels.py rows, add post_id and deliverable_id from review_notes when the video has a card, then studio_action "trial_reels" {"step": "log", "rows": [...]}. A new cut of a version after a change was asked: the same row with "replace": true. Each rejected hook's reason becomes a rule: the client's (brain_change) or everyone's (feedback_note "FEEDBACK base rule").
-8. Whoever uploads to Frame.io pastes the links on the SyncView card; approvals and change requests happen on the card. The studio never writes links or approvals.
+8. Frame.io layout: in the client's batch folder, next to the batch videos, a "Trials" folder holds one subfolder per source video ("Video 1"), and that video's trial versions go inside it (frame_upload with trial_of "Video 1"; the folders are made if missing). Whoever uploads to Frame.io pastes the links on the SyncView card; approvals and change requests happen on the card. The studio never writes links or approvals.
 The trial starts on the SyncView card (Start trial, or the morning of the date); the winner is picked there, with no 24 hours.
 No numbers are needed.`;
 
@@ -73,7 +73,6 @@ export function cleanRow(r, author) {
   const status = text(r.status || "waiting", 20);
   if (!STATUSES.includes(status)) return { error: `status "${status}" is not one of: ${STATUSES.join(", ")}` };
   if (CARD_ONLY.includes(status)) return { error: `version ${letter}: "${status}" cannot be logged, ${NO_WINNER}` };
-  if (!TEST_CLIENT_RE.test(client)) return { error: TEST_ONLY.replace("Refused: ", "") };
   const ids = {};
   if (r.post_id != null && text(r.post_id, 121)) ids.post_id = text(r.post_id, 120);
   if (r.deliverable_id != null) {
@@ -124,7 +123,6 @@ export async function trialReels(deps, args) {
         if (gate && gate.rules === "v2" && (gate.enabled || gate.scheduled_at)) return `Refused, nothing logged: version ${r.letter}: ${NEW_LETTER_ON_CARD}.`;
         fresh.push(r); continue;
       }
-      if (!TEST_CLIENT_RE.test(String(have.client))) return "Refused, nothing logged: " + TEST_ONLY.replace("Refused: ", "");
       // Only a row SyncView seeded and nobody filled in yet; a changed cut goes through replace.
       if (have.hook || have.hook_type) return `Refused, nothing logged: version ${r.letter} on this card is already logged; a new cut needs "replace": true after a change was asked.`;
       const patch = { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, updated_at: new Date().toISOString() };
@@ -143,7 +141,6 @@ export async function trialReels(deps, args) {
   if (step === "list") {
     const client = text(args.client, 81);
     if (!client) return "Give client.";
-    if (!TEST_CLIENT_RE.test(client)) return TEST_ONLY;
     const res = await deps.list({ client, batch: args.batch == null ? null : text(args.batch, 81), video: args.video == null ? null : text(args.video, 41) });
     if (res && res.missing) return "The trial reels log is not switched on yet.";
     return res.length ? res.map(show).join("\n") : `No trial versions logged for ${client}${args.video ? " video " + args.video : ""}.`;
@@ -154,7 +151,6 @@ export async function trialReels(deps, args) {
     const row = await deps.get(id);
     if (row && row.missing) return "The trial reels log is not switched on yet.";
     if (!row) return "No trial version with that id.";
-    if (!TEST_CLIENT_RE.test(String(row.client))) return TEST_ONLY;
     const patch = {};
     if (args.status != null) {
       const s = text(args.status, 20);

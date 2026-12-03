@@ -66,6 +66,32 @@ const listShares = (deps, acct, project) => listAll(deps, "reading the project's
 const makeShare = (deps, acct, project, name, folderId) =>
   ask(deps, "making the share", "POST", `/accounts/${acct}/projects/${project}/shares`, { data: { type: "asset", name, access: "public", asset_ids: [folderId] } });
 
+// ---------- trial versions: Trials > Video N inside the client's batch folder ----------
+
+export const TRIALS_FOLDER = "Trials";
+// trial_of is the source video's label, e.g. "Video 1" (a bare number becomes "Video 1"). Null when not a trial upload.
+export function trialLabel(raw) {
+  const t = clean(raw);
+  if (!t) return { label: "" };
+  if (/^\d{1,3}$/.test(t)) return { label: "Video " + Number(t) };
+  if (t.length > 60 || /[\\/]/.test(t)) return { error: 'Fix trial_of: the source video\'s label, like "Video 1" (no slashes).' };
+  return { label: t };
+}
+// Looks for Trials > label under the client folder. { trials|null, sub|null, subKids|null }. Reads only.
+async function findTrial(deps, where, label) {
+  const trials = (where.kids || []).find((k) => isFolder(k) && same(k.name, TRIALS_FOLDER)) || null;
+  if (!trials) return { trials: null, sub: null, subKids: null };
+  const inTrials = await folderIn(deps, 'reading the "Trials" folder', where.acct, clean(trials.id));
+  const sub = inTrials.find((k) => isFolder(k) && same(k.name, label)) || null;
+  return { trials, sub, subKids: sub ? await folderIn(deps, `reading the "${label}" folder`, where.acct, clean(sub.id)) : null };
+}
+async function makeFolder(deps, acct, parentId, name, what) {
+  const made = await ask(deps, what, "POST", `/accounts/${acct}/folders/${parentId}/folders`, { data: { name } });
+  const f = (made.json && made.json.data) || {};
+  if (!clean(f.id)) throw new Step(`Failed at ${what}: Frame.io answered ${made.status} but gave no folder. Check Frame.io before trying again.`);
+  return f;
+}
+
 // ---------- finding the client's folder ----------
 
 const monthMatches = (monthName, want) => {
@@ -134,6 +160,7 @@ export async function framePlan(deps, args) {
   const no = await gate(deps); if (no) return no;
   const client = clean(a.client);
   if (!client) return "Give client: the client's name as it is written in the Frame.io folder. Nothing was changed.";
+  const tl = trialLabel(a.trial_of); if (tl.error) return tl.error;
   let names = [];
   if (a.files != null) { const p = parseFiles(a.files); if (p.error) return p.error; names = p.files.map((f) => f.name); }
   try {
@@ -152,8 +179,16 @@ export async function framePlan(deps, args) {
       if (shown.length) lines.push(...shown, where.kids.length > 25 ? `...and ${where.kids.length - 25} more.` : "");
       lines.push(`folder_id: ${clean(where.clientFolder.id)}`);
     }
+    let nameKids = where.kids;
+    if (tl.label) {
+      const t = where.kids ? await findTrial(deps, where, tl.label) : { trials: null, sub: null, subKids: null };
+      nameKids = t.subKids;
+      lines.push(`Trial layout: "${TRIALS_FOLDER}" > "${tl.label}" inside the client folder.`,
+        where.clientFolder ? (t.trials ? `"${TRIALS_FOLDER}" exists${t.sub ? `; "${tl.label}" exists and holds ${t.subKids.length} item(s)` : `; "${tl.label}" is not there yet and would be made`}.` : `"${TRIALS_FOLDER}" is not there yet and would be made, with "${tl.label}" inside.`) : "The client folder is not there yet, so all three would be made.");
+      if (t.sub) lines.push(`trial folder_id: ${clean(t.sub.id)}`);
+    }
     if (names.length) {
-      const m = matchesFor(where.kids, names);
+      const m = matchesFor(nameKids, names);
       if (!m.length) lines.push("None of the files you listed has the same name as something already there, so there is nothing to stack on.");
       else lines.push(`Same name already there (stack candidates): ${m.map((x) => `${x.name}${x.old.length > 1 ? ` (${x.old.length} copies, so stacking needs a choice)` : x.old[0].type === "version_stack" ? ` (already a stack, stack_id: ${x.old[0].id}; pass it as old_file_id to add a version)` : ""}`).join("; ")}.`);
     }
@@ -172,11 +207,13 @@ export async function frameUpload(deps, args) {
   const files = parsed.files;
   const stack = clean(a.stack || "ask").toLowerCase();
   if (!["ask", "yes", "no"].includes(stack)) return 'Give stack as "ask", "yes" or "no". Nothing was changed.';
+  const tl = trialLabel(a.trial_of); if (tl.error) return tl.error + " Nothing was changed.";
   const go = a.go === true;
   const steps = [];
   try {
     const where = await locate(deps, client, a.month);
-    const matches = matchesFor(where.kids, files.map((f) => f.name));
+    const trial = tl.label && where.kids ? await findTrial(deps, where, tl.label) : { trials: null, sub: null, subKids: null };
+    const matches = matchesFor(tl.label ? trial.subKids : where.kids, files.map((f) => f.name));
     const many = matches.filter((m) => m.old.length > 1);
     if (stack === "yes" && many.length) {
       const w = many.map((m) => `${m.name} (${m.old.length} files with that name)`).join("; ");
@@ -185,7 +222,8 @@ export async function frameUpload(deps, args) {
     const sizeLine = (f) => `${f.name} (${mb(f.size)})`;
     if (!go) {
       const lines = ["Frame.io upload plan (nothing is uploaded yet):", `Client: ${client}`,
-        `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${nameOf(where.newest)}" > ${client} (will be created: ${describe(where)})`}`,
+        tl.label ? `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)}` : `"${nameOf(where.newest)}" > ${client} (will be created)`} > ${trial.trials ? `"${TRIALS_FOLDER}"` : `"${TRIALS_FOLDER}" (will be created)`} > ${trial.sub ? `"${tl.label}"` : `"${tl.label}" (will be created)`}. Trial versions go there, next to the batch videos, never mixed in with them.`
+        : `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${nameOf(where.newest)}" > ${client} (will be created: ${describe(where)})`}`,
         `Files (${files.length}):`, ...files.map((f, i) => `${i + 1}. ${sizeLine(f)}`)];
       if (stack === "yes") lines.push(matches.length ? `Stacking: YES. The new file goes on top of the old one for: ${matches.map((m) => m.name).join(", ")}. The old ones stay underneath.` : "Stacking: YES, but nothing has the same name yet, so these are plain new files.");
       else if (stack === "no") lines.push(matches.length ? `Stacking: NO. These will be separate files next to the old ones with the same name: ${matches.map((m) => m.name).join(", ")}.` : "Stacking: NO (nothing has the same name anyway).");
@@ -204,9 +242,18 @@ export async function frameUpload(deps, args) {
       if (!clean(folder.id)) throw new Step(`Failed at creating the client folder: Frame.io answered ${made.status} but gave no folder. Check "${nameOf(where.newest)}" before trying again.`);
       steps.push(`created the client folder in "${nameOf(where.newest)}"`);
     } else steps.push(`used the existing client folder in "${where.inMonth}"`);
+    let target = folder;
+    if (tl.label) {
+      let tf = trial.trials;
+      if (!tf) { tf = await makeFolder(deps, where.acct, clean(folder.id), TRIALS_FOLDER, `creating the "${TRIALS_FOLDER}" folder`); steps.push(`created "${TRIALS_FOLDER}"`); }
+      else steps.push(`used the existing "${TRIALS_FOLDER}" folder`);
+      target = trial.sub;
+      if (!target) { target = await makeFolder(deps, where.acct, clean(tf.id), tl.label, `creating the "${tl.label}" folder in "${TRIALS_FOLDER}"`); steps.push(`created "${tl.label}" in "${TRIALS_FOLDER}"`); }
+      else steps.push(`used the existing "${tl.label}" folder`);
+    }
     const uploads = [];
     for (const f of files) {
-      const made = await ask(deps, `asking Frame.io for an upload address for ${f.name}`, "POST", `/accounts/${where.acct}/folders/${clean(folder.id)}/files/local_upload`, { data: { name: f.name, file_size: f.size } });
+      const made = await ask(deps, `asking Frame.io for an upload address for ${f.name}`, "POST", `/accounts/${where.acct}/folders/${clean(target.id)}/files/local_upload`, { data: { name: f.name, file_size: f.size } });
       const d = (made.json && made.json.data) || {};
       const parts = Array.isArray(d.upload_urls) ? d.upload_urls.map((u) => ({ url: clean(u && u.url), size: Number(u && u.size) || 0 })).filter((u) => /^https:\/\//i.test(u.url)) : [];
       if (!clean(d.id) || !parts.length) throw new Step(`Failed at asking Frame.io for an upload address for ${f.name}: it gave no file or no address.`);
@@ -214,11 +261,11 @@ export async function frameUpload(deps, args) {
       uploads.push({ name: f.name, file_id: clean(d.id), old_file_id: m ? m.old[0].id : null, content_type: clean(f.type) || clean(d.media_type) || "application/octet-stream", parts });
       steps.push(`made ${f.name} in Frame.io (waiting for its bytes)`);
     }
-    const body = { account_id: where.acct, folder_id: clean(folder.id), folder_url: clean(folder.view_url) || null, uploads };
-    return `Frame.io is ready for ${uploads.length} file(s) in ${client}'s folder${where.clientFolder ? "" : " (folder made just now)"}.\n`
+    const body = { account_id: where.acct, folder_id: clean(target.id), folder_url: clean(target.view_url) || null, ...(tl.label ? { client_folder_id: clean(folder.id), trial_of: tl.label } : {}), uploads };
+    return `Frame.io is ready for ${uploads.length} file(s) in ${tl.label ? `${client}'s "${TRIALS_FOLDER}" > "${tl.label}" folder` : `${client}'s folder${where.clientFolder ? "" : " (folder made just now)"}`}.\n`
       + "Upload addresses are one-time and expire, so the PC helper should send the bytes now: for each upload, PUT the file's bytes in order to its parts (part 1 first; each part is `size` bytes except the last) with headers Content-Type = content_type and x-amz-acl = private. File bytes never come here.\n"
       + (uploads.some((u) => u.old_file_id) ? "Then, for each upload that has old_file_id, call studio_action frame_version with old_file_id and new_file_id (file_id), one at a time.\n" : "")
-      + "Then call frame_finish with this client and folder_id.\nNothing was deleted, renamed or overwritten.\n```json\n" + JSON.stringify(body, null, 1) + "\n```";
+      + (tl.label ? `Then call frame_finish with this client, folder_id and trial_of "${tl.label}".\n` : "Then call frame_finish with this client and folder_id.\n") + "Nothing was deleted, renamed or overwritten.\n```json\n" + JSON.stringify(body, null, 1) + "\n```";
   } catch (e) {
     const t = failText(e);
     if (t) return `Frame.io upload did not finish. ${t}\nDone before that: ${steps.length ? steps.join("; ") : "nothing"}. Nothing was deleted.`;
@@ -300,12 +347,13 @@ export async function frameFinish(deps, args) {
   const no = await gate(deps); if (no) return no;
   const client = clean(a.client), folderId = clean(a.folder_id);
   if (!client) return "Give client: the client's name. Nothing was changed.";
+  const tl = trialLabel(a.trial_of); if (tl.error) return tl.error + " Nothing was changed.";
   if (!UUID.test(folderId)) return "Give folder_id: the folder's id from frame_plan or frame_upload. Nothing was changed.";
   try {
     const { acct, project } = await findProject(deps);
     const folder = (await ask(deps, "reading the folder", "GET", `/accounts/${acct}/folders/${folderId}`)).json;
     const fname = nameOf(folder && folder.data);
-    if (squash(fname) !== squash(client)) return `Stopped: that folder is called "${fname.slice(0, 60)}", not ${client}. Check the folder_id. Nothing was changed.`;
+    if (tl.label ? squash(fname) !== squash(tl.label) : squash(fname) !== squash(client)) return `Stopped: that folder is called "${fname.slice(0, 60)}", not ${tl.label || client}. Check the folder_id. Nothing was changed.`;
     const kids = await folderIn(deps, "reading the folder", acct, folderId);
     const files = kids.filter((k) => k && k.type === "file");
     const waiting = files.filter((f) => fileState(clean(f.status).toLowerCase()) === "waiting"), broken = files.filter((f) => fileState(clean(f.status).toLowerCase()) === "broken");

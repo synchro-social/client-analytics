@@ -198,6 +198,37 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   assert(/no short link/.test(t) && !/next\.frame\.io/.test(t), t);
   assert(/not Client B/.test(await m.frameFinish(fake(), { client: 'Client B', folder_id: FOLD })));
 
+
+  // trial layout: client folder > Trials > Video N (made if missing, never deleting or renaming)
+  d = fake();
+  t = await m.framePlan(d, { client: 'Client A', trial_of: 'Video 1' });
+  assert(/"Trials" is not there yet and would be made, with "Video 1" inside/.test(t) && posts(d).length === 0, t);
+  d = fake();
+  t = await m.frameUpload(d, { client: 'Client A', trial_of: '1', files: [{ name: 'v1-b.mp4', size: 1000 }] });
+  assert(/> "Trials" \(will be created\) > "Video 1" \(will be created\)/.test(t) && posts(d).length === 0, t);
+  d = fake();
+  t = await m.frameUpload(d, { client: 'Client A', trial_of: 'Video 1', files: [{ name: 'v1-b.mp4', size: 1000 }, { name: 'v1-c.mp4', size: 1000 }], go: true });
+  assert(/"Trials" > "Video 1" folder/.test(t) && /trial_of "Video 1"/.test(t), t);
+  assert(d.log.includes(`POST /accounts/acct/folders/${FOLD}/folders`), 'Trials made in the client folder');
+  assert(d.log.includes('POST /accounts/acct/folders/new-Trials/folders'), 'Video 1 made in Trials');
+  assert(d.log.filter((l) => l === 'POST /accounts/acct/folders/new-Video 1/files/local_upload').length === 2, d.log.join('\n'));
+  assert(!d.log.some((l) => /^(DELETE|PUT|PATCH)/.test(l) || new RegExp(`${FOLD}/files/local_upload`).test(l)), 'nothing touched or uploaded loose in the client folder');
+  // existing Trials and Video 1 are reused, not made again; same-name files there are stack candidates
+  d = fake({ tree: { [FOLD]: [{ type: 'folder', id: 'tr', name: 'trials' }, { type: 'file', id: U1, name: 'reel-1.mp4', status: 'processed' }], tr: [{ type: 'folder', id: 'tv1', name: 'Video 1' }], tv1: [{ type: 'file', id: U3, name: 'v1-b.mp4', status: 'processed' }] } });
+  t = await m.frameUpload(d, { client: 'Client A', trial_of: 'Video 1', files: [{ name: 'v1-b.mp4', size: 1000 }, { name: 'v1-d.mp4', size: 1000 }] });
+  assert(/already exist in the folder: v1-b\.mp4/.test(t), t);
+  d = fake({ tree: { [FOLD]: [{ type: 'folder', id: 'tr', name: 'Trials' }], tr: [{ type: 'folder', id: 'tv1', name: 'Video 1' }], tv1: [] } });
+  t = await m.frameUpload(d, { client: 'Client A', trial_of: 'Video 1', files: [{ name: 'v1-b.mp4', size: 1000 }], go: true });
+  assert(!d.log.some((l) => /\/folders$/.test(l) && l.startsWith('POST')), 'no folder made again');
+  assert(d.log.includes('POST /accounts/acct/folders/tv1/files/local_upload'), d.log.join('\n'));
+  // a second video gets its own subfolder next to the first
+  d = fake({ tree: { [FOLD]: [{ type: 'folder', id: 'tr', name: 'Trials' }], tr: [{ type: 'folder', id: 'tv1', name: 'Video 1' }], tv1: [] } });
+  await m.frameUpload(d, { client: 'Client A', trial_of: 'Video 2', files: [{ name: 'v2-b.mp4', size: 1000 }], go: true });
+  assert(d.log.includes('POST /accounts/acct/folders/tr/folders') && !d.log.includes(`POST /accounts/acct/folders/${FOLD}/folders`), d.log.join('\n'));
+  // bad label, and frame_finish on a trial subfolder
+  assert(/Fix trial_of/.test(await m.frameUpload(fake(), { client: 'Client A', trial_of: 'a/b', files })));
+  assert(/is called "Elsewhere", not Video 1/.test(await m.frameFinish(fake(), { client: 'Client A', trial_of: 'Video 1', folder_id: U3 })));
+
   // wiring
   const { studioAction, ACTION_NAMES } = await import(pathToFileURL(path.join(dir, 'studioaction.mjs')).href);
   for (const n of ['frame_plan', 'frame_upload', 'frame_version', 'frame_finish']) assert(ACTION_NAMES.includes(n), n);

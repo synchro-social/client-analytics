@@ -42,8 +42,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     { client: T, batch: 'B1', video: '1', letter: 'b', hook: 'A made-up hook', hook_type: 'Situation call-out', other_change: 'music: x.mp3' },
   ];
   assert.ok(/not switched on/.test(await run({ step: 'log', rows }, true)), 'copes without the table');
-  assert.ok(/test client/.test(await run({ step: 'log', rows: [{ client: 'Other Co', batch: 'B1', video: '1', letter: 'A' }] })), 'any other client refused');
-  assert.ok(/test client/.test(await run({ step: 'list', client: 'Other Co' })));
+  // Open to every client (Sidney, 2026-12-03): a made-up other client logs and lists like the test client.
+  assert.ok(/^Logged 1 version/.test(await run({ step: 'log', rows: [{ client: 'Other Co', batch: 'B9', video: '1', letter: 'A' }] })), 'another client logs');
+  assert.ok(/Other Co|B9/.test(await run({ step: 'list', client: 'Other Co' })), 'another client lists');
+  table = table.filter((r) => r.client !== 'Other Co');
+  n = 0;
   assert.ok(/^Logged 2 versions/.test(await run({ step: 'log', rows })));
   assert.strictEqual(table[1].letter, 'B');
   assert.strictEqual(table[1].member, 'Ana');
@@ -89,7 +92,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   }
   assert.ok(/on trial/.test(await run({ step: 'update', id: carded, status: 'on trial' })));
   table.push({ id: '00000000-0000-0000-0000-000000000077', client: 'Other Co', letter: 'A', status: 'waiting' });
-  assert.ok(/test client/.test(await run({ step: 'update', id: '00000000-0000-0000-0000-000000000077', status: 'lost' })), 'update refuses other clients');
+  assert.ok(/^Updated/.test(await run({ step: 'update', id: '00000000-0000-0000-0000-000000000077', status: 'dropped' })), 'update works for any client');
   assert.ok(/Unknown step/.test(await run({ step: 'post' })), 'never posts');
 
   // SyncView seeds Video A on a card (batch = post_id, video "card"): the studio fills it in, never adds a second A.
