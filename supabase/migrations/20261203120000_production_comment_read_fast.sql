@@ -50,13 +50,17 @@ returns jsonb language plpgsql security definer set search_path to 'public'
 as $fn$
 declare
   v_rows jsonb;
+  v_auth jsonb;
 begin
   if p_limit is null or p_limit < 1 or p_limit > 200 then
     raise exception 'invalid production comment page limit';
   end if;
   -- Audit first: when the allow audit row cannot be written nothing is read and no comment is returned.
   begin
-    perform public.production_comment_read_authorize(p_actor_key, p_auth_kind, p_deliverable_id);
+    v_auth := public.production_comment_read_authorize(p_actor_key, p_auth_kind, p_deliverable_id);
+    if coalesce(v_auth ->> 'ok', 'false') <> 'true' or coalesce(v_auth ->> 'authorized', 'false') <> 'true' then
+      return jsonb_build_object('ok', false, 'error', 'audit_unavailable');
+    end if;
   exception when others then
     -- No audit row, no comments: the caller answers read_authorization_unavailable, as before.
     return jsonb_build_object('ok', false, 'error', 'audit_unavailable');
