@@ -819,6 +819,11 @@ export function commentLifecycleAllowed(principal, actionValue, row) {
   const kind = lower(actor.kind);
   const keyRole = lower(actor.keyRole);
   if (kind === "staff" || kind === "test") {
+    // Owner, 3 Dec 2026: a comment's text is edited only by the person who wrote it, admins included (no editing
+    // Kasper's feedback). Delete, resolve and reopen stay with admins and SMMs as before.
+    if (action === "edit" && keyRole !== "test") {
+      return !!clean(actor.memberId) && clean(actor.memberId) === clean(comment.author_member_id);
+    }
     if (keyRole === "admin" || keyRole === "smm" || keyRole === "test") return true;
     if (action === "resolve" || action === "unresolve") return false;
     return keyRole === "creative"

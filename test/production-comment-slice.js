@@ -195,9 +195,20 @@ function snapshotFor(calendar, sxr, mutateManifest, deliverables) {
     { kind: 'staff', keyRole: 'smm', memberId: 'member-smm' },
     { ...ownRow, parent_id: 'root' },
   );
-  ok(rootCaps.can_edit && rootCaps.can_delete && rootCaps.can_resolve
-    && replyCaps.can_edit && replyCaps.can_delete && !replyCaps.can_resolve,
+  ok(!rootCaps.can_edit && rootCaps.can_delete && rootCaps.can_resolve
+    && !replyCaps.can_edit && replyCaps.can_delete && !replyCaps.can_resolve,
   'server-derived receipts expose moderation capabilities but never resolve replies');
+  // Owner, 3 Dec 2026: only the author edits a comment's text, admins and SMMs included.
+  const admin = { kind: 'staff', keyRole: 'admin', memberId: 'member-admin' };
+  ok(!writerPolicy.commentLifecycleAllowed(admin, 'edit', ownRow)
+    && writerPolicy.commentLifecycleAllowed(admin, 'delete', ownRow)
+    && writerPolicy.commentLifecycleAllowed(admin, 'edit', { ...ownRow, author_member_id: 'member-admin' })
+    && writerPolicy.commentLifecycleCapabilities(admin, { ...ownRow, author_member_id: 'member-admin' }).can_edit,
+  'an admin edits only their own comments but still deletes others');
+  const readCaps = readerPolicy.lifecycleCapabilities(admin, { ...ownRow, parent_id: null });
+  const readOwn = readerPolicy.lifecycleCapabilities(admin, { ...ownRow, author_member_id: 'member-admin' });
+  ok(!readCaps.can_edit && readCaps.can_delete && readOwn.can_edit,
+  'the comment read shows Edit only on the reader\'s own comments');
 
   const sxrVideoTarget = { origin: 'samples', card_id: 'sxr-card', team: 'video' };
   const sxrGraphicTarget = { origin: 'samples', card_id: 'sxr-card', team: 'graphics' };
