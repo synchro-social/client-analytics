@@ -3,18 +3,14 @@
 // made. A later runner (step 3) picks queued rows up. Spec: synchro-pipelines editor-ai/docs/TRIAL_REELS_PLAN.md.
 // Plain JavaScript with no Deno parts; index.ts passes the database as deps:
 //   deps.author, deps.insert(row) -> {row} | {missing: true}, deps.findQueued({client, video_link}) -> row | null | {missing: true},
-//   deps.list({id, status, limit}) -> rows | {missing: true},
-//   deps.isTestClient(client) -> boolean (optional; default is the trial reels test client rule).
-import { TEST_CLIENT_RE } from "./trialreels.mjs";
+//   deps.list({id, status, limit}) -> rows | {missing: true}.
+// Open to every client since 2026-12-03 (Sidney); there is no client allow-list here any more.
 
 export const REQUEST_STATUSES = ["queued", "working", "done", "failed", "cancelled"];
-const TEST_ONLY = "Refused: trial reel requests run only on the test client until Sidney says otherwise.";
 const NOT_SET_UP = "The trial reel request queue is not set up yet (its table is waiting to be applied). Nothing was queued.";
 const NOT_SET_UP_READ = "The trial reel request queue is not set up yet (its table is waiting to be applied).";
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
-
-const isTest = (deps, client) => (typeof deps.isTestClient === "function" ? deps.isTestClient(client) === true : TEST_CLIENT_RE.test(client));
 
 function validLink(s) {
   if (!/^https?:\/\/\S+$/i.test(s)) return false;
@@ -24,7 +20,6 @@ function validLink(s) {
 export async function requestTrials(deps, args) {
   const client = text(args.client, 81);
   if (!client || client.length > 80) return "Give client (up to 80 characters).";
-  if (!isTest(deps, client)) return TEST_ONLY;
   const link = text(args.video_link == null ? args.link : args.video_link, 2001);
   if (!link) return "Give video_link: the link to the video (starting with http or https).";
   if (link.length > 2000 || !validLink(link)) return "Refused: video_link must be a web link starting with http:// or https://, up to 2000 characters. Nothing was queued.";
@@ -70,14 +65,13 @@ export async function trialRequests(deps, args) {
 // The runner is a Claude session on the studio account. It claims one queued request, makes the versions with the studio
 // tools, uploads them to the client's Frame.io folder (frame_plan, frame_upload, frame_finish), then reports back here.
 // This action only moves the request through its states and writes the message to send. It never makes, uploads or
-// sends anything itself. Extra deps: deps.claimNext() -> row | null | {missing: true} (oldest queued test client row,
+// sends anything itself. Extra deps: deps.claimNext() -> row | null | {missing: true} (oldest queued row,
 // switched to working in one step so two runners never take the same one), deps.get(id), deps.update(id, patch) -> row | null.
-export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "trial_runner"). Test client only for now.
-1. step "claim": takes the oldest queued request and marks it working. Nothing queued means there is nothing to do.
+export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "trial_runner"). 1. step "claim": takes the oldest queued request and marks it working. Nothing queued means there is nothing to do.
 2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list).
 3. Upload them to the client's Frame.io folder with frame_plan, frame_upload and frame_finish. The Frame.io account is the shared one already set up; no separate login.
 4. step "finish" with id and result_link (the short f.io folder link): marks the request done and gives the message to send to the person who asked.
-5. Send that message as a Slack direct message to the person named in "requested_by" (on the test client, the test user). Messages to anyone else are drafts only.
+5. Send that message as a Slack direct message to the person named in "requested_by" (the member who asked). Messages to anyone else are drafts only.
 6. Anything fails: step "fail" with id and a plain reason. The request is kept, never retried silently.`;
 
 const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
@@ -94,7 +88,6 @@ export async function trialRunner(deps, args) {
     const row = await deps.claimNext();
     if (row && row.missing) return NOT_SET_UP_READ;
     if (!row) return "Nothing is queued. Nothing to do.";
-    if (!isTest(deps, String(row.client))) return TEST_ONLY;
     return `Claimed request ${row.id} (now working): ${row.versions} trial versions of ${row.video_link} for ${row.client}${row.requested_by ? `, asked by ${row.requested_by}` : ""}${row.note ? `, note "${row.note}"` : ""}. Next: make the versions (trial_reels guide), then step finish or fail.`;
   }
   if (step === "finish" || step === "fail") {
@@ -103,7 +96,6 @@ export async function trialRunner(deps, args) {
     const row = await deps.get(id);
     if (row && row.missing) return NOT_SET_UP_READ;
     if (!row) return "No trial reel request with that id.";
-    if (!isTest(deps, String(row.client))) return TEST_ONLY;
     if (row.status !== "working") return `Refused: request ${id} is "${row.status}"; only a working request can be ${step === "finish" ? "finished" : "failed"}.`;
     const now = new Date().toISOString();
     if (step === "fail") {

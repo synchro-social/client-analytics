@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // studio_action "request_trials" and "trial_requests" (trialrequests.mjs). Offline: the table is an array.
-// The test client rule is injected (deps.isTestClient) so these fixtures use made-up names only.
+// Open to every client: fixtures use made-up names only.
 'use strict';
 
 const assert = require('assert');
@@ -17,7 +17,6 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   let n = 0;
   const mk = (missing) => () => ({
     author: 'Ana',
-    isTestClient: (c) => c === OK,
     insert: async (row) => {
       if (missing) return { missing: true };
       const r = { ...row, id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, created_at: `2026-11-29T00:00:${String(n).padStart(2, '0')}Z` };
@@ -33,7 +32,9 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(sa.ACTION_NAMES.includes('request_trials') && sa.ACTION_NAMES.includes('trial_requests'), 'listed as actions');
   assert.ok(!/name: "(request_trials|trial_requests)"/.test(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8')), 'no new top-level tool');
 
-  assert.ok(/test client/.test(await req({ client: 'Some Other Co', video_link: LINK })), 'other client refused');
+  assert.ok(/is queued/.test(await req({ client: 'Some Other Co', video_link: LINK })), 'any client can ask');
+  assert.ok(!/test client/i.test(await req({ client: 'Another Co', video_link: LINK })), 'no test client refusal');
+  table = []; n = 0;
   assert.ok(/Give video_link/.test(await req({ client: OK })), 'missing link');
   assert.ok(/http/.test(await req({ client: OK, video_link: 'ftp://x.com/a' })), 'non-http link');
   assert.ok(/http/.test(await req({ client: OK, video_link: 'not a link' })));
@@ -100,11 +101,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(table[1].error, 'upload stopped');
   assert.ok(/Unknown step/.test(await run({ step: 'zzz' })));
   table.push({ id: '00000000-0000-4000-8000-777777777777', client: 'Some Other Co', status: 'working', versions: 3, video_link: LINK });
-  assert.ok(/test client/.test(await run({ step: 'finish', id: '00000000-0000-4000-8000-777777777777', result_link: 'https://f.io/abc' })), 'other client refused');
+  assert.ok(/marked done/.test(await run({ step: 'finish', id: '00000000-0000-4000-8000-777777777777', result_link: 'https://f.io/abc' })), 'any client can be finished');
   assert.ok(!/name: "trial_runner"/.test(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8')), 'no new top-level tool');
 
-  // The real default rule is the trial reels test client rule (the module imports it, never a name of its own).
+  // No client allow-list in the module itself either.
   const tr = await import(path.join(dir, 'trialrequests.mjs'));
-  assert.ok(/test client/.test(await tr.requestTrials({ author: 'Ana', insert: async () => ({}), findQueued: async () => null }, { client: 'Some Other Co', video_link: LINK })));
+  assert.ok(/is queued/.test(await tr.requestTrials({ author: 'Ana', insert: async () => ({}), findQueued: async () => null }, { client: 'Some Other Co', video_link: LINK })));
   console.log('higgsfield-trial-requests: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
