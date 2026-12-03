@@ -277,6 +277,100 @@ async function authorizeAllowedRead(
   return result.ok === true && result.authorized === true;
 }
 
+// One database call instead of several in a row. `production_comment_read_open`
+// takes the read budget and, only when it is allowed, looks up the card.
+// `production_comment_read_page` writes the allow audit row and THEN reads the
+// page in the same transaction, so no comment can be returned without its audit.
+// Both come from migration 20261203120000. While they are missing (the function
+// can deploy before the migration runs) every caller falls back to the old step
+// by step calls, which keep the same order.
+function rpcMissing(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = clean(error.code);
+  const message = clean(error.message);
+  return code === "PGRST202" || code === "42883" || /could not find the function/i.test(message);
+}
+
+type OpenedRead = {
+  budget: "allow" | "rate_limited" | "unavailable";
+  target: JsonMap | null;
+};
+
+async function openRead(
+  supabase: SupabaseClient,
+  actorKey: string,
+  deliverableId: string,
+): Promise<OpenedRead> {
+  const { data, error } = await supabase.rpc("production_comment_read_open", {
+    p_actor_key: actorKey,
+    p_deliverable_id: deliverableId,
+  });
+  if (rpcMissing(error)) {
+    const budget = await takeReadBudget(supabase, actorKey);
+    if (budget !== "allow") return { budget, target: null };
+    const { data: target, error: targetError } = await supabase.from("deliverables")
+      .select("id,client_slug,team,origin,card_id")
+      .eq("id", deliverableId)
+      .maybeSingle();
+    if (targetError) throw new Error("target_lookup_failed");
+    return { budget, target: (target as JsonMap | null) || null };
+  }
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) {
+    return { budget: "unavailable", target: null };
+  }
+  const result = data as JsonMap;
+  if (result.ok !== true) return { budget: "unavailable", target: null };
+  if (result.allowed !== true) return { budget: "rate_limited", target: null };
+  const target = result.target && typeof result.target === "object" && !Array.isArray(result.target)
+    ? result.target as JsonMap
+    : null;
+  return { budget: "allow", target };
+}
+
+// Resolves to the raw rows (at most limit + 1), or null when the allow audit is
+// missing (no comment is read then). Throws when the page cannot be read.
+async function readAuditedPage(
+  supabase: SupabaseClient,
+  principal: Principal,
+  deliverableId: string,
+  limit: number,
+  before: { created_at: string; id: string } | null,
+): Promise<unknown[] | null> {
+  const { data, error } = await supabase.rpc("production_comment_read_page", {
+    p_actor_key: principal.actorKey,
+    p_auth_kind: principal.kind,
+    p_deliverable_id: deliverableId,
+    p_limit: limit,
+    p_before_created_at: before ? before.created_at : null,
+    p_before_id: before ? before.id : null,
+    p_client_only: principal.kind === "client",
+  });
+  if (!rpcMissing(error)) {
+    if (error) throw new Error("comment_read_failed");
+    const result = data && typeof data === "object" && !Array.isArray(data) ? data as JsonMap : null;
+    if (result && result.ok === false && result.error === "audit_unavailable") return null;
+    if (!result || result.ok !== true || !Array.isArray(result.rows)) throw new Error("comment_read_failed");
+    return result.rows as unknown[];
+  }
+  if (!await authorizeAllowedRead(supabase, principal, deliverableId)) return null;
+  let pageQuery = supabase
+    .from("production_comments")
+    .select(COMMENT_SELECT)
+    .eq("deliverable_id", deliverableId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit + 1);
+  if (principal.kind === "client") pageQuery = pageQuery.eq("audience", "client");
+  if (before) {
+    pageQuery = pageQuery.or(
+      `created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`,
+    );
+  }
+  const pageResult = await pageQuery;
+  if (pageResult.error) throw new Error("comment_read_failed");
+  return Array.isArray(pageResult.data) ? pageResult.data : [];
+}
+
 function parseLimit(value: unknown): number | null {
   if (value == null || value === "") return DEFAULT_LIMIT;
   const parsed = Number(value);
@@ -361,19 +455,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ ok: false, error: resolved.error }, resolved.status);
     }
     const principal = resolved;
-    const budget = await takeReadBudget(supabase, principal.actorKey);
-    if (budget === "unavailable") {
+    const opened = await openRead(supabase, principal.actorKey, deliverableId);
+    if (opened.budget === "unavailable") {
       return json({ ok: false, error: "read_authorization_unavailable" }, 503);
     }
-    if (budget === "rate_limited") {
+    if (opened.budget === "rate_limited") {
       return json({ ok: false, error: "rate_limited", retry_after_seconds: 300 }, 429);
     }
-
-    const { data: target, error: targetError } = await supabase.from("deliverables")
-      .select("id,client_slug,team,origin,card_id")
-      .eq("id", deliverableId)
-      .maybeSingle();
-    if (targetError) throw new Error("target_lookup_failed");
+    const target = opened.target;
     const targetAllowed = !!target && (
       principal.kind === "client"
         ? clientTargetAllowed(principal.clientSlug, target.client_slug)
@@ -389,7 +478,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       // Missing and out-of-scope targets intentionally share one response.
       return json({ ok: false, error: "forbidden" }, 403);
     }
-    if (!await authorizeAllowedRead(supabase, principal, deliverableId)) {
+    // The allow audit row is written inside the same database call that reads
+    // the page, and BEFORE it, so no comment is returned without its audit.
+    const pageRows = await readAuditedPage(supabase, principal, deliverableId, limit, before || null);
+    if (pageRows === null) {
       // Never release comment bodies when the durable allow audit is missing.
       return json({ ok: false, error: "read_authorization_unavailable" }, 503);
     }
@@ -398,24 +490,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .from("production_comments")
       .select("id", { count: "exact", head: true })
       .eq("deliverable_id", deliverableId);
-
-    let pageQuery = supabase
-      .from("production_comments")
-      .select(COMMENT_SELECT)
-      .eq("deliverable_id", deliverableId)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(limit + 1);
-    if (principal.kind === "client") {
-      totalQuery = totalQuery.eq("audience", "client");
-      pageQuery = pageQuery.eq("audience", "client");
-    }
-
-    if (before) {
-      pageQuery = pageQuery.or(
-        `created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`,
-      );
-    }
+    if (principal.kind === "client") totalQuery = totalQuery.eq("audience", "client");
 
     // The count scans every comment row on this deliverable; the page reads a
     // bounded `limit + 1`. So the count is the half that grows without bound and
@@ -453,14 +528,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // count can only ever be current with the LAST of them. Rows served early
     // and deleted later still leave a legitimate mismatch. The check is a strong
     // consistency test, not a transaction.
-    const pageResult = await pageQuery;
-    if (pageResult.error) throw new Error("comment_read_failed");
     const totalCount = await Promise.resolve(totalQuery).then(
       (result) => (result.error ? null : Number(result.count || 0)),
       () => null,
     );
 
-    const fetched = Array.isArray(pageResult.data) ? pageResult.data : [];
+    const fetched = pageRows;
     const hasMore = fetched.length > limit;
     const comments = fetched.slice(0, limit)
       .filter((row) => audienceAllowed(principal.kind, (row as JsonMap).audience))

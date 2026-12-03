@@ -134,7 +134,9 @@ class Query {
 
 globalThis.__failOpenClient = () => ({
   from: table => new Query(table),
-  rpc: async name => ({
+  // The single call functions are not installed in this fixture, so this suite keeps
+  // proving the step by step fallback path; production-comments-single-call.js covers the fast path.
+  rpc: async name => /^production_comment_read_(open|page)$/.test(name) ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : ({
     data: name === 'production_comment_read_authorize' ? { ok: true, authorized: true } : { ok: true, allowed: true },
     error: null,
   }),
