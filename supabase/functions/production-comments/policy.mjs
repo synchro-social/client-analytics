@@ -120,8 +120,11 @@ export function lifecycleCapabilities(principal, row) {
     && lower(comment.audience) === "client"
     && !!clean(actor.actorKey)
     && clean(actor.actorKey) === clean(comment.author_key);
+  // Owner, 3 Dec 2026: only the author edits a comment's text, admins included. Delete stays as before.
+  const ownStaff = kind === "staff" && !!clean(actor.memberId)
+    && clean(actor.memberId) === clean(comment.author_member_id);
   return {
-    can_edit: moderator || ownCreative || ownClient,
+    can_edit: ownStaff || ownClient,
     can_delete: moderator || ownCreative || ownClient,
     can_resolve: moderator && !clean(comment.parent_id),
   };
