@@ -38,8 +38,16 @@ ok('an oversized cache from an older version is deleted on load, sign-in and dra
 });
 ok('a new oversized cache write is refused like a full store, so the writer falls back', () => {
   const s = boot({ syncview_store_epoch_v1: '2026-12-02' });
-  assert.throws(() => s.ls.setItem('syncview_analyticsCache_v1', big(1e6)), e => e.name === 'QuotaExceededError');
+  assert.throws(() => s.ls.setItem('syncview_analyticsCache_v1', big(2e6)), e => e.name === 'QuotaExceededError');
   s.ls.setItem('syncview_calCache_v2:a', big(800000));
+});
+ok('a big calendar copy (a 160-card client) is stored, and one carrying a repair is never refused', () => {
+  const s = boot({ syncview_store_epoch_v1: '2026-12-02' });
+  s.ls.setItem('syncview_calCache_v2:big', big(1100000));
+  assert.equal(s.data.get('syncview_calCache_v2:big').length, 1100000);
+  s.ls.setItem('syncview_calCache_v2:rep', '_writeUiRetrySourceAt' + big(1800000));
+  assert.equal(s.data.get('syncview_calCache_v2:rep').length, 1800000 + 21);
+  assert.throws(() => s.ls.setItem('syncview_calCache_v2:huge', big(1800000)), e => e.name === 'QuotaExceededError');
 });
 ok('a refused save frees the oldest caches and goes through', () => {
   const init = { syncview_store_epoch_v1: '2026-12-02' };
