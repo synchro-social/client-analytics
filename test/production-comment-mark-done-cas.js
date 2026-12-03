@@ -597,7 +597,9 @@ function makeProjectionHarness(surface) {
   assert.strictEqual(samplesPost.status, 'Samples computed');
   assert(!Object.prototype.hasOwnProperty.call(samplesEdits, 'status'));
   assert.strictEqual((calendarFlush.match(/_writeUiApplyOverallStatus\('calendar', post, edits, wasNewRow, (?:false|true)\);/g) || []).length, 2);
-  assert(!/computeOverallStatus\s*\(/.test(calendarFlush));
+  // Since 30 Nov 2026 (Set all flip-back) the only direct call is the one guarded branch that derives the overall from the parts this save means.
+  assert.strictEqual((calendarFlush.match(/computeOverallStatus\s*\(/g) || []).length, 1);
+  assert(/else if \('status' in edits && !wasNewRow\) \{\s*ownView\.status = computeOverallStatus\(ownView\);/.test(calendarFlush));
   assert.strictEqual((samplesFlush.match(/_writeUiApplyOverallStatus\('sxr', post, edits, wasNewRow, (?:false|true)\);/g) || []).length, 2);
   assert(!/computeSampleOverallStatus\s*\(/.test(samplesFlush));
   assert(/if \('video_status' in edits \|\| 'graphic_status' in edits \|\| 'caption_status' in edits\) wirePost\.status/.test(calendarFlush));

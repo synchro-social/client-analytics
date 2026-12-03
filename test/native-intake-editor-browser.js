@@ -309,8 +309,10 @@ for(const line of [
 for(const [now,was] of [
  ['    // "Not assigned" (owner 2026-10-23): a VIDEO item may ask for nobody,\n'
   +'    // spelled exactly `unassigned: true`, and never beside a named editor.\n'
+  +'    // Graphics may too (30 Nov 2026), so a new batch can leave the designer open.\n'
   +'    if (item.unassigned !== undefined\n'
-  +'        && (item.unassigned !== true || normalizeTeam(item.team) !== "video")) {\n'
+  +'        && (item.unassigned !== true\n'
+  +'            || (normalizeTeam(item.team) !== "video" && normalizeTeam(item.team) !== "graphics"))) {\n'
   +'      throw new GatewayError(400, "intake_assignee_override_not_allowed", { item_index: index });\n'
   +'    }\n'
   +'    if (item.unassigned === true && clean(item.assignee_id)) {\n'
@@ -326,7 +328,18 @@ for(const [now,was] of [
 }
 if(historicBase)assert.equal(intakeWithoutNaming.replace(materializationBlock,'').replace(materializationField,'')
  .replace(legacyParameter,'').replace(legacyGuard,''),extractFunction(oldGateway,'handleIntakeCreate'));
-else assert.equal(extractFunction(gateway,'handleIntakeCreate'),extractFunction(snapshotGateway,'handleIntakeCreate'),'handleIntakeCreate equals the GitLab snapshot exactly');
+else{
+ // Same as the historic branch: the one accounted change since the snapshot (graphics may be "Not assigned", 30 Nov 2026) is put back before comparing.
+ const graphicsNow='    // Graphics may too (30 Nov 2026), so a new batch can leave the designer open.\n'
+  +'    if (item.unassigned !== undefined\n'
+  +'        && (item.unassigned !== true\n'
+  +'            || (normalizeTeam(item.team) !== "video" && normalizeTeam(item.team) !== "graphics"))) {\n';
+ const graphicsWas='    if (item.unassigned !== undefined\n'
+  +'        && (item.unassigned !== true || normalizeTeam(item.team) !== "video")) {\n';
+ const cur=extractFunction(gateway,'handleIntakeCreate');
+ assert.equal(cur.split(graphicsNow).length,2,'the graphics Not assigned change must appear exactly once');
+ assert.equal(cur.replace(graphicsNow,graphicsWas),extractFunction(snapshotGateway,'handleIntakeCreate'),'handleIntakeCreate equals the GitLab snapshot exactly (less the one accounted change)');
+}
 pass('#1361 survives the lift as an accounted block, with the whole-handler equality check intact around it');
 const intentSelector=currentIntake.slice(currentIntake.indexOf('  const intakeFields'),currentIntake.indexOf('  const rootManifest'))
  .replace('(input: JsonMap, keys: string[]): JsonMap','(input, keys)');
