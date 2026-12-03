@@ -65,17 +65,12 @@ const headers = (h) => new Headers(h || {});
   // The refusal is one fixed answer that carries nothing else.
   assert.deepStrictEqual(s.SIGN_IN_NEEDED, { error: 'sign in needed' });
 
-  // Wiring in index.ts: the check sits before any action, answers 401, the new
-  // header is allowed for CORS, OPTIONS stays open, and the pass is never logged or echoed.
+  // Wiring in index.ts: OPEN again (Sidney's decision 2026-12-03). No sign-in check runs, a refusal never happens,
+  // the optional header stays allowed for CORS, nothing is logged, and the 20 GB cap and name patterns are unchanged.
   const idx = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
-  assert.ok(/from "\.\/signin\.mjs"/.test(idx), 'index.ts imports the sign-in logic');
-  const optionsAt = idx.indexOf('req.method === "OPTIONS"');
-  const authAt = idx.indexOf('memberForPass(sb,');
-  const firstActionAt = idx.indexOf('b.action === "new_job"');
-  assert.ok(optionsAt > -1 && optionsAt < authAt, 'OPTIONS is answered before the sign-in check');
-  assert.ok(authAt > -1 && authAt < firstActionAt, 'the sign-in check runs before every action');
-  assert.ok(/SIGN_IN_NEEDED, 401/.test(idx), 'a refusal is a 401');
-  assert.ok(/access-control-allow-headers[^\n]*PASS_HEADER/.test(idx), 'CORS allows the pass header');
+  assert.ok(!/memberForPass|passFrom|SIGN_IN_NEEDED|hf_team_members/.test(idx), 'index.ts no longer checks a pass');
+  assert.ok(!/401/.test(idx), 'no 401 refusal');
+  assert.ok(/access-control-allow-headers[^\n]*PASS_HEADER/.test(idx), 'CORS still allows the optional pass header');
   assert.ok(!/console\.(log|error|warn|info|debug)/.test(idx + fs.readFileSync(path.join(dir, 'signin.mjs'), 'utf8')), 'nothing is logged');
   assert.ok(/MAX_BUCKET_BYTES = 20 \* 1024 \* 1024 \* 1024/.test(idx), 'the 20 GB cap is unchanged');
   assert.ok(idx.includes('const JOB_RE = /^[a-z0-9-]{3,40}$/;') && idx.includes('const FILE_RE = /^[A-Za-z0-9._-]{1,120}$/;'), 'job and file patterns are unchanged');
