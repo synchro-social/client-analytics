@@ -11,7 +11,7 @@ import {
   _calCloseStatusMenu, _calFlushCardSave, _calMarkPosted, _calOpenStatusMenu, _calRenderInlineCard, _calSetOpenStatusMenu, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { _calCapGenBtnHtml } from './180-calendar-native-post-media.js';
-import { svTrialReelsOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svTrialReelsOn, svTrialRequestOn, svTrialSwitchStaffOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* TRIAL REELS ON THE STAFF CARD (session Trials, 2026-10-27; docs/features/TRIAL_REELS_PLAN.md, approved as #2352).
 
@@ -1283,6 +1283,124 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* Step 5 (3.3, 16.3): once a v2 trial card has its winner it is an ordinary card with its own status pills; above
        them the strip says Posted and offers Clear winner (and Finish / Put back for a Clear that did not finish). '' on
        every other card. */
+
+    /* MAKE TRIAL REELS (Sidney, 2026-12-03; switch trial_request_button). On a staff card whose Video is Approved, a small
+       "Trial reels" button sits right of Notes (no added height). Pressing it opens one row: how many versions (2 to 6),
+       then Make. Make asks the trial-request function for one studio_trial_requests row (the queue the trial reels bot
+       works from); the function takes the video link from the card itself. The same spot then shows the row's state:
+       Queued, Making, Ready (opens the Frame folder), Failed (the error and "Tell Sidney." under it, no Retry). */
+    const TRQ_EF_URL = CAL_SUPABASE_URL + '/functions/v1/trial-request';
+    const TRQ_TTL_MS = 30000;
+    const TRM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="8" height="10" rx="1.6"/><path d="M12 5.5v5M14 7v2"/><path d="M5.5 7.5 8 8l-2.5.5z" fill="currentColor"/></svg>';
+    const TRQ_ERRORS = {
+        video_not_approved: 'The video is not approved yet.',
+        no_video_link: 'This card has no video link yet.',
+        versions_2_to_6: 'Pick 2 to 6 versions.',
+    };
+    const _trm = {};             // pid -> { open, versions, busy, row (null = none), at (last read), err }
+    let _trqWant = new Set();    // pids waiting for the next status read
+    let _trqTimer = null;
+    let _trqPoll = null;
+    function _trmApproved(p) { return !!p && String(p.video_status || '') === 'Approved'; }
+    function _trmOn(p) { return !_isClientLink && _trmApproved(p) && svTrialRequestOn(); }
+    function _trqHeaders() { return _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Accept: 'application/json' }, TRQ_EF_URL); }
+    function _trqSlug() { try { return calClientSlug(String(calState.client || '')); } catch (e) { return ''; } }
+    // Asked by the drawing: a card not read in the last 30 s joins the next read (one request for every card waiting).
+    function _trqAsk(pid) {
+        const s = _trm[pid];
+        if (s && (s.busy || (s.at && Date.now() - s.at < TRQ_TTL_MS))) return;
+        _trqWant.add(pid);
+        if (!_trqTimer) _trqTimer = setTimeout(_trqRead, 250);
+    }
+    async function _trqRead() {
+        _trqTimer = null;
+        const ids = [..._trqWant]; _trqWant = new Set();
+        const client = _trqSlug();
+        if (!ids.length || !client) return;
+        ids.forEach(id => { const s = _trm[id] = _trm[id] || {}; s.at = Date.now(); });
+        try {
+            const r = await fetch(TRQ_EF_URL, { method: 'POST', headers: _trqHeaders(), body: JSON.stringify({ action: 'status', client, post_ids: ids }) });
+            const j = await r.json().catch(() => null);
+            if (!r.ok || !j || !j.ok) return;
+            for (const id of ids) {
+                const s = _trm[id];
+                const row = (j.cards || {})[id] || null;
+                const was = JSON.stringify(s.row || null);
+                s.row = row;
+                if (JSON.stringify(row) !== was) _trmRepaint(id);
+            }
+        } catch (e) { /* the next drawing asks again */ }
+        _trqPollSync();
+    }
+    // While a request is queued or being made, its card is read again every 30 s.
+    function _trqPollSync() {
+        const open = Object.keys(_trm).filter(id => _trm[id].row && (_trm[id].row.status === 'queued' || _trm[id].row.status === 'working'));
+        if (open.length && !_trqPoll) _trqPoll = setInterval(() => {
+            const still = Object.keys(_trm).filter(id => _trm[id].row && (_trm[id].row.status === 'queued' || _trm[id].row.status === 'working') && document.querySelector('.trm[data-trm="' + CSS.escape(id) + '"]'));
+            if (!still.length) { clearInterval(_trqPoll); _trqPoll = null; return; }
+            still.forEach(id => { _trm[id].at = 0; _trqAsk(id); });
+        }, TRQ_TTL_MS);
+    }
+    function svTrialMakeHtml(p) {
+        if (!_trmOn(p)) return '';
+        const pid = _calEscAttr(p.id);
+        const d = _trm[p.id] || {};
+        _trqAsk(p.id);
+        const row = d.row || null;
+        let slot = '', pick = '';
+        if (row) {
+            const st = row.status;
+            if (st === 'queued') slot = '<span class="trm-chip trm-queued" role="status" title="Waiting for the bot"><span class="trm-dot"></span>Queued</span>';
+            else if (st === 'working') slot = '<span class="trm-chip trm-working" role="status" title="Making the versions, about 10 minutes"><span class="trm-dot"></span>Making</span>';
+            else if (st === 'done') slot = row.result_link
+                ? '<a class="trm-chip trm-done" role="status" href="' + _calEscAttr(row.result_link) + '" target="_blank" rel="noopener noreferrer" title="Open the trial reels in Frame"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready ' + TRL_GO + '</a>'
+                : '<span class="trm-chip trm-done" role="status"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready</span>';
+            else {
+                slot = '<span class="trm-chip trm-failed" role="status" title="' + _calEscAttr((row.error || 'Something went wrong.') + ' Tell Sidney.') + '"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v5M7 10.6v.4"/></svg>Failed</span>';
+                pick = '<div class="trm-failrow"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></div>';
+            }
+        } else {
+            slot = '<button type="button" class="trm-btn' + (d.open ? ' on' : '') + '" onclick="svTrialMakeToggle(\'' + pid + '\')" title="Make trial reels from this approved video" aria-expanded="' + (d.open ? 'true' : 'false') + '">' + TRM_ICON + '<span>Trial reels</span></button>';
+            if (d.open) {
+                const v = d.versions || 3;
+                pick = '<div class="trm-pick"><span class="trm-seg-l">How many versions?</span><span class="trm-seg" role="group" aria-label="How many versions">' + [2, 3, 4, 5, 6].map(k => '<button type="button" class="trm-segb' + (k === v ? ' on' : '') + '" aria-pressed="' + (k === v) + '" onclick="svTrialMakeSet(\'' + pid + '\',' + k + ')">' + k + '</button>').join('') + '</span><button type="button" class="trm-go" onclick="svTrialMakeSend(\'' + pid + '\')"' + (d.busy ? ' disabled' : '') + '>' + (d.busy ? 'Sending…' : 'Make') + '</button></div>';
+            }
+        }
+        return '<span class="trm" data-trm="' + pid + '">' + slot + pick + '</span>';
+    }
+    function _trmRepaint(pid) {
+        const post = _trlPost(pid);
+        document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trm').forEach(el => {
+            const t = document.createElement('div'); t.innerHTML = (post && svTrialMakeHtml(post)) || '<span class="trm" data-trm="' + _calEscAttr(pid) + '"></span>';
+            const n = t.firstElementChild; if (n) el.replaceWith(n);
+        });
+    }
+    function svTrialMakeToggle(pid) { const d = _trm[pid] = _trm[pid] || {}; d.open = !d.open; _trmRepaint(pid); }
+    function svTrialMakeSet(pid, k) { const d = _trm[pid] = _trm[pid] || {}; d.versions = k; _trmRepaint(pid); }
+    async function svTrialMakeSend(pid) {
+        const d = _trm[pid] = _trm[pid] || {};
+        if (d.busy) return;
+        const client = _trqSlug();
+        const versions = d.versions || 3;
+        d.busy = true; _trmRepaint(pid);
+        try {
+            const r = await fetch(TRQ_EF_URL, { method: 'POST', headers: _trqHeaders(), body: JSON.stringify({ action: 'create', client, post_id: pid, versions }) });
+            const j = await r.json().catch(() => null);
+            if (!r.ok || !j || !j.ok || !j.card) {
+                const code = j && j.error;
+                showToast(TRQ_ERRORS[code] || 'Could not ask for trial reels. Try again, or tell Sidney.');
+                return;
+            }
+            d.open = false; d.row = j.card; d.at = Date.now();
+            showToast(j.already ? 'Trial reels are already on their way for this video.' : 'Asked for ' + versions + ' trial reels. The bot picks it up within 10 minutes.');
+        } catch (e) {
+            showToast('Could not ask for trial reels. Check your connection and try again.');
+        } finally {
+            d.busy = false; _trmRepaint(pid); _trqPollSync();
+        }
+    }
+    if (typeof window !== 'undefined') { window.svTrialMakeToggle = svTrialMakeToggle; window.svTrialMakeSet = svTrialMakeSet; window.svTrialMakeSend = svTrialMakeSend; }
+
     function svTrialWinnerStripHtml(post) {
         if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return '';
         const shape = _trlShape(post);
@@ -3128,5 +3246,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml
+  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

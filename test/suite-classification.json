@@ -65,6 +65,7 @@
     "crm-sequences.js",
     "higgsfield-trial-reels.js",
     "higgsfield-trial-requests.js",
+    "trial-request-logic.js",
     "higgsfield-checkins.js",
     "higgsfield-watch-video.js",
     "pipeline-pass.js",
@@ -2878,6 +2879,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js; the caption function and its jobs list are answered by the suite), no hosted credentials and no live data. Trial card, 18 Nov feedback item 4: each version's caption box has the card's Generate pill; the caption is written from that version's video and saved to that version only, never the card; an older caption function is cancelled at once; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-version-caption-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "trial-request-button-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (test/helpers/trialcheck-lib.js; the trial-request function answered by the suite), no hosted credentials and no live data. The Make trial reels button (switch trial_request_button): only on an Approved video, in the Notes row with no added height, a 2 to 6 picker with no note, one create, then Queued, Making, Ready (Frame link), Failed (error, Tell Sidney, no Retry); at 1440 and 390 pixel width.",
+      "reproduce": "node test/trial-request-button-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

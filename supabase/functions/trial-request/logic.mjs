@@ -1,0 +1,65 @@
+// trial-request: the Make trial reels button on an approved video card (Sidney, 2026-12-03).
+// Plain JavaScript with no Deno parts, so the rules are unit tested (test/trial-request-logic.js).
+//
+// A staff page asks for trial reels of a card's approved video: one studio_trial_requests row (the same queue the
+// studio_action "request_trials" writes), which the trial reels bot picks up. The card shows that row's state.
+// The server decides the video link from the card (never the page): the video sub-issue's file_url, else the card's
+// asset_url, the link Production and the card show. A card whose Video is not Approved is refused.
+
+export const FN = "trial-request";
+export const ACTIONS = ["status", "create"];
+export const OPEN = ["queued", "working"];
+export const MAX_CARDS = 60;
+
+export const clean = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+
+export function validLink(s) {
+  if (!/^https?:\/\/\S+$/i.test(s) || s.length > 2000) return false;
+  try { const u = new URL(s); return (u.protocol === "http:" || u.protocol === "https:") && !!u.hostname; } catch { return false; }
+}
+
+// The card's one video link: the sub-issue's file, else the card's own link. "" when neither is a web link.
+export function cardLink(card, deliverable) {
+  const sub = clean(deliverable && deliverable.file_url, 2001);
+  if (sub && validLink(sub)) return sub;
+  const own = clean(card && card.asset_url, 2001);
+  return own && validLink(own) ? own : "";
+}
+
+export function approved(card) {
+  return !!card && clean(card.video_status, 40) === "Approved";
+}
+
+export function versionsOf(v) {
+  if (v == null || v === "") return 3;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 2 && n <= 6 ? n : null;
+}
+
+// What the card shows for its newest request row: null (the button), or the state the chip draws.
+export function shapeOf(row) {
+  if (!row) return null;
+  const status = clean(row.status, 20).toLowerCase();
+  if (!["queued", "working", "done", "failed"].includes(status)) return null; // cancelled: the button again
+  const out = { id: clean(row.id, 60), status, versions: Number(row.versions) || 3, created_at: row.created_at || null };
+  if (status === "done") out.result_link = validLink(clean(row.result_link, 2001)) ? clean(row.result_link, 2000) : null;
+  if (status === "failed") out.error = clean(row.error, 500) || "Something went wrong.";
+  return out;
+}
+
+// The newest row for each link (rows may come in any order).
+export function newestByLink(rows) {
+  const by = {};
+  for (const r of rows || []) {
+    const link = clean(r && r.video_link, 2001);
+    if (!link) continue;
+    const have = by[link];
+    if (!have || String(r.created_at || "") > String(have.created_at || "")) by[link] = r;
+  }
+  return by;
+}
+
+// The request row a create writes. requested_by is the signed-in staff member's name as the page sends it.
+export function requestRow({ clientName, link, versions, actor }) {
+  return { requested_by: clean(actor, 120) || null, client: clean(clientName, 80), video_link: link, note: null, versions, status: "queued" };
+}
