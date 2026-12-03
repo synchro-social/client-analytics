@@ -20,7 +20,7 @@
         try { LS = window.localStorage; if (!LS) return; } catch (e) { return; }
         if (window.svStorage) return;
         var EPOCH = '2026-12-02', EPOCH_KEY = 'syncview_store_epoch_v1', META_KEY = 'syncview_store_meta_v1';
-        var KEY_CAP = 900000, SOFT_CAP = 2400000, TARGET = 1600000;
+        var KEY_CAP = 1500000, SOFT_CAP = 2400000, TARGET = 1600000;
         var EXACT = {
             'syncview_analyticsCache_v1': 1, 'syncview_production_cache_v1': 1, 'syncview_today_cache_v1': 1,
             'syncview_today_paint_v1': 1, 'sv.tplCache.v1': 1, 'syncview_templatesCache_v1': 1,
@@ -109,7 +109,10 @@
         Storage.prototype.setItem = function (key, value) {
             if (this !== LS) return rawSet.apply(this, arguments);
             var k = String(key), v = String(value);
-            if (v.length > KEY_CAP && rebuildable(k)) throw quotaError();
+            /* A copy carrying an unsent repair is the only record of a save that already landed, so the cap never
+               refuses it (live 2 Dec 22:28 UTC: a 160-card calendar's copy passed the old 900000 cap and every
+               status change was reported as failed). */
+            if (v.length > KEY_CAP && rebuildable(k) && !held(v)) throw quotaError();
             touched[k] = Date.now();
             try { rawSet.call(this, k, v); }
             catch (err) {
