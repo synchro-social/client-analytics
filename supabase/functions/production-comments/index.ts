@@ -111,6 +111,31 @@ function json(body: JsonMap, status = 200): Response {
   });
 }
 
+// The active roster is the same for every caller and changes rarely, but every
+// read used to fetch all of it before doing anything else (one of six round trips
+// in a row, measured on the live function). A successful read is kept for 30
+// seconds per function instance. A failed read is never kept, and a member who is
+// deactivated loses access within the same 30 seconds. Nothing else about the
+// order of work changes: the read budget, target lookup and allow audit still
+// come before any comment is read.
+const MEMBER_CACHE_MS = 30_000;
+let memberCache: { at: number; rows: Member[] } | null = null;
+
+async function loadActiveMembers(supabase: SupabaseClient): Promise<Member[]> {
+  const now = Date.now();
+  if (memberCache && now - memberCache.at >= 0 && now - memberCache.at < MEMBER_CACHE_MS) {
+    return memberCache.rows;
+  }
+  const { data, error } = await supabase
+    .from("team_members")
+    .select("id,name,email,role,team,active")
+    .eq("active", true);
+  if (error) throw new Error("member_lookup_failed");
+  const rows = (data || []) as Member[];
+  memberCache = { at: now, rows };
+  return rows;
+}
+
 async function resolveActiveMember(
   supabase: SupabaseClient,
   actorHeader: string,
@@ -119,15 +144,11 @@ async function resolveActiveMember(
   const actor = norm(actorHeader);
   if (!actor) return null;
 
-  const { data, error } = await supabase
-    .from("team_members")
-    .select("id,name,email,role,team,active")
-    .eq("active", true);
-  if (error) throw new Error("member_lookup_failed");
+  const members = await loadActiveMembers(supabase);
 
   // Caller-supplied role headers never authorize access. The secret determines
   // the key family; the actor must resolve to exactly one compatible live row.
-  const matches = ((data || []) as Member[]).filter((member) =>
+  const matches = members.filter((member) =>
     norm(member.name) === actor && roleCompatible(keyRole, member.role)
   );
   return matches.length === 1 ? matches[0] : null;
