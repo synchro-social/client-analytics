@@ -633,3 +633,12 @@ Changed: one line. The recovery email for leads with `raw.page = experts-who-tea
 Why: Sidney's go (29 Nov 2026, 19:20 UTC) and his yes on the card at 19:23 UTC.
 Tested: no live test lead; the first real lead is the test.
 Undo: restore the "before" version of each workflow in n8n (workflow history), then publish.
+
+## 2026-12-03 15:40 UTC: niche booking emails (doctor and two new niches)
+
+Changed:
+- New workflow "Sales: Niche Booking Emails" (WnBHfv8AZQtvKE7D), published. One flow sends the confirmation and the pre-call emails for the doctor, relationship and spiritual calendars, with the new reviewed copy. Short notice (call today or tomorrow in the lead's time zone): confirmation, email 3 right away, email 6 about 3 hours before the call. Two or more days away: all six spread out, none at night. Stops if the call is cancelled or rebooked. A test webhook (niche-nurture-test) sends only to the owner's test address.
+- Booking Handler (ghpbQQJizAnR6p2b): two new checks, "Niche Booking? (New)" and "Niche Booking? (Returning)". Those three calendars now call the new workflow instead of the old confirmation and the old nurture. Educator, expert and consultation calendars unchanged. Before: 0e30eab2. After: e94d1808.
+Why: owner's go, 3 Dec 2026 15:15 UTC.
+Tested: 21 test emails (preview mode, all 3 niches, 7 each) sent to the test address; one signature each, preview text present.
+Undo: restore 0e30eab2 on the Booking Handler and publish; unpublish WnBHfv8AZQtvKE7D.
