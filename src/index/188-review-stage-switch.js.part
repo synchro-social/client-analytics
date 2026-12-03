@@ -529,7 +529,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Kasper's Review Session, only for the staff member the switch names. Until the server has confirmed who is
     // signed in the answer is no.
-    function svRsKasperOn() { return _rsStaffOn(_rsFlags.staff); }
+    function svRsKasperOn() { return !(typeof window !== 'undefined' && window.__svAlfredBoard) && _rsStaffOn(_rsFlags.staff); }
     // Kasper's second layout (all parts at once, a list on the left): only where his Review Session is already on, and
     // only for the staff member review_stage_kasper_layout2 names. Until both are read the answer is no: today's layout.
     function svRsKasperLayout2On() {

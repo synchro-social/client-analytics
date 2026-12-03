@@ -150,6 +150,8 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     } catch (e) {}
 
     function renderKasperView() {
+        // The Alfred board (?board=alfred) is the Review Session and nothing else.
+        if ((typeof window !== 'undefined' && window.__svAlfredBoard) && _kasperState.tab !== 'review') _kasperState.tab = 'review';
         if (_kasperState.tab === 'time-off' && (!_ptoEnabled() || !_syncviewStaffCan('pto-admin'))) _kasperFallbackToReview();
         if (_kasperState.tab === 'hiring-process' && !_syncviewStaffCan('hiring')) _kasperFallbackToReview();
         const visibleTabs = KASPER_SUBTABS.filter(t => t.key !== 'time-off' || _ptoEnabled());
@@ -183,10 +185,11 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         const activeMoreTab = visibleTabs.find(t => t.key === _kasperState.tab && moreKeys.has(t.key));
         const moreIcon = activeMoreTab ? activeMoreTab.icon : KASPER_MORE_ICON;
         const moreLabel = activeMoreTab ? activeMoreTab.label : 'More';
-        return `<div class="kasper-wrap">
+        const _alf = (typeof window !== 'undefined' && window.__svAlfredBoard);
+        return `<div class="kasper-wrap${_alf ? ' is-alfred-board' : ''}">
             <div class="kasper-head">
-                <div class="kasper-title">Kasper</div>
-                <div class="kasper-sub">Things waiting for your call.</div>
+                <div class="kasper-title">${_alf ? 'Alfred Review' : 'Kasper'}</div>
+                <div class="kasper-sub">${_alf ? 'Parts waiting for Alfred. Approve sends a part to Kasper. Request change sends it back to the SMM.' : 'Things waiting for your call.'}</div>
             </div>
             <nav class="kasper-subtabs" aria-label="Kasper sections" data-kasper-rs-nav="${_kasperRsNav() ? 'on' : 'off'}">
                 ${primaryTabsHtml}

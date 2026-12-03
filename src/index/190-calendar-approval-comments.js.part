@@ -2493,6 +2493,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const cs = _calNormStatus(post[comp + '_status'] || '');
         // A v2 trial card (plan 2.2): its versions' parts say whether it waits on him, whatever the card's status says
         // (In Progress, Scheduled...); its status alone never lists it. His own open tweak below still does.
+        // The Alfred board (?board=alfred): its list is the parts waiting at Alfred Review and nothing else. Trial
+        // versions, Kasper's own change requests and the rest of his rules do not apply to it.
+        if (typeof window !== 'undefined' && window.__svAlfredBoard) return cs === 'Alfred Review';
         const v2 = svTrialV2Waits(post, comp, 'kasper');
         if (v2 === true) return true;
         if (v2 === null && cs === 'Kasper Approval') return true;
@@ -2538,7 +2541,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     function _kasperPanelComps(post) {
         return _calComponentsFor(post).filter(c => {
             if (!_calCompKasperVisible(post, c)) return false;
-            if (_calNormStatus(post[c + '_status'] || '') === 'Kasper Approval') return _kasperCompReviewable(post, c);
+            if (_calNormStatus(post[c + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval')) return _kasperCompReviewable(post, c);
             return true;
         });
     }
@@ -2681,8 +2684,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         return _calComponentsFor(post).filter(c =>
             !(c === 'graphic' && !_calCompLinked(post, c))
             && _kasperCompReviewable(post, c)
-            && (_calNormStatus(post[c + '_status'] || '') === 'Kasper Approval'
-                || c === 'video' && _calNormStatus(post[c + '_status'] || '') === 'Client Approval' && svTrialWaitsWith(post, 'kasper')));
+            && (_calNormStatus(post[c + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval')
+                || !(typeof window !== 'undefined' && window.__svAlfredBoard) && c === 'video' && _calNormStatus(post[c + '_status'] || '') === 'Client Approval' && svTrialWaitsWith(post, 'kasper')));
     }
     function _calCommentTotal(post) {
         let n = 0;

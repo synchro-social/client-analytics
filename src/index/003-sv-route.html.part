@@ -12,6 +12,9 @@
        Client share links (?c=&v=&t=) and the onboarding forms are never
        touched. Must never throw and never log. */
     (function () {
+        // The Alfred review board is Kasper's Review Session address with ?board=alfred (it lists only the cards waiting
+        // at Alfred Review). Read once, before anything else, so every later read agrees.
+        try { window.__svAlfredBoard = /(^|[?&])board=alfred(&|$)/.test(location.search); } catch (e) {}
         // clean first path segment -> legacy hash route
         var SIMPLE = {
             'today': 'today', 'submit': 'linear', 'workload': 'workload', 'calendar': 'calendar',
