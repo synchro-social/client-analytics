@@ -398,6 +398,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     // fresher one. The payload is now a field-level patch (see KASPER_PATCH_SCALARS)
     // rather than the whole row, so two overlapping component writes no longer
     // clobber each other's status — but the chain is kept as belt-and-suspenders.
+    /* Saves from Kasper's and Alfred's boards still on their way. The update self-reload (350) waits for them, so a
+       new site version cannot cut an approve off between the status write and the calendar copy. */
+    let _kasperSavesOpen = 0;
+    window.svKasperSaveBusy = () => _kasperSavesOpen > 0;
     function _kasperPersistPost(item, repairContext) {
         // Capture only the acknowledgements causally owned by this queued
         // persist. Later component actions may add refs while this request is
@@ -416,7 +420,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             flightOwner: repairContext && repairContext.flightOwner || null
         };
         const run = () => _kasperPersistPostWrite(item, context);
+        _kasperSavesOpen += 1;
         const chain = (item._persistChain || Promise.resolve()).then(run, run);
+        const _kasperSaveDone = () => { _kasperSavesOpen = Math.max(0, _kasperSavesOpen - 1); };
+        chain.then(_kasperSaveDone, _kasperSaveDone);
         // Stored link must never reject or it would poison every later .then.
         item._persistChain = chain.catch(() => {});
         return chain;
