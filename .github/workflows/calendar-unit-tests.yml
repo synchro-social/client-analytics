@@ -795,10 +795,6 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           SHEET_FIT_REQUIRE_WEBKIT: '1'
         run: node test/calendar-sheet-fit-window-browser.js
-      - name: Light cards on the Calendar Sheet behind cal_light_cards_v1 (rest, wake by pointer and keyboard, copies follow changes, switch off unchanged)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-light-cards-browser.js
       - name: Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

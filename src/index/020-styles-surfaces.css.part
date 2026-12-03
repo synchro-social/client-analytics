@@ -1266,15 +1266,6 @@
            specificity than this single-class rule, so without it a linked card
            that is posted, or simply under the pointer, shows no ring at all --
            the exact silence this whole feature exists to end. Codex review, same PR. */
-        /* LIGHT CARDS (switch cal_light_cards_v1; 160 _calLight*): a resting card hides its real body and shows a light
-           copy, each piece placed by measurement where the real one sits. */
-        .cal-card.is-rest > .cal-card-body:not(.cal-card-rest) { display: none; }
-        .cal-card:not(.is-rest) > .cal-card-rest { display: none; }
-        .cal-card > .cal-card-rest { display: block; position: relative; padding: 0; outline: 0; }
-        .cal-card-rest > * { position: absolute; box-sizing: border-box; margin: 0; pointer-events: none; }
-        .cal-card-rest > .cal-rest-line { display: flex; align-items: center; white-space: pre; overflow: hidden; }
-        .cal-card-rest > .cal-rest-text { white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; }
-        .cal-card-rest .cal-rest-fill { width: 100%; height: 100%; box-sizing: border-box; }
         .cal-card-focused { box-shadow: 0 0 0 3px var(--sv-shadow-rgba-94-106-210-0_55), 0 6px 22px var(--sv-shadow-rgba-94-106-210-0_18) !important; }
         /* Full-screen thumbnail lightbox */
         .cal-lightbox { display: none; position: fixed; inset: 0; background: var(--sv-bg-rgba-0-0-0-0_88); z-index: 300; align-items: center; justify-content: center; cursor: zoom-out; }

@@ -4,7 +4,7 @@
  * machine). Fully offline, fictional client and cards.
  *
  *   node qa/calendar-scroll-perf/measure.js            71 and 200 cards, processor slowed 4x
- *   PERF_CARDS=71 PERF_CPU=4 PERF_FLAG='{"all":true}' PERF_FLAG_KEY=cal_light_cards_v1 node qa/...
+ *   PERF_CARDS=71 PERF_CPU=4 node qa/...
  *
  * It scrolls the strip with a real wheel gesture (the browser's own scrolling, as a person does) and reports:
  *   frames, how many were late (more than 1.5 frames apart), the longest gap, and the browser's own time spent on
