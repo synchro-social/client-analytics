@@ -642,3 +642,10 @@ Changed:
 Why: owner's go, 3 Dec 2026 15:15 UTC.
 Tested: 21 test emails (preview mode, all 3 niches, 7 each) sent to the test address; one signature each, preview text present.
 Undo: restore 0e30eab2 on the Booking Handler and publish; unpublish WnBHfv8AZQtvKE7D.
+
+## 2026-12-03 15:50 UTC: call-booked router accepts the two new calendars
+
+Changed: "Sales: Call Booked (iClosed)" (xoPqojySDriQ8Mzh). "Is Normal Funnel Event?" now also lets relationship-strategy-call and spiritual-guide-strategy-call through to the Booking Handler; Telegram funnel labels Relationship and Spiritual; CRM sources relationship-ad and spiritual-ad. Before: 6d1a1241. After: b0d5de90.
+Why: owner's go, 3 Dec 2026 15:15 UTC. The two new pages were already live, so their bookings were being dropped.
+Tested: not yet with a live booking.
+Undo: restore 6d1a1241 and publish.
