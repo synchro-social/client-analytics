@@ -3876,10 +3876,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             // disabled until this mark done / reopen settles.
             if (post._calCommentActionBusy) return;
             post._calCommentActionBusy = true;
+            // Show the new state now; the save below confirms or undoes it.
+            post._calShownDone = Object.assign({}, post._calShownDone, { [rootId]: !wasDone });
+            _calRefreshCommentsBtn(pid);
             _calCaptureModalDrafts();
             _calRenderCommentsModal();
             const done = () => {
                 post._calCommentActionBusy = false;
+                if (post._calShownDone) delete post._calShownDone[rootId];
+                _calRefreshCommentsBtn(pid);
                 if (_calOpenCommentsPid === pid) { _calCaptureModalDrafts(); _calRenderCommentsModal(); }
             };
             _writeUiCommitCardCommentLifecycle('calendar', post, comp, root, wasDone ? 'unresolve' : 'resolve')
@@ -4185,15 +4190,35 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 const chosen = (ids && ids.length) ? ids : [rootId];
                 const canonicalGate = _prodCanonicalCommentGate(post, comp);
                 if (canonicalGate.linked) {
+                    /* Show the result at once (owner, 3 Dec 2026): the notes read as done and the card shows the
+                       status just picked, while the saves below run in the same order as before (resolve first,
+                       then the status). Display only: a refused save puts the old state back on screen. */
+                    post._calShownDone = Object.assign({}, post._calShownDone, ...chosen.map(id => ({ [id]: true })));
+                    if (destPick !== 'stay' && typeof _calOptimisticStatusShow === 'function') {
+                        _calOptimisticStatusShow(pid, comp, _calAutoResolveDestStatus(destPick));
+                    }
+                    _calRefreshCommentsBtn(pid);
+                    _calCaptureModalDrafts();
+                    _calRenderCommentsModal();
+                    const undoShown = () => {
+                        if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
+                        _calUpdateCardStatusDisplay(pid);
+                        _calRefreshCommentsBtn(pid);
+                        if (_calOpenCommentsPid === pid) { _calCaptureModalDrafts(); _calRenderCommentsModal(); }
+                    };
                     for (const id of chosen) {
                         const comment = _calCommentsFor(post, comp).find(row => row && row.id === id);
                         if (!comment) continue;
-                        const receipt = await _writeUiCommitCardCommentLifecycle(
-                            'calendar', post, comp, comment, 'resolve', undefined,
-                            { resolveDestination: destPick }
-                        );
-                        if (!receipt) return;
+                        let receipt = null;
+                        try {
+                            receipt = await _writeUiCommitCardCommentLifecycle(
+                                'calendar', post, comp, comment, 'resolve', undefined,
+                                { resolveDestination: destPick }
+                            );
+                        } catch (e) { receipt = null; }
+                        if (!receipt) { undoShown(); return; }
                     }
+                    if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
                 } else {
                     if (_calCanonicalCrosswalkPending(post, comp)) return;
                     _calResolveTweaksDone(post, comp, chosen);
@@ -4273,6 +4298,22 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     /* Refresh just the status chip/dropdown on a card without re-rendering
        the whole calendar — used after an auto-status change so the card
        behind the tweaks modal updates immediately. */
+    /* The card's status label shows the status the person just picked while its save is on the way. It changes the
+       label only: the stored status moves when the save path applies it, and the next _calUpdateCardStatusDisplay
+       (after the save, or after a refusal) shows the stored value again. */
+    function _calOptimisticStatusShow(pid, comp, nextSub) {
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post || !comp || !nextSub) return;
+        if (post.status === 'Posted' || post.status === 'Scheduled' || svTrialRouted(post)) return;
+        const preview = Object.assign({}, post, { [comp + '_status']: nextSub });
+        const overall = computeOverallStatus(preview);
+        const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
+        const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
+        if (!wrap) return;
+        wrap.setAttribute('data-val', overall);
+        const lbl = wrap.querySelector('.cal-fld-status-label');
+        if (lbl) lbl.textContent = _calStatusLabel(overall);
+    }
     function _calUpdateCardStatusDisplay(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;

@@ -113,9 +113,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        internal review chatter even on a mis-tagged thread. Save/update paths
        keep using _calCommentsFor (unfiltered) — we hide from this one
        audience, we never *drop* messages from the row. */
+    /* Mark done / Reopen show at once (owner, 3 Dec 2026: "it's not immediate"). While the save is on its way,
+       post._calShownDone ({ comment id: done }) holds the state the person just picked and this view shows it; the
+       stored comment is untouched until the server answers, and the entry is dropped when it does (success shows the
+       saved state, a refusal shows the old one again plus the existing error). Display only: every save path reads
+       _calCommentsFor, never this view. */
     function _calCommentsForView(post, comp) {
         let list = _calCommentsFor(post, comp);
         if (!Array.isArray(list)) return [];
+        const shown = post && post._calShownDone;
+        if (shown && typeof shown === 'object') {
+            list = list.map(c => (c && !c.parent_id && Object.prototype.hasOwnProperty.call(shown, String(c.id))
+                    && !!c.done !== !!shown[String(c.id)])
+                ? Object.assign({}, c, { done: !!shown[String(c.id)] })
+                : c);
+        }
         // Tombstoned (soft-deleted) comments stay in storage so the delete
         // propagates and can't be resurrected by a stale merge or a laggy
         // poll, but they never render or count for anyone. `hidden` is the same
