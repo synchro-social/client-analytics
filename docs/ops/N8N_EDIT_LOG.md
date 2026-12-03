@@ -656,3 +656,10 @@ Changed: "Sales: Call Rescheduled (iClosed)" (lpnLIPUFSo7bURWf). Accepts relatio
 Why: owner's go, 3 Dec 2026 15:15 UTC.
 Tested: not yet with a live reschedule.
 Undo: restore faa796a9 and publish.
+
+## 2026-12-03 16:05 UTC: Meta booking signal for the two new calendars
+
+Changed: "Sales: Booked Call to Meta CAPI" (s8lsPpKqWYhscLPV). relationship-strategy-call and spiritual-guide-strategy-call added to the acquisition calendars, with their own pages (/relationships, /spiritual) and labels (relationship_call_booked, spiritual_call_booked). Test, referral and lead guard rules unchanged. Before: da1549c2. After: 3cb56eb3.
+Why: owner's go on the decision card, 3 Dec 2026 15:59 UTC.
+Tested: not yet with a live booking.
+Undo: restore da1549c2 and publish.
