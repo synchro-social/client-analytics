@@ -48,7 +48,7 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -275,6 +275,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                         : p._saveError
                         ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" title="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
                         : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`}
+                    ${(ro || _isClientLink || isBlank) ? '' : svTrialMakeHtml(p)}
                 </div>
                 <div class="cal-card-status-row">${statusHtml}</div>
             </div>

@@ -1,0 +1,118 @@
+// trial-request: the Make trial reels button on an approved video card (Sidney, 2026-12-03). Rules: logic.mjs.
+//
+// Who may call: a SyncView staff key only (the shared browser write auth). Client review links are refused.
+// Actions (POST JSON, every one names client = the client's slug):
+//   status { post_ids: [...] }        -> { ok, cards: { <post_id>: null | { status, versions, result_link?, error? } } }
+//   create { post_id, versions 2..6 } -> { ok, card: { status: "queued", ... } }  (refuses a second open request)
+// The video link is read from the card on the server; the client's name from the clients table. The row goes into
+// studio_trial_requests (service role only), the queue the trial reels bot works from.
+// Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and the staff role key secrets the shared write auth reads.
+
+import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
+import {
+  authorizeBrowserWrite,
+  browserWriteAuthResponse,
+  normalizeBrowserWriteClient,
+} from "../_shared/browser-write-auth.ts";
+import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, newestByLink, OPEN, requestRow, shapeOf, versionsOf } from "./logic.mjs";
+
+type JsonMap = Record<string, unknown>;
+
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-syncview-key, x-syncview-actor, x-syncview-role, x-syncview-source, x-syncview-client-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+class Refusal extends Error {
+  constructor(readonly status: number, readonly code: string) { super(code); }
+}
+
+function db(): SupabaseClient {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+}
+
+async function clientName(supabase: SupabaseClient, slug: string): Promise<string> {
+  const { data } = await supabase.from("clients").select("slug,display_name").eq("slug", slug).maybeSingle();
+  return clean((data as JsonMap | null)?.display_name, 80) || slug;
+}
+
+// The cards asked about, each with its one video link ("" when it has none) and whether its Video is Approved.
+async function cardsWithLinks(supabase: SupabaseClient, client: string, ids: string[]): Promise<Record<string, { link: string; approved: boolean }>> {
+  const { data: cards, error } = await supabase.from("calendar_posts").select("id,client,video_status,asset_url,video_deliverable_id").eq("client", client).in("id", ids);
+  if (error) throw new Refusal(503, "card_unreadable");
+  const dIds = ((cards || []) as JsonMap[]).map((c) => clean(c.video_deliverable_id, 80)).filter(Boolean);
+  const subs: Record<string, JsonMap> = {};
+  if (dIds.length) {
+    const { data: ds, error: dErr } = await supabase.from("deliverables").select("id,file_url").in("id", dIds);
+    if (dErr) throw new Refusal(503, "deliverable_unreadable");
+    for (const d of (ds || []) as JsonMap[]) subs[clean(d.id, 80)] = d;
+  }
+  const out: Record<string, { link: string; approved: boolean }> = {};
+  for (const c of (cards || []) as JsonMap[]) {
+    out[clean(c.id, 120)] = { link: cardLink(c, subs[clean(c.video_deliverable_id, 80)]), approved: approved(c) };
+  }
+  return out;
+}
+
+async function rowsFor(supabase: SupabaseClient, name: string, links: string[]): Promise<Record<string, JsonMap>> {
+  if (!links.length) return {};
+  const { data, error } = await supabase.from("studio_trial_requests")
+    .select("id,created_at,client,video_link,versions,status,result_link,error")
+    .ilike("client", name.replace(/[\\%_]/g, (m) => "\\" + m)).in("video_link", links)
+    .order("created_at", { ascending: false }).limit(200);
+  if (error) throw new Refusal(503, "queue_unreadable");
+  return newestByLink((data || []) as JsonMap[]) as Record<string, JsonMap>;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  let body: JsonMap;
+  try { body = JSON.parse(await req.text()) as JsonMap; } catch (_e) { return json({ ok: false, error: "invalid_body" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid_body" }, 400);
+  const action = clean(body.action, 20).toLowerCase();
+  const client = normalizeBrowserWriteClient(body.client);
+  const supabase = db();
+  try {
+    if (!ACTIONS.includes(action)) throw new Refusal(400, "unknown_action");
+    if (!client) throw new Refusal(400, "invalid_client");
+    const principal = await authorizeBrowserWrite(supabase, req, client, FN);
+    if (principal.kind !== "staff") throw new Refusal(403, "staff_only");
+    const name = await clientName(supabase, client);
+
+    if (action === "status") {
+      const ids = [...new Set((Array.isArray(body.post_ids) ? body.post_ids : []).map((v) => clean(v, 120)).filter(Boolean))].slice(0, MAX_CARDS);
+      if (!ids.length) return json({ ok: true, cards: {} });
+      const cards = await cardsWithLinks(supabase, client, ids);
+      const rows = await rowsFor(supabase, name, [...new Set(Object.values(cards).map((c) => c.link).filter(Boolean))]);
+      const out: JsonMap = {};
+      for (const id of ids) out[id] = cards[id] && cards[id].link ? shapeOf(rows[cards[id].link]) : null;
+      return json({ ok: true, cards: out });
+    }
+
+    // create
+    const postId = clean(body.post_id, 120);
+    if (!postId) throw new Refusal(400, "post_id_required");
+    const versions = versionsOf(body.versions);
+    if (versions == null) throw new Refusal(400, "versions_2_to_6");
+    const card = (await cardsWithLinks(supabase, client, [postId]))[postId];
+    if (!card) throw new Refusal(404, "card_not_found");
+    if (!card.approved) throw new Refusal(409, "video_not_approved");
+    if (!card.link) throw new Refusal(409, "no_video_link");
+    const have = (await rowsFor(supabase, name, [card.link]))[card.link];
+    if (have && OPEN.includes(clean(have.status, 20))) return json({ ok: true, already: true, card: shapeOf(have) });
+    const actor = clean(req.headers.get("x-syncview-actor"), 120) || principal.actor;
+    const { data, error } = await supabase.from("studio_trial_requests").insert(requestRow({ clientName: name, link: card.link, versions, actor })).select("*").maybeSingle();
+    if (error) throw new Refusal(503, "queue_write_failed");
+    console.log(JSON.stringify({ fn: FN, event: "requested", client, post_id: postId, versions, id: (data as JsonMap | null)?.id || null }));
+    return json({ ok: true, card: shapeOf(data as JsonMap) });
+  } catch (e) {
+    const auth = browserWriteAuthResponse(e);
+    if (auth) return json({ ok: false, error: auth.code }, auth.status);
+    if (e instanceof Refusal) return json({ ok: false, error: e.code }, e.status);
+    console.error(JSON.stringify({ fn: FN, event: "error", message: String((e as Error)?.message || e).slice(0, 300) }));
+    return json({ ok: false, error: "server_error" }, 500);
+  }
+});

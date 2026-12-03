@@ -538,6 +538,17 @@
       ],
       "note": "The Notify client button: status, send and preview calls to client-review-alert (staff only). Recorded as client_alert."
     },
+    "189-trial-reels-card.js.part|_trqRead|TRQ_EF_URL|POST": {
+      "status": "read",
+      "note": "Make trial reels button (trial-request function, action status): the state of the cards' trial reel requests. It saves nothing."
+    },
+    "189-trial-reels-card.js.part|svTrialMakeSend|TRQ_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "svTrialMakeSend"
+      ],
+      "note": "Make trial reels button (trial-request function, action create): one studio_trial_requests row. A refusal is recorded as trial_request_create on the calendar surface."
+    },
     "189-trial-reels-card.js.part|svTrialCall|TRIAL_REELS_EF_URL|POST": {
       "status": "reports",
       "within": [
