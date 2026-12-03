@@ -2333,6 +2333,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        // The Alfred board writes no finish marks (they are Kasper's): it only takes the card off Alfred's list.
+        if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { if (!_kasperUndecidedComps(item.post).length) _kasperRemoveItem(pid); return; }
         const post = item.post;
         // Guard: every component must carry an explicit decision first. No
         // implicit approval — a component still at Kasper Approval with no
@@ -2400,6 +2402,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     function _kasperClose(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperRemoveItem(pid); return; }   // Alfred board: hide on this screen only, no write to Kasper's close mark
         _kasperInvalidateInFlightLoad();
         // Durable, cross-device close marker (kasper_closed_at), persisted like
         // the finish stamp so the card stays hidden on every device; the local

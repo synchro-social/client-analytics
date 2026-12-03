@@ -30,9 +30,9 @@ function row(id, over) {
 }
 const FAKE_SUPABASE = "window.__rts={};window.supabase={createClient:function(){return{channel:function(name){var ch={on:function(t,f,cb){window.__rts[name]=cb;return ch;},subscribe:function(){return ch;}};return ch;},removeChannel:function(){}};}};";
 
-async function openBoard(browser, server, { rows, query, hash }) {
+async function openBoard(browser, server, { rows, query, wait }) {
   const writes = [];
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
     const req = route.request();
     const url = req.url();
@@ -54,7 +54,7 @@ async function openBoard(browser, server, { rows, query, hash }) {
   const page = await context.newPage();
   page.on('request', r => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS') writes.push({ url: r.url(), method: r.method(), body: r.postData() || '' }); });
   await page.goto(`http://127.0.0.1:${server.address().port}/?Kasper=1${query || ''}#kasper`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#kasperReviewBody .kcard, #kasperReviewBody .kasper-empty', { timeout: 20000 });
+  if (!wait) await page.waitForSelector('#kasperReviewBody .kcard, #kasperReviewBody .kasper-empty', { timeout: 20000 });
   return { context, page, writes };
 }
 const there = (page, id) => page.waitForFunction(i => !!document.querySelector('.kcard[data-kasper-pid="' + i + '"]'), id, { timeout: 12000 }).then(() => true, () => false);
@@ -75,29 +75,18 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
       record('control: Kasper\'s board lists his card and not the one at Alfred Review', list.includes('p_kasper') && !list.includes('p_alfred'), list.join(','));
       await context.close();
     }
-    /* The Alfred board. */
+    /* The Alfred board: Kasper's review page, listing only the cards at Alfred Review. */
     {
-      const { context, page, writes } = await openBoard(browser, server, { rows, query: '&board=alfred' });
-      record('the Alfred board lists the card at Alfred Review', await there(page, 'p_alfred'));
-      const list = await ids(page);
-      record('it lists nothing else (not Kasper\'s card, not a card with Kasper\'s change request)', list.length === 1 && list[0] === 'p_alfred', list.join(','));
-      record('it is titled Alfred Review and has no section tabs', await page.evaluate(() => {
-        const t = document.querySelector('.kasper-title'); const nav = document.querySelector('.kasper-subtabs');
-        return !!t && /Alfred/.test(t.textContent) && !!nav && getComputedStyle(nav).display === 'none';
-      }));
-      await page.click('.kcard[data-kasper-pid="p_alfred"] .kcard-strip');
-      await page.waitForSelector('.kcard[data-kasper-pid="p_alfred"] .kasper-hero-approve, .kcard[data-kasper-pid="p_alfred"] .cal-review-approve-main', { timeout: 8000 });
-      record('Approve is labelled for Kasper; Finish and Approve after tweaks are not offered', await page.evaluate(() => {
-        const c = document.querySelector('.kcard[data-kasper-pid="p_alfred"]');
-        const vis = sel => Array.from(c.querySelectorAll(sel)).some(e => e.offsetParent !== null);
-        return /Kasper/.test(c.querySelector('.cal-ap-route').textContent) && !vis('.kcard-done-btn') && !vis('.cal-review-aat-btn') && !vis('.kcard-close-btn');
-      }));
-      await page.screenshot({ path: process.env.ALFRED_SHOT || '/tmp/alfred-board.png', fullPage: false });
-      /* Approve the first part: the write carries Kasper Approval and not Client Approval. */
-      await page.click('.kcard[data-kasper-pid="p_alfred"] .cal-review-approve-main');
+      const { context, page, writes } = await openBoard(browser, server, { rows, query: '&board=alfred', wait: true });
+      const ok = await page.locator('button.b-ok', { hasText: 'Approve to Kasper' }).first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      record('the Alfred board opens Kasper\'s review page with Approve to Kasper', ok);
+      const text = (await page.locator('#rsApp').allInnerTexts()).join('\n');
+      record('it lists the card at Alfred Review and not Kasper\'s cards', /Fixture p_alfred/.test(text) && !/Fixture p_kasper/.test(text) && !/Fixture p_tweaks/.test(text));
+      record('it offers no Approve after tweaks', !/Approve after tweaks/.test(text));
+      await page.locator('button.b-ok', { hasText: 'Approve to Kasper' }).first().click();
       await page.waitForTimeout(2500);
       const sent = writes.map(w => w.body).join('\n');
-      record('Approve writes the part to Kasper Approval, never to the client', /"status":"kasper_approval"/.test(sent) && !/client_approval/.test(sent), writes.map(w => w.method + ' ' + w.url.replace(/^https?:\/\/[^/]+/, '')).join(' | ').slice(0, 400));
+      record('Approve writes the part to Kasper Approval, never to the client', /"status":"kasper_approval"/.test(sent) && !/client_approval/.test(sent));
       record('Approve does not stamp Kasper\'s own sign-off', !/"kasper_approved_at":"20/.test(sent));
       await context.close();
     }

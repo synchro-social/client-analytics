@@ -1769,7 +1769,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const reviewable = item && item._sxr
             ? s === 'Kasper Approval'
-            : s === 'Kasper Approval' && _kasperCompReviewable(post, comp);
+            : s === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval') && _kasperCompReviewable(post, comp);
         if (reviewable) return { st: 'wait' };
         if (s === 'Tweaks Needed') return aat ? { st: 'ok', dec: 'aat' } : { st: 'chg', frame: _rsLastTweakIsFrame(post, comp, item) };
         if (s === 'Client Approval' || s === 'Approved' || s === 'Scheduled' || s === 'Posted') return { st: 'ok' };
@@ -3102,6 +3102,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
         }
         const alt = R.mode === 'smm' ? ['client', RI.skip + 'Approve to client'] : ['aat', RI.aat + 'Approve after tweaks'];
+        // The Alfred board: one approve (to Kasper), no Approve after tweaks.
+        if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to Kasper' : 'Approve to Kasper') + '</button>';
         const menu = open ? '<div class="apmenu" role="menu"><button role="menuitem" type="button" data-alt="' + alt[0] + '" data-for="' + k + '">' + alt[1] + '</button></div>' : '';
         const on = busy === 'ok' || busy === 'client' || busy === 'aat';
         return '<div class="split' + (open ? ' open' : '') + (on ? ' busy' : '') + '"><button class="b-ok' + (on ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsLblAttr(label) + _rsBusyAttr(busy, on) + '>' + (on ? RS_SPIN : RI.check) + _rsLbl(label, on ? 'Approved' : 'Approve') + '</button><button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" title="' + (R.mode === 'smm' ? 'Approve to client' : 'Approve after tweaks') + '"' + (busy ? ' disabled' : '') + '>' + RI.down + '</button>' + menu + '</div>';
