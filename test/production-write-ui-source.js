@@ -176,7 +176,7 @@ ok(context._prodCanWrite(peerRow, 'status') === false
   && /not assigned to you/.test(context._prodWriteGateText(peerRow, 'status'))
   && context._prodCanWrite(peerRow, 'comment') === true,
 'creative status is assignee-bound in the UI while comment stays same-team-wide');
-const ALL_STATUSES = ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval',
+const ALL_STATUSES = ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review',
   'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted',
   'canceled', 'duplicate'];
 ok(JSON.stringify(context._prodCreativeNextStatuses({ sourceStatus: 'in_progress' }).slice().sort()) === JSON.stringify(ALL_STATUSES.slice().sort())
