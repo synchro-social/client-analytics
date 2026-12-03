@@ -227,7 +227,7 @@ import {
                 // Alfred Review is offered only where the switch (alfred_review_staff) names this person.
                 const statusOrder = (role === 'creative'
                     ? PROD_STATUS_ORDER.filter(key => creativeAllowed.has(key))
-                    : PROD_STATUS_ORDER).filter(key => key !== 'alfred' || svAlfredReviewOn());
+                    : PROD_STATUS_ORDER).filter(key => key !== 'alfred' || svAlfredReviewOn()).filter(key => !(key === 'kasper' && role === 'smm' && svAlfredReviewOn()));   // an SMM cannot skip Alfred
                 const smmGate = (ids || []).map(_prodIssue).filter(Boolean)
                     .map(_prodSmmArtifactGate).find(gate => !gate.ok);
                 return {
