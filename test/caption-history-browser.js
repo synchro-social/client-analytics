@@ -3,7 +3,7 @@
  * Caption history in a real browser, fully offline (every backend answer is local). Session Versions, 2026-10-23.
  *   NO SWITCH    Since 2026-10-29 (session Permafive) every signed-in staff member has it: the old caption_history_staff
  *                row missing, naming someone else or malformed changes nothing. The icon shows only on a card whose
- *                caption has changed (the index answer), just below the regenerate icon; never on a card that has not
+ *                caption has changed (the index answer), just right of the regenerate icon; never on a card that has not
  *                changed. Before the migration (available:false) no icon shows.
  *   THE POP-UP   The approved design (option C): one step per version, oldest on the left, newest marked Now and
  *                chosen; every icon centred on the line that joins them; the kind of change above the caption, with no
@@ -146,7 +146,7 @@ async function shot(page, name) {
 }
 async function waitFor(fn, ms) { const end = Date.now() + (ms || 15000); while (Date.now() < end) { if (await fn()) return true; await sleep(150); } return false; }
 const histBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-hist-open`;
-const redoBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)`;
+const redoBtn = pid => `.cal-card[data-pid="${pid}"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open):not(.cal-altcap-add)`;
 const capSel = pid => `.cal-card[data-pid="${pid}"] textarea[data-fld="caption"]`;
 const captionOf = (page, pid) => page.evaluate(s => (document.querySelector(s) || {}).value || '', capSel(pid));
 const modalText = page => page.evaluate(() => (document.querySelector('#calPromptModal') || {}).innerText || '');
@@ -188,8 +188,9 @@ async function run(browser, origin, label, device, theme) {
     return { phone: document.documentElement.classList.contains('sv-staff-phone'), title: a.getAttribute('title'), aria: a.getAttribute('aria-label'), below: ra.top >= rb.bottom - 1, sameColumn: Math.abs(ra.right - rb.right) <= 1, rightOf: ra.left >= rb.right - 1, sameRow: Math.abs(ra.top - rb.top) <= 1, w: Math.round(ra.width), h: Math.round(ra.height) };
   }, [histBtn('h1'), redoBtn('h1')]);
   expect(ico.title === 'Caption history' && ico.aria === 'Caption history', `${tag}: the icon is labelled "Caption history"`);
-  if (ico.phone) expect(ico.rightOf && ico.sameRow && ico.w >= 44 && ico.h >= 44, `${tag}: on the staff phone it follows the regenerate icon in the row under the box, big enough to tap (${JSON.stringify(ico)})`);
-  else expect(ico.below && ico.sameColumn, `${tag}: it sits just below the regenerate icon (${JSON.stringify(ico)})`);
+  if (ico.phone) expect(ico.rightOf && ico.sameRow && ico.w >= 44 && ico.h >= 44, `${tag}: on the staff phone it follows the regenerate icon in the icon row above the box, big enough to tap (${JSON.stringify(ico)})`);
+  // One row of icons along the top of the caption box (owner, 2026-12-03): history sits just right of regenerate.
+  else expect(ico.rightOf && ico.sameRow, `${tag}: it sits just right of the regenerate icon, on the same row (${JSON.stringify(ico)})`);
   if (!ico.phone) await page.evaluate(id => document.querySelector(`.cal-card[data-pid="${id}"] .cal-capblock`).scrollIntoView({ block: 'center' }), 'h1');
   await shot(page, `icon-${tag}`);
 

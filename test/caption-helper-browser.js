@@ -188,9 +188,9 @@ async function run(browser, origin, label, device, theme) {
   // THE ICON: a small regenerate icon (circular arrows) in the top right corner of the caption box, with a tooltip
   // The regenerate icon only: the caption history icon below it shares its look (class cal-cap-redo-open) and shows for
   // every signed-in staff member once the caption has changed (no switch since 2026-10-29).
-  const redoBtn = '.cal-card[data-pid="v1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)';
+  const redoBtn = '.cal-card[data-pid="v1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open):not(.cal-altcap-add)';
   expect(await page.locator(redoBtn).count() === 1 && await page.locator('.cal-card[data-pid="v1"] .cal-cap-tabs .cal-cap-redo-open').count() === 0,
-    `${tag}: the regenerate icon is inside the caption box, not on the + Alt caption row`);
+    `${tag}: the regenerate icon is inside the caption box, not on the caption tabs row`);
   const ico = await page.evaluate(sel => {
     const b = document.querySelector(sel);
     return { title: b.getAttribute('title'), aria: b.getAttribute('aria-label'), text: b.textContent.trim(), paths: b.querySelectorAll('svg path').length };
@@ -202,15 +202,16 @@ async function run(browser, origin, label, device, theme) {
     const wrap = b.closest('.cal-cap-wrap'), w = wrap.getBoundingClientRect();
     const ta = wrap.querySelector('textarea'), cs = getComputedStyle(ta), tr = ta.getBoundingClientRect();
     const textRight = tr.right - parseFloat(cs.paddingRight);
-    return { phone: document.documentElement.classList.contains('sv-staff-phone'), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top - w.top), right: Math.round(w.right - r.right), clearOfText: textRight <= r.left + 1, belowBox: r.top >= tr.bottom - 1, inCard: r.right <= document.querySelector('.cal-card[data-pid="v1"]').getBoundingClientRect().right + 1 };
+    return { phone: document.documentElement.classList.contains('sv-staff-phone'), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top - w.top), right: Math.round(w.right - r.right), clearOfText: textRight <= r.left + 1, left: Math.round(r.left - w.left), aboveText: r.bottom <= tr.top + parseFloat(cs.paddingTop) + 1, aboveBox: r.bottom <= tr.top + 1, inCard: r.right <= document.querySelector('.cal-card[data-pid="v1"]').getBoundingClientRect().right + 1 };
   }, redoBtn);
   const minSize = device.hasTouch ? 40 : 22;
-  // On the staff phone layout the caption's actions sit in a row under the box and no control may sit on another
-  // (qa/staff-phone-rules-browser.js), so there the icon ends that row instead of covering the box's corner.
-  if (lay.phone) expect(lay.belowBox && lay.inCard && lay.w >= 44 && lay.h >= 44,
-    `${tag}: on a phone it ends the action row under the caption box, off the box, big enough to tap (${JSON.stringify(lay)})`);
-  else expect(lay.top <= 10 && lay.right <= 10 && lay.clearOfText && lay.inCard && lay.w >= minSize && lay.h >= minSize,
-    `${tag}: it sits in the top right corner of the caption box, clear of the caption text, big enough to tap (${JSON.stringify(lay)})`);
+  // The caption icons are one row along the top of the box (owner, 2026-12-03), so a card is the same height whatever
+  // icons it has. On the staff phone layout no control may sit on another (qa/staff-phone-rules-browser.js), so there
+  // the row sits on its own line just above the box.
+  if (lay.phone) expect(lay.aboveBox && lay.inCard && lay.w >= 44 && lay.h >= 44,
+    `${tag}: on a phone it starts the icon row above the caption box, off the box, big enough to tap (${JSON.stringify(lay)})`);
+  else expect(lay.top <= 10 && lay.left <= 10 && lay.aboveText && lay.inCard && lay.w >= minSize && lay.h >= minSize,
+    `${tag}: it starts the icon row in the top left corner of the caption box, above the caption text, big enough to tap (${JSON.stringify(lay)})`);
   await shot(page, `icon-${tag}`, 'v1');
   expect(await page.locator('.cal-cap-tx').count() === 0, `${tag}: there is no separate Transcript button`);
 
@@ -274,9 +275,19 @@ async function run(browser, origin, label, device, theme) {
   await shot(page, `kept-${tag}`, 'v1');
 
   // A hand-written caption gets the Redo button too, and no titles
-  expect(await page.locator('.cal-card[data-pid="w1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open)').count() === 1 && await page.locator(panel('w1')).count() === 0
-    && await page.locator('.cal-card[data-pid="w1"] .cal-cap-tools button').count() === 2, `${tag}: a caption somebody wrote has the regenerate icon and the copy icon, and the panel an older version left on it is gone`);
-  expect(await page.locator('.cal-card[data-pid="v2"] .cal-cap-tools').count() === 0 && await page.locator(panel('v2')).count() === 0, `${tag}: a card with no caption has no Redo button and no panel`);
+  expect(await page.locator('.cal-card[data-pid="w1"] .cal-cap-wrap[data-capwrap="main"] .cal-cap-redo-open:not(.cal-cap-hist-open):not(.cal-cap-copy-open):not(.cal-altcap-add)').count() === 1 && await page.locator(panel('w1')).count() === 0
+    && await page.locator('.cal-card[data-pid="w1"] .cal-cap-tools button').count() === 3
+    && await page.locator('.cal-card[data-pid="w1"] .cal-cap-tools .cal-altcap-add').count() === 1, `${tag}: a caption somebody wrote has the regenerate, alternate caption and copy icons, and the panel an older version left on it is gone`);
+  expect(await page.locator('.cal-card[data-pid="v2"] .cal-cap-tools :is(.cal-cap-copy-open, .cal-cap-hist-open)').count() === 0
+    && await page.locator('.cal-card[data-pid="v2"] .cal-cap-tools .cal-cap-redo-open:not(.cal-altcap-add)').count() === 0
+    && await page.locator(panel('v2')).count() === 0, `${tag}: a card with no caption has no Redo or copy button and no panel`);
+  // Every card is the same height whatever caption icons it has (owner, 2026-12-03): the icons are one row along the
+  // top of the box, so a card with three icons is no taller than one with one.
+  {
+    const h = await page.evaluate(() => ['v1', 'w1'].map(id => { const w = document.querySelector('.cal-card[data-pid="' + id + '"] .cal-cap-wrap[data-capwrap="main"] textarea'); return w ? Math.round(w.getBoundingClientRect().height) : -1; }));
+    const n = await page.evaluate(() => ['v1', 'w1'].map(id => document.querySelectorAll('.cal-card[data-pid="' + id + '"] .cal-cap-tools button').length));
+    expect(h[0] > 0 && h[0] === h[1], `${tag}: two caption boxes with ${n[0]} and ${n[1]} icons are the same height (${h.join(', ')})`);
+  }
   // The copy icon puts the caption as it reads now on the clipboard.
   {
     const want = await captionOf(page, 'w1');

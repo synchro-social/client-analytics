@@ -2611,14 +2611,18 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const hist = _calCapHistIconOn(p);
         // A copy icon sits below those two whenever the caption has text.
         const copy = !!String(p.caption || '').trim();
-        if (!redo && !hist && !copy) return '';
+        // The alternate caption icon (no second caption yet) is the third icon in the row; it replaces the old "+ Alt caption" pill.
+        const alt = !_isClientLink && !_calIsBlankId(p.id) && !String(p.caption_alt || '').trim() && !_calAltCapDraftPlat.has(p.id);
+        if (!redo && !hist && !copy && !alt) return '';
         const ea = _calEscAttr(p.id);
         const label = 'Regenerate with a note';
         return '<span class="cal-cap-tools" data-captools="' + ea + '">' +
             (redo ? '<button type="button" class="cal-cap-redo-open" title="' + label + '" aria-label="' + label + '" onclick="event.stopPropagation();_calOpenRedoPopup(\'' + ea + '\')">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 8a5.4 5.4 0 1 1-1.7-3.9"/><path d="M13.6 2.2v3.2h-3.2"/></svg></button>' : '') +
             (hist ? '<button type="button" class="cal-cap-redo-open cal-cap-hist-open" title="Caption history" aria-label="Caption history" onclick="event.stopPropagation();_calOpenCaptionHistory(\'' + ea + '\')">' + CAL_CAPH_ICONS.history + '</button>' : '') +
-            (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open" title="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
+            (alt ? '<button type="button" class="cal-cap-redo-open cal-altcap-add" title="Add an alternate caption for another platform. It is approved together with the main one." aria-label="Add alternate caption" onclick="event.stopPropagation();_calCapTabAddMenu(event,\'' + ea + '\',this)">' +
+            '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="2.6"/><path d="M8 4.8v6.4M4.8 8h6.4"/></svg></button>' : '') +
+            (copy ? '<button type="button" class="cal-cap-redo-open cal-cap-copy-open cal-cap-copy-end" title="Copy caption" aria-label="Copy caption" onclick="event.stopPropagation();_calCopyCaption(\'' + ea + '\',this)">' +
             '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>' : '') +
             '</span>';
     }
