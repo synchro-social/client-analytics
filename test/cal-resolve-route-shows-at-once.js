@@ -47,14 +47,17 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.equal(ok.s.doneShown[0], true, 'the note shows done at once');
   assert.deepEqual(ok.s.statusShown, ['Kasper Approval'], 'the card shows Kasper Approval at once');
   assert.deepEqual(ok.s.order, ['resolve'], 'the status is not saved before the resolve answers');
+  assert.equal(ok.post._calCommentActionBusy, true, 'the note buttons are held while the saves run');
   ok.s.release(); await run;
   assert.deepEqual(ok.s.order, ['resolve', 'status', 'save'], 'same order as before: resolve, status, save');
+  assert.equal(ok.post._calCommentActionBusy, false, 'and released when they answer');
 
   const no = world(null);
   no.ctx._calResolveLastTweak('card-1', 'video', 'pc_1');
   const run2 = no.s.opts.onChoose('kasper', ['pc_1']);
   no.s.release(); await run2;
   assert.deepEqual(no.s.order, ['resolve'], 'a refused resolve moves no status');
+  assert.equal(no.post._calCommentActionBusy, false, 'a refusal releases the note buttons');
   assert.equal(no.s.statusShown[no.s.statusShown.length - 1], 'stored', 'and the stored status is shown again');
   assert.equal(no.s.doneShown[no.s.doneShown.length - 1], false, 'and the note shows open again');
   console.log('resolve route shows at once checks passed');

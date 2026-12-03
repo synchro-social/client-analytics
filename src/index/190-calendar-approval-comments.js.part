@@ -4190,6 +4190,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 const chosen = (ids && ids.length) ? ids : [rootId];
                 const canonicalGate = _prodCanonicalCommentGate(post, comp);
                 if (canonicalGate.linked) {
+                    // Hold this card's note buttons until the saves answer, as Mark done does: the note already
+                    // shows done, and a Reopen click now would act on the stored (still open) note.
+                    if (post._calCommentActionBusy) return;
+                    post._calCommentActionBusy = true;
                     /* Show the result at once (owner, 3 Dec 2026): the notes read as done and the card shows the
                        status just picked, while the saves below run in the same order as before (resolve first,
                        then the status). Display only: a refused save puts the old state back on screen. */
@@ -4201,6 +4205,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                     _calCaptureModalDrafts();
                     _calRenderCommentsModal();
                     const undoShown = () => {
+                        post._calCommentActionBusy = false;
                         if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
                         _calUpdateCardStatusDisplay(pid);
                         _calRefreshCommentsBtn(pid);
@@ -4224,8 +4229,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                     _calResolveTweaksDone(post, comp, chosen);
                 }
                 if (destPick !== 'stay') _calApplyAutoStatus(pid, 'smm_resolved_last', comp, destPick);
-                if (canonicalGate.linked) await _writeUiPersistCanonicalCommentProjection('calendar', post, comp);
-                else _calWatchNoteSave(pid);
+                if (canonicalGate.linked) {
+                    try { await _writeUiPersistCanonicalCommentProjection('calendar', post, comp); }
+                    finally { post._calCommentActionBusy = false; }
+                } else _calWatchNoteSave(pid);
                 _calRefreshCommentsBtn(pid);
                 _calUpdateCardStatusDisplay(pid);
                 _calCaptureModalDrafts();
@@ -4305,6 +4312,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const post = calState.posts.find(p => p.id === pid);
         if (!post || !comp || !nextSub) return;
         if (post.status === 'Posted' || post.status === 'Scheduled' || svTrialRouted(post)) return;
+        // Same refusals as _calApplyAutoStatus: never show a status the save will not apply.
+        if (post[comp + '_status'] === nextSub || _calReviewBlockReason(post, comp, nextSub)) return;
+        if ((comp === 'video' || comp === 'graphic') && !_calCompLinked(post, comp) && _writeUiUnlinkedStatusRefused(comp)) return;
         const preview = Object.assign({}, post, { [comp + '_status']: nextSub });
         const overall = computeOverallStatus(preview);
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
