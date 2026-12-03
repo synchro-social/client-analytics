@@ -639,6 +639,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             _syncviewInvalidClientLinkScreen();
             return;
         }
+        if (page !== 'leads') document.body.classList.remove('crm-ads-bare'); // the Leads Ads tab hides the SyncView bar; every other page shows it
         _syncviewNextNavEpoch(); // Phase D: tell a still-loading boot router that someone has moved on.
         try { window.svMessagesNavHook?.(page); } catch (e) {} // Messages remembers where the person was, before anything is torn down.
         if (page === 'brief') page = 'home';

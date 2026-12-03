@@ -611,16 +611,42 @@ async function syncIclosed(db: SupabaseClient) {
   return { ok: true, added, failed };
 }
 
+// iClosed's contact list (GET only): exact first and last name and the day each contact was created.
+async function iclosedContacts() {
+  const out: Record<string, { firstName: string; lastName: string; createdAt: string }> = {};
+  const key = Deno.env.get("ICLOSED_API");
+  if (!key) return out;
+  try {
+    for (let page = 0; page < 30; page++) {
+      const r = await fetch("https://public.api.iclosed.io/v1/contacts?limit=100&page=" + page, { headers: { Authorization: "Bearer " + key } });
+      if (!r.ok) break;
+      const d = await r.json().catch(() => null);
+      const list = d && d.data && Array.isArray(d.data.contacts) ? d.data.contacts : [];
+      for (const c of list) if (c && c.email) out[String(c.email).trim().toLowerCase()] = { firstName: String(c.firstName || "").trim(), lastName: String(c.lastName || "").trim(), createdAt: String(c.createdAt || "") };
+      if (list.length < 100) break;
+    }
+  } catch { /* the page still works from what we stored */ }
+  return out;
+}
+
 async function adsView(db: SupabaseClient) {
   const sync = await syncIclosed(db);
-  const events = (must(await db.from("crm_events").select("person_id,occurred_at,detail").like("detail->>idempotency_key", SYNC_KEY_PREFIX + "%").limit(5000)) || []) as any[];
+  const iclosedEvents = (must(await db.from("crm_events").select("person_id").like("detail->>idempotency_key", SYNC_KEY_PREFIX + "%").limit(5000)) || []) as any[];
   const adPeople = (must(await db.from("crm_people").select(PERSON_COLUMNS).eq("lead_type", "ad_lead").order("created_at", { ascending: false }).limit(LIST_MAX)) || []) as any[];
   const seen = new Set(adPeople.map(p => p.id));
-  const missing = Array.from(new Set(events.map(e => e.person_id))).filter(id => !seen.has(id));
+  const missing = Array.from(new Set(iclosedEvents.map(e => e.person_id))).filter(id => !seen.has(id));
   const extra = missing.length ? ((must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", missing.slice(0, 500))) || []) as any[]) : [];
   const people = adPeople.concat(extra);
-  console.log(JSON.stringify({ fn: "crm-leads", action: "ads", people: people.length, sync }));
-  return json({ ok: true, rows: tabRows(people, events), sync: sync.ok ? { added: sync.added, failed: sync.failed } : { error: sync.error } });
+  // Every event of these people (form started, booked, cancelled, emails), a few people at a time so no read hits the row cap.
+  const events: any[] = [];
+  for (let i = 0; i < people.length; i += 25) {
+    const ids = people.slice(i, i + 25).map(p => p.id);
+    events.push(...((must(await db.from("crm_events").select("person_id,kind,occurred_at,detail").in("person_id", ids).order("occurred_at", { ascending: true }).limit(5000)) || []) as any[]));
+  }
+  const sources = (must(await db.from("crm_sources").select("id,name").limit(1000)) || []) as any[];
+  const contacts = await iclosedContacts();
+  console.log(JSON.stringify({ fn: "crm-leads", action: "ads", people: people.length, events: events.length, sync }));
+  return json({ ok: true, rows: tabRows(people, events, sources, contacts), sync: sync.ok ? { added: sync.added, failed: sync.failed } : { error: sync.error } });
 }
 
 Deno.serve(async (req: Request) => {
