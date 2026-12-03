@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { memberForPass, passFrom, PASS_HEADER, SIGN_IN_NEEDED } from "./signin.mjs";
 
 const BUCKET = "cloud-edit-footage";
 const MAX_BUCKET_BYTES = 20 * 1024 * 1024 * 1024; // refuse new uploads above 20 GB
@@ -13,7 +14,12 @@ const sb = createClient(
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), {
     status,
-    headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+    headers: {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": `content-type, ${PASS_HEADER}`,
+      "access-control-allow-methods": "POST, OPTIONS",
+    },
   });
 
 async function bucketBytes(): Promise<number> {
@@ -26,7 +32,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return json({});
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   let b: any;
-  try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+  let badJson = false;
+  try { b = await req.json(); } catch { badJson = true; }
+  // Every action needs a signed-in teammate; nothing else is revealed before this.
+  try {
+    if (!(await memberForPass(sb, passFrom(req.headers, badJson ? null : b)))) return json(SIGN_IN_NEEDED, 401);
+  } catch {
+    return json(SIGN_IN_NEEDED, 401);
+  }
+  if (badJson) return json({ error: "bad json" }, 400);
   try {
     if (b.action === "new_job") {
       const job = (b.client ? String(b.client).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) : "job") +
