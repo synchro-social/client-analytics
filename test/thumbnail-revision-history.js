@@ -100,7 +100,12 @@ ok(/waitUntil\(scanGraphicTweakResolution\(\{[\s\S]*surface: "samples"[\s\S]*sou
   'sample-review-upsert must scan the card when graphic tweaks resolve');
 
 ok(/thumbnail-revision-scan/.test(SCAN) && /THUMBNAIL_REVISION_SCAN_KEY/.test(SCAN)
-  && /x-syncview-scheduler-signature/.test(SCAN) && /if \(!key\)/.test(SCAN),
+  && /x-syncview-scheduler-signature/.test(SCAN)
+  // Two accepted keys, both fail closed: an unset function secret never matches,
+  // and the Vault check counts only an explicit true with no error.
+  && /let authorized = !!key && !!given && timingSafeEqual\(given, key\)/.test(SCAN)
+  && /rpc\("thumbnail_revision_scan_key_ok"/.test(SCAN) && /authorized = !keyError && keyOk === true/.test(SCAN)
+  && /if \(!authorized\) return json\(\{ ok: false, error: "unauthorized" \}, 401\)/.test(SCAN),
   'scan function must require the dedicated scheduler signature');
 ok(/\[functions\.thumbnail-revision-scan\]\s*verify_jwt = false/.test(CFG),
   'scan function config missing');
