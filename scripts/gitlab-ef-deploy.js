@@ -35,13 +35,16 @@ const REQUEST_FILE = path.join(ROOT, '.gitlab', 'deploy-functions.txt');
 // attestation still run; the automatic job keeps refusing them). production-write: owner go, 30 Nov 2026,
 // for graphic "Not assigned". The sealed backup step is skipped; the previous source stays in git.
 const MANUAL_SECTION4_ALLOWED = Object.freeze(['production-write']);
+// Functions whose PRECONDITIONS safeguard is not ported but that the owner has allowed the MANUAL job to
+// deploy (the automatic job keeps refusing them). production-comments: owner go, 3 Dec 2026.
+const MANUAL_PRECONDITION_ALLOWED = Object.freeze(['production-comments']);
 function refusal(slug, mode) {
   if (MANUAL_ONLY[slug]) return MANUAL_ONLY[slug];
   if (F27_LANE.includes(slug) && mode === 'manual' && MANUAL_SECTION4_ALLOWED.includes(slug)) return null;
   if (F27_LANE.includes(slug)) {
     return 'SECTION 4: needs the sealed-bundle lane (capture, seal, store, verify before deploy), which is not ported to GitLab. Not deployed.';
   }
-  if (PRECONDITIONS[slug]) {
+  if (PRECONDITIONS[slug] && !(mode === 'manual' && MANUAL_PRECONDITION_ALLOWED.includes(slug))) {
     return `SAFEGUARD NOT PORTED: its deploy needs the ${PRECONDITIONS[slug].join(', ')} check, which this interim lane does not run. Not deployed.`;
   }
   return null;
