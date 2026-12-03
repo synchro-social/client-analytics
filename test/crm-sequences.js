@@ -167,8 +167,11 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/sender\.length >= 24/.test(ef) && /timingSafeEqual\(given, sender\)/.test(ef) && /timingSafeEqual\(bearer, service\)/.test(ef), 'server key compared in constant time, short keys refused');
   ok(/const dryRun = body\.dry_run !== false/.test(ef), 'due is a dry run unless asked otherwise');
   // The only fetch allowed is the server-key probe to this project's own database.
+  // Since 2 Dec 2026 the Ads tab also READS iClosed bookings (GET only, no body); that is the one other fetch allowed.
   const fetches = ef.match(/fetch\([^,]*/g) || [];
-  ok(fetches.length === 1 && /\/rest\/v1\/rpc\/b4_service_role_probe/.test(fetches[0]) && !/twilio|sendgrid|smtp|gmail\.googleapis/i.test(ef), 'the function never sends anything (its one fetch is the key probe)');
+  const probe = fetches.filter(f => /\/rest\/v1\/rpc\/b4_service_role_probe/.test(f));
+  const iclosedRead = fetches.filter(f => /public\.api\.iclosed\.io\/v1\/eventCalls/.test(f));
+  ok(fetches.length === 2 && probe.length === 1 && iclosedRead.length === 1 && !/method:\s*["'](?:POST|PUT|PATCH|DELETE)/i.test(ef.slice(ef.indexOf('public.api.iclosed.io'), ef.indexOf('public.api.iclosed.io') + 300)) && !/twilio|sendgrid|smtp|gmail\.googleapis/i.test(ef), 'the function never sends anything (its fetches are the key probe and a read-only iClosed list)');
   ok(/if \(role !== "admin"\) return json\(\{ ok: false, error: "admin_only" \}, 403\)/.test(ef), 'only an admin approves a step');
   ok(/rpc\("crm_step_new_version"/.test(ef) && /rpc\("crm_enrolment_apply"/.test(ef) && /rpc\("crm_enrol"/.test(ef), 'enrolment and step changes go through the transactional functions');
   ok(/key", "no_show"/.test(ef) && /outcome === "showed" \? "call1_done" : "no_show"/.test(ef), 'call outcome moves the stage and enrols a no-show');
