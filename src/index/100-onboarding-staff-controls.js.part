@@ -322,6 +322,11 @@ import {
       if(bl) bl.style.display=(r&&r.value==='own')?'block':'none';
     }
 
+    function _obFilmSync(){
+      const r=document.querySelector('input[name="film_location"]:checked');
+      const fo=document.getElementById('obFilmOther');
+      if(fo) fo.style.display=(r&&r.value==='other')?'block':'none';
+    }
     function _obBroll(){ return _obField({ id:'broll', label:'B-roll', help:'Extra footage laid over your talking. Pick one.', type:'radio', options:OB_BROLL_OPTS }); }
 
     // AI "which look" — multiselect chips, each with an ⓘ that opens an example frame.
@@ -403,20 +408,19 @@ import {
           _obField({id:'email', label:'Email', type:'email', required:true}),
           _obField({id:'phone', label:'Phone', type:'tel', required:true}),
           _obField({id:'comms_people', label:'Anyone else we should keep in the loop?', help:'Name + email.', type:'textarea', rows:2}),
-          _obField({id:'accounting_contact', label:'Billing contact', help:'Who we send invoices to.', type:'text'}),
         ]},
-        { id:'s2', n:'2', c:'var(--sv-misc-6f78e2)', title:'Your brand & audience', fields:[
-          _obField({id:'brand_guidelines', label:'Brand guidelines link', help:'Logos, colours, fonts — if you have them.', type:'url', placeholder:'https://…'}),
+        { id:'s2', n:'2', c:'var(--sv-misc-6f78e2)', title:'Your audience', fields:[
           _obField({id:'ideal_customer', label:'Who is your IDEAL target customer?', help:'The more detail, the better.', type:'textarea', required:true}),
           _obField({id:'pain_points', label:'What are the PAIN points of the customers you help?', help:'The more detail, the better.', type:'textarea', required:true}),
           _obField({id:'desired_outcomes', label:'What are the DESIRED OUTCOMES of the customers you help?', help:'The more detail, the better.', type:'textarea', required:true}),
           _obField({id:'process', label:'What is your PROCESS for helping clients get from where they are to where they want to go?', help:'The more detail, the better.', type:'textarea', required:true}),
-          _obField({id:'brand_colours_fonts', label:'Your brand colours and fonts (optional)', help:'Names or colour codes, if you know them.', type:'text'}),
-          _obField({id:'rebrand_planned', label:'Is a rebrand coming in the next 6 months? (optional)', help:'If yes, tell us roughly when so we do not build your look twice.', type:'text', placeholder:'No, or Yes, around…'}),
-          _obField({id:'brand_feel', label:'3 words you want people to feel when they land on your page (optional)', type:'text'}),
-          _obField({id:'brand_look_refs', label:'Pages or brands whose look you love (optional)', help:'Instagram accounts, a Pinterest board, websites.', type:'textarea', rows:2, placeholder:'Paste any links…'}),
         ]},
         { id:'s3', n:'3', c:'var(--sv-misc-8a6fe0)', title:'Style', intro:'Tell us the direction you want for your videos. None of this is locked in — it just points us the right way, and we fine-tune everything (fonts, colours, music, the lot) together as we go.', fields:[
+          _obSubgroup('Your brand (all optional)', 'var(--sv-bg-c46fc6)', [
+            _obField({id:'brand_guidelines', label:'Brand guidelines link (optional)', help:'Logos, colours, fonts — if you have them.', type:'url', placeholder:'https://…'}),
+            _obField({id:'brand_colours_fonts', label:'Your brand colours and fonts (optional)', help:'Names or colour codes, if you know them.', type:'text'}),
+            _obField({id:'brand_look_refs', label:'Pages or brands whose look you love (optional)', help:'Instagram accounts, a Pinterest board, websites.', type:'textarea', rows:2, placeholder:'Paste any links…'}),
+          ]),
           _obCreators(),
           _obSubgroup('Video', 'var(--sv-bg-6f8be8)', [
             _obSubtitles(),
@@ -454,7 +458,8 @@ import {
         ]},
         { id:'s5b', n:'5', c:'var(--sv-misc-b65fce)', title:'Where you film', intro:'Optional.', fields:[
           _obField({id:'film_location', label:'Where will you film? (optional)', type:'radio', options:[['home','Home'],['office','Office'],['studio','Studio'],['clinic','Clinic'],['other','Other']]}),
-          _obField({id:'film_space_video', label:'A short phone video walking through the spaces you could film in (optional)', help:'Please film it at the time of day you usually shoot.', type:'url', placeholder:'https://…', driveNote:true}),
+          '<div class="ob-q" id="obFilmOther" data-ob-q="film_location_other" style="display:none"><label class="ob-label">Where would you like to film?</label><input class="ob-input" type="text" data-ob="film_location_other" placeholder="Tell us where…"></div>',
+          _obField({id:'film_space_photos', label:'Photos of the spaces you could film in (optional)', help:'A link to a few photos, taken at the time of day you usually shoot.', type:'url', placeholder:'https://…', driveNote:true}),
         ]},
         { id:'s5c', n:'5', c:'var(--sv-misc-b65fce)', title:'AI images of you', intro:'Optional.', fields:[
           _obField({id:'ai_images_permission', label:'Can we make AI images of you for thumbnails, carousels and B-roll? (optional)', help:'If you say no, we only use your real photos.', type:'radio', options:[['yes','Yes'],['review','Yes, but show me each one first'],['no','No']]}),
@@ -561,6 +566,7 @@ import {
         if(t.name==='ai_content_style'){ _obTogglePodcast(); }
         if(t.name==='subtitle_pick'){ _obPickSubtitle(t); }
         if(t.name==='broll'){ _obBrollSync(); }
+        if(t.name==='film_location'){ _obFilmSync(); }
         if(t.getAttribute && t.getAttribute('data-ob-toggle')==='thumbnail_highlight'){ _obThumbSync(); }
         if(t.getAttribute && t.getAttribute('data-ob-toggle')==='thumbnail_build'){ _obThumbBuildSync(); }
         // Exclusive option: picking it clears the rest; picking anything else clears it.
@@ -847,7 +853,7 @@ import {
       form.querySelectorAll('[data-ob-multi]').forEach(g=>{ const arr=d[g.getAttribute('data-ob-multi')]; if(Array.isArray(arr)) arr.forEach(v=>{ const i=g.querySelector('input[value="'+v+'"]'); if(i) i.checked=true; }); });
       form.querySelectorAll('[data-ob-toggle]').forEach(t=>{ if(d[t.getAttribute('data-ob-toggle')]) t.checked=true; });
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
-      _obStyleSel(); _obBrollSync(); _obThumbSync(); _obThumbBuildSync();
+      _obStyleSel(); _obBrollSync(); _obFilmSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
       if((d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
         form.insertAdjacentHTML('afterbegin','<div class="ob-info-panel" id="obRestored">We restored the answers you had already typed. Nothing was lost.</div>');
