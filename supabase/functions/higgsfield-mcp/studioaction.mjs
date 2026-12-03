@@ -145,12 +145,12 @@ export const STUDIO_ACTIONS = {
   },
   frame_plan: {
     does: "Frame.io upload plan, read only: finds the client's folder (CLIENTS > 2026 > the newest month folder holding it, or the month you name), says what is in it and which files in your list have the same name as an old file (stack candidates). Only on Sidney's and Kasper's own links, never the shared team link.",
-    args: { client: "the client's name (required)", month: "a month number or name, e.g. 11 or November (optional; default newest month that has the client)", files: "[{name, size}] to check against old files (optional)" },
+    args: { client: "the client's name (required)", month: "a month number or name, e.g. 11 or November (optional; default newest month that has the client)", files: "[{name, size}] to check against old files (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
     run: (deps, args) => framePlan(deps.frameWrite(), args),
   },
   frame_upload: {
-    does: "Upload finished videos to a client's Frame.io folder. Without go it shows the plan card (exact folder, exact files, the stack question) and changes nothing. With go: true (only after the person said go) it makes the client folder if missing and one Frame.io file per video, and returns one-time upload addresses: the PC helper sends the bytes, the cloud never gets them. Never deletes, renames or overwrites. Only on Sidney's and Kasper's own links, never the shared team link.",
-    args: { client: "the client's name (required)", files: "[{name, size in bytes, type (optional)}] (required)", stack: "ask (default), yes (new file on top of the old same-name one) or no (separate files)", month: "month number or name (optional)", go: "true only after the person said go (optional)" },
+    does: "Upload finished videos to a client's Frame.io folder (or, with trial_of, a video's trial versions into Trials > Video N inside it). Without go it shows the plan card (exact folder, exact files, the stack question) and changes nothing. With go: true (only after the person said go) it makes the client folder if missing and one Frame.io file per video, and returns one-time upload addresses: the PC helper sends the bytes, the cloud never gets them. Never deletes, renames or overwrites. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { client: "the client's name (required)", files: "[{name, size in bytes, type (optional)}] (required)", stack: "ask (default), yes (new file on top of the old same-name one) or no (separate files)", month: "month number or name (optional)", go: "true only after the person said go (optional)", trial_of: "trial versions only: the source video's label, e.g. Video 1. Puts them in the client folder > Trials > that label (made if missing), next to the batch videos (optional)" },
     run: (deps, args) => frameUpload(deps.frameWrite(), args),
   },
   frame_version: {
@@ -160,7 +160,7 @@ export const STUDIO_ACTIONS = {
   },
   frame_finish: {
     does: "After uploading: checks every file in the client's folder is processed, then reuses (or, with share: true, makes) one share on the folder and returns Frame.io's SHORT link (f.io/...), never a per-file link. Does not write to SyncView. Only on Sidney's and Kasper's own links, never the shared team link.",
-    args: { client: "the client's name (required)", folder_id: "the client folder's id from frame_plan or frame_upload (required)", share: "true to make a share when there is none (optional)" },
+    args: { client: "the client's name (required)", folder_id: "the client folder's id from frame_plan or frame_upload (required)", share: "true to make a share when there is none (optional)", trial_of: "for a trial folder: its label, e.g. Video 1, and folder_id is that Trials subfolder (optional)" },
     run: (deps, args) => frameFinish(deps.frameWrite(), args),
   },
   make_music: {
