@@ -34,6 +34,8 @@ the GitLab project's `main`.
   Exception (owner go, 30 Nov 2026): the MANUAL job may deploy `production-write`
   (list it in `.gitlab/deploy-functions.txt`); the live-source gate and the attestation
   still run, the sealed backup does not, and the automatic job still refuses it.
+- Exception (owner go, 3 Dec 2026): the MANUAL job may deploy `production-comments` (list it in
+  `.gitlab/deploy-functions.txt`) without the Linear-exit SQL preflight; the automatic job still refuses it.
 - `linear-inbound`, `linear-outbound`: retired.
 - `client-token-verify`: deliberately manual.
 - `notify`, `production-comments`, `production-archive`, `client-onboarding`,
