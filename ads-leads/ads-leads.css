@@ -1,0 +1,87 @@
+/* Ads page (/ads-leads): its own page, no SyncView header. Light and dark follow the device. */
+/* no-hardcoded-colors: allow-start (this page has its own small skin, like the Hub) */
+:root { --bg:#f6f6f4; --card:#fff; --ink:#15151a; --mute:#6b6b76; --line:#e4e4e0; --hover:#f0f0ec; --accent:#7c3aed; --accent-ink:#fff;
+  --green:#15803d; --green-bg:#dcf5e3; --blue:#1d4ed8; --blue-bg:#e0e9ff; --amber:#a16207; --amber-bg:#fdf0cf; --red:#b91c1c; --red-bg:#fde4e4; --grey-bg:#ececea; --shadow:0 10px 40px rgba(0,0,0,.18); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0e0e11; --card:#17171c; --ink:#f2f2f5; --mute:#9a9aa6; --line:#2a2a32; --hover:#1f1f26; --accent:#a78bfa; --accent-ink:#14101f;
+    --green:#4ade80; --green-bg:#12301d; --blue:#8ab4ff; --blue-bg:#162448; --amber:#f5c451; --amber-bg:#3a2d0c; --red:#ff8a8a; --red-bg:#3d1717; --grey-bg:#26262d; --shadow:0 10px 40px rgba(0,0,0,.6); }
+}
+* { box-sizing:border-box }
+html, body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif }
+.al { min-height:100vh }
+.al-muted { color:var(--mute) }
+.al button, .al input { font:inherit; color:inherit }
+.al-top { display:flex; align-items:center; gap:14px; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:5 }
+.al-brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.05rem; letter-spacing:-.01em }
+.al-brand i { width:10px; height:10px; border-radius:50%; background:var(--accent); display:inline-block }
+.al-back { margin-left:auto; color:var(--mute); text-decoration:none; font-size:.88rem; padding:6px 12px; border-radius:999px; border:1px solid var(--line) }
+.al-back:hover { background:var(--hover); color:var(--ink) }
+.al-who { color:var(--mute); font-size:.85rem }
+.al-main { max-width:1280px; margin:0 auto; padding:28px 24px 80px }
+.al-main h1 { margin:0 0 4px; font-size:2rem; letter-spacing:-.03em }
+.al-sub { margin:0 0 22px; color:var(--mute); max-width:720px }
+.al-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin-bottom:16px }
+.al-chips { display:flex; flex-wrap:wrap; gap:6px }
+.al-chip { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:6px 13px; cursor:pointer; font-size:.88rem; display:inline-flex; gap:7px; align-items:center }
+.al-chip b { font-weight:600; color:var(--mute); font-size:.8rem }
+.al-chip:hover { background:var(--hover) }
+.al-chip.on { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+.al-chip.on b { color:inherit; opacity:.8 }
+.al-search { margin-left:auto; flex:0 1 280px; min-width:180px; border:1px solid var(--line); background:var(--card); border-radius:999px; padding:8px 14px; outline:none }
+.al-search:focus, .al-chip:focus-visible, .al-row:focus-visible, .al-x:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+.al-toggle { background:none; border:0; color:var(--mute); cursor:pointer; font-size:.85rem; text-decoration:underline; padding:0 4px }
+.al-card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.al-wrap { overflow-x:auto }
+table.al-t { width:100%; border-collapse:collapse; min-width:900px }
+.al-t th { text-align:left; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); font-weight:600; padding:12px 14px; border-bottom:1px solid var(--line); white-space:nowrap }
+.al-t td { padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top }
+.al-t tr:last-child td { border-bottom:0 }
+.al-row { cursor:pointer }
+.al-row:hover { background:var(--hover) }
+.al-name { font-weight:650 }
+.al-test { margin-left:6px; font-size:.7rem; color:var(--mute); border:1px solid var(--line); border-radius:6px; padding:1px 6px; vertical-align:middle }
+.al-email { color:var(--mute); font-size:.85rem; word-break:break-all }
+.al-ad { max-width:280px }
+.al-nowrap { white-space:nowrap }
+.al-none { color:var(--mute); font-style:italic }
+.al-pill { display:inline-block; border-radius:999px; padding:3px 10px; font-size:.78rem; font-weight:600; white-space:nowrap }
+.al-s-form_only { background:var(--grey-bg); color:var(--mute) }
+.al-s-booked, .al-s-rescheduled { background:var(--blue-bg); color:var(--blue) }
+.al-s-call_done { background:var(--amber-bg); color:var(--amber) }
+.al-s-won { background:var(--green-bg); color:var(--green) }
+.al-s-cancelled, .al-s-no_show { background:var(--red-bg); color:var(--red) }
+.al-empty { padding:50px 20px; text-align:center; color:var(--mute) }
+.al-err { background:var(--red-bg); color:var(--red); border-radius:10px; padding:12px 14px; margin:0 0 16px }
+.al-retry { margin-left:10px }
+.al-btn { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:7px 14px; cursor:pointer }
+.al-btn:hover { background:var(--hover) }
+/* panel */
+.al-veil { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:20 }
+.al-panel { position:fixed; top:0; right:0; bottom:0; width:min(520px,100%); background:var(--card); border-left:1px solid var(--line); box-shadow:var(--shadow); z-index:21; overflow-y:auto; padding:22px 24px 40px }
+.al-panel h2 { margin:0 0 6px; font-size:1.4rem; letter-spacing:-.02em; padding-right:40px }
+.al-x { position:absolute; top:16px; right:16px; border:1px solid var(--line); background:var(--card); border-radius:50%; width:34px; height:34px; cursor:pointer; font-size:1.1rem; line-height:1 }
+.al-x:hover { background:var(--hover) }
+.al-sec { margin-top:22px }
+.al-sec h3 { margin:0 0 8px; font-size:.72rem; letter-spacing:.07em; text-transform:uppercase; color:var(--mute) }
+.al-kv { display:grid; grid-template-columns:120px 1fr; gap:6px 12px; margin:0 }
+.al-kv dt { color:var(--mute) }
+.al-kv dd { margin:0; word-break:break-word }
+.al-qa dt { color:var(--mute); font-size:.85rem; margin-top:12px }
+.al-qa dd { margin:2px 0 0; font-weight:550 }
+.al-line { list-style:none; margin:0; padding:0 0 0 16px; border-left:2px solid var(--line) }
+.al-line li { position:relative; padding:0 0 14px 6px }
+.al-line li::before { content:""; position:absolute; left:-23px; top:6px; width:10px; height:10px; border-radius:50%; background:var(--accent) }
+.al-line time { display:block; color:var(--mute); font-size:.8rem }
+.al-panel a { color:var(--accent) }
+/* sign in */
+.al-gate { display:grid; place-items:center; min-height:100vh; padding:20px }
+.al-gatecard { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px; width:min(380px,100%); display:grid; gap:10px }
+.al-gatecard h1 { margin:0; font-size:1.5rem }
+.al-gatecard p { margin:0 0 6px; color:var(--mute) }
+.al-gatecard input { border:1px solid var(--line); background:var(--bg); border-radius:10px; padding:10px 12px }
+.al-gatecard .go { background:var(--accent); color:var(--accent-ink); border:0; border-radius:10px; padding:11px; font-weight:700; cursor:pointer; margin-top:6px }
+@media (max-width:720px) {
+  .al-top { padding:12px 16px } .al-main { padding:20px 14px 60px } .al-main h1 { font-size:1.6rem }
+  .al-search { flex-basis:100%; margin-left:0 }
+}
+/* no-hardcoded-colors: allow-end */

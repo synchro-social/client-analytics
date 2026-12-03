@@ -62,6 +62,7 @@ const PUBLISHED_DIRS = [
   'onboarding-audio',
   'onboarding-video',
   'start', // the public "start here" page for clients and videographers (2026-10-18)
+  'ads-leads', // the admin-only Ads page (everyone who came from an ad), its own page at /ads-leads (2026-12-03)
   'hub', // the admin-only Hub page (Ads and Projects), its own page at /hub (2026-11-24)
 ];
 // Addresses that must NOT answer on the live site. Each is a repository

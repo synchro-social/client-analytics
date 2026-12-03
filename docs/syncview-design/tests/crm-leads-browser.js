@@ -193,11 +193,17 @@ async function run(browser, origin, viewport) {
   expect(new URL(page.url()).pathname === '/leads', label + ': the address is /leads');
   const tiles = await page.locator('#crmHome .crm-home-tile .crm-tile-name').allInnerTexts();
   expect(tiles.join() === 'Today,Leads,Ads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Ads, Report and Automations (' + tiles.join() + ')');
-  await page.locator('#crmHome [data-crm-nav="ads"]').click();
-  await page.locator('#crmAds table').waitFor({ timeout: 5000 });
-  expect(await page.locator('#crmAds tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
-  await page.locator('#crmAds tbody button').first().click();
-  expect(await page.locator('#crmAds a[href="https://instagram.com/made.up"]').count() === 1 && (await page.locator('#crmAds dl').innerText()).includes('When do you want to start?'), label + ': clicking a name shows the answers and the Instagram link');
+  // Ads is its own page: its tile opens /ads-leads/, and its dot in the menu has a colour like the others.
+  const dot = id => page.evaluate(k => { const d = document.querySelector('#crmHome [data-crm-nav="' + k + '"], #crmTop [data-crm-nav="' + k + '"]'); return d ? getComputedStyle(d.querySelector('.crm-dot') || d).backgroundColor : ''; }, id);
+  expect(await dot('ads') !== '' && await dot('ads') !== 'rgba(0, 0, 0, 0)' && await dot('ads') !== await dot('today'), label + ': the Ads tile has its own colour (' + await dot('ads') + ')');
+  await page.route('**/ads-leads/', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Ads</title>' }));
+  await Promise.all([page.waitForURL(/\/ads-leads\/$/), page.locator('#crmHome [data-crm-nav="ads"]').click()]);
+  expect(true, label + ': Ads opens its own page at /ads-leads/');
+  await page.goto(origin + '/?sv_path=%2Fleads', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#crmHome .crm-home-tile', { timeout: 30000 });
+  await page.locator('#crmHome [data-crm-nav="pipeline"]').click();
+  await page.locator('#crmTop').waitFor({ timeout: 5000 });
+  expect(await dot('ads') !== '' && await dot('ads') !== 'rgba(0, 0, 0, 0)', label + ': the Ads tab in the top menu has a coloured dot (' + await dot('ads') + ')');
   await page.locator('#crmTop [data-crm-nav="home"]').click();
   await page.locator('#crmHome').waitFor({ timeout: 5000 });
   expect(await page.locator('#crmHome #crmSearch').count() === 1, label + ': the home page has the search bar');
