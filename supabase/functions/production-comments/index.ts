@@ -451,7 +451,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   });
 
   try {
+    const tStart = Date.now();
     const resolved = await resolvePrincipal(supabase, req);
+    const tPrincipal = Date.now();
     if ("status" in resolved) {
       return json({ ok: false, error: resolved.error }, resolved.status);
     }
@@ -463,6 +465,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (opened.budget === "rate_limited") {
       return json({ ok: false, error: "rate_limited", retry_after_seconds: 300 }, 429);
     }
+    const tOpen = Date.now();
     const target = opened.target;
     const targetAllowed = !!target && (
       principal.kind === "client"
@@ -487,6 +490,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ ok: false, error: "read_authorization_unavailable" }, 503);
     }
 
+    const tPage = Date.now();
     let totalQuery = supabase
       .from("production_comments")
       .select("id", { count: "exact", head: true })
@@ -534,6 +538,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       () => null,
     );
 
+    const tCount = Date.now();
+    // Step timing (3 Dec 2026, temporary): milliseconds only, no ids or names.
+    console.log(`pc-timing principal=${tPrincipal - tStart} open=${tOpen - tPrincipal} page=${tPage - tOpen} count=${tCount - tPage}`);
     const fetched = pageRows;
     const hasMore = fetched.length > limit;
     const comments = fetched.slice(0, limit)
