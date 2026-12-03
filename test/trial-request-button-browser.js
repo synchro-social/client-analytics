@@ -46,7 +46,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     return { h: c.getBoundingClientRect().height, footH: foot ? foot.getBoundingClientRect().height : 0, text: t ? t.innerText.replace(/\s+/g, ' ').trim() : '', btn: !!(t && t.querySelector('.trm-btn')),
       inFoot: !!(t && foot && foot.contains(t)), pick: !!(t && t.querySelector('.trm-pick')), note: !!(t && t.querySelector('input,textarea')),
       link: t && t.querySelector('a.trm-done') ? t.querySelector('a.trm-done').href : '', retry: !!(t && /retry/i.test(t.innerText)),
-      wide: document.documentElement.scrollWidth > window.innerWidth + 1 };
+      wide: document.documentElement.scrollWidth > window.innerWidth + 1,
+      fits: !t || [...t.querySelectorAll('button,a')].every((b) => { const r = b.getBoundingClientRect(), cr = c.getBoundingClientRect(); return r.left >= cr.left - 1 && r.right <= cr.right + 1; }) };
   });
   const shot = async (page, name) => {
     if (!SHOTS) return;
@@ -82,6 +83,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await page.click('.cal-card[data-pid="p_t1"] .trm-btn >> visible=true');
     await L.sleep(300); v = await look(page);
     ok(v.pick && !v.note, tag + ' B3: the picker opens, no note box');
+    ok(v.fits, tag + ' B3: every button of the picker is inside the card');
     ok(/How many versions\? 2 3 4 5 6 Make/.test(v.text), tag + ' B3: 2 to 6 and Make (' + v.text + ')');
     await page.click('.cal-card[data-pid="p_t1"] .trm-segb:text-is("4") >> visible=true');
     await L.sleep(200);

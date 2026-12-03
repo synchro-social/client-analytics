@@ -1363,7 +1363,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             slot = '<button type="button" class="trm-btn' + (d.open ? ' on' : '') + '" onclick="svTrialMakeToggle(\'' + pid + '\')" title="Make trial reels from this approved video" aria-expanded="' + (d.open ? 'true' : 'false') + '">' + TRM_ICON + '<span>Trial reels</span></button>';
             if (d.open) {
                 const v = d.versions || 3;
-                pick = '<div class="trm-pick"><span class="trm-seg-l">How many versions?</span><span class="trm-seg" role="group" aria-label="How many versions">' + [2, 3, 4, 5, 6].map(k => '<button type="button" class="trm-segb' + (k === v ? ' on' : '') + '" aria-pressed="' + (k === v) + '" onclick="svTrialMakeSet(\'' + pid + '\',' + k + ')">' + k + '</button>').join('') + '</span><button type="button" class="trm-go" onclick="svTrialMakeSend(\'' + pid + '\')"' + (d.busy ? ' disabled' : '') + '>' + (d.busy ? 'Sending…' : 'Make') + '</button></div>';
+                pick = '<div class="trm-pick"><span class="trm-seg-l">How many versions?</span><span class="trm-seg" role="group" aria-label="How many versions">' + [2, 3, 4, 5, 6].map(k => '<button type="button" class="trm-segb' + (k === v ? ' on' : '') + '" aria-pressed="' + (k === v) + '" onclick="svTrialMakeSet(\'' + pid + '\',' + k + ')">' + k + '</button>').join('') + '</span><button type="button" class="trm-go" onclick="svTrialMakeSend(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>Make</button></div>';
             }
         }
         return '<span class="trm" data-trm="' + pid + '">' + slot + pick + '</span>';
@@ -1388,12 +1388,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const j = await r.json().catch(() => null);
             if (!r.ok || !j || !j.ok || !j.card) {
                 const code = j && j.error;
+                _writeUiRecordFailure('calendar', 'trial_request_create', new Error(String(code || 'http_' + r.status)), { http_status: r.status });
                 showToast(TRQ_ERRORS[code] || 'Could not ask for trial reels. Try again, or tell Sidney.');
                 return;
             }
             d.open = false; d.row = j.card; d.at = Date.now();
             showToast(j.already ? 'Trial reels are already on their way for this video.' : 'Asked for ' + versions + ' trial reels. The bot picks it up within 10 minutes.');
         } catch (e) {
+            _writeUiRecordFailure('calendar', 'trial_request_create', e, { http_status: 0 });
             showToast('Could not ask for trial reels. Check your connection and try again.');
         } finally {
             d.busy = false; _trmRepaint(pid); _trqPollSync();
