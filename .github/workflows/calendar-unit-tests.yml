@@ -799,6 +799,14 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/alfred-review-switch-browser.js
+      - name: The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/alfred-board-browser.js
+      - name: Calendar Sheet cards can be dragged along the strip
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/calendar-strip-drag-browser.js
       - name: Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
