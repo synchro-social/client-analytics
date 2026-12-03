@@ -71,7 +71,7 @@ export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "tri
 2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list).
 3. Upload them to the client's Frame.io folder with frame_plan, frame_upload and frame_finish. The Frame.io account is the shared one already set up; no separate login.
 4. step "finish" with id and result_link (the short f.io folder link): marks the request done and gives the message to send to the person who asked.
-5. Send that message as a Slack direct message to the person named in "requested_by" (the member who asked). Messages to anyone else are drafts only.
+5. Do not send the message yourself while the Trial Reels channel is not live: write it as a draft (show it in your reply or leave it as a draft) and stop. Only once Sidney says the Trial Reels channel is live, post it in that channel, not as a direct message. Messages to anyone else are always drafts only.
 6. Anything fails: step "fail" with id and a plain reason. The request is kept, never retried silently.`;
 
 const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
@@ -107,7 +107,7 @@ export async function trialRunner(deps, args) {
     const link = text(args.result_link, 301);
     if (!SHORT_LINK.test(link)) return "Give result_link: the short Frame.io folder link (https://f.io/...). Nothing changed.";
     const done = await deps.update(id, { status: "done", result_link: link, error: null, updated_at: now });
-    return `Request ${id} marked done. Send this as a Slack direct message to ${row.requested_by || "the person who asked"}:\n${dmFor({ ...row, ...(done || {}), result_link: link })}`;
+    return `Request ${id} marked done. This is a draft for ${row.requested_by || "the person who asked"}. Do not send it while the Trial Reels channel is not live; once Sidney says it is live, post it in that channel, not as a direct message:\n${dmFor({ ...row, ...(done || {}), result_link: link })}`;
   }
   return `Unknown step "${step}". Steps: guide, claim, finish, fail.`;
 }
