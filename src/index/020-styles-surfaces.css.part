@@ -2276,11 +2276,6 @@
             margin-right: -4px; border-radius: 4px; opacity: 0.5; transition: opacity 0.1s, background 0.1s; }
         .cal-cap-tab-x:hover { opacity: 1; background: var(--sv-bg-rgba-0-0-0-0_08); }
         .cal-cap-tab-x svg { width: 7px; height: 7px; }
-        .cal-altcap-add { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; margin: 0 0 3px;
-            border-radius: 99px; background: none; border: 1px dashed var(--border); color: var(--text-muted);
-            font-family: inherit; font-size: 0.64rem; font-weight: 700; cursor: pointer; transition: color 0.12s, border-color 0.12s; }
-        .cal-altcap-add:hover { color: var(--text-primary); border-color: var(--sv-border-999); }
-        .cal-altcap-add svg { width: 9px; height: 9px; }
         /* Platform picker — same portal menu chrome as the status dropdowns
            (cal-fld-status-menu), but rows carry the platform icon dot instead
            of the coloured status fill. */
@@ -3423,12 +3418,11 @@
         .cal-prompt-textarea.cal-tx-textarea.is-compact { min-height: 110px; }
 
         /* ── Regenerate with a note: a small icon in the top right corner of the caption box ── */
-        .cal-cap-tools { position: absolute; top: 7px; right: 7px; z-index: 3; display: inline-flex; }
-        .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-right: 38px; }
-        /* The icons stack down the box's right edge, so a short caption must be at least as tall as the stack
-           (2 or 3 icons) plus the show-more arrow under it, or the lowest icon pokes out or covers the arrow. */
-        .cal-cap-wrap:has(.cal-cap-tools > :nth-child(2)) textarea.cal-fld-cap { min-height: 98px; }
-        .cal-cap-wrap:has(.cal-cap-tools > :nth-child(3)) textarea.cal-fld-cap { min-height: 128px; }
+        .cal-cap-tools { position: absolute; top: 5px; left: 7px; right: 7px; z-index: 3; display: flex; flex-direction: row; align-items: center; gap: 6px; pointer-events: none; }
+        .cal-cap-tools > * { pointer-events: auto; }
+        .cal-cap-tools .cal-cap-copy-end { margin-left: auto; }
+        /* One row of icons along the top of the box (regenerate, history, alternate caption, copy at the far right): the text starts under it, so the box is the same height whatever icons a card has. */
+        .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-top: 36px; }
         .cal-cap-redo-open { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 99px; background: var(--white); border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer; }
         .cal-cap-redo-open svg { width: 13px; height: 13px; }
         .cal-cap-redo-open:hover, .cal-cap-redo-open:focus-visible { color: var(--text-primary); border-color: var(--sv-border-999); }
@@ -3436,15 +3430,12 @@
         @media (pointer: coarse) {
             .cal-cap-redo-open { width: 44px; height: 44px; }
             .cal-cap-redo-open svg { width: 20px; height: 20px; }
-            .cal-cap-tools { top: 4px; right: 4px; }
-            .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-right: 54px; }
-            .cal-cap-wrap:has(.cal-cap-tools > :nth-child(2)) textarea.cal-fld-cap { min-height: 134px; }
-            .cal-cap-wrap:has(.cal-cap-tools > :nth-child(3)) textarea.cal-fld-cap { min-height: 184px; }
+            .cal-cap-tools { top: 4px; }
+            .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-top: 56px; }
         }
         /* ── Caption history (session Versions, 2026-10-23; the approved mock-up, option C): the icon sits just below the
            regenerate icon, and opens this pop-up on the shared caption dialog layer. Few boxes: no lines across the
            pop-up, no box round the caption; the note keeps squarer corners. ── */
-        .cal-cap-tools { flex-direction: column; gap: 6px; }
         .caph { display: flex; flex-direction: column; min-height: 0; max-height: 88vh; }
         .caph-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px 4px; flex-shrink: 0; }
         .caph-head h3 { margin: 0; font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; color: var(--text-primary); }
@@ -3512,11 +3503,11 @@
         .cal-redo-note { min-height: 96px; }
         /* Staff phone: the caption's actions (Generate, show more) sit in a row under the box, and a control may not
            sit on top of another one there (qa/staff-phone-rules-browser.js). So the icon joins that row, at its end,
-           instead of the box's corner, and the box needs no room kept free for it. */
-        html.sv-staff-phone .cal-cap-wrap .cal-cap-tools { position: static; order: 4; }
+           on its own line above the box (same order as on desktop), and the box needs no room kept free for it. */
+        html.sv-staff-phone .cal-cap-wrap .cal-cap-tools { position: static; order: -1; flex: 1 1 100%; margin-bottom: 6px; }
         html.sv-staff-phone .cal-cap-redo-open { width: 44px; height: 44px; }
         html.sv-staff-phone .cal-cap-redo-open svg { width: 20px; height: 20px; }
-        html.sv-staff-phone .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-right: 9px; }
+        html.sv-staff-phone .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { padding-right: 9px; padding-top: 8px; }
         html.sv-staff-phone .cal-cap-wrap:has(.cal-cap-tools) textarea.cal-fld-cap { min-height: 0; }
 
         .cal-bulk-cap-bar { position: fixed; bottom: 24px; right: 24px; z-index: 320; background: var(--toast-bg); color: var(--toast-color); padding: 10px 14px; border-radius: 12px; box-shadow: 0 8px 26px var(--sv-shadow-rgba-0-0-0-0_22); font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 10px; visibility: hidden; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s ease-out, transform 0.2s ease-out, visibility 0s linear 0.2s; }
