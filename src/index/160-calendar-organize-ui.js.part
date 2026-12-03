@@ -48,7 +48,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync, svCalLightOn, svCalLightAny } from './188-review-stage-switch.js';
+import { svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
@@ -1040,185 +1040,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             ctl.style.visibility = calState.view === 'organizer' ? 'visible' : 'hidden';
         }
         _calSheetFitWire();
-        _calLightWire();
         // The collapsed caption height follows the size (020 --cal-cap-rows), so size the captions again.
         if (view && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), false, true);
         _calSheetFitLayout();
     }
 
-    /* LIGHT CARDS (switch cal_light_cards_v1 in 188; rules in 020 under .cal-card.is-rest). Measured with
-       qa/calendar-scroll-perf/measure.js: while the Sheet scrolls sideways the browser redraws every part of every
-       card near the window, and a card has about 85 parts in its body (fields, buttons, icons). Hiding a far card and
-       showing it again as it scrolls in is worse, not better, so nothing here follows the scroll.
-       Instead a card nobody is using RESTS: its real body stays in the page, untouched and hidden (so every updater,
-       every save and every draft works exactly as before), and a light read-only copy stands in its place, each piece
-       put at the measured place of the piece it copies. The card WAKES (the real body shows again) when the pointer
-       moves onto it or the keyboard reaches it, and rests again when the person moves on and it holds no focus, no
-       open menu and nothing unusual. A card with anything this copy does not know (a trial card, a warning, a failed
-       save, an open caption, more than one caption) never rests. Staff desktop Sheet only. */
-    let _calLightObs = null, _calLightRaf = 0, _calLightWired = false, _calLightTries = 0, _calLightAll = false;
-    const _calLightDirty = new Set(), _calLightAwake = new Set();
-    function _calLightApplies() {
-        if (_isClientLink || calState.view !== 'organizer' || calState.selectMode || calState.embedded) return false;
-        if (window.innerWidth < 768 || _calStaffPhoneActive()) return false;
-        try { return svCalLightOn(); } catch (e) { return false; }
-    }
-    const CAL_LIGHT_KNOWN = ['cal-title-row', 'cal-meta-row', 'cal-link-field', 'cal-capblock', 'cal-fld-cta', 'cal-card-foot', 'cal-card-status-row'];
-    // The light copy of one card's body, read from the body itself; '' when the card must stay whole.
-    function _calLightRestHtml(card) {
-        const body = card.querySelector(':scope > .cal-card-body:not(.cal-card-rest)');
-        if (!body || card.classList.contains('is-blank') || card.classList.contains('cal-card-ro')) return '';
-        const shown = el => !!el && el.getClientRects().length > 0;
-        for (const kid of body.children) {
-            if (shown(kid) && !CAL_LIGHT_KNOWN.some(k => kid.classList.contains(k))) return '';
-        }
-        const name = body.querySelector('input.cal-fld-name');
-        const caps = body.querySelectorAll('textarea.cal-fld-cap');
-        const statusRow = body.querySelector(':scope > .cal-card-status-row');
-        if (!name || caps.length !== 1 || !shown(caps[0]) || !statusRow) return '';
-        if (body.querySelector('.cal-cap-wrap.expanded, .cal-cap-toggle.is-expanded, [aria-expanded="true"], .cal-card-saving:not([hidden]), .sv-save-ind:not([hidden]), .cal-name-sync:not([hidden])')) return '';
-        for (const kid of statusRow.children) if (shown(kid) && !kid.classList.contains('cal-card-substatus-row')) return '';
-        const o = body.getBoundingClientRect();
-        const at = el => { const r = el.getBoundingClientRect(); return `left:${(r.left - o.left).toFixed(1)}px;top:${(r.top - o.top).toFixed(1)}px;width:${r.width.toFixed(1)}px;height:${r.height.toFixed(1)}px`; };
-        // A field as plain text: the same class (so the same look), its value, or its placeholder in the placeholder's colour.
-        const field = (el, kind) => {
-            if (!shown(el)) return '';
-            const v = el.value;
-            const ph = v ? '' : `;color:${getComputedStyle(el, '::placeholder').color}`;
-            // The padding too: some of it is set for the field as a textarea or inside its wrapper, which this copy is not.
-            return `<div class="${_calEscAttr(el.className)} cal-rest-${kind}" style="${at(el)};padding:${getComputedStyle(el).padding}${ph}">${_calEsc(v || el.placeholder || '')}</div>`;
-        };
-        // Anything else that shows (a pill, a chip, a button): the same class and the same insides, with nothing to press.
-        const copy = el => shown(el) ? `<span class="${_calEscAttr(el.className)} cal-rest-copy" style="${at(el)}">${el.innerHTML}</span>` : '';
-        let html = field(name, 'line');
-        html += copy(body.querySelector('.cal-date-chip'));
-        for (const f of body.querySelectorAll(':scope > .cal-link-field')) {
-            // A linked field is a coloured pill: the colour belongs to the field, so the field is copied around its label.
-            const open = f.querySelector('.cal-link-pill-open');
-            html += shown(open)
-                ? `<span class="${_calEscAttr(f.className)} cal-rest-copy" style="${at(f)}"><span class="${_calEscAttr(open.className)}">${open.innerHTML}</span></span>`
-                : field(f.querySelector('.cal-link-input'), 'line');
-        }
-        html += field(caps[0], 'text');
-        const wrap = caps[0].closest('.cal-cap-wrap');
-        if (wrap) { html += copy(wrap.querySelector('.cal-cap-fade')); html += copy(wrap.querySelector('.cal-cap-toggle')); }
-        html += field(body.querySelector(':scope > input.cal-fld-cta'), 'line');
-        html += copy(body.querySelector('.cal-comments-btn'));
-        for (const w of statusRow.querySelectorAll('.cal-fld-substatus-wrap')) {
-            const t = w.querySelector('.cal-fld-substatus-trigger');
-            if (shown(t)) html += `<span class="${_calEscAttr(w.className)} cal-rest-copy" style="${at(w)}"><span class="${_calEscAttr(t.className)} cal-rest-fill">${t.innerHTML}</span></span>`;
-        }
-        return `<div class="cal-card-body cal-card-rest" tabindex="0" data-rest-w="${Math.round(o.width)}" style="height:${o.height.toFixed(1)}px">${html}</div>`;
-    }
-    function _calLightWake(card) {
-        if (!card.classList.contains('is-rest')) return;
-        card.classList.remove('is-rest');
-        _calLightAwake.add(card);
-        card.querySelectorAll('textarea.cal-fld-cap').forEach(t => { try { _calRefreshCaption(t, false); } catch (e) {} });
-    }
-    // Put these cards to rest (again): show each whole, measure them together, then swap the copies in.
-    function _calLightRest(cards) {
-        const busy = document.activeElement;
-        const list = cards.filter(c => c.isConnected && !(busy && c.contains(busy) && !busy.classList.contains('cal-card-rest')));
-        if (!list.length) return;
-        for (const c of list) {
-            if (c.classList.contains('is-rest')) { c.classList.remove('is-rest'); c.querySelectorAll('textarea.cal-fld-cap').forEach(t => { try { _calRefreshCaption(t, false); } catch (e) {} }); }
-        }
-        const htmls = list.map(c => { try { return _calLightRestHtml(c); } catch (e) { return ''; } });
-        list.forEach((c, i) => {
-            const old = c.querySelector(':scope > .cal-card-rest');
-            if (old) old.remove();
-            c._calLightSeen = true;
-            if (!htmls[i]) { _calLightAwake.delete(c); return; }
-            c.insertAdjacentHTML('beforeend', htmls[i]);
-            c.classList.add('is-rest');
-            _calLightAwake.delete(c);
-        });
-    }
-    function _calLightRefresh() {
-        _calLightRaf = 0;
-        const all = _calLightAll; _calLightAll = false;
-        const strip = document.getElementById('calStrip');
-        const cards = strip ? [...strip.querySelectorAll('.cal-card[data-pid]')] : [];
-        for (const c of _calLightAwake) if (!c.isConnected) _calLightAwake.delete(c);
-        try {
-            if (!strip || !_calLightApplies()) {
-                for (const c of cards) { if (c.classList.contains('is-rest')) _calLightWake(c); const r = c.querySelector(':scope > .cal-card-rest'); if (r) r.remove(); c._calLightSeen = false; }
-                _calLightAwake.clear();
-            } else {
-                _calLightRest(cards.filter(c => !_calLightAwake.has(c) && (!c._calLightSeen || _calLightDirty.has(c)
-                    || (all && c.classList.contains('is-rest') && Math.round(c.querySelector(':scope > .cal-card-rest').getBoundingClientRect().width) !== +c.querySelector(':scope > .cal-card-rest').dataset.restW))));
-            }
-        } catch (e) { console.warn('[Calendar] light cards', e && e.message); }
-        _calLightDirty.clear();
-        if (_calLightObs) _calLightObs.takeRecords();
-    }
-    function _calLightSchedule(all) {
-        if (all) _calLightAll = true;
-        if (!_calLightRaf) _calLightRaf = requestAnimationFrame(_calLightRefresh);
-    }
-    function _calLightSeen(records) {
-        let go = false;
-        for (const m of records) {
-            const t = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-            if (!t) continue;
-            const card = t.closest('.cal-card[data-pid]');
-            if (!card) { if (m.type === 'childList') go = true; continue; }
-            if (t === card || t.closest('.cal-card-rest')) continue;
-            if (!card._calLightSeen) go = true;
-            else if (!_calLightAwake.has(card)) { _calLightDirty.add(card); go = true; }
-        }
-        if (go) _calLightSchedule();
-    }
-    function _calLightWire() {
-        const body = document.getElementById('calBody');
-        let any = false; try { any = svCalLightAny(); } catch (e) {}
-        if (!any || !body || typeof MutationObserver !== 'function') {
-            // The server may not have said who is signed in yet: look again each second for half a minute, as the fit does.
-            if (!any && !_isClientLink && _calLightTries < 30) { _calLightTries++; setTimeout(_calLightWire, 1000); }
-            if (_calLightObs && !any) { _calLightObs.disconnect(); _calLightObs = null; _calLightSchedule(); }
-            return;
-        }
-        if (!_calLightObs || _calLightObs._el !== body) {
-            if (_calLightObs) _calLightObs.disconnect();
-            _calLightObs = new MutationObserver(_calLightSeen);
-            _calLightObs._el = body;
-            _calLightObs.observe(body, { childList: true, subtree: true, attributes: true, characterData: true });
-        }
-        _calLightSchedule(true);
-        if (_calLightWired) return;
-        _calLightWired = true;
-        window.addEventListener('resize', () => _calLightSchedule(true));
-        window.addEventListener('sv-review-stage-switch', () => { _calLightTries = 0; _calLightWire(); });
-        // The pointer really moved (a wheel scroll under a still pointer reports no movement): wake the card under it,
-        // and let the cards it left rest, unless it is over something outside the Sheet (a menu, a dialog).
-        document.addEventListener('pointermove', e => {
-            if (!_calLightObs || (!e.movementX && !e.movementY) || !(e.target instanceof Element)) return;
-            const card = e.target.closest('#calStrip .cal-card[data-pid]');
-            if (card && card.classList.contains('is-rest')) _calLightWake(card);
-            if (!_calLightAwake.size || !(card || e.target.closest('#calBody'))) return;
-            const leave = [..._calLightAwake].filter(c => c !== card);
-            if (leave.length && _calLightApplies()) _calLightRest(leave);
-            if (_calLightObs) _calLightObs.takeRecords();
-        }, { passive: true });
-        const wakeFrom = e => {
-            if (!_calLightObs || !(e.target instanceof Element)) return;
-            const card = e.target.closest('#calStrip .cal-card.is-rest');
-            if (!card) return;
-            const onCopy = !!e.target.closest('.cal-card-rest');
-            _calLightWake(card);
-            if (onCopy && e.type === 'focusin') { const first = card.querySelector('input.cal-fld-name'); if (first) first.focus(); }
-        };
-        document.addEventListener('pointerdown', wakeFrom, true);
-        document.addEventListener('focusin', wakeFrom, true);
-        // A card the keyboard left rests again.
-        document.addEventListener('focusout', () => setTimeout(() => {
-            if (!_calLightObs || !_calLightAwake.size || !_calLightApplies()) return;
-            const hover = document.querySelector('#calStrip .cal-card:hover');
-            _calLightRest([..._calLightAwake].filter(c => c !== hover));
-            if (_calLightObs) _calLightObs.takeRecords();
-        }, 0), true);
-    }
     /* THE SHEET FITS THE WINDOW (session Sheetzoom, 2026-10-31; switch sheet_fit_v1 in 188, which marks the page
        html.sv-sheet-fit; the rules are in 020 under that class). Desktop only (768 px and up), the Sheet only.
        The thumbnail gives up height so the tallest card fits the window under the toolbar: never taller than the
