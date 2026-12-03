@@ -649,3 +649,10 @@ Changed: "Sales: Call Booked (iClosed)" (xoPqojySDriQ8Mzh). "Is Normal Funnel Ev
 Why: owner's go, 3 Dec 2026 15:15 UTC. The two new pages were already live, so their bookings were being dropped.
 Tested: not yet with a live booking.
 Undo: restore 6d1a1241 and publish.
+
+## 2026-12-03 16:00 UTC: reschedule workflow handles the niche calendars
+
+Changed: "Sales: Call Rescheduled (iClosed)" (lpnLIPUFSo7bURWf). Accepts relationship-strategy-call and spiritual-guide-strategy-call. New check "Niche Calendar?": doctor, relationship and spiritual reschedules restart the niche booking emails (WnBHfv8AZQtvKE7D) for the new time; the old run stops itself. Telegram labels for both new calendars. Before: faa796a9. After: 2d96ab44.
+Why: owner's go, 3 Dec 2026 15:15 UTC.
+Tested: not yet with a live reschedule.
+Undo: restore faa796a9 and publish.
