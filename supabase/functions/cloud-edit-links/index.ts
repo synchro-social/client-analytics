@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { memberForPass, passFrom, PASS_HEADER, SIGN_IN_NEEDED } from "./signin.mjs";
+import { PASS_HEADER } from "./signin.mjs";
 
 const BUCKET = "cloud-edit-footage";
 const MAX_BUCKET_BYTES = 20 * 1024 * 1024 * 1024; // refuse new uploads above 20 GB
@@ -34,12 +34,7 @@ Deno.serve(async (req) => {
   let b: any;
   let badJson = false;
   try { b = await req.json(); } catch { badJson = true; }
-  // Every action needs a signed-in teammate; nothing else is revealed before this.
-  try {
-    if (!(await memberForPass(sb, passFrom(req.headers, badJson ? null : b)))) return json(SIGN_IN_NEEDED, 401);
-  } catch {
-    return json(SIGN_IN_NEEDED, 401);
-  }
+  // Open to the team by Sidney's decision (2026-12-03): no pass is needed. A pass sent in the header is ignored.
   if (badJson) return json({ error: "bad json" }, 400);
   try {
     if (b.action === "new_job") {
