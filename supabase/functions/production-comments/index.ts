@@ -321,6 +321,7 @@ async function openRead(
   const result = data as JsonMap;
   if (result.ok !== true) return { budget: "unavailable", target: null };
   if (result.allowed !== true) return { budget: "rate_limited", target: null };
+  if (result.target_error === true) throw new Error("target_lookup_failed");
   const target = result.target && typeof result.target === "object" && !Array.isArray(result.target)
     ? result.target as JsonMap
     : null;

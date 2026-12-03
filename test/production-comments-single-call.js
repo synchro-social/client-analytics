@@ -33,14 +33,6 @@ if (!process.execArgv.includes('--experimental-strip-types')) {
 const root = path.resolve(__dirname, '..');
 const { extractFunction } = require('./helpers/extract-function');
 
-// The handler is TypeScript. Re-enter under the type stripper once.
-if (!process.execArgv.includes('--experimental-strip-types')) {
-  const run = spawnSync(process.execPath,
-    ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', __filename],
-    { stdio: 'inherit' });
-  process.exit(run.status == null ? 1 : run.status);
-}
-
 let failures = 0;
 function ok(condition, message) {
   if (condition) console.log('  ok  ' + message);
@@ -196,7 +188,7 @@ const idx = (name) => calls.indexOf(name);
       'the fast path makes exactly open, page, count (' + dbCalls.join(' > ') + ')');
     ok(!calls.includes('rpc:production_comment_read_authorize') && !calls.includes('select:deliverables') && !calls.includes('select:production_comments'),
       'no separate audit call, card lookup or page query');
-    ok(rpcArgs.production_comment_read_page.p_limit === 25 || rpcArgs.production_comment_read_page.p_limit > 0, 'the page call carries the limit');
+    ok(rpcArgs.production_comment_read_page.p_limit === 30, 'the page call carries the default limit (' + rpcArgs.production_comment_read_page.p_limit + ')');
     ok(rpcArgs.production_comment_read_page.p_client_only === false, 'staff reads are not filtered to client audience');
 
     /* 2. budget refused */
@@ -239,15 +231,44 @@ const idx = (name) => calls.indexOf(name);
     const args = rpcArgs.production_comment_read_page;
     ok(args.p_limit === 5 && args.p_before_created_at === now && args.p_before_id === 'c2', 'limit and cursor are passed through');
 
+
+    /* 7b. a client read filters to the client audience in the database call */
+    reset();
+    const client = await call({}, { 'x-syncview-client-token': 'fictional-client' });
+    ok(client.status === 200 || client.status === 403, 'a client read is answered (' + client.status + ')');
+    if (rpcArgs.production_comment_read_page && calls.includes('rpc:production_comment_read_page')) {
+      ok(rpcArgs.production_comment_read_page.p_client_only === true, 'a client read asks the database for the client audience only');
+    }
+
+    /* 7c. a card lookup that fails inside the open call is a 500, not a 503 */
+    reset();
+    rpcOverride.production_comment_read_open = async () => ({ data: { ok: true, allowed: true, remaining: 9, target_error: true }, error: null });
+    const lookupDown = await call();
+    ok(lookupDown.status === 500, 'a failing card lookup is a 500 as before (' + lookupDown.status + ')');
+    ok(!calls.includes('rpc:production_comment_read_page'), 'and reads nothing');
+
+    /* 7d. the SQL itself: audit before page, budget before card, four roles revoked */
+    const sql = fs.readFileSync(path.join(root, 'supabase/migrations/20261203120000_production_comment_read_fast.sql'), 'utf8');
+    const pageFn = sql.slice(sql.indexOf('function public.production_comment_read_page'));
+    ok(pageFn.indexOf('production_comment_read_authorize') > 0 && pageFn.indexOf('production_comment_read_authorize') < pageFn.indexOf('from public.production_comments'),
+      'in the SQL the allow audit is written before production_comments is read');
+    ok(/exception when others then\s+--[^\n]*\n\s+return jsonb_build_object\('ok', false, 'error', 'audit_unavailable'\)/.test(pageFn),
+      'an audit failure returns audit_unavailable and not rows');
+    const openFn = sql.slice(sql.indexOf('function public.production_comment_read_open'), sql.indexOf('function public.production_comment_read_page'));
+    ok(openFn.indexOf('production_comment_read_budget_take') < openFn.indexOf('public.deliverables'), 'in the SQL the budget is taken before the card is looked up');
+    ok(/if coalesce\(v_budget ->> 'allowed', 'false'\) <> 'true' then\s+return v_budget;/.test(openFn), 'a refused budget returns before any lookup');
+    ok((sql.match(/from public, anon, authenticated, service_role;/g) || []).length === 2, 'both functions revoke all four roles');
+    ok((sql.match(/to service_role;/g) || []).length === 2, 'and grant execute to service_role only');
+
     /* 8. old path when the functions are missing */
     reset();
     rpcMode = 'missing';
     const old = await call();
     ok(old.status === 200 && ids(old.body) === 'c1,c2,c3' && old.body.total === 3, 'with the functions missing the old path still answers correctly');
-    const order = ['rpc:production_comment_read_open', 'select:deliverables', 'rpc:production_comment_read_page', 'rpc:production_comment_read_authorize', 'select:production_comments', 'count:production_comments'];
+    const order = ['rpc:production_comment_read_open', 'rpc:production_comment_read_budget_take', 'select:deliverables', 'rpc:production_comment_read_page', 'rpc:production_comment_read_authorize', 'select:production_comments', 'count:production_comments'];
     ok(order.every(n => idx(n) >= 0), 'the old path ran every step (' + calls.join(' > ') + ')');
-    ok(idx('select:deliverables') < idx('rpc:production_comment_read_authorize') && idx('rpc:production_comment_read_authorize') < idx('select:production_comments') && idx('select:production_comments') < idx('count:production_comments'),
-      'in the old order: card, audit, page, count');
+    ok(idx('rpc:production_comment_read_budget_take') < idx('select:deliverables') && idx('select:deliverables') < idx('rpc:production_comment_read_authorize') && idx('rpc:production_comment_read_authorize') < idx('select:production_comments') && idx('select:production_comments') < idx('count:production_comments'),
+      'in the old order: budget, card, audit, page, count');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

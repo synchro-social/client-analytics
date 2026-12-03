@@ -29,11 +29,16 @@ begin
   if coalesce(v_budget ->> 'allowed', 'false') <> 'true' then
     return v_budget;
   end if;
-  select jsonb_build_object('id', d.id, 'client_slug', d.client_slug, 'team', d.team,
-                            'origin', d.origin, 'card_id', d.card_id)
-    into v_target
-    from public.deliverables d
-   where d.id = nullif(btrim(p_deliverable_id), '');
+  begin
+    select jsonb_build_object('id', d.id, 'client_slug', d.client_slug, 'team', d.team,
+                              'origin', d.origin, 'card_id', d.card_id)
+      into v_target
+      from public.deliverables d
+     where d.id = p_deliverable_id;
+  exception when others then
+    -- The budget was taken; the caller answers 500 target_lookup_failed, as the step by step path did.
+    return v_budget || jsonb_build_object('target_error', true);
+  end;
   return v_budget || jsonb_build_object('target', v_target);
 end;
 $fn$;
