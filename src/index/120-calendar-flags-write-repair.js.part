@@ -921,6 +921,9 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         '_canonicalCrosswalk', '_canonicalCommentReads', '_legacyReadIncomplete',
         // An in-flight marker: a cached copy would hold Send on a reload forever.
         '_canonicalCrosswalkInFlight',
+        // Mark done shown before its save answers, and the busy mark that holds the buttons meanwhile: a cached copy
+        // would show a note done (or keep the buttons off) after a reload although the server never got the change.
+        '_calShownDone', '_calCommentActionBusy',
     ]);
     function _prodStripEphemeralCanonicalState(post) {
         if (!post || typeof post !== 'object') return post;
