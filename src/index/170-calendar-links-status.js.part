@@ -359,9 +359,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const blocked = _menuBlocked[s];
             return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled title="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
         }).join('')
-            + (Object.keys(_menuBlocked).length
+            + (Object.keys(_menuBlocked).some(k => _menuBlocked[k].indexOf('Alfred reviews') !== 0)
                 ? `<div class="cal-fld-status-note">${_calEsc(_calMenuBlockedNote(which))}</div>`
-                : '');
+                : (Object.keys(_menuBlocked).length ? '<div class="cal-fld-status-note">Alfred reviews this first. Kasper gets it after Alfred approves.</div>' : ''));
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 200);
@@ -567,7 +567,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     }
     /* '' when the move is allowed, otherwise the reason, phrased the way the
        existing media warning phrases it so the two agree. */
+    /* With Alfred Review on, an SMM cannot send a card to Kasper themselves (owner ruling, 3 Dec 2026): it goes to Alfred, and
+       only Alfred's board, Kasper or an admin moves it on. Trial cards keep their own routing straight to Kasper. */
+    function _calSmmSkipsAlfred(post, status) {
+        if (_calNormStatus(status || '') !== 'Kasper Approval') return false;
+        if (!svAlfredReviewOn() || (post && svTrialCardOn(post))) return false;
+        const identity = _syncviewStaffIdentityForHeaders();
+        return String(identity && identity.role || '').trim().toLowerCase() === 'smm';
+    }
     function _calReviewBlockReason(post, comp, status) {
+        if (_calSmmSkipsAlfred(post, status)) return 'Alfred reviews this first. Kasper gets it after Alfred approves.';
         if (!_calStatusNeedsContent(status)) return '';
         if (_calCompHasContent(post, comp)) return '';
         if (comp === 'video') return 'Add the video Frame link before sending it for approval.';
