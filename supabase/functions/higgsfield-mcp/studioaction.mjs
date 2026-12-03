@@ -88,7 +88,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => trialReels(deps.trials(), args),
   },
   request_trials: {
-    does: "Ask for trial reels of a video: the request goes into a queue and NOTHING is made yet; a later step makes the trial versions and sends the link. Test client only for now. Answers with the request id.",
+    does: "Ask for trial reels of a video: the request goes into a queue and NOTHING is made yet; a later step makes the trial versions and sends the link. Answers with the request id.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       video_link: "link to the finished video, starting with http or https (required)",
@@ -106,7 +106,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => trialRequests(deps.trialRequests(), args),
   },
   trial_runner: {
-    does: "For the trial reel runner only: step \"guide\" gives the steps; \"claim\" takes the oldest queued request and marks it working; \"finish\" marks it done with the Frame.io folder link and gives the message to send; \"fail\" marks it failed with a reason. Test client only. Makes and sends nothing itself.",
+    does: "For the trial reel runner only: step \"guide\" gives the steps; \"claim\" takes the oldest queued request and marks it working; \"finish\" marks it done with the Frame.io folder link and gives the message to send; \"fail\" marks it failed with a reason. Makes and sends nothing itself.",
     args: {
       step: "guide, claim, finish or fail (default guide)",
       id: "finish or fail: the request id from claim",
