@@ -625,6 +625,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _obvRow('Styling help', _obvEsc(_obvText(a,'styling_help'))),
         _obvRow('Where they film', _obvEsc(_obvText(a,'film_location'))),
         _obvRow('Filming space video', _obvLink(_obvText(a,'film_space_video'))),
+        _obvRow('Filming spaces (other)', _obvEsc(_obvText(a,'film_location_other'))),
+        _obvRow('Filming space photos', _obvLink(_obvText(a,'film_space_photos'))),
         _obvRow('AI images of them', _obvEsc(({yes:'Yes',review:'Yes, but show each one first',no:'No'})[a.ai_images_permission]||_obvText(a,'ai_images_permission'))),
       ].join('');
 
