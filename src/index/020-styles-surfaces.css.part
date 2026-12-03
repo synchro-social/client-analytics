@@ -3569,6 +3569,11 @@
         .kasper-more-item.active { background: var(--bg); color: var(--text-primary); }
         .kasper-more-item .kasper-tab-count { margin-left: auto; }
         .kasper-subtab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        /* The Alfred board (?board=alfred): Kasper's Review Session with no other tabs and none of Kasper's own hand-off buttons. */
+        .kasper-wrap.is-alfred-board .kasper-subtabs,
+        .kasper-wrap.is-alfred-board .kcard-done-btn,
+        .kasper-wrap.is-alfred-board .kcard-close-btn,
+        .kasper-wrap.is-alfred-board .cal-review-aat-btn { display: none !important; }
         @media (max-width: 900px) {
             .kasper-subtabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .kasper-primary-tab { min-width: 0; justify-content: center; padding-inline: 8px; overflow: hidden; }

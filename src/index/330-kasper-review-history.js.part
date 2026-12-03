@@ -550,7 +550,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 const known = new Set(WL_CLIENT_NAMES.map(wlNormalizeClient));
                 for (const [c, rows] of byClient) {
                     if (known.has(wlNormalizeClient(c))) continue;
-                    if (rows.some(r => r && _KASPER_PARTS.some(k => String(r[k + '_status'] || '') === 'Kasper Approval'))) unlistedOut.push(c);
+                    if (rows.some(r => r && _KASPER_PARTS.some(k => String(r[k + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval')))) unlistedOut.push(c);
                 }
                 const covered = [];
                 for (const client of remaining) {
@@ -713,7 +713,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
        message arrives after the close (a fresh "look again"). Pre-backend it
        falls back to the local flag + the queue-membership prune (today's rule). */
     function _kasperIsClosed(post) {
-        if (!post) return false;
+        if (!post || (typeof window !== 'undefined' && window.__svAlfredBoard)) return false;   // the Alfred board has no hide button; Kasper's close marks are his
         const closedAt = String((post && post.kasper_closed_at) || '');
         const localClosed = _kasperLocalFlagLive(_kasperState.closed && _kasperState.closed[post.id]);
         if (!closedAt && !localClosed) return false;
@@ -737,11 +737,11 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY || !items.length) return [];
         const ids = [...new Set(items.map(it => String(it.post.id)))];
         return _kedRestIn('calendar_post_events',
-            'post_id,component,ts&action=eq.status_change&to_status=eq.' + encodeURIComponent('Kasper Approval'),
+            'post_id,component,ts&action=eq.status_change&to_status=eq.' + encodeURIComponent(((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval')),
             'post_id', ids);
     }
     function _kasperSentAtMs(post, eventsByPost) {
-        const waitingParts = _KASPER_PARTS.filter(c => String(post[c + '_status'] || '') === 'Kasper Approval');
+        const waitingParts = _KASPER_PARTS.filter(c => String(post[c + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval'));
         const latest = new Map();
         for (const e of (eventsByPost.get(String(post.id)) || [])) {
             const t = Date.parse(e.ts || '');
@@ -1577,7 +1577,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // open-tweak chip tallies, so the badge and this card cannot disagree.
         const activeComps = _kasperPanelComps(p);
         if (!activeComps.length) {
-            return `<div class="cal-review-body kasper-review-body"><div class="cal-empty" style="grid-column: 1 / -1; padding: 12px;">Nothing pending Kasper approval on this card.</div></div>`;
+            return `<div class="cal-review-body kasper-review-body"><div class="cal-empty" style="grid-column: 1 / -1; padding: 12px;">Nothing pending ${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred' : 'Kasper'} review on this card.</div></div>`;
         }
         // Hero layout: a single pending panel gets the cinematic treatment
         // — preview on the left, action column on the right. Applies to
@@ -1716,13 +1716,13 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                     ${stateLabel ? `<span class="cal-review-panel-status">${_calEsc(stateLabel)}</span>` : ''}
                 </div>
                 ${showApprove ? `<div class="cal-review-approve-split">
-                    <button type="button" class="cal-review-approve-btn cal-review-approve-main kasper-hero-approve" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','client')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">Client</span>'}</button>
+                    <button type="button" class="cal-review-approve-btn cal-review-approve-main kasper-hero-approve" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Kasper' : 'Client') + '</span>'}</button>
                 </div>` : ''}
                 <div class="cal-review-panel-compose">
                     <textarea class="cal-review-textarea" placeholder="${_calEscAttr(placeholder)}" oninput="_kasperOnPanelDraftInput(this,'${escId}','${escComp}')">${_calEsc(draft)}</textarea>
                     <div class="cal-review-tweak-actions">
                         <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" title="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
-                        <button type="button" class="cal-review-aat-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
+                        <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
                         <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperRequestTweakComp('${escId}','${escComp}')">${sendIco}Request change</button>
                     </div>
                 </div>
@@ -1772,13 +1772,13 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             </div>
             <div class="cal-review-panel-preview">${previewHtml}</div>
             ${showApprove ? `<div class="cal-review-approve-split">
-                <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','client')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">Client</span>'}</button>
+                <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Kasper' : 'Client') + '</span>'}</button>
             </div>` : ''}
             <div class="cal-review-panel-compose">
                 <textarea class="cal-review-textarea" placeholder="${_calEscAttr(placeholder)}" oninput="_kasperOnPanelDraftInput(this,'${escId}','${escComp}')">${_calEsc(draft)}</textarea>
                 <div class="cal-review-tweak-actions">
                     <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" title="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
-                    <button type="button" class="cal-review-aat-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
+                    <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
                     <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperRequestTweakComp('${escId}','${escComp}')">${sendIco}Request change</button>
                 </div>
             </div>
@@ -1908,7 +1908,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
            rendered before the video URL was cleared still carries a live
            onclick. Same rule as every other writer that targets a review
            status, asked here rather than trusted to the render. */
-        const _blocked = _calReviewBlockReason(item.post, comp, 'Client Approval');
+        const _alfred = (typeof window !== 'undefined' && window.__svAlfredBoard);
+        const _dest = _alfred ? 'Kasper Approval' : 'Client Approval';   // Alfred's approve hands the part to Kasper
+        const _blocked = _calReviewBlockReason(item.post, comp, _dest);
         if (_blocked) {
             item._errors[comp] = _blocked;
             _kasperRepaintCard(pid);
@@ -1927,10 +1929,10 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // old "send back to SMM" route was removed — that case is covered by
         // "Approve after tweaks"). Record kasper_seen (cross-device) and stamp
         // the kasper_approved_at sign-off.
-        _calRecordKasperSeenOnPost(item.post, comp);
-        item.post[subKey] = 'Client Approval';
+        if (!_alfred) _calRecordKasperSeenOnPost(item.post, comp);
+        item.post[subKey] = _dest;
         item.post.status = computeOverallStatus(item.post);
-        item.post.kasper_approved_at = item.post.kasper_approved_at || new Date().toISOString();
+        if (!_alfred) item.post.kasper_approved_at = item.post.kasper_approved_at || new Date().toISOString();   // Kasper's sign-off, never Alfred's
         item._saving[comp] = true;
         item._errors[comp] = null;
         _kasperRepaintCard(pid);
@@ -1942,7 +1944,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             // at Kasper Approval OR Kasper still has unresolved tweaks
             // (those need to live until SMM resolves them, or Kasper
             // explicitly dismisses via Done reviewing).
-            const stillKasper = _calComponentsFor(item.post).some(c => _calNormStatus(item.post[c + '_status'] || '') === 'Kasper Approval');
+            const stillKasper = _calComponentsFor(item.post).some(c => _calNormStatus(item.post[c + '_status'] || '') === ((typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval'));
             // Scoped to what Kasper can actually still see: a component he
             // pre-cleared with "approve after tweaks" is no longer his, so its
             // unresolved tweak must not hold the card in his list after he
@@ -1950,7 +1952,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             const stillHasTweaks = _calComponentsFor(item.post)
                 .some(c => _calCompKasperVisible(item.post, c) && _calCompHasUnresolvedKasperTweak(item.post, c));
             const _undoCtx = { item: item, comp: comp, prev: prev, entry: null, idx: -1, at: Date.now() };
-            if (!stillKasper && !stillHasTweaks) {
+            if (!stillKasper && !stillHasTweaks && _alfred) {
+                _kasperRemoveItem(pid);   // Alfred's board keeps no approval history
+            } else if (!stillKasper && !stillHasTweaks) {
                 const stamp = item.post.kasper_approved_at || new Date().toISOString();
                 const entry = _kasperHistoryEntryFromPost(item.post, item.client, item.slug, stamp);
                 _undoCtx.entry = entry;
@@ -1961,7 +1965,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             } else {
                 _kasperRepaintCard(pid);
             }
-            showToast(COMP_LABELS[comp] + ' approved — sent to client', { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
+            showToast(COMP_LABELS[comp] + (_alfred ? ' approved — sent to Kasper' : ' approved — sent to client'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
             // The Review Session's own Undo names THIS toast, never whichever one is current (it holds one per card and part).
             (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
         } catch (e) {
@@ -2045,7 +2049,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         list.push({
             id: _calMintCommentId(),
             parent_id: parentId ? String(parentId) : null,
-            author: 'Kasper',
+            author: (typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred' : 'Kasper',
             role: 'kasper',
             is_tweak: false,
             audience: 'internal',
@@ -2114,7 +2118,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const newComment = {
             id: _calMintCommentId(),
             parent_id: null,
-            author: 'Kasper',
+            author: (typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred' : 'Kasper',
             role: 'kasper',
             is_tweak: true,
             round: _calNextTweakRound(item.post, comp),
@@ -2153,7 +2157,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         let nativeCommentCommitted = false;
         try {
             const linUrl = _calLinearUrlFor(item.post, comp);
-            const acknowledgement = await _calPostLinearComment(linUrl, body, 'Kasper', {
+            const acknowledgement = await _calPostLinearComment(linUrl, body, (typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred' : 'Kasper', {
                 post: item.post, component: comp, comment: newComment, audience: 'internal',
                 isTweak: true, round: newComment.round, clientSlug: item.slug,
                 repairLane: 'kasper-calendar',
@@ -2176,6 +2180,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             // Persist now so a page reload before the next 30 s poll still
             // remembers the touched flag + TN status.
             _kasperPersistCache();
+            // The Alfred board: a part sent back to the SMM is out of Alfred's hands, so the card leaves once nothing
+            // else on it waits at Alfred Review.
+            if ((typeof window !== 'undefined' && window.__svAlfredBoard) && !_calComponentsFor(item.post).some(c => _calNormStatus(item.post[c + '_status'] || '') === 'Alfred Review')) { _kasperRemoveItem(pid); return; }
             _kasperRepaintCard(pid);
         } catch (e) {
             if (!nativeCommentCommitted) {
@@ -2326,6 +2333,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        // The Alfred board writes no finish marks (they are Kasper's): it only takes the card off Alfred's list.
+        if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { if (!_kasperUndecidedComps(item.post).length) _kasperRemoveItem(pid); return; }
         const post = item.post;
         // Guard: every component must carry an explicit decision first. No
         // implicit approval — a component still at Kasper Approval with no
@@ -2393,6 +2402,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     function _kasperClose(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperRemoveItem(pid); return; }   // Alfred board: hide on this screen only, no write to Kasper's close mark
         _kasperInvalidateInFlightLoad();
         // Durable, cross-device close marker (kasper_closed_at), persisted like
         // the finish stamp so the card stays hidden on every device; the local

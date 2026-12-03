@@ -529,11 +529,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Kasper's Review Session, only for the staff member the switch names. Until the server has confirmed who is
     // signed in the answer is no.
-    function svRsKasperOn() { return _rsStaffOn(_rsFlags.staff); }
+    function svRsKasperOn() { return (typeof window !== 'undefined' && window.__svAlfredBoard) ? !_isClientLink : _rsStaffOn(_rsFlags.staff); }   // the Alfred board is always the review page
     // Kasper's second layout (all parts at once, a list on the left): only where his Review Session is already on, and
     // only for the staff member review_stage_kasper_layout2 names. Until both are read the answer is no: today's layout.
     function svRsKasperLayout2On() {
-        return svRsKasperOn() && _rsStaffOn(_rsFlags.layout2);
+        return svRsKasperOn() && ((typeof window !== 'undefined' && window.__svAlfredBoard) || _rsStaffOn(_rsFlags.layout2));   // the Alfred board uses Kasper's layout
     }
     /* FAST BOOT FOR KASPER'S TAB (session Quick, 2026-10-20), behind kasper_fast_boot { "staff": [...] }. The last list
        this browser saw is kept as a hint, so the first second of a visit already knows whether this person is on it

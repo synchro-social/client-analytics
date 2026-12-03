@@ -91,7 +91,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         filmingExpanded: {},  // clientName -> true (month strip visible)
     };
     const KASPER_ONBOARDING_SEEN_KEY = 'syncview_kasper_onboarding_seen_v1';
-    const KASPER_CACHE_KEY = 'syncview_kasper_review_cache_v1';
+    const KASPER_CACHE_KEY = 'syncview_kasper_review_cache_v1' + (typeof window !== 'undefined' && window.__svAlfredBoard ? '_alfred' : '');   // the Alfred board keeps its own copy
     const KASPER_FILMING_CACHE_KEY = 'syncview_kasper_filming_v3';
     /* Whether a card has to stay in the browser's copy even when the store is short of room: a part he decided that
        has not finished saving, a repair waiting to be re-sent, a note he is typing, or a refused save he has not
@@ -337,6 +337,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         // anywhere downstream is what keeps that true -- nothing else in the
         // review tab has to learn the word "urgent".
         const urgent = [], waiting = [], tweaks = [];
+        // The Alfred board has one list: every card is waiting (Kasper's finish and urgent marks are his, not Alfred's).
+        if (typeof window !== 'undefined' && window.__svAlfredBoard) return { urgent, waiting: items.slice(), tweaks };
         for (const it of items) {
             if (_kasperIsFinished(it.post)) tweaks.push(it);
             else if (_calKasperUrgentActive(it.post)) urgent.push(it);
@@ -345,6 +347,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         return { urgent, waiting, tweaks };
     }
     function _kasperSamplesMerged() {
+        if (typeof window !== 'undefined' && window.__svAlfredBoard) return false;   // samples are Kasper's, not Alfred's
         return typeof _sxrKasperState !== 'undefined' && !!_sxrKasperState
             && typeof _sxrKasperRenderCard === 'function'
             && typeof _kasperSamplesEnabled === 'function' && _kasperSamplesEnabled();
