@@ -200,12 +200,12 @@ export const firstLink = (raw) => (clean(raw).match(/https?:\/\/[^\s<>"']+/) || 
 // A batch name that reads like a throwaway or a test.
 const THROWAWAY = /\b(test|tests|testing|demo|dummy|sandbox|scratch|throwaway|sample)\b/i;
 
-function batchLabel(b) {
+export function batchLabel(b) {
   return b ? clean(b.name) || b.id : "no batch";
 }
 
 // The batch asked for: its id, words from its name or date ("19 Oct", "October 2026"), or "latest".
-function pickBatches(all, asked) {
+export function pickBatches(all, asked) {
   const q = clean(asked);
   if (!q) return { list: all };
   if (/^(latest|newest|last|current)$/i.test(q)) return { list: all.slice(0, 1) };

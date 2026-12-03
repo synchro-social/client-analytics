@@ -1518,7 +1518,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1915,6 +1915,29 @@ function calendarDeps() {
     cards: async (slug: string) => {
       const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,scheduled_date").eq("client", slug).order("id").range(from, to));
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
+      return data || [];
+    },
+  };
+}
+
+// studio_action "watch_order" (watchorder.mjs): read only. The batches, work items and every calendar card (all pages, lessons rule 12).
+function watchOrderDeps() {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
+  return {
+    findClient: (q: string) => findClient(db(), q),
+    batches: async (slug: string) => {
+      const { data, error } = await db().from("batches").select("id,name,created_at").eq("client_slug", slug);
+      if (error) throw fail("the batches", error);
+      return data || [];
+    },
+    deliverables: async (slug: string) => {
+      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,kind,title,status,file_url,card_id").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
+      if (error) throw fail("the work items", error);
+      return data || [];
+    },
+    cards: async (slug: string) => {
+      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_deliverable_id,scheduled_date,order_index").eq("client", slug).order("id").range(from, to));
+      if (error) throw fail("the calendar cards", error);
       return data || [];
     },
   };

@@ -23,6 +23,7 @@ import { frameUploadTest } from "./frameuploadtest.mjs";
 import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
+import { watchOrder } from "./watchorder.mjs";
 
 export const STUDIO_ACTIONS = {
   review_notes: {
@@ -34,6 +35,14 @@ export const STUDIO_ACTIONS = {
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),
+  },
+  watch_order: {
+    does: "The videos of one batch in the order SyncView's Calendar shows them (due date first, undated last, then position), so a watch list never guesses the order: per video its number, title, due date, position, status and latest edit link. Read only.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      batch: "which batch, by words from its name or date (e.g. \"19 Oct\") or \"latest\" (optional; default the newest batch)",
+    },
+    run: (deps, args) => watchOrder(deps.watchOrder(), args),
   },
   calendar_summary: {
     does: "How a client's Calendar stands, to tell when a shoot is needed: video cards counted as waiting (not scheduled yet), scheduled and live, by status, plus how many days ahead are dated, cards with no date, cards past their date and week by week counts. Read only.",
