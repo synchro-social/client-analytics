@@ -5,7 +5,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaff
 import {
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES,
   WRITE_UI_NO_WORK_ITEM_TEXT, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned,
-  _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
+  _calPrefetchSaveGuards, _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice, _writeUiPrincipalKey,
   _writeUiBoardHinted, _writeUiErrWhere, _writeUiPageBoard, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiRecordLanded,
@@ -477,8 +477,44 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // truthful (no "approved at <date>" on a card now in Tweaks Needed).
         _calClearStaleApprovals(post, _calPendingEdits[pid]);
         post.updated_at = new Date().toISOString();
-        _calRenderBody({ preserveScroll: true });
-        _calFlushCardSave(pid);
+        /* Show the pick at once (owner, 4 Dec 2026): the pills change in place now, and the full repaint (about a quarter
+           of a second on a big client) and the save start right after the browser has painted that. Order between the
+           repaint and the save is unchanged. */
+        _calPaintStatusNow(pid);
+        requestAnimationFrame(() => setTimeout(() => {
+            _calRenderBody({ preserveScroll: true });
+            _calFlushCardSave(pid);
+        }, 0));
+    }
+    /* Paints the card's status pills from the card as it is now, without a repaint of the whole calendar. Display
+       only: it reads the card and changes labels and the pick's colour class, nothing is stored or sent. A pill that
+       is missing (card not on screen) is skipped; the full repaint that follows corrects anything this misses. */
+    function _calPaintStatusNow(pid) {
+        try {
+            const post = calState.posts.find(p => p.id === pid);
+            if (!post) return;
+            const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
+            CAL_COMPONENTS.forEach(c => {
+                const wrap = document.querySelector(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${c}"]`);
+                if (!wrap) return;
+                const cs = post[c + '_status'];
+                if (wrap.getAttribute('data-val') === cs) return;
+                wrap.setAttribute('data-val', cs);
+                const trig = wrap.querySelector('.cal-fld-substatus-trigger');
+                if (trig) {
+                    trig.className = trig.className.replace(/\bcal-fld-status-[a-z0-9-]+\b/g, '').replace(/\s+/g, ' ').trim()
+                        + ' cal-fld-status-' + _calStatusSlug(cs);
+                }
+                const lbl = wrap.querySelector('.cal-fld-substatus-label');
+                if (lbl) { const t = _calCompStatusLabel(post, c, cs); lbl.textContent = t; lbl.setAttribute('title', t); }
+            });
+            const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
+            if (wrap) {
+                wrap.setAttribute('data-val', post.status);
+                const lbl = wrap.querySelector('.cal-fld-status-label');
+                if (lbl) lbl.textContent = _calStatusLabel(post.status);
+            }
+        } catch (e) { /* the repaint right after shows the truth */ }
     }
 
     /* "Set all to…" — opens the same status menu as the per-component pills
@@ -711,8 +747,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 try { localStorage.setItem(_calSetAllSkipKey(status), '1'); } catch {}
             }
             if (!_calSetAllStage(post, pid, settable, status)) return;   // nothing to do: every settable component is already there
-            _calRenderBody({ preserveScroll: true });
-            _calFlushCardSave(pid);
+            _calPaintStatusNow(pid);
+            requestAnimationFrame(() => setTimeout(() => {
+                _calRenderBody({ preserveScroll: true });
+                _calFlushCardSave(pid);
+            }, 0));
             /* heldEmpty was computed to keep the confirm honest; it has to be
                said out loud too. "Set all" that quietly moves two of three is
                indistinguishable from one that moved all three, and the reader
@@ -1752,6 +1791,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // completion (see the finally below), so writes to the same sheet row
         // stay strictly ordered and a stale echo can't revert a fresh change.
         delete _calPendingEdits[pid];
+        /* Start the "is saving on" read now, beside the conflict read below, instead of after it (the card save used to wait
+           for them one after the other; measured 4 Dec 2026). It is a fresh read of the same switch, only started earlier;
+           the save still stops if it says no. The work-item authority read stays where it was, live per write. */
+        try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
         _calSaveInFlight[pid] = new Promise(res => { _releaseSave = res; });
         let realId = pid;
