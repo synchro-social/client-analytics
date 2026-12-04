@@ -341,8 +341,12 @@ async function rejectsMessage(work, pattern) {
   assert.strictEqual(HEADER_NAME, 'X-Syncview-Scheduler-Signature');
   assert.match(EDGE_FUNCTION, /x-syncview-scheduler-signature/i,
     'Edge Function and scheduled caller must share the dedicated scheduler header');
-  assert.match(EDGE_FUNCTION, /if \(!key\)/,
+  assert.match(EDGE_FUNCTION, /let authorized = !!key && !!given && timingSafeEqual\(given, key\)/,
     'Edge Function must fail closed when the scheduler secret is not configured');
+  assert.match(EDGE_FUNCTION, /authorized = !keyError && keyOk === true/,
+    'Edge Function must fail closed when the Vault key check errors or is missing');
+  assert.match(EDGE_FUNCTION, /if \(!authorized\) return json\(\{ ok: false, error: "unauthorized" \}, 401\)/,
+    'Edge Function must refuse an unauthorized caller');
 
   console.log('thumbnail revision scheduler checks passed');
 })().catch((error) => {

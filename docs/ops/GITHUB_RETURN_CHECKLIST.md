@@ -68,6 +68,7 @@ GitHub's history. So GitLab's commits must be replayed on top of GitHub `main`, 
 - [ ] The SyncView supervisor's watchers write their history to synchro-pipelines on GitLab, and the review-board watcher opens fixes as GitLab merge requests. On return: edit each scheduled task's prompt back to GitHub (list them with the scheduled-task list; their names start with "SyncView").
 - [ ] Watcher history written on GitLab (`supervisor/history/syncview/`) comes back with the synchro-pipelines cherry-picks (section 1). The 10-14 Nov offline log is already in it.
 - [ ] Connector scheduled checks: re-point the two check prompts.
+- [ ] Thumbnail revision scan: it now runs from the database timer `thumbnail-revision-scan-tick` (OPEN_REPAIRS 781). Keep it. Do NOT turn `thumbnail-revision-scan.yml` or the `gh-dispatch-thumbnail-revision-scan` job back on, or the scan runs twice.
 
 ## 8. Backups
 
