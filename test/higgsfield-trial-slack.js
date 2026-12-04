@@ -86,13 +86,13 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/already posted in the Trial Reels channel/.test(out) && /do not post it yourself/.test(out) && got.kind === 'ready' && got.link === 'https://f.io/abc123', out);
   table[0].status = 'working';
   out = await sa.studioAction({ trialRequests: mk(async () => ({ posted: false, reason: 'the Trial Reels Slack app is not set up yet' })) }, 'trial_runner', { step: 'finish', id, result_link: 'https://f.io/abc123' });
-  assert.ok(/could not be posted/.test(out) && /draft/.test(out) && /Hi Ana/.test(out), out);
+  assert.ok(/Not posted by the server/.test(out) && /post the Ready message yourself/.test(out) && /Hi Ana/.test(out), out);
   table[0].status = 'working';
   out = await sa.studioAction({ trialRequests: mk(async (a) => { got = a; return { posted: true }; }) }, 'trial_runner', { step: 'fail', id, error: 'upload stopped' });
   assert.ok(/Failed message is already posted/.test(out) && got.kind === 'failed' && got.reason === 'upload stopped', out);
   table[0].status = 'working';
   out = await sa.studioAction({ trialRequests: mk(async () => ({ posted: false, reason: 'Slack could not be reached' })) }, 'trial_runner', { step: 'fail', id, error: 'x' });
-  assert.ok(/could not be posted/.test(out) && /draft/.test(out), out);
+  assert.ok(/Not posted by the server/.test(out) && /post the Failed message yourself/.test(out), out);
 
   console.log('higgsfield-trial-slack: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
