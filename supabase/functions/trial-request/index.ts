@@ -15,7 +15,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
-import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, newestByLink, OPEN, requestRow, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
+import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -57,14 +57,28 @@ async function cardsWithLinks(supabase: SupabaseClient, client: string, ids: str
   return out;
 }
 
-async function rowsFor(supabase: SupabaseClient, name: string, links: string[]): Promise<Record<string, JsonMap>> {
-  if (!links.length) return {};
-  const { data, error } = await supabase.from("studio_trial_requests")
-    .select("id,created_at,client,video_link,versions,status,result_link,error")
-    .ilike("client", name.replace(/[\\%_]/g, (m) => "\\" + m)).in("video_link", links)
-    .order("created_at", { ascending: false }).limit(200);
-  if (error) throw new Refusal(503, "queue_unreadable");
-  return newestByLink((data || []) as JsonMap[]) as Record<string, JsonMap>;
+// Every request row a card may show: the rows made for these cards (post_id) and the rows with these video links
+// (older rows carry no card id). rowForCard (logic.mjs) picks each card's own newest row.
+async function rowsFor(supabase: SupabaseClient, name: string, links: string[], postIds: string[]): Promise<JsonMap[]> {
+  const out: JsonMap[] = [];
+  const client = name.replace(/[\\%_]/g, (m) => "\\" + m);
+  if (links.length) {
+    let { data, error }: { data: unknown; error: unknown } = await supabase.from("studio_trial_requests").select("id,created_at,client,video_link,versions,status,result_link,error,post_id")
+      .ilike("client", client).in("video_link", links).order("created_at", { ascending: false }).limit(200);
+    if (error && missingPostIdColumn(error)) {
+      ({ data, error } = await supabase.from("studio_trial_requests").select("id,created_at,client,video_link,versions,status,result_link,error")
+        .ilike("client", client).in("video_link", links).order("created_at", { ascending: false }).limit(200));
+    }
+    if (error) throw new Refusal(503, "queue_unreadable");
+    out.push(...((data || []) as JsonMap[]));
+  }
+  if (postIds.length) {
+    const { data, error } = await supabase.from("studio_trial_requests").select("id,created_at,client,video_link,versions,status,result_link,error,post_id")
+      .ilike("client", client).in("post_id", postIds).order("created_at", { ascending: false }).limit(200);
+    if (error && !missingPostIdColumn(error)) throw new Refusal(503, "queue_unreadable");
+    out.push(...((data || []) as JsonMap[]));
+  }
+  return out;
 }
 
 Deno.serve(async (req: Request) => {
@@ -87,9 +101,10 @@ Deno.serve(async (req: Request) => {
       const ids = [...new Set((Array.isArray(body.post_ids) ? body.post_ids : []).map((v) => clean(v, 120)).filter(Boolean))].slice(0, MAX_CARDS);
       if (!ids.length) return json({ ok: true, cards: {} });
       const cards = await cardsWithLinks(supabase, client, ids);
-      const rows = await rowsFor(supabase, name, [...new Set(Object.values(cards).map((c) => c.link).filter(Boolean))]);
+      const known = ids.filter((id) => cards[id]);
+      const rows = await rowsFor(supabase, name, [...new Set(known.map((id) => cards[id].link).filter(Boolean))], known);
       const out: JsonMap = {};
-      for (const id of ids) out[id] = cards[id] && cards[id].link ? shapeOf(rows[cards[id].link]) : null;
+      for (const id of ids) out[id] = cards[id] ? shapeOf(rowForCard(id, cards[id].link, rows)) : null;
       return json({ ok: true, cards: out });
     }
 
@@ -102,11 +117,11 @@ Deno.serve(async (req: Request) => {
     if (!card) throw new Refusal(404, "card_not_found");
     if (!card.approved) throw new Refusal(409, "video_not_approved");
     if (!card.link) throw new Refusal(409, "no_video_link");
-    const have = (await rowsFor(supabase, name, [card.link]))[card.link];
+    const have = rowForCard(postId, card.link, await rowsFor(supabase, name, [card.link], [postId]));
     if (have && OPEN.includes(clean(have.status, 20))) return json({ ok: true, already: true, card: shapeOf(have) });
     const actor = clean(req.headers.get("x-syncview-actor"), 120) || principal.actor;
     const row = requestRow({ clientName: name, link: card.link, versions, actor, postId });
-    let { data, error } = await supabase.from("studio_trial_requests").insert(row).select("*").maybeSingle();
+    let { data, error }: { data: unknown; error: unknown } = await supabase.from("studio_trial_requests").insert(row).select("*").maybeSingle();
     if (error && missingPostIdColumn(error)) {
       ({ data, error } = await supabase.from("studio_trial_requests").insert(withoutPostId(row)).select("*").maybeSingle());
     }

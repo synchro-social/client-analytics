@@ -24,6 +24,18 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     { video_link: 'https://f.io/b', status: 'done', created_at: '2026-12-02T00:00:00Z' },
   ]);
   ok(by['https://f.io/a'].status === 'queued' && by['https://f.io/b'].status === 'done', 'the newest row per link');
+  // The card shows its own newest request: a retry for the card replaces the first run's Frame link.
+  const runs = [
+    { id: 'old', video_link: 'https://f.io/a', post_id: null, status: 'done', result_link: 'https://f.io/first', created_at: '2026-12-04T14:56:00Z' },
+    { id: 'retry', video_link: 'https://f.io/a', post_id: 'p_t1', status: 'done', result_link: 'https://f.io/second', created_at: '2026-12-04T18:38:00Z' },
+    { id: 'other', video_link: 'https://f.io/a', post_id: 'p_other', status: 'queued', created_at: '2026-12-04T19:00:00Z' },
+  ];
+  ok(L.rowForCard('p_t1', 'https://f.io/a', runs).id === 'retry', 'a retry for the card wins over the first run');
+  ok(L.shapeOf(L.rowForCard('p_t1', 'https://f.io/a', runs)).result_link === 'https://f.io/second', 'the card links to the retry\'s Frame folder');
+  ok(L.rowForCard('p_t1', 'https://f.io/a', [runs[0], runs[2]]).id === 'old', 'another card\'s request with the same link is not this card\'s');
+  ok(L.rowForCard('p_t1', 'https://f.io/new', runs).id === 'retry', 'the card\'s own request still shows after its video link changed');
+  ok(L.rowForCard('p_t1', '', [runs[0]]) === null && L.rowForCard('p_t1', 'https://f.io/a', []) === null, 'no row of its own: the button');
+  ok(L.rowForCard('p_t1', 'https://f.io/a', [Object.assign({}, runs[1], { created_at: '2026-12-04T10:00:00Z' }), runs[0]]).id === 'old', 'the newest wins either way');
   const row = L.requestRow({ clientName: 'Fixture Client', link: 'https://f.io/a', versions: 4, actor: 'Test Person' });
   ok(row.status === 'queued' && row.versions === 4 && row.note === null && row.client === 'Fixture Client' && row.requested_by === 'Test Person', 'the request row: queued, no note, the name, who asked');
   const r2 = L.requestRow({ clientName: 'Fixture Client', link: 'https://f.io/a', versions: 3, actor: 'Test Person', postId: 'p_t1' });

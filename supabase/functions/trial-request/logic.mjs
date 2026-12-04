@@ -59,6 +59,22 @@ export function newestByLink(rows) {
   return by;
 }
 
+// The request a card shows (Connector report, 4 Dec 2026: after a retried run the card kept the first run's Frame link).
+// It is the newest of the rows made for this card (post_id) and of the older rows that carry no card id but this card's
+// video link. A row made for another card with the same link is never this card's. So a newer request for this card,
+// such as a retry with its own result_link, replaces the earlier one's state and Frame link on the card.
+export function rowForCard(postId, link, rows) {
+  const id = clean(postId, 120);
+  let best = null;
+  for (const r of rows || []) {
+    if (!r) continue;
+    const pid = clean(r.post_id, 120);
+    const mine = pid ? pid === id : !!link && clean(r.video_link, 2001) === link;
+    if (mine && (!best || String(r.created_at || "") > String(best.created_at || ""))) best = r;
+  }
+  return best;
+}
+
 // The request row a create writes. requested_by is the signed-in staff member's name as the page sends it.
 // post_id: the card the request is for, so the bot attaches its versions to that card (column added 4 Dec 2026).
 export function requestRow({ clientName, link, versions, actor, postId }) {
