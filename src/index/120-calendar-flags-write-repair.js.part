@@ -3486,13 +3486,33 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        and reorders ask calendar_upsert_ef_clients; the caption prompt save asks
        settings_ef_clients. Same rules for both: a fresh read of its own, bounded,
        retried a few times, never a cached or default answer. */
+    /* Prefetch for a card save: the save starts its read of "is saving on" when it starts,
+       and uses them for the next few seconds, so the gateway call and the card write do not each wait for a read of
+       their own. The read is the same fresh read; the first attempt takes it, a retry always reads again. */
+    const CAL_SAVE_GUARD_REUSE_MS = 6000;
+    const _calFlagPrefetch = Object.create(null);
+    function _calPrefetchSaveGuards(clientOrSlug) {
+        const key = CALENDAR_UPSERT_FLAG_KEY;
+        const entry = _calFlagPrefetch[key];
+        if (!entry || Date.now() - entry.at > CAL_SAVE_GUARD_REUSE_MS) {
+            const promise = _calReadWriteFlagFresh(key);
+            promise.catch(() => {});
+            _calFlagPrefetch[key] = { at: Date.now(), promise };
+        }
+    }
+    function _calTakePrefetchedFlag(flagKey) {
+        const entry = _calFlagPrefetch[flagKey];
+        if (!entry) return null;
+        delete _calFlagPrefetch[flagKey];
+        return Date.now() - entry.at <= CAL_SAVE_GUARD_REUSE_MS ? entry.promise : null;
+    }
     async function _calAssertFlagAllows(flagKey, clientOrSlug, onListed, what) {
         let slug = '';
         try { slug = calClientSlug(clientOrSlug); } catch (e) { slug = String(clientOrSlug || '').toLowerCase().replace(/[^a-z0-9&]+/g, ''); }
         let lastError = null;
         for (let attempt = 0; attempt < CAL_WRITE_FLAG_READ_TRIES; attempt++) {
             try {
-                const listed = await _calReadWriteFlagFresh(flagKey);
+                const listed = await ((attempt === 0 && _calTakePrefetchedFlag(flagKey)) || _calReadWriteFlagFresh(flagKey));
                 // Keep the boot copy honest too, so the rest of the page (which
                 // still asks the cached set for display decisions) agrees.
                 try { onListed(new Set(listed)); } catch (e) {}
@@ -4063,7 +4083,7 @@ export {
   _calCapJobPollTimer, _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
   _calCaptionPromptsInFlight, _calCaptionPromptsLoaded, _calClearStaleApprovals, _calComponentsFor,
   _calIsTitleReviewOn, _calIsYouTubeCard, _calLoadCommentsField, _calNormStatus,
-  _calAssertFlagAllows, _calAssertSavingOn, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
+  _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
   _calRuntimeFlagClient, _calRuntimeFlagClients, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _calSetCapJobBatch, _calSetCapJobPollBusy,
   _calSetCapJobPollTimer, _calSetCapJobTicker, _calSetCapJobsRestored, _calSetCaptionPrompts,
   _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown,
