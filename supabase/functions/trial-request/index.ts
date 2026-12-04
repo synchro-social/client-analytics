@@ -5,7 +5,8 @@
 //   status { post_ids: [...] }        -> { ok, cards: { <post_id>: null | { status, versions, result_link?, error? } } }
 //   create { post_id, versions 2..6 } -> { ok, card: { status: "queued", ... } }  (refuses a second open request)
 // The video link is read from the card on the server; the client's name from the clients table. The row goes into
-// studio_trial_requests (service role only), the queue the trial reels bot works from.
+// studio_trial_requests (service role only), the queue the trial reels bot works from, with the card's id (post_id)
+// so the bot attaches its versions to the card; written without it while that column is not there yet.
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and the staff role key secrets the shared write auth reads.
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
@@ -14,7 +15,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
-import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, newestByLink, OPEN, requestRow, shapeOf, versionsOf } from "./logic.mjs";
+import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, newestByLink, OPEN, requestRow, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -104,7 +105,11 @@ Deno.serve(async (req: Request) => {
     const have = (await rowsFor(supabase, name, [card.link]))[card.link];
     if (have && OPEN.includes(clean(have.status, 20))) return json({ ok: true, already: true, card: shapeOf(have) });
     const actor = clean(req.headers.get("x-syncview-actor"), 120) || principal.actor;
-    const { data, error } = await supabase.from("studio_trial_requests").insert(requestRow({ clientName: name, link: card.link, versions, actor })).select("*").maybeSingle();
+    const row = requestRow({ clientName: name, link: card.link, versions, actor, postId });
+    let { data, error } = await supabase.from("studio_trial_requests").insert(row).select("*").maybeSingle();
+    if (error && missingPostIdColumn(error)) {
+      ({ data, error } = await supabase.from("studio_trial_requests").insert(withoutPostId(row)).select("*").maybeSingle());
+    }
     if (error) throw new Refusal(503, "queue_write_failed");
     console.log(JSON.stringify({ fn: FN, event: "requested", client, post_id: postId, versions, id: (data as JsonMap | null)?.id || null }));
     return json({ ok: true, card: shapeOf(data as JsonMap) });
