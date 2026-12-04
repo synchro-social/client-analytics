@@ -1936,10 +1936,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         item._saving[comp] = true;
         item._errors[comp] = null;
         _kasperRepaintCard(pid);
-        try {
-            await _kasperPersistPost(item);
-            item._saving[comp] = false;
-            _kasperPersistCache();
+        // What follows a saved approval: the card leaves the list (or repaints) and the Undo toast shows.
+        const _landed = () => {
             // Card-stays rule: keep the card while ANY component is still
             // at Kasper Approval OR Kasper still has unresolved tweaks
             // (those need to live until SMM resolves them, or Kasper
@@ -1968,10 +1966,32 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             showToast(COMP_LABELS[comp] + (_alfred ? ' approved — sent to Kasper' : ' approved — sent to client'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
             // The Review Session's own Undo names THIS toast, never whichever one is current (it holds one per card and part).
             (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+        };
+        try {
+            await _kasperPersistPost(item);
+            item._saving[comp] = false;
+            _kasperPersistCache();
+            _landed();
         } catch (e) {
+            item._saving[comp] = false;
+            /* THE DECISION IS SAVED, ONLY THE CALENDAR COPY IS NOT (OPEN_REPAIRS 781, two cards on 3 Dec).
+               A video or thumbnail approval commits the part's status natively first, and the database puts that status
+               on the Calendar card at once; only the card save after it failed. The board used to call the whole
+               approval "Not saved", take it back on screen, and raise the NOT saved alert, while the part had in fact
+               moved (both parts were at Kasper Approval on the server). The approval now stands; the card copy is in
+               this browser's repair journal and the background replay writes it (OPEN_REPAIRS 724). A refused write
+               that clashed with someone else's change is still shown as refused. */
+            const committed = (comp === 'video' || comp === 'graphic') && !(e && e._kasperConflict)
+                && !!(e && e._kasperPushed) && String(e._kasperPushed[subKey] || '') === _dest;
+            if (committed) {
+                _kasperPersistCache();
+                (item._calCopyPending || (item._calCopyPending = {}))[comp] = true;
+                try { _writeUiQueueDiagnostic('calendar', 'kasper_approve_copy_pending', { kind: 'kasper-source-repair' }, e); } catch (diagError) {}
+                try { _landed(); } catch (paintError) { _kasperRepaintCard(pid); }
+                return;
+            }
             if (!item.post._writeUiRetrySourceAt) Object.assign(item.post, prev);
             else _kasperPersistCache();
-            item._saving[comp] = false;
             item._errors[comp] = _writeUiFailureSentence(e);
             _kasperRepaintCard(pid);
             _kasperNoteSaveFailure(item, e, 'Your ' + (COMP_LABELS[comp] || comp).toLowerCase() + ' approval');

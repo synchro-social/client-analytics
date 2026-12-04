@@ -804,6 +804,10 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/alfred-board-browser.js
+      - name: Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/alfred-board-saves-browser.js
       - name: Calendar Sheet cards can be dragged along the strip
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

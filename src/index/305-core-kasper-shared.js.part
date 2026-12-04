@@ -419,7 +419,14 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 .filter(comp => comp === 'video' || comp === 'graphic'),
             flightOwner: repairContext && repairContext.flightOwner || null
         };
-        const run = () => _kasperPersistPostWrite(item, context);
+        /* The part statuses this write committed natively ride on its error, so a caller can tell "nothing saved" from
+           "the decision is saved and only the Calendar copy failed" (the native bridge has already put that status on the
+           card). Read by _kasperApproveComp. */
+        context.pushed = {};
+        const run = () => _kasperPersistPostWrite(item, context).catch(e => {
+            if (e && typeof e === 'object') { try { e._kasperPushed = Object.assign({}, context.pushed); } catch (x) {} }
+            throw e;
+        });
         _kasperSavesOpen += 1;
         const chain = (item._persistChain || Promise.resolve()).then(run, run);
         const _kasperSaveDone = () => { _kasperSavesOpen = Math.max(0, _kasperSavesOpen - 1); };
@@ -457,6 +464,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
        (approved-at, finished-at, closed-at, seen, finish log) are his alone, so a
        difference there is not a clash; the first approval stamp on the server wins.
        The overall `status` is derived and never judged. */
+    // The status a part waits at on this board: Alfred's board reviews parts at Alfred Review, Kasper's at Kasper Approval.
+    function _kasperBoardGateStatus() {
+        return (typeof window !== 'undefined' && window.__svAlfredBoard) ? 'Alfred Review' : 'Kasper Approval';
+    }
     function _kasperJudgeConflict(wire, base, fresh) {
         const norm = v => (v == null ? '' : String(v));
         const out = { applied: [], send: [], conflicts: [] };
@@ -471,9 +482,14 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (KASPER_OWN_MARKERS.indexOf(k) >= 0) { out.send.push(k); continue; }
             if (theirs !== was) { out.conflicts.push({ field: k, mine, theirs, was }); continue; }
             // Nobody changed it. A DECISION (a part's status) is applied only while
-            // the part is still at Kasper Approval; an Undo (back to Kasper
-            // Approval) is the one reversal allowed from any other state.
-            if (KASPER_COMP_STATUS_KEYS.indexOf(k) >= 0 && was !== 'Kasper Approval' && mine !== 'Kasper Approval') {
+            // the part is still waiting on this board (Kasper Approval; Alfred
+            // Review on Alfred's board); an Undo (back to that status) is the one
+            // reversal allowed from any other state. Alfred's board used to be held
+            // to Kasper Approval here, so every change he asked on a card that had
+            // just moved (the self-conflict below fires on most such writes) was
+            // refused as "it was not at Kasper Approval" (3 Dec, twice on one card).
+            const gate = _kasperBoardGateStatus();
+            if (KASPER_COMP_STATUS_KEYS.indexOf(k) >= 0 && was !== gate && mine !== gate) {
                 out.conflicts.push({ field: k, mine, theirs, was });
                 continue;
             }
@@ -488,7 +504,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 const comp = c.field.replace(/_status$/, '');
                 const label = String((COMP_LABELS && COMP_LABELS[comp]) || comp).toLowerCase();
                 const now = String(c.theirs || '').trim() || 'a new state';
-                return 'the ' + label + ' is now at ' + now + (c.was === 'Kasper Approval' ? '' : ' (it was not at Kasper Approval)');
+                const gate = _kasperBoardGateStatus();
+                return 'the ' + label + ' is now at ' + now + (c.was === gate ? '' : ' (it was not at ' + gate + ')');
             }
             return String(c.field).replace(/_/g, ' ') + ' was changed';
         });
@@ -566,7 +583,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (no) { try { showNotify('Not saved', no); } catch (e) {} throw _writeUiGatewayError(409, 'trial_swap_moved'); }
         }
         // The part statuses this write committed natively (the database copies each onto the card at once).
-        const pushed = {};
+        const pushed = (repairContext && repairContext.pushed && typeof repairContext.pushed === 'object') ? repairContext.pushed : {};
         /* A status that could not be committed is different from a Calendar copy that did not save (OPEN_REPAIRS 724):
            the background replay does not send a status again blind (it is not reversible), so only the second heals by
            itself. The error says which, so the dialog promises a resend only when one will happen. */
