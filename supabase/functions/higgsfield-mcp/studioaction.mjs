@@ -16,6 +16,7 @@ import { checkinDecline, checkinInstall, checkinReport, checkinRun } from "./che
 import { trialReels } from "./trialreels.mjs";
 import { requestTrials, trialRequests, trialRunner } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
+import { vidiq } from "./vidiq.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
@@ -191,6 +192,15 @@ export const STUDIO_ACTIONS = {
       client: "the client it is for (optional, for the log)",
     },
     run: (deps, args) => watchVideo(deps.watch(), args),
+  },
+  vidiq: {
+    does: "The team's shared vidIQ for YouTube research: topic and title ideas, keyword and competition numbers, channel and video stats. Read only, one shared key, nobody signs in. Use it on your own whenever it helps (picking a topic, title or hook, checking what works in a niche), then say what you used. Costs vidIQ credits (about 5 per research call, free for lookups) inside a monthly team cap. Call it with no tool to list vidIQ's tools and what they need.",
+    args: {
+      tool: "the vidIQ tool name (optional; leave empty to list the tools)",
+      arguments: "the tool's inputs as a JSON object (optional)",
+      client: "the client it is for (optional, for the log)",
+    },
+    run: (deps, args) => vidiq(deps.vidiq(), args),
   },
   checkin_install: {
     does: "Record that an account manager has the team's daily check-ins, then tells you how to create the two routines (8:30 am and 4:30 pm US Eastern, Monday to Friday). Call it only after the person said yes. Pass the person's first name as who (or name).",

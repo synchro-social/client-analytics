@@ -1518,7 +1518,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1627,6 +1627,33 @@ function watchDeps(author: string) {
     },
     settle: async (id: number, fields: JsonMap) => {
       await db().from("hf_generations").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", id);
+    },
+  };
+}
+
+// studio_action "vidiq" (vidiq.mjs): the shared vidIQ research key. Every call is a row in hf_generations
+// (model vidiq/<tool>, no dollars, params.credits = the credits vidIQ takes from its monthly allowance).
+function vidiqDeps(author: string) {
+  return {
+    env: (k: string) => Deno.env.get(k), fetch, author,
+    timeout: (ms: number) => AbortSignal.timeout(ms),
+    creditsUsed: async () => {
+      const start = new Date(); start.setUTCDate(1); start.setUTCHours(0, 0, 0, 0);
+      let total = 0;
+      for (let from = 0; ; from += 1000) { // lessons rule 12: page through every row
+        const { data, error } = await db().from("hf_generations").select("params").like("model", "vidiq/%")
+          .gte("created_at", start.toISOString()).neq("status", "failed").order("id").range(from, from + 999);
+        if (error) throw new Error("Could not read the vidIQ credits: " + error.message);
+        for (const r of data || []) total += Number((r.params as JsonMap)?.credits || 0);
+        if (!data || data.length < 1000) break;
+      }
+      return total;
+    },
+    log: async (r: JsonMap) => {
+      await db().from("hf_generations").insert({
+        member_name: r.member || "team", model: "vidiq/" + r.tool, prompt: String(r.prompt || "").slice(0, 500),
+        params: { ...(r.params as JsonMap), credits: r.credits }, est_cost_usd: 0, status: r.status, error: r.error || null,
+      });
     },
   };
 }
