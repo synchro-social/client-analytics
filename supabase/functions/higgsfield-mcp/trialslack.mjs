@@ -48,10 +48,11 @@ export async function findPerson(fetchFn, token, name) {
 }
 
 export function messageFor(kind, row, who, owner, link, reason) {
-  const client = plain(row.client, 80), video = plain(row.video_link, 200), smm = plain(row.requested_by, 80);
+  const client = plain(row.client, 80), smm = plain(row.requested_by, 80);
   const tag = who ? `<@${who}>` : owner ? `<@${owner}>${smm ? ` (for ${smm})` : ""}` : smm || "Hi";
-  if (kind === "ready") return `${tag} your trial reels for ${client} ${video} are ready. Here is the Frame folder: ${plain(link, 200)}. You can now toggle on the trial reel in SyncView.`;
-  return `${tag}${owner && who && owner !== who ? ` <@${owner}>` : ""} trial reels for ${client} ${video} did not finish: ${plain(reason, 300)}. Please tell Sidney.`;
+  // Short on purpose (Sidney, 2026-12-04): the tag, that it is finished, the link, nothing else.
+  if (kind === "ready") return `${tag} the trial reels for ${client} are finished: ${plain(link, 200)}`;
+  return `${tag}${owner && who && owner !== who ? ` <@${owner}>` : ""} the trial reels for ${client} did not finish: ${plain(reason, 300)}`;
 }
 
 export async function postTrialMessage({ fetchFn, token, config, kind, row, link, reason }) {

@@ -92,7 +92,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(table[0].status, 'working', 'bad link changes nothing');
   assert.ok(/only a working request/.test(await run({ step: 'finish', id: table[1].id, result_link: 'https://f.io/abc123' })), 'queued cannot be finished');
   const fin = await run({ step: 'finish', id, result_link: 'https://f.io/abc123' });
-  assert.ok(/marked done/.test(fin) && /Hi Ana/.test(fin) && /4 trial reel versions/.test(fin) && fin.includes('https://f.io/abc123'), fin);
+  assert.ok(/marked done/.test(fin) && /Hi Ana/.test(fin) && /trial reels for Fake Test Co are finished/.test(fin) && fin.includes('https://f.io/abc123'), fin);
   assert.strictEqual(table[0].status, 'done');
   assert.strictEqual(table[0].result_link, 'https://f.io/abc123');
   assert.ok(/only a working request/.test(await run({ step: 'fail', id, error: 'x' })), 'done cannot be failed');

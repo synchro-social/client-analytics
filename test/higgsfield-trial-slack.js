@@ -38,14 +38,14 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.deepStrictEqual(r, { posted: true });
   let body = sent(s);
   assert.strictEqual(body.channel, 'CFIXTURE1');
-  assert.strictEqual(body.text, '<@U1> your trial reels for Fake Test Co https://example.com/v/1.mp4 are ready. Here is the Frame folder: https://f.io/abc123. You can now toggle on the trial reel in SyncView.');
+  assert.strictEqual(body.text, '<@U1> the trial reels for Fake Test Co are finished: https://f.io/abc123');
   assert.ok(!JSON.stringify(body).includes('xoxb'), 'the token is never in the message');
   assert.ok(s.calls.every((c) => c.init.headers.authorization === 'Bearer xoxb-fixture'));
 
   // Two people share a first name: not guessed, the owner is tagged and the requester named.
   s = slack();
   r = await t.postTrialMessage({ fetchFn: s.fetchFn, token: 'x', config, kind: 'ready', row: { ...row, requested_by: 'Bo' }, link: 'https://f.io/abc123' });
-  assert.ok(r.posted && sent(s).text.startsWith('<@UOWNER1> (for Bo) your trial reels'), sent(s).text);
+  assert.ok(r.posted && sent(s).text.startsWith('<@UOWNER1> (for Bo) the trial reels'), sent(s).text);
   // A unique first name works; a deleted person is not matched.
   s = slack();
   await t.postTrialMessage({ fetchFn: s.fetchFn, token: 'x', config, kind: 'ready', row: { ...row, requested_by: 'ana' }, link: 'https://f.io/abc123' });
@@ -62,7 +62,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   s = slack();
   await t.postTrialMessage({ fetchFn: s.fetchFn, token: 'x', config, kind: 'failed', row, reason: 'upload stopped <!channel> twice' });
   const f = sent(s).text;
-  assert.ok(f.startsWith('<@U1> <@UOWNER1> trial reels for Fake Test Co') && f.includes('did not finish: upload stopped !channel twice. Please tell Sidney.'), f);
+  assert.ok(f.startsWith('<@U1> <@UOWNER1> the trial reels for Fake Test Co') && f.endsWith('did not finish: upload stopped !channel twice'), f);
   assert.ok(!f.includes('<!channel>'), 'no channel ping');
 
   // Not set up, refused or unreachable: not posted, never thrown.

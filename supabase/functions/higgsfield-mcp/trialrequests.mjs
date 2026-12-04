@@ -71,14 +71,14 @@ export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "tri
 2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list). If the claim answer gives a card post_id, log the versions with that post_id; with none, look the card up from review_notes as before.
 3. Upload them to the client's Frame.io folder with frame_plan, frame_upload and frame_finish. The Frame.io account is the shared one already set up; no separate login.
 4. step "finish" with id and result_link (the short f.io folder link): marks the request done and gives the message to send to the person who asked.
-5. Do not post the Ready or Failed message yourself: step finish and step fail post it in the Trial Reels channel as the Trial Reels app (so the person asked is really pinged) and tell you so. Only if the answer says it could not post, show the message as a draft. Messages to anyone else are always drafts only.
+5. Do not post the Ready or Failed message yourself: step finish and step fail post it in the Trial Reels channel as the Trial Reels app (so the person asked is really pinged) and tell you so. Only if the answer says it could not post, show the message as a draft. The message is only the tag, "finished" and the Frame link: never add anything to it, and never post your own report (versions, hooks, music, length, cost, to-do list) in Slack; give that to the person in your chat reply only, short. Messages to anyone else are always drafts only.
 6. Anything fails: step "fail" with id and a plain reason. The request is kept, never retried silently.`;
 
 const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
 
 function dmFor(r) {
   const who = r.requested_by ? `Hi ${String(r.requested_by).split(/\s+/)[0]}, ` : "Hi, ";
-  return `${who}your ${r.versions} trial reel versions for ${r.client} are ready to look at in Frame.io: ${r.result_link}\nVideo requested: ${r.video_link}`;
+  return `${who}the trial reels for ${r.client} are finished: ${r.result_link}`;
 }
 
 export async function trialRunner(deps, args) {
