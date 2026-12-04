@@ -984,7 +984,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const card = ta && ta.closest('.cal-card');
         if (!card) return;
         if (lock) {
-            if (card.dataset.dragPrev == null) card.dataset.dragPrev = card.getAttribute('draggable') || 'false';
+            if (card.dataset.dragPrev == null) card.dataset.dragPrev = card.dataset.dragHold != null ? card.dataset.dragHold : (card.getAttribute('draggable') || 'false');
             card.setAttribute('draggable', 'false');
         } else if (card.dataset.dragPrev != null) {
             card.setAttribute('draggable', card.dataset.dragPrev);

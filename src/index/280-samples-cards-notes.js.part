@@ -129,7 +129,9 @@ import {
         card.dataset.dragWired = '1';
         const strip = card.parentElement;
         card.addEventListener('dragstart', (e) => {
-            if (e.target.closest('input, textarea, select, button')) { e.preventDefault(); return; }
+            const src = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+            if (src && src.closest('input, textarea, select, button')) { e.preventDefault(); return; }
+            if (src && src !== card && src.closest('img, a')) { e.preventDefault(); return; }   // only the card itself, picked up by its grip, moves it
             if (sxrState.selectMode) { e.preventDefault(); return; }   // no drag while multi-selecting
             e.dataTransfer.effectAllowed = 'move';
             card.classList.add('dragging');

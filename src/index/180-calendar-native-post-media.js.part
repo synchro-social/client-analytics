@@ -3097,6 +3097,40 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         _calOpenCaptionTranscript(pid);
     }
 
+    /* A card moves only when it is picked up by its grip. Pressing anywhere else on the card (the call to
+       action, the title, a link, the date) leaves the card still, so click-dragging across text selects it
+       instead of carrying the card away. The cards keep draggable="true" (the drop and wiring code use it as
+       the "can be reordered" marker), so a press that is not on the grip turns it off only until the button is
+       released. The caption's own lock (_calCaptionDragLock, and the Samples one) may start while that press is
+       still down, so the value to give back is handed to it instead of being set here. The grip is left alone,
+       so grabbing it starts the drag exactly as before. */
+    (function setupGripOnlyCardDrag() {
+        'use strict';
+        let held = null;
+        function release() {
+            const card = held;
+            held = null;
+            if (!card || card.dataset.dragHold == null) return;
+            const back = card.dataset.dragHold;
+            delete card.dataset.dragHold;
+            if (card.dataset.dragPrev != null) card.dataset.dragPrev = back;
+            else if (card.dataset.sxrDragPrev != null) card.dataset.sxrDragPrev = back;
+            else card.setAttribute('draggable', back);
+        }
+        document.addEventListener('mousedown', function (e) {
+            release();
+            if (e.button !== 0) return;
+            const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+            if (!t || !t.closest) return;
+            const card = t.closest('.cal-card[draggable="true"]');
+            if (!card || t.closest('.cal-card-grip')) return;
+            card.dataset.dragHold = 'true';
+            card.setAttribute('draggable', 'false');
+            held = card;
+        }, true);
+        ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (ev) { document.addEventListener(ev, release, true); });
+        window.addEventListener('blur', release);
+    })();
     function wireCalOrganizerDrag(skipAutoCenter) {
         const strip = document.getElementById('calStrip');
         if (!strip) return;
@@ -3368,7 +3402,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         card.dataset.dragWired = '1';
         const strip = card.parentElement;
         card.addEventListener('dragstart', (e) => {
-            if (e.target.closest('input, textarea, select, button')) { e.preventDefault(); return; }
+            const src = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+            if (src && src.closest('input, textarea, select, button')) { e.preventDefault(); return; }
+            // A picture or link inside the card has a drag of its own; it must not carry the card. Only the card itself, picked up by its grip, does.
+            if (src && src !== card && src.closest('img, a')) { e.preventDefault(); return; }
             e.dataTransfer.effectAllowed = 'move';
             // The order on screen before this drag, so a cancelled drag can put the cards back without a redraw.
             card._calDragOrigin = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card')).map(c => c.dataset.pid);
