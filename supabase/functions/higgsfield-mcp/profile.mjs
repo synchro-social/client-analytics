@@ -34,7 +34,7 @@ export const PROFILE_FIELDS = {
   colours: "object: accent, bg, paper, grey (hex like #1a1a1a, or words)",
   fonts: "object: main, accent, subtitles (font names)",
   subtitles: "object: style, size, position, case, highlight, box, shadow, words_per_line (any of these, text)",
-  hook_style: "text: how the first seconds and written hooks look",
+  hook_style: "text, or an object (font, size, colour, box, box_colour, y, seconds, case): how the first seconds and written hooks look",
   music: "text: the music rule",
   avoid: "list of text: things never to do",
   preferred_style: "text: the overall editing style",
@@ -45,8 +45,10 @@ export const PROFILE_FIELDS = {
   notes: "text: anything else",
 };
 const OBJECT_FIELDS = new Set(["colours", "fonts", "subtitles"]);
-const TEXT_FIELDS = new Set(["hook_style", "music", "preferred_style", "handle", "cta_style", "camera", "notes"]);
+const TEXT_FIELDS = new Set(["music", "preferred_style", "handle", "cta_style", "camera", "notes"]);
 const LIST_FIELDS = new Set(["avoid"]);
+// Text, or an object of single values (the trial reels tool reads the object form).
+const TEXT_OR_OBJECT_FIELDS = new Set(["hook_style"]);
 const TEXT_OR_LIST_FIELDS = new Set(["platform"]);
 // Set by the connector on save, never by the caller.
 // older_notes is the pointer to the older-notes file, kept by splitProfileForCap.
@@ -104,6 +106,13 @@ export function profileProblems(p) {
     if (TEXT_FIELDS.has(k) && typeof v !== "string") out.push(`${k} must be text.`);
     if (LIST_FIELDS.has(k) && !(typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string")))) out.push(`${k} must be a list of text.`);
     if (TEXT_OR_LIST_FIELDS.has(k) && !(typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string")))) out.push(`${k} must be text or a list of text.`);
+    if (TEXT_OR_OBJECT_FIELDS.has(k)) {
+      if (isObj(v)) {
+        for (const [ik, iv] of Object.entries(v)) {
+          if (iv !== null && typeof iv !== "string" && typeof iv !== "number" && typeof iv !== "boolean") out.push(`${k}.${ik} must be text or a number.`);
+        }
+      } else if (typeof v !== "string") out.push(`${k} must be text or an object (${PROFILE_FIELDS[k]}).`);
+    }
     if (OBJECT_FIELDS.has(k) && isObj(v)) {
       for (const [ik, iv] of Object.entries(v)) {
         if (iv !== null && typeof iv !== "string" && typeof iv !== "number" && typeof iv !== "boolean") out.push(`${k}.${ik} must be text.`);

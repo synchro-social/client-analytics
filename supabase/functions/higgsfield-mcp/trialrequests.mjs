@@ -68,7 +68,7 @@ export async function trialRequests(deps, args) {
 // sends anything itself. Extra deps: deps.claimNext() -> row | null | {missing: true} (oldest queued row,
 // switched to working in one step so two runners never take the same one), deps.get(id), deps.update(id, patch) -> row | null.
 export const RUNNER_GUIDE = `Trial reel runner, step by step (studio_action "trial_runner"). 1. step "claim": takes the oldest queued request and marks it working. Nothing queued means there is nothing to do.
-2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list).
+2. Make the versions: transcribe the video, write the hooks, render, check (studio_action "trial_reels", step "guide" has the full list). If the claim answer gives a card post_id, log the versions with that post_id; with none, look the card up from review_notes as before.
 3. Upload them to the client's Frame.io folder with frame_plan, frame_upload and frame_finish. The Frame.io account is the shared one already set up; no separate login.
 4. step "finish" with id and result_link (the short f.io folder link): marks the request done and gives the message to send to the person who asked.
 5. Do not send the message yourself while the Trial Reels channel is not live: write it as a draft (show it in your reply or leave it as a draft) and stop. Only once Sidney says the Trial Reels channel is live, post it in that channel, not as a direct message. Messages to anyone else are always drafts only.
@@ -88,7 +88,7 @@ export async function trialRunner(deps, args) {
     const row = await deps.claimNext();
     if (row && row.missing) return NOT_SET_UP_READ;
     if (!row) return "Nothing is queued. Nothing to do.";
-    return `Claimed request ${row.id} (now working): ${row.versions} trial versions of ${row.video_link} for ${row.client}${row.requested_by ? `, asked by ${row.requested_by}` : ""}${row.note ? `, note "${row.note}"` : ""}. Next: make the versions (trial_reels guide), then step finish or fail.`;
+    return `Claimed request ${row.id} (now working): ${row.versions} trial versions of ${row.video_link} for ${row.client}${row.requested_by ? `, asked by ${row.requested_by}` : ""}${row.note ? `, note "${row.note}"` : ""}${row.post_id ? `. Card post_id: ${row.post_id}. Use it as post_id when you log the versions (trial_reels log), instead of looking the card up from review_notes` : ""}. Next: make the versions (trial_reels guide), then step finish or fail.`;
   }
   if (step === "finish" || step === "fail") {
     const id = text(args.id, 60);

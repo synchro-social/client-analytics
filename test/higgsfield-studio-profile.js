@@ -37,6 +37,9 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   // Shape checks: a full profile passes; wrong types, money and secrets are refused.
   assert.deepStrictEqual(p.profileProblems(full), []);
   assert.deepStrictEqual(p.profileProblems({ notes: 'only this' }), [], 'a partial profile is fine');
+  assert.deepStrictEqual(p.profileProblems({ hook_style: { font: 'Cardo', size: 64, colour: '#fff', box: false, y: 420, seconds: 2.5, case: 'upper' } }), [], 'hook_style may be an object');
+  assert.ok(p.profileProblems({ hook_style: ['a'] }).length === 1 && p.profileProblems({ hook_style: { font: ['x'] } }).length === 1, 'hook_style must be text or an object of single values');
+  assert.deepStrictEqual(p.mergeProfile({ hook_style: 'old words' }, { hook_style: { font: 'Cardo' } }).hook_style, { font: 'Cardo' }, 'an object replaces the old sentence');
   assert.ok(p.profileProblems('x')[0].startsWith('The profile must be a JSON object'));
   assert.ok(p.profileProblems([]).length);
   assert.ok(p.profileProblems({ colours: '#fff' }).some((x) => x.startsWith('colours must be an object')));
