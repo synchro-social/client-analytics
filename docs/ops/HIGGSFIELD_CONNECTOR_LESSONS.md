@@ -115,3 +115,7 @@ Design note. Sidney decided the footage helper `cloud-edit-links` needs no pass 
 ## A profile read applies a save that is still being filed (2026-12-04)
 
 Bug that reached the team: a fresh session read `studio_profile` (and the SAVED VIDEO LOOK block in `client_brain`) about 30 minutes after a save and got the old look, because the save sits in the brain's change inbox until its workflow writes the file. Both readers now go through `readLiveProfile`, which uses the newest not-yet-filed save (the same `readPendingProfile` the save path already used) and falls back to the file on any doubt. The look in `client_brain` stays; moving it out is Sidney's call.
+
+## A trial bot retry replaces its own waiting versions (2026-12-04)
+
+Bug that reached Sidney: a retried trial run could not log its new versions because the first run's versions were still on the card ("already logged; a new cut needs replace after a change was asked"), and the bot told Sidney to clear them by hand. `trial_reels log` with `"replace": true` now also replaces a version that is still `waiting` when the same member logged it (found by the card's post_id first, as the add path does). Approved, dropped, change-asked-by-someone-else or other members' versions are unchanged: an approved version is never replaced, and a waiting one logged by someone else is refused as before. Only the hook, hook type and other change are rewritten; the Frame link on the card is still set on SyncView.

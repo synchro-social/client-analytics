@@ -33,7 +33,7 @@ export const GUIDE = `Trial reels, step by step (studio_action "trial_reels").
 4. Write 4 hooks (B to E), each from a different family of the hook playbook. Save them as hooks.json and run: python <studio>/tools/trial_reels.py checks hooks.json. Answer checks 1-7 in the file; 8-10 are measured. Only hooks that pass go on.
 5. SAMPLES FIRST: no hook look saved? trial_reels.py looks, show it, save the pick with studio_profile_save (hook_style). Then trial_reels.py sheet, show the sheet and WAIT for the person's picks.
 6. Picks get "pick": true and one other change each ("music": a Music Bank file, with --voice the voice-only mix, or "first_frame": seconds). trial_reels.py render (the hook stays the whole video), then pre_send_check.py check with --base (a version's own *_base.mp4 when listed) and verify on every file.
-7. Log: trial_reels.py rows, add post_id and deliverable_id from review_notes when the video has a card, then studio_action "trial_reels" {"step": "log", "rows": [...]}. A new cut of a version after a change was asked: the same row with "replace": true. Each rejected hook's reason becomes a rule: the client's (brain_change) or everyone's (feedback_note "FEEDBACK base rule").
+7. Log: trial_reels.py rows, add post_id and deliverable_id from review_notes when the video has a card, then studio_action "trial_reels" {"step": "log", "rows": [...]}. A new cut of a version after a change was asked, or a retry of your own run while its versions are still waiting: the same row with "replace": true. Each rejected hook's reason becomes a rule: the client's (brain_change) or everyone's (feedback_note "FEEDBACK base rule").
 8. Frame.io layout: in the client's batch folder, next to the batch videos, a "Trials" folder holds one subfolder per source video ("Video 1"), and that video's trial versions go inside it (frame_upload with trial_of "Video 1"; the folders are made if missing). Whoever uploads to Frame.io pastes the links on the SyncView card; approvals and change requests happen on the card. The studio never writes links or approvals.
 The trial starts on the SyncView card (Start trial, or the morning of the date); the winner is picked there, with no 24 hours.
 No numbers are needed.`;
@@ -104,10 +104,15 @@ export async function trialReels(deps, args) {
     if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video.";
     const swaps = [];
     for (const r of clean.filter((x) => x.__replace)) {
-      const have = await deps.find({ client: r.client, batch: r.batch, video: r.video, letter: r.letter });
+      // A version on a card is found by its card (post_id), as the add path does; others by client, batch, video and letter.
+      let have = r.post_id ? await deps.findByPost({ post_id: r.post_id, letter: r.letter }) : null;
+      if (!have) have = await deps.find({ client: r.client, batch: r.batch, video: r.video, letter: r.letter });
       if (have && have.missing) return "The trial reels log is not switched on yet (its table is waiting to be applied). Nothing logged.";
       if (!have) return `Refused, nothing logged: version ${r.letter} to replace is not logged yet; log it without replace.`;
-      if (have.status !== "change asked") return `Refused, nothing logged: version ${r.letter} is "${have.status}"; a new cut replaces a version only after a change was asked.`;
+      // A cut replaces a version after a change was asked, or (a retry of a failed or repeated run) when the version is
+      // still waiting, nobody has acted on it and the same member logged it.
+      const ownRetry = have.status === "waiting" && !!deps.author && have.member === deps.author;
+      if (have.status !== "change asked" && !ownRetry) return `Refused, nothing logged: version ${r.letter} is "${have.status}"; a new cut replaces a version only after a change was asked (or, for a retry, while it is still waiting and you logged it yourself).`;
       swaps.push({ id: have.id, patch: { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, updated_at: new Date().toISOString() } });
     }
     // SyncView adds Video A itself when a card is switched on (batch = post_id, video "card"),
