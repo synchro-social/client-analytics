@@ -470,6 +470,23 @@ function makeProjectionHarness(surface) {
     assert.strictEqual(h.writes.length, 0);
   }
   for (const surface of ['calendar', 'sxr']) {
+    // A board refresh swapped the card for a new copy during the read, twice:
+    // the one automatic re-ask is refused too, and nothing is written.
+    const swap = { row: comment(2, '2026-08-05T10:02:00.000Z'),
+      afterRead: ({ replacePost }) => {
+        const state = surface === 'calendar' ? 'calState' : 'sxrState';
+        replacePost(surface, Object.assign({}, h.ctx[state].posts[0]));
+      } };
+    const h = makeLifecycleHarness({ surface, reads: [swap, swap] });
+    await assert.rejects(
+      () => h.ctx._writeUiResolveCardComment(surface, h.post, 'video', comment(1, '2026-08-05T10:00:00.000Z')),
+      error => error && error.code === 'canonical_comment_read_required',
+    );
+    assert.strictEqual(h.writes.length, 0);
+  }
+  for (const surface of ['calendar', 'sxr']) {
+    // Swapped once (4 Dec 02:14 refusal): the card is re-read as it is now and
+    // the Mark done is written once, against the live copy, with no second click.
     const h = makeLifecycleHarness({
       surface,
       reads: [{
@@ -477,12 +494,12 @@ function makeProjectionHarness(surface) {
         afterRead: ({ post, replacePost }) => replacePost(surface, Object.assign({}, post)),
       }],
     });
-    await assert.rejects(
-      () => h.ctx._writeUiResolveCardComment(surface, h.post, 'video', comment(1, '2026-08-05T10:00:00.000Z')),
-      error => error && error.code === 'canonical_comment_read_required',
-    );
-    assert.strictEqual(h.writes.length, 0);
+    const receipt = await h.ctx._writeUiResolveCardComment(surface, h.post, 'video', comment(1, '2026-08-05T10:00:00.000Z'));
+    assert(receipt && receipt.ok, 'a settled re-read did not resolve');
+    assert.strictEqual(h.writes.length, 1, 'the settled re-read wrote more than once');
+    assert.strictEqual(h.readOptions.length, 2, 'the re-ask did not read the thread again');
   }
+  console.log('  ok  a card swapped by a board refresh mid-read is re-asked once, then written or refused');
   for (const surface of ['calendar', 'sxr']) {
     const h = makeLifecycleHarness({
       surface,

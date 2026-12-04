@@ -2461,7 +2461,10 @@ import {
         const gate = _prodCanonicalCommentGate(post, component);
         if (_isClientLink) throw _writeUiGatewayError(403, 'operation_forbidden');
         if (!nativeId || !gate.linked || !gate.ready) {
-            throw _writeUiGatewayError(409, 'canonical_comment_read_required');
+            const error = _writeUiGatewayError(409, 'canonical_comment_read_required');
+            // Linked but still loading: a moment later the same click can work.
+            if (nativeId && gate.linked) error.readStillSettling = true;
+            throw error;
         }
         const staffIdentity = _syncviewStaffIdentityForHeaders();
         const identitySignature = _syncviewStaffIdentitySignature(staffIdentity);
@@ -2485,7 +2488,18 @@ import {
         if (!sameIdentity || !sameBinding || !currentGate.linked || !currentGate.ready
             || !thread || thread.status !== 'ready' || thread.refreshing || thread.loadingMore
             || thread.refreshError || thread.moreError || thread.hasMore || thread.cursor) {
-            throw _writeUiGatewayError(409, 'canonical_comment_read_required');
+            const error = _writeUiGatewayError(409, 'canonical_comment_read_required');
+            /* Settling, not refused for cause: the same person, the card still bound to
+               the same deliverable, and only a board refresh that swapped the card for a
+               new copy or a read still running. Identity drift, a re-pointed card, a
+               failed refresh and an incomplete (paged) thread are never marked. */
+            const liveNativeId = livePost ? _writeUiNativeId(livePost, component) : '';
+            if (sameIdentity && livePost && liveNativeId === nativeId
+                && bindingToken === _prodCardBindingToken(surface, livePost, [component])
+                && !(thread && (thread.refreshError || thread.moreError || thread.hasMore || thread.cursor))) {
+                error.readStillSettling = true;
+            }
+            throw error;
         }
         const current = _prodComments.find(nativeId, commentId);
         const currentComponent = String(current && current.component || '').trim();
@@ -2501,7 +2515,28 @@ import {
     }
     async function _writeUiResolveCardComment(surface, post, component, comment) {
         const commentId = String(comment && comment.id || '');
-        let current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
+        let current;
+        try {
+            current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
+        } catch (error) {
+            /* A Mark done clicked while the card's notes were being read again (a
+               board refresh swaps the card for a new copy, or a read is still
+               running) was refused on the page with canonical_comment_read_required
+               and the person had to click again (refusal log, 4 Dec 02:14: the same
+               Mark done saved on the second click 35 s later). Resolve is safe to
+               repeat, so when the refusal was only the read settling (marked by
+               _writeUiCurrentCardCommentForResolve) it waits a moment and asks once
+               more, against the card as it is now, re-checking everything. A second
+               refusal is shown as before. */
+            if (!(error && error.readStillSettling === true)) throw error;
+            if (typeof setTimeout === 'function') await new Promise(resolve => setTimeout(resolve, 400));
+            const state = surface === 'calendar' ? calState : surface === 'sxr' ? sxrState : null;
+            const livePost = state && Array.isArray(state.posts)
+                ? state.posts.find(row => String(row && row.id || '') === String(post && post.id || ''))
+                : null;
+            if (livePost) post = livePost;
+            current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
+        }
         // Another writer may already have completed the same idempotent intent.
         // Adopt that canonical truth without creating a second lifecycle event.
         if (current.done) return { ok: true, already_resolved: true, comment: current };
