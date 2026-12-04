@@ -1500,6 +1500,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (/recovery copy/i.test(t)) return 'repair_storage_unavailable';
         if (/not answered|never got an answer|did not answer|no answer/i.test(t)) return 'no_answer';
         if (/changed (this card|after your screen)|someone else changed/i.test(t)) return 'conflict';
+        // The calendar save switch could not be read (held) or is off for the client (paused): named, not save_failed.
+        if (/whether saving is on|on hold while its switch/i.test(t)) return 'calendar_flag_unreadable';
+        if (/is paused for this client/i.test(t)) return 'client_scope_unavailable';
         return 'save_failed';
     }
     let _rsIssueTimer = 0;

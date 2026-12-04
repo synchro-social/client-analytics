@@ -2079,6 +2079,14 @@
       "ci": "representative"
     },
     {
+      "file": "alfred-board-saves-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and card, no hosted credentials. A committed thumbnail approval whose card save fails is not shown as Not saved, and the refused-save re-check judges Alfred's board against Alfred Review.",
+      "reproduce": "node test/alfred-board-saves-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-strip-drag-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
