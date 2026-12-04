@@ -45,6 +45,7 @@ import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from 
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
+import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
 import { GEMINI_ROW_MODEL } from "./watchvideo.mjs";
 import { STT_MODEL, STT_TOOL, studioTranscribe, transcribeCheck } from "./transcribe.mjs";
@@ -1705,10 +1706,21 @@ function trialDeps(author: string) {
 // studio_action "request_trials" / "trial_requests" (trialrequests.mjs): the request queue, in
 // studio_trial_requests (service role only). A missing table answers { missing: true }.
 function trialRequestDeps(author: string) {
+  // Posts the Ready / Failed message as the Trial Reels Slack app (trialslack.mjs). The token is a function secret
+  // (TRIAL_REELS_SLACK_TOKEN), the channel and the owner to tag come from fp_settings key trial_reels_slack.
+  const post = async (a: { kind: string; row: JsonMap; link?: string; reason?: string }) => {
+    try {
+      const config = (await fpSetting("trial_reels_slack")) as JsonMap | null;
+      return await postTrialMessage({ fetchFn: fetch, token: Deno.env.get("TRIAL_REELS_SLACK_TOKEN") || "", config, kind: a.kind, row: a.row, link: a.link, reason: a.reason });
+    } catch (_e) {
+      return { posted: false, reason: "the Trial Reels Slack settings could not be read" };
+    }
+  };
   const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   return {
     author,
+    post,
     insert: async (row: JsonMap) => {
       const { data, error } = await db().from("studio_trial_requests").insert(row).select("*").maybeSingle();
       if (gone(error)) return { missing: true };
