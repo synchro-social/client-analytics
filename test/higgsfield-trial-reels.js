@@ -63,7 +63,14 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // Replace a cut only after a change was asked.
   const swap = [{ ...rows[1], hook: 'A second made-up hook', replace: true }];
-  assert.ok(/only after a change was asked/.test(await run({ step: 'log', rows: swap })));
+  table[1].member = 'Someone Else';
+  assert.ok(/only after a change was asked/.test(await run({ step: 'log', rows: swap })), 'a waiting version logged by someone else is not replaced');
+  table[1].member = 'Ana';
+  const retry = [{ ...rows[1], hook: 'A retry hook', replace: true }];
+  assert.ok(/^Replaced 1 version/.test(await run({ step: 'log', rows: retry })), 'a retry replaces your own waiting version');
+  assert.strictEqual(table[1].hook, 'A retry hook');
+  table[1].status = 'approved';
+  assert.ok(/is "approved"/.test(await run({ step: 'log', rows: swap })), 'an approved version is never replaced');
   table[1].status = 'change asked';
   assert.ok(/^Replaced 1 version/.test(await run({ step: 'log', rows: swap })));
   assert.strictEqual(table[1].hook, 'A second made-up hook');
