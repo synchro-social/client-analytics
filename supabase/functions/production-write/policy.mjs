@@ -149,6 +149,7 @@ export const DELIVERABLE_STATUSES = Object.freeze([
   "in_progress",
   "smm_approval",
   "alfred_review",
+  "rocio_approval",
   "kasper_approval",
   "client_approval",
   "tweak",

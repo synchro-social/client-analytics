@@ -2637,7 +2637,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Clients never see internal routing vocabulary — the underlying
         // status VALUES are untouched (writes stay raw); this is display-only.
         if (_isClientLink) {
-            if (s === 'Kasper Approval' || s === 'Alfred Review') return 'In team review';
+            if (s === 'Kasper Approval' || s === 'Alfred Review' || s === 'Rocio Approval') return 'In team review';
             if (s === 'Tweaks Needed') return 'Changes in progress';
             if (s === 'Client Approval') return 'Ready for your review';
             return s;

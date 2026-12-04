@@ -800,6 +800,10 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/alfred-review-switch-browser.js
+      - name: Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/rocio-board-browser.js
       - name: The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

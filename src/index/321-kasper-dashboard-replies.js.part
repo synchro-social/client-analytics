@@ -188,8 +188,8 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         const _alf = (typeof window !== 'undefined' && window.__svAlfredBoard);
         return `<div class="kasper-wrap${_alf ? ' is-alfred-board' : ''}">
             <div class="kasper-head">
-                <div class="kasper-title">${_alf ? 'Alfred Review' : 'Kasper'}</div>
-                <div class="kasper-sub">${_alf ? 'Parts waiting for Alfred. Approve sends a part to Kasper. Request change sends it back to the SMM.' : 'Things waiting for your call.'}</div>
+                <div class="kasper-title">${_alf ? (window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review') : 'Kasper'}</div>
+                <div class="kasper-sub">${_alf ? (window.__svRocioBoard ? 'Graphics waiting for Rocio. Approve sends a graphic to the SMM. Request change sends it back for tweaks.' : 'Parts waiting for Alfred. Approve sends a part to Kasper. Request change sends it back to the SMM.') : 'Things waiting for your call.'}</div>
             </div>
             <nav class="kasper-subtabs" aria-label="Kasper sections" data-kasper-rs-nav="${_kasperRsNav() ? 'on' : 'off'}">
                 ${primaryTabsHtml}

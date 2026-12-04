@@ -351,12 +351,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            stops holding the whole card's status down. */
         const _menuBlocked = {};
         if (which) {
-            for (const s of svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES)) {
+            for (const s of svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which)) {
                 const reason = _calReviewBlockReason(post, which, s);
                 if (reason) _menuBlocked[s] = reason;
             }
         }
-        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES).map(s => {
+        menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which).map(s => {
             const blocked = _menuBlocked[s];
             return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled title="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
         }).join('')
@@ -598,7 +598,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        deliberately: blocking Approved/Scheduled/Posted would break bulk edits on
        legacy cards that were completed before the calendar carried media at all,
        which is a real workflow, not a hypothetical. */
-    const CAL_REVIEW_STATUSES = new Set(['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
+    const CAL_REVIEW_STATUSES = new Set(['Rocio Approval', 'For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval']);
     function _calStatusNeedsContent(status) {
         return CAL_REVIEW_STATUSES.has(_calNormStatus(status || ''));
     }

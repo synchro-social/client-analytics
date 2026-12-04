@@ -456,10 +456,10 @@
                         if (tdEditor) {
                             var tdMine = 'assignee_id=eq.' + encodeURIComponent(String(tdId.member.id));
                             tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['todo', 'in_progress', 'tweak']));
-                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
+                            tdRest(tdD, tdSel + '&' + tdMine + '&status=' + tdIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
                         } else {
                             tdRest(tdD, tdSel + '&status=' + tdIn(['todo', 'in_progress', 'tweak', 'smm_approval']));
-                            tdRest(tdD, tdSel + '&status=' + tdIn(['alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
+                            tdRest(tdD, tdSel + '&status=' + tdIn(['rocio_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
                             tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
                                 + '&scheduled_date=gte.' + tdIso(tdDay(0)) + '&scheduled_date=lte.' + tdIso(tdDay(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc');
                             tdRest('team_members', 'select=email&id=eq.' + encodeURIComponent(String(tdId.member.id)));

@@ -53,9 +53,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     const TDY_SAVED_V = 3;
     const TDY_RT_DEBOUNCE_MS = 1500;
     const TDY_OPEN = ['todo', 'in_progress', 'tweak', 'smm_approval'];
-    const TDY_PAST_EDIT = ['smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
+    const TDY_PAST_EDIT = ['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
     const TDY_PAST_SMM = ['alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
-    const TDY_STAGE = { todo: 0, in_progress: 0, tweak: 0, smm_approval: 1, alfred_review: 2, kasper_approval: 2, client_approval: 3 };
+    const TDY_STAGE = { todo: 0, in_progress: 0, tweak: 0, rocio_approval: 1, smm_approval: 1, alfred_review: 2, kasper_approval: 2, client_approval: 3 };
     // no-hardcoded-colors: allow-start (client avatar dots, same hues as the design mockups)
     const TDY_PALETTE = ['#7c5cff', '#e1306c', '#0e9f8e', '#2f7de1', '#d98a12', '#5b6b82', '#c2410c', '#16a34a', '#9333ea', '#0891b2'];
     // no-hardcoded-colors: allow-end
@@ -358,7 +358,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(['todo', 'in_progress', 'tweak'])),
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
             // A trial reels card waiting on a reviewer can hold a version asked to change (_tdyTrialAsks).
-            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&team=eq.video&origin=eq.calendar&status=' + _tdyIn(['smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])).catch(() => [])
+            _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&team=eq.video&origin=eq.calendar&status=' + _tdyIn(['rocio_approval', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval'])).catch(() => [])
         ]);
         const parents = await _tdyParentIds(open.filter(r => r.status === 'tweak' || _tdyFresh(r)).concat(done, review || []));
         const names = {};

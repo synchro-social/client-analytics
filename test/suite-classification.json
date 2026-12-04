@@ -3,6 +3,7 @@
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
     "alfred-review-status-migration.js",
+    "rocio-approval-status-migration.js",
     "storage-steward.js",
     "ci-changes.js",
     "carousel-folder-preview-resolver.js",
@@ -2071,6 +2072,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. The Alfred Review status behind alfred_review_staff: menus, the SMM approve route, the overall ranking and the status word maps, with the switch off, naming someone else, and on.",
       "reproduce": "node test/alfred-review-switch-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "rocio-board-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials.",
+      "reproduce": "node test/rocio-board-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
