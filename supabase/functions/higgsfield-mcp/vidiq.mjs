@@ -13,8 +13,24 @@ export const DEFAULT_CAP = 1500;
 export const NO_KEY_TEXT = "vidIQ is not switched on yet: the account owner needs to add the vidIQ key.";
 // vidIQ's own price list (support article "Features & Credits by Plan", read 2026-12-04):
 // free tools 0, research and analytics 5, short-form video analysis 10, Video Watch 25.
-const FREE = /(^|_)(balance|credits?|channels?_list|list_channels|job_status|status|tools?)(_|$)/i;
-const WRITES = /(^|_)(update|create|edit|publish|delete|upload|post|schedule|generate|clip|clips|thumbnail)(_|$)/i;
+// Only these vidIQ tools can be called (research on public YouTube, Instagram and TikTok data).
+// Everything else is refused: tools that make, send, save or change things, and tools that read
+// the account owner's own private channel data. Credits are vidIQ's own list, read 2026-12-04.
+export const ALLOWED = {
+  vidiq_balance: 0,
+  vidiq_keyword_research: 5, vidiq_youtube_video_idea: 5, vidiq_outliers: 5, vidiq_similar_thumbnails: 5,
+  vidiq_channel_stats: 5, vidiq_trending_videos: 5, vidiq_channel_search: 5, vidiq_youtube_sponsorship_search: 5,
+  vidiq_comment_insights: 5, vidiq_video_earnings_estimate: 5, vidiq_earnings_calculate: 5, vidiq_video_stats: 5,
+  vidiq_video_change_history: 5, vidiq_get_videos_by_ids: 5, vidiq_get_images: 5, vidiq_youtube_preview: 5,
+  vidiq_youtube_search: 5, vidiq_get_channels_by_ids: 5, vidiq_channel_videos: 5, vidiq_video_transcript: 5,
+  vidiq_video_comments: 5, vidiq_channel_performance_trends: 5, vidiq_youtube_channel_audit: 5,
+  vidiq_trend_categories: 5, vidiq_similar_channels: 5, vidiq_score_title: 5, vidiq_generation_models_list: 5,
+  vidiq_instagram_comment_list: 5, vidiq_ig_profile: 5, vidiq_instagram_account_discovery: 5,
+  vidiq_tiktok_trending_sound_search: 10, vidiq_ig_profile_reels: 10, vidiq_tiktok_profile: 10,
+  vidiq_tiktok_profile_videos: 10, vidiq_tiktok_comment_list: 10, vidiq_tiktok_account_discovery: 10,
+  vidiq_instagram_tiktok_outlier_search: 10,
+  vidiq_video_watch: 25, vidiq_watch_shortform_content: 25,
+};
 
 export function vidiqKey(env) { return (env("VIDIQ_API_KEY") || "").trim(); }
 
@@ -23,14 +39,9 @@ export function creditCap(env) {
   return /^\d+$/.test(raw) ? Number(raw) : null;
 }
 
-export function isWrite(tool) { return WRITES.test(tool); }
+export function isAllowed(tool) { return Object.prototype.hasOwnProperty.call(ALLOWED, tool); }
 
-export function creditsFor(tool) {
-  if (FREE.test(tool)) return 0;
-  if (/watch/i.test(tool)) return 25;
-  if (/short|reel|tiktok/i.test(tool)) return 10;
-  return 5;
-}
+export function creditsFor(tool) { return isAllowed(tool) ? ALLOWED[tool] : 5; }
 
 async function readRpc(res) {
   const type = res.headers.get("content-type") || "";
@@ -78,11 +89,12 @@ export async function vidiq(d, args) {
     if (bad) return bad;
     const tools = r.body?.result?.tools || [];
     if (!tools.length) return "vidIQ answered but listed no tools.";
-    return "vidIQ tools (read only; call one with tool and arguments). Credits are estimates; free ones cost nothing:\n" + tools.map((t) =>
-      `- ${t.name} (about ${creditsFor(t.name)} credits)${isWrite(t.name) ? " [not allowed here]" : ""}: ${String(t.description || "").replace(/\s+/g, " ").slice(0, 220)}\n  inputs: ${JSON.stringify(t.inputSchema?.properties ? Object.keys(t.inputSchema.properties) : [])}`).join("\n");
+    const ok = tools.filter((t) => isAllowed(t.name));
+    return "vidIQ research tools (read only; call one with tool and arguments). Credits are estimates; balance is free:\n" + ok.map((t) =>
+      `- ${t.name} (about ${creditsFor(t.name)} credits): ${String(t.description || "").replace(/\s+/g, " ").slice(0, 160)}\n  inputs: ${JSON.stringify(t.inputSchema?.properties ? Object.keys(t.inputSchema.properties).slice(0, 14) : [])}`).join("\n");
   }
 
-  if (isWrite(tool)) return `${tool} changes or makes things on vidIQ, so it is not allowed here. SyncMate's vidIQ is read only research.`;
+  if (!isAllowed(tool)) return `${tool} is not allowed here: SyncMate's vidIQ is public data research only (no making, sending, saving or reading Sidney's own channel). Call with no tool to see what is allowed.`;
   const cost = creditsFor(tool);
   const cap = creditCap(d.env);
   if (cap === null) return "The vidIQ credit cap setting (VIDIQ_MONTHLY_CREDIT_CAP) is not a whole number, so nothing can be asked. Ask the account owner.";
