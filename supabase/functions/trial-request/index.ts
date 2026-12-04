@@ -8,6 +8,8 @@
 // studio_trial_requests (service role only), the queue the trial reels bot works from, with the card's id (post_id)
 // so the bot attaches its versions to the card; written without it while that column is not there yet.
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and the staff role key secrets the shared write auth reads.
+// Optional: CLAUDE_TRIAL_BOT_URL and CLAUDE_TRIAL_BOT_TOKEN (wake the Claude trial bot once per new request),
+// CLAUDE_TRIAL_BOT_CLIENTS (comma list of slugs or "all"; the test client when unset).
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import {
@@ -15,7 +17,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
-import { ACTIONS, approved, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
+import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, withoutPostId } from "./logic.mjs";
 
 type JsonMap = Record<string, unknown>;
 
@@ -81,6 +83,27 @@ async function rowsFor(supabase: SupabaseClient, name: string, links: string[], 
   return out;
 }
 
+// Wakes the Claude trial bot once for a new request (logic.mjs botWanted). One POST, never retried: the routine has no
+// duplicate guard, so even a timeout is left alone (the 6-hourly sweep picks up anything missed). Never fails the request.
+async function wakeTrialBot(slug: string, row: JsonMap | null): Promise<void> {
+  const url = Deno.env.get("CLAUDE_TRIAL_BOT_URL") || "", token = Deno.env.get("CLAUDE_TRIAL_BOT_TOKEN") || "";
+  const id = clean(row?.id, 60) || null;
+  if (!row || !botWanted(slug, Deno.env.get("CLAUDE_TRIAL_BOT_CLIENTS") || "")) return;
+  if (!url || !token) { console.log(JSON.stringify({ fn: FN, event: "bot_skipped", reason: "secrets_unset", id })); return; }
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + token, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+      body: JSON.stringify({ text: botText(row) }),
+      signal: AbortSignal.timeout(8000),
+    });
+    await r.body?.cancel();
+    console.log(JSON.stringify({ fn: FN, event: "bot_" + botOutcome(r.status), status: r.status, id }));
+  } catch (e) {
+    console.log(JSON.stringify({ fn: FN, event: "bot_unsent", message: String((e as Error)?.name || e).slice(0, 80), id }));
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -126,6 +149,7 @@ Deno.serve(async (req: Request) => {
       ({ data, error } = await supabase.from("studio_trial_requests").insert(withoutPostId(row)).select("*").maybeSingle());
     }
     if (error) throw new Refusal(503, "queue_write_failed");
+    await wakeTrialBot(client, data as JsonMap | null);
     console.log(JSON.stringify({ fn: FN, event: "requested", client, post_id: postId, versions, id: (data as JsonMap | null)?.id || null }));
     return json({ ok: true, card: shapeOf(data as JsonMap) });
   } catch (e) {
