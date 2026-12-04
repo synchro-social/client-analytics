@@ -26,6 +26,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(by['https://f.io/a'].status === 'queued' && by['https://f.io/b'].status === 'done', 'the newest row per link');
   const row = L.requestRow({ clientName: 'Fixture Client', link: 'https://f.io/a', versions: 4, actor: 'Test Person' });
   ok(row.status === 'queued' && row.versions === 4 && row.note === null && row.client === 'Fixture Client' && row.requested_by === 'Test Person', 'the request row: queued, no note, the name, who asked');
+  const r2 = L.requestRow({ clientName: 'Fixture Client', link: 'https://f.io/a', versions: 3, actor: 'Test Person', postId: 'p_t1' });
+  ok(r2.post_id === 'p_t1', 'the request row carries the card id');
+  ok(!('post_id' in row), 'no card id given: no post_id field');
+  ok(!('post_id' in L.withoutPostId(r2)) && r2.post_id === 'p_t1', 'withoutPostId drops it on a copy');
+  ok(L.missingPostIdColumn({ code: 'PGRST204', message: "Could not find the 'post_id' column of 'studio_trial_requests' in the schema cache" }), 'the missing column (schema cache) is recognised');
+  ok(L.missingPostIdColumn({ code: '42703', message: 'column "post_id" of relation "studio_trial_requests" does not exist' }), 'the missing column (postgres) is recognised');
+  ok(!L.missingPostIdColumn({ code: '23514', message: 'violates check constraint' }) && !L.missingPostIdColumn(null), 'other errors are not');
   ok(L.OPEN.includes('queued') && L.OPEN.includes('working') && !L.OPEN.includes('done'), 'queued and working are open (no second request)');
   console.log('\ntrial-request-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);

@@ -60,6 +60,23 @@ export function newestByLink(rows) {
 }
 
 // The request row a create writes. requested_by is the signed-in staff member's name as the page sends it.
-export function requestRow({ clientName, link, versions, actor }) {
-  return { requested_by: clean(actor, 120) || null, client: clean(clientName, 80), video_link: link, note: null, versions, status: "queued" };
+// post_id: the card the request is for, so the bot attaches its versions to that card (column added 4 Dec 2026).
+export function requestRow({ clientName, link, versions, actor, postId }) {
+  const row = { requested_by: clean(actor, 120) || null, client: clean(clientName, 80), video_link: link, note: null, versions, status: "queued" };
+  const id = clean(postId, 120);
+  if (id) row.post_id = id;
+  return row;
+}
+
+// Before the post_id column exists the insert is refused for that column; the row is then written without it.
+export function missingPostIdColumn(error) {
+  const text = String((error && (error.message || error.details || error.hint)) || "");
+  const code = String((error && error.code) || "");
+  return /post_id/.test(text) && (code === "42703" || code === "PGRST204" || /column|schema cache/i.test(text));
+}
+
+export function withoutPostId(row) {
+  const out = Object.assign({}, row);
+  delete out.post_id;
+  return out;
 }
