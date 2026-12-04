@@ -2380,7 +2380,16 @@ import {
     }
     async function _writeUiCardCommentLifecycle(surface, post, component, comment, action, body, retryCursor) {
         const nativeId = _writeUiNativeId(post, component);
-        const gate = _prodCanonicalCommentGate(post, component);
+        let gate = _prodCanonicalCommentGate(post, component);
+        /* Same family as the Mark done re-ask (_writeUiResolveCardComment): a Reopen,
+           Edit or Delete clicked while this card's notes are still being read used to
+           be refused at once. Nothing has been sent yet, so staff now wait up to about
+           2.4 s for the read to land before that refusal. A failed read is not waited on. */
+        for (let i = 0; !_isClientLink && nativeId && gate.linked && !gate.ready && gate.status !== 'error'
+            && i < 12 && typeof setTimeout === 'function'; i++) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            gate = _prodCanonicalCommentGate(post, component);
+        }
         const clientSurface = _isClientLink
             ? _prodVerifiedClientCommentMutationContext(surface, post, component, nativeId)
             : null;
@@ -2515,27 +2524,31 @@ import {
     }
     async function _writeUiResolveCardComment(surface, post, component, comment) {
         const commentId = String(comment && comment.id || '');
+        /* A Mark done clicked while the card's notes were being read again (a
+           board refresh swaps the card for a new copy, or the previous Mark done's
+           own re-read is still running) was refused on the page with
+           canonical_comment_read_required and the person had to click again
+           (refusal log: 4 Dec 02:14, and twice at 14:26 and 14:27 when two notes
+           were marked done a few seconds apart; each saved on the next click).
+           Resolve is safe to repeat, so when the refusal was only the read
+           settling (marked by _writeUiCurrentCardCommentForResolve) it waits and
+           asks again, up to three more times over about 2.4 s, each time against
+           the card as it is now, re-checking everything. Any other refusal, or a
+           fourth, is shown as before. */
         let current;
-        try {
-            current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
-        } catch (error) {
-            /* A Mark done clicked while the card's notes were being read again (a
-               board refresh swaps the card for a new copy, or a read is still
-               running) was refused on the page with canonical_comment_read_required
-               and the person had to click again (refusal log, 4 Dec 02:14: the same
-               Mark done saved on the second click 35 s later). Resolve is safe to
-               repeat, so when the refusal was only the read settling (marked by
-               _writeUiCurrentCardCommentForResolve) it waits a moment and asks once
-               more, against the card as it is now, re-checking everything. A second
-               refusal is shown as before. */
-            if (!(error && error.readStillSettling === true)) throw error;
-            if (typeof setTimeout === 'function') await new Promise(resolve => setTimeout(resolve, 400));
-            const state = surface === 'calendar' ? calState : surface === 'sxr' ? sxrState : null;
-            const livePost = state && Array.isArray(state.posts)
-                ? state.posts.find(row => String(row && row.id || '') === String(post && post.id || ''))
-                : null;
-            if (livePost) post = livePost;
-            current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
+        for (let attempt = 0; ; attempt++) {
+            try {
+                current = await _writeUiCurrentCardCommentForResolve(surface, post, component, commentId);
+                break;
+            } catch (error) {
+                if (!(error && error.readStillSettling === true) || attempt >= 3) throw error;
+                if (typeof setTimeout === 'function') await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+                const state = surface === 'calendar' ? calState : surface === 'sxr' ? sxrState : null;
+                const livePost = state && Array.isArray(state.posts)
+                    ? state.posts.find(row => String(row && row.id || '') === String(post && post.id || ''))
+                    : null;
+                if (livePost) post = livePost;
+            }
         }
         // Another writer may already have completed the same idempotent intent.
         // Adopt that canonical truth without creating a second lifecycle event.
