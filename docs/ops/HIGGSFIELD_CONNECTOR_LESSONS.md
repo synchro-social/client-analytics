@@ -115,3 +115,7 @@ Design note. Sidney decided the footage helper `cloud-edit-links` needs no pass 
 ## A profile read applies a save that is still being filed (2026-12-04)
 
 Bug that reached the team: a fresh session read `studio_profile` (and the SAVED VIDEO LOOK block in `client_brain`) about 30 minutes after a save and got the old look, because the save sits in the brain's change inbox until its workflow writes the file. Both readers now go through `readLiveProfile`, which uses the newest not-yet-filed save (the same `readPendingProfile` the save path already used) and falls back to the file on any doubt. The look in `client_brain` stays; moving it out is Sidney's call.
+
+## Trial runner returns the card id; hook_style may be an object (2026-12-04)
+
+Design note. (1) `trial_runner` claim now says "Card post_id: ..." when the request row has a `post_id` (the SyncView button writes it), and the guide tells the bot to log versions with it; with none, the review_notes lookup stays. The claim reads the row with `select *`, so it also works while the column is missing. (2) `studio_profile_save` accepts `hook_style` as text or as an object of single values (font, size, colour, box, box_colour, y, seconds, case), because the trial reels tool reads the object form. An object replaces an old sentence and the other way round; nothing else about merging changed.

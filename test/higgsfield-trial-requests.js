@@ -85,6 +85,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/Claimed request/.test(c1) && /now working/.test(c1) && c1.includes(LINK), 'oldest first: ' + c1);
   assert.strictEqual(table[0].status, 'working');
   assert.strictEqual(table[1].status, 'queued');
+  assert.ok(!/post_id/.test(c1), 'no card id, no post_id line');
   const id = table[0].id;
   assert.ok(/Give id/.test(await run({ step: 'finish', id: 'x' })));
   assert.ok(/short Frame.io folder link/.test(await run({ step: 'finish', id, result_link: 'https://example.com/x' })));
@@ -107,5 +108,12 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // No client allow-list in the module itself either.
   const tr = await import(path.join(dir, 'trialrequests.mjs'));
   assert.ok(/is queued/.test(await tr.requestTrials({ author: 'Ana', insert: async () => ({}), findQueued: async () => null }, { client: 'Some Other Co', video_link: LINK })));
-  console.log('higgsfield-trial-requests: ok');
+    // A request from the SyncView button carries the card id: the claim hands it to the runner.
+  table.length = 0;
+  table.push({ id: '00000000-0000-4000-8000-000000000777', created_at: '2026-12-04T00:00:00Z', status: 'queued', client: OK, video_link: LINK, versions: 3, requested_by: 'Ana', post_id: 'card-xyz-1' });
+  const cp = await run({ step: 'claim' });
+  assert.ok(/Card post_id: card-xyz-1/.test(cp) && /trial_reels log/.test(cp), cp);
+  assert.ok(/post_id/.test(await run({ step: 'guide' })), 'the guide says to log with the claim post_id');
+
+console.log('higgsfield-trial-requests: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
