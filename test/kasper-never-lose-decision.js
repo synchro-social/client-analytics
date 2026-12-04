@@ -76,7 +76,7 @@ const PERSIST = [
   must('_calNormStatus'), must('computeOverallStatus'), must('_calStringifyComments'), must('_calCommentsFor'),
   must('_calSetCommentsFor'), must('_calCommentStamp'), must('_calMergeCommentLists'),
   must('_kasperPatchSnapshot'), must('_writeUiGatewayError'), must('_calReadFreshCardStamp'), must('_calUnionCommentCell'),
-  maybe('_kasperJudgeConflict'), maybe('_kasperConflictSentence'), maybe('_kasperAdoptServerFields'),
+  maybe('_kasperBoardGateStatus'), maybe('_kasperJudgeConflict'), maybe('_kasperConflictSentence'), maybe('_kasperAdoptServerFields'),
   must('_kasperPersistPostWrite'),
 ].join('\n\n');
 
