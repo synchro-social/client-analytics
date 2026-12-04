@@ -1771,8 +1771,8 @@ function publicLeavesAreSafe(value) {
   'the browser holds its candidate before out-of-band deactivation and zero-mutation readback');
 
   // ---- F136: exact imported 13 x 13 policy, not a copied oracle ----------
-  ok(policy.DELIVERABLE_STATUSES.length === 14,
-    'the authoritative gateway policy exposes exactly 14 statuses');
+  ok(policy.DELIVERABLE_STATUSES.length === 15,
+    'the authoritative gateway policy exposes exactly 15 statuses');
   ok(source.includes('supabase/functions/production-write/policy.mjs')
     && /(?:await\s+)?import\(/.test(source),
   'the live matrix imports the gateway policy source directly');
@@ -1861,17 +1861,19 @@ function publicLeavesAreSafe(value) {
    * widened permissions without touching the status set itself.
    * Re-derived 2026-12-02 for the 14th status (alfred_review): 14x14 = 196 pairs, so 3528 tuples, 2744 accepted,
    * 784 forbidden, 392 creative pairs and 127 zero-proofs over the two contexts.
+   * Re-derived 2026-12-05 for the 15th status (rocio_approval): 15x15 = 225 pairs, so 4050 tuples, 3150 accepted,
+   * 900 forbidden, 450 creative pairs and 136 zero-proofs over the two contexts.
    */
-  ok(expectedTuples * 2 === 3528
-    && expectedAcceptedPerContext * 2 === 2744
-    && expectedForbiddenPerContext * 2 === 784
-    && flattenedCreative.size * 2 === 392
-    && expectedZeroProofs === 127
+  ok(expectedTuples * 2 === 4050
+    && expectedAcceptedPerContext * 2 === 3150
+    && expectedForbiddenPerContext * 2 === 900
+    && flattenedCreative.size * 2 === 450
+    && expectedZeroProofs === 136
     && /policyAccepted === expectedAcceptedPerContext \* 2/.test(matrixRunner)
     && /forbidden === expectedForbiddenPerContext \* 2/.test(matrixRunner)
     && /zeroProofs === expectedZeroProofs/.test(matrixRunner)
     && /cas_fenced_count:\s*2/.test(matrixRunner),
-  'the exact dual-context totals are derived as 3528/2744/784/392/127 plus two UI CAS fences');
+  'the exact dual-context totals are derived as 4050/3150/900/450/136 plus two UI CAS fences');
   ok(/\.prod-row\[data-prod-row=/.test(matrixRunner)
     && /\.prod-detail\[data-prod-detail=/.test(matrixRunner)
     && /#prodLayer \.prod-pop/.test(matrixControl)

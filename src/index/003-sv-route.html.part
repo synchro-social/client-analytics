@@ -13,8 +13,14 @@
        touched. Must never throw and never log. */
     (function () {
         // The Alfred review board is Kasper's Review Session address with ?board=alfred (it lists only the cards waiting
-        // at Alfred Review). Read once, before anything else, so every later read agrees.
-        try { window.__svAlfredBoard = /(^|[?&])board=alfred(&|$)/.test(location.search); } catch (e) {}
+        // at Alfred Review); ?board=rocio is the same page for the graphic parts waiting at Rocio Approval. Read once, before anything else, so every later read agrees.
+        try {
+            window.__svRocioBoard = /(^|[?&])board=rocio(&|$)/.test(location.search);
+            window.__svAlfredBoard = window.__svRocioBoard || /(^|[?&])board=alfred(&|$)/.test(location.search);   // both side boards share the Review Session page
+            window.__svBoardAt = function () { return window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review'; };   // the status a part waits at on a side board
+            window.__svBoardWho = function () { return window.__svRocioBoard ? 'Rocio' : 'Alfred'; };
+            window.__svBoardNext = function () { return window.__svRocioBoard ? 'SMM' : 'Kasper'; };   // who gets the part after an approve
+        } catch (e) {}
         // clean first path segment -> legacy hash route
         var SIMPLE = {
             'today': 'today', 'submit': 'linear', 'workload': 'workload', 'calendar': 'calendar',

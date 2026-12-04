@@ -33,6 +33,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             in_progress: 'prog',
             smm_approval: 'smm',
             alfred_review: 'alfred',
+            rocio_approval: 'rocio',
             kasper_approval: 'kasper',
             client_approval: 'client',
             tweak: 'tweak',
@@ -44,6 +45,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             prog: 'prog',
             smm: 'smm',
             alfred: 'alfred',
+            rocio: 'rocio',
             kasper: 'kasper',
             client: 'client'
         };
@@ -54,6 +56,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             prog: 'in_progress',
             smm: 'smm_approval',
             alfred: 'alfred_review',
+            rocio: 'rocio_approval',
             kasper: 'kasper_approval',
             client: 'client_approval',
             tweak: 'tweak',
@@ -70,6 +73,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             prog: 'In Progress',
             smm: 'For SMM approval',
             alfred: 'Alfred review',
+            rocio: 'Rocio approval',
             kasper: 'For Kasper approval',
             client: 'For Client Approval',
             tweak: 'Tweak Needed',
@@ -79,7 +83,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             canceled: 'Canceled',
             duplicate: 'Duplicate'
         };
-        const PROD_STATUS_ORDER = ['backlog','todo','prog','smm','alfred','kasper','tweak','client','approved','scheduled','posted','canceled','duplicate','triage'];
+        const PROD_STATUS_ORDER = ['backlog','todo','prog','rocio','smm','alfred','kasper','tweak','client','approved','scheduled','posted','canceled','duplicate','triage'];
         /*
          * The status a newly CREATED deliverable starts in. It was 'in_progress'
          * at four separate call sites -- the create dialog, its restored-draft
@@ -112,20 +116,21 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         // (own team, own assigned work, and the Graphics artifact gate on SMM
         // approval) are enforced elsewhere and are unaffected by this list.
         const PROD_CREATIVE_STATUS_TRANSITIONS = {
-            triage: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            backlog: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            todo: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            in_progress: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            smm_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            alfred_review: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            kasper_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            client_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            tweak: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            approved: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            scheduled: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            posted: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            canceled: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
-            duplicate: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate']
+            triage: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            backlog: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            todo: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            in_progress: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            smm_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            alfred_review: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            rocio_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            kasper_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            client_approval: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            tweak: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            approved: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            scheduled: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            posted: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            canceled: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate'],
+            duplicate: ['triage', 'backlog', 'todo', 'in_progress', 'smm_approval', 'alfred_review', 'rocio_approval', 'kasper_approval', 'client_approval', 'tweak', 'approved', 'scheduled', 'posted', 'canceled', 'duplicate']
         };
         // Operations a creative may perform only on work assigned to them.
         // `comment` is deliberately absent — see the policy module comment.
@@ -142,6 +147,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             prog: { type: 'started', color: '#c6a333', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 6.531088913245535, 1.749999999999999 z' },
             smm: { type: 'started', color: '#ed86bc', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 6.531088913245535, 5.249999999999998 z' },
             alfred: { type: 'started', color: '#111827', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 5.5, 6.2 z' },
+            rocio: { type: 'started', color: '#7c3aed', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 5.8, 1.2 z' },
             kasper: { type: 'started', color: '#eb5757', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 0,1 3.5, 7 z' },
             tweak: { type: 'started', color: '#db6e1f', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 1,1 0.4689110867544648, 5.249999999999998 z' },
             client: { type: 'started', color: '#ff0016', pie: 'M 3.5,3.5 L3.5,0 A3.5,3.5 0 1,1 0.4689110867544648, 1.749999999999999 z' },

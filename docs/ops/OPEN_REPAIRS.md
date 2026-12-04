@@ -37851,3 +37851,11 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Cause 2 (change requests):** the refused-save re-check (`_kasperJudgeConflict`, 316) only let a decision through while the part was at Kasper Approval. On Alfred's board parts wait at Alfred Review, so after the usual self-conflict (the card moved a moment earlier) every change Alfred asked was refused as "(it was not at Kasper Approval)". It now uses the board's own status (`_kasperBoardGateStatus`), and the sentence names it. Kasper's board is unchanged.
 - **Lost work:** none. Both approvals and the change request are on the cards (the change request landed on the third try at 23:16:57 UTC).
 - **Test:** `test/alfred-board-saves-browser.js` (10 checks; 4 fail on the code before this change).
+
+## 783. [2026-12-05 UTC, BUILT, MR OPEN on GitLab (thread "Build Rocio's review board")] Rocio Approval status and Rocio's review board (`kasper?board=rocio`)
+- **Why:** the graphic bot's finished graphics need the graphic expert's eye before the SMM. Her notes and tweak requests are the learning signal for the bot.
+- **Change:** a new status "Rocio Approval" (Production value `rocio_approval`) on the graphic part only, before For SMM Approval (rank: Tweaks 0, In Progress 1, Rocio 2, SMM 3, Alfred 4, Kasper 5, Client 6, Approved 7, Scheduled 8, Posted 9). Her board is the same Review Session page as Alfred's, with `?board=rocio`: it lists only graphic parts at Rocio Approval; Approve sends the graphic to For SMM Approval; Request change sends it to Tweaks Needed like the other boards. Notes are written as "Rocio".
+- **Switch:** `rocio_approval_staff` (`{ "staff": [...] }` or `{ "all": true }`) offers the status on the graphic status menu. Without it nobody sees it on a menu; a card already at the status shows its colour for everyone. The board itself lists only what is at the status.
+- **Database:** `20261205000000_rocio_approval_status.sql` (status check, calendar bridge, ranking, Workload name). The production-write function holds until it is applied.
+- **Open:** the graphic bot setting the status is the AI editor lane's job (supervisor/inbox/ai-editor.md). Samples (`sxr`) do not use the status.
+- **Test:** `test/rocio-board-browser.js`, `test/rocio-approval-status-migration.js`.
