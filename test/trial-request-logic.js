@@ -46,6 +46,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.missingPostIdColumn({ code: '42703', message: 'column "post_id" of relation "studio_trial_requests" does not exist' }), 'the missing column (postgres) is recognised');
   ok(!L.missingPostIdColumn({ code: '23514', message: 'violates check constraint' }) && !L.missingPostIdColumn(null), 'other errors are not');
   ok(L.OPEN.includes('queued') && L.OPEN.includes('working') && !L.OPEN.includes('done'), 'queued and working are open (no second request)');
+  ok(L.botWanted('sidneylaruel', '') && !L.botWanted('someclient', '') && !L.botWanted('', 'all'), 'the bot: the test client only by default');
+  ok(L.botWanted('someclient', 'all') && L.botWanted('someclient', 'sidneylaruel, someclient') && !L.botWanted('sidneylaruel', 'someclient'), 'the bot: the clients list widens or replaces it');
+  const bt = L.botText({ id: 'r1', client: 'Fixture Client', versions: 4, video_link: 'https://f.io/a', post_id: 'p_t1', requested_by: 'Test Person' });
+  ok(bt === 'New SyncView trial request r1: Fixture Client, 4 versions of https://f.io/a, card p_t1, asked by Test Person.', 'the bot text names the request (' + bt + ')');
+  ok(L.botText({ id: 'r2', client: 'Fixture Client', video_link: 'https://f.io/a' }) === 'New SyncView trial request r2: Fixture Client, 3 versions of https://f.io/a.', 'the bot text without card or name');
+  ok(L.botOutcome(200) === 'sent' && L.botOutcome(429) === 'daily_cap' && L.botOutcome(500) === 'status_500', 'the bot call outcome for the log');
   console.log('\ntrial-request-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

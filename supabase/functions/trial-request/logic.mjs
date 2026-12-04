@@ -96,3 +96,28 @@ export function withoutPostId(row) {
   delete out.post_id;
   return out;
 }
+
+// THE CLAUDE TRIAL BOT (AI editor lane, 4 Dec 2026). A new request wakes the bot's Claude routine once: one POST to
+// the routine's fire URL (secrets CLAUDE_TRIAL_BOT_URL and CLAUDE_TRIAL_BOT_TOKEN) with a short text naming the request.
+// The routine has no duplicate guard, so it is never retried. Only the test client by default; the secret
+// CLAUDE_TRIAL_BOT_CLIENTS (comma list of slugs, or "all") widens it without a code change.
+export const BOT_DEFAULT_CLIENTS = ["sidneylaruel"];
+export function botWanted(slug, list) {
+  const s = clean(slug, 80).toLowerCase();
+  if (!s) return false;
+  const raw = clean(list, 2000).toLowerCase();
+  const allowed = raw ? raw.split(",").map((x) => x.trim()).filter(Boolean) : BOT_DEFAULT_CLIENTS;
+  return allowed.includes("all") || allowed.includes(s);
+}
+export function botText(row) {
+  const r = row || {};
+  return clean("New SyncView trial request " + (clean(r.id, 60) || "(no id)") + ": " + (clean(r.client, 80) || "unknown client") + ", "
+    + (Number(r.versions) || 3) + " versions of " + (clean(r.video_link, 2000) || "(no link)")
+    + (clean(r.post_id, 120) ? ", card " + clean(r.post_id, 120) : "") + (clean(r.requested_by, 120) ? ", asked by " + clean(r.requested_by, 120) : "") + ".", 4000);
+}
+// What one call's answer means, for the log line (never retried whatever it is).
+export function botOutcome(status) {
+  if (status >= 200 && status < 300) return "sent";
+  if (status === 429) return "daily_cap";
+  return "status_" + status;
+}
