@@ -111,3 +111,7 @@ Design note. Two changes. (1) `trial_reels` (the log: log, list, update) no long
 ## Cloud-edit footage helper open again, no pass (2026-12-03)
 
 Design note. Sidney decided the footage helper `cloud-edit-links` needs no pass ("loose, I believe in my team"); the cloud edit bot could not upload with the pass check. The check is removed from `index.ts`; a pass sent in `x-syncmate-key` is ignored. Unchanged: the 20 GB bucket cap, the job and file name patterns, and short-lived signed links. `signin.mjs` stays in the folder (unused) so the check can return. Anyone who knows the address can now ask for links, so watch bucket size (`usage` action).
+
+## A profile read applies a save that is still being filed (2026-12-04)
+
+Bug that reached the team: a fresh session read `studio_profile` (and the SAVED VIDEO LOOK block in `client_brain`) about 30 minutes after a save and got the old look, because the save sits in the brain's change inbox until its workflow writes the file. Both readers now go through `readLiveProfile`, which uses the newest not-yet-filed save (the same `readPendingProfile` the save path already used) and falls back to the file on any doubt. The look in `client_brain` stays; moving it out is Sidney's call.

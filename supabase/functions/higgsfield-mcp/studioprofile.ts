@@ -63,6 +63,16 @@ async function readPendingProfile(folder: string, file: string = PROFILE_FILE): 
   }
 }
 
+// The profile as readers should see it: the file, or a save filed after the file was last written that the
+// brain has not processed yet (so a session never starts from the old look). Any doubt returns the file as is.
+async function readLiveProfile(folder: string): Promise<{ text?: string; missing?: boolean; error?: string }> {
+  const prof = await readProfile(folder);
+  if (prof.error) return prof;
+  const pending = await readPendingProfile(folder);
+  if (pending) return { text: profileJson(pending) };
+  return prof;
+}
+
 // The saved video look only, or "" when there is none or it cannot be read.
 // client_brain adds it to every client answer so a new session starts with it.
 export async function savedProfileText(db: SupabaseClient, client: string): Promise<string> {
@@ -72,7 +82,7 @@ export async function savedProfileText(db: SupabaseClient, client: string): Prom
     if (!found.plan) return "";
     const where = await brainFolder(found.plan.client_slug, found.plan.client_name);
     if (where.error || !where.folder) return "";
-    const prof = await readProfile(where.folder);
+    const prof = await readLiveProfile(where.folder);
     if (prof.text !== undefined) return profileReply(found.plan.client_name, prof.text);
     return prof.missing ? NO_LOOK_NOTE : "";
   } catch (_e) {
@@ -97,7 +107,7 @@ export async function studioProfile(db: SupabaseClient, clientArg: string): Prom
     if (old.text === undefined) return `${p.client_name} has no older notes: nothing has been moved out of the video profile.`;
     return olderReply(p.client_name, old.text);
   }
-  const prof = await readProfile(where.folder);
+  const prof = await readLiveProfile(where.folder);
   if (prof.error) return `Could not read ${p.client_name}'s video profile (${prof.error}). Try again in a minute.`;
   if (prof.text !== undefined) return profileReply(p.client_name, prof.text);
   // No profile yet: the brief's Look section and the exact spec lines, read only.
