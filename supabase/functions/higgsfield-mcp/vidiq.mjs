@@ -5,32 +5,42 @@
 //
 // Money: vidIQ charges credits from the owner's monthly allowance, not dollars. Each call is a
 // row in hf_generations (model vidiq/<tool>, est_cost_usd 0, params.credits = the estimate), and a
-// monthly credit cap (VIDIQ_MONTHLY_CREDIT_CAP, default 1500) is checked before every call.
+// monthly credit cap (VIDIQ_MONTHLY_CREDIT_CAP, default 1000) is checked before every call.
 
 export const ENDPOINT = "https://mcp.vidiq.com/mcp";
 export const ROW_PREFIX = "vidiq/";
-export const DEFAULT_CAP = 1500;
+export const DEFAULT_CAP = 1000;
 export const NO_KEY_TEXT = "vidIQ is not switched on yet: the account owner needs to add the vidIQ key.";
 // vidIQ's own price list (support article "Features & Credits by Plan", read 2026-12-04):
 // free tools 0, research and analytics 5, short-form video analysis 10, Video Watch 25.
-// Only these vidIQ tools can be called (research on public YouTube, Instagram and TikTok data).
-// Everything else is refused: tools that make, send, save or change things, and tools that read
-// the account owner's own private channel data. Credits are vidIQ's own list, read 2026-12-04.
-export const ALLOWED = {
+// Flexible by Sidney's rule (2026-12-04): everything vidIQ offers is allowed except the tools that
+// change the owner's vidIQ account, send messages, upload, make media (SyncMate has other homes
+// for that) or delete. Reading the owner's own channel numbers is allowed.
+export const BLOCKED = new Set([
+  "vidiq_coach_message_create",   // sends a message to the human coach
+  "vidiq_submit_feedback",        // sends a message to vidIQ
+  "vidiq_update_competitors",     // changes the tracked competitors
+  "vidiq_bookmarks_remove",       // deletes saved items
+  "vidiq_voiceover_clone", "vidiq_voiceover_clone_start", // add voices to the account
+  "vidiq_video_upload", "vidiq_file_upload",              // uploads
+  "vidiq_generate_video", "vidiq_generate_clips", "vidiq_compose", "vidiq_motion_graphics",
+  "vidiq_edit_media", "vidiq_image_generate", "vidiq_audio_generate", "vidiq_generate_music",
+  "vidiq_voiceover_generate",     // making media: Higgsfield and ElevenLabs do that for the team
+]);
+// Known credit costs (vidIQ's own list, read 2026-12-04); a tool not listed here costs 5.
+export const COSTS = {
   vidiq_balance: 0,
-  vidiq_keyword_research: 5, vidiq_youtube_video_idea: 5, vidiq_outliers: 5, vidiq_similar_thumbnails: 5,
-  vidiq_channel_stats: 5, vidiq_trending_videos: 5, vidiq_channel_search: 5, vidiq_youtube_sponsorship_search: 5,
-  vidiq_comment_insights: 5, vidiq_video_earnings_estimate: 5, vidiq_earnings_calculate: 5, vidiq_video_stats: 5,
-  vidiq_video_change_history: 5, vidiq_get_videos_by_ids: 5, vidiq_get_images: 5, vidiq_youtube_preview: 5,
-  vidiq_youtube_search: 5, vidiq_get_channels_by_ids: 5, vidiq_channel_videos: 5, vidiq_video_transcript: 5,
-  vidiq_video_comments: 5, vidiq_channel_performance_trends: 5, vidiq_youtube_channel_audit: 5,
-  vidiq_trend_categories: 5, vidiq_similar_channels: 5, vidiq_score_title: 5, vidiq_generation_models_list: 5,
-  vidiq_instagram_comment_list: 5, vidiq_ig_profile: 5, vidiq_instagram_account_discovery: 5,
   vidiq_tiktok_trending_sound_search: 10, vidiq_ig_profile_reels: 10, vidiq_tiktok_profile: 10,
   vidiq_tiktok_profile_videos: 10, vidiq_tiktok_comment_list: 10, vidiq_tiktok_account_discovery: 10,
-  vidiq_instagram_tiktok_outlier_search: 10,
+  vidiq_instagram_tiktok_outlier_search: 10, vidiq_tiktok_my_account_analytics: 10, vidiq_tiktok_my_post_analytics: 10,
+  vidiq_instagram_account_discovery: 10,
   vidiq_video_watch: 25, vidiq_watch_shortform_content: 25,
+  vidiq_generate_thumbnail: 22, vidiq_refine_thumbnail: 22, vidiq_media_upscale: 22,
+  vidiq_generate_titles: 5, vidiq_generate_comment_replies: 5, vidiq_generate_video_chapters: 5,
+  vidiq_youtube_ab_test_insights_generate: 5,
 };
+// A tool we have never seen is allowed only when its name does not look like it changes things.
+const WRITES = /(^|_)(update|create|edit|publish|delete|remove|upload|post|send|schedule|generate|clone|compose|submit)(_|$)/i;
 
 export function vidiqKey(env) { return (env("VIDIQ_API_KEY") || "").trim(); }
 
@@ -39,9 +49,12 @@ export function creditCap(env) {
   return /^\d+$/.test(raw) ? Number(raw) : null;
 }
 
-export function isAllowed(tool) { return Object.prototype.hasOwnProperty.call(ALLOWED, tool); }
+export function isAllowed(tool) {
+  if (!/^vidiq_[a-z0-9_]+$/.test(tool) || BLOCKED.has(tool)) return false;
+  return Object.prototype.hasOwnProperty.call(COSTS, tool) || !WRITES.test(tool);
+}
 
-export function creditsFor(tool) { return isAllowed(tool) ? ALLOWED[tool] : 5; }
+export function creditsFor(tool) { return Object.prototype.hasOwnProperty.call(COSTS, tool) ? COSTS[tool] : 5; }
 
 async function readRpc(res) {
   const type = res.headers.get("content-type") || "";
@@ -94,7 +107,7 @@ export async function vidiq(d, args) {
       `- ${t.name} (about ${creditsFor(t.name)} credits): ${String(t.description || "").replace(/\s+/g, " ").slice(0, 160)}\n  inputs: ${JSON.stringify(t.inputSchema?.properties ? Object.keys(t.inputSchema.properties).slice(0, 14) : [])}`).join("\n");
   }
 
-  if (!isAllowed(tool)) return `${tool} is not allowed here: SyncMate's vidIQ is public data research only (no making, sending, saving or reading Sidney's own channel). Call with no tool to see what is allowed.`;
+  if (!isAllowed(tool)) return `${tool} is not allowed here: SyncMate's vidIQ is blocked: it sends messages, uploads, makes media or changes or deletes things on the vidIQ account. Call with no tool to see what is allowed.`;
   const cost = creditsFor(tool);
   const cap = creditCap(d.env);
   if (cap === null) return "The vidIQ credit cap setting (VIDIQ_MONTHLY_CREDIT_CAP) is not a whole number, so nothing can be asked. Ask the account owner.";
