@@ -99,7 +99,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const tag = el.tagName;
             // Form fields: title may be used for HTML5 validation messages
             // or accessibility hints — leave them alone.
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return true;
+            // A cut-off title box that is being edited shows no tip over the text being typed (a click focuses it, and focus-visible matches a text box then).
+            if (el.hasAttribute('data-sv-field-tip') && el === document.activeElement) return true;
+            // The one exception is a title box that is cut off: it carries its full text as data-tip (not title).
+            if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') && !el.hasAttribute('data-sv-field-tip')) return true;
             // SVG <title> is a child node read by assistive tech, never
             // an interactive trigger.
             if (tag === 'TITLE') return true;
@@ -727,8 +730,32 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             if (!el) return;
             const text = ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? el.value : el.textContent) || '';
             const cut = el.scrollWidth > el.clientWidth + 1;
+            /* A title box (an input) cannot carry the shared tooltip through `title`: the shared layer leaves every form
+               field's own title alone, so the browser's slow plain tooltip showed. It gets the full text as data-tip
+               instead, which the shared layer paints at once in the app's own style. */
+            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                if (el.hasAttribute('title')) el.removeAttribute('title');
+                if (cut && text.trim() && el !== document.activeElement) {
+                    if (el.getAttribute('data-tip') !== text) {
+                        el.setAttribute('data-tip', text);
+                        el.setAttribute('data-sv-field-tip', '1');
+                        // The shared layer already looked at this hover, before the text was there. Ask it to look again.
+                        el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+                    }
+                } else if (el.hasAttribute('data-sv-field-tip')) {
+                    el.removeAttribute('data-tip');
+                    el.removeAttribute('data-sv-field-tip');
+                }
+                if (cut) el.dataset.svCutTitle = '1'; else delete el.dataset.svCutTitle;
+                return;
+            }
             if (cut && text.trim()) { if (el.getAttribute('title') !== text) el.setAttribute('title', text); }
             else if (el.hasAttribute('title') && el.dataset.svCutTitle !== undefined) el.removeAttribute('title');
             if (cut) el.dataset.svCutTitle = '1'; else delete el.dataset.svCutTitle;
+        }, true);
+        // Typing in a title shows no tooltip over it.
+        document.addEventListener('focusin', function (e) {
+            const el = e.target;
+            if (el && el.hasAttribute && el.hasAttribute('data-sv-field-tip')) { el.removeAttribute('data-tip'); el.removeAttribute('data-sv-field-tip'); }
         }, true);
     })();

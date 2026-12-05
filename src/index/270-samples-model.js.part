@@ -2694,7 +2694,7 @@ import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
         const card = el && el.closest('.cal-card');
         if (!card) return;
         if (lock) {
-            if (card.dataset.sxrDragPrev == null) card.dataset.sxrDragPrev = card.getAttribute('draggable') || 'false';
+            if (card.dataset.sxrDragPrev == null) card.dataset.sxrDragPrev = card.dataset.dragHold != null ? card.dataset.dragHold : (card.getAttribute('draggable') || 'false');
             card.setAttribute('draggable', 'false');
         } else if (card.dataset.sxrDragPrev != null) {
             card.setAttribute('draggable', card.dataset.sxrDragPrev);
