@@ -459,7 +459,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!el) return;
         const t = _crmState.tab;
         el.hidden = false;
-        document.body.classList.toggle('crm-ads-bare', t === 'ads');   // the Ads tab stands on its own, without the SyncView bar
+        document.body.classList.add('crm-ads-bare');   // every Leads page stands on its own, without the SyncView bar (Sidney, 5 Dec)
         el.classList.toggle('is-home', t === 'home');
         const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step'));
         const up = t === 'home' ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
@@ -470,7 +470,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmHomeFact(key) {
         if (key === 'today') { const t = _crmState.today; if (!t) return null; const n = t.calls.length + t.due.length; return [n, n ? (n === 1 ? 'thing to do' : 'things to do') : 'all caught up']; }
         if (key === 'pipeline') { if (!_crmState.loaded) return null; const n = _crmState.people.length, o = _crmState.people.filter(_crmOverdue).length; return [n, (n === 1 ? 'person' : 'people') + (o ? ', ' + o + ' overdue' : '')]; }
-        if (key === 'ads') { const a = _crmState.ads; if (!a) return null; const n = a.rows.filter(r => !r.test && (r.status === 'booked' || r.status === 'rescheduled')).length; return [n, n === 1 ? 'call coming up' : 'calls coming up']; }
+        if (key === 'ads') { const a = _crmState.ads; if (!a) return _crmState.adsError && !_crmState.adsLoading ? ['?', 'could not load'] : null; const n = a.rows.filter(r => !r.test && (r.status === 'booked' || r.status === 'rescheduled')).length; return [n, n === 1 ? 'call coming up' : 'calls coming up']; }
         if (key === 'report') { if (!_crmState.loaded) return null; const n = _crmState.people.filter(p => ['call1_booked', 'call1_done', 'call2_done'].includes(p.stage)).length; return [n, n === 1 ? 'call booked or done' : 'calls booked or done']; }
         if (key === 'sequences') { if (!_crmState.seqs) return null; const n = _crmSeqGroups().reduce((a, g) => a + g.items.filter(x => x.live).length, 0); return [n, 'sending']; }
         return null;
@@ -489,7 +489,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const body = document.getElementById('crmBody');
         if (!body) return;
         _crmCloseStepEditor(true);
-        if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); return; }
+        if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); if (!_crmState.ads) _crmLoadAds(true); return; }
         if (_crmState.tab === 'today') { body.innerHTML = '<div id="crmToday"></div>'; _crmPaintToday(); _crmLoadToday(!!_crmState.today); return; }
         if (_crmState.tab === 'seq') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSequences(); _crmLoadSequences(!!_crmState.seqs); return; }
         if (_crmState.tab === 'ads') { body.innerHTML = '<div id="crmAds"></div>'; _crmPaintAds(); _crmLoadAds(!!_crmState.ads); return; }
@@ -1815,7 +1815,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (gen === _crmState.gen) _crmState.adsError = e && e.code === 'iclosed_not_configured' ? 'The iClosed key is not set up yet.' : _crmErrorText(e);
         } finally {
             _crmState.adsLoading = false;
-            if (gen === _crmState.gen) _crmPaintAds();
+            if (gen === _crmState.gen) { _crmPaintAds(); if (_crmState.tab === 'home') _crmPaintHome(); }
         }
     }
     function _crmAdDate(iso) {

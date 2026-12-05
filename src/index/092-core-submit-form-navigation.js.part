@@ -831,6 +831,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         } else if (page === 'leads') {
             // Leads CRM (328-crm-leads, docs/features/CRM_LEADS.md): its own page, linked from Kasper > More.
             pageTop.style.display = 'none';
+            document.body.classList.add('crm-ads-bare'); // no SyncView bar on Leads
             content.innerHTML = '<section class="crm-page-host" id="crmPage" aria-label="Leads"></section>';
             if (typeof window._crmMountPage === 'function') window._crmMountPage(document.getElementById('crmPage'));
             window.scrollTo({ top: 0, behavior: 'instant' });
