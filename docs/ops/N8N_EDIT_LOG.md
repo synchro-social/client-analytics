@@ -633,3 +633,8 @@ Changed: one line. The recovery email for leads with `raw.page = experts-who-tea
 Why: Sidney's go (29 Nov 2026, 19:20 UTC) and his yes on the card at 19:23 UTC.
 Tested: no live test lead; the first real lead is the test.
 Undo: restore the "before" version of each workflow in n8n (workflow history), then publish.
+
+## 2026-12-05 19:41 UTC: Kasper Ad Performance, Daily Pull (2Ax4c78jgI7roXzv) switched off
+- What: unpublished (deactivated). No node changed. Its five kasper_ad_* tables are kept as they are.
+- Why: Sidney parked the Kasper Ad Performance tab (MR 223); the Leads page Ads tab replaces it. Sidney's go: decision card, 5 Dec 19:39 UTC.
+- Undo: publish the workflow again.
