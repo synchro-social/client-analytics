@@ -1734,11 +1734,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const mid = list => list.slice().sort((p, q) => p - q)[(list.length - 1) >> 1];
         return { group: best.group.map(g => g.a), dx: mid(best.group.map(g => g.dx)), dy: mid(best.group.map(g => g.dy)) };
     }
-    function _calCaptureScroll(body) {
+    /* around: the items about to be swapped, when only those change (the Sheet's quick repaint). Every other node
+       stays in the page with its own scroll place, so only the boxes around and inside those items are read. Reading
+       the scroll place of every node of a big Sheet cost about 40 ms on each repaint. */
+    function _calCaptureScroll(body, around) {
         const boxes = [];
         const inner = !!(window.svIsStaffPhone?.() && body.closest?.('[data-thumb-collection]'));
         if (inner) boxes.push({ path: { id: body.id }, x: body.scrollLeft, y: body.scrollTop, anchors: _calScrollAnchors(body, body) });
+        let near = null;
+        if (around) {
+            near = new Set();
+            around.forEach(item => {
+                for (let a = item; a && a !== body; a = a.parentElement) { if (near.has(a)) break; near.add(a); }
+                item.querySelectorAll('*').forEach(d => near.add(d));
+            });
+        }
         body.querySelectorAll('*').forEach(el => {
+            if (near && !near.has(el)) return;
             if (!el.scrollLeft && !el.scrollTop) return;
             const path = _calScrollerPath(el, body);
             if (path) boxes.push({ path, x: el.scrollLeft, y: el.scrollTop, anchors: _calScrollAnchors(el, el) });
@@ -1802,8 +1814,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!snap) return;
         const settle = (el, rec, again) => {
             if (again) { if (el && !el.isConnected) return; }
-            else if (el) { el.scrollLeft = rec.x; el.scrollTop = rec.y; }
-            else window.scrollTo({ left: rec.x, top: rec.y, behavior: 'instant' });
+            else if (el) { if (el.scrollLeft !== rec.x) el.scrollLeft = rec.x; if (el.scrollTop !== rec.y) el.scrollTop = rec.y; }
+            else if (window.scrollX !== rec.x || window.scrollY !== rec.y) window.scrollTo({ left: rec.x, top: rec.y, behavior: 'instant' });
             // The second look re-measures only the items the first one agreed
             // on, so a late-settling card cannot swap which items lead. When
             // the first look found no agreement (heights still settling by a
@@ -1896,27 +1908,95 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         held.forEach(i => now[i].replaceWith(was[i]));
         const shown = held.size ? newT.innerHTML : html;
         const view = calState.view;
-        changed.filter(i => !held.has(i)).forEach(i => {
-            const old = live[i], fresh = now[i];
-            // Already-decoded pictures move into the new item, so it paints at
-            // once with no blank and no height change.
-            const pics = new Map();
-            old.querySelectorAll('img').forEach(img => {
-                if (img.complete && img.naturalWidth) pics.set((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''), img);
-            });
-            old.replaceWith(fresh);
-            fresh.querySelectorAll('img').forEach(img => {
-                const keep = pics.get((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''));
-                if (keep) img.replaceWith(keep);
-            });
-            if (view === 'organizer') {
-                if (fresh.matches('.cal-card[draggable="true"]')) _calWireDragOnCard(fresh);
-                _calAutosizeTextareas(fresh);
-            } else if (view === 'month' || view === 'week') {
-                _calWireDayDrag(fresh, true);
-            }
-        });
+        changed.filter(i => !held.has(i)).forEach(i => _calPatchSwap(live[i], now[i], view));
         return { held: held.size, html: shown };
+    }
+    function _calPatchSwap(old, fresh, view) {
+        // Already-decoded pictures move into the new item, so it paints at
+        // once with no blank and no height change.
+        const pics = new Map();
+        old.querySelectorAll('img').forEach(img => {
+            if (img.complete && img.naturalWidth) pics.set((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''), img);
+        });
+        old.replaceWith(fresh);
+        fresh.querySelectorAll('img').forEach(img => {
+            const keep = pics.get((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''));
+            if (keep) img.replaceWith(keep);
+        });
+        if (view === 'organizer') {
+            if (fresh.matches('.cal-card[draggable="true"]')) _calWireDragOnCard(fresh);
+            _calAutosizeTextareas(fresh);
+        } else if (view === 'month' || view === 'week') {
+            _calWireDayDrag(fresh, true);
+        }
+    }
+    /* The Sheet's quick repaint (owner, 5 Dec 2026: a status pick froze a big Sheet for about half a second).
+       _calPatchBody finds what changed by reading the old and the new markup of the whole board into the browser
+       four times over (about 0.3 s on 126 cards). The Sheet already builds its markup one card at a time, so the
+       same answer is there for free: renderCalOrganizer notes each card's markup, _calSheetSplit finds those cards
+       inside the finished markup, and what lies between them is the frame. With the same cards in the same order
+       and the same frame, only the cards whose own markup differs are read in and swapped, exactly as
+       _calPatchBody swaps them. Anything it cannot be sure of (a card not found, a board that no longer matches
+       its last paint, a card that is not one single item) answers null and _calPatchBody decides as before. */
+    let _calSheetBuilt = null;   // { out, cards: [{ key, html }] } for the markup renderCalOrganizer returned last
+    let _calSheetShown = null;   // the split of the markup on screen, plus the keys of the items on screen
+    function _calSheetSplit(viewHtml, viewHtmlRaw, strip) {
+        const built = _calSheetBuilt;
+        if (calState.view !== 'organizer' || !built || built.out !== viewHtmlRaw || viewHtml == null) return null;
+        const items = (strip ? [{ key: '#strip', html: strip }] : []).concat(built.cards);
+        const frame = [];
+        let pos = 0;
+        for (const it of items) {
+            const at = it.html ? viewHtml.indexOf(it.html, pos) : -1;
+            if (at < 0) return null;
+            frame.push(viewHtml.slice(pos, at));
+            pos = at + it.html.length;
+        }
+        frame.push(viewHtml.slice(pos));
+        return { html: viewHtml, items, frame };
+    }
+    function _calSheetNoteShown(body, parts) {
+        _calSheetShown = parts ? { html: parts.html, items: parts.items, frame: parts.frame, keys: _calPatchItems(body).map(_calPatchKey) } : null;
+    }
+    // Decides without touching the page: null, or what to swap and what the board will then show.
+    function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
+        const shown = _calSheetShown;
+        if (!parts || !shown || shown.html !== lastHtml) return null;
+        if (parts.items.length !== shown.items.length || parts.frame.length !== shown.frame.length) return null;
+        for (let i = 0; i < parts.frame.length; i++) if (parts.frame[i] !== shown.frame[i]) return null;
+        const changed = [];
+        for (let i = 0; i < parts.items.length; i++) {
+            if (parts.items[i].key !== shown.items[i].key) return null;
+            if (parts.items[i].html !== shown.items[i].html) changed.push(i);
+        }
+        const live = _calPatchItems(body);
+        if (live.length !== shown.keys.length) return null;
+        const where = new Map();
+        for (let i = 0; i < live.length; i++) {
+            const key = _calPatchKey(live[i]);
+            if (key !== shown.keys[i]) return null;
+            where.set(key, where.has(key) ? null : live[i]);
+        }
+        const swaps = [], items = parts.items.slice();
+        let held = 0;
+        for (const i of changed) {
+            const key = parts.items[i].key, old = where.get(key);
+            if (!old) return null;   // not on the board as one item of its own
+            if (leaveInUse && _calPatchItemInUse(old)) { items[i] = shown.items[i]; held++; continue; }
+            const t = document.createElement('template');
+            t.innerHTML = parts.items[i].html;
+            const fresh = t.content.firstElementChild;
+            if (!fresh || t.content.children.length !== 1 || _calPatchKey(fresh) !== key) return null;
+            for (const n of t.content.childNodes) if (n !== fresh && (n.nodeType !== 3 || n.nodeValue.trim())) return null;
+            swaps.push({ old, fresh });
+        }
+        let html = parts.html;
+        if (held) {
+            html = '';
+            for (let i = 0; i < items.length; i++) html += parts.frame[i] + items[i].html;
+            html += parts.frame[items.length];
+        }
+        return { swaps, held, html, shown: { html, items, frame: parts.frame, keys: shown.keys } };
     }
     /* A press that lands before a body repaint and releases after it is dropped
        by the browser (the pressed element was replaced), so the first click on
@@ -1968,7 +2048,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // touched; otherwise change nothing and answer false (the caller defers).
         const patchOnly = !!(preserveScroll && opts.patchOnly);
         const stripBefore = preserveScroll ? document.getElementById('calStrip') : null;
-        const scrollSnap = preserveScroll ? _calCaptureScroll(body) : null;
+        // The Sheet's quick repaint reads the scroll places around the cards it swaps, once it knows which those are.
+        const quickSheet = preserveScroll && calState.view === 'organizer' && !!_calSheetShown && lastPaint.el === body
+            && lastPaint.view === 'organizer' && lastPaint.html != null && _calSheetShown.html === lastPaint.html && body.isConnected;
+        let scrollSnap = (preserveScroll && !quickSheet) ? _calCaptureScroll(body) : null;
         const liveSnap = preserveScroll ? _calCaptureLiveUi(body) : null;
         const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
         if (patchOnly && (!calState.client || calState.loading || calState.error)) { _calLastBodyPaint = lastPaint; return false; }
@@ -2001,7 +2084,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : calState.view === 'month' ? renderCalMonth()
             : calState.view === 'week' ? renderCalWeek()
             : null;
-        const viewHtml = viewHtmlRaw == null ? null : _calCardStatusStripHtml() + viewHtmlRaw;
+        const stripHtml = viewHtmlRaw == null ? '' : _calCardStatusStripHtml();
+        const viewHtml = viewHtmlRaw == null ? null : stripHtml + viewHtmlRaw;
+        const sheetParts = _calSheetSplit(viewHtml, viewHtmlRaw, stripHtml);
         if (skipIfUnchanged && viewHtml != null && lastPaint.el === body
             && lastPaint.view === calState.view && lastPaint.html === viewHtml) {
             _calLastBodyPaint = lastPaint;
@@ -2022,7 +2107,19 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (preserveScroll && viewHtml != null && lastPaint.el === body && body.isConnected
             && lastPaint.view === calState.view && lastPaint.html != null) {
             if (lastPaint.html === viewHtml) { _calLastBodyPaint = lastPaint; return true; }
-            const patched = _calPatchBody(body, viewHtml, lastPaint.html, patchOnly);
+            const plan = quickSheet ? _calSheetPatchPlan(body, sheetParts, lastPaint.html, patchOnly) : null;
+            let patched = null;
+            if (plan) {
+                scrollSnap = _calCaptureScroll(body, plan.swaps.map(sw => sw.old));
+                plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer'));
+                _calSheetShown = plan.shown;
+                patched = { held: plan.held, html: plan.html };
+            } else {
+                if (quickSheet) scrollSnap = _calCaptureScroll(body);
+                patched = _calPatchBody(body, viewHtml, lastPaint.html, patchOnly);
+                // The same items stand where they stood. The split is only good for the markup it was made from.
+                if (patched) _calSheetNoteShown(body, patched.html === viewHtml ? sheetParts : null);
+            }
             if (patched) {
                 _calLastBodyPaint = { el: body, view: calState.view, html: patched.html };
                 if (calState.view === 'organizer') _calSelectionFollowsTheSheet();
@@ -2038,6 +2135,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
         }
         if (patchOnly) { _calLastBodyPaint = lastPaint; return false; }
+        if (quickSheet && !scrollSnap) scrollSnap = _calCaptureScroll(body);
+        _calSheetShown = null;
         const undatedReserveH = _calUndatedReserveHeight(body);
         _calLastBodyPaint = { el: body, view: calState.view, html: viewHtml };
         if (calState.view === 'review' || calState.view === 'smmreview') {
@@ -2055,6 +2154,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // browser never paints the new strip at zero.
             wireCalOrganizerDrag(preserveScroll);
             _calSelectionFollowsTheSheet();
+            _calSheetNoteShown(body, sheetParts);
         } else if (calState.view === 'month') {
             body.innerHTML = viewHtml;
             _calWireWheelNav(body.querySelector('.cal-month-wrap'), calMonthShift);
@@ -3470,14 +3570,18 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                     <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
                 </div>`
             : '';
+        const cardHtml = posts.map((p,i) => _calRenderInlineCard(p, false, i === currentIdx));
         const nativeHtml = `<div class="cal-organizer-wrap">
             <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode ? ' cal-selecting' : ''}" id="calStrip">
-                ${posts.map((p,i) => _calRenderInlineCard(p, false, i === currentIdx)).join('')}
+                ${cardHtml.join('')}
                 ${addBtn}
             </div>
             ${selectBar}
         </div>`;
-        return window.svThumbCollections?.render('calendar', calState, posts, nativeHtml, p => _calRenderInlineCard(p, false, false)) ?? nativeHtml;
+        const out = window.svThumbCollections?.render('calendar', calState, posts, nativeHtml, p => _calRenderInlineCard(p, false, false)) ?? nativeHtml;
+        // For the Sheet's quick repaint (_calSheetSplit): each card's own markup, in the order drawn.
+        _calSheetBuilt = { out, cards: posts.map((p, i) => ({ key: 'data-pid=' + p.id, html: cardHtml[i] })) };
+        return out;
     }
 
     function _calBlankPost() {

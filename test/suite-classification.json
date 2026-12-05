@@ -2060,6 +2060,22 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-grip-only-drag-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; the real drag code from the fragments in a bare page, no backend, no hosted credentials. A calendar card moves only when picked up by its grip: click-dragging across the title or other text selects it and leaves the card where it is, the grip carries the card, and a picture inside the card cannot carry it.",
+      "reproduce": "node test/calendar-grip-only-drag-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-sheet-quick-repaint-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. On the staff Calendar Sheet: a background repaint after one card changes swaps only that card without reading the whole board's markup in again; the board then reads as a full repaint would draw it; a card in use is left alone by a patch-only repaint and drawn later; the strip keeps its scroll place; a card added still brings the full repaint.",
+      "reproduce": "node test/calendar-sheet-quick-repaint-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-caption-sizing-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
