@@ -2076,6 +2076,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-strip-light-choice-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. On the Calendar's Review page for a switched-on client: the light reading of a card's parts equals the parts of its whole model for every card; choosing the strip builds a conversation only for the cards on it; the strip is exactly the cards that wait on the reviewer, in date order.",
+      "reproduce": "node test/review-strip-light-choice-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-caption-sizing-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

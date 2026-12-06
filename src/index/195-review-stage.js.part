@@ -1884,6 +1884,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             trial: comps.includes('video') ? svTrialReviewShape(post, mode, item) : null
         };
     }
+    /* Only the parts of a card and where each stands, as _rsModel lists them, without the rest of the model. Choosing
+       which cards belong on the strip needs no more than this, and the strip is chosen many times in one draw: building
+       every card's whole model for it (its conversation above all) made the first paint of Review on a 126-card client
+       one task of 0.6 to 1.3 seconds (owner, 5 Dec 2026). */
+    function _rsParts(post, mode, item) {
+        const parts = [];
+        _rsCompsOf(post, mode, item).forEach(comp => {
+            const ps = _rsPartState(post, comp, mode, item);
+            if (ps) parts.push(Object.assign({ key: comp }, ps));
+        });
+        return parts;
+    }
     function _rsWaiting(m) { return m.parts.filter(x => x.st === 'wait'); }
     function _rsAnswered(m) { return !_rsWaiting(m).length; }
 
@@ -1900,11 +1912,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                    they say nothing waits on this reviewer, and the reviewer did not answer it in this sitting, it leaves
                    instead of staying as "Approved in another window". Every other card stays, as before. */
                 if (svTrialV2PartWaits(p, 'video', mode) === null) return true;
-                const m0 = _rsModel(p, mode, null);
+                const m0 = { parts: _rsParts(p, mode, null) };
                 if (_rsWaiting(m0).length || m0.parts.some(x => S.acted.has(p.id + '|' + x.key))) return true;
                 return false;
             }
-            const m = _rsModel(p, mode, null);
+            const m = { parts: _rsParts(p, mode, null) };
             if (_rsWaiting(m).length) return mode !== 'smm' || _calHasMedia(p);
             // answered in this sitting: it stays until Finish reviewing
             return m.parts.some(x => S.acted.has(p.id + '|' + x.key));
