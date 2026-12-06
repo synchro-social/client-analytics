@@ -820,6 +820,14 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: node test/calendar-caption-sizing-browser.js
+      - name: The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/calendar-sheet-quick-repaint-browser.js
+      - name: A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/calendar-grip-only-drag-browser.js
       - name: Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules

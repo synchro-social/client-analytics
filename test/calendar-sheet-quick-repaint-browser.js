@@ -1,0 +1,112 @@
+'use strict';
+/*
+ * A background repaint of the staff Calendar Sheet swaps only the cards that changed, without reading the whole
+ * board's markup into the browser again (owner, 2026-12-05: after a status pick a Sheet of about 126 cards froze for
+ * about half a second while the old and the new markup of every card were compared).
+ *
+ * The Sheet builds its markup one card at a time, so the repaint compares those pieces as text. This suite holds
+ * that: the quick way is the one used (the slow comparison is not called); only the changed card's node is replaced
+ * and every other card keeps its own node; the board then reads exactly as a full repaint would draw it; a card in
+ * use is left alone by a patch-only repaint and drawn later; and a change in the board's shape (a card added) still
+ * falls back to the full repaint.
+ * Fully offline, fictional client and cards.
+ */
+const { chromium } = require('playwright');
+const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
+const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
+
+const failures = [];
+let checks = 0;
+function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else { checks++; } }
+const N = 40;
+
+(async () => {
+  const server = await serveStatic();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openSheet(browser, origin, N, { flags: {} });
+    // Count the slow comparison, and tag every card node so a replaced one shows.
+    await page.evaluate(() => {
+      window.__slow = 0;
+      const slow = _calPatchBody;
+      window._calPatchBody = function () { window.__slow++; return slow.apply(this, arguments); };
+      window.__tag = () => document.querySelectorAll('#calStrip .cal-card').forEach(c => { c.__kept = true; });
+      window.__replaced = () => [...document.querySelectorAll('#calStrip .cal-card')].filter(c => !c.__kept).map(c => c.dataset.pid);
+      // What a full repaint draws, with the parts that differ run to run (none expected) left as they are.
+      window.__full = () => { const t = document.createElement('div'); t.innerHTML = _calCardStatusStripHtml() + renderCalOrganizer(); return t.querySelectorAll('.cal-card').length + '|' + [...t.querySelectorAll('.cal-fld-substatus-wrap')].map(w => w.getAttribute('data-val')).join(','); };
+      window.__live = () => { const b = document.getElementById('calBody'); return b.querySelectorAll('.cal-card').length + '|' + [...b.querySelectorAll('.cal-fld-substatus-wrap')].map(w => w.getAttribute('data-val')).join(','); };
+      _calRenderBody();   // a first full paint the quick way can start from
+      window.__tag();
+    });
+
+    // 1. One card's status changes; a background repaint follows.
+    let r = await page.evaluate(() => {
+      const p = calState.posts.find(x => x.id === 'c7');
+      p.caption_status = 'Tweaks Needed'; p.status = computeOverallStatus(p);
+      const answer = _calRenderBody({ preserveScroll: true });
+      return { answer, slow: window.__slow, replaced: window.__replaced(), same: window.__live() === window.__full(),
+        val: document.querySelector('.cal-fld-substatus-wrap[data-substatus-pid="c7"][data-substatus-comp="caption"]').getAttribute('data-val'),
+        drag: document.querySelector('#calStrip .cal-card[data-pid="c7"]').dataset.dragWired || '' };
+    });
+    expect(r.answer === true, 'the repaint reports everything drawn');
+    expect(r.slow === 0, `the whole board's markup is not read in again (${r.slow} slow comparisons)`);
+    expect(r.replaced.length === 1 && r.replaced[0] === 'c7', `only the changed card is replaced (${r.replaced.join(',')})`);
+    expect(r.val === 'Tweaks Needed', 'the card shows its new status');
+    expect(r.same, 'the board reads as a full repaint would draw it');
+    expect(!!r.drag, 'the new card can be dragged like the one it replaced');
+
+    // 2. Nothing changed: nothing is touched.
+    r = await page.evaluate(() => { window.__tag(); const answer = _calRenderBody({ preserveScroll: true }); return { answer, slow: window.__slow, replaced: window.__replaced() }; });
+    expect(r.answer === true && r.slow === 0 && r.replaced.length === 0, 'an unchanged board is left alone');
+
+    // 3. Two cards change, one of them in use: a patch-only repaint draws the other and waits with the one in use.
+    r = await page.evaluate(() => {
+      window.__tag();
+      const ta = document.querySelector('#calStrip .cal-card[data-pid="c9"] textarea.cal-fld-cap');
+      ta.focus();
+      for (const id of ['c9', 'c12']) { const p = calState.posts.find(x => x.id === id); p.video_status = 'Kasper Approval'; p.status = computeOverallStatus(p); }
+      const answer = _calRenderBody({ preserveScroll: true, patchOnly: true });
+      const first = { answer, slow: window.__slow, replaced: window.__replaced(), focus: document.activeElement === ta };
+      ta.blur();
+      const again = _calRenderBody({ preserveScroll: true });
+      return { first, again, slow: window.__slow, replaced: window.__replaced(), same: window.__live() === window.__full() };
+    });
+    expect(r.first.answer === false, 'a patch-only repaint says something is left for later');
+    expect(r.first.replaced.join(',') === 'c12', `the card in use is left alone (${r.first.replaced.join(',')})`);
+    expect(r.first.focus, 'the cursor stays where it was');
+    expect(r.again === true && r.replaced.sort().join(',') === 'c12,c9', 'the waiting card is drawn once it is free');
+    expect(r.slow === 0, 'still without the slow comparison');
+    expect(r.same, 'and the board reads as a full repaint would draw it');
+
+    // 4. The scroll place of the strip is kept through a quick repaint.
+    r = await page.evaluate(async () => {
+      const strip = document.getElementById('calStrip');
+      strip.scrollLeft = 900; const before = strip.scrollLeft;
+      const p = calState.posts.find(x => x.id === 'c20'); p.graphic_status = 'Approved'; p.status = computeOverallStatus(p);
+      _calRenderBody({ preserveScroll: true });
+      await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+      return { before, after: document.getElementById('calStrip').scrollLeft, sameNode: document.getElementById('calStrip') === strip };
+    });
+    expect(r.sameNode && r.before > 0 && Math.abs(r.after - r.before) <= 2, `the strip stays where it was scrolled to (${r.before} then ${r.after})`);
+
+    // 5. The board's shape changes (a card added): the full repaint decides, as before.
+    r = await page.evaluate(() => {
+      window.__tag();
+      const src = calState.posts[0];
+      calState.posts.push({ ...src, id: 'c_new', name: 'A new card', order_index: 999, comments: [] });
+      _calRenderBody({ preserveScroll: true });
+      const kept = [...document.querySelectorAll('#calStrip .cal-card')].filter(c => c.__kept).length;
+      const one = calState.posts.find(x => x.id === 'c3'); one.caption_status = 'Posted'; one.status = computeOverallStatus(one);
+      window.__tag(); const slowBefore = window.__slow;
+      _calRenderBody({ preserveScroll: true });
+      return { cards: document.querySelectorAll('#calStrip .cal-card').length, kept, quickAfter: window.__slow === slowBefore, replaced: window.__replaced(), same: window.__live() === window.__full() };
+    });
+    expect(r.cards === N + 1 && r.kept === 0, `a new card brings a full repaint (${r.cards} cards, ${r.kept} old nodes kept)`);
+    expect(r.quickAfter && r.replaced.join(',') === 'c3' && r.same, 'and the quick way works again from that paint');
+
+    expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+  } finally { await browser.close(); server.close(); }
+  if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
+  console.log(`calendar-sheet-quick-repaint-browser: ${checks} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });
