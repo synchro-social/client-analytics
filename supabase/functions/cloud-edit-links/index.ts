@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { PASS_HEADER } from "./signin.mjs";
 
 const BUCKET = "cloud-edit-footage";
-const MAX_BUCKET_BYTES = 20 * 1024 * 1024 * 1024; // refuse new uploads above 20 GB
+const MAX_BUCKET_BYTES = 500 * 1024 * 1024 * 1024; // refuse new uploads above 500 GB (Sidney, 2026-12-06)
 const JOB_RE = /^[a-z0-9-]{3,40}$/;
 const FILE_RE = /^[A-Za-z0-9._-]{1,120}$/;
 

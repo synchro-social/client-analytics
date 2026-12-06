@@ -72,7 +72,7 @@ const headers = (h) => new Headers(h || {});
   assert.ok(!/401/.test(idx), 'no 401 refusal');
   assert.ok(/access-control-allow-headers[^\n]*PASS_HEADER/.test(idx), 'CORS still allows the optional pass header');
   assert.ok(!/console\.(log|error|warn|info|debug)/.test(idx + fs.readFileSync(path.join(dir, 'signin.mjs'), 'utf8')), 'nothing is logged');
-  assert.ok(/MAX_BUCKET_BYTES = 20 \* 1024 \* 1024 \* 1024/.test(idx), 'the 20 GB cap is unchanged');
+  assert.ok(/MAX_BUCKET_BYTES = 500 \* 1024 \* 1024 \* 1024/.test(idx), 'the 500 GB cap is set');
   assert.ok(idx.includes('const JOB_RE = /^[a-z0-9-]{3,40}$/;') && idx.includes('const FILE_RE = /^[A-Za-z0-9._-]{1,120}$/;'), 'job and file patterns are unchanged');
 
   console.log('cloud-edit-links sign-in checks passed');
