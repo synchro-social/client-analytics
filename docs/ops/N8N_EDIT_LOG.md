@@ -638,3 +638,20 @@ Undo: restore the "before" version of each workflow in n8n (workflow history), t
 - What: unpublished (deactivated). No node changed. Its five kasper_ad_* tables are kept as they are.
 - Why: Sidney parked the Kasper Ad Performance tab (MR 223); the Leads page Ads tab replaces it. Sidney's go: decision card, 5 Dec 19:39 UTC.
 - Undo: publish the workflow again.
+
+## 2026-12-05 Form side taught the two new niche pages (/relationships, /spiritual): five workflows edited and published
+
+Why: the owner's go on a decision card, 5 Dec 2026 19:39 UTC ("fix and test book both"). Before this, a lead from the two new pages was treated as a doctors lead after the form: doctors calendar link in the 3 minute email and text, doctors wording in the reminder, CRM source `doctors-ad`, and a lead who reached the calendar had the armed follow-up cancelled as `other_calendar`.
+
+- Sales, Doctors Instant Booking Link (`cM3G9REliKpwicnR`): before `e05d52fb-e60c-4452-8ec1-1facffd4e8f9`, after `455b9abb-9d4d-4e65-9095-1e7fff4d51fa` (published). "Page Alias" remembers the two pages as `niche_page`. New step "Niche Calendar" (between "Decide Actions" and "Human Wording") sets the calendar and flags the row `raw.page`. "Human Wording" has the two calendar links and the approved niche wording. "CRM: Log Form Submit" uses source `relationship-ad` / `spiritual-ad`.
+- Sales, Doctors Partial Lead Capture (`8nq6jGbpmCDZxnQz`): before `43d509a4-e56d-42de-81d9-b9b2344947ad`, after `f93dfcdf-c5d8-4386-abdb-367bb452ccbf` (published). Same "Page Alias"; new step "Niche Calendar" (between "Decide Insert" and "New Lead?"); "CRM: Log Form Capture" source per niche.
+- Sales, Booking Recovery Dispatch (`nQ4vnZ8bmG3E3Lor`): before `23c86638-97e5-4cd9-8268-26c2aa02125e`, after `c5bf3882-c47b-4ec8-a9c2-48aed6a93811` (published). "Expert Link Swap" also builds the reminder email and text for rows on the two niche calendars (own calendar link, link back to the own page, approved niche wording). "Select Due" untouched.
+- Sales, Booking Recovery Capture (iClosed) (`31DnMJLU3YM89py1`): before `c4be7354-3aca-48d3-9655-777fb5f37f84`, after `e41be95d-6a63-40bc-ab52-53dfc4872148` (published). New step "Niche Acquisition" (between "Arm or Touch" and "Abandoned?"): the two niche calendars get the same outcome as a doctors lead instead of `other_calendar`. The HubSpot mirror still skips them. `expert-strategy-call` not added.
+- Sales, Doctors Lead Guard (`BKJgWtWqRjEcuyGz`): before `6bc12f87-4b0d-4a83-8240-7e9a2dcf2246`, after `29167dcf-24bc-4426-a130-ce5b52849e02` (published). New step "Niche Title Words" (between "Apply Lead Rule" and "Log Verdict"), on the two niche pages only: a niche title in the Instagram name or bio counts as a professional title. "Answer Page" and "Build Checked Signal" read the new step. The calendar is still never blocked.
+
+Not changed: the doctors, educators and experts paths; the two "Authenticate + Normalize" steps.
+
+Tested (test details only, nothing reached Meta): one form fill and one booking per page. Partial capture run 716756 armed the row on `relationship-strategy-call` with `raw.page`. Instant link run 716759 built the niche email with the niche calendar link (send skipped as `already_booked`, the shared test phone). Bookings: router runs 716764 and 716776, niche emails 716767 and 716779 (confirmation sent), Meta runs 716763 and 716775 skipped as test with labels `relationship_call_booked` / `spiritual_call_booked`. Lead guard run 716771 green. Both test calls cancelled (cancel runs 716782, 716783).
+Not proven by a live send: the 3 minute email and the 30 minute reminder for the niches; the new title words on a real profile.
+
+Undo: restore the "before" version of each workflow in n8n (workflow history), then publish.
