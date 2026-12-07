@@ -8,7 +8,7 @@
  *   B3. pressing it opens one row, 2 to 6 (3 picked), no note box; picking 4 and Make sends ONE create with versions 4
  *       and the card's id, and the row closes (the card is back to its height); the chip reads Queued.
  *   B4. the status the function answers is drawn: Making, Ready (a link to the Frame folder), Failed (the error and
- *       "Tell Sidney.", no Retry button), cancelled = the button again.
+ *       "Tell Sidney." with a Try again button that asks again with the same versions), cancelled = the button again.
  *   - no sideways scroll, no page errors. TRIAL_REQUEST_SHOTS=<dir> saves a picture of each state.
  */
 const L = require('./helpers/trialcheck-lib');
@@ -99,14 +99,24 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     for (const [st, row, want] of [
       ['working', { status: 'working', versions: 4 }, /Making/],
       ['done', { status: 'done', versions: 4, result_link: 'https://f.io/fixture-trials' }, /Ready/],
-      ['failed', { status: 'failed', versions: 4, error: 'The approved video could not be downloaded.' }, /Failed.*could not be downloaded.*Tell Sidney\./],
+      ['failed', { status: 'failed', versions: 4, error: 'The approved video could not be downloaded.' }, /Failed.*could not be downloaded.*Tell Sidney\. Try again/],
       ['cancelled', null, /^Trial reels$/],
     ]) {
       Q.status.p_t1 = row;
       page = await openCard(w, h); v = await look(page);
       ok(want.test(v.text), tag + ' B4: ' + st + ' (' + v.text + ')');
       if (st === 'done') ok(v.link === 'https://f.io/fixture-trials', tag + ' B4: Ready opens the Frame folder');
-      if (st === 'failed') ok(!v.retry, tag + ' B4: no Retry');
+      if (st === 'failed') {
+        const hF = v.h;
+        ok(v.fits, tag + ' B4: Try again is inside the card');
+        await shot(page, 'b4-failed-try-again');
+        Q.creates.length = 0;
+        await page.click('.cal-card[data-pid="p_t1"] .trm-retry >> visible=true');
+        await L.sleep(700); const r2 = await look(page);
+        ok(Q.creates.length === 1 && Q.creates[0].versions === 4 && Q.creates[0].post_id === 'p_t1', tag + ' B4: Try again asks again, same card, same 4 versions (' + JSON.stringify(Q.creates) + ')');
+        ok(/Queued/.test(r2.text) && !/Failed/.test(r2.text), tag + ' B4: the chip reads Queued (' + r2.text + ')');
+        ok(r2.h <= hF + 1, tag + ' B4: the card is no taller after Try again (' + hF + ' -> ' + r2.h + ')');
+      }
       ok(!v.wide, tag + ' B4: no sideways scroll (' + st + ')');
       await shot(page, 'b4-' + st);
       await page.close();
