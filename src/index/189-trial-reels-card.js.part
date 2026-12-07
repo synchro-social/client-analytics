@@ -1487,7 +1487,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svTrialMenuBtnHtml(post) {
         if (_isClientLink || !post || !_trlStaffOn(post) || !svTrialSwitchStaffOn()) return '';
         const shape = _trlShape(post);
-        if (shape && (shape.versions || []).some(v => v.status === 'winner')) return '';
         // A v2 trial card's strip is the entry; the button is for every other card.
         if (shape && shape.enabled && shape.rules === 'v2' && _trlTabsOn(post, shape)) return '';
         const on = !!(shape && shape.enabled);

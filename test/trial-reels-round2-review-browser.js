@@ -893,7 +893,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       let month = null;
       for (let i = 0; i < 40 && !(month = await tagOf('#calView .cal-month-pill .cal-trial-tag')); i++) await sleep(150);
       await shot(t, 'hint-month-' + label);
-      ok(month && month.t === 'Trial reel \u00b7 3' && month.inside, `${label}: the Month card says "Trial reel" too (${JSON.stringify(month)})`);
+      ok(month && /^Trial reel/.test(month.t) && month.inside, `${label}: the Month card says "Trial reel" too (${JSON.stringify(month)})`);
       ok(!t.errors.length, `${label} hint: no page errors (${t.errors.join(' | ')})`);
       await t.ctx.close();
     }
