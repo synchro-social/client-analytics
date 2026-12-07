@@ -33,7 +33,7 @@ export const GUIDE = `Trial reels, step by step (studio_action "trial_reels").
 4. Write 4 hooks (B to E), each from a different family of the hook playbook. Save them as hooks.json and run: python <studio>/tools/trial_reels.py checks hooks.json. Answer checks 1-7 in the file; 8-10 are measured. Only hooks that pass go on.
 5. SAMPLES FIRST: no hook look saved? trial_reels.py looks, show it, save the pick with studio_profile_save (hook_style). Then trial_reels.py sheet, show the sheet and WAIT for the person's picks.
 6. Picks get "pick": true and one other change each ("music": a Music Bank file, with --voice the voice-only mix, or "first_frame": seconds). trial_reels.py render (the hook stays the whole video), then pre_send_check.py check with --base (a version's own *_base.mp4 when listed) and verify on every file.
-7. Log: trial_reels.py rows, add post_id and deliverable_id from review_notes when the video has a card, then studio_action "trial_reels" {"step": "log", "rows": [...]}. A new cut of a version after a change was asked, or a retry of your own run while its versions are still waiting: the same row with "replace": true. Each rejected hook's reason becomes a rule: the client's (brain_change) or everyone's (feedback_note "FEEDBACK base rule").
+7. Log: trial_reels.py rows, add post_id and deliverable_id from review_notes when the video has a card, and frame_url (the https Frame or f.io link of that version) when you have it, then studio_action "trial_reels" {"step": "log", "rows": [...]}. A new cut of a version after a change was asked, or a retry of your own run while its versions are still waiting: the same row with "replace": true. Each rejected hook's reason becomes a rule: the client's (brain_change) or everyone's (feedback_note "FEEDBACK base rule").
 8. Frame.io layout: in the client's batch folder, next to the batch videos, a "Trials" folder holds one subfolder per source video ("Video 1"), and that video's trial versions go inside it (frame_upload with trial_of "Video 1"; the folders are made if missing). Whoever uploads to Frame.io pastes the links on the SyncView card; approvals and change requests happen on the card. The studio never writes links or approvals.
 The trial starts on the SyncView card (Start trial, or the morning of the date); the winner is picked there, with no 24 hours.
 No numbers are needed.`;
@@ -80,6 +80,11 @@ export function cleanRow(r, author) {
     if (!/^[0-9a-f-]{36}$/i.test(d)) return { error: `version ${letter}: deliverable_id is not an id` };
     ids.deliverable_id = d;
   }
+  if (r.frame_url != null && String(r.frame_url).trim() !== "") {
+    const f = String(r.frame_url).trim();
+    if (f.length > 2000 || !/^https:\/\/\S+$/.test(f)) return { error: `version ${letter}: frame_url must be one https link (a Frame or f.io link, up to 2000 characters)` };
+    ids.frame_url = f;
+  }
   return { replace: r.replace === true, row: { ...ids, client, batch, video, letter, hook, hook_type: text(r.hook_type, 80) || null, other_change: text(r.other_change, 200) || null, status, member: author } };
 }
 
@@ -113,7 +118,7 @@ export async function trialReels(deps, args) {
       // still waiting, nobody has acted on it and the same member logged it.
       const ownRetry = have.status === "waiting" && !!deps.author && have.member === deps.author;
       if (have.status !== "change asked" && !ownRetry) return `Refused, nothing logged: version ${r.letter} is "${have.status}"; a new cut replaces a version only after a change was asked (or, for a retry, while it is still waiting and you logged it yourself).`;
-      swaps.push({ id: have.id, patch: { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, updated_at: new Date().toISOString() } });
+      swaps.push({ id: have.id, patch: { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, ...(r.frame_url ? { frame_url: r.frame_url } : {}), updated_at: new Date().toISOString() } });
     }
     // SyncView adds Video A itself when a card is switched on (batch = post_id, video "card"),
     // so a version already on that card is filled in, not added a second time.
@@ -132,6 +137,7 @@ export async function trialReels(deps, args) {
       if (have.hook || have.hook_type) return `Refused, nothing logged: version ${r.letter} on this card is already logged; a new cut needs "replace": true after a change was asked.`;
       const patch = { hook: r.hook, hook_type: r.hook_type, other_change: r.other_change, updated_at: new Date().toISOString() };
       if (r.deliverable_id) patch.deliverable_id = r.deliverable_id;
+      if (r.frame_url) patch.frame_url = r.frame_url;
       fills.push({ id: have.id, letter: r.letter, patch });
     }
     for (const sw of swaps) await deps.update(sw.id, sw.patch);

@@ -176,6 +176,24 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/cardRules: async[\s\S]{0,200}from\("trial_reel_cards"\)\.select\("rules,enabled,scheduled_at"\)/.test(idx), 'cardRules reads the switch row');
   assert.ok(/v2On: async[\s\S]{0,200}eq\("key", "trial_versions_v2"\)/.test(idx), 'v2On reads trial_versions_v2');
 
+  // frame_url (a Frame or f.io link) is kept on add, fill and replace, and a bad link is refused.
+  {
+    const F = 'https://f.io/abc123';
+    const before = table.length;
+    assert.ok(/^Logged 1 version/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BF', video: '1', letter: 'A', frame_url: F }] })), 'a row with frame_url is logged');
+    assert.strictEqual(table[before].frame_url, F, 'frame_url kept on add');
+    assert.ok(/frame_url must be one https link/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BF', video: '2', letter: 'A', frame_url: 'javascript:alert(1)' }] })), 'a non https link is refused');
+    assert.ok(/frame_url must be one https link/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BF', video: '2', letter: 'A', frame_url: 'https://f.io/' + 'a'.repeat(2000) }] })), 'a link over 2000 characters is refused');
+    assert.strictEqual(table.length, before + 1, 'refused rows add nothing');
+    table.push({ id: '00000000-0000-0000-0000-0000000009f1', client: T, batch: 'PFILL', video: 'card', letter: 'A', post_id: 'PFILL', status: 'waiting', hook: null });
+    assert.ok(/filled in A/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BF', video: '3', letter: 'A', post_id: 'PFILL', hook_type: 'original', frame_url: F }] })), 'seeded row filled');
+    assert.strictEqual(table.find((t) => t.id === '00000000-0000-0000-0000-0000000009f1').frame_url, F, 'frame_url written on fill');
+    const F2 = 'https://app.frame.io/reviews/xyz';
+    table[before].status = 'change asked';
+    assert.ok(/^Replaced 1 version/.test(await run({ step: 'log', rows: [{ client: T, batch: 'BF', video: '1', letter: 'A', hook_type: 'original', frame_url: F2, replace: true }] })), 'replace accepted');
+    assert.strictEqual(table[before].frame_url, F2, 'frame_url written on replace');
+  }
+
   // index.ts drops post_id and deliverable_id when SyncView's columns are not there yet.
   const index = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
   assert.ok(/post_id: _p, deliverable_id: _d, \.\.\.r/.test(index), 'insert retries without the card ids');
