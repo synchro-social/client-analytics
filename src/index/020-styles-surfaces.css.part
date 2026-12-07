@@ -2483,7 +2483,11 @@
         .trm-working .trm-dot { animation: trmPulse 1.2s ease-in-out infinite; }
         @keyframes trmPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
         .trm-tick, .trm-done svg { width: 12px; height: 12px; flex-shrink: 0; }
-        .trm-failrow { flex: 1 0 100%; margin-top: 6px; padding: 6px 9px; border-radius: 8px; font-size: 0.72rem; line-height: 1.35; color: var(--text-primary); background: color-mix(in srgb, var(--err-solid-bg) 10%, transparent); border: 1px solid color-mix(in srgb, var(--err-solid-bg) 28%, transparent); }
+        .trm-failrow { display: flex; align-items: center; gap: 8px; flex: 1 0 100%; margin-top: 6px; padding: 6px 9px; border-radius: 8px; font-size: 0.72rem; line-height: 1.35; color: var(--text-primary); background: color-mix(in srgb, var(--err-solid-bg) 10%, transparent); border: 1px solid color-mix(in srgb, var(--err-solid-bg) 28%, transparent); }
+        .trm-failtxt { flex: 1 1 auto; min-width: 0; }
+        .trm-retry { flex: 0 0 auto; padding: 3px 10px; border-radius: 7px; border: 1px solid var(--err-solid-bg); background: transparent; color: var(--err-solid-bg); font-family: inherit; font-size: 0.7rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
+        .trm-retry:hover { background: color-mix(in srgb, var(--err-solid-bg) 12%, transparent); }
+        .trm-retry:disabled { opacity: .6; cursor: progress; }
         .cal-card-substatus-row { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
         /* "Set all" pill — visually distinct from the three component pills:
            neutral background, chain-link icon, and a centred label. Sits on

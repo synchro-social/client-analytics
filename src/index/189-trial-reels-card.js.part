@@ -1288,7 +1288,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        "Trial reels" button sits right of Notes (no added height). Pressing it opens one row: how many versions (2 to 6),
        then Make. Make asks the trial-request function for one studio_trial_requests row (the queue the trial reels bot
        works from); the function takes the video link from the card itself. The same spot then shows the row's state:
-       Queued, Making, Ready (opens the Frame folder), Failed (the error and "Tell Sidney." under it, no Retry). */
+       Queued, Making, Ready (opens the Frame folder), Failed (the error and "Tell Sidney." under it, with Try again: the same request again). */
     const TRQ_EF_URL = CAL_SUPABASE_URL + '/functions/v1/trial-request';
     const TRQ_TTL_MS = 30000;
     const TRM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="8" height="10" rx="1.6"/><path d="M12 5.5v5M14 7v2"/><path d="M5.5 7.5 8 8l-2.5.5z" fill="currentColor"/></svg>';
@@ -1357,7 +1357,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 : '<span class="trm-chip trm-done" role="status"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Ready</span>';
             else {
                 slot = '<span class="trm-chip trm-failed" role="status" title="' + _calEscAttr((row.error || 'Something went wrong.') + ' Tell Sidney.') + '"><svg class="trm-tick" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v5M7 10.6v.4"/></svg>Failed</span>';
-                pick = '<div class="trm-failrow"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></div>';
+                pick = '<div class="trm-failrow"><span class="trm-failtxt"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></span><button type="button" class="trm-retry" onclick="svTrialMakeRetry(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + ' title="Ask for the same trial reels again">Try again</button></div>';
             }
         } else {
             slot = '<button type="button" class="trm-btn' + (d.open ? ' on' : '') + '" onclick="svTrialMakeToggle(\'' + pid + '\')" title="Make trial reels from this approved video" aria-expanded="' + (d.open ? 'true' : 'false') + '">' + TRM_ICON + '<span>Trial reels</span></button>';
@@ -1377,11 +1377,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svTrialMakeToggle(pid) { const d = _trm[pid] = _trm[pid] || {}; d.open = !d.open; _trmRepaint(pid); }
     function svTrialMakeSet(pid, k) { const d = _trm[pid] = _trm[pid] || {}; d.versions = k; _trmRepaint(pid); }
-    async function svTrialMakeSend(pid) {
+    // Try again on a Failed card: the same request again with the same number of versions (the function takes a new create once the newest row failed).
+    function svTrialMakeRetry(pid) {
+        const d = _trm[pid] = _trm[pid] || {};
+        if (!d.row || d.row.status !== 'failed') return;
+        return svTrialMakeSend(pid, d.row.versions);
+    }
+    async function svTrialMakeSend(pid, again) {
         const d = _trm[pid] = _trm[pid] || {};
         if (d.busy) return;
         const client = _trqSlug();
-        const versions = d.versions || 3;
+        const versions = again || d.versions || 3;
         d.busy = true; _trmRepaint(pid);
         try {
             const r = await fetch(TRQ_EF_URL, { method: 'POST', headers: _trqHeaders(), body: JSON.stringify({ action: 'create', client, post_id: pid, versions }) });
@@ -1401,7 +1407,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             d.busy = false; _trmRepaint(pid); _trqPollSync();
         }
     }
-    if (typeof window !== 'undefined') { window.svTrialMakeToggle = svTrialMakeToggle; window.svTrialMakeSet = svTrialMakeSet; window.svTrialMakeSend = svTrialMakeSend; }
+    if (typeof window !== 'undefined') { window.svTrialMakeToggle = svTrialMakeToggle; window.svTrialMakeSet = svTrialMakeSet; window.svTrialMakeSend = svTrialMakeSend; window.svTrialMakeRetry = svTrialMakeRetry; }
 
     function svTrialWinnerStripHtml(post) {
         if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return '';
