@@ -22,6 +22,9 @@
 -- crm_apply_change is re-created from 20261102100000_crm_booked_call_tracking.sql
 -- with patch keys for the five new fields plus deal_value. The timeline gets one
 -- new row kind, deal_set, so each change is logged like the other fields.
+-- crm_merge_people is re-created from 20261027233000_crm_merge_and_referrals.sql
+-- so a merge keeps the dropped person's client link, money dates and call fields
+-- (rollback: re-run that function from the older file).
 --
 -- Grants: revoke from public, anon, authenticated and service_role, then grant
 -- execute to service_role only, as before. Table grants on crm_people already
@@ -91,5 +94,81 @@ $$;
 
 revoke all on function public.crm_apply_change(uuid, integer, jsonb, text, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.crm_apply_change(uuid, integer, jsonb, text, jsonb) to service_role;
+
+-- Merging two people keeps the dropped person's client link and money dates (the kept person's
+-- own values win; the dropped row's link is cleared first so the unique index allows the move).
+create or replace function public.crm_merge_people(p_keep uuid, p_drop uuid, p_actor text)
+returns setof public.crm_people
+language plpgsql security definer set search_path = public as $$
+declare
+  k public.crm_people;
+  d public.crm_people;
+  stage_rank text[] := array['to_contact', 'contacted', 'replied', 'call1_booked', 'no_show', 'call1_done', 'call2_done', 'nurture', 'lost', 'won'];
+begin
+  if p_keep is null or p_drop is null or p_keep = p_drop then
+    raise exception 'merge needs two different people';
+  end if;
+  select * into k from public.crm_people where id = p_keep for update;
+  select * into d from public.crm_people where id = p_drop for update;
+  if k.id is null or d.id is null then
+    raise exception 'person not found';
+  end if;
+
+  -- Free the duplicate's unique contact keys before the kept person takes them.
+  update public.crm_people set email = null, phone = null, instagram_handle = null, client_slug = null where id = p_drop;
+
+  update public.crm_people set
+    display_name = case when btrim(display_name) = '' then d.display_name else display_name end,
+    email = coalesce(email, d.email),
+    phone = coalesce(phone, d.phone),
+    instagram_handle = coalesce(instagram_handle, d.instagram_handle),
+    niche = coalesce(niche, d.niche),
+    source_id = coalesce(source_id, d.source_id),
+    stage = case when array_position(stage_rank, d.stage) > array_position(stage_rank, stage) then d.stage else stage end,
+    owner = coalesce(owner, d.owner),
+    next_step = coalesce(next_step, d.next_step),
+    next_step_due = coalesce(next_step_due, d.next_step_due),
+    lost_reason = coalesce(lost_reason, d.lost_reason),
+    tags = array(select distinct t from unnest(tags || d.tags) t order by t),
+    timezone = coalesce(timezone, d.timezone),
+    call_at = coalesce(call_at, d.call_at),
+    opted_out_at = coalesce(opted_out_at, d.opted_out_at),
+    external_ids = d.external_ids || external_ids,
+    deal_value = coalesce(deal_value, d.deal_value),
+    client_slug = coalesce(client_slug, d.client_slug),
+    contract_signed_at = coalesce(contract_signed_at, d.contract_signed_at),
+    first_paid_at = coalesce(first_paid_at, d.first_paid_at),
+    onboarding_sent_at = coalesce(onboarding_sent_at, d.onboarding_sent_at),
+    funnel = coalesce(funnel, d.funnel),
+    source_ad = coalesce(source_ad, d.source_ad),
+    call_showed = coalesce(call_showed, d.call_showed),
+    call_outcome = coalesce(call_outcome, d.call_outcome),
+    cash_collected = coalesce(cash_collected, d.cash_collected),
+    created_at = least(created_at, d.created_at),
+    state_version = state_version + 1,
+    updated_at = now()
+  where id = p_keep;
+
+  -- Enrolments: move across, unless the kept person is already in that sequence.
+  update public.crm_enrolments e set status = 'stopped', stop_reason = 'merged', updated_at = now()
+    where e.person_id = p_drop and e.status = 'active'
+      and exists (select 1 from public.crm_enrolments x where x.person_id = p_keep and x.sequence_id = e.sequence_id and x.status = 'active');
+  update public.crm_enrolments set person_id = p_keep, updated_at = now() where person_id = p_drop;
+
+  perform set_config('crm.merging', 'on', true);
+  update public.crm_events set person_id = p_keep where person_id = p_drop;
+  perform set_config('crm.merging', 'off', true);
+
+  insert into public.crm_events (person_id, kind, channel, actor, detail)
+    values (p_keep, 'merged', 'system', left(coalesce(p_actor, ''), 80),
+      jsonb_build_object('merged_name', d.display_name, 'merged_id', d.id::text, 'merged_created_at', d.created_at));
+
+  delete from public.crm_people where id = p_drop;
+  return query select * from public.crm_people where id = p_keep;
+end
+$$;
+
+revoke all on function public.crm_merge_people(uuid, uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.crm_merge_people(uuid, uuid, text) to service_role;
 
 commit;

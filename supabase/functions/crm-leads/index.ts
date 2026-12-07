@@ -83,7 +83,11 @@ async function apply(db: SupabaseClient, id: string, expected: number, patch: Re
   const { data, error } = await db.rpc("crm_apply_change", {
     p_id: id, p_expected_version: expected, p_patch: patch, p_actor: actor, p_events: events,
   });
-  if (error) throw new Error("write_failed");
+  if (error) {
+    // Two people linking the same client at once: the unique index refuses the second.
+    if ((error as { code?: string }).code === "23505" && "client_slug" in patch) throw new Error("client_already_linked");
+    throw new Error("write_failed");
+  }
   return Array.isArray(data) && data.length ? data[0] : null;
 }
 
@@ -775,7 +779,9 @@ Deno.serve(async (req: Request) => {
       const patch = effectivePatch(before, v.patch);
       const events = changeEvents(before, patch, note);
       if (!events.length) return json({ ok: true, person: before, unchanged: true });
-      const after = await apply(db, id, expected, patch, actor, events);
+      let after;
+      try { after = await apply(db, id, expected, patch, actor, events); }
+      catch (e) { if (e instanceof Error && e.message === "client_already_linked") return json({ ok: false, error: "client_already_linked" }, 409); throw e; }
       if (!after) {
         const current = await readPerson(db, id);
         return current ? json({ ok: false, error: "conflict", current }, 409) : json({ ok: false, error: "not_found" }, 404);

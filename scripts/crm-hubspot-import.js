@@ -76,8 +76,10 @@ function adData(c) {
   try { const o = JSON.parse(c.ad_attribution || '{}'); utm = String(o && o.utm_source || '').trim().toLowerCase(); } catch (e) { utm = ''; }
   return { utm, paid: PAID_SOURCES.includes(String(c.hs_analytics_source || '').toUpperCase()) };
 }
+// Owner test addresses: a regex in CRM_TEST_EMAIL_RE (kept out of this public file).
+const TEST_EMAIL_RE = process.env.CRM_TEST_EMAIL_RE ? new RegExp(process.env.CRM_TEST_EMAIL_RE, 'i') : null;
 function isTest(c, ad) {
-  return ad.utm === 'test' || /^sidney\.laruel\+/i.test(String(c.email || '')) || /^test\b/i.test(String(c.firstname || ''));
+  return ad.utm === 'test' || (TEST_EMAIL_RE ? TEST_EMAIL_RE.test(String(c.email || '')) : false) || /^test\b/i.test(String(c.firstname || ''));
 }
 function fullName(c) { return [c.firstname, c.lastname].map((x) => String(x || '').trim()).filter(Boolean).join(' ').slice(0, 200); }
 
@@ -141,8 +143,8 @@ function planHubspotImport(core, { existing, clients, profiles, data, hasNew }) 
     touched.set(act.row, act);
     const row = act.row;
     const ext = Object.assign({}, row.external_ids || {});
-    if (String(ext.hubspot_contact_id || '') !== String(c.id)) act.external.hubspot_contact_id = String(c.id);
-    if (best && String(ext.hubspot_deal_id || '') !== String(best.id)) act.external.hubspot_deal_id = String(best.id);
+    if (!ext.hubspot_contact_id) act.external.hubspot_contact_id = String(c.id); else if (String(ext.hubspot_contact_id) !== String(c.id)) counts.hubspot_id_mismatch = (counts.hubspot_id_mismatch || 0) + 1;
+    if (best && !ext.hubspot_deal_id) act.external.hubspot_deal_id = String(best.id); else if (best && String(ext.hubspot_deal_id) !== String(best.id)) counts.hubspot_id_mismatch = (counts.hubspot_id_mismatch || 0) + 1;
     const cur = (k) => (k in act.patch ? act.patch[k] : row[k]);
     if (won && cur('stage') !== 'won') { act.patch.stage = 'won'; counts.stage_won_to_set++; }
     const amount = best && best.amount != null && best.amount !== '' && isFinite(Number(best.amount)) && Number(best.amount) >= 0 ? Number(best.amount) : null;
@@ -253,12 +255,12 @@ async function main() {
         if (!done.length) { conflicts++; continue; }
         version = done[0].state_version;
       }
-      updated++;
     }
     const patch = core.effectivePatch(before, act.patch);
     const events = [{ kind: 'imported', channel: 'system', detail: { event: 'hubspot_import', created: act.kind === 'create', filled: Object.keys(patch).concat(Object.keys(act.external)) } }, ...core.changeEvents(before, patch, '')];
     const res = await rest(url, key, 'POST', 'rpc/crm_apply_change', { p_id: id, p_expected_version: version, p_patch: patch, p_actor: 'hubspot import', p_events: events });
-    if (!Array.isArray(res) || !res.length) conflicts++;
+    if (!Array.isArray(res) || !res.length) { conflicts++; continue; }
+    if (act.kind !== 'create') updated++;
   }
   console.log(JSON.stringify({ written_created: created, written_updated: updated, skipped_changed_meanwhile: conflicts }));
 }

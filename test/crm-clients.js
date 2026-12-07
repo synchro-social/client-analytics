@@ -93,6 +93,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   // ── wiring ──
   const mig = read('supabase/migrations/20261207010000_crm_money_and_clients.sql');
   ok(/^-- ef-auto-deploy-applied-when: /.test(mig), 'the migration starts with the applied-when probe');
+  ok(/create or replace function public.crm_merge_people[\s\S]*client_slug = null where id = p_drop[\s\S]*client_slug = coalesce\(client_slug, d.client_slug\)[\s\S]*contract_signed_at = coalesce[\s\S]*funnel = coalesce/.test(mig), 'merging keeps the dropped person\'s client link and money dates');
+  ok(/revoke all on function public.crm_merge_people\(uuid, uuid, text\) from public, anon, authenticated, service_role/.test(mig), 'the merge function revoke names all four roles');
   ok(/revoke all on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) from public, anon, authenticated, service_role;/.test(mig) && /grant execute on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) to service_role;/.test(mig), 'crm_apply_change keeps its grants, naming all four roles');
   for (const col of ['client_slug', 'contract_signed_at', 'first_paid_at', 'onboarding_sent_at', 'funnel', 'deal_value']) {
     ok(new RegExp("p_patch \\? '" + col + "'").test(mig), 'crm_apply_change takes ' + col);

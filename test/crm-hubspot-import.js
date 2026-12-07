@@ -24,7 +24,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
       { id: 'h2', email: '', phone: '+1 (555) 010-0002', firstname: 'Sam', lastname: 'Two' },
       { id: 'h3', email: 'three@example.invalid', phone: '', firstname: 'Kim', lastname: 'Three', ad_attribution: '{"utm_source":"facebook"}', hs_analytics_source: 'PAID_SOCIAL' },
       { id: 'h4', email: 'four@example.invalid', firstname: 'Lee', lastname: 'Four' },
-      { id: 'h5', email: 'sidney.laruel+x@gmail.com', firstname: 'Nope' },
+      { id: 'h5', email: 'x@example.invalid', firstname: 'Test', lastname: 'Nope' },
       { id: 'h6', email: '', phone: '', firstname: 'No', lastname: 'Contact' },
       { id: 'h7', email: 'seven@example.invalid', firstname: 'Dana', lastname: 'Seven' },
       { id: 'h8', email: 'eight@example.invalid', firstname: 'Dana', lastname: 'Seven' },
