@@ -1557,7 +1557,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (_rsLeaving) return;
         try {
             const S = R.S, saving = Object.keys((S && S.inflight) || {}).map(k => S.inflight[k]).slice(0, 10)
-                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr }));
+                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr, rp: e.rp }));
             // The tab's own store first; the shared one too, as a fallback where a reload starts a fresh session store.
             for (const store of [sessionStorage, localStorage]) {
                 try {
@@ -1568,12 +1568,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         } catch (e) {}
     }
     let _rsInflightTimer = 0;
+    let _rsReplaying = false;   // true only while a reload-cut Approve is being sent again (see _rsReplayApproves)
     // An entry leaves once its save has been seen running and has stopped, or after 3 s if it never started.
     function _rsInflightTrack(m, comp, act) {
         try {
             if (!_rsBoardOn()) return;
             const S = R.S;
-            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false });
+            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false, rp: _rsReplaying ? 1 : 0 });
             _rsInflightWrite();
             if (_rsInflightTimer) return;
             const tick = () => {
@@ -1688,6 +1689,41 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             } catch (e) {}
         };
         [4000, 10000].forEach(ms => setTimeout(() => reread(Date.now() + 60000), ms));
+        _rsReplayApproves(note.saving.filter(x => x && x.act === 'approve' && !x.sxr && !x.rp && x.card && x.component));
+    }
+    /* An Approve the reload cut off BEFORE the server got it never lands (owner, 7 Dec 2026: Kasper's Approve on a card
+       showed "Saving your answers", then reverted after a reload; the log showed the browser's pre-check and no save
+       after it). Until now the page only reported that. Now, for Kasper's own board, it checks the cards read again after
+       the reload: a part that still waits for him after 12 s was not saved (a request the server did get has long
+       finished by then, and the page's re-reads at 4 s and 10 s have shown it), so his Approve is sent again, once.
+       Never twice (a note from a replayed press carries `rp`), never a part that stopped waiting, never one he pressed
+       again himself, never a trial card (its versions are answered by hand), and nothing after a minute. The press goes
+       through the same Approve as his own click, whose own check refuses a part that is no longer waiting. */
+    function _rsReplayApproves(todo) {
+        try {
+            if (!todo.length || R.mode !== 'kasper') return;
+            const t0 = Date.now(), S0 = R.S;
+            const go = () => {
+                try {
+                    if (R.S !== S0 || !todo.length || Date.now() - t0 > 60000) return;
+                    if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
+                    for (let i = todo.length - 1; i >= 0; i--) {
+                        const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
+                        if (found === undefined) continue;   // the board has not read the cards yet: try again
+                        todo.splice(i, 1);
+                        const m = found ? _rsModelById(String(x.card)) : null, fx = m && m.parts.find(p => p.key === x.component);
+                        if (!m || m.gone || m.sample || m.trial || !fx || fx.st !== 'wait') continue;   // landed, moved on, or not ours to repeat
+                        if (R.S.acted.has(key) || _rsSaving(m, x.component) || _rsError(m, x.component)) continue;   // he pressed it again himself
+                        _rsReplaying = true;
+                        try { _rsApprove(m, x.component, ''); } finally { _rsReplaying = false; }
+                        try { _writeUiReviewEvent('calendar', 'review_reload_mid_save', 'replayed', { card: String(x.card), component: String(x.component), client_slug: String(x.client_slug || ''), board: x.board }); } catch (e) {}
+                        try { showNotify('Approve sent again', 'Your Approve did not save before the page reloaded, so it was sent again.'); } catch (e) {}
+                    }
+                    if (todo.length) setTimeout(go, 1000);
+                } catch (e) {}
+            };
+            setTimeout(go, 1000);
+        } catch (e) {}
     }
     // An uncaught error while one of these pages is open: its kind and where, never its message (shared helpers in 120).
     const _rsErrWhere = _writeUiErrWhere, _rsStackWhere = _writeUiStackWhere;

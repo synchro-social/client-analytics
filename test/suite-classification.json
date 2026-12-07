@@ -2686,6 +2686,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-replay-approve-after-reload-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's board: an Approve the reload cut off before the server got it is sent again once; one the server did get is not repeated; the replay is never repeated; his own second press leaves one save.",
+      "reproduce": "node test/review-stage-replay-approve-after-reload-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-kasper-sample-frame-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
