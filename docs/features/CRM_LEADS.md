@@ -420,3 +420,52 @@ the answers and an Instagram link. Tests are hidden behind a button.
   `test/ads-leads.js` and the Ads checks in `crm-leads-browser.js`.
 - iClosed keeps utm values per contact, not per booking, so the ad shown is
   the contact's newest `utm_content`.
+
+## Money fields and the Clients tab (HubSpot exit, steps 1 and 2; Dec 2026)
+
+Behind the runtime flag `leads_clients_v1` (row in `syncview_runtime_flags`,
+`{ "staff": [...] }` or `{ "all": true }`, read with the same helper as the other
+staff switches, `svLeadsClientsOn` in `188-review-stage-switch`). Missing or
+unreadable: Leads exactly as before. Flag on: a Clients tile and tab, and a Deal
+block in the person panel.
+
+- **Migration** `supabase/migrations/20261207010000_crm_money_and_clients.sql`
+  (Lighthouse applies it; the deploy lane holds `crm-leads` until it is in). New
+  `crm_people` columns: `client_slug` (which `public.clients` row this person
+  became; one person per client), `contract_signed_at`, `first_paid_at`,
+  `onboarding_sent_at`, `funnel` (`ai` or `normal`). `deal_value` and
+  `external_ids` (HubSpot contact and deal ids) already existed.
+  `crm_apply_change` takes patch keys for all of them and the timeline gets one
+  new row kind, `deal_set`. Rollback lines are at the top of the file.
+- **`update`** accepts `contract_signed_at`, `first_paid_at`, `onboarding_sent_at`
+  (a date or date-time, or empty), `funnel` (`ai`, `normal` or empty),
+  `deal_value` (a number from 0, or empty) and `client_slug` (must be a real
+  client in `public.clients`, not already linked to someone else, or empty). Each
+  change writes one `deal_set` row naming only what moved.
+- **`ingest`** (server key) accepts `contract_signed`, `invoice_paid` and
+  `onboarding_sent`. Each sets its date (`contract_signed_at`, `first_paid_at`,
+  `onboarding_sent_at`) from `occurred_at` (else now) only if it is blank, and
+  writes one `deal_set` row with the key, so a retry is a no-op. n8n does not call
+  these yet.
+- **`clients`** (staff, Leads access) reads `public.clients` with kind `client`
+  (test and internal rows are left out, the way the production lists do), splits
+  them into `current` (active) and `past`, and returns per client: slug, name,
+  status, signed date (the linked lead's contract date, else the day the client
+  was added, marked "added"), deal value, where the lead came from, the SMM (from
+  the roster managers table, the same source `roster-read` serves), whole months
+  with us (to now for current, to the last update for past), and the linked lead.
+  It also returns `unlinked_won`: won leads with no client, for linking by hand.
+- **Page**: the Clients tab has the Leads table look with two folding sections;
+  a column title sorts; a row opens the linked lead, or offers "Link to a lead"
+  (a search over `unlinked_won`, which saves `client_slug` through `update`). The
+  Deal block shows and edits the money fields and links to the client's page.
+- **Import** `scripts/crm-hubspot-import.js` (run by a person, never CI; dry run
+  unless `--apply`; counts only): reads a JSON export of HubSpot contacts and
+  deals, matches people by stored HubSpot id, normalised email, then phone, stores
+  the HubSpot ids in `external_ids`, fills blanks only, sets won for a deal at the
+  stage labelled Closed Won (stage ids are renamed in places, so labels come from
+  the export), creates missing people (referral, or ad lead with ad source data)
+  with one `imported` row, and links won people to clients only on an exact,
+  unique email or name match. HubSpot holds the contract, payment and onboarding
+  gates as plain yes flags without dates, so those are counted, not guessed. The
+  dry run works before the migration is applied; `--apply` refuses until it is.

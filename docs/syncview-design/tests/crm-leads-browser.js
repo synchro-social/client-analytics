@@ -19,6 +19,13 @@
  * and texts, and the timeline links an automatic send to it; an identity change
  * purges the cached people; at 390px the page has no sideways overflow.
  *
+ * Clients (switch leads_clients_v1, fully mocked): with the switch off there
+ * is no Clients tile and no Deal block; with it on there is a Clients tile with
+ * the current count, a Clients tab with Current and Past folding sections, a
+ * sortable table, a row that opens the linked lead, "Link to a lead" for an
+ * unlinked client (one update with client_slug), and the Deal block in the
+ * person panel (view and edit, one update with only what changed).
+ *
  * Run: node docs/syncview-design/tests/crm-leads-browser.js [--shots=<dir>]
  */
 const fs = require('fs');
@@ -193,6 +200,7 @@ async function run(browser, origin, viewport) {
   expect(new URL(page.url()).pathname === '/leads', label + ': the address is /leads');
   const tiles = await page.locator('#crmHome .crm-home-tile .crm-tile-name').allInnerTexts();
   expect(tiles.join() === 'Today,Leads,Ads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Ads, Report and Automations (' + tiles.join() + ')');
+  expect(!(await page.locator('#crmHome [data-crm-nav="clients"]').count()) && !state.actions.includes('clients'), label + ': switch off (no row): no Clients tile and the page never asks for clients');
   await page.locator('#crmHome [data-crm-nav="ads"]').click();
   await page.locator('#crmAds table').waitFor({ timeout: 5000 });
   expect(await page.locator('#crmAds tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
@@ -487,6 +495,128 @@ async function run(browser, origin, viewport) {
   await ctx.close();
 }
 
+function clientsFixture() {
+  const row = (slug, name, status, extra) => Object.assign({ slug, name, status, signed_at: '2026-08-07T00:00:00Z', signed_kind: 'signed', deal_value: null, source: '', lead_type: '', smm: '', months: 4, person_id: null }, extra || {});
+  return {
+    current: [
+      row('client-a', 'Alpha Studio', 'current', { deal_value: 4000, source: 'doctors-ad', lead_type: 'ad_lead', smm: 'Made Up Manager', months: 4, person_id: '00000000-0000-4000-8000-000000000004' }),
+      row('client-b', 'Beta Works', 'current', { signed_at: '2026-10-01T00:00:00Z', signed_kind: 'added', months: 2 }),
+      row('client-d', 'Delta Group', 'current', { signed_at: '2026-05-01T00:00:00Z', deal_value: 2500, lead_type: 'referral', smm: 'Another Manager', months: 7, person_id: '00000000-0000-4000-8000-000000000003' }),
+    ],
+    past: [row('client-c', 'Gamma Group', 'past', { signed_at: '2026-01-01T00:00:00Z', signed_kind: 'added', lead_type: 'referral', months: 6 })],
+    unlinked_won: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Won Person One', state_version: 3 }, { id: '00000000-0000-4000-8000-0000000000a2', name: 'Another Winner', state_version: 1 }],
+  };
+}
+/* Leads with leads_clients_v1 switched on: the Clients tile, tab and Deal block. */
+async function runClients(browser, origin, viewport) {
+  const label = 'clients ' + viewport.width + 'px';
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: viewport.width < 500 });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const state = { people: people(), updates: [], clientCalls: 0, clients: clientsFixture() };
+  state.people[3].client_slug = 'client-a'; state.people[3].deal_value = 4000;
+  state.people[3].contract_signed_at = '2026-08-07T00:00:00Z'; state.people[3].funnel = 'ai';
+  await page.route('**/*', async route => {
+    const r = route.request(); const u = new URL(r.url());
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, st) => route.fulfill({ status: st || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    const p = u.pathname;
+    if (p === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (p === '/rest/v1/syncview_runtime_flags') return json([{ key: 'leads_clients_v1', value: { all: true } }]);
+    if (p === '/functions/v1/crm-leads') {
+      const body = JSON.parse(r.postData() || '{}');
+      if (body.action === 'list') return json({ ok: true, people: state.people, sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
+      if (body.action === 'clients') { state.clientCalls++; return json(Object.assign({ ok: true }, state.clients)); }
+      const person = state.people.find(x => x.id === body.id);
+      if (body.action === 'get') return json({ ok: true, person: Object.assign({ email: 'made-up@example.invalid', phone: '555 010 0000', lost_reason: null }, person), source: { id: 's1', name: 'Made-up batch' }, events: [{ id: 1, kind: 'imported', actor: 'import', detail: {}, occurred_at: '2026-10-20T10:00:00Z' }], enrolments: [] });
+      if (body.action === 'update') {
+        state.updates.push(body);
+        if (person) { Object.assign(person, body.patch, { state_version: person.state_version + 1 }); return json({ ok: true, person }); }
+        const won = state.clients.unlinked_won.find(x => x.id === body.id);
+        if (won) { const c = state.clients.current.find(x => x.slug === body.patch.client_slug); if (c) c.person_id = body.id; state.clients.unlinked_won = state.clients.unlinked_won.filter(x => x.id !== body.id); return json({ ok: true, person: { id: body.id } }); }
+      }
+      if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: [], sends_today: [] });
+      if (body.action === 'ads') return json({ ok: true, rows: [] });
+      if (body.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
+      return json({ ok: true });
+    }
+    if (/\/rest\/v1\//.test(p)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(p)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  await page.goto(origin + '/?sv_path=%2Fleads', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#crmHome .crm-home-tile[data-crm-nav="clients"]', { timeout: 30000 });
+  const tiles = await page.locator('#crmHome .crm-home-tile .crm-tile-name').allInnerTexts();
+  expect(tiles.join() === 'Today,Leads,Ads,Report,Automations,Clients', label + ': switch on: the Clients tile is added after the others (' + tiles.join() + ')');
+  await page.waitForFunction(() => /3\s*current clients/.test((document.querySelector('#crmHome [data-crm-nav="clients"] .crm-tile-fact') || {}).textContent || ''));
+  expect(true, label + ': the Clients tile shows the number of current clients');
+  if (SHOTS) await shoot(page, 'leads-home-clients-' + label, false);
+  await page.locator('#crmHome [data-crm-nav="clients"]').click();
+  await page.waitForSelector('#crmClients .crm-cl-row');
+  expect(/[?&]v=clients/.test(page.url()), label + ': the Clients tab has its own address (' + page.url() + ')');
+  const heads = await page.locator('#crmClients .crm-cl .crm-col-btn').allInnerTexts();
+  expect(heads.join() === 'Name ↑,Signed,Deal value,Where they came from,SMM,Months with us' || heads.join() === 'Name,Signed,Deal value,Where they came from,SMM,Months with us', label + ': the columns are Name, Signed, Deal value, Where they came from, SMM, Months with us (' + heads.join() + ')');
+  const secs = await page.locator('#crmClients .crm-stage-name').allInnerTexts();
+  expect(secs.join() === 'Current,Past', label + ': two sections, Current and Past');
+  const names = () => page.locator('#crmClients [data-crm-clsec="current"] .crm-cl-row .crm-lead-name').allInnerTexts();
+  expect((await names()).join() === 'Alpha Studio,Beta Works,Delta Group', label + ': Current starts in name order');
+  expect(/added/.test(await page.locator('[data-crm-client="client-b"]').innerText()) && !/added/.test(await page.locator('[data-crm-client="client-a"]').innerText()), label + ': a client with no signed date shows "added" beside the day it was added');
+  const sortBtn = async (k) => { await page.locator('#crmClients [data-crm-clcol="' + k + '"]').click(); };
+  await sortBtn('value');
+  expect((await names()).join() === 'Delta Group,Alpha Studio,Beta Works', label + ': clicking Deal value sorts low to high, blanks last (' + (await names()).join() + ')');
+  await sortBtn('value');
+  expect((await names()).join() === 'Alpha Studio,Delta Group,Beta Works', label + ': clicking again sorts high to low, blanks still last');
+  await sortBtn('months'); await sortBtn('months');
+  expect((await names()).join() === 'Delta Group,Alpha Studio,Beta Works', label + ': Months with us sorts too');
+  await sortBtn('months');
+  expect((await names()).join() === 'Alpha Studio,Beta Works,Delta Group', label + ': a third click returns to name order');
+  await page.locator('[data-crm-clsec="past"] .crm-stage-toggle').click();
+  expect(!(await page.locator('[data-crm-clsec="past"] .crm-cl-row').count()) && await page.locator('[data-crm-clsec="past"] .crm-stage-toggle').getAttribute('aria-expanded') === 'false', label + ': Past folds');
+  await page.locator('[data-crm-clsec="past"] .crm-stage-toggle').click();
+  expect(await page.locator('[data-crm-clsec="past"] .crm-cl-row').count() === 1, label + ': and unfolds');
+  expect(await boxesInBoxes(page) === '', label + ': the Clients tab has no box inside a box');
+  const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(ov <= 1, label + ': the Clients tab has no sideways overflow (' + ov + 'px)');
+  const radii = await page.evaluate(() => Array.from(document.querySelectorAll('#crmClients button, #crmClients input')).map(n => parseFloat(getComputedStyle(n).borderTopLeftRadius)).filter(x => x >= 20).length);
+  expect(radii === 0, label + ': nothing on the Clients tab is pill shaped');
+  // Link an unlinked client.
+  await page.locator('[data-crm-client="client-b"]').click();
+  await page.waitForSelector('#crmClLinkQ');
+  expect(await page.locator('#crmClHits .crm-cl-hit').count() === 2, label + ': an unlinked client offers the won leads with no client');
+  await page.fill('#crmClLinkQ', 'another');
+  expect((await page.locator('#crmClHits .crm-cl-hit').allInnerTexts()).join() === 'Another Winner', label + ': the pick list searches by name');
+  if (SHOTS) await shoot(page, 'leads-clients-' + label, true);
+  await page.locator('#crmClHits .crm-cl-hit').first().click();
+  await page.waitForFunction(() => !document.getElementById('crmClLinkQ'));
+  expect(state.updates.length === 1 && state.updates[0].patch.client_slug === 'client-b' && state.updates[0].id === '00000000-0000-4000-8000-0000000000a2' && state.updates[0].expected_version === 1 && Object.keys(state.updates[0].patch).length === 1, label + ': linking sends one update with only client_slug and the lead’s version');
+  // A linked row opens the lead.
+  await page.locator('[data-crm-client="client-a"]').click();
+  await page.waitForSelector('#crmPanel .crm-deal');
+  expect(/person:/.test(decodeURIComponent(page.url())), label + ': a linked client opens the lead’s own page');
+  const deal = await page.locator('#crmPanel .crm-deal').innerText();
+  expect(/Contract signed\s*7 Aug 2026|Contract signed\s*Aug 7, 2026/.test(deal) && /First payment\s*Not yet/.test(deal) && /Funnel\s*AI funnel/.test(deal) && /Deal value\s*\$4,000/.test(deal) && /Client\s*Open their SyncView page/.test(deal), label + ': the Deal block shows signed date, first payment, onboarding, funnel, value and the client link (' + deal.replace(/\s+/g, ' ') + ')');
+  expect(await page.locator('#crmPanel .crm-deal a[href="/#calendar/client-a"]').count() === 1, label + ': the client link goes to their SyncView page');
+  if (SHOTS) await shoot(page, 'leads-deal-' + label, true);
+  // Edit it.
+  state.updates.length = 0;
+  await page.locator('#crmPanel [data-crm-edit]').click();
+  await page.waitForSelector('#crmPDeal');
+  expect(await page.locator('#crmPSigned, #crmPPaid, #crmPOnb, #crmPFunnelBtn, #crmPDeal').count() >= 4, label + ': edit mode has the five deal fields');
+  await page.fill('#crmPDeal', '5000.50');
+  await page.evaluate(() => { const n = document.getElementById('crmPPaid'); n.value = '2026-08-20'; n.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.locator('#crmPanel button[type="submit"]').click();
+  await page.waitForFunction(() => !document.getElementById('crmPDeal'));
+  const patch = state.updates[0] && state.updates[0].patch;
+  expect(patch && patch.deal_value === 5000.5 && patch.first_paid_at === '2026-08-20' && !('contract_signed_at' in patch) && !('funnel' in patch), label + ': saving sends only the deal fields that changed (' + JSON.stringify(patch) + ')');
+  expect(/First payment\s*20 Aug 2026|First payment\s*Aug 20, 2026/.test(await page.locator('#crmPanel .crm-deal').innerText()), label + ': the saved date shows in the Deal block');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const server = await serve();
@@ -495,6 +625,8 @@ async function run(browser, origin, viewport) {
   try {
     await run(browser, origin, { width: 1360, height: 860 });
     await run(browser, origin, { width: 390, height: 844 });
+    await runClients(browser, origin, { width: 1360, height: 860 });
+    await runClients(browser, origin, { width: 390, height: 844 });
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\ncrm-leads-browser: ${failures.length} of ${checks} failed` : `\ncrm-leads-browser: ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);

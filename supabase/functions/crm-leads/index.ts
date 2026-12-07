@@ -20,6 +20,7 @@
 //   enrol { person_id, sequence_id }             -> { enrolment }
 //   enrolment { enrolment_id, op: pause|resume|skip|stop } -> { enrolment }
 //   systems {}                                   -> { automations, sequences }
+//   clients {}                                   -> { current, past, unlinked_won } (the Clients tab; leads_clients_v1)
 // Server key only (the future n8n sender; never the browser):
 //   due { dry_run?, limit? }                     -> { send[], held[], stopped[], completed[] }
 //   log_send { enrolment_id, step_id, result: sent|failed|skipped, provider_id?, error? }
@@ -38,9 +39,10 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
+import { managerRows } from "../_shared/roster-native.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
@@ -55,7 +57,7 @@ const CORS: Record<string, string> = {
   "Cache-Control": "no-store",
 };
 const PERSON_COLUMNS =
-  "id,display_name,email,phone,instagram_handle,lead_type,niche,source_id,stage,owner,next_step,next_step_due,lost_reason,tags,timezone,call_at,source_ad,call_showed,call_outcome,cash_collected,opted_out_at,state_version,created_at,updated_at";
+  "id,display_name,email,phone,instagram_handle,lead_type,niche,source_id,stage,owner,next_step,next_step_due,lost_reason,tags,timezone,call_at,source_ad,call_showed,call_outcome,cash_collected,deal_value,client_slug,contract_signed_at,first_paid_at,onboarding_sent_at,funnel,opted_out_at,state_version,created_at,updated_at";
 const STEP_COLUMNS =
   "id,sequence_id,step_key,position,day_offset,hour_offset,send_hour,channel,audience,subject,template,version,is_current,approval_state,approved_by,approved_at,edited_by,created_at";
 const SEQ_COLUMNS = "id,key,name,description,lead_type,stay_stages,active,toggled_by,updated_at";
@@ -649,6 +651,25 @@ async function adsView(db: SupabaseClient) {
   return json({ ok: true, rows: tabRows(people, events, sources, contacts), sync: sync.ok ? { added: sync.added, failed: sync.failed } : { error: sync.error } });
 }
 
+/* Clients tab: SyncView's own client list (kind "client" only, so test and
+   internal rows stay out), split by active, with the sales side from the lead
+   linked by crm_people.client_slug, and the SMM from the roster managers. */
+async function clientsView(db: SupabaseClient) {
+  const clients = must(await db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").limit(2000)) || [];
+  let managers: any[] = [];
+  try {
+    const r = await db.from("social_media_managers").select("name,active,source_clients").eq("active", true);
+    if (!r.error && Array.isArray(r.data)) managers = r.data;
+  } catch (_e) { managers = []; }
+  const linked = must(await db.from("crm_people").select(PERSON_COLUMNS).not("client_slug", "is", null).limit(5000)) || [];
+  const won = must(await db.from("crm_people").select(PERSON_COLUMNS).eq("stage", "won").is("client_slug", null).not("tags", "cs", "{not-a-lead}").limit(5000)) || [];
+  const sources = new Map<string, string>();
+  for (const s of (must(await db.from("crm_sources").select("id,name").limit(1000)) || []) as any[]) sources.set(String(s.id), String(s.name || ""));
+  const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, now: Date.now() });
+  console.log(JSON.stringify({ fn: "crm-leads", action: "clients", current: view.current.length, past: view.past.length, unlinked_won: view.unlinked_won.length }));
+  return json({ ok: true, ...view });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -701,6 +722,7 @@ Deno.serve(async (req: Request) => {
     if (action === "report") return await reportView(db);
     if (action === "ads") return await adsView(db);
     if (action === "duplicates") return await duplicatesView(db);
+    if (action === "clients") return await clientsView(db);
     if (action === "merge") return await mergePeople(db, body, actor);
     if (action === "step_edit") return await stepEdit(db, body, actor);
     if (action === "step_approve") {
@@ -744,6 +766,12 @@ Deno.serve(async (req: Request) => {
       const before = await readPerson(db, id);
       if (!before) return json({ ok: false, error: "not_found" }, 404);
       if (before.state_version !== expected) return json({ ok: false, error: "conflict", current: before }, 409);
+      if (v.patch.client_slug) {
+        const hit = must(await db.from("clients").select("slug").eq("slug", v.patch.client_slug).eq("kind", "client").limit(1));
+        if (!hit || !hit.length) return json({ ok: false, error: "bad_client_slug" }, 400);
+        const taken = must(await db.from("crm_people").select("id").eq("client_slug", v.patch.client_slug).neq("id", id).limit(1));
+        if (taken && taken.length) return json({ ok: false, error: "client_already_linked" }, 409);
+      }
       const patch = effectivePatch(before, v.patch);
       const events = changeEvents(before, patch, note);
       if (!events.length) return json({ ok: true, person: before, unchanged: true });

@@ -6,6 +6,9 @@ export const LEAD_TYPES = ['dream100', 'ad_lead', 'past_call', 'email', 'referra
 export const STAGES = ['to_contact', 'contacted', 'replied', 'call1_booked', 'no_show', 'call1_done', 'call2_done', 'nurture', 'won', 'lost'];
 export const LOST_REASONS = ['price', 'trust', 'timing', 'budget', 'no_show'];
 export const CALL_OUTCOMES = ['won', 'lost', 'follow_up', 'pending'];
+export const FUNNELS = ['ai', 'normal'];
+export const DEAL_MAX = 10000000;
+export const DEAL_DATE_FIELDS = ['contract_signed_at', 'first_paid_at', 'onboarding_sent_at'];
 export const SOURCE_AD_MAX = 200;
 export const CASH_MAX = 10000000;
 export const NOTE_MAX = 4000;
@@ -161,6 +164,26 @@ export function validatePatch(input) {
       if (v === null || v === '') patch.cash_collected = null;
       else if (typeof v === 'number' && isFinite(v) && v >= 0 && v <= CASH_MAX) patch.cash_collected = Math.round(v * 100) / 100;
       else return { ok: false, error: 'bad_cash_collected' };
+    } else if (DEAL_DATE_FIELDS.includes(key)) {
+      if (v === null || v === '') patch[key] = '';
+      else {
+        const iso = dealDateIso(v);
+        if (!iso) return { ok: false, error: 'bad_' + key };
+        patch[key] = iso;
+      }
+    } else if (key === 'funnel') {
+      if (v === null || v === '') patch.funnel = '';
+      else if (FUNNELS.includes(v)) patch.funnel = v;
+      else return { ok: false, error: 'bad_funnel' };
+    } else if (key === 'deal_value') {
+      if (v === null || v === '') patch.deal_value = null;
+      else if (typeof v === 'number' && isFinite(v) && v >= 0 && v <= DEAL_MAX) patch.deal_value = Math.round(v * 100) / 100;
+      else return { ok: false, error: 'bad_deal_value' };
+    } else if (key === 'client_slug') {
+      // Format only here; the function checks the slug exists in public.clients.
+      if (v === null || v === '') patch.client_slug = '';
+      else if (typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,119}$/.test(v.trim())) patch.client_slug = v.trim();
+      else return { ok: false, error: 'bad_client_slug' };
     } else if (key === 'tags') {
       if (!Array.isArray(v) || v.length > 30 || v.some((t) => typeof t !== 'string' || !t.trim() || t.length > 40)) return { ok: false, error: 'bad_tags' };
       patch.tags = Array.from(new Set(v.map((t) => t.trim().toLowerCase())));
@@ -169,6 +192,14 @@ export function validatePatch(input) {
     }
   }
   return { ok: true, patch };
+}
+
+/** A date (YYYY-MM-DD) or a date-time, as an ISO timestamp; null when not valid. */
+export function dealDateIso(v) {
+  if (typeof v !== 'string') return null;
+  if (validDate(v)) return v + 'T00:00:00.000Z';
+  if (/^\d{4}-\d{2}-\d{2}T/.test(v) && !isNaN(Date.parse(v))) return new Date(v).toISOString();
+  return null;
 }
 
 export function validateNote(v) {
@@ -216,6 +247,15 @@ export function changeEvents(before, patch, note) {
   if ('call_outcome' in p && p.call_outcome !== norm(b.call_outcome)) track.call_outcome = { from: b.call_outcome || null, to: p.call_outcome || null };
   if ('cash_collected' in p && !sameCash(p.cash_collected, b.cash_collected)) track.cash_collected = { from: b.cash_collected == null ? null : Number(b.cash_collected), to: p.cash_collected };
   if (Object.keys(track).length) out.push({ kind: 'call_tracking_set', channel: 'system', detail: { changes: track } });
+  /* One timeline row for the money fields and the client link. */
+  const deal = {};
+  for (const f of DEAL_DATE_FIELDS) {
+    if (f in p && !sameInstant(p[f], b[f])) deal[f] = { from: b[f] || null, to: p[f] || null };
+  }
+  if ('funnel' in p && p.funnel !== norm(b.funnel)) deal.funnel = { from: b.funnel || null, to: p.funnel || null };
+  if ('deal_value' in p && !sameCash(p.deal_value, b.deal_value)) deal.deal_value = { from: b.deal_value == null ? null : Number(b.deal_value), to: p.deal_value };
+  if ('client_slug' in p && p.client_slug !== norm(b.client_slug)) deal.client_slug = { from: b.client_slug || null, to: p.client_slug || null };
+  if (Object.keys(deal).length) out.push({ kind: 'deal_set', channel: 'system', detail: { changes: deal } });
   if (note) out.push({ kind: 'note', channel: null, detail: { text: note } });
   return out;
 }
@@ -237,6 +277,10 @@ export function effectivePatch(before, patch) {
       if (v !== (b.call_showed == null ? null : b.call_showed)) out.call_showed = v;
     } else if (k === 'cash_collected') {
       if (!sameCash(v, b.cash_collected)) out.cash_collected = v;
+    } else if (k === 'deal_value') {
+      if (!sameCash(v, b.deal_value)) out.deal_value = v;
+    } else if (DEAL_DATE_FIELDS.includes(k)) {
+      if (!sameInstant(v, b[k])) out[k] = v;
     } else if (v !== norm(b[k])) out[k] = v;
   }
   return out;
@@ -264,6 +308,7 @@ export function cardOf(row, today) {
     call_showed: row.call_showed == null ? null : !!row.call_showed,
     call_outcome: row.call_outcome || '',
     cash_collected: row.cash_collected == null ? null : Number(row.cash_collected),
+    client_slug: row.client_slug || '',
     opted_out: !!row.opted_out_at,
     state_version: row.state_version,
     updated_at: row.updated_at || null,
@@ -391,6 +436,10 @@ export const INGEST_EVENTS = {
   recovery_sms_sent: { kind: 'message_sent', channel: 'sms' },
   confirmation_sent: { kind: 'message_sent', channel: 'email' },
   nurture_sent: { kind: 'message_sent', channel: 'email' },
+  // The money gates. Each sets one date on the person, only if it is blank.
+  contract_signed: { kind: 'deal_set', channel: 'system', sets: 'contract_signed_at' },
+  invoice_paid: { kind: 'deal_set', channel: 'system', sets: 'first_paid_at' },
+  onboarding_sent: { kind: 'deal_set', channel: 'system', sets: 'onboarding_sent_at' },
 };
 export const SOURCE_KINDS = ['csv_import', 'quiz', 'ad', 'referral', 'manual', 'other'];
 const INGEST_CHANNELS = ['instagram_dm', 'email', 'sms', 'call', 'task', 'system'];
@@ -467,7 +516,7 @@ function forwardTo(current, target, from) {
 /** The person-level change one validated ingest makes. Pure.
  *  Returns { patch, events } for crm_apply_change (events include the ingest
  *  row itself), and stopEnrolments when active sequences must stop. */
-export function ingestPlan(before, v) {
+export function ingestPlan(before, v, now = new Date().toISOString()) {
   const b = before || {};
   const patch = {};
   if (v.event === 'booked') {
@@ -482,6 +531,8 @@ export function ingestPlan(before, v) {
     const to = forwardTo(b.stage, 'replied', ['to_contact', 'contacted']);
     if (to) patch.stage = to;
   }
+  const gate = INGEST_EVENTS[v.event] && INGEST_EVENTS[v.event].sets;
+  if (gate && !b[gate]) patch[gate] = v.occurredAt || now;
   if (v.person.timezone && !b.timezone) patch.timezone = v.person.timezone;
   if (v.isTest) {
     const tags = Array.isArray(b.tags) ? b.tags : [];
@@ -496,6 +547,71 @@ export function ingestPlan(before, v) {
     test: v.isTest || undefined,
   });
   if (!detail.test) delete detail.test;
-  const events = [{ kind: v.kind, channel: v.channel, detail }, ...changeEvents(b, eff, '')];
+  if (gate) detail.field = gate;
+  if (gate) detail.already_set = !!b[gate] || undefined;
+  if (!detail.already_set) delete detail.already_set;
+  // A gate event's own row is the timeline entry for its date; no second deal_set row.
+  const extra = changeEvents(b, eff, '').filter((e) => !(gate && e.kind === 'deal_set'));
+  const events = [{ kind: v.kind, channel: v.channel, detail }, ...extra];
   return { patch: eff, events, stopEnrolments: v.event === 'sms_reply' };
+}
+
+// ── Clients tab (crm-leads `clients`) ───────────────────────────────────
+function nameKey(v) {
+  return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+export { nameKey };
+
+/** Whole months from `from` to `to` (never negative); null when `from` is blank. */
+export function monthsBetween(from, to) {
+  const a = Date.parse(String(from || '')), z = Date.parse(String(to || ''));
+  if (isNaN(a) || isNaN(z)) return null;
+  return Math.max(0, Math.floor((z - a) / (30.4375 * 86400000)));
+}
+
+/** The Clients tab. Reads SyncView's own client list, the way Kasper's Clients
+ *  tab does: real clients only (kind "client", so test and internal rows are
+ *  left out); active ones are Current, the rest are Past.
+ *  clients: public.clients rows. smmRows: roster managerRows() output.
+ *  people: crm_people rows (any with client_slug, plus won people).
+ *  sources: id -> name map. */
+export function buildClients({ clients, smmRows, people, sources, now }) {
+  const nowIso = new Date(now == null ? Date.now() : now).toISOString();
+  const smmByName = new Map();
+  for (const r of Array.isArray(smmRows) ? smmRows : []) {
+    const k = nameKey(r.client_name);
+    if (k && r.social_media_manager && !smmByName.has(k)) smmByName.set(k, String(r.social_media_manager));
+  }
+  const bySlug = new Map();
+  for (const p of Array.isArray(people) ? people : []) if (p.client_slug) bySlug.set(String(p.client_slug), p);
+  const srcName = sources instanceof Map ? sources : new Map(Object.entries(sources || {}));
+  const current = [], past = [];
+  for (const c of Array.isArray(clients) ? clients : []) {
+    if (!c || c.kind !== 'client' || !c.slug) continue;
+    const person = bySlug.get(c.slug) || null;
+    const isCurrent = c.active === true;
+    const signedAt = person && person.contract_signed_at ? person.contract_signed_at : null;
+    const from = signedAt || c.created_at || null;
+    const row = {
+      slug: c.slug,
+      name: c.display_name || c.slug,
+      status: isCurrent ? 'current' : 'past',
+      signed_at: from,
+      signed_kind: signedAt ? 'signed' : 'added',
+      deal_value: person && person.deal_value != null ? Number(person.deal_value) : null,
+      source: person ? (srcName.get(person.source_id) || '') : '',
+      lead_type: person ? person.lead_type || '' : '',
+      smm: smmByName.get(nameKey(c.display_name)) || '',
+      months: monthsBetween(from, isCurrent ? nowIso : (c.updated_at || nowIso)),
+      person_id: person ? person.id : null,
+    };
+    (isCurrent ? current : past).push(row);
+  }
+  const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+  current.sort(byName); past.sort(byName);
+  const unlinked_won = (Array.isArray(people) ? people : [])
+    .filter((p) => p.stage === 'won' && !p.client_slug && !(Array.isArray(p.tags) && p.tags.includes('not-a-lead')))
+    .map((p) => ({ id: p.id, name: p.display_name || '', state_version: p.state_version }))
+    .sort(byName);
+  return { current, past, unlinked_won };
 }
