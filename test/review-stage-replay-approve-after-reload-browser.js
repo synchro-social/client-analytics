@@ -7,6 +7,7 @@
  *  2. The server did get it and finishes after the reload: nothing is sent a second time.
  *  3. The reload cuts off the replay too: it is not sent a third time (never twice by itself).
  *  4. He presses Approve again himself right after the reload: one more save, not two.
+ *  5. He leaves the board before the replay is due: nothing is pressed off screen.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -58,7 +59,7 @@ async function release(t) { t.state.gatewayHang = false; const h = t.state.hung 
     await sleep(600);
     await goKasper(t, origin);
     await until(() => card(t).video_status !== 'Kasper Approval', 15000);
-    await sleep(16000);   // past the replay's 12 s look
+    await sleep(20000);   // past the replay's 12 s look and its fresh read
     expect(statusWrites(t).filter(b => b.status === 'client_approval').length === 1, '2: the slow save landed and nothing was sent a second time (' + statusWrites(t).length + ')');
     await t.ctx.close();
 
@@ -87,6 +88,18 @@ async function release(t) { t.state.gatewayHang = false; const h = t.state.hung 
     await until(() => card(t).video_status !== 'Kasper Approval', 15000);
     await sleep(16000);
     expect(statusWrites(t).filter(b => b.status === 'client_approval').length === 1, '4: one Approve reached the server (' + statusWrites(t).length + ')');
+    await t.ctx.close();
+    console.log('--- 5. he leaves the board before the replay is due ---');
+    t = await openKasper(browser, origin);
+    countSends(t);
+    t.state.gatewayHang = true;
+    await inS(t.page, part('video') + ' [data-ok]').first().click();
+    await sleep(700);
+    await goKasper(t, origin);
+    await release(t);
+    await t.page.evaluate(() => { try { navTo('calendar'); } catch (e) {} });
+    await sleep(24000);
+    expect(t.sends.length === 1 && card(t).video_status === 'Kasper Approval', '5: nothing was sent from a board he had left (' + t.sends.length + ' sends, ' + card(t).video_status + ')');
     await t.ctx.close();
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' failure(s)'); process.exit(1); }
