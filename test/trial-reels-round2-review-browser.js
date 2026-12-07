@@ -58,7 +58,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       const b = JSON.parse(r.postData() || '{}');
       T.calls.push(b);
       const client = mode === 'client';
-      const shape = () => Object.assign({ enabled: true, winner_letter: (T.versions.find(v => v.status === 'winner') || {}).letter || null },
+      const shape = () => Object.assign({ enabled: true, trial_only: T.trialOnly === true, winner_letter: (T.versions.find(v => v.status === 'winner') || {}).letter || null },
         L.readShape(T.versions, { client, mainLink: T.mainLink || T.versions[0].frame_url, cardStatus: T.cardStatus() }));
       const reply = (o, s) => route.fulfill({ status: s || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(o) });
       if (b.action === 'list') return reply({ ok: true, cards: Object.fromEntries((T.cards || ['rs1']).map(id => [id, shape()])) });
@@ -879,7 +879,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       }, sel);
       let sheet = null;
       for (let i = 0; i < 40 && !(sheet = await tagOf('#calView .cal-card .cal-trial-tag')); i++) await sleep(150);
-      ok(sheet && sheet.t === '3 versions' && sheet.size <= 11 && sheet.radius > 0 && sheet.radius <= 6 && sheet.beside && sheet.inside, `${label}: the client's Sheet card says "3 versions" in a small tag beside its title (${JSON.stringify(sheet)})`);
+      ok(sheet && sheet.t === 'Trial reel \u00b7 3 to review' && sheet.size <= 11 && sheet.radius > 0 && sheet.radius <= 6 && sheet.beside && sheet.inside, `${label}: the client's Sheet card says "Trial reel" with the count in a small tag beside its title (${JSON.stringify(sheet)})`);
       await shot(t, 'hint-sheet-' + label);
       await t.page.evaluate(() => { const n = [...document.querySelectorAll('#calView .cal-card .cal-trial-tag')].find(x => x.offsetParent); if (n) n.click(); });
       await waitNew(t);
@@ -893,9 +893,34 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       let month = null;
       for (let i = 0; i < 40 && !(month = await tagOf('#calView .cal-month-pill .cal-trial-tag')); i++) await sleep(150);
       await shot(t, 'hint-month-' + label);
-      ok(month && month.t === '3 versions' && month.inside, `${label}: the Month card says "3 versions" too (${JSON.stringify(month)})`);
+      ok(month && month.t === 'Trial reel \u00b7 3' && month.inside, `${label}: the Month card says "Trial reel" too (${JSON.stringify(month)})`);
       ok(!t.errors.length, `${label} hint: no page errors (${t.errors.join(' | ')})`);
       await t.ctx.close();
+    }
+    // ---------- Dec 2026 (Sidney): a trial card says "Trial reel" to the client on Sheet, Month and Week, also when every
+    // version is approved and nothing is left to review (the tag then has no count). ----------
+    for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('label'))) {
+      for (const [th, only] of [['light', false], ['dark', false], ['light', true], ['dark', true]]) {
+        const done = fresh().slice(0, 3).map(v => Object.assign(v, { status: 'approved', kasper_ok_at: '2026-10-27T08:30:00.000Z', client_ok_at: '2026-10-27T09:00:00.000Z' }));
+        const t = await start('client', true, done, Object.assign({ beforeOpen: async t2 => { t2.T.trialOnly = only; } }, w < 600 ? { width: w, height: h, context: { hasTouch: true, isMobile: true } } : {}));
+        await theme(t, th);
+        await t.page.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { collab_mode: true }); onCalViewChange('organizer'); });
+        const texts = sel => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(x => x.offsetParent).map(x => x.textContent.trim()), sel);
+        let got = [];
+        for (let i = 0; i < 40 && !(got = await texts('#calView .cal-card .cal-trial-tag')).length; i++) await sleep(150);
+        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: the Sheet says "Trial reel" on an all-approved trial card (${JSON.stringify(got)})`);
+        await shot(t, `label-sheet-${label}-${th}${only ? '-only' : ''}`);
+        await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } onCalViewChange('month'); });
+        for (let i = 0; i < 40 && !(got = await texts('#calView .cal-month-pill .cal-trial-tag')).length; i++) await sleep(150);
+        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Month says "Trial reel" (${JSON.stringify(got)})`);
+        await shot(t, `label-month-${label}-${th}${only ? '-only' : ''}`);
+        await t.page.evaluate(() => onCalViewChange('week'));
+        for (let i = 0; i < 40 && !(got = await texts('#calView .cal-week-card .cal-trial-tag')).length; i++) await sleep(150);
+        ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Week says "Trial reel" (${JSON.stringify(got)})`);
+        await shot(t, `label-week-${label}-${th}${only ? '-only' : ''}`);
+        ok(!t.errors.length, `${label} ${th} label: no page errors (${t.errors.join(' | ')})`);
+        await t.ctx.close();
+      }
     }
     for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('shape'))) {
       const t = await start('client', true, three(), Object.assign({ beforeOpen: async t2 => {

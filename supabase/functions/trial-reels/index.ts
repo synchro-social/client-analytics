@@ -682,12 +682,16 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     const sw = await readSwitch(supabase, client, postId);
     if (!sw || !isV2(sw)) return;
     const card = await readCard(supabase, client, postId);
-    // Nothing scheduled or won: only a caption this left at Scheduled is taken back (Unschedule).
-    if (!own && !sw.scheduled_at && !clean(sw.winner_letter, 1) && clean(card.caption_status, 40) !== "Scheduled") return;
     const versions = await readVersions(supabase, client, postId, sw.winner_letter);
+    const live = Route.inScope(sw, versions);
+    // Nothing scheduled or won: only a caption this left at Scheduled is taken back (Unschedule), and a live trial card's
+    // caption takes the versions' least-advanced caption word, as its video and thumbnail do.
+    if (!own && !live && !sw.scheduled_at && !clean(sw.winner_letter, 1) && clean(card.caption_status, 40) !== "Scheduled") return;
     const link = await mainLink(supabase, card);
-    const video = Route.computedFor(versions, sw, "video", currentOf(versions, card, clean(sw.card_letter, 1) || "A", link));
-    const to = Route.captionFollows(video, clean(card.caption_status, 40));
+    const cur = currentOf(versions, card, clean(sw.card_letter, 1) || "A", link);
+    const video = Route.computedFor(versions, sw, "video", cur);
+    let to = Route.captionFollows(video, clean(card.caption_status, 40));
+    if (!to && live) to = Route.captionPlacement(Route.computedFor(versions, sw, "caption", cur), clean(card.caption_status, 40));
     if (!to) return;
     const now = new Date().toISOString();
     let q = supabase.from("calendar_posts").update({ caption_status: to }).eq("client", client).eq("id", postId);
@@ -699,7 +703,7 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     }
     const { error: le } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: now, actor: SYSTEM.actor, role: SYSTEM.role,
       action: "trial_caption_follows", component: "caption", from_status: clean(card.caption_status, 40) || null, to_status: to, source: FN,
-      payload: { words: "The caption follows the video to " + to } });
+      payload: { words: "The caption follows the trial versions to " + to } });
     if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
     announce(client, postId);
   } catch (_e) {

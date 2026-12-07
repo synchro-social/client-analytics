@@ -81,6 +81,12 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.captionFollows('Posted', 'Scheduled'), 'Posted', 'caption: Scheduled goes on to Posted');
   eq(R.captionFollows('Posted', 'In Progress'), 'Posted', 'caption: even from In Progress');
   eq(R.captionFollows('Posted', 'Posted'), null, 'caption: already Posted, nothing to write');
+  eq(R.captionPlacement('Approved', 'In Progress'), 'Approved', 'caption placement: all versions approved moves an In Progress caption');
+  eq(R.captionPlacement('Approved', 'Approved'), null, 'caption placement: already there');
+  eq(R.captionPlacement('Tweaks Needed', 'Approved'), 'Tweaks Needed', 'caption placement: a change asked moves it too');
+  eq(R.captionPlacement('Scheduled', 'Approved'), null, 'caption placement: Scheduled is captionFollows');
+  eq(R.captionPlacement('Approved', 'Scheduled'), null, 'caption placement: never takes back a Scheduled');
+  eq(R.captionPlacement(null, 'In Progress'), null, 'caption placement: nothing computed');
   eq(R.captionFollows('Scheduled', 'Posted'), null, 'caption: never taken back from Posted');
   eq(R.captionFollows('Scheduled', 'Scheduled'), null, 'caption: already Scheduled, nothing to write');
   eq(R.captionFollows('Approved', 'Scheduled'), 'Approved', 'caption: a Scheduled the trial set is taken back when the card is unscheduled');

@@ -238,18 +238,24 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 .finally(() => {
                     const first = !e.at;
                     e.at = Date.now(); e.promise = null;
-                    if (first && ['organizer', 'month'].includes(calState.view)) _calRenderBody({ preserveScroll: true });
+                    if (first && ['organizer', 'month', 'week'].includes(calState.view)) _calRenderBody({ preserveScroll: true });
                 });
         }
         const shape = e.cards[post.id];
         if (!shape || !shape.enabled || !Array.isArray(shape.versions) || shape.versions.some(v => v.status === 'winner')) return '';
         const n = shape.versions.filter(_trlClientWaits).length;
-        if (!n) return '';
-        const words = n + (n === 1 ? ' version' : ' versions');
+        // Month and Week: the tag sits over the picture's corner, so a card is never taller for it.
+        // Dec 2026 (Sidney): a trial card always says "Trial reel" to the client, also when every version is approved.
+        // Several live versions, or one still waiting on the client; a card with one version left is any other card.
+        if (!n && shape.versions.filter(v => v.status !== 'dropped').length < 2) return '';
+        // A card marked "trial only" is never posted to the feed: the client is told so, in the same small tag.
+        const only = shape.trial_only === true;
+        const words = (only ? 'Trial only' : 'Trial reel') + (n && !month ? ' \u00b7 ' + n + ' to review' : '');
+        const tip = only ? 'Trial only: these versions are tested as trial reels and are not going to the feed' : n ? 'Trial reel: ' + n + (n === 1 ? ' version' : ' versions') + ' to review' : 'Trial reel: this video has several versions';
         const go = 'svTrialClientReview(\'' + _calEscAttr(post.id) + '\')';
         return month
-            ? '<span class="cal-trial-tag" title="Review the versions" onclick="event.stopPropagation();' + go + '">' + words + '</span>'
-            : '<button type="button" class="cal-trial-tag" title="Review the versions" onclick="' + go + '">' + words + '</button>';
+            ? '<span class="cal-trial-tag cal-trial-tag-ov" title="' + tip + '" onclick="event.stopPropagation();' + go + '">' + words + '</span>'
+            : '<button type="button" class="cal-trial-tag" title="' + tip + '" onclick="' + go + '">' + words + '</button>';
     }
     function svTrialClientReview(pid) {
         _trlWantPid = String(pid || '');
