@@ -604,7 +604,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmFromHtml(p) {
         const type = _crmLabel(CRM_LEAD_TYPES, p.lead_type);
-        const src = _crmSourceName(p.source_id);
+        let src = _crmSourceName(p.source_id);
+        if (src && String(src).trim().toLowerCase() === String(type).trim().toLowerCase()) src = '';   // "Referral Referral" reads as a typo
         return '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(p.lead_type || '') + '"><span class="crm-from-type" title="' + _calEscAttr(CRM_TYPE_HINTS[p.lead_type] || '') + '">' + _calEsc(type) + '</span>'
             + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>';
     }
