@@ -161,7 +161,8 @@ begin
 
   insert into public.crm_events (person_id, kind, channel, actor, detail)
     values (p_keep, 'merged', 'system', left(coalesce(p_actor, ''), 80),
-      jsonb_build_object('merged_name', d.display_name, 'merged_id', d.id::text, 'merged_created_at', d.created_at));
+      jsonb_build_object('merged_name', d.display_name, 'merged_id', d.id::text, 'merged_created_at', d.created_at)
+        || case when d.client_slug is not null and d.client_slug is distinct from k.client_slug then jsonb_build_object('merged_client_slug', d.client_slug) else '{}'::jsonb end);
 
   delete from public.crm_people where id = p_drop;
   return query select * from public.crm_people where id = p_keep;

@@ -263,6 +263,7 @@ async function main() {
     if (act.kind !== 'create') updated++;
   }
   console.log(JSON.stringify({ written_created: created, written_updated: updated, skipped_changed_meanwhile: conflicts }));
+  if (conflicts) console.log('Some people changed while this ran: run it again; it only fills blanks, so a second run is safe.');
 }
 
 module.exports = { planHubspotImport, gateValue, adData };
