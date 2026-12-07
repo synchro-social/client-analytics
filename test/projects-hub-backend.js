@@ -74,5 +74,14 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   const mig2 = read('supabase/migrations/20261126170000_projects_hub_minimal.sql');
   ok(/importance text not null default 'major'/.test(mig2) && /check \(importance in \('major', 'minor'\)\)/.test(mig2) && /unique index if not exists projects_hub_projects_source_id_key/.test(mig2), 'the v2 migration adds importance with a check and a unique source_id');
   ok(!/\b(drop|delete|truncate)\b/i.test(mig2.replace(/^\s*--.*$/gm, '')) && !/\bgrant\b/i.test(mig2.replace(/^\s*--.*$/gm, '')), 'the v2 migration only adds, never drops or grants');
+  // ---- tree columns
+  const raw3 = { projects: [{ id: 'c1', name: 'Child', parent_id: 'p1', notes: 'Some notes', details: {}, archived: false, updated_at: new Date().toISOString() }, { id: 'c2', name: 'Top', details: {}, archived: false, updated_at: new Date().toISOString() }], updates: [], tasks: [] };
+  const v3 = await (await get('ADMIN', 'GET', { ...deps, load: async () => raw3 })).json();
+  ok(v3.projects.find((p) => p.id === 'c1').parent_id === 'p1' && v3.projects.find((p) => p.id === 'c1').notes === 'Some notes', 'parent_id and notes are passed through');
+  ok(v3.projects.find((p) => p.id === 'c2').parent_id === null && v3.projects.find((p) => p.id === 'c2').notes === null, 'a top level project has no parent and no notes');
+  const mig3 = read('supabase/migrations/20261207030000_projects_hub_tree.sql');
+  const code3 = mig3.replace(/^\s*--.*$/gm, '');
+  ok(/add column if not exists parent_id uuid references public\.projects_hub_projects \(id\) on delete set null/.test(code3) && /add column if not exists notes text/.test(code3) && /parent_id <> id/.test(code3), 'the tree migration adds parent_id (never to itself) and notes');
+  ok(!/\b(drop|truncate)\b|(?<!on )\bdelete\b/i.test(code3) && !/\bgrant\b/i.test(code3), 'the tree migration only adds, never drops or grants');
   console.log('projects-hub-backend: ' + passed + ' checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
