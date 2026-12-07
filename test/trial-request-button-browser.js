@@ -75,12 +75,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     E.flags.trial_request_button = { all: true };
     // B2
     page = await openCard(w, h); v = await look(page);
-    ok(v.btn && v.text === 'Trial reels' && v.inFoot, tag + ' B2: the button, in the Notes row (' + v.text + ')');
+    // 7 Dec 2026 (one Trial menu): the request is an item of the Trial menu, not a button by Notes.
+    await page.click('.cal-card[data-pid="p_t1"] .trl-menu-btn >> visible=true'); await L.sleep(400);
+    const mk = await page.evaluate(() => [...document.querySelectorAll('.trl-mm .cal-fld-status-item')].some((b) => /Make trial reels from this video/.test(b.textContent)));
+    ok(mk, tag + ' B2: the Trial menu offers Make trial reels from this video');
     ok(Math.abs(v.footH - base) <= 1, tag + ' B2: the Notes row is no taller (' + base + ' -> ' + v.footH + ')');
     await shot(page, 'b2-button');
     const h0 = v.h;
     // B3
-    await page.click('.cal-card[data-pid="p_t1"] .trm-btn >> visible=true');
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.trl-mm .cal-fld-status-item')].find((x) => /Make trial reels/.test(x.textContent)); b && b.click(); });
     await L.sleep(300); v = await look(page);
     ok(v.pick && !v.note, tag + ' B3: the picker opens, no note box');
     ok(v.fits, tag + ' B3: every button of the picker is inside the card');
@@ -100,7 +103,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       ['working', { status: 'working', versions: 4 }, /Making/],
       ['done', { status: 'done', versions: 4, result_link: 'https://f.io/fixture-trials' }, /Ready/],
       ['failed', { status: 'failed', versions: 4, error: 'The approved video could not be downloaded.' }, /Failed.*could not be downloaded.*Tell Sidney\. Try again/],
-      ['cancelled', null, /^Trial reels$/],
+      ['cancelled', null, /^$/],   // 7 Dec 2026: with no request the card shows nothing (the Trial menu has the item)
     ]) {
       Q.status.p_t1 = row;
       page = await openCard(w, h); v = await look(page);

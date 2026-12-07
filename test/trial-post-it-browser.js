@@ -126,7 +126,7 @@ const CORS = { 'access-control-allow-origin': '*' };
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
 
-    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-strip-menu')) && !(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip is the one Trial menu (Set all is in it) and nothing scrolls sideways`);
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-strip-menu')) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip is the Trial menu with Set all beside it, and nothing scrolls sideways`);
 
     // 1. p_t2 (a version not approved): Post it is there, greyed, with the reason.
     let r;

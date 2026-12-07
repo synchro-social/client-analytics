@@ -899,6 +899,23 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
     }
     // ---------- Dec 2026 (Sidney): a trial card says "Trial reel" to the client on Sheet, Month and Week, also when every
     // version is approved and nothing is left to review (the tag then has no count). ----------
+    // Trial only with ONE version (Sidney, 7 Dec 2026): the client still sees the tag on Sheet, Month and Week.
+    for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('label'))) {
+      const done = fresh().slice(0, 1).map(v => Object.assign(v, { status: 'approved', kasper_ok_at: '2026-10-27T08:30:00.000Z', client_ok_at: '2026-10-27T09:00:00.000Z' }));
+      const t = await start('client', true, done, Object.assign({ beforeOpen: async t2 => { t2.T.trialOnly = true; } }, w < 600 ? { width: w, height: h, context: { hasTouch: true, isMobile: true } } : {}));
+      await t.page.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { collab_mode: true }); onCalViewChange('organizer'); });
+      const texts = sel => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(x => x.offsetParent).map(x => x.textContent.trim()), sel);
+      let got = [];
+      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-card .cal-trial-tag')).length; i++) await sleep(150);
+      ok(got.includes('Trial only'), `${label} one version: the Sheet says "Trial only" (${JSON.stringify(got)})`);
+      await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } onCalViewChange('month'); });
+      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-month-pill .cal-trial-tag')).length; i++) await sleep(150);
+      ok(got.includes('Trial only'), `${label} one version: Month says "Trial only" (${JSON.stringify(got)})`);
+      await t.page.evaluate(() => onCalViewChange('week'));
+      for (let i = 0; i < 40 && !(got = await texts('#calView .cal-week-card .cal-trial-tag')).length; i++) await sleep(150);
+      ok(got.includes('Trial only'), `${label} one version: Week says "Trial only" (${JSON.stringify(got)})`);
+      await t.ctx.close();
+    }
     for (const [w, h, label] of [[1440, 900, 'desktop'], [390, 844, 'phone']].filter(() => part('label'))) {
       for (const [th, only] of [['light', false], ['dark', false], ['light', true], ['dark', true]]) {
         const done = fresh().slice(0, 3).map(v => Object.assign(v, { status: 'approved', kasper_ok_at: '2026-10-27T08:30:00.000Z', client_ok_at: '2026-10-27T09:00:00.000Z' }));

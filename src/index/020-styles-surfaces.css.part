@@ -1944,6 +1944,13 @@
         .trl-setall svg { width: 10px; height: 10px; flex: none; color: var(--text-muted); }
         .trl-setall:hover, .trl-setall[aria-expanded="true"] { color: var(--text-primary); }
         .trl-setall:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        /* Sidney, 7 Dec 2026: the A / B / + tabs sit in the Trial bar, between its menu and Set all; no added height. */
+        .trl-strip-tabbed .trl-strip-top { flex-wrap: nowrap; gap: 6px; }
+        .trl-strip-tabbed .trl-strip-n { display: none; }
+        .trl-strip-tabbed .trl-spill[data-l="trial"] { display: none; }
+        .trl-strip-tabbed .trl-setall { margin-left: auto; flex: none; }
+        .trl-tabs.trl-tabs-strip { position: static; transform: none; display: flex; flex: 0 1 auto; align-items: center; gap: 9px; min-width: 0; padding: 0 0 0 4px; margin: 0; background: none; border-radius: 0; overflow: hidden; }
+        .trl-tabs.trl-tabs-strip .trl-tab { height: 22px; font-size: 11.5px; }
         .trl-spill { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 6px; }
         .trl-spill[data-l="scheduled"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
         .trl-newcut { flex: none; height: 22px; margin: 0 4px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--cal-status-tweaks-needed-bg); background: transparent; color: var(--text-primary); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }

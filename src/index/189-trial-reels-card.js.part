@@ -247,9 +247,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Month and Week: the tag sits over the picture's corner, so a card is never taller for it.
         // Dec 2026 (Sidney): a trial card always says "Trial reel" to the client, also when every version is approved.
         // Several live versions, or one still waiting on the client; a card with one version left is any other card.
-        if (!n && shape.versions.filter(v => v.status !== 'dropped').length < 2) return '';
-        // A card marked "trial only" is never posted to the feed: the client is told so, in the same small tag.
+        // A card marked "trial only" is never posted to the feed: the client is told so, in the same small tag. It always
+        // shows, even with one version (Sidney, 7 Dec 2026).
         const only = shape.trial_only === true;
+        if (!only && !n && shape.versions.filter(v => v.status !== 'dropped').length < 2) return '';
         const words = (only ? 'Trial only' : 'Trial reel') + (n && !month ? ' \u00b7 ' + n + ' to review' : '');
         _trlTagHoverInstall();
         const kind = only ? 'only' : 'reel';
@@ -856,7 +857,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     + '<span class="cal-link-label"><span class="trl-main-label">' + _calEsc(main) + '</span>'
                     + (sel ? selState : tiny.html ? '<span class="trl-state' + (/dropped by the client/.test(tiny.text || '') ? ' trl-state-drop' : '') + '">' + tiny.html + '</span>' : '') + '</span></button>')
 
-            + (tiny.trophy ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
+            + (tiny.trophy && !(shape && shape.trial_only === true) ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
             // Item 7: a trial card keeps working for everyone; only the listed staff reach the menu that turns it off.
@@ -1052,11 +1053,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const tabs = _trlTabsHtml(pid, post, shape);
             if (!tabs) return;
             const thumb = card.querySelector('.cal-card-thumb');
+            // Sidney, 7 Dec 2026: the A / B / + tabs live in the Trial bar above the status bars, so every trial control is
+            // one row. A card without that bar (old rules) keeps them on the picture.
+            const stripTop = card.querySelector('.trl-strip .trl-strip-top');
+            // On the staff phone the tabs keep their own finger-sized row (five versions and the + do not fit beside Set all).
+            const inStrip = !!(stripTop && shape && shape.rules === 'v2' && !document.documentElement.classList.contains('sv-staff-phone'));
+            if (inStrip) {
+                stripTop.querySelector('.trl-strip-menu').insertAdjacentHTML('afterend', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-strip"'));
+                stripTop.closest('.trl-strip').classList.add('trl-strip-tabbed');
+            }
             // On the staff phone the picture is a tool strip: the tabs are their own row above the Video field there.
             const field = card.querySelector('.cal-link-field.trl-main');
             // They sit above the Thumbnail row when it is right before the Video row: both rows follow the tab.
             const tfield = field && field.previousElementSibling && field.previousElementSibling.matches('.cal-link-field[data-fld-wrap="thumbnail_url"]') ? field.previousElementSibling : null;
-            if (document.documentElement.classList.contains('sv-staff-phone') && field) (tfield || field).insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row' + (((shape && shape.versions) || []).filter(TRL_LIVE).length >= 5 ? ' trl-tabs-full' : '') + '"'));
+            if (inStrip) { /* placed above, in the Trial bar */ }
+            else if (document.documentElement.classList.contains('sv-staff-phone') && field) (tfield || field).insertAdjacentHTML('beforebegin', tabs.replace('class="trl-tabs"', 'class="trl-tabs trl-tabs-row' + (((shape && shape.versions) || []).filter(TRL_LIVE).length >= 5 ? ' trl-tabs-full' : '') + '"'));
             else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
             if (!sel || sel.on_card) return;
             const pic = _trlTabPic(post, sel);
@@ -1472,12 +1483,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const p = _calEscAttr(pid);
         _trlStripActs[pid] = { acts: acts || [], line: line || '', tone: tone || 'info' };
         const say = label + (line ? '. ' + line : '');
+        // "Trial · 3 versions": the count is dropped (CSS) when the A / B / C tabs sit in this row, which already show it.
+        const lbl = /^Trial · \d+ versions?$/.test(label) ? 'Trial<span class="trl-strip-n"> · ' + _calEsc(label.slice(8)) + '</span>' : _calEsc(label);
         // Sidney, 7 Dec 2026: the strip's label is the one Trial menu (svTrialMainMenu): on or off, where it goes, Set all,
         // Make and the strip's actions.
         const head = '<button type="button" class="trl-strip-menu" aria-haspopup="menu" aria-expanded="false" aria-label="' + _calEscAttr(say + '. Trial menu') + '" data-tip="' + _calEscAttr(line || 'Trial menu') + '"'
-            + ' onclick="event.stopPropagation();svTrialMainMenu(event,\'' + p + '\',this)"><span class="trl-strip-lbl">' + _calEsc(label) + '</span>' + TRL_CHEV + '</button>';
+            + ' onclick="event.stopPropagation();svTrialMainMenu(event,\'' + p + '\',this)"><span class="trl-strip-lbl">' + lbl + '</span>' + TRL_CHEV + '</button>';
+        // Set all stays a visible control on the strip (Juan, 23 and 25 Nov); the 7 Dec menu change had folded it away.
+        const setAll = _trlSetAllOn[pid]
+            ? '<button type="button" class="trl-setall" aria-haspopup="menu" aria-expanded="false" aria-label="Set the status of all versions" data-tip="Set one status on every version at once"'
+                + ' onclick="event.stopPropagation();svTrialSetAllMenu(event,\'' + p + '\',this)">Set all' + TRL_CHEV + '</button>' : '';
         return '<div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
-            + '<div class="trl-strip-top">' + head + pill + '</div>'
+            + '<div class="trl-strip-top">' + head + pill + setAll + '</div>'
             + (line && loud ? '<div class="trl-strip-line" data-tone="' + _calEscAttr(tone) + '">' + _calEsc(line) + '</div>' : '') + '</div>';
     }
     /* THE ONE TRIAL MENU (Sidney, 7 Dec 2026): the switch, the Trial reels button, the strip's menu and Set all were four
@@ -1655,8 +1672,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } else if (running) {
             pill = '<span class="trl-spill" data-l="trial">Trial</span>';
             line = 'Trial running. Every version stays editable until the winner is picked.';
-            acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick'));
-            acts.push(btn('', 'End without a winner', true, '', 'end'));
+            // Trial only (Sidney, 7 Dec 2026): it never goes to the feed, so there is no winner to pick.
+            if (shape.trial_only !== true) acts.push(btn('trl-sbtn-primary', 'Pick the winner', true, '', 'pick'));
+            acts.push(btn('', shape.trial_only === true ? 'End the trial' : 'End without a winner', true, '', 'end'));
         } else if (scheduled) {
             pill = '<span class="trl-spill" data-l="scheduled">Scheduled</span>';
             if (!posted) acts.push(btn('', 'Unschedule', true, '', 'unschedule'));

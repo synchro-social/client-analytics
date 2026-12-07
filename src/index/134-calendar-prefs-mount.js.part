@@ -745,7 +745,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         }
         // The client link opens on Review every time it is opened fresh, whatever tab was used last (owner,
         // 2026-10-18). Later mounts inside the same visit (a refresh, the client list) keep the saved tab.
-        if (_isClientLink && !_calClientFreshOpened) { _calClientFreshOpened = true; return 'review'; }
+        // Sidney, 7 Dec 2026: a refresh keeps the view (and the month, saved per client) the client was on; only the
+        // Notify client link (tab=review, above) forces Review.
+        _calClientFreshOpened = true;
         if (_isClientLink) return (saved && saved !== 'smmreview') ? saved : 'review';
         if (saved && saved !== 'review') return saved;
         return 'organizer';
