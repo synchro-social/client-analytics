@@ -4054,8 +4054,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </section>`;
     }
-    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calRenderBody(); }
-    function calMonthToday() { calState.monthCursor = _calIsoFirstOfMonth(new Date()); _calRenderBody(); }
+    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    function calMonthToday() { calState.monthCursor = _calIsoFirstOfMonth(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
     function renderCalWeek() {
@@ -4140,9 +4140,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </div>`;
     }
-    function calWeekShift(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n * 7); _calRenderBody(); }
-    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calRenderBody(); }
-    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calRenderBody(); }
+    function calWeekShift(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n * 7); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
 
     /* ── Review tab ──────────────────────────────────────────────────
        Approval queue. Each card splits into three component panels (video /

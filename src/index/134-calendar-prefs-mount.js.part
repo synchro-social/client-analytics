@@ -50,12 +50,22 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // so one SMM auto-organizing their view can't reorder anyone else's.
         calState.sortMode     = _calNormSortMode(row.sort);
     }
+    function _calRestoreClientCursors(name) {
+        if (!_isClientLink) return;
+        try {
+            const row = _calFiltersRead()[calClientSlug(name || calState.client)] || {};
+            if (/^\d{4}-\d{2}-01$/.test(row.mc || '')) calState.monthCursor = row.mc;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(row.wc || '')) calState.weekCursor = row.wc;
+        } catch {}
+    }
     function _calSaveClientFilters() {
         const slug = calClientSlug(calState.client);
         if (!slug) return;
         try {
             const m = _calFiltersRead();
             m[slug] = { month: calState.monthFilter, status: calState.statusFilter, cs: _calNormCardStatusFilter(calState.cardStatusFilter), sort: calState.sortMode };
+            // Sidney, 7 Dec 2026: a client's refresh keeps the month and week they were looking at.
+            if (_isClientLink) { m[slug].mc = calState.monthCursor; m[slug].wc = calState.weekCursor; }
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
     }
@@ -553,6 +563,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const today = new Date();
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
+        _calRestoreClientCursors(initial);
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;
@@ -766,6 +777,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const today = new Date();
         calState.monthCursor = _calIsoFirstOfMonth(today);
         calState.weekCursor  = _calIsoMondayOf(today);
+        _calRestoreClientCursors(name);
         calState.posts = [];
         calState.error = null;
         calState.previewId = null;

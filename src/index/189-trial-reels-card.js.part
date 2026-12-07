@@ -1556,8 +1556,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calSetOpenStatusMenu({ pid, key: pid + '|trial-strip', comp: 'trial', el: menu, triggerEl: btn });
     }
     function svTrialMenuToggle(pid, on, el) {
-        const trig = (_calOpenStatusMenu && _calOpenStatusMenu.triggerEl) || el;
+        let trig = (_calOpenStatusMenu && _calOpenStatusMenu.triggerEl) || el;
         _calCloseStatusMenu();
+        // The card repaints, so the pressed button may be gone by the time a follow-up menu (Keep Version A) is placed.
+        const live = () => [...document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-strip-menu, .cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-menu-btn')].filter(b => b.getClientRects().length).pop();
+        if (trig && !trig.isConnected) trig = live() || trig;
         return svTrialToggle(pid, on, false, trig);
     }
     function svTrialMenuSetAll(event, pid) { const trig = _calOpenStatusMenu && _calOpenStatusMenu.triggerEl; return svTrialSetAllMenu(event, pid, trig); }
@@ -2340,7 +2343,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const sh = _trlShape(post);
         // 23.1: on a v2 card with versions, switching off asks which version stays on the card.
         if (!on && !sure && sh && sh.rules === 'v2' && (sh.versions || []).filter(TRL_LIVE).length > 1 && !sh.winner_letter) {
-            const el = btn || document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-sw-slot.on');
+            const el = (btn && btn.isConnected ? btn : null) || [...document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-strip-menu, .cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-menu-btn')].filter(b => b.getClientRects().length).pop();
             if (el) { svTrialOffMenu(pid, el); return Promise.resolve(null); }
         }
         /* One click on the switch with versions on the card asks first (Trialeyes E19, 2026-10-29: three approved
