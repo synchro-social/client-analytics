@@ -97,6 +97,14 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.nextRouteWritten({ rv: 4, video: { judged_id: 1 } }, 'graphic', { judged_id: 2, yield: null, blocked: null }),
     { rv: 5, video: { judged_id: 1 }, graphic: { judged_id: 2, yield: null, blocked: null } }, 'route_written: one component replaced, rv bumped');
 
+  const oneV = [{ letter: 'A', status: 'waiting' }], twoV = [{ letter: 'A', status: 'waiting' }, { letter: 'B', status: 'waiting' }];
+  const swOnV = { rules: 'v2', enabled: true, winner_letter: null, trial_closed_at: null, swap_record: null };
+  eq(R.mirrorsOne(swOnV, oneV), true, 'oneV live version: the card mirrors it');
+  eq(R.mirrorsOne(swOnV, twoV), false, 'twoV live versions: that is the placement (inScope), not a mirror');
+  eq(R.mirrorsOne(Object.assign({}, swOnV, { enabled: false }), oneV), false, 'switch off: no mirror');
+  eq(R.mirrorsOne(Object.assign({}, swOnV, { winner_letter: 'A' }), oneV), false, 'a winner: no mirror');
+  eq(R.mirrorsOne(swOnV, [{ letter: 'A', status: 'waiting' }, { letter: 'B', status: 'dropped' }]), true, 'a dropped version does not count');
+  eq(R.mirrorsOne(swOnV, [{ letter: 'A', status: 'on trial' }]), false, 'on trial: the trial rules');
   console.log(`\ntrial-route-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

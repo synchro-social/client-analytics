@@ -685,7 +685,7 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     if (!sw || !isV2(sw)) return;
     const card = await readCard(supabase, client, postId);
     const versions = await readVersions(supabase, client, postId, sw.winner_letter);
-    const live = Route.inScope(sw, versions);
+    const live = Route.inScope(sw, versions) || Route.mirrorsOne(sw, versions);
     // Nothing scheduled or won: only a caption this left at Scheduled is taken back (Unschedule), and a live trial card's
     // caption takes the versions' least-advanced caption word, as its video and thumbnail do.
     if (!own && !live && !sw.scheduled_at && !clean(sw.winner_letter, 1) && clean(card.caption_status, 40) !== "Scheduled") return;
@@ -772,7 +772,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
   let versions = await readVersions(supabase, client, postId, sw.winner_letter);
   // `own`: the pick's or Clear's own reconcile (2.2 item 7), the one push a card with a winner gets (Posted), and the one
   // that takes a cleared card back from Posted; it pushes over any yield (a forced claim).
-  if (!own && !Route.inScope(sw, versions)) return false;
+  if (!own && !Route.inScope(sw, versions) && !Route.mirrorsOne(sw, versions)) return false;
   // While a swap is pending only its own step pushes (round 18 L1; step 5).
   if (!own && sw.swap_record && (sw.swap_record as JsonMap).state === "pending") return false;
   const { data: cardRow, error: cardError } = await supabase.from("calendar_posts")
@@ -957,6 +957,20 @@ Deno.serve(async (req: Request) => {
           const first = cleanLink(await linkP!).link;
           const v2 = (!sw || !sw.rules || isV2(sw)) && await v2FlagOn(supabase, client);
           if (!had.length && first) await (await insertVersion(supabase, client, card, postId, "A", first, who, now, startPartsFor(v2, true, card, first))).ledger;
+          // Switched back on after a trial that was switched off (Sidney, 7 Dec 2026): the old versions must not come back
+          // with their old statuses. The card's own version starts again exactly where the card stands (as a new trial
+          // does) and the others are dropped (Bring back still restores them).
+          else if (had.length && sw && sw.enabled !== true && v2 && isV2(sw) && !clean(sw.winner_letter, 1)) {
+            const keep = clean(sw.card_letter, 1) || "A";
+            const live = (had as JsonMap[]).filter((r) => r.status !== "dropped");
+            const cardRow = live.find((r) => r.letter === keep);
+            const startParts = startPartsFor(true, true, card, cleanLink(await linkP!).link);
+            const reset = { status: "waiting", parts: startParts, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, change_part: null, revision: 0, trial_ends_at: null, updated_at: now };
+            if (cardRow) await supabase.from("studio_trial_versions").update(reset).eq("client", client).eq("post_id", postId).eq("letter", keep);
+            const others = live.filter((r) => r.letter !== keep);
+            if (others.length) await supabase.from("studio_trial_versions").update({ status: "dropped", updated_at: now }).eq("client", client).eq("post_id", postId).in("letter", others.map((r) => String(r.letter)));
+            if (sw.trial_closed_at) await supabase.from("trial_reel_cards").update({ trial_closed_at: null }).eq("client", client).eq("post_id", postId);
+          }
         } catch (_e) {
           console.warn(JSON.stringify({ fn: FN, seed: "skipped", post_id: postId }));
         }
