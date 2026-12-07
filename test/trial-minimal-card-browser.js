@@ -35,7 +35,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       text: c.innerText.replace(/\s+/g, ' '),
       rowLabel: ((row && row.querySelector('.cal-link-label')) || { textContent: '' }).textContent.trim(),
       rowClass: row ? row.className.replace(/\s+/g, ' ').trim() : '',
-      sw: (c.querySelector('.trl-sw-slot') || { getAttribute: () => '' }).getAttribute('aria-checked'),
+      // The one Trial menu button by Notes (7 Dec 2026) replaced the switch: its title says off or on.
+      sw: (c.querySelector('.trl-menu-btn') ? (/: off/.test(c.querySelector('.trl-menu-btn').title) ? 'false' : 'true') : ''),
     };
   });
   const OLD = /Thumbnail and caption|the card's own|\+ Add version|Add from a Frame\.io folder|Paste the Frame\.io link/;
