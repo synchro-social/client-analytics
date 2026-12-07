@@ -1102,6 +1102,22 @@
         .cal-card.is-saving::after, .cal-card.is-error::after { content: ''; position: absolute; inset: 0;
             border: 1.5px solid currentColor; border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; }
         .cal-card.is-saving::after { color: var(--text-primary); }
+        /* Saving reads as a thin line running round the card's edge (owner, 7 Dec: the small
+           spinning circle was too subtle). A 2px ring cut out of the overlay by a mask, with a
+           bright stretch that travels round it over a faint full track; no layout change, so
+           the card keeps its height. The circle stays for Saved (green check) and errors. */
+        @property --sv-save-sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+        @keyframes sv-save-sweep { to { --sv-save-sweep: 360deg; } }
+        .cal-card.is-saving::after { border: 0; padding: 2px;
+            background: conic-gradient(from var(--sv-save-sweep), transparent 0deg 210deg, currentColor 345deg, transparent 346deg),
+                linear-gradient(var(--border), var(--border));
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+            animation: sv-save-sweep 1.4s linear infinite; }
+        .cal-card.is-saving .sv-save-ind.is-saving { visibility: hidden; }
+        @media (prefers-reduced-motion: reduce) {
+            .cal-card.is-saving::after { animation: none; background: currentColor; }
+        }
         .cal-card.is-error::after  { color: var(--dn); }
         .cal-card.is-error { border-color: var(--dn); }
         /* Close-button × glyphs across the app are now SVG crosses instead of

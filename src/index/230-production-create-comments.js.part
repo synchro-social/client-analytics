@@ -1531,6 +1531,9 @@ import {
                 created_at: createdAt,
                 updated_at: updatedAt,
                 row_updated_at: String(row.row_updated_at || row.updated_at || '').trim(),
+                // The id the page gave the note when it was sent: a note marked done before the
+                // thread re-reads is still known on screen by this id (live check 7 Dec).
+                native_comment_id: String(row.native_comment_id || '').trim(),
                 version: Number.isInteger(Number(row.version)) ? Number(row.version) : 1,
                 attachments,
                 component: String(row.component || '').trim(),
