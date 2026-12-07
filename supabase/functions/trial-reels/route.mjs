@@ -39,6 +39,20 @@ export function ordinary(sw, versions) {
   if (vs.some((v) => v.status === STATUS.trial)) return false;
   return vs.filter((v) => counted(v) && !lifecycleOf(v)).length < 2;
 }
+/*
+ * A v2 trial card with exactly ONE live version (Dec 2026, Sidney: staff and client must read the same statuses). Its
+ * columns are not a placement (inScope is false: "ordinary"), yet the staff page shows the version's own approvals, so
+ * an approval or Set all on the only version never reached the card and the client read the old column. The reconcile
+ * now carries that one version's words to the card as well.
+ */
+export function mirrorsOne(sw, versions) {
+  if (!sw || sw.rules !== "v2" || sw.enabled !== true || clean(sw.winner_letter, 1) || sw.trial_closed_at) return false;
+  const rec = sw.swap_record;
+  if (rec && typeof rec === "object" && rec.state === "pending") return false;
+  const vs = versions || [];
+  if (vs.some((v) => v.status === STATUS.trial)) return false;
+  return vs.filter((v) => counted(v) && !lifecycleOf(v)).length === 1;
+}
 export function inScope(sw, versions) {
   if (!sw || sw.rules !== "v2") return false;
   const rec = sw.swap_record;
