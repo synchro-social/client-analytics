@@ -1513,7 +1513,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + item('trl-mm-opt' + (only ? '' : ' is-on'), ' role="menuitemradio" aria-checked="' + !only + '" onclick="svTrialFeedSet(\'' + p + '\',false)"', 'Goes to the feed', 'Pick a winner after the trial. The winner is posted.')
                 + item('trl-mm-opt' + (only ? ' is-on' : ''), ' role="menuitemradio" aria-checked="' + only + '" onclick="svTrialFeedSet(\'' + p + '\',true)"', 'Trial only', 'Tested as trial reels. It never goes to the feed.');
         }
-        const acts = v2 && st ? st.acts : [];
+        const acts = st ? st.acts : [];
         if (v2 && _trlSetAllOn[pid]) html += _calStatusMenuTitleHtml('Versions') + item('', ' role="menuitem" onclick="svTrialMenuSetAll(event,\'' + p + '\')"', 'Set all versions to…', 'One status on every version at once');
         if (acts.length) {
             if (st && st.line) html += '<div class="trl-strip-note" data-tone="' + _calEscAttr(st.tone) + '">' + _calEsc(st.line) + '</div>';
@@ -1968,6 +1968,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // The marker stays pending: the strip offers Finish / Put back (after two minutes, or at once here).
             _trlBusy.delete(pid + '|pick');
             _trlSwapFailed[pid] = attempt;
+            _trlRepaintField(pid);
             try { console.warn('[trial-reels] pick stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
             showNotify('The winner was not finished', TRL_HALF_WORDS);
             await _trlFresh(post);
@@ -1999,6 +2000,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             await _trlSwapCardWrites(post, attempt, Object.assign({}, v, { effective: { thumbnail_url: v.thumbnail_url, caption: v.caption, cta: v.cta } }));
         } catch (e) {
             _trlSwapFailed[pid] = attempt;
+            _trlRepaintField(pid);
             try { console.warn('[trial-reels] clear stopped: ' + String(e && (e.code || e.message) || 'error')); } catch (_e) {}
             showNotify('Clear winner did not finish', TRL_HALF_WORDS);
             await _trlFresh(post);
