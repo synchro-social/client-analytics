@@ -107,6 +107,13 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
       await sleep(900);
       // Sidney, 7 Dec 2026: a refresh keeps the view the client was on (the Notify link, tab=review, still opens on Review).
       expect(await t.page.evaluate(() => calState.view) === 'month', '4: a refresh stays on Month (' + await t.page.evaluate(() => calState.view) + ')');
+      // The month the client was looking at is kept too (Sidney, 7 Dec 2026).
+      await t.page.evaluate(() => { calMonthShift(2); }); await sleep(500);
+      const mc = await t.page.evaluate(() => calState.monthCursor);
+      await t.page.goto(t.page.url(), { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
+      await sleep(900);
+      expect(await t.page.evaluate(() => calState.monthCursor) === mc && await t.page.evaluate(() => calState.view) === 'month', '4: a refresh stays on the same month (' + mc + ')');
       await t.page.evaluate(() => onCalViewChange('review')); await sleep(900);   // back to Review for the Back / Forward steps
       await waitNew(t);
       const url = t.page.url();
