@@ -1111,8 +1111,8 @@
         .cal-card.is-saving::after { border: 0; padding: 2px;
             background: conic-gradient(from var(--sv-save-sweep), transparent 0deg 210deg, currentColor 345deg, transparent 346deg),
                 linear-gradient(var(--border), var(--border));
-            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+            -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0); -webkit-mask-composite: xor;
+            mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
             animation: sv-save-sweep 1.4s linear infinite; }
         .cal-card.is-saving .sv-save-ind.is-saving { visibility: hidden; }
         @media (prefers-reduced-motion: reduce) {
