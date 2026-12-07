@@ -37873,3 +37873,7 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Result:** the draw on the live test client about 745 ms before, about 90 ms after (new function tried in the page by hand). Offline, 126 cards with 6 notes each: one choice 1.1 ms before, 0.3 ms after.
 - **Test:** `test/review-strip-light-choice-browser.js` (new, offline, 8 checks).
 - **Open:** the strip is still chosen 16 times in one draw; choosing it once per draw would take the rest. Number 784 is taken by the Sheet repaint change in the same thread (separate MR).
+
+## 786. [2026-12-07 UTC, OPEN, follow-up of MR 229 (thread "Replace HubSpot with the Leads page")] Leads Clients tab: two small review points left after round 2
+- **Months with us for a past client** counts up to the client row's last edit, which moves on any change, so it can read long. Fix when a real end date exists (offboarding), or show nothing for past clients.
+- **The `clients` action does not read the leads_clients_v1 switch on the server**, so any key with Leads access (admins today) can read the list while the switch is off. Accepted for now: Leads is admin-only and the page hides it.
