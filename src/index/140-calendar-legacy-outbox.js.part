@@ -2510,9 +2510,18 @@ import {
             }
             throw error;
         }
-        const current = _prodComments.find(nativeId, commentId);
+        /* A note sent a moment ago is shown under the id the page gave it until the thread
+           re-reads; its saved row carries that id as native_comment_id. Mark done on it was
+           refused with comment_cas_required (live check 7 Dec), so it is found by that id too. */
+        let current = _prodComments.find(nativeId, commentId);
+        if (!current && commentId && typeof _prodComments.rows === 'function') {
+            const sent = (_prodComments.rows(nativeId) || []).filter(row => row
+                && String(row.native_comment_id || '') === String(commentId));
+            if (sent.length === 1) current = sent[0];
+        }
         const currentComponent = String(current && current.component || '').trim();
-        if (!current || String(current.id || '') !== String(commentId || '')
+        if (!current || (String(current.id || '') !== String(commentId || '')
+                && String(current.native_comment_id || '') !== String(commentId || ''))
             || (currentComponent && currentComponent !== component)
             || String(current.parent_id || '').trim()
             || !Number.isInteger(Number(current.version)) || Number(current.version) < 1

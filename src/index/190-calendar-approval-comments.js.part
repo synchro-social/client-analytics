@@ -4319,10 +4319,24 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const overall = computeOverallStatus(preview);
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
-        if (!wrap) return;
-        wrap.setAttribute('data-val', overall);
-        const lbl = wrap.querySelector('.cal-fld-status-label');
-        if (lbl) lbl.textContent = _calStatusLabel(overall);
+        if (wrap) {
+            wrap.setAttribute('data-val', overall);
+            const lbl = wrap.querySelector('.cal-fld-status-label');
+            if (lbl) lbl.textContent = _calStatusLabel(overall);
+        }
+        /* The part's own pill too (live check 7 Dec: the overall label was shown at once, but the Video
+           pill still read Tweaks Needed for about 4 s, until the save landed). Only the visible pill
+           changes; data-val stays the stored status, and a failed save puts both back through
+           _calUpdateCardStatusDisplay. */
+        const subWrap = document.querySelector(`.cal-fld-substatus-wrap[data-substatus-pid="${sel}"][data-substatus-comp="${comp}"]`);
+        const trigger = subWrap && subWrap.querySelector('.cal-fld-substatus-trigger');
+        if (trigger) {
+            const shown = _calPillDisplayStatus(preview, comp, _calNormStatus(nextSub));
+            Array.from(trigger.classList).forEach(cls => { if (cls.startsWith('cal-fld-status-')) trigger.classList.remove(cls); });
+            trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
+            const labelEl = trigger.querySelector('.cal-fld-substatus-label');
+            if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(preview, comp, shown);
+        }
     }
     function _calUpdateCardStatusDisplay(pid) {
         const post = calState.posts.find(p => p.id === pid);

@@ -226,6 +226,7 @@ function makeLifecycleHarness(options) {
       find: (deliverableId, id) => deliverableId === 'deliverable-1' && String(id) === String(current.id)
         ? Object.assign({}, current) : null,
       adopt: () => { order.push('adopt'); },
+      rows: deliverableId => deliverableId === 'deliverable-1' ? [Object.assign({}, current)] : [],
     },
     _prodProjectCanonicalCardComments: async () => { order.push('project'); return true; },
     _writeUiPersistCanonicalCommentProjection: async (...args) => { persisted.push(args); },
@@ -500,6 +501,26 @@ function makeProjectionHarness(surface) {
     assert.strictEqual(h.writes.length, 1, 'the settled re-read wrote more than once');
     assert.strictEqual(h.readOptions.length, 2, 'the re-ask did not read the thread again');
   }
+  {
+    // A note sent a moment ago is still known on screen by the id the page gave it; its saved
+    // row carries that id as native_comment_id (live check 7 Dec). Mark done finds it by that id.
+    const h = makeLifecycleHarness({
+      reads: [{ row: comment(2, '2026-08-05T10:02:00.000Z', { native_comment_id: 'c_local_1' }) }],
+    });
+    const receipt = await h.ctx._writeUiResolveCardComment('calendar', h.post, 'video', { id: 'c_local_1' });
+    assert(receipt && receipt.ok, 'a just-sent note could not be marked done by its page id');
+    assert.strictEqual(h.writes.length, 1);
+    assert.strictEqual(h.writes[0].comment.id, String(comment(2, '2026-08-05T10:02:00.000Z').id));
+  }
+  {
+    const h = makeLifecycleHarness({ reads: [{ row: comment(2, '2026-08-05T10:02:00.000Z') }] });
+    await assert.rejects(
+      () => h.ctx._writeUiResolveCardComment('calendar', h.post, 'video', { id: 'c_unknown' }),
+      error => error && error.code === 'comment_cas_required',
+    );
+    assert.strictEqual(h.writes.length, 0);
+  }
+  console.log('  ok  a just-sent note is found by its page id; an unknown id still refuses');
   console.log('  ok  a card swapped by a board refresh mid-read is re-asked up to three times, then written or refused');
   for (const surface of ['calendar', 'sxr']) {
     const h = makeLifecycleHarness({

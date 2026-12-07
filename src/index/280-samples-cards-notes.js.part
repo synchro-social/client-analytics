@@ -281,7 +281,15 @@ import {
             else { tag.hidden = true; tag.textContent = ''; }
         }
         const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
-        if (card) { card.classList.toggle('is-saving', state === 'saving'); card.classList.toggle('is-error', state === 'error'); }
+        if (card) {
+            card.classList.toggle('is-saving', state === 'saving'); card.classList.toggle('is-error', state === 'error');
+            /* The line round the card turns green for a moment when the save lands (owner, 7 Dec),
+               then fades; a new save or an error takes over at once. */
+            if (card._svSavedTimer) { clearTimeout(card._svSavedTimer); card._svSavedTimer = null; }
+            const landed = state === 'saved' || state === 'syncing';
+            card.classList.toggle('is-saved', landed);
+            if (landed) card._svSavedTimer = setTimeout(() => { card._svSavedTimer = null; card.classList.remove('is-saved'); }, 1600);
+        }
     }
 
     /* Promote a blank card → a real minted row: rewrite EVERY attribute referencing
