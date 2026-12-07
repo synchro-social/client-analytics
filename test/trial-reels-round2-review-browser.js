@@ -910,6 +910,13 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-card .cal-trial-tag')).length; i++) await sleep(150);
         ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: the Sheet says "Trial reel" on an all-approved trial card (${JSON.stringify(got)})`);
         await shot(t, `label-sheet-${label}-${th}${only ? '-only' : ''}`);
+        if (w > 600) {
+          await t.page.hover('#calView .cal-card .cal-trial-tag'); await sleep(250);
+          const hv = await t.page.evaluate(() => { const h = document.querySelector('.trl-hover'); return h ? h.textContent : ''; });
+          ok(only ? /Trial only.*not go to the feed/.test(hv) : /Trial reel.*goes to the feed/.test(hv), `${label} ${th}: hovering the Sheet tag explains it (${hv.slice(0, 90)})`);
+          await shot(t, `hover-sheet-${th}${only ? '-only' : ''}`);
+          await t.page.mouse.move(5, 5);
+        }
         await t.page.evaluate(() => { const p = (calState.posts || []).find(x => x.id === 'rs1'); if (p && p.scheduled_date) { calState.monthCursor = p.scheduled_date.slice(0, 8) + '01'; calState.weekCursor = _calIsoMondayOf(p.scheduled_date); } onCalViewChange('month'); });
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-month-pill .cal-trial-tag')).length; i++) await sleep(150);
         ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Month says "Trial reel" (${JSON.stringify(got)})`);
@@ -918,6 +925,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
         for (let i = 0; i < 40 && !(got = await texts('#calView .cal-week-card .cal-trial-tag')).length; i++) await sleep(150);
         ok(got.includes(only ? 'Trial only' : 'Trial reel'), `${label} ${th}: Week says "Trial reel" (${JSON.stringify(got)})`);
         await shot(t, `label-week-${label}-${th}${only ? '-only' : ''}`);
+        if (w > 600) { await t.page.hover('#calView .cal-week-card .cal-trial-tag'); await sleep(250); await shot(t, `hover-week-${th}${only ? '-only' : ''}`); await t.page.mouse.move(5, 5); }
         ok(!t.errors.length, `${label} ${th} label: no page errors (${t.errors.join(' | ')})`);
         await t.ctx.close();
       }

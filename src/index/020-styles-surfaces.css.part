@@ -2108,6 +2108,32 @@
         .cal-trial-tag { flex: none; align-self: center; min-height: 0; min-width: 0; display: inline-flex; align-items: center; margin-left: 4px; border: 0; border-radius: 4px; padding: 1px 6px;
             font: inherit; font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap; cursor: pointer;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
+        /* The one Trial menu (Sidney, 7 Dec 2026): a small button by Notes, the same corners as the status bars. */
+        .trl-menu-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px 0 8px; border: 1px solid var(--border-subtle, var(--border)); border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+        .trl-menu-btn svg { width: 13px; height: 13px; flex: none; }
+        .trl-menu-btn svg:last-child { width: 10px; height: 10px; color: var(--text-muted); }
+        .trl-menu-btn.on { color: var(--sv-slot-video-fg); border-color: color-mix(in srgb, var(--sv-slot-video-fg) 45%, transparent); }
+        .trl-menu-btn:hover, .trl-menu-btn[aria-expanded="true"] { color: var(--text-primary); }
+        .trl-menu-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        .trl-mm .cal-fld-status-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; text-align: left; white-space: normal; }
+        .trl-mm .trl-sbtn-t { text-transform: none; letter-spacing: 0; }
+        .trl-mm .trl-sbtn-why { display: block; font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
+        .trl-mm .trl-mm-sw { flex-direction: row; align-items: center; gap: 8px; }
+        .trl-mm .trl-mm-sw .trl-sbtn-t { flex: 1 1 auto; }
+        .trl-mm .trl-mm-state { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+        .trl-mm .trl-sw { position: relative; display: inline-block; flex: none; width: 24px; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--text-secondary) 45%, transparent); }
+        .trl-mm .trl-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .12s; }
+        .trl-mm .trl-sw.on { background: var(--sv-slot-video-fg); }
+        .trl-mm .trl-sw.on::after { left: 12px; }
+        .trl-mm .trl-mm-opt { position: relative; padding-left: 28px; }
+        .trl-mm .trl-mm-opt::before { content: ""; position: absolute; left: 8px; top: 13px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--text-muted); box-sizing: border-box; }
+        .trl-mm .trl-mm-opt.is-on::before { border-color: var(--sv-slot-video-fg); background: radial-gradient(circle, var(--sv-slot-video-fg) 0 3px, transparent 3.5px); }
+        .trl-mm .trl-mm-opt.is-on .trl-sbtn-t { color: var(--text-primary); }
+        /* The client's hover card for the Trial reel and Trial only tags. */
+        .trl-hover { position: fixed; z-index: 10050; width: 250px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); box-shadow: 0 8px 24px rgba(0,0,0,.22); display: flex; flex-direction: column; gap: 4px; pointer-events: none; font-size: 12px; line-height: 1.45; }
+        .trl-hover b { font-size: 12px; letter-spacing: .01em; }
+        .trl-hover span { color: var(--text-secondary); }
+        .trl-hover em { font-style: normal; font-weight: 700; color: var(--text-primary); }
         /* Month and Week, the client's link: over the picture's top corner, so the card is no taller. */
         .cal-trial-tag-ov { position: absolute; top: 5px; left: 5px; z-index: 3; margin: 0; padding: 0 5px; font-size: 9px; line-height: 15px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }

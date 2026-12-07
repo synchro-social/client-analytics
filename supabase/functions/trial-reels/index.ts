@@ -315,13 +315,15 @@ function begun<T>(p: Promise<T>): Promise<T> {
    v1 or null, 21.5) reads exactly as before. Nothing writes rules = 'v2' until step 2 decides it. */
 const isV2 = (sw: JsonMap | null | undefined) => !!sw && sw.rules === "v2";
 function shapeFor(versions: Version[], o: { client: boolean; link: string; card: JsonMap; sw: JsonMap | null | undefined; startOn?: boolean }): JsonMap {
-  if (!isV2(o.sw)) return readShape(versions, { client: o.client, mainLink: o.link, cardStatus: o.card.video_status, card: o.card }) as JsonMap;
+  if (!isV2(o.sw)) return { ...(readShape(versions, { client: o.client, mainLink: o.link, cardStatus: o.card.video_status, card: o.card }) as JsonMap), trial_only: o.sw?.trial_only === true };
   const base = readShape(versions, { client: o.client, mainLink: o.link, cardStatus: null, card: o.card });
   const cardLetter = clean(o.sw!.card_letter, 1) || null;
   const out = V2.readShapeV2(base, versions, { client: o.client, cardLetter, card: v2Card(o.card), mainLink: o.link }) as JsonMap;
   // Step 4 (#2648): the page's notes-only check reads the server's own answer, so a card with scheduled_at set and its
   // status not yet Scheduled offers the client no Ask for a change and no "Not this one".
   out.scheduled = V2.isScheduled(o.sw, o.card) as unknown as boolean;
+  // Trial only (Sidney, 7 Dec 2026): the trial is tested as trial reels and never goes to the feed. The client sees the tag.
+  out.trial_only = o.sw!.trial_only === true;
   if (!o.client) {
     // The strip (step 4): the Schedule and Start gate with its one reason, when it was scheduled from the strip,
     // whether the trial ended without a winner, and whether Start trial is switched on for this client (16.5).
@@ -963,6 +965,23 @@ Deno.serve(async (req: Request) => {
       outcome = "ok";
       announce(client, postId);
       return json({ ok: true, enabled });
+    }
+
+    // Where the trial goes (Sidney, 7 Dec 2026): to the feed (a winner is picked) or "trial only" (never posted to the feed).
+    // A marker for the team and the client: it moves no status. Needs the trial_only column; without it the write is refused.
+    if (action === "feed_set") {
+      await assertSwitchStaff(supabase, req, principal);
+      if (!sw || sw.enabled !== true) throw new Refusal(409, "trial_reels_off");
+      const trialOnly = body.trial_only === true;
+      const { error } = await supabase.from("trial_reel_cards").update({ trial_only: trialOnly, updated_at: now, updated_by: principal.actor }).eq("client", client).eq("post_id", postId);
+      if (error) throw new Refusal(500, "write_failed");
+      await supabase.from("calendar_post_events").insert({
+        client, post_id: postId, ts: now, actor: principal.actor, role: principal.role, action: trialOnly ? "trial_only_on" : "trial_only_off",
+        component: "video", source: FN, payload: null,
+      });
+      outcome = "ok";
+      announce(client, postId);
+      return json({ ok: true, trial_only: trialOnly });
     }
 
     // A read of a card whose switch is off is an answer, not a refusal: Production asks on every video sub-issue of a
