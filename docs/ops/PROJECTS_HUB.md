@@ -1,6 +1,6 @@
 # Projects Hub
 
-The Projects section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not in the Kasper tab; files in `hub/`, shared with the Ads section, see [ADS_HUB.md](ADS_HUB.md)) that shows the owner's ongoing projects and what is happening on each. The page is deliberately short: only the big picture projects are listed, as one row each (name, status, who it waits on, due date, one Next step line). Everything else sits behind a click or in a collapsed Minor section. The page is written once and draws whatever rows exist, so a new project, a new status word or a new labelled field needs no code change.
+The Projects section of the Hub, an admin-only page of its own at `syncview.synchrosocial.com/hub` (not in the Kasper tab; files in `hub/`, shared with the Ads section, see [ADS_HUB.md](ADS_HUB.md)) that shows the owner's ongoing projects and what is happening on each. The page is a tree (7 Dec 2026, see "Tree page" below): projects, then sub-projects, then side things, then details, top to bottom by priority. The page is written once and draws whatever rows exist, so a new project or a new labelled field needs no code change.
 
 ## Tables (migration `20261124170000_projects_hub.sql`)
 
@@ -45,3 +45,15 @@ insert into projects_hub_tasks (project_id, title, due_date) values ('<project i
 ## Progress view (29 Nov 2026)
 
 The Projects page now opens with four boxes (open, overdue, quiet for a week, finished in 30 days), a "Waiting on" row of people with counts, a "Latest news" card of the newest updates across projects, and a collapsed Finished section so done projects can be found again.
+
+## Tree page (7 Dec 2026, migration `20261207030000_projects_hub_tree.sql`)
+
+This replaces the Big picture list, the four boxes, the filters, the Waiting on row, Latest news and the Minor section. The page shows no status, overdue, waiting, importance, priority or date label. Those columns stay in the tables and the agent may keep filling them; the page ignores them.
+
+- **Shape:** one self-linking table. `parent_id` (new, null = top level) points at the project a row sits under, to any depth. Depth is what makes a row a project, sub-project, side thing or detail; there is no level column. `notes` (new, free text) is shown when a node is opened.
+- **Priority is order:** among siblings the page sorts by `sort_order`, lowest first, so 10 is above 20. Leave gaps (10, 20, 30) so one row can be slotted in without renumbering. Equal numbers fall back to the name.
+- **Opening a node:** the arrow shows what sits under it; the name opens its details: `summary`, the `Next step` detail, `notes`, `link` (https only), any other `details` keys, its open tasks and its latest three updates. Dates and statuses are not shown there either.
+- **Finished:** a row whose `status` is done, completed, complete, closed or shipped, or whose `done_at` is set, leaves the tree and goes to a collapsed Finished list at the bottom. Open children of a finished row stay in the tree as top level rows.
+- **Never breaks:** a row whose parent is missing, archived or finished is shown at the top level; a loop of parents is cut at the first row met. Archive a row (`archived = true`) to hide it.
+- **Writing it:** `insert ... (name, parent_id, sort_order, summary, notes, details, link)`; set `source_id` as before so the sync can match rows. Moving a row is one update of `parent_id` and `sort_order`.
+- Rows that exist today have no parent, so the page starts as a flat list in `sort_order` until the agent files them under each other.

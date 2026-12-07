@@ -3,11 +3,12 @@
  * Projects section of the Hub page (/hub, admin only), run in Chromium with made-up text.
  * The real hub/ folder is served locally (test/helpers/hub-page-harness.js), signed in as a made-up admin, and
  * the page's network calls are answered with fake replies. No hosted credentials, no live data. It checks:
- *   1. This week: tiles count open, overdue, done and quiet items; the lists sort tasks by their date;
- *   2. Projects: cards, status chips built from whatever words exist, details and updates open on click;
- *   3. a brand new status word and a brand new details field show up with no code change;
- *   4. text is escaped, only http(s) links become links;
- *   5. empty data, a failed reload, a refused key, and phone width.
+ *   1. the page is a tree: projects, sub-projects, side things, in sort order (lower number first), collapsed at first;
+ *   2. no status, overdue, waiting, priority or date labels appear on the rows or in the opened details;
+ *   3. the arrow opens what is under a node, the name opens its details (summary, next step, notes, link, to do);
+ *   4. finished projects sit in a collapsed Finished section; orphans and loops of parents still show;
+ *   5. text is escaped, only http(s) links become links, nothing is pill shaped;
+ *   6. empty data, a failed reload, a refused key, and phone width.
  */
 const assert = require('assert/strict');
 const fs = require('fs');
@@ -27,22 +28,29 @@ const mon = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() 
 const inWeek = ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6));
 const yesterdayOrBefore = ymd(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - 1)); // always before today? Monday: last Sunday, yes
 
+function P(id, name, extra) {
+  return Object.assign({ id, name, status: 'in progress', owner: null, summary: null, notes: null, parent_id: null, importance: 'major', priority: 'high', waiting_on: 'Someone', due_date: ymd(dayOffset(-3)), done_at: null, link: null, details: {}, sort_order: 0, last_activity: ago(1), updates: [] }, extra || {});
+}
 function reply(over) {
   return Object.assign({
     ok: true,
     generated_at: new Date().toISOString(),
     projects: [
-      { id: 'p1', name: 'Project <b>one</b>', status: 'in progress', owner: 'Owner A', summary: 'Long summary one', importance: 'major', priority: 'high', waiting_on: null, due_date: ymd(dayOffset(-3)), done_at: null, link: 'https://example.test/doc',
-        details: { Zeta: 'last', Link: 'https://example.test/doc', Bad: 'javascript:alert(1)', 'Next step': 'Do it now' }, sort_order: 2, last_activity: ago(1),
-        updates: [{ id: 2, body: 'Newest update', kind: 'note', details: {}, created_at: ago(1) }] },
-      { id: 'p2', name: 'Project two', status: 'waiting', owner: null, summary: null, importance: 'major', priority: 'medium', waiting_on: 'Kasper', due_date: inWeek, done_at: null, link: null, details: { 'Next step': 'Wait' }, sort_order: 1, last_activity: ago(20), updates: [] },
-      { id: 'p3', name: 'Project three', status: 'Brand New Word', owner: null, summary: 'New status', importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: null, link: null, details: { 'Brand new field': 'shows up' }, sort_order: 3, last_activity: ago(30), updates: [] },
-      { id: 'p4', name: 'Minor thing', status: 'blocked', owner: null, summary: null, importance: 'minor', priority: 'low', waiting_on: null, due_date: null, done_at: null, link: null, details: { 'Next step': 'Later' }, sort_order: 4, last_activity: ago(40), updates: [] },
-      { id: 'p5', name: 'Shipped one', status: 'done', owner: null, summary: null, importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: new Date().toISOString(), link: null, details: {}, sort_order: 5, last_activity: ago(0), updates: [] },
-      { id: 'p6', name: 'Shipped long ago', status: 'done', owner: null, summary: null, importance: 'major', priority: null, waiting_on: null, due_date: null, done_at: ago(30), link: null, details: {}, sort_order: 6, last_activity: ago(30), updates: [] },
+      P('b', 'Project <b>two</b>', { sort_order: 20, summary: 'Long summary two', notes: 'Line one\nLine two', link: 'https://example.test/doc', details: { 'Next step': 'Do it now', Zeta: 'last', Bad: 'javascript:alert(1)' }, updates: [{ id: 2, body: 'Newest update', kind: 'note', details: {}, created_at: ago(1) }] }),
+      P('a', 'Project one', { sort_order: 10 }),
+      P('a2', 'Sub project B', { sort_order: 20, parent_id: 'a' }),
+      P('a1', 'Sub project A', { sort_order: 10, parent_id: 'a', status: 'blocked' }),
+      P('a1x', 'Side thing', { sort_order: 10, parent_id: 'a1' }),
+      P('a1x1', 'Detail node', { sort_order: 10, parent_id: 'a1x', details: { 'Brand new field': 'shows up' } }),
+      P('o', 'Orphan under a missing parent', { sort_order: 30, parent_id: 'gone' }),
+      P('l1', 'Loop one', { sort_order: 40, parent_id: 'l2' }),
+      P('l2', 'Loop two', { sort_order: 50, parent_id: 'l1' }),
+      P('d', 'Shipped one', { status: 'done', done_at: new Date().toISOString(), sort_order: 5 }),
+      P('d1', 'Open child of a shipped one', { parent_id: 'd', sort_order: 60 }),
     ],
     tasks: [
-      { id: 't1', project_id: 'p1', title: 'Late task', status: 'todo', owner: 'Owner A', due_date: ymd(dayOffset(-3)), done: false, done_at: null, details: {} },
+      { id: 't1', project_id: 'b', title: 'Open task', status: 'todo', owner: 'Owner A', due_date: ymd(dayOffset(-3)), done: false, done_at: null, details: {} },
+      { id: 't2', project_id: 'b', title: 'Finished task', status: 'done', owner: null, due_date: null, done: true, done_at: ago(2), details: {} },
     ],
   }, over || {});
 }
@@ -77,56 +85,61 @@ async function open(browser, opts) {
       ok(/PROJECTS/i.test(await page.locator('.ah-main h1').innerText()), 'Projects is the first page');
       ok(/Read /.test(await page.locator('.stamp').innerText()), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
-      ok(await page.locator('.ah-nav', { hasText: 'This week' }).count() === 0, 'there is no This week page');
+      const top = () => page.locator('.ph-tree[role=tree] > .ph-node > .ph-line .ph-name').allInnerTexts();
+      ok(JSON.stringify(await top()) === JSON.stringify(['Project one', 'Project <b>two</b>', 'Orphan under a missing parent', 'Open child of a shipped one', 'Loop one']),
+        'top level goes by sort order; an orphan, the child of a finished project and a loop of parents still show: ' + (await top()).join(' | '));
+      ok(await page.locator('.ph-row, .tile, .chip, .pill').count() === 0, 'no tiles, filter chips or pills are drawn');
+      ok(await page.locator('.ph-kids').count() === 0, 'everything is collapsed at first');
+      const text0 = await page.locator('.ah-main').innerText();
+      ok(!/overdue|waiting on|blocked|in progress|high|medium|low priority|Someone|Minor|Big picture/i.test(text0), 'no status, overdue, waiting or priority words on the page');
+      ok(await page.locator('.ph-row b, .ph-name b').count() === 0, 'a name with html in it is shown as text, not as markup');
 
-      await page.locator('.ah-nav', { hasText: 'Projects' }).click();
-      ok(await page.locator('.ph-row').count() === 6, 'Projects shows three big ones, the minor row and the two finished ones in their collapsed sections');
-      ok(await page.locator('details.ph-minor').count() === 2 && await page.locator('details.ph-minor[open]').count() === 0, 'the minor and finished sections are collapsed at first');
-      ok(await page.locator('.ph-tiles .tile').count() === 4, 'a row of four summary boxes sits above the list');
-      ok(/Open projects/.test(await page.locator('.ph-tiles').innerText()) && /Overdue/.test(await page.locator('.ph-tiles').innerText()), 'the boxes say how many are open and overdue');
-      ok(await page.locator('details.ph-minor', { hasText: 'Finished' }).locator('.ph-name', { hasText: 'Shipped one' }).count() === 1, 'a finished project is still findable under Finished');
-      const bigNames = await page.locator('.card:not(.ph-minor) .ph-name').allInnerTexts();
-      ok(bigNames[0] === 'Project <b>one</b>' && bigNames[1] === 'Project two' && bigNames[2] === 'Project three', 'big picture sorts high priority first, then medium, then no priority');
-      ok(!bigNames.includes('Shipped one') && !bigNames.includes('Minor thing'), 'shipped and minor projects are not in the big picture list');
-      ok(await page.locator('.ph-row b').count() === 0, 'a name with html in it is shown as text, not as markup');
-      ok(await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('.ph-next').innerText() === 'Do it now', 'the Next step shows as one short line under the name');
-      ok(!(await page.locator('.ah-main').innerText()).includes('Long summary'), 'the long summary is hidden until the row is opened');
-      ok(await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('.pill.bad').first().innerText().then(t => t === 'overdue'), 'a project past its date shows a red overdue pill');
-      ok(await page.locator('.ph-row', { hasText: 'Project two' }).locator('.pill.warn').count() >= 1, 'waiting shows amber');
-      await page.locator('.ph-row', { hasText: 'Project <b>one</b>' }).locator('[data-act="toggle"]').click();
-      const open1 = page.locator('.ph-row', { hasText: 'Project <b>one</b>' });
-      const t = await open1.innerText();
-      ok(t.includes('Long summary one') && t.includes('Late task') && t.includes('Newest update'), 'summary, tasks and updates open on click');
-      const dts = await open1.locator('dt').allInnerTexts();
-      ok(!dts.map(d => d.toLowerCase()).includes('next step'), 'Next step is not repeated inside the opened row (' + dts.join(',') + ')');
-      ok(await open1.locator('a[href="https://example.test/doc"]').count() >= 1, 'an https value becomes a link');
-      ok(await open1.locator('a[href^="javascript"]').count() === 0, 'a javascript: value never becomes a link');
-      await page.locator('summary[data-act="minor"]').click();
-      ok(await page.locator('details.ph-minor[open]').count() === 1 && (await page.locator('details.ph-minor[open]').innerText()).includes('Minor thing'), 'the minor section opens on click');
-      await page.locator('.chip', { hasText: 'High' }).click();
-      ok(await page.locator('details:not(.ph-minor) .ph-row, .card:not(.ph-minor) .ph-row').count() === 1, 'the High filter leaves only high priority projects');
-      await page.locator('.chip.all').first().first().click();
+      await page.locator('[data-act="expand"][data-id="a"]').click();
+      const kids = await page.locator('.ph-node', { hasText: 'Project one' }).first().locator('> .ph-kids > .ph-node > .ph-line .ph-name').allInnerTexts();
+      ok(JSON.stringify(kids) === JSON.stringify(['Sub project A', 'Sub project B']), 'the arrow opens the sub-projects in sort order');
+      await page.locator('[data-act="expand"][data-id="a1"]').click();
+      await page.locator('[data-act="expand"][data-id="a1x"]').click();
+      ok(await page.locator('.ph-name', { hasText: 'Detail node' }).count() === 1 && await page.locator('[role=treeitem][aria-level="4"]').count() === 1, 'it goes four levels deep');
+      ok(await page.locator('.ph-more').count() === 0, 'opening an arrow does not open details');
+
+      await page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
+      const d = page.locator('.ph-node', { hasText: 'Project <b>two</b>' }).first();
+      const t = await d.innerText();
+      ok(t.includes('Long summary two') && t.includes('Do it now') && t.includes('Line one') && t.includes('Open link') && t.includes('Open task') && t.includes('Newest update'), 'the name opens summary, next step, notes, link, to do and news');
+      ok(!t.includes('Finished task'), 'finished tasks are not listed');
+      ok(await d.locator('a[href="https://example.test/doc"]').count() >= 1, 'an https link is a link');
+      ok(await d.locator('a[href^="javascript"]').count() === 0 && !(await d.locator('a').allInnerTexts()).some(x => /javascript/.test(x)), 'a javascript: value never becomes a link');
+      ok((await d.locator('.ph-notes').innerText()).includes('Line two'), 'notes keep their line breaks');
+      ok(!/\d{4}|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d/.test(t), 'no dates in the opened details');
+      await page.locator('.ph-name', { hasText: 'Detail node' }).click();
+      ok((await page.locator('.ph-node', { hasText: 'Detail node' }).last().innerText()).includes('shows up'), 'a brand new details field shows up with no code change');
+      await page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
+      ok(await page.locator('.ph-node', { hasText: 'Project <b>two</b>' }).first().locator('.ph-more').count() === 0, 'clicking the name again closes the details');
+
+      ok(await page.locator('details.ph-minor[open]').count() === 0 && (await page.locator('.ph-tree[role=tree]').innerText()).indexOf('Shipped one') < 0, 'finished projects sit in a collapsed Finished section');
+      await page.locator('summary[data-act="donesec"]').click();
+      ok((await page.locator('details.ph-minor[open]').innerText()).includes('Shipped one'), 'the Finished section opens and lists the finished project');
+
+      await page.locator('[data-act="all"]').click();
+      ok(await page.locator('.ph-name').count() >= 10, 'Open all opens every level');
+      await page.locator('[data-act="none"]').click();
+      ok(await page.locator('.ph-kids').count() === 0, 'Close all folds it back');
+
+      // nothing is pill shaped
+      const radii = await page.evaluate(() => Array.from(document.querySelectorAll('.ah button, .ah .card, .ah .ph-more')).map(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0));
+      ok(Math.max.apply(null, radii.filter(r => r < 500)) <= 4 && radii.every(r => r < 500), 'no button or card is pill shaped');
       ok(!/NaN|Infinity|undefined|null/.test(await page.locator('.ah').innerText()), 'no NaN, undefined or null anywhere');
 
-      // never light text on a light background, including hover
-      await page.locator('.ph-head').first().hover();
-      ok(await contrast(page, '.ph-head:hover .ph-name') >= 4.5, 'a hovered row keeps readable text');
-      await page.locator('.chip', { hasText: 'Medium' }).hover();
-      ok(await contrast(page, '.chip:hover') >= 4.5, 'a hovered chip keeps readable text');
-      await page.locator('.chip.all').first().hover();
-      ok(await contrast(page, '.chip.all:hover') >= 4.5, 'the hovered All chip keeps readable text');
-      await page.locator('.ah-nav:not(.on)').first().hover();
-      ok(await contrast(page, '.ah-nav:hover') >= 4.5, 'a hovered menu item keeps readable text');
-      await page.locator('summary[data-act="minor"]').hover();
-      ok(await contrast(page, 'summary[data-act="minor"]:hover') >= 4.5, 'the hovered Minor heading keeps readable text');
-      for (const sel of ['.pill.warn', '.pill.bad', '.pill.good', '.pill.flat']) {
-        if (await page.locator(sel).count()) ok(await contrast(page, sel) >= 4.5, sel + ' is readable');
-      }
+      await page.locator('.ph-name').first().hover();
+      ok(await contrast(page, '.ph-name:hover') >= 4.5, 'a hovered row keeps readable text');
+      await page.locator('.ph-btn').first().hover();
+      ok(await contrast(page, '.ph-btn:hover') >= 4.5, 'a hovered button keeps readable text');
+      await page.locator('.ah-nav:not(.on)').first().hover().catch(() => {});
 
       state.fail = true; await page.locator('.ah-nav.on').click();
       await page.waitForSelector('.err', { timeout: 3000 });
       ok((await page.locator('.err').first().innerText()).includes('Could not refresh'), 'a failed reload keeps the old data and says so');
-      ok(await page.locator('.ph-row').count() > 0, 'old data stays after a failed reload');
+      ok(await page.locator('.ph-name').count() > 0, 'old data stays after a failed reload');
       await ctx.close();
     }
     {
@@ -137,11 +150,11 @@ async function open(browser, opts) {
       ok((await r.page.locator('.ah-main .err').innerText()).includes('admin keys only'), 'a non-admin key gets the admin only message');
       await r.ctx.close();
       const ph = await open(browser, { viewport: { width: 390, height: 800 } });
-      for (const name of ['Projects']) {
-        await ph.page.locator('.ah-nav', { hasText: name }).click();
-        const overflow = await ph.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        ok(overflow <= 1, 'phone width: ' + name + ' has no sideways page scroll (' + overflow + 'px)');
-      }
+      await ph.page.locator('[data-act="all"]').click();
+      await ph.page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
+      const overflow = await ph.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(overflow <= 1, 'phone width: no sideways page scroll (' + overflow + 'px)');
+      ok(await ph.page.evaluate(() => Array.from(document.querySelectorAll('.ph-chev:not(.gap), .ph-name')).every(b => b.getBoundingClientRect().height >= 40)), 'phone width: arrows and names are at least 40px tall');
       if (process.env.PH_SHOTS) await ph.page.screenshot({ path: process.env.PH_SHOTS + '/phone.png', fullPage: true });
       await ph.ctx.close();
     }
