@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * TRIAL REELS ON THE STAFF CARD: THE OWNER'S POLISH ROUND (session Trialpolish, 2026-10-27), in a real browser, fully
  * offline. The owner, from the live test client card: every trial action felt slow; "dropped" must not be a pill; a
@@ -142,7 +144,7 @@ const SHOTS = process.env.TRIAL_POLISH_SHOTS || '';
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const clear = c => rgba(c)[3] === 0;
     const vis = n => n && n.offsetParent;
-    const sw = [...document.querySelectorAll('.cal-link-post .trl-sw-slot')].find(vis);
+    const sw = [...document.querySelectorAll('.cal-link-post .trl-menu-btn')].find(vis);
     let op = 1; for (let n = sw; n && n !== document.body; n = n.parentElement) op *= Number(getComputedStyle(n).opacity);
     const field = sw && sw.closest('.cal-link-field');
     const drop = [...document.querySelectorAll('.trl-v .sv-dropped-note')].find(vis);
@@ -207,9 +209,7 @@ const SHOTS = process.env.TRIAL_POLISH_SHOTS || '';
         let L0 = await looks(page);
         ok(L0.sw && L0.sw.op >= 0.99, `${tag}: the off switch is not dimmed (opacity ${L0.sw && L0.sw.op})`);
         ok(L0.sw && L0.sw.clearSw, `${tag}: the off switch sits in no box (${L0.sw && L0.sw.bg})`);
-        let hv = await hoverDiff(page, '.cal-link-post .trl-sw-slot', '.trl-sw');
-        ok(hv.before && hv.before.bg === hv.after.bg && hv.before.border === hv.after.border && hv.before.inner !== hv.after.inner,
-          `${tag}: a hover on the switch changes only the switch (${JSON.stringify(hv.before && [hv.before.bg, hv.after.bg])})`);
+        let hv;
         const b0 = L0.btns;
         ok(b0.length >= 2 && b0.every(b => /rgba\(0, 0, 0, 0\)|transparent/.test(b.bg) && b.border === '0px'), `${tag}: the row buttons (Thumbnail, Video) have no box and no divider: ${JSON.stringify(b0.map(b => b.bg + ' ' + b.border))}`);
         ok(b0.every(b => b.w >= TODAY_BTN[label].w && b.h >= TODAY_BTN[label].h && b.h >= b.rowH - 1), `${tag}: and keep today's full-height target: ${JSON.stringify(b0.map(b => b.w + 'x' + b.h))}`);
@@ -217,7 +217,7 @@ const SHOTS = process.env.TRIAL_POLISH_SHOTS || '';
         ok(hv.before && hv.before.bg === hv.after.bg && hv.before.border === hv.after.border && hv.before.inner !== hv.after.inner,
           `${tag}: a hover on a row button changes only its icon (${JSON.stringify(hv.before && [hv.before.inner, hv.after.inner])})`);
         await shot(page, 'polish-off-' + label + '-' + theme);
-        await page.click('.cal-link-post .trl-sw-slot');
+        await tglMenu(page);
         let ms = await until(page, () => { const f = document.querySelector('.cal-link-post.trl-main'); const l = document.querySelector('.trl-list'); return !!(f && l && l.querySelector('.trl-add .trl-paste')); });
         ok(ms <= FAST, `${tag}: switch on: the row is on and its list open, with the paste row for the next version, in ${ms} ms (server answers after ${DELAY} ms)`);
         ok(!T.calls.some(c => c.action === 'switch_set') || T.calls.filter(c => c.action === 'switch_set').length === 1, `${tag}: one switch_set`);
@@ -313,21 +313,21 @@ const SHOTS = process.env.TRIAL_POLISH_SHOTS || '';
         await sleep(200);
         // ---- switch off at once; a refused switch goes back ----
         T.refuse = 'switch_set';
-        await page.click('.cal-link-post .trl-sw-slot.on');
+        await tglMenu(page);
         // With versions on the card it asks first (Trialeyes E19, 2026-10-29); Cancel keeps it on, Turn off goes at once.
         await sleep(150);
         const asked = await page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active') ? document.getElementById('confirmMsg').textContent : '');
         ok(/versions? (is|are) kept and come back if you turn it on again/.test(asked), `${tag}: switching off with versions asks first ("${asked}")`);
         await page.click('#confirmOverlay button:not(#confirmYes)');
         await sleep(200);
-        ok(!!(await page.$('.cal-link-post.trl-main .trl-sw-slot.on')) && T.enabled, `${tag}: Cancel keeps trial reels on`);
-        await page.click('.cal-link-post .trl-sw-slot.on');
+        ok(!!(await page.$('.cal-link-post .trl-menu-btn.on')) && T.enabled, `${tag}: Cancel keeps trial reels on`);
+        await tglMenu(page);
         await sleep(150);
         await page.click('#confirmYes');
-        ms = await until(page, () => !document.querySelector('.cal-link-post.trl-main') && !!document.querySelector('.cal-link-post .trl-sw-slot[aria-checked="false"]'));
+        ms = await until(page, () => !document.querySelector('.cal-link-post.trl-main') && !!document.querySelector('.cal-link-post .trl-menu-btn:not(.on)'));
         ok(ms <= FAST, `${tag}: switch off shows in ${ms} ms`);
         await sleep(DELAY + 500);
-        ok(!!(await page.$('.cal-link-post.trl-main .trl-sw-slot.on')) && T.enabled && /Trial reels did not save/.test(await notices(page)), `${tag}: a refused switch-off puts the trial row back and says so`);
+        ok(!!(await page.$('.cal-link-post .trl-menu-btn.on')) && T.enabled && /Trial reels did not save/.test(await notices(page)), `${tag}: a refused switch-off puts the trial row back and says so`);
         if (label === 'phone' && theme === 'light') {
           // The same for an image-folder link as the thumbnail (125 live cards).
           await page.close();

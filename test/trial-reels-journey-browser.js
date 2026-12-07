@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * TRIAL REELS, THE WHOLE JOURNEY OF ONE CARD, in real browsers, fully offline. Session Probe, 2026-10-27 (the
  * independent check of the Trials build; plan docs/features/TRIAL_REELS_PLAN.md).
@@ -417,7 +419,7 @@ const DID = 'del_vid_1';
   try {
     // ============ 1. switch off for this client: today's everywhere, nothing writes ============
     let page = await openCal();
-    ok(!(await page.$('.trl-sw-slot, .trl-main, .trl-list')), '1 switch off: the staff card is today\'s (no trial control)');
+    ok(!(await page.$('.trl-menu-btn, .trl-main, .trl-list')), '1 switch off: the staff card is today\'s (no trial control)');
     const todayNoLinkH = await heightOf(page);
     await page.close();
     // Today's height of the same card WITH a video link: the baseline for a trial card (its row is a link row).
@@ -443,7 +445,7 @@ const DID = 'del_vid_1';
     W.flagClients = TEST_SLUGS.slice();
     page = await openCal();
     let c0 = W.calls.length;
-    await page.click('.cal-link-post .trl-sw-slot');
+    await tglMenu(page);
     await sleep(1200);
     ok(W.sw && W.sw.enabled === true && W.ledger.some(r => r.action === 'trial_on'), '2 the card\'s switch: on, with a "trial_on" ledger row');
     let txt = await rowText(page);
@@ -681,13 +683,13 @@ const DID = 'del_vid_1';
 
     // ============ 10. switch the card off; a client the page switch does not list ============
     page = await openCal();
-    await page.click('.cal-link-post .trl-sw-slot.on');
+    await tglMenu(page);
     await sleep(300);
     // With versions on the card it asks first (Trialeyes E19, 2026-10-29); nothing is sent before the answer.
     ok(W.sw.enabled === true && await page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active')), '10 the card\'s switch off asks first, and sends nothing yet');
     await page.click('#confirmYes');
     await sleep(1200);
-    ok(W.sw.enabled === false && !(await page.$('.trl-main, .trl-list')) && !!(await page.$('.cal-link-post .trl-sw-slot[aria-checked="false"]')), '10 the card\'s switch off: today\'s row plus the faint switch');
+    ok(W.sw.enabled === false && !(await page.$('.trl-main, .trl-list')) && !!(await page.$('.cal-link-post .trl-menu-btn:not(.on)')), '10 the card\'s switch off: today\'s row plus the faint switch');
     ok(vid.file_url === LINK('E') && card.asset_url === LINK('E'), '10 and the card keeps the winner\'s one link');
     await page.close();
     const w10 = W.writes.length;
@@ -706,7 +708,7 @@ const DID = 'del_vid_1';
     }
     noWritesSince(w10, '10 switch off or client not listed');
     page = await openCal();
-    ok(!(await page.$('.trl-sw-slot, .trl-main, .trl-list')), '10 client not listed: the staff card is today\'s');
+    ok(!(await page.$('.trl-menu-btn, .trl-main, .trl-list')), '10 client not listed: the staff card is today\'s');
     const c10 = W.calls.length;
     await page.close();
     ok(W.calls.slice(c10).every(c => c.action === 'list' || c.action === 'read'), '10 the page sends no trial write for a client not listed');

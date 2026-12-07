@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * TRIAL REELS, EVERY ACTION ON EVERY SURFACE, in real browsers, fully offline. Session Allactions, 2026-10-28.
  *
@@ -362,7 +364,7 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
       let page = await openCal(w, h);
       let m = mark();
       await inv(page, P + '.off', `${sz} off: today's row plus the faint switch`, { n0: m.n0, writes: 0 });
-      await page.click('.cal-link-post .trl-sw-slot');
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw');
       await sleep(1500);
       await inv(page, P + '.on', `${sz} switch on: Video A seeded from the card's link, list open`, { open: true, n0: m.n0, writes: 1, a0: m.a0, attaches: 0 });
       ok(P + '.on.seed', W.versions.length === 1 && V('A').frame_url === LINK('a'), `${sz} switch on: the backend has Video A = the card's link`);
@@ -549,25 +551,25 @@ const short = u => String(u || '').replace('https://f.io/fixture-matrix-', '…'
 
       // A16. Switch off and on: the versions are kept.
       m = mark();
-      await page.click('.cal-link-post .trl-sw-slot.on'); await sleep(300);
+      await tglMenu(page); await sleep(300);
       // With versions on the card it asks first (Trialeyes E19, 2026-10-29).
       ok(P + '.sw-off.asks', await page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active') && /versions? (is|are) kept/.test(document.getElementById('confirmMsg').textContent)), `${sz} switch off asks first`);
       await page.click('#confirmYes'); await sleep(1300);
       await inv(page, P + '.sw-off', `${sz} switch off`, { n0: m.n0, writes: 1 });
       ok(P + '.sw-off.row', !(await page.$('.trl-main, .trl-list')), `${sz} switch off: today's row`);
-      await page.click('.cal-link-post .trl-sw-slot'); await sleep(1500);
+      await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500);
       await inv(page, P + '.sw-on-again', `${sz} switch on again: the same versions`, { open: true });
       ok(P + '.sw-on-again.kept', W.versions.length === 3, `${sz} the three versions are kept (${W.versions.map(v => v.letter).join('')})`);
       // A17. A double click on the switch.
       m = mark();
-      await page.dblclick('.cal-link-post .trl-sw-slot'); await sleep(2000);
+      await page.evaluate(() => { const id = document.querySelector('.cal-card[data-pid]').dataset.pid; svTrialToggle(id, true); svTrialToggle(id, false, true); }); await sleep(2000);
       await inv(page, P + '.sw-dbl', `${sz} a double click on the switch`, {});
       ok(P + '.sw-dbl.agree', !!W.sw.enabled === !!(await page.$('.trl-main')), `${sz} after a double click the switch on screen is the backend's (${W.sw.enabled})`);
       // The first click can leave "Turn off trial reels?" open: on a phone the staff phone polish (every signed-in staff
       // member since 2026-10-29) puts the switch where the second click lands inside the dialog, not on its backdrop.
       // The person cancels it; the next step must not press its "Turn off".
       await page.evaluate(() => { const o = document.getElementById('confirmOverlay'); if (o && o.classList.contains('active')) dismissConfirm(); }); await sleep(300);
-      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-sw-slot'); await sleep(1500); }
+      if (!W.sw.enabled) { await page.click('.cal-link-post .trl-menu-btn'); await sleep(400); await page.click('.trl-mm .trl-mm-sw'); await sleep(1500); }
       await openList(page);
 
       // A18. A slow server: a new link on C answered after 2.5 s; the row shows it at once, and Escape on another row

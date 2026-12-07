@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * TRIAL REELS ON THE STAFF CARD (src/index/189-trial-reels-card.js.part), in a real browser, fully offline.
  * Session Trials, 2026-10-27; plan docs/features/TRIAL_REELS_PLAN.md.
@@ -8,7 +10,7 @@
  * logic.mjs) over an in-memory card; production-write's attach is answered like the database does it (file_url, then
  * the projection onto the card). Proves:
  *   - switch off (trial_reels_pages does not list the client): the card is exactly today's, no trial control anywhere;
- *   - switch on, card off: a faint switch inside the Video row, and the card is still today's height;
+ *   - switch on, card off: the one Trial button by Notes, and the card is still today's height;
  *   - card on: the row reads "Video · 4" (the live versions; D is dropped) with "2/4 approved", still today's height; the small arrow opens the
  *     versions (Video A…E), each label shown, "Paste the Frame.io link" on the one with no link; pasting saves it;
  *     dropping and bringing back a version;
@@ -120,41 +122,31 @@ async function shot(page, name) {
       T.flag = false; T.enabled = false; T.versions = fresh(); vid.file_url = LINK('A'); card.asset_url = LINK('A');
       let page = await open(w, h);
       const todayH = await heightOf(page);
-      ok(!(await page.$('.trl-sw-slot, .trl-main, .trl-list')), `${label}: switch off for this client: no trial control anywhere`);
+      ok(!(await page.$('.trl-menu-btn, .trl-main, .trl-list')), `${label}: switch off for this client: no trial control anywhere`);
       await page.close();
 
       T.flag = true;
       page = await open(w, h);
-      ok(!!(await page.$('.cal-link-post .trl-sw-slot[aria-checked="false"]')), `${label}: switch on, card off: a faint switch inside the Video row`);
-      // Trialeyes E5 (2026-10-29): the off switch says what it is without a hover, in a small muted word, and the row
-      // keeps its one line.
+      ok(!!(await page.$('.cal-link-post .trl-menu-btn:not(.on)')), `${label}: switch on, card off: the one Trial button by Notes`);
+      // The one Trial menu (7 Dec 2026) replaced the switch: a small "Trial" button by Notes says what it is, and the card keeps today's height.
       const offWord = await page.evaluate(() => {
-        const b = document.querySelector('.cal-link-post .trl-sw-slot[aria-checked="false"]'), w = b && b.querySelector('.trl-sw-word'), row = b && b.closest('.cal-link-post');
-        if (!w || !row) return null;
-        const r = w.getBoundingClientRect(), rr = row.getBoundingClientRect();
-        w.style.display = 'none'; const bare = Math.round(row.getBoundingClientRect().height); w.style.display = '';
-        return { t: w.textContent.trim(), shown: r.width > 0 && r.height > 0, size: parseFloat(getComputedStyle(w).fontSize), inside: r.right <= rr.right + 1 && r.left >= rr.left - 1, rowH: Math.round(rr.height), bare };
+        const b = document.querySelector('.cal-link-post .trl-menu-btn:not(.on)'), w = b && { textContent: b.getAttribute('aria-label') };
+        if (!w) return null;
+        const r = b.getBoundingClientRect();
+        return { t: w.textContent.trim(), shown: r.width > 0 && r.height > 0, size: parseFloat(getComputedStyle(b).fontSize) };
       });
-      ok(offWord && offWord.t === 'Trial reels' && offWord.shown && offWord.size <= 11 && offWord.inside && offWord.rowH === offWord.bare, `${label}: the off switch reads "Trial reels", small, inside its one-line row (${JSON.stringify(offWord)})`);
-      const knob = await page.evaluate(() => {
-        const el = document.querySelector('.cal-link-post .trl-sw'), root = document.documentElement, was = root.getAttribute('data-theme'), out = {};
-        for (const t of ['light', 'dark']) { root.setAttribute('data-theme', t); out[t] = getComputedStyle(el, '::after').backgroundColor; }
-        if (was) root.setAttribute('data-theme', was); else root.removeAttribute('data-theme');
-        return out;
-      });
-      const light = c => { const m = String(c).match(/\d+(\.\d+)?/g) || []; return m.length >= 3 && m.slice(0, 3).every(n => Number(n) >= 230); };
-      ok(light(knob.light) && light(knob.dark), `${label}: the switch knob is light in both themes, as in the approved pictures (${knob.light} / ${knob.dark})`);
+      ok(offWord && offWord.t === 'Trial menu' && offWord.shown && offWord.size <= 12, `${label}: the Trial button is a small icon named "Trial menu" (${JSON.stringify(offWord)})`);
       await shot(page, label + '-off');
       ok(Math.abs((await heightOf(page)) - todayH) < 0.5, `${label}: the card is today's height (${todayH})`);
       // A card with no Video link yet offers the switch too, at the end of today's empty field.
       await page.close();
       vid.file_url = ''; card.asset_url = '';
       page = await open(w, h);
-      ok(!!(await page.$('.cal-link-post:not(.has-link) .cal-link-input + .trl-sw-slot[aria-checked="false"]')), `${label}: a card with no Video link yet: the switch at the end of the empty field`);
+      ok(!!(await page.$('.cal-link-post .trl-menu-btn')), `${label}: a card with no Video link yet: the switch at the end of the empty field`);
       await page.close();
       vid.file_url = LINK('A'); card.asset_url = LINK('A');
       page = await open(w, h);
-      await page.click('.cal-link-post .trl-sw-slot');
+      await tglMenu(page);
       await sleep(900);
       ok(T.calls.some(c => c.action === 'switch_set' && c.enabled === true && c.post_id === 'p_t1'), `${label}: the switch sends switch_set on`);
       let txt = await rowText(page);

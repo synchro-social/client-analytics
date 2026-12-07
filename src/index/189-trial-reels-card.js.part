@@ -797,9 +797,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     /* The old Trial reels switch is gone from the Video row (Sidney, 7 Dec 2026): turning trial reels on or off, where the
-       trial goes, Set all, Make and the strip's actions are all in the one Trial menu (svTrialMainMenu, 189). Kept as a
-       function the Sheet still calls. */
-    function svTrialSwitchHtml(pid, post) { return ''; }
+       trial goes, Set all, Make and the strip's actions are all in the one Trial menu (svTrialMainMenu, 189). Its button
+       takes the switch's place at the end of the Video row, so the card is no taller. */
+    function svTrialSwitchHtml(pid, post) { return svTrialMenuBtnHtml(post); }
     /* The whole Video row for a card whose switch is on; null otherwise (the caller draws today's row). */
     function svTrialVideoRowHtml(pid, v, post, parts) {
         if (!_trlStaffOn(post)) return null;
@@ -859,6 +859,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             + (tiny.trophy ? '<button type="button" class="trl-state-ico" aria-label="Trial over: pick the winner" title="Trial over: pick the winner" onclick="svTrialOpen(\'' + p + '\',true)">' + TRL_TROPHY + '</button>' : '')
             + (v2tabs && sel && _trlPartWord(sel, 'video') === 'Tweaks Needed' && sel.frame_url ? '<button type="button" class="trl-newcut" title="The new cut of Version ' + selL + ' is at the same link" onclick="event.stopPropagation();svTrialNewCut(\'' + p + '\',\'' + selL + '\')">New cut ready</button>' : '')
             + '<span class="trl-fill" aria-hidden="true"></span>'
+            // Item 7: a trial card keeps working for everyone; only the listed staff reach the menu that turns it off.
+            + (won ? '' : svTrialMenuBtnHtml(post))
             // Item 7: a trial card keeps working for everyone; only the listed staff may switch it off.
             + (v2bar ? (_trlVersionsItems(post, shape).length ? '<button type="button" class="trl-chev trl-vmenu" aria-haspopup="menu" aria-label="Versions: drop a version or bring one back" title="Versions" onclick="event.stopPropagation();svTrialVersionsMenu(event,\'' + p + '\',this)">' + TRL_CHEV + '</button>' : '')
                 : won ? '' : '<button type="button" class="trl-chev" aria-expanded="' + open + '" aria-label="' + (open ? 'Hide the versions' : 'Show the versions') + '" title="' + (open ? 'Hide the versions' : 'Show the versions') + '" onclick="svTrialOpen(\'' + p + '\')">' + TRL_CHEV + '</button>')
@@ -1036,7 +1038,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_trlTabPress) { _trlDressLater.add(pid); return; }
         const post = _trlPost(pid);
         if (!post) return;
-        try { _trmRepaint(pid); } catch (e) {}   // the Trial button by Notes gives way to the strip once the tabs show
         const shape = _trlShape(post), sel = _trlTabsSel(post, shape);
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"]').forEach(card => {
             // Never rebuilt under someone typing in the selected version's caption (step 3): the next draw after it.
@@ -1376,7 +1377,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }, TRQ_TTL_MS);
     }
     function svTrialMakeHtml(p) {
-        if (!_trmOn(p)) { const b = svTrialMenuBtnHtml(p); return b ? '<span class="trm" data-trm="' + _calEscAttr(p.id) + '">' + b + '</span>' : ''; }
+        if (!_trmOn(p)) return '';
         const pid = _calEscAttr(p.id);
         const d = _trm[p.id] || {};
         _trqAsk(p.id);
@@ -1394,13 +1395,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 pick = '<div class="trm-failrow"><span class="trm-failtxt"><b>Failed:</b> ' + _calEsc(row.error || 'Something went wrong.') + ' <b>Tell Sidney.</b></span><button type="button" class="trm-retry" onclick="svTrialMakeRetry(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + ' title="Ask for the same trial reels again">Try again</button></div>';
             }
         } else {
-            slot = svTrialMenuBtnHtml(p);
+            slot = '';
             if (d.open) {
                 const v = d.versions || 3;
                 pick = '<div class="trm-pick"><span class="trm-seg-l">How many versions?</span><span class="trm-seg" role="group" aria-label="How many versions">' + [2, 3, 4, 5, 6].map(k => '<button type="button" class="trm-segb' + (k === v ? ' on' : '') + '" aria-pressed="' + (k === v) + '" onclick="svTrialMakeSet(\'' + pid + '\',' + k + ')">' + k + '</button>').join('') + '</span><button type="button" class="trm-go" onclick="svTrialMakeSend(\'' + pid + '\')"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>Make</button></div>';
             }
         }
-        if (row) slot = svTrialMenuBtnHtml(p) + slot;
         return '<span class="trm" data-trm="' + pid + '">' + slot + pick + '</span>';
     }
     function _trmRepaint(pid) {
@@ -1491,8 +1491,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // A v2 trial card's strip is the entry; the button is for every other card.
         if (shape && shape.enabled && shape.rules === 'v2' && _trlTabsOn(post, shape)) return '';
         const on = !!(shape && shape.enabled);
-        return '<button type="button" class="trl-menu-btn' + (on ? ' on' : '') + '" aria-haspopup="menu" aria-expanded="false" aria-label="Trial menu" title="Trial reels: ' + (on ? 'on' : 'off') + '"'
-            + ' onclick="event.stopPropagation();svTrialMainMenu(event,\'' + _calEscAttr(post.id) + '\',this)">' + TRM_ICON + '<span>Trial</span>' + TRL_CHEV + '</button>';
+        return '<button type="button" class="trl-menu-btn' + (on ? ' on' : '') + '" aria-haspopup="menu" aria-expanded="false" aria-label="Trial menu" title="Trial menu (trial reels: ' + (on ? 'on' : 'off') + ')"'
+            + ' onclick="event.stopPropagation();svTrialMainMenu(event,\'' + _calEscAttr(post.id) + '\',this)">' + TRM_ICON + TRL_CHEV + '</button>';
     }
     function svTrialMainMenu(event, pid, btn) {
         if (event) { event.stopPropagation(); event.preventDefault(); }
@@ -1505,7 +1505,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const only = !!(shape && shape.trial_only === true);
         const st = _trlStripActs[pid];
         const p = _calEscAttr(pid);
-        const item = (cls, attrs, title, sub) => '<button type="button" class="cal-fld-status-item ' + cls + '"' + attrs + '><span class="trl-sbtn-t">' + _calEsc(title) + '</span>' + (sub ? '<span class="trl-sbtn-why">' + _calEsc(sub) + '</span>' : '') + '</button>';
+        const item = (cls, attrs, title, sub) => '<button type="button" class="cal-fld-status-item ' + cls + '"' + attrs + '><span class="trl-sbtn-t">' + _calEsc(title) + '</span>' + (sub ? '<span class="trl-mm-sub">' + _calEsc(sub) + '</span>' : '') + '</button>';
         let html = _calStatusMenuTitleHtml('Trial');
         html += '<button type="button" role="menuitemcheckbox" aria-checked="' + on + '" class="cal-fld-status-item trl-mm-sw" onclick="svTrialMenuToggle(\'' + p + '\',' + (!on) + ',this)">'
             + '<span class="trl-sbtn-t">Trial reels</span><span class="trl-mm-state">' + (on ? 'On' : 'Off') + '</span><i class="trl-sw' + (on ? ' on' : '') + '"></i></button>';
@@ -1515,7 +1515,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + item('trl-mm-opt' + (only ? ' is-on' : ''), ' role="menuitemradio" aria-checked="' + only + '" onclick="svTrialFeedSet(\'' + p + '\',true)"', 'Trial only', 'Tested as trial reels. It never goes to the feed.');
         }
         const acts = v2 && st ? st.acts : [];
-        if (v2 && _trlSetAllOn[pid]) html += _calStatusMenuTitleHtml('Versions') + item('', ' role="menuitem" onclick="svTrialSetAllMenu(event,\'' + p + '\',this)"', 'Set all versions to…', 'One status on every version at once');
+        if (v2 && _trlSetAllOn[pid]) html += _calStatusMenuTitleHtml('Versions') + item('', ' role="menuitem" onclick="svTrialMenuSetAll(event,\'' + p + '\')"', 'Set all versions to…', 'One status on every version at once');
         if (acts.length) {
             if (st && st.line) html += '<div class="trl-strip-note" data-tone="' + _calEscAttr(st.tone) + '">' + _calEsc(st.line) + '</div>';
             html += _calStatusMenuTitleHtml('Trial steps') + acts.map((a, i) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
@@ -1544,6 +1544,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         return svTrialToggle(pid, on, false, trig);
     }
+    function svTrialMenuSetAll(event, pid) { const trig = _calOpenStatusMenu && _calOpenStatusMenu.triggerEl; return svTrialSetAllMenu(event, pid, trig); }
     function svTrialMenuMake(pid) { _calCloseStatusMenu(); const d = _trm[pid] = _trm[pid] || {}; d.open = true; _trmRepaint(pid); }
     // Where the trial goes: the feed (a winner is picked) or trial only. A marker; the function writes it and says so.
     async function svTrialFeedSet(pid, trialOnly) {
@@ -3361,7 +3362,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialNotesPick, svTrialOffPick, svTrialOpen, svTrialPartMenu, svTrialPartPick, svTrialPencil,
         svTrialPick, svTrialPickV2, svTrialStatusMenu, svTrialStatusPick, svTrialStripAct, svTrialStripMenu,
         svTrialTab, svTrialThumbEdit, svTrialToggle, svTrialUnsavedRetry, svTrialVersionsMenu,
-        svTrialVersionsPick, svTrialMainMenu, svTrialMenuToggle, svTrialMenuMake, svTrialFeedSet
+        svTrialVersionsPick, svTrialMainMenu, svTrialMenuToggle, svTrialMenuMake, svTrialMenuSetAll, svTrialFeedSet
     });
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
