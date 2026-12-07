@@ -601,25 +601,48 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             ? { video, graphics }
             : null;
     }
+    /* One failed read of the flag must not refuse a save (owner, 7 Dec 2026: Kasper's review presses failed on the first
+       try with authority_unavailable and saved on the second). So a failed read is retried once, and if that fails too the
+       last good answer from the past 30 minutes may be used by a SAVE (not by the link-slot seal). That is safe because the gateway re-reads the same flag on the
+       server and refuses any write it does not allow: the browser copy only picks the route. Older than 30 minutes, or
+       never read, still answers null (fail closed). */
+    let _writeUiAuthorityLastGood = null;
+    let _writeUiAuthorityLastGoodAt = 0;
+    const WRITE_UI_AUTHORITY_STALE_MS = 30 * 60 * 1000;
+    function _writeUiRecentAuthority() {
+        return _writeUiAuthorityLastGood && Date.now() - _writeUiAuthorityLastGoodAt < WRITE_UI_AUTHORITY_STALE_MS
+            ? _writeUiAuthorityLastGood : null;
+    }
+    async function _writeUiReadAuthorityOnce() {
+        const resp = await fetch(WRITE_UI_AUTHORITY_URL, {
+            cache: 'no-store',
+            headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
+        });
+        if (!resp.ok) throw new Error('authority_http_' + resp.status);
+        const rows = await resp.json();
+        if (!Array.isArray(rows) || rows.length !== 1) throw new Error('authority_row_count');
+        const value = _writeUiNormalizeAuthority(rows[0] && rows[0].value);
+        if (!value) throw new Error('authority_malformed');
+        return value;
+    }
     async function _writeUiRefreshAuthority() {
         if (_writeUiAuthorityPromise) return _writeUiAuthorityPromise;
         _writeUiAuthorityPromise = (async () => {
             try {
-                const resp = await fetch(WRITE_UI_AUTHORITY_URL, {
-                    cache: 'no-store',
-                    headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
-                });
-                if (!resp.ok) throw new Error('authority_http_' + resp.status);
-                const rows = await resp.json();
-                if (!Array.isArray(rows) || rows.length !== 1) throw new Error('authority_row_count');
-                const value = _writeUiNormalizeAuthority(rows[0] && rows[0].value);
-                if (!value) throw new Error('authority_malformed');
-                _writeUiAuthorityLive = value;
-                _writeUiAuthorityReadAt = Date.now();
-                return value;
-            } catch (e) {
-                // Last-known-good is render-diagnostic only. Writes and cache
-                // hydration require this call's live result and never guess.
+                let value = null;
+                for (let i = 0; i < 2 && !value; i++) {
+                    try { value = await _writeUiReadAuthorityOnce(); }
+                    catch (e) { if (i === 0) await new Promise(r => setTimeout(r, 250)); }
+                }
+                if (value) {
+                    _writeUiAuthorityLive = value;
+                    _writeUiAuthorityReadAt = Date.now();
+                    _writeUiAuthorityLastGood = value;
+                    _writeUiAuthorityLastGoodAt = Date.now();
+                    return value;
+                }
+                // Last-known-good is render-diagnostic only. This call's own answer stays "unreadable": the link-slot seal
+                // and cache hydration keep failing closed. Only a save may use _writeUiRecentAuthority() below.
                 _writeUiAuthorityLive = null;
                 _writeUiAuthorityReadAt = 0;
                 return null;
@@ -786,6 +809,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         return _writeUiRerouteUseGatewayFailClosed(clientSlug);
     }
     async function _writeUiClassifyTargetless(surface, component, meta) {
+        // Strict on purpose: this path has no gateway behind it to catch a stale answer, so it never uses the recent copy.
         const authority = await _writeUiRefreshAuthority();
         const team = _writeUiTeam(component);
         if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
@@ -3298,7 +3322,7 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             requireResumeOwner();
             const requestId = String(intent.requestId || _writeUiIntentId(intent.surface, intent.operation, [Date.now()]));
             const sourceEditedAt = _writeUiSourceTime(intent.sourceEditedAt);
-            const authority = await _writeUiRefreshAuthority();
+            const authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             requireResumeOwner();
             if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
             if (!_writeUiHasCredential()) throw _writeUiGatewayError(401, 'credentials_required');

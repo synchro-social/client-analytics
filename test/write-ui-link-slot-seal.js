@@ -53,7 +53,7 @@ const sandbox = new Function('fetchRef', `
   const fetch = (...args) => fetchRef.impl(...args);
   ${src.slice(start, end)}
   return { _writeUiAuthoritySnapshot, _writeUiRefreshAuthority, _writeUiTeam,
-           _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice };
+           _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice, _writeUiRecentAuthority };
 `)({ get impl() { return fetchImpl; } });
 
 const ui = sandbox;
@@ -114,6 +114,20 @@ const LIVE = { video: 'linear', graphics: 'syncview' };
     'the live gate fails CLOSED when authority cannot be read, and names that reason');
   ok(ui._writeUiLinkSlotSealed('video') === false,
     'while the render gate still fails OPEN on the same unreadable flag');
+
+  /* 4b. A save must not be refused by ONE failed read (Kasper, 7 Dec 2026: first press failed, second saved). A single
+   *     failure is retried; if both fail, a save may use the last good answer from the past 30 minutes, while the seal
+   *     above stays closed. A flag never read stays unavailable. */
+  serveAuthority({ video: 'syncview', graphics: 'syncview' });
+  let reads = 0;
+  fetchImpl = async () => { reads++; if (reads === 1) throw new Error('blip'); return { ok: true, json: async () => [{ value: { video: 'syncview', graphics: 'syncview' } }] }; };
+  ok((await ui._writeUiRefreshAuthority()) !== null && reads === 2, 'one failed read is retried and the second one lands');
+  failAuthority();
+  ok((await ui._writeUiRefreshAuthority()) === null, 'two failed reads still answer unreadable to the seal (fails closed)');
+  ok(ui._writeUiRecentAuthority() && ui._writeUiRecentAuthority().video === 'syncview', 'a save may use the recent good answer');
+  const realNow = Date.now; Date.now = () => realNow() + 31 * 60 * 1000;
+  ok(ui._writeUiRecentAuthority() === null, 'a good answer older than 30 minutes is never used');
+  Date.now = realNow;
 
   /* 5. The two refusals read differently, because they ask for different
    *    things: one is permanent and explains where the work lives, the other
