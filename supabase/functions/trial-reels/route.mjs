@@ -137,6 +137,20 @@ export function captionFollows(video, current) {
   return c === "Scheduled" ? v : null;
 }
 
+/*
+ * The caption's placement on a trial card that is not scheduled, on trial or won (Dec 2026): the card's caption has no work
+ * item, so only Scheduled and Posted ever reached it, and a card whose versions were all approved still read In Progress
+ * on the client's page. It takes the least-advanced caption word over the counted versions, as the video and thumbnail
+ * placements do. `computed` is computedFor(..., "caption"); answers the status to write, or null for no change. Only a
+ * word of the approval ladder is written (never Scheduled or Posted: captionFollows owns those) and a caption already
+ * Scheduled or Posted is left alone.
+ */
+export function captionPlacement(computed, current) {
+  const w = clean(computed, 40), c = clean(current, 40);
+  if (!w || w === "Scheduled" || w === "Posted" || c === "Scheduled" || c === "Posted") return null;
+  return w === c ? null : w;
+}
+
 /* A short, stable hash of the gate's candidate URL (the deliverable's file_url, else the card's thumbnail), FNV-1a. */
 export function urlHash(url) {
   const s = clean(url, 4096);

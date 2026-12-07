@@ -37877,3 +37877,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 ## 786. [2026-12-07 UTC, OPEN, follow-up of MR 229 (thread "Replace HubSpot with the Leads page")] Leads Clients tab: two small review points left after round 2
 - **Months with us for a past client** counts up to the client row's last edit, which moves on any change, so it can read long. Fix when a real end date exists (offboarding), or show nothing for past clients.
 - **The `clients` action does not read the leads_clients_v1 switch on the server**, so any key with Leads access (admins today) can read the list while the switch is off. Accepted for now: Leads is admin-only and the page hides it.
+
+## 787. [2026-12-07 UTC, BUILT (thread "Show trial reels clearly on client view")] Trial cards: caption status never followed the versions, and the trial controls were scattered
+- **Cause:** a trial card's video and thumbnail follow its versions through their work items; the caption has none, so it only ever followed Scheduled and Posted. A card whose versions were all approved still read Caption In Progress on the client's page. Fixed in `trial-reels` (`route.mjs captionPlacement`, `captionFollowsVideo`).
+- **Client view:** a trial card now says "Trial reel" (or "Trial only") on Sheet, Month and Week, with a hover card that explains it.
+- **Staff card:** the switch, the Trial reels button, the strip menu and Set all are one Trial menu. It also sets where the trial goes: the feed, or trial only (new `trial_only` column, migration `20261207160000_trial_only_marker.sql`, `feed_set` action). Trial only is a marker; it moves no status.

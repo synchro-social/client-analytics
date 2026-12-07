@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * Trial version card, STEP 5 PART 3 (Q-T, 23.1) IN A REAL BROWSER: dropping the card's own version makes the next one the card (the Drop swap, Sidney's confirm line); switching a v2 trial off asks which version stays on the card and runs that swap. Built on the step-5 harness, on the step-4 harness: a running v2
  * trial on the staff card. Pick the winner (menu, confirm) sends swap_begin, attaches the winner's link to the video
@@ -254,7 +256,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     page = await open(w, h);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
-    await page.locator('.cal-card[data-pid="p_t1"] .trl-sw-slot.on').last().click();
+    await tglMenu(page);
     await sleep(300);
     const items = await page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim()));
     ok(items[0] === 'Keep Version A (on the card)' && items.includes('Version C'), `${label}: 23.1: switching off asks which version stays (${items.join(' | ')})`);

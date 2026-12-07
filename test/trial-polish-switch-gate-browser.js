@@ -23,7 +23,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const look = (page) => page.evaluate(() => {
     const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop();
     if (!c) return null;
-    return { sw: [...c.querySelectorAll('.trl-sw-slot')].filter((b) => b.getClientRects().length).length, row: !!c.querySelector('.trl-main'),
+    return { sw: [...c.querySelectorAll('.trl-menu-btn')].filter((b) => b.getClientRects().length).length, row: !!c.querySelector('.trl-main'),
       tabs: c.querySelectorAll('.trl-tabs .trl-tab:not(.trl-tab-add)').length, pills: c.querySelectorAll('.trl-parts .cal-fld-substatus-trigger').length };
   });
   for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -34,8 +34,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     let page = await open(w, h);
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     let v = await look(page);
-    ok(v && v.sw === 1, `${label}: a listed staff member sees the switch on an off card (${JSON.stringify(v)})`);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-sw-slot')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    ok(v && v.sw === 1, `${label}: a listed staff member sees the one Trial button on an off card (it holds the switch) (${JSON.stringify(v)})`);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await sleep(400);
+    await page.evaluate(() => { const b = document.querySelector('.trl-mm .trl-mm-sw'); if (b) b.click(); });
     await sleep(1200);
     ok(T.calls.some((c) => c.action === 'switch_set' && c.enabled === true), `${label}: and turning it on sends switch_set`);
     await page.close();
@@ -71,7 +73,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     T.refuse = (b) => (b.action === 'switch_set' ? 'switch_not_allowed' : '');
     page = await open(w, h);
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
-    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-sw-slot')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-menu-btn')].filter((x) => x.getClientRects().length).pop(); if (b) b.click(); });
+    await sleep(400);
+    await page.evaluate(() => { const b = document.querySelector('.trl-mm .trl-mm-sw'); if (b) b.click(); });
     await sleep(1500);
     const said = await page.evaluate(() => (window.__seen || []).map((x) => x.a + ' ' + x.b).join(' | '));
     ok(/not open to you yet/.test(said), `${label}: a switch_not_allowed refusal is said in words (${said.slice(0, 200)})`);

@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * Trialcheck (audit of 19 Nov 2026, docs/qa/trialcheck-2026-11-19 on branch trialcheck-audit): the staff card's
  * findings, each reproduced IN A REAL BROWSER, fully offline (test/helpers/trialcheck-lib.js; fictional data). On a v2
@@ -157,7 +159,7 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       ok(/Trial · Version B won/.test(line), `${label} 2: a fresh page load shows the winner's line (${line || 'none'})`);
       if (/Version B won/.test(line)) { await strip(page); const items = await stripItems(page); ok(items.join() === 'Clear winner', `${label} 2: and its menu offers Clear winner (${items.join()})`); await page.keyboard.press('Escape'); await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); }
       const row = await page.evaluate(() => { const c = [...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop(); const v = (s) => [...c.querySelectorAll(s)].filter((x) => x.getClientRects().length);
-        return { pencil: v('.trl-main .cal-link-edit').map((b) => b.getAttribute('aria-label') || b.title).join(), sw: v('.trl-sw-slot').length, chev: v('.trl-main .trl-chev').length, list: v('.trl-list').length, name: (v('.trl-main .trl-main-label')[0] || {}).textContent }; });
+        return { pencil: v('.trl-main .cal-link-edit').map((b) => b.getAttribute('aria-label') || b.title).join(), sw: v('.trl-menu-btn').length, chev: v('.trl-main .trl-chev').length, list: v('.trl-list').length, name: (v('.trl-main .trl-main-label')[0] || {}).textContent }; });
       ok(!/Version D/.test(row.pencil) && row.pencil === '' && row.chev === 0 && row.list === 0, `${label} 3: the won card's Video row offers no pencil for a Version D and no versions list (${JSON.stringify(row)})`);
       ok(row.sw === 0 && row.name === 'Version B', `${label} 5: the won card has no Trial reels switch; the row still reads Version B`);
       await E.done();

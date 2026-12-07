@@ -126,7 +126,7 @@ const CORS = { 'access-control-allow-origin': '*' };
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
 
-    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip carries the Set all control and nothing scrolls sideways`);
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) && !!(await page.$('.cal-card[data-pid="p_t1"] .trl-strip-menu')) && !(await page.$('.cal-card[data-pid="p_t1"] .trl-setall')), `${label}: the strip is the one Trial menu (Set all is in it) and nothing scrolls sideways`);
 
     // 1. p_t2 (a version not approved): Post it is there, greyed, with the reason.
     let r;
@@ -200,11 +200,14 @@ const CORS = { 'access-control-allow-origin': '*' };
     const page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push('setall: ' + String(e && e.message || e)));
     await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t2"] .trl-strip'), null, { timeout: 15000 }).catch(() => {});
-    ok(!!(await page.$('.cal-card[data-pid="p_t2"] .trl-strip-top .trl-setall')), 'set all: the strip shows a visible Set all control next to the Trial label');
+    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-menu'); await sleep(300);
+    ok(!!(await page.$('.trl-mm .cal-fld-status-item:has-text("Set all versions")')), 'set all: the one Trial menu holds Set all versions');
+    await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     const r = await stripRead(page, 'p_t2');
     ok(r.btns.some((b) => b.t === 'Approve all versions' && b.on), 'set all: where Schedule is greyed for an unapproved version the strip menu offers Approve all versions (' + r.btns.map((b) => b.t + (b.on ? '' : '(off)')).join(', ') + ')');
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
-    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-top .trl-setall');
+    await page.click('.cal-card[data-pid="p_t2"] .trl-strip-menu'); await sleep(300);
+    await page.click('.trl-mm .cal-fld-status-item:has-text("Set all versions")');
     await sleep(400);
     const items = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.map((n) => (n.querySelector('.trl-sbtn-t') || n).textContent.trim()));
     ok(JSON.stringify(items.slice(0, 6)) === JSON.stringify(['In Progress', 'For SMM Approval', 'Kasper Approval', 'Client Approval', 'Tweaks Needed', 'Approved']), 'set all: the menu lists every version status (' + items.join(', ') + ')');

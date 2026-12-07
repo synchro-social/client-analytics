@@ -1,4 +1,6 @@
 'use strict';
+const tglMenu = async (page) => { await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} }); await page.click('.cal-card .trl-menu-btn, .cal-card .trl-strip-menu'); await new Promise((r) => setTimeout(r, 400)); await page.click('.trl-mm .trl-mm-sw'); }; // the one Trial menu (7 Dec 2026) replaced the switch
+
 /*
  * TRIAL REELS ON A CARD THE AI EDITOR HAS NOT LOGGED (src/index/189-trial-reels-card.js.part), in a real browser,
  * fully offline. Session Trials, 2026-10-27.
@@ -102,7 +104,7 @@ const LINK = l => 'https://f.io/fixture-empty-' + l.toLowerCase();
       // As live: no version rows, and this card has no Video link yet.
       T.enabled = false; T.versions = []; T.calls = []; T.attaches = []; vid.file_url = ''; card.asset_url = '';
       let page = await open(w, h);
-      await page.click('.cal-link-post .trl-sw-slot');
+      await tglMenu(page);
       await sleep(1200);
       ok(T.calls.some(c => c.action === 'switch_set' && c.enabled === true), `${label}: the switch sends switch_set on`);
       ok(!!(await page.$('.trl-add .trl-paste')), `${label}: with no version yet, the list stands open on a place to paste the first link`);
@@ -130,7 +132,7 @@ const LINK = l => 'https://f.io/fixture-empty-' + l.toLowerCase();
       // A card that already carries a link: switched on, it starts with Video A from that link.
       T.enabled = false; T.versions = []; T.calls = []; T.attaches = []; vid.file_url = LINK('main'); card.asset_url = LINK('main');
       page = await open(w, h);
-      await page.click('.cal-link-post .trl-sw-slot');
+      await tglMenu(page);
       await sleep(1200);
       ok(T.versions.length === 1 && T.versions[0].frame_url === LINK('main'), `${label}: a card with a link starts with Video A, its link`);
       ok(/Video · 1/.test(await rowText(page)), `${label}: its row reads "Video · 1" ("${await rowText(page)}")`);

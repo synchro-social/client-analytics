@@ -17,7 +17,7 @@ export const STATUS = Object.freeze({
 });
 export const STAGES = ["smm", "kasper", "client"];
 export const TRIAL_MS = 24 * 60 * 60 * 1000;
-export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw", "kasper_ping"];
+export const ACTIONS = ["list", "read", "switch_set", "version_link_set", "version_drop", "version_restore", "version_new_cut", "version_add", "answer", "trial_start", "winner_set", "winner_undo", "version_status_set", "version_fields_set", "versions_import", "schedule", "unschedule", "swap_begin", "swap_step", "swap_putback", "swap_finish", "trial_end", "change_withdraw", "kasper_ping", "feed_set"];
 // What a client review link may do. Everything else needs a staff key.
 // change_withdraw: a client deleting their own change comment reopens that part (only their own; v2.mjs withdrawPatchV2).
 export const CLIENT_ACTIONS = ["list", "read", "answer", "change_withdraw"];
