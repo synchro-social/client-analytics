@@ -232,7 +232,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - The unscheduled posts.
   - A **Suggest a post** button. It adds a blank card they can name and fill in. It is a calendar card only; no sub-issues are made.
   - They can edit the **caption** on existing cards. Name, date, call to action, links and statuses stay locked.
-  - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)
+  - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Alfred Review, Rocio Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)
+- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board is the same page with `?board=rocio` (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
 - **What it does NOT change:**
   - The client never renames a card, never changes a status, never drags dates, and never archives, in either mode.
   - Their **Review** tab works the same either way: a card is listed only while one of its parts is at Client Approval.
@@ -790,7 +791,7 @@ Switch values below are the live values read on 2026-10-28.
 - **More menu** (the ⋯ button; it takes the name of the open section). It has three groups:
   - **Team:** Editors, Time Off.
   - **Pipeline & Admin:** Sales Intake, Hiring Process, Onboarding, Leads, Quiz Leads, Client Credentials, Clients, Save problems.
-  - **Analytics:** Ad Performance.
+  - **Analytics:** Ad Performance (parked 5 Dec 2026, code kept; the Leads page's Ads tab replaces it).
 - **Counts:** tabs show a count of what is waiting (Time Off and Onboarding show one only when it is above zero). The More button adds up the counts of the tabs inside it.
 - **`kasper_fast_boot`** (on for 3 staff members): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
 - **`kasper_urgent_ping_enabled`** (on):
@@ -850,7 +851,7 @@ Switch values below are the live values read on 2026-10-28.
 - **Save problems:** every refused or failed save that reached the server log in the last 30 days.
   - Filter by Period, Screen (Calendar, Samples, Production) and Who (client links or staff).
   - Read-only. Some surfaces do not report, so a missing row does not prove a save worked.
-- **Ad Performance:** read-only figures for the agency's own Meta prospecting ads (the ads that bring in sales calls): spend, landing page views, conversion rate, cost per booking, and iClosed bookings.
+- **Ad Performance (parked 5 Dec 2026, code kept; use the Leads page's Ads tab instead):** read-only figures for the agency's own Meta prospecting ads (the ads that bring in sales calls): spend, landing page views, conversion rate, cost per booking, and iClosed bookings.
   - It has a date-range toggle, a per-ad table, a per-lead list (with phone) and an unfinished-leads section.
   - Updated twice a day. It is not a per-client feature.
 - **Leads:** opens the Leads page (see below).
@@ -1133,7 +1134,7 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 | Kasper Onboarding | Admin in Kasper; onboarding capability (admin, SMM, creative) gates the tab. | [321-kasper-dashboard-replies.js.part](../src/index/321-kasper-dashboard-replies.js.part). Standard, AI and old submissions; the form itself is in 100. |
 | Kasper Client Credentials | Admin in Kasper; separate page admits admin and SMM. | [321-kasper-dashboard-replies.js.part](../src/index/321-kasper-dashboard-replies.js.part). Protected credentials and reveal history. |
 | Kasper Clients (client profiles) | Admin. | [323-kasper-dashboard-tail.js.part](../src/index/323-kasper-dashboard-tail.js.part). Client profiles, the source of client info; HubSpot, resources and the onboarding checklist come from [324-client-onboarding-panel.js.part](../src/index/324-client-onboarding-panel.js.part). |
-| Kasper Save problems, Ad Performance and Quiz Leads | Admin. | [321-kasper-dashboard-replies.js.part](../src/index/321-kasper-dashboard-replies.js.part). Refusal log, acquisition funnel and quiz intake. |
+| Kasper Save problems, Ad Performance (parked 5 Dec 2026; Leads Ads tab replaces it) and Quiz Leads | Admin. | [321-kasper-dashboard-replies.js.part](../src/index/321-kasper-dashboard-replies.js.part). Refusal log, acquisition funnel and quiz intake. |
 | Time Off and Kasper Time Off | Staff requests; admin manages. | [110-time-off.js.part](../src/index/110-time-off.js.part). Private leave requests, balances and decisions. |
 | Caption prompts and caption generation dialog | Staff edits prompts; generation follows Calendar scope. | [Caption and prompt controls](../src/index/180-calendar-native-post-media.js.part). Native progress and guarded prompt save; legacy fallback reads remain. |
 | Standalone onboarding viewer | Staff with onboarding capability. | [Protected full form viewer](../src/index/060-templates-filming.js.part). Full client onboarding shown in a separate browser tab (/onboarding/...). |
@@ -1537,7 +1538,7 @@ The live census (re-read 2026-10-29, read-only) has **125 workflows: 56 active a
 | <!-- atlas:n8n AWnfZXFbHFr43HuQ -->[`AWnfZXFbHFr43HuQ`](https://synchrosocial.app.n8n.cloud/workflow/AWnfZXFbHFr43HuQ) Client Ideas, publish formatted tab | POST webhook; instance timezone | Create formatted Google Sheet tab for client ideas. | Keep; pipeline publishing. |
 | <!-- atlas:n8n fqoI8XrN5hpY9SOj -->[`fqoI8XrN5hpY9SOj`](https://synchrosocial.app.n8n.cloud/workflow/fqoI8XrN5hpY9SOj) Arketa REVIVAL , daily member report to Slack | Cron `0 6 * * *`; Pacific/Honolulu | Arketa membership report into n8n report store and Slack. | Keep; external vendor report. |
 | <!-- atlas:n8n chwr81f1GG5tgKtV -->[`chwr81f1GG5tgKtV`](https://synchrosocial.app.n8n.cloud/workflow/chwr81f1GG5tgKtV) Arketa REVIVAL , report watchdog | Cron `0 8 * * *`; Pacific/Honolulu | Arketa report freshness into Slack alert. | Keep; watchdog. |
-| <!-- atlas:n8n 2Ax4c78jgI7roXzv -->[`2Ax4c78jgI7roXzv`](https://synchrosocial.app.n8n.cloud/workflow/2Ax4c78jgI7roXzv) Kasper Ad Performance, Daily Pull | Cron `0 9 * * *`; Cron `0 21 * * *`; instance timezone | Meta ads, iClosed bookings, HubSpot contacts and the n8n booking_recovery table into five Kasper performance tables. | G: possible optional move; current pull stays. |
+| <!-- atlas:n8n 2Ax4c78jgI7roXzv -->[`2Ax4c78jgI7roXzv`](https://synchrosocial.app.n8n.cloud/workflow/2Ax4c78jgI7roXzv) Kasper Ad Performance, Daily Pull | Cron `0 9 * * *`; Cron `0 21 * * *`; instance timezone | Meta ads, iClosed bookings, HubSpot contacts and the n8n booking_recovery table into five Kasper performance tables. | Switched off 5 Dec 2026 19:41 UTC (`ops/N8N_EDIT_LOG.md`); the Leads Ads tab replaces it. |
 | <!-- atlas:n8n BrJSe8zCKUccfmIq -->[`BrJSe8zCKUccfmIq`](https://synchrosocial.app.n8n.cloud/workflow/BrJSe8zCKUccfmIq) VIDEO PRODUCTION AUTOMATION | POST webhook; GET webhook; instance timezone | Video and graphic intake: Linear project and editor lookups, filming plans, manager list through `roster-read`, Video Editors and Linear Submissions Sheets, F44 receipts and Slack; the AI thumbnail branch is disabled. | H: keep large graph; production authority is native, retained Linear branches are not live-write proof. |
 | <!-- atlas:n8n t2RP7QNHrbQx52f4 -->[`t2RP7QNHrbQx52f4`](https://synchrosocial.app.n8n.cloud/workflow/t2RP7QNHrbQx52f4) Client, Onboarding Provisioning | Called by workflow; instance timezone | Drive folders, HubSpot and Slack finalizer queue. | Keep provisioning; A trims finalizer polling only. |
 | <!-- atlas:n8n ghpbQQJizAnR6p2b -->[`ghpbQQJizAnR6p2b`](https://synchrosocial.app.n8n.cloud/workflow/ghpbQQJizAnR6p2b) Normal Sales, Booking Handler | Called by workflow; instance timezone | HubSpot booking, sales emails and Telegram; no booking confirmation text since 2026-10-27. | Keep; invoked sales handler. |
