@@ -97,7 +97,7 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
     });
 
     await section('4', async () => {
-      console.log('--- 4. The link opens on Review ---');
+      console.log('--- 4. A refresh keeps the view ---');
       const t = await openClient(browser, origin, { flags: 'on', finished: true });
       await waitNew(t); await sleep(700);
       await inS(t.page, '#rsTabs [data-tab="month"]').click(); await sleep(900);
@@ -105,7 +105,9 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
       await t.page.goto(t.page.url(), { waitUntil: 'domcontentloaded' });   // opened fresh again
       await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
       await sleep(900);
-      expect(await t.page.evaluate(() => calState.view) === 'review', '4: opened fresh it is on Review, not on Month (' + await t.page.evaluate(() => calState.view) + ')');
+      // Sidney, 7 Dec 2026: a refresh keeps the view the client was on (the Notify link, tab=review, still opens on Review).
+      expect(await t.page.evaluate(() => calState.view) === 'month', '4: a refresh stays on Month (' + await t.page.evaluate(() => calState.view) + ')');
+      await t.page.evaluate(() => onCalViewChange('review')); await sleep(900);   // back to Review for the Back / Forward steps
       await waitNew(t);
       const url = t.page.url();
       await inS(t.page, '#rsTabs [data-tab="organizer"]').click(); await sleep(700);

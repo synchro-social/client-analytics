@@ -130,9 +130,11 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
   // 17 Nov polish (items 3 and 4): the card has no grid (a version is picked on its tab) and the strip's actions are in
   // the menu its one line opens; these helpers read and press them there.
   const pickRow = async (page, l) => {
-    await page.evaluate((x) => { const t = [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab:not(.trl-tab-add)')].filter((b) => b.getClientRects().length).find((b) => b.textContent.trim().replace(/Trial$/, '') === x); if (t) t.click(); }, l);
+    // The tabs sit in the Trial bar now (7 Dec 2026); a real click, as a person makes it.
+    await page.locator('.cal-card[data-pid="p_t1"] .trl-tabs .trl-tab:not(.trl-tab-add)', { hasText: new RegExp('^' + l + '(Trial)?$') }).last().click();
     await sleep(300);
   };
+
   const stripMenu = async (page) => {
     await page.evaluate(() => { try { _calCloseStatusMenu(); } catch (e) {} });
     // A scroll closes an open menu (as every house menu does), so the line is brought into view first.
