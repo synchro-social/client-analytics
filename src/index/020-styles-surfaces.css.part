@@ -1115,8 +1115,15 @@
             mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
             animation: sv-save-sweep 1.4s linear infinite; }
         .cal-card.is-saving .sv-save-ind.is-saving { visibility: hidden; }
+        /* Saved: the whole line turns green for a moment, then fades. Error ("Save failed · Retry"):
+           the whole line stays red, the same 2px, until the save is retried. */
+        @keyframes sv-save-landed { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+        .cal-card.is-saved:not(.is-saving):not(.is-error)::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--up);
+            border-radius: 14px; pointer-events: none; z-index: 12; box-sizing: border-box; animation: sv-save-landed 1.6s ease forwards; }
+        .cal-card.is-error::after { border-width: 2px; }
         @media (prefers-reduced-motion: reduce) {
             .cal-card.is-saving::after { animation: none; background: currentColor; }
+            .cal-card.is-saved:not(.is-saving):not(.is-error)::after { animation: none; }
         }
         .cal-card.is-error::after  { color: var(--dn); }
         .cal-card.is-error { border-color: var(--dn); }
