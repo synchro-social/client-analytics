@@ -2105,7 +2105,7 @@
         .trl-v .trl-lab { margin-left: auto; flex: none; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; white-space: nowrap;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         /* The client's "3 versions" beside a trial card's title on Sheet and Month (194): one of the small tags, muted. */
-        .cal-trial-tag { flex: none; display: inline-flex; align-items: center; margin-left: 4px; border: 0; border-radius: 4px; padding: 1px 6px;
+        .cal-trial-tag { flex: none; align-self: center; min-height: 0; min-width: 0; display: inline-flex; align-items: center; margin-left: 4px; border: 0; border-radius: 4px; padding: 1px 6px;
             font: inherit; font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap; cursor: pointer;
             background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         /* Month and Week, the client's link: over the picture's top corner, so the card is no taller. */
@@ -5388,6 +5388,7 @@
             html.boot-client .cal-tab-view input,
             html.boot-client .cal-tab-view textarea { font-size: 16px; max-width: 100%; box-sizing: border-box; min-height: 44px; }
             html.boot-client .cal-tab-view button { min-height: 44px; min-width: 44px; }
+            html.boot-client .cal-tab-view button.cal-trial-tag { min-height: 0; min-width: 0; }
             html.boot-client .cal-tab-view .cal-fld-name { font-size: 17px; font-weight: 700; }
             html.boot-client .cal-tab-view .cal-date-chip,
             html.boot-client .cal-tab-view .cal-link-pill-open,
