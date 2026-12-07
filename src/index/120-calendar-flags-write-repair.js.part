@@ -809,7 +809,8 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         return _writeUiRerouteUseGatewayFailClosed(clientSlug);
     }
     async function _writeUiClassifyTargetless(surface, component, meta) {
-        const authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+        // Strict on purpose: this path has no gateway behind it to catch a stale answer, so it never uses the recent copy.
+        const authority = await _writeUiRefreshAuthority();
         const team = _writeUiTeam(component);
         if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');
         if (authority[team] === 'syncview') throw _writeUiGatewayError(409, 'native_link_required');
