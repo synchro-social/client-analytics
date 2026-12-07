@@ -233,7 +233,6 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A **Suggest a post** button. It adds a blank card they can name and fill in. It is a calendar card only; no sub-issues are made.
   - They can edit the **caption** on existing cards. Name, date, call to action, links and statuses stay locked.
   - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Alfred Review, Rocio Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)
-- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board is the same page with `?board=rocio` (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
 - **What it does NOT change:**
   - The client never renames a card, never changes a status, never drags dates, and never archives, in either mode.
   - Their **Review** tab works the same either way: a card is listed only while one of its parts is at Client Approval.
@@ -801,6 +800,8 @@ Switch values below are the live values read on 2026-10-28.
 #### Kasper: Review Session
 
 **What it's for:** where Kasper reviews every part (video, thumbnail, caption, title) that is waiting at "Kasper Approval".
+
+- **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board is the same page with `?board=rocio` (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
 
 **Sections:**
 - **Urgent** (shown only when something was pinged).
