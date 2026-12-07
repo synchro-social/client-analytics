@@ -1804,6 +1804,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const me = _calCurrentAuthorId();
         return c.role === 'smm' && !!me && c.author_member_id === me;
     }
+    /* A change note from an earlier round (owner, 7 Dec 2026: Kasper's orange "Tweaks are on Frame" stayed on cards that
+       came back for a new round, because it only turns grey when the team clicks Mark done and most never do). Once the
+       part has left Tweaks Needed and is with a reviewer again, an undone change note is last round's: it reads grey,
+       like a done one, with "last round" on its label. The note, its text and its Mark done are untouched. Kasper's page only. A note still
+       on its way, a trial card (its versions keep their own rounds) and a part still in Tweaks Needed are never marked. */
+    function _rsNoteIsLastRound(post, comp, c, item, mode) {
+        if (mode !== 'kasper' || !c || !c.is_tweak || c.done || c.sending || (item && item._sxr)) return false;
+        try { if (comp === 'video' && svTrialStageWaits(post, 'kasper') !== null) return false; } catch (e) {}
+        const st = _calNormStatus((post && post[comp + '_status']) || '');
+        return ['Alfred Review', 'Kasper Approval', 'For SMM Approval', 'Client Approval', 'Approved', 'Scheduled', 'Posted'].indexOf(st) >= 0;
+    }
     function _rsThread(post, comps, mode, item) {
         const all = [];
         comps.forEach(comp => _rsComments(post, comp, mode, item).forEach(c => all.push({ c, comp })));
@@ -1834,7 +1845,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 part: comp, time: c.sending ? (R.cp ? '' : 'Sending…') : _rsWhen(c.created_at), text: String(c.body || ''),
                 change: !!c.is_tweak, done: !!c.done, aud: c.audience || '', sending: !!c.sending || !!(pending && pending.state === 'sending'), failed: !!(pending && pending.state === 'failed'), edit: c.is_tweak ? null : _rsEditOf(c.body),
                 canDelete: mode === 'client' && !c.sending && (c.canonical ? !!c.can_delete : c.role === 'client'), sx: !!(item && item._sxr),
-                frame: !!c.is_tweak && String(c.body || '').trim() === RS_FRAME_NOTE
+                frame: !!c.is_tweak && String(c.body || '').trim() === RS_FRAME_NOTE,
+                past: _rsNoteIsLastRound(post, comp, c, item, mode)
             };
         });
     }
@@ -3599,7 +3611,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const asking = t.canDelete && t.id && S.cpDel === t.id;
         const cpx = t.canDelete && t.id && !asking ? '<button class="cp-x" type="button" data-cp-del="' + _re(t.id) + '" aria-label="Delete note" title="Delete note">' + RI.x + '</button>' : '';
         const cpAsk = asking ? '<div class="cp-ask" role="group" aria-label="Delete this note?"><span>Delete this note?</span><button class="cp-yes" type="button" data-cp-yes="' + _re(t.id) + '">Delete</button><button class="cp-no" type="button" data-cp-no="1">Cancel</button></div>' : '';
-        const kind = isChg ? '<span class="cpm-k chg" title="' + (t.frame ? 'The notes for this change are in Frame.io' : t.you ? 'You asked your team to change this. They mark it done once it is fixed.' : 'A change asked on this part') + '">' + (t.frame ? 'Tweaks on Frame' : 'Change request') + '</span>' : '';
+        const kind = isChg ? '<span class="cpm-k chg" title="' + (t.frame ? 'The notes for this change are in Frame.io' : t.you ? 'You asked your team to change this. They mark it done once it is fixed.' : 'A change asked on this part') + '">' + (t.frame ? 'Tweaks on Frame' : 'Change request') + (t.past && !t.done ? ', last round' : '') + '</span>' : '';
         const done = t.done ? '<span class="cpm-k ok" title="Your team marked this change done">Done</span>' : '';
         const when = t.sending ? _rsSpinner('Sending') : '<span class="cpm-t" title="' + _re(_rsFullDate(t.at)) + '">' + _re(_rsAgo(t.at) || t.time) + '</span>';
         // Reply on a message from the team. Staff (SMM, Kasper) may also answer a team-only change request and reply inside its
@@ -3622,14 +3634,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // A follow-up is always the same kind as the message it continues, so its kind word is not repeated (owner,
         // 2026-10-24); it keeps only "Done", a late spinner and its actions, on one quiet line.
         const contMeta = cont && (done || fresh || acts || t.sending) ? '<div class="cpm-h cpm-hc">' + done + fresh + (t.sending ? when : '') + acts + '</div>' : '';
-        return '<div class="cpm' + (t.rep ? ' rep' : '') + (cont ? ' cont' : '') + (old ? ' old' : '') + (isChg ? ' chg' : '') + (isChg && t.done ? ' handled' : '') + (t.you ? ' me' : '') + (asking ? ' cp-asking' : '') + '"'
+        return '<div class="cpm' + (t.rep ? ' rep' : '') + (cont ? ' cont' : '') + (old ? ' old' : '') + (isChg ? ' chg' : '') + (isChg && (t.done || t.past) ? ' handled' : '') + (t.you ? ' me' : '') + (asking ? ' cp-asking' : '') + '"'
             + (cpx || acts ? ' data-cp-note="' + _re(t.id) + '"' : '') + (cont ? ' title="' + _re(_rsFullDate(t.at)) + '"' : '') + '>' + av + '<div class="cpm-b">' + cpx + head + contMeta + body + more
             + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : '') + cpAsk + '</div></div>';
     }
     function _rsBubble(t, old) {
         const isChg = t.change && t.part;
         const tag = t.part ? '<span class="tag">' + _rsDot(t.part) + RS_PART[t.part] + '</span>' : '';
-        const kind = isChg ? '<span class="kchg">' + (t.frame ? RI.frame + 'Tweaks on Frame' : RI.back + 'Change asked') + '</span>' : '';
+        const kind = isChg ? '<span class="kchg">' + (t.frame ? RI.frame + 'Tweaks on Frame' : RI.back + 'Change asked') + (t.past && !t.done ? ', last round' : '') + '</span>' : '';
         const role = R.mode === 'smm' && !t.you && t.role ? ' <span class="role">' + (t.role === 'client' ? 'client' : t.role === 'kasper' ? 'review' : '') + '</span>' : '';
         const vis = R.mode === 'smm' && !t.change && t.aud ? '<span class="vis' + (t.aud === 'client' ? ' cl' : '') + '">' + (t.aud === 'client' ? RI.eye + 'Client can see' : RI.lock + 'Team only') + '</span>' : '';
         const done = t.done ? '<span class="donec">' + RI.check + 'Done</span>' : '';
@@ -3642,7 +3654,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const av = t.you ? '' : '<span class="av' + (t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '">' + _re(String(t.who || '?').charAt(0).toUpperCase()) + '</span>';
         const long = !t.edit && _rsLongNote(t.text), open = long && !!(t.id && R.S.exp['note:' + t.id]);
         const more = long && t.id ? '<button class="bmore" type="button" data-more="' + _re(t.id) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show all') + '</button>' : '';
-        return '<div class="bub ' + (t.you ? 'you' : 'team') + (old ? ' old' : '') + (isChg ? ' is-chg' : '') + (isChg && t.done ? ' handled' : '') + (asking ? ' cp-asking' : '') + '"' + (cpx ? ' data-cp-note="' + _re(t.id) + '"' : '') + '>' + av + '<div class="bb">' + cpx + '<div class="bh"><b>' + (t.you ? 'You' : _re(t.who)) + role + '</b>' + tag + kind + when + '</div>' + (t.edit
+        return '<div class="bub ' + (t.you ? 'you' : 'team') + (old ? ' old' : '') + (isChg ? ' is-chg' : '') + (isChg && (t.done || t.past) ? ' handled' : '') + (asking ? ' cp-asking' : '') + '"' + (cpx ? ' data-cp-note="' + _re(t.id) + '"' : '') + '>' + av + '<div class="bb">' + cpx + '<div class="bh"><b>' + (t.you ? 'You' : _re(t.who)) + role + '</b>' + tag + kind + when + '</div>' + (t.edit
             ? '<div class="bt' + (t.sending ? ' sending' : '') + '">' + (t.you ? 'You changed' : 'Changed') + ' the caption</div><div class="diff"><div class="new">' + _re(t.edit.now) + '</div>'
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
             : '<div class="bt' + (t.sending ? ' sending' : '') + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>') + more + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : t.sending && !R.cp ? '<div role="status">' + (R.mode !== 'client' ? svBusyHtml('Sending…') : 'Sending…') + '</div>' : '') + (vis || done || del ? '<div class="bfoot">' + vis + done + del + '</div>' : '') + cpAsk + '</div></div>';

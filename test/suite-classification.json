@@ -2678,6 +2678,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-last-round-note-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people). Checks Kasper's page: an undone change note on a part that is back with a reviewer reads grey with last round on its label; a note on a part still at Tweaks Needed, and a done note, read as before.",
+      "reproduce": "node test/review-stage-last-round-note-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-kasper-sample-frame-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
