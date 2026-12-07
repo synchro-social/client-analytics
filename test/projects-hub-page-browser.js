@@ -85,22 +85,28 @@ async function open(browser, opts) {
       ok(/PROJECTS/i.test(await page.locator('.ah-main h1').innerText()), 'Projects is the first page');
       ok(/Read /.test(await page.locator('.stamp').innerText()), 'the Read stamp is shown');
       ok(errors.length === 0, 'no page errors: ' + errors.join('; '));
-      const top = () => page.locator('.ph-tree[role=tree] > .ph-node > .ph-line .ph-name').allInnerTexts();
+      const top = () => page.locator('.ph-cards > .ph-card > .ph-node > .ph-line .ph-name').allInnerTexts();
       ok(JSON.stringify(await top()) === JSON.stringify(['Project one', 'Project <b>two</b>', 'Orphan under a missing parent', 'Open child of a shipped one', 'Loop one']),
         'top level goes by sort order; an orphan, the child of a finished project and a loop of parents still show: ' + (await top()).join(' | '));
       ok(await page.locator('.ph-row, .tile, .chip, .pill').count() === 0, 'no tiles, filter chips or pills are drawn');
-      ok(await page.locator('.ph-kids').count() === 0, 'everything is collapsed at first');
+      ok(await page.locator('.ph-name', { hasText: 'Detail node' }).count() === 1 && await page.locator('.ph-more').count() === 0, 'everything is unfolded at first, with no details open');
       const text0 = await page.locator('.ah-main').innerText();
       ok(!/overdue|waiting on|blocked|in progress|high|medium|low priority|Someone|Minor|Big picture/i.test(text0), 'no status, overdue, waiting or priority words on the page');
       ok(await page.locator('.ph-row b, .ph-name b').count() === 0, 'a name with html in it is shown as text, not as markup');
 
-      await page.locator('[data-act="expand"][data-id="a"]').click();
-      const kids = await page.locator('.ph-node', { hasText: 'Project one' }).first().locator('> .ph-kids > .ph-node > .ph-line .ph-name').allInnerTexts();
-      ok(JSON.stringify(kids) === JSON.stringify(['Sub project A', 'Sub project B']), 'the arrow opens the sub-projects in sort order');
-      await page.locator('[data-act="expand"][data-id="a1"]').click();
-      await page.locator('[data-act="expand"][data-id="a1x"]').click();
-      ok(await page.locator('.ph-name', { hasText: 'Detail node' }).count() === 1 && await page.locator('[role=treeitem][aria-level="4"]').count() === 1, 'it goes four levels deep');
-      ok(await page.locator('.ph-more').count() === 0, 'opening an arrow does not open details');
+      const kids = await page.locator('.ph-card', { hasText: 'Project one' }).first().locator('> .ph-node > .ph-kids > .ph-node > .ph-line .ph-name').allInnerTexts();
+      ok(JSON.stringify(kids) === JSON.stringify(['Sub project A', 'Sub project B']), 'sub-projects hang under their project in sort order');
+      ok(await page.locator('[role=treeitem][aria-level="4"]').count() === 1, 'it goes four levels deep');
+      await page.locator('[data-act="none"]').click();
+      ok(await page.locator('.ph-kids').count() === 0 && (await top()).length === 5, 'Projects only folds every card down to its title');
+      await page.locator('[data-act="fold"][data-id="a"]').click();
+      ok(await page.locator('.ph-name', { hasText: 'Sub project A' }).count() === 1 && await page.locator('.ph-name', { hasText: 'Side thing' }).count() === 0, 'the plus on a card unfolds one level');
+      await page.locator('[data-act="all"]').click();
+      ok(await page.locator('.ph-name', { hasText: 'Detail node' }).count() === 1, 'Show all unfolds everything');
+      await page.locator('.ph-tog[data-id="a1x1"]').click();
+      ok(await page.locator('.ph-more').count() === 1, 'the plus on a row with nothing under it opens its details');
+      await page.locator('.ph-tog[data-id="a1x1"]').first().click();
+      ok(await page.locator('.ph-more').count() === 0, 'the minus closes them again');
 
       await page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
       const d = page.locator('.ph-node', { hasText: 'Project <b>two</b>' }).first();
@@ -116,17 +122,13 @@ async function open(browser, opts) {
       await page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
       ok(await page.locator('.ph-node', { hasText: 'Project <b>two</b>' }).first().locator('.ph-more').count() === 0, 'clicking the name again closes the details');
 
-      ok(await page.locator('details.ph-minor[open]').count() === 0 && (await page.locator('.ph-tree[role=tree]').innerText()).indexOf('Shipped one') < 0, 'finished projects sit in a collapsed Finished section');
+      ok(await page.locator('details.ph-minor[open]').count() === 0 && (await page.locator('.ph-cards').innerText()).indexOf('Shipped one') < 0, 'finished projects sit in a collapsed Finished section');
       await page.locator('summary[data-act="donesec"]').click();
       ok((await page.locator('details.ph-minor[open]').innerText()).includes('Shipped one'), 'the Finished section opens and lists the finished project');
 
-      await page.locator('[data-act="all"]').click();
-      ok(await page.locator('.ph-name').count() >= 10, 'Open all opens every level');
-      await page.locator('[data-act="none"]').click();
-      ok(await page.locator('.ph-kids').count() === 0, 'Close all folds it back');
 
       // nothing is pill shaped
-      const radii = await page.evaluate(() => Array.from(document.querySelectorAll('.ah button, .ah .card, .ah .ph-more')).map(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0));
+      const radii = await page.evaluate(() => Array.from(document.querySelectorAll('.ah button, .ah .card, .ah .ph-card, .ah .ph-more')).map(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0));
       ok(Math.max.apply(null, radii.filter(r => r < 500)) <= 4 && radii.every(r => r < 500), 'no button or card is pill shaped');
       ok(!/NaN|Infinity|undefined|null/.test(await page.locator('.ah').innerText()), 'no NaN, undefined or null anywhere');
 
@@ -150,11 +152,10 @@ async function open(browser, opts) {
       ok((await r.page.locator('.ah-main .err').innerText()).includes('admin keys only'), 'a non-admin key gets the admin only message');
       await r.ctx.close();
       const ph = await open(browser, { viewport: { width: 390, height: 800 } });
-      await ph.page.locator('[data-act="all"]').click();
       await ph.page.locator('.ph-name', { hasText: 'Project <b>two</b>' }).click();
       const overflow = await ph.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       ok(overflow <= 1, 'phone width: no sideways page scroll (' + overflow + 'px)');
-      ok(await ph.page.evaluate(() => Array.from(document.querySelectorAll('.ph-chev:not(.gap), .ph-name')).every(b => b.getBoundingClientRect().height >= 40)), 'phone width: arrows and names are at least 40px tall');
+      ok(await ph.page.evaluate(() => Array.from(document.querySelectorAll('.ph-tog, .ph-name')).every(b => b.getBoundingClientRect().height >= 40)), 'phone width: arrows and names are at least 40px tall');
       if (process.env.PH_SHOTS) await ph.page.screenshot({ path: process.env.PH_SHOTS + '/phone.png', fullPage: true });
       await ph.ctx.close();
     }

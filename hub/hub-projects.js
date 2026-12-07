@@ -6,7 +6,7 @@
     // project, status word or labelled field in the tables just shows up. It never writes anything.
     var PROJECTS_HUB_EF_URL = CAL_SUPABASE_URL + '/functions/v1/projects-hub-read';
     window.SvHubProjects = (function () {
-        var PH = { data: null, error: '', state: { page: 'projects', open: {}, expanded: {}, doneOpen: false } };
+        var PH = { data: null, error: '', state: { page: 'projects', open: {}, collapsed: {}, doneOpen: false } };
         var DONE = ['done', 'completed', 'complete', 'closed', 'shipped'];
 
         PH.esc = function (s) {
@@ -64,7 +64,6 @@
 
         PH.next = function (p) { var v = p.details && p.details['Next step']; return v == null ? '' : String(v); };
         PH.link = function (p) { return p.link && /^https?:\/\/[^\s"<>]+$/i.test(p.link) ? p.link : ''; };
-        var ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
         /* Build the tree from the open projects. A project whose parent is finished, missing or archived becomes a top level one,
            and a loop of parents (A under B under A) is cut so the page can never hang. Siblings go by sort_order: lower = higher priority. */
@@ -107,13 +106,19 @@
         };
         PH.detailKeys = function (p) { var o = {}; Object.keys(p.details || {}).forEach(function (k) { if (k !== 'Next step') o[k] = 1; }); return o; };
 
+        /* One row. Rows with something under them get a minus/plus that folds them; rows without get a plus that opens their details.
+           The name always opens the details. Everything starts unfolded; "Projects only" folds the cards down to their titles. */
         PH.node = function (p, T, depth) {
-          var S = PH.state, kids = T.kids[p.id] || [], isOpen = !!S.open[p.id], isExp = !!S.expanded[p.id] && kids.length > 0;
-          var h = '<div class="ph-node" role="treeitem" aria-level="' + (depth + 1) + '"' + (kids.length ? ' aria-expanded="' + isExp + '"' : '') + '><div class="ph-line' + (isOpen ? ' open' : '') + '">' +
-            (kids.length ? '<button type="button" class="ph-chev' + (isExp ? ' on' : '') + '" data-act="expand" data-id="' + PH.esc(p.id) + '" aria-label="' + (isExp ? 'Hide' : 'Show') + ' what is under ' + PH.esc(p.name) + '">' + ARROW + '</button>' : '<span class="ph-chev gap"></span>') +
-            '<button type="button" class="ph-name d' + Math.min(depth, 3) + '" data-act="open" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '">' + PH.esc(p.name) + '</button></div>';
+          var S = PH.state, kids = T.kids[p.id] || [], isOpen = !!S.open[p.id], isFold = !!S.collapsed[p.id] && kids.length > 0;
+          var showKids = kids.length > 0 && !isFold;
+          var tog = kids.length
+            ? '<button type="button" class="ph-tog" data-act="fold" data-id="' + PH.esc(p.id) + '" aria-expanded="' + showKids + '" aria-label="' + (showKids ? 'Hide' : 'Show') + ' what is under ' + PH.esc(p.name) + '">' + (showKids ? '\u2212' : '+') + '</button>'
+            : '<button type="button" class="ph-tog" data-act="open" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '" aria-label="' + (isOpen ? 'Hide' : 'Show') + ' details of ' + PH.esc(p.name) + '">' + (isOpen ? '\u2212' : '+') + '</button>';
+          var h = '<div class="ph-node l' + Math.min(depth, 3) + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (kids.length ? ' aria-expanded="' + showKids + '"' : '') + '><div class="ph-line' + (isOpen ? ' open' : '') + '">' +
+            '<span class="ph-dot" aria-hidden="true"></span>' +
+            '<button type="button" class="ph-name d' + Math.min(depth, 3) + '" data-act="open" data-id="' + PH.esc(p.id) + '" aria-expanded="' + isOpen + '">' + PH.esc(p.name) + '</button>' + tog + '</div>';
           if (isOpen) h += PH.detail(p);
-          if (isExp) h += '<div class="ph-kids" role="group">' + kids.map(function (c) { return PH.node(c, T, depth + 1); }).join('') + '</div>';
+          if (showKids) h += '<div class="ph-kids" role="group">' + kids.map(function (c) { return PH.node(c, T, depth + 1); }).join('') + '</div>';
           return h + '</div>';
         };
 
@@ -124,11 +129,11 @@
           var open = D.projects.filter(function (p) { return !PH.isDoneProject(p); });
           var done = D.projects.filter(PH.isDoneProject).sort(function (a, b) { return String(PH.doneDay(b)).localeCompare(String(PH.doneDay(a))); });
           var T = PH.build(open);
-          var tools = '<div class="ph-tools"><button type="button" class="ph-btn" data-act="all">Open all</button><button type="button" class="ph-btn" data-act="none">Close all</button></div>';
-          h += '<div class="card ph-tree" role="tree">' + tools + (T.roots.length ? T.roots.map(function (p) { return PH.node(p, T, 0); }).join('') : '<p class="note">Nothing open.</p>') + '</div>';
+          h += '<div class="ph-tools"><button type="button" class="ph-btn" data-act="all">Show all</button><button type="button" class="ph-btn" data-act="none">Projects only</button></div>';
+          h += T.roots.length ? '<div class="ph-cards" role="tree">' + T.roots.map(function (p) { return '<div class="ph-card">' + PH.node(p, T, 0) + '</div>'; }).join('') + '</div>' : '<div class="card"><p class="note">Nothing open.</p></div>';
           if (done.length) {
             h += '<details class="card ph-minor"' + (S.doneOpen ? ' open' : '') + '><summary data-act="donesec">Finished (' + done.length + ')</summary><div class="ph-tree">' +
-              done.map(function (p) { return '<div class="ph-node"><div class="ph-line' + (S.open[p.id] ? ' open' : '') + '"><span class="ph-chev gap"></span><button type="button" class="ph-name d0" data-act="open" data-id="' + PH.esc(p.id) + '" aria-expanded="' + !!S.open[p.id] + '">' + PH.esc(p.name) + '</button></div>' + (S.open[p.id] ? PH.detail(p) : '') + '</div>'; }).join('') + '</div></details>';
+              done.map(function (p) { return '<div class="ph-node"><div class="ph-line' + (S.open[p.id] ? ' open' : '') + '"><span class="ph-dot" aria-hidden="true"></span><button type="button" class="ph-name d0" data-act="open" data-id="' + PH.esc(p.id) + '" aria-expanded="' + !!S.open[p.id] + '">' + PH.esc(p.name) + '</button></div>' + (S.open[p.id] ? PH.detail(p) : '') + '</div>'; }).join('') + '</div></details>';
           }
           return h;
         };
@@ -165,9 +170,9 @@
                 var act = el.dataset.act, id = el.dataset.id;
                 if (act === 'donesec') { e.preventDefault(); S.doneOpen = !S.doneOpen; }
                 else if (act === 'open') S.open[id] = !S.open[id];
-                else if (act === 'expand') S.expanded[id] = !S.expanded[id];
-                else if (act === 'all') PH.data.projects.forEach(function (p) { S.expanded[p.id] = true; });
-                else if (act === 'none') { S.expanded = {}; S.open = {}; }
+                else if (act === 'fold') S.collapsed[id] = !S.collapsed[id];
+                else if (act === 'all') { S.collapsed = {}; }
+                else if (act === 'none') { S.open = {}; S.collapsed = {}; PH.data.projects.forEach(function (p) { S.collapsed[p.id] = true; }); }
                 else return;
                 draw(root);
             });
