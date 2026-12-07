@@ -1770,7 +1770,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // is kept for the Month and Week popover, which reads it from here.
         _trlGridCache[pid] = grid;
         void pips;
-        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + pills + '</div>';
+        // Dec 2026 (Sidney, staff and client must read the same): with ONE live version the card's own status pills stand
+        // below the strip (the card's columns are what the client reads); only a card with two or more versions has the
+        // version pills.
+        const oneOnly = _trlOneVersion(post, shape);
+        return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + (oneOnly ? '' : pills) + '</div>';
+    }
+    function _trlOneVersion(post, shape) {
+        if (!post || !shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || shape.scheduled_at) return false;
+        const vs = shape.versions || [];
+        if (vs.some(v => v.status === 'on trial' || v.status === 'winner')) return false;
+        if (shape.swap && shape.swap.state === 'pending') return false;
+        return vs.filter(TRL_LIVE).length === 1;
+    }
+    function svTrialOneVersionOn(post) {
+        if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return false;
+        const shape = _trlShape(post);
+        return !!_trlV2CardOn(post, shape) && _trlOneVersion(post, shape);
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {
@@ -1788,6 +1804,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 let own = null;
                 try { const t = document.createElement('div'); t.innerHTML = _calRenderInlineCard(post, false, false); const r = t.querySelector('.cal-card-status-row'); own = r ? r.innerHTML : null; } catch (e) { own = null; }
                 if (own !== null) row.innerHTML = own; else _calRerenderCardSoon(pid);
+                return;
+            }
+            if (svTrialOneVersionOn(post)) {
+                // One live version: the strip with the card's own pills below it, as the card draws them.
+                let full = null;
+                try { const t = document.createElement('div'); t.innerHTML = _calRenderInlineCard(post, false, false); const r = t.querySelector('.cal-card-status-row'); full = r ? r.innerHTML : null; } catch (e) {}
+                if (full !== null) row.innerHTML = full; else _calRerenderCardSoon(pid);
                 return;
             }
             row.innerHTML = html;
@@ -3389,5 +3412,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialWord, svTrialMonthMarkHtml, svTrialAttachBack, svTrialCall, svTrialRead, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialPrime, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeWait, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialIsV2, svTrialRouted, svTrialWaitsWith,
-  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
+  svTrialChangeWithdraw, svTrialPreviewHtml, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialWinnerStripHtml, svTrialMakeHtml
 };

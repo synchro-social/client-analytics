@@ -48,7 +48,7 @@ import { _linearIntakeBatchTitle } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardStatusHtml, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialMakeHtml, svTrialPostGate, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
@@ -248,7 +248,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const winnerStrip = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
         const statusHtml = ro
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
-            : trialStatus !== null ? trialStatus
+            : trialStatus !== null ? (svTrialOneVersionOn(p) ? `${trialStatus}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}` : trialStatus)
             : `${winnerStrip}${(setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${setAllHtml}${subStatusHtml}</div>` : ''}`;
         const selChk = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>`;
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
