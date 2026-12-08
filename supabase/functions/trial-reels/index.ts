@@ -1030,7 +1030,9 @@ Deno.serve(async (req: Request) => {
             if (cardRow) await supabase.from("studio_trial_versions").update(reset).eq("client", client).eq("post_id", postId).eq("letter", keep);
             const others = live.filter((r) => r.letter !== keep);
             if (others.length) await supabase.from("studio_trial_versions").update({ status: "dropped", updated_at: now }).eq("client", client).eq("post_id", postId).in("letter", others.map((r) => String(r.letter)));
-            if (sw.trial_closed_at) await supabase.from("trial_reel_cards").update({ trial_closed_at: null }).eq("client", client).eq("post_id", postId);
+            // The old schedule goes with the old trial: a card switched back on starts unscheduled (live pass 4: a leftover
+            // scheduled_at made the card read Scheduled and lifted its caption).
+            if (sw.trial_closed_at || sw.scheduled_at) await supabase.from("trial_reel_cards").update({ trial_closed_at: null, scheduled_at: null }).eq("client", client).eq("post_id", postId);
           }
         } catch (_e) {
           console.warn(JSON.stringify({ fn: FN, seed: "skipped", post_id: postId }));
@@ -1250,7 +1252,7 @@ Deno.serve(async (req: Request) => {
         if (r.error) throw new Refusal(409, String(r.error));
         const ends = (r.patches || []) as Change[];
         await applyChanges(supabase, versions, ends, now);
-        const { error } = await supabase.from("trial_reel_cards").update({ trial_closed_at: now, updated_at: now, updated_by: principal.actor }).eq("client", client).eq("post_id", postId);
+        const { error } = await supabase.from("trial_reel_cards").update({ trial_closed_at: now, scheduled_at: null, updated_at: now, updated_by: principal.actor }).eq("client", client).eq("post_id", postId);
         if (error) { await undoWritten(supabase, versions, [...ends], now); throw new Refusal(500, "write_failed"); }
         const { error: le } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, ends, principal, now, "trial_end"));
         if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
