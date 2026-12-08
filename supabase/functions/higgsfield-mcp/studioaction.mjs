@@ -57,13 +57,13 @@ export const STUDIO_ACTIONS = {
     run: (deps) => graphicBotQueue(deps.graphicBot()),
   },
   graphic_bot_claim: {
-    does: "For the Graphics Bot only: take a thumbnail card, which sets it In Progress. Answers already_claimed when another run has it. Returns the client, title, brief and any tweaks.",
+    does: "For the Graphics Bot only: take a thumbnail card, which sets it In Progress (answers already_claimed when another run has it). Returns the client, title, brief, any tweaks, the card's Google Drive thumbnail folder (found, or made when the client has none) and a suggested file name. Upload your PNG to that folder yourself.",
     args: { deliverable_id: "the work item id from the wake or the queue (required)" },
     run: (deps, args) => graphicBotClaim(deps.graphicBot(), args),
   },
   graphic_bot_finish: {
-    does: "For the Graphics Bot only: hand in the finished thumbnail. Stores the PNG in the private graphic-kits bucket at <client_slug>/thumbnails/<card id>/<n>.png, puts the link on the card, and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
-    args: { deliverable_id: "the work item id (required)", image_url: "an https link to the PNG (this or png_base64)", png_base64: "the PNG bytes as base64 (this or image_url)", note: "a short note for the activity log (optional)" },
+    does: "For the Graphics Bot only: hand in the finished thumbnail you uploaded to the card's Drive folder. Points the card at that Drive file (thumbnail_url and the work item's file_url) and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
+    args: { deliverable_id: "the work item id (required)", drive_file_url: "the Google Drive link of the file you uploaded (required)", drive_folder: "only if claim gave no folder: the Drive folder id you used (optional)", image_url: "an https link to the PNG, copied to the private graphic-kits bucket as a backup (optional)", note: "a short note for the activity log (optional)" },
     run: (deps, args) => graphicBotFinish(deps.graphicBot(), args),
   },
   review_queue: {
