@@ -1,5 +1,5 @@
 'use strict';
-/* The graphic bot's studio actions (supabase/functions/higgsfield-mcp/graphicbot.mjs). Offline, fictional data. */
+/* The graphics bot's studio actions (supabase/functions/higgsfield-mcp/graphicbot.mjs). Offline, fictional data. */
 const path = require('path');
 let passed = 0; const failures = [];
 function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }

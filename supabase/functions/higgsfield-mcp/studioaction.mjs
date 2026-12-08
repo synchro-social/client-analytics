@@ -52,17 +52,17 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => calendarSummary(deps.calendar(), args),
   },
   graphic_bot_queue: {
-    does: "For the Graphic Bot only: its open thumbnail cards (assigned to the Graphic Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",
+    does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",
     args: {},
     run: (deps) => graphicBotQueue(deps.graphicBot()),
   },
   graphic_bot_claim: {
-    does: "For the Graphic Bot only: take a thumbnail card, which sets it In Progress. Answers already_claimed when another run has it. Returns the client, title, brief and any tweaks.",
+    does: "For the Graphics Bot only: take a thumbnail card, which sets it In Progress. Answers already_claimed when another run has it. Returns the client, title, brief and any tweaks.",
     args: { deliverable_id: "the work item id from the wake or the queue (required)" },
     run: (deps, args) => graphicBotClaim(deps.graphicBot(), args),
   },
   graphic_bot_finish: {
-    does: "For the Graphic Bot only: hand in the finished thumbnail. Stores the PNG in the private graphic-kits bucket at <client_slug>/thumbnails/<card id>/<n>.png, puts the link on the card, and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
+    does: "For the Graphics Bot only: hand in the finished thumbnail. Stores the PNG in the private graphic-kits bucket at <client_slug>/thumbnails/<card id>/<n>.png, puts the link on the card, and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
     args: { deliverable_id: "the work item id (required)", image_url: "an https link to the PNG (this or png_base64)", png_base64: "the PNG bytes as base64 (this or image_url)", note: "a short note for the activity log (optional)" },
     run: (deps, args) => graphicBotFinish(deps.graphicBot(), args),
   },

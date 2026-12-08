@@ -1,4 +1,4 @@
-// graphic-bot-wake: wakes the Claude graphic bot once when a thumbnail card is assigned to Graphic Bot (AI editor lane, 8 Dec 2026).
+// graphic-bot-wake: wakes the Claude graphics bot once when a thumbnail card is assigned to Graphics Bot (AI editor lane, 8 Dec 2026).
 // Rules: logic.mjs. Called only by the database trigger zzz_graphic_bot_wake (migration 20261208160000) with the vault key
 // in X-Graphic-Bot-Wake-Key and { deliverable_id }. One POST to the routine, never retried (the routine has no duplicate
 // guard); skipped quietly when the secrets are unset; a 429 is logged as the daily cap.

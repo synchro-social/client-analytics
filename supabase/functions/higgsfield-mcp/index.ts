@@ -2277,7 +2277,7 @@ Deno.serve(async (req) => {
 });
 
 // studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
-// graphic bot. Writes only work items assigned to the Graphic Bot member; pictures go to the private graphic-kits bucket.
+// graphics bot. Writes only work items assigned to the Graphics Bot member; pictures go to the private graphic-kits bucket.
 function graphicBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status";

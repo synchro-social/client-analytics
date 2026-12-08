@@ -1,6 +1,6 @@
-// studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish": what the Claude graphic bot calls on
+// studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish": what the Claude graphics bot calls on
 // Rocio's board (AI editor lane, 8 Dec 2026). Plain JavaScript with no Deno parts, so a unit test can run it.
-// Only a thumbnail work item that is assigned to the Graphic Bot team member can be claimed or finished.
+// Only a thumbnail work item that is assigned to the Graphics Bot team member can be claimed or finished.
 //   queue:  the bot's open cards (the 6 hourly sweep reads this).
 //   claim:  In Progress, once. A card already In Progress answers already_claimed (the wake and the sweep never both work it).
 //   finish: the picture goes into the private graphic-kits bucket at <client_slug>/thumbnails/<card id>/<n>.png, the card
@@ -24,7 +24,7 @@ const view = (d, card, client) => ({
 
 export async function graphicBotQueue(deps) {
   const rows = (await deps.openItems()).filter(isBotThumbnail);
-  if (!rows.length) return { message: "Nothing is waiting for the Graphic Bot." };
+  if (!rows.length) return { message: "Nothing is waiting for the Graphics Bot." };
   const out = [];
   for (const d of rows.slice(0, 30)) out.push(view(d, d.card_id ? await deps.card(d.card_id) : null, await deps.clientName(d.client_slug)));
   return { count: rows.length, cards: out };
@@ -35,7 +35,7 @@ async function load(deps, a) {
   if (!id) return { error: "Give deliverable_id (the work item id the wake or the queue gave you)." };
   const d = await deps.item(id);
   if (!d) return { error: "No work item with that id." };
-  if (!isBotThumbnail(d)) return { error: "That card is not a thumbnail assigned to the Graphic Bot (it may have been reassigned). Leave it alone." };
+  if (!isBotThumbnail(d)) return { error: "That card is not a thumbnail assigned to the Graphics Bot (it may have been reassigned). Leave it alone." };
   return { d };
 }
 

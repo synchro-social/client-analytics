@@ -1,10 +1,10 @@
 -- ef-auto-deploy: functions-cope-without-this
 -- ef-auto-deploy-applied-when: select to_regprocedure('public.graphic_bot_wake_key_ok(text)') is not null
 --
--- Wake the Claude graphic bot when a thumbnail card is assigned to Graphic Bot (AI editor lane, 8 Dec 2026).
+-- Wake the Claude graphics bot when a thumbnail card is assigned to Graphics Bot (AI editor lane, 8 Dec 2026).
 --
 -- Any path can set a deliverable's assignee (Production, the calendar, bulk assign, bridges), so the hook sits here:
--- an AFTER trigger on deliverables that fires only when assignee_id CHANGES TO the Graphic Bot team member on a thumbnail
+-- an AFTER trigger on deliverables that fires only when assignee_id CHANGES TO the Graphics Bot team member on a thumbnail
 -- deliverable. It queues one pg_net call (sent only when the save commits) to the graphic-bot-wake function, signed with
 -- the vault key graphic_bot_wake_key (made here from random bytes; never written in any file or log). The function
 -- checks the key, the client list and its secrets, then wakes the bot's Claude routine exactly once.
