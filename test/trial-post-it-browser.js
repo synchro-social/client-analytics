@@ -249,9 +249,12 @@ const CORS = { 'access-control-allow-origin': '*' };
     else T.by.p_t1.sw.scheduled_at = new Date().toISOString();
     const page = await open(1440, 900);
     page.on('pageerror', (e) => errs.push(label + ': ' + String(e && e.message || e)));
-    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-parts'), null, { timeout: 15000 }).catch(() => {});
-    const pills = await page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="p_t1"] .trl-parts .cal-fld-substatus-trigger')].map((b) => ({
-      t: (b.querySelector('.cal-fld-substatus-label') || {}).textContent, off: b.disabled, trial: /cal-fld-status-on-trial/.test(b.className) })));
+    // An ended trial is an ordinary card (Dec 2026): the card's own pills stand and no version pills are drawn.
+    const sel = life === 'no clear winner' ? '.cal-card[data-pid="p_t1"] .cal-card-status-row .cal-fld-substatus-trigger' : '.cal-card[data-pid="p_t1"] .trl-parts .cal-fld-substatus-trigger';
+    await page.waitForFunction((q) => !!document.querySelector(q), sel, { timeout: 15000 }).catch(() => {});
+    const pills = await page.evaluate((q) => [...document.querySelectorAll(q)].map((b) => ({
+      t: (b.querySelector('.cal-fld-substatus-label') || {}).textContent, off: b.disabled, trial: /cal-fld-status-on-trial/.test(b.className) })), sel);
+    if (life === 'no clear winner') { ok(pills.length >= 1 && pills.every((x) => !x.off && !x.trial), label + ': the card\'s own pills stand and can be opened (' + pills.length + ')'); await page.close(); continue; }
     ok(pills.length === 3 && pills.every((x) => !x.off), label + ': the three pills can be opened (' + JSON.stringify(pills.map((x) => x.off)) + ')');
     ok(pills.every((x) => (life === 'on trial' ? x.t === 'Trial' : x.t === 'Approved' && !x.trial)), label + ': read ' + (life === 'on trial' ? 'Trial' : 'Approved, not Trial') + ' (' + JSON.stringify(pills.map((x) => x.t)) + ')');
     await page.close();

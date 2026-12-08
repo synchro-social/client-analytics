@@ -86,6 +86,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq(R.captionPlacement('Tweaks Needed', 'Approved'), 'Tweaks Needed', 'caption placement: a change asked moves it too');
   eq(R.captionPlacement('Scheduled', 'Approved'), null, 'caption placement: Scheduled is captionFollows');
   eq(R.captionPlacement('Approved', 'Scheduled'), null, 'caption placement: never takes back a Scheduled');
+  eq(R.captionPlacement('Approved', 'Scheduled', { takeBack: true }), 'Approved', 'caption placement: a plain one-version card takes back a leftover Scheduled');
+  eq(R.captionPlacement('Approved', 'Posted', { takeBack: true }), 'Approved', 'caption placement: and a leftover Posted');
+  eq(R.captionPlacement('Scheduled', 'Posted', { takeBack: true }), null, 'caption placement: never to Scheduled even with takeBack');
   eq(R.captionPlacement(null, 'In Progress'), null, 'caption placement: nothing computed');
   eq(R.captionFollows('Scheduled', 'Posted'), null, 'caption: never taken back from Posted');
   eq(R.captionFollows('Scheduled', 'Scheduled'), null, 'caption: already Scheduled, nothing to write');
