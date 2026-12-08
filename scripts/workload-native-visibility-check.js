@@ -129,6 +129,8 @@ const PARKED_STATUSES = new Set([
   'tweak applied', 'tweaks applied',
   'for smm approval', 'waiting for smm approval', 'smm approval',
   'for casper approval', 'waiting for casper approval', 'casper approval',
+  'alfred review', 'for alfred review', 'waiting for alfred review',
+  'rocio approval', 'for rocio approval', 'waiting for rocio approval',
   'for kasper approval', 'waiting for kasper approval', 'kasper approval',
   'for client approval', 'waiting for client approval', 'client approval',
   'approved',
