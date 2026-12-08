@@ -64,6 +64,11 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(merged.lut, 'warm-01');
   assert.deepStrictEqual(merged.extra, { a: 1 });
   assert.ok(!('updated_by' in merged));
+  // A hook look is saved whole: the new object replaces the old one, other objects still merge key by key.
+  assert.deepStrictEqual(p.mergeProfile({ hook_look: { font: 'A', y: 900, shadow: 'x' } }, { hook_look: { font: 'B', size: 62 } }).hook_look, { font: 'B', size: 62 }, 'a hook look replaces, never mixes');
+  assert.deepStrictEqual(p.mergeProfile({ hook_style: { font: 'A', y: 900 } }, { hook_style: { font: 'B' } }).hook_style, { font: 'B' }, 'hook_style replaces too');
+  assert.deepStrictEqual(p.mergeProfile({ hook_look_white_box: { box: true, size: 5 } }, { hook_look_white_box: { size: 6 } }).hook_look_white_box, { size: 6 }, 'a named hook look replaces');
+  assert.deepStrictEqual(p.mergeProfile({ colours: { a: 1, b: 2 } }, { colours: { a: 3 } }).colours, { a: 3, b: 2 }, 'other objects still merge key by key');
   assert.deepStrictEqual(p.mergeProfile(undefined, { notes: 'n' }), { notes: 'n' });
 
   // Stamp: schema first, known fields in order, unknown after, then who and when.
