@@ -17,6 +17,7 @@ import { trialReels } from "./trialreels.mjs";
 import { requestTrials, trialRequests, trialRunner } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { vidiq } from "./vidiq.mjs";
+import { vault } from "./vault.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
@@ -241,6 +242,34 @@ export const STUDIO_ACTIONS = {
   },
 };
 
+// Client Vault (edge function client-vault, built by the AI editor lane): one vault per client in Supabase storage.
+// Each action forwards with the caller's own pass; the vault checks it.
+const VAULT_ARGS = {
+  client: "the client's name or slug as SyncView shows it",
+  area: "context, footage, brain, kits or smm",
+  name: "file name",
+  text: "the text to save (up to 1 MB)",
+  path: "a file's path as list or everything shows it",
+  shoot: "the shoot folder name (footage)",
+  videos: "video numbers or card ids, e.g. [\"13\", \"Video 14\"]",
+};
+const vaultAction = (does, keys) => ({
+  does,
+  args: Object.fromEntries(keys.map((k) => [k, VAULT_ARGS[k]])),
+  run: (deps, args, name) => vault(deps.vault(), name, args),
+});
+Object.assign(STUDIO_ACTIONS, {
+  vault_everything: vaultAction("Client Vault: one client's whole vault in one answer: every file by area with sizes, footage folders with their linked videos and delete date. Read only.", ["client"]),
+  vault_list: vaultAction("Client Vault: the files in one area of a client's vault. Read only.", ["client", "area"]),
+  vault_save: vaultAction("Client Vault: save a text file (up to 1 MB) into the client's context area or your own smm space.", ["area", "client", "name", "text"]),
+  vault_read: vaultAction("Client Vault: read a text file from the vault. Read only.", ["path"]),
+  vault_upload_link: vaultAction("Client Vault: a 2 hour link to upload any file (up to 5 GB) to context, footage/<shoot> or your smm space. Ask the person which video numbers the footage is for, then vault_link_videos.", ["area", "client", "name", "shoot"]),
+  vault_download_link: vaultAction("Client Vault: a 1 hour link to download one file.", ["path"]),
+  vault_link_videos: vaultAction("Client Vault: say which videos a shoot's footage is for (numbers like \"13\" or \"Video 14\", or card ids). Footage is deleted 30 days after the video posts.", ["client", "shoot", "videos"]),
+  vault_delete: vaultAction("Client Vault: delete a file (context, footage, or your own smm space only; brain and kits are read-only copies).", ["path"]),
+  vault_usage: vaultAction("Client Vault: how much storage the vault uses. Read only.", []),
+});
+
 export const ACTION_NAMES = Object.keys(STUDIO_ACTIONS);
 
 // "Review notes", "review-notes" -> "review_notes".
@@ -272,5 +301,5 @@ export async function studioAction(deps, rawAction, rawArgs) {
   if (!name) return `Give an action. Studio actions:\n${actionList()}`;
   const action = Object.prototype.hasOwnProperty.call(STUDIO_ACTIONS, name) ? STUDIO_ACTIONS[name] : null;
   if (!action) return `Unknown studio action "${String(rawAction).trim().slice(0, 60)}". Studio actions:\n${actionList()}`;
-  return await action.run(deps, args);
+  return await action.run(deps, args, name);
 }
