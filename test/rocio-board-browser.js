@@ -30,7 +30,8 @@ function row(id, over) {
 }
 const FAKE_SUPABASE = "window.__rts={};window.supabase={createClient:function(){return{channel:function(name){var ch={on:function(t,f,cb){window.__rts[name]=cb;return ch;},subscribe:function(){return ch;}};return ch;},removeChannel:function(){}};}};";
 
-async function openBoard(browser, server, { rows, query, wait }) {
+async function openBoard(browser, server, { rows, query, wait, who }) {
+  const ME = who || ADMIN;
   const writes = [];
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
@@ -46,10 +47,10 @@ async function openBoard(browser, server, { rows, query, wait }) {
     const empty = /\/rest\/v1\//.test(url) ? '[]' : '{}';
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: empty });
   });
-  await seedStaffIdentity(context, ADMIN);
+  await seedStaffIdentity(context, ME);
   await context.route('**/functions/v1/key-verify', async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: ME.role, member: ME }) });
   });
   const page = await context.newPage();
   page.on('request', r => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS') writes.push({ url: r.url(), method: r.method(), body: r.postData() || '' }); });
@@ -83,6 +84,21 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
     const sent = writes.map(w => w.body).join('\n');
     record('Approve writes the graphic to SMM approval, never on to Kasper or the client', /smm_approval|For SMM Approval/.test(sent) && !/kasper_approval|client_approval/.test(sent), sent.slice(0, 200));
     await context.close();
+    /* A designer (not an admin) opens Rocio's board, but not Kasper's page or Alfred's board. */
+    const DESIGNER = { id: 'qa_designer', name: 'QA Designer', role: 'creative', team: 'graphics' };
+    {
+      const d = await openBoard(browser, server, { rows, query: '&board=rocio', wait: true, who: DESIGNER });
+      const opened = await d.page.locator('button.b-ok', { hasText: 'Approve to SMM' }).first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      record('a designer can open Rocio\'s board', opened);
+      await d.context.close();
+      for (const q of ['&board=alfred', '']) {
+        const k = await openBoard(browser, server, { rows, query: q, wait: true, who: DESIGNER });
+        await k.page.waitForTimeout(4000);
+        const onKasper = await k.page.evaluate(() => /kasper/.test(location.hash) && !!document.querySelector('#kasperContent .kcard, #rsApp button.b-ok'));
+        record('a designer cannot open ' + (q || 'Kasper\'s page'), !onKasper);
+        await k.context.close();
+      }
+    }
   } finally {
     await browser.close();
     server.close();

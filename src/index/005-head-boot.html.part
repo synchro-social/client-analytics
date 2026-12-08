@@ -311,7 +311,7 @@
             var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
             // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
             // admin (a paint hint only; the tab itself waits for the check).
-            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1'; } catch (e) { return false; } };
+            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || /(^|[?&])board=rocio(&|$)/.test(location.search); } catch (e) { return false; } };
             var sxrOn = function () {
                 // Must mirror _sxrEnabled(): GA default-ON, ?sxr=0 / sticky
                 // opt-out off, storage failure = ON (F73).
