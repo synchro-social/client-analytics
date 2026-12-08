@@ -54,17 +54,17 @@ export const STUDIO_ACTIONS = {
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",
     args: {},
-    run: (deps) => graphicBotQueue(deps.graphicBot()),
+    run: async (deps) => JSON.stringify(await graphicBotQueue(deps.graphicBot()), null, 2),
   },
   graphic_bot_claim: {
-    does: "For the Graphics Bot only: take a thumbnail card, which sets it In Progress (answers already_claimed when another run has it). Returns the client, title, brief, any tweaks, the card's Google Drive thumbnail folder (found, or made when the client has none) and a suggested file name. Upload your PNG to that folder yourself.",
+    does: "For the Graphics Bot only: take a thumbnail card, which sets it In Progress (answers already_claimed when another run has it). A card already In Progress answers already_claimed, unless that claim is over an hour old: then it is taken back. Returns the client, title, brief, any tweaks, the id of your own Drive root folder (Graphics Bot) and a suggested file name. Save your PNG in Graphics Bot / <client> / <batch> / yourself.",
     args: { deliverable_id: "the work item id from the wake or the queue (required)" },
-    run: (deps, args) => graphicBotClaim(deps.graphicBot(), args),
+    run: async (deps, args) => JSON.stringify(await graphicBotClaim(deps.graphicBot(), args), null, 2),
   },
   graphic_bot_finish: {
-    does: "For the Graphics Bot only: hand in the finished thumbnail you uploaded to the card's Drive folder. Points the card at that Drive file (thumbnail_url and the work item's file_url) and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
-    args: { deliverable_id: "the work item id (required)", drive_file_url: "the Google Drive link of the file you uploaded (required)", drive_folder: "only if claim gave no folder: the Drive folder id you used (optional)", image_url: "an https link to the PNG, copied to the private graphic-kits bucket as a backup (optional)", note: "a short note for the activity log (optional)" },
-    run: (deps, args) => graphicBotFinish(deps.graphicBot(), args),
+    does: "For the Graphics Bot only: hand in the finished thumbnail you uploaded under your own Drive root (Graphics Bot / <client> / <batch> /). Points the card at that Drive file (thumbnail_url and the work item's file_url) and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
+    args: { deliverable_id: "the work item id (required)", drive_file_url: "the Google Drive link of the file you uploaded under the Graphics Bot folder (required)", drive_folder: "the batch folder id you used (optional)", image_url: "an https link to the PNG, copied to the private graphic-kits bucket as a backup (optional)", note: "a short note for the activity log (optional)" },
+    run: async (deps, args) => JSON.stringify(await graphicBotFinish(deps.graphicBot(), args), null, 2),
   },
   review_queue: {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
