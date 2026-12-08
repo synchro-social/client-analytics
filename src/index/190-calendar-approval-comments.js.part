@@ -37,7 +37,7 @@ import {
   _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
-  _calAutoResolveDestStatus, _calFlushCardSave, _calReviewBlockReason, _calSmmApproveTo,
+  _calAutoResolveDestStatus, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
@@ -807,8 +807,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                    outcome nobody asked for. */
                 const _blocked = _calReviewBlockReason(post, comp, _calSmmApproveTo(pickDest, post[comp + '_status'], post));
                 if (_blocked) {
-                    showNotify('Nothing to review yet', _blocked
-                        + ' Nothing was changed — the change requests are still open.');
+                    _calNotifyReviewBlock(post, _blocked, () => _calReviewApprove(pid, comp, dest),
+                        ' Nothing was changed — the change requests are still open.');
                     return;
                 }
                 const resolvedBefore = {
@@ -960,7 +960,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            happened. */
         const _reviewBlocked = _calReviewBlockReason(post, comp, approveTo);
         if (_reviewBlocked) {
-            showNotify('Nothing to review yet', _reviewBlocked);
+            _calNotifyReviewBlock(post, _reviewBlocked, () => _calReviewApplyApprove(pid, comp, dest, resolvedBefore, onSaved));
             return false;
         }
         let _kasperSeenCsv = null;
@@ -4168,7 +4168,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             recommend: _calResolveDestRecommend(post, comp),
             reason: _calResolveDestReason(post, comp),
             openTweaks: root ? [root] : [],
-            onChoose: async (destPick, ids) => {
+            onChoose: async function onChoose(destPick, ids) {
                 /* Refuse BEFORE anything is resolved. _calApplyAutoStatus below
                    now returns false for an empty component, and its callers
                    ignore the return -- so without this the thread would close,
@@ -4179,8 +4179,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 if (destPick !== 'stay') {
                     const _blocked = _calReviewBlockReason(post, comp, _calAutoResolveDestStatus(destPick));
                     if (_blocked) {
-                        showNotify('Nothing to review yet', _blocked
-                            + ' Nothing was changed — the change request is still open.');
+                        _calNotifyReviewBlock(post, _blocked, () => onChoose(destPick, ids),
+                            ' Nothing was changed — the change request is still open.');
                         return;
                     }
                 }
