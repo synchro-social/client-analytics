@@ -1709,7 +1709,10 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             root.querySelectorAll('.workload-plan-item.is-dragging').forEach(card => card.classList.remove('is-dragging'));
             root.querySelectorAll('.workload-day-card-chip.is-dragging, .workload-timeline-plan-chip.is-dragging').forEach(chip => chip.classList.remove('is-dragging'));
         };
+        // Dragging selected text makes the event target a text node, which has no closest().
+        const wlDragEl = (t) => (t && t.nodeType !== 1 ? (t.parentElement || document.body) : t) || document.body;
         const resolveDropDay = (target, clientX) => {
+            target = wlDragEl(target);
             if (target && target.closest && target.closest('.workload-timeline-editor-rail')) return null;
             const direct = target && target.closest && target.closest('[data-wl-day]');
             if (direct) return direct;
@@ -1731,7 +1734,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             clearDropTargets();
         };
         root.addEventListener('dragstart', (e) => {
-            const group = e.target.closest('[data-wl-drag-handle="group"][data-wl-plan-group-drag]');
+            const group = wlDragEl(e.target).closest('[data-wl-drag-handle="group"][data-wl-plan-group-drag]');
             if (group) {
                 if (!wlPlanEditingEnabled() || group.getAttribute('draggable') !== 'true') {
                     e.preventDefault();
@@ -1752,7 +1755,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 }
                 return;
             }
-            const card = e.target.closest('[data-wl-drag-handle="issue"][data-wl-plan-drag]');
+            const card = wlDragEl(e.target).closest('[data-wl-drag-handle="issue"][data-wl-plan-drag]');
             if (!card || !wlPlanEditingEnabled()) { e.preventDefault(); return; }
             const issueId = card.getAttribute('data-wl-plan-drag') || '';
             if (!issueId || _wlPlanWriteInFlight.has(issueId)) { e.preventDefault(); return; }
@@ -1777,7 +1780,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
         });
         root.addEventListener('dragleave', (e) => {
-            const day = e.target.closest('[data-wl-day]');
+            const day = wlDragEl(e.target).closest('[data-wl-day]');
             if (day && (!e.relatedTarget || !day.contains(e.relatedTarget))) day.classList.remove('is-plan-drop-target');
         });
         root.addEventListener('drop', (e) => {
