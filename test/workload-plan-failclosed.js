@@ -1071,6 +1071,7 @@ function ok(condition, message) {
     };
     const dayClasses = new Set();
     const day = {
+      nodeType: 1,
       closest: selector => selector === '[data-wl-day]' ? day : null,
       getAttribute: name => name === 'data-wl-day' ? '2026-07-30' : '',
       contains: () => false,
