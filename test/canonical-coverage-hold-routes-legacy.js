@@ -267,6 +267,10 @@ function makeApp(opts, source) {
     extractFunction('_calCompHasContent', source),
     extractFunction('_calStatusNeedsContent', source),
     extractFunction('_calReviewBlockReason', source),
+    // The real notice path (an Alfred block offers Kasper anyway; every other block is a notice). Added with the Send to Kasper anyway box.
+    source.includes('function _calNotifyReviewBlock(') ? extractFunction('_calNotifyReviewBlock', source) : '',
+    source.includes('function _calIsAlfredBlock(') ? extractFunction('_calIsAlfredBlock', source) : '',
+    "const CAL_ALFRED_FIRST = 'Alfred reviews this first.';",
     extractFunction('_calAutoResolveDestStatus', source),
     extractFunction('_calResolveLastTweak', source),
     extractFunction('_calToggleCommentDone', source),

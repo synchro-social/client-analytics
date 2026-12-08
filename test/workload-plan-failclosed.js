@@ -1047,6 +1047,7 @@ function ok(condition, message) {
       'an issue-card click remains open after the bubbling outside-click handler');
 
     const cardBody = {
+      nodeType: 1,   // an element, not a text node (text nodes are resolved to their parent since 9f2120e)
       closest: () => null,
     };
     let bodyDragPrevented = false;
@@ -1060,6 +1061,7 @@ function ok(condition, message) {
 
     const cardClasses = new Set();
     const card = {
+      nodeType: 1,
       closest: selector => selector === '[data-wl-drag-handle="issue"][data-wl-plan-drag]' ? card : null,
       getAttribute: name => name === 'data-wl-plan-drag' ? 'synthetic-issue-1' : '',
       classList: {
@@ -1088,7 +1090,7 @@ function ok(condition, message) {
     ok(setCalls.some(call => call[0] === 'synthetic-issue-1' && call[1] === '2026-07-30'),
       'delegated issue-handle drag writes the stable issue id and exact target day');
 
-    const groupBody = { closest: () => null };
+    const groupBody = { nodeType: 1, closest: () => null };
     let groupBodyPrevented = false;
     rootHandlers.dragstart({
       target: groupBody,
@@ -1100,6 +1102,7 @@ function ok(condition, message) {
 
     const groupClasses = new Set();
     const group = {
+      nodeType: 1,
       closest: selector => selector === '[data-wl-drag-handle="group"][data-wl-plan-group-drag]' ? group : null,
       getAttribute: name => ({
         draggable: 'true',

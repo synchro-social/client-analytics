@@ -46,6 +46,8 @@ const sandbox = [
   // Alfred Review (2 Dec 2026): an SMM's Kasper Approval goes to Alfred first. Stand-ins for the page's own switch, trial and identity reads.
   'let _alfredOn = false, _role = "";',
   'const svAlfredReviewOn = () => _alfredOn; const svTrialCardOn = () => false; const _syncviewStaffIdentityForHeaders = () => ({ role: _role });',
+  'const _calAlfredSkipAllowed = () => false;   // the one-card "Send to Kasper anyway" allowance is not under test here',
+  /const CAL_ALFRED_FIRST = [^;]+;/.exec(INDEX)[0],
   extractFunction(INDEX, '_calSmmSkipsAlfred'),
   extractFunction(INDEX, '_calReviewBlockReason'),
   'module.exports = { _calCompHasContent, _calStatusNeedsContent, _calReviewBlockReason, CAL_STATUSES, setAlfred: (on, role) => { _alfredOn = on; _role = role; } };',
@@ -448,6 +450,8 @@ const ROUTER_CALLERS = {
   _calResolveLastTweak: ['_calReviewBlockReason', '_calResolveTweaksDone'],
   _sxrResolveLastTweak: ['_sxrReviewBlockReason', '_sxrResolveTweaksDone'],
   _writeUiRetryCardCommentResolve: ['ReviewBlockReason', 'ApplyAutoStatus'],
+  // The resolve-destination pick inside _calResolveLastTweak, a named function since the Send to Kasper anyway retry (8 Dec 2026).
+  onChoose: ['_calReviewBlockReason', '_calApplyAutoStatus'],
 };
 for (const [fn, [gate, mutate]] of Object.entries(ROUTER_CALLERS)) {
   ok(orderOk(fn, gate, mutate),
