@@ -2038,6 +2038,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-marks-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks promo cards and day labels behind the calendar_marks switch: nothing drawn while it is off, the promo switch and badge on Sheet, Month and Week, day label add and remove, a failed save put back, and the client link (nothing while clients are off, labels and no promo switch when on).",
+      "reproduce": "node test/calendar-marks-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "samples-sheet-skeleton-shape-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

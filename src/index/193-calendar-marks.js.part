@@ -1,0 +1,277 @@
+import { showToast } from './040-shared-briefs.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _calUpsertHeaders, _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* PROMO CARDS AND DAY LABELS (Sidney, 7 Dec 2026), behind the runtime switch calendar_marks.
+
+       Promo: staff flip a small on/off switch beside the Call to action field and the card shows a "Promo" badge on its
+       picture in Sheet, Month and Week, on the client's link too. Day labels: clicking a day's header in Month or Week
+       (staff and, when the switch allows, the client) adds a short label such as "Shoot day" next to the date.
+       Both live in public.calendar_marks (migrations/20261207200000_calendar_marks.sql) and are written by
+       calendar-placeholder-write (actions promo_set, day_label_set). Nothing else reads them.
+
+       The switch value: { enabled, all: true | staff: [ids], clients: true }. A viewer the switch does not cover sees
+       none of it. This file only DECORATES the calendar after it draws (a small observer re-applies it after every
+       redraw), so no existing card template changes and a card is no taller: the badge sits over the picture's corner,
+       the day label sits in the date row (on the phone, on its own line under the date, only for days that have one). */
+    const MARKS_URL = CAL_SUPABASE_URL + '/rest/v1/calendar_marks';
+    const MARKS_FLAG_URL = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.calendar_marks&limit=1';
+    const MARKS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/calendar-placeholder-write';
+    const TAG_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5V3a1 1 0 0 1 1-1h5.5l5.5 5.5-6 6z"/><circle cx="5.2" cy="5.2" r=".8" fill="currentColor"/></svg>';
+    const M = { visible: false, slug: '', promo: new Set(), days: new Map(), canPromo: false, canDay: false, at: 0, busy: false, sig: '' };
+    let _pop = null;
+    let _raf = 0;
+    let _obs = null;
+
+    function marksLabelClean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40); }
+    async function marksLoad(force) {
+        const slug = calClientSlug(calState.client);
+        if (!slug || M.busy) return;
+        if (!force && M.slug === slug && Date.now() - M.at < 30000) return;
+        M.busy = true;
+        const hdr = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
+        try {
+            const [rowsRes, flagRes] = await Promise.all([
+                fetch(MARKS_URL + '?select=kind,key,label&client=eq.' + encodeURIComponent(slug) + '&limit=2000', { headers: hdr }),
+                fetch(MARKS_FLAG_URL, { headers: hdr }).catch(() => null),
+            ]);
+            let rows = [];
+            if (rowsRes.ok) { const j = await rowsRes.json().catch(() => null); if (Array.isArray(j)) rows = j; }
+            let canPromo = false, canDay = false;
+            if (flagRes && flagRes.ok) {
+                const f = await flagRes.json().catch(() => null);
+                const v = Array.isArray(f) && f[0] && f[0].value && typeof f[0].value === 'object' ? f[0].value : null;
+                if (v && v.enabled !== false) {
+                    if (_isClientLink) { canDay = v.clients === true; }
+                    else {
+                        const idn = _syncviewStaffIdentityForHeaders();
+                        const me = idn && idn.member ? String(idn.member.id || '') : '';
+                        canPromo = canDay = v.all === true || (Array.isArray(v.staff) && !!me && v.staff.map(String).includes(me));
+                    }
+                    // A client only sees promo badges and labels while its link is covered.
+                    M.visible = canPromo || canDay || (_isClientLink && v.clients === true);
+                } else M.visible = false;
+            } else M.visible = false;
+            if (calClientSlug(calState.client) !== slug) return;
+            const promo = new Set(rows.filter(r => r.kind === 'promo').map(r => String(r.key)));
+            const days = new Map(rows.filter(r => r.kind === 'day').map(r => [String(r.key), String(r.label || '')]));
+            const sig = [...promo].sort().join(',') + '#' + [...days].map(x => x.join('=')).sort().join(';') + '#' + canPromo + canDay + M.visible;
+            const changed = sig !== M.sig || M.slug !== slug;
+            M.slug = slug; M.promo = promo; M.days = days; M.canPromo = canPromo; M.canDay = canDay; M.sig = sig; M.at = Date.now();
+            if (changed) marksSchedule();
+        } catch (e) {
+            M.slug = slug; M.at = Date.now();   // retry after the quiet period, never in a loop
+        } finally {
+            M.busy = false;
+            if (calClientSlug(calState.client) !== slug) marksLoad(true);
+        }
+    }
+
+    function marksBadgeHtml() { return TAG_SVG + 'Promo'; }
+    function postIdOf(el) {
+        const on = el.getAttribute('onclick') || '';
+        const m = on.match(/openCalPreview\('([^']+)'\)/);
+        return m ? m[1] : '';
+    }
+    function ensureBadge(host, on, cls) {
+        let b = host.querySelector(':scope > [data-sv-mark="badge"]');
+        if (!on) { if (b) b.remove(); return; }
+        if (b) return;
+        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        b = document.createElement('span');
+        b.className = 'sv-pm-badge ' + cls;
+        b.setAttribute('data-sv-mark', 'badge');
+        b.innerHTML = marksBadgeHtml();
+        host.appendChild(b);
+    }
+    function ensureSwitch(card, id) {
+        const inp = card.querySelector('.cal-fld-cta');
+        if (!inp) return;
+        let sw = card.querySelector('[data-sv-mark="promo-sw"]');
+        if (!M.canPromo) { if (sw) { const row = sw.parentElement; sw.remove(); if (row && row.classList.contains('sv-pm-ctarow') && row.parentElement) { row.parentElement.insertBefore(inp, row); row.remove(); } } return; }
+        const on = M.promo.has(id);
+        if (!sw) {
+            if (document.activeElement === inp) return;
+            let row = inp.parentElement;
+            if (!row || !row.classList.contains('sv-pm-ctarow')) {
+                row = document.createElement('div');
+                row.className = 'sv-pm-ctarow';
+                inp.parentElement.insertBefore(row, inp);
+                row.appendChild(inp);
+            }
+            sw = document.createElement('button');
+            sw.type = 'button';
+            sw.className = 'sv-pm-sw';
+            sw.setAttribute('data-sv-mark', 'promo-sw');
+            sw.setAttribute('role', 'switch');
+            sw.setAttribute('title', 'Mark this card as a promo');
+            sw.innerHTML = 'Promo<span class="sv-pm-tr"></span>';
+            row.appendChild(sw);
+        }
+        sw.setAttribute('data-id', id);
+        sw.setAttribute('aria-checked', on ? 'true' : 'false');
+        sw.classList.toggle('on', on);
+    }
+    function ensureDayChip(cell, iso) {
+        const head = cell.querySelector('.cal-month-cellhead, .cal-week-head');
+        if (!head) return;
+        const label = M.days.get(iso) || '';
+        const phone = getComputedStyle(head).position === 'absolute';   // the phone list: date badge on the left
+        let chip = cell.querySelector('[data-sv-mark="day"]');
+        const want = !!label || (M.canDay && !phone);
+        if (!want) { if (chip) chip.remove(); return; }
+        if (!chip) {
+            chip = document.createElement('button');
+            chip.type = 'button';
+            chip.setAttribute('data-sv-mark', 'day');
+            chip.setAttribute('data-iso', iso);
+        }
+        chip.className = 'sv-pm-lab' + (label ? '' : ' ghost') + (phone ? ' ph' : '');
+        chip.textContent = label || '+ Label';
+        chip.setAttribute('title', label ? 'Edit this day’s label' : 'Add a label to this day');
+        if (phone) {
+            if (chip.previousElementSibling !== head) head.insertAdjacentElement('afterend', chip);
+        } else {
+            const add = head.querySelector('.cal-ph-add');
+            if (chip.parentElement !== head) head.insertBefore(chip, add || null);
+        }
+    }
+    function marksClear(root) {
+        root.querySelectorAll('[data-sv-mark="badge"], [data-sv-mark="day"]').forEach(n => n.remove());
+        root.querySelectorAll('[data-sv-mark="promo-sw"]').forEach(sw => {
+            const row = sw.parentElement; const inp = row && row.querySelector('.cal-fld-cta');
+            sw.remove();
+            if (row && row.classList.contains('sv-pm-ctarow') && inp && row.parentElement) { row.parentElement.insertBefore(inp, row); row.remove(); }
+        });
+        root.removeAttribute('data-sv-marks-day');
+    }
+    function marksDecorate() {
+        _raf = 0;
+        const root = document.getElementById('calView');
+        if (!root) return;
+        if (!M.slug || M.slug !== calClientSlug(calState.client)) { marksLoad(false); return; }
+        marksLoad(false);
+        if (_obs) _obs.disconnect();
+        try {
+            if (!M.visible) { marksClear(root); return; }
+            if (M.canDay) root.setAttribute('data-sv-marks-day', '1'); else root.removeAttribute('data-sv-marks-day');
+            root.querySelectorAll('.cal-card[data-pid]').forEach(card => {
+                const id = card.getAttribute('data-pid');
+                const on = M.promo.has(id);
+                const thumb = card.querySelector('.cal-card-thumb');
+                if (thumb) ensureBadge(thumb, on, 'tl');
+                const tile = card.querySelector('.thumb-tile');
+                if (tile) ensureBadge(tile, on, 'tr');
+                if (!_isClientLink) ensureSwitch(card, id);
+            });
+            root.querySelectorAll('.cal-month-pill, .cal-week-card').forEach(el => {
+                const id = postIdOf(el);
+                if (!id) return;
+                const thumb = el.querySelector('.cal-month-pill-thumb, .cal-week-card-thumb');
+                if (thumb) ensureBadge(thumb, M.promo.has(id), 'bl');
+            });
+            root.querySelectorAll('.cal-month-cell[data-iso]:not(.out), .cal-week-col[data-iso]').forEach(cell => ensureDayChip(cell, cell.getAttribute('data-iso')));
+        } finally {
+            if (_obs) _obs.observe(document.body, { childList: true, subtree: true });
+        }
+    }
+    function marksSchedule() { if (!_raf) _raf = requestAnimationFrame(marksDecorate); }
+
+    async function marksWrite(payload) {
+        const slug = calClientSlug(calState.client);
+        const resp = await fetch(MARKS_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
+        const json = await resp.json().catch(() => null);
+        if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
+        return json;
+    }
+    async function marksRun(payload, apply, revert) {
+        apply(); marksSchedule();
+        try { await marksWrite(payload); M.at = 0; marksLoad(true); }
+        catch (e) {
+            console.warn('[Calendar] mark write failed', e);
+            try { _writeUiRecordSaveFailure('calendar', 'calendar_mark', e, null, { client_slug: M.slug }); } catch (_) {}
+            revert(); marksSchedule();
+            showToast('Could not save that. Please try again.');
+        }
+    }
+    function setPromo(id, on) {
+        const before = M.promo.has(id);
+        return marksRun({ action: 'promo_set', post_id: id, on },
+            () => { on ? M.promo.add(id) : M.promo.delete(id); },
+            () => { before ? M.promo.add(id) : M.promo.delete(id); });
+    }
+    function setDay(iso, label) {
+        const before = M.days.get(iso) || '';
+        const next = marksLabelClean(label);
+        return marksRun({ action: 'day_label_set', date: iso, label: next },
+            () => { next ? M.days.set(iso, next) : M.days.delete(iso); },
+            () => { before ? M.days.set(iso, before) : M.days.delete(iso); });
+    }
+    function popClose() { if (_pop) { _pop.remove(); _pop = null; } document.querySelectorAll('.sv-pm-lab.show').forEach(n => n.classList.remove('show')); }
+    function popOpen(iso, anchor) {
+        popClose();
+        const cur = M.days.get(iso) || '';
+        const d = new Date(iso + 'T12:00:00');
+        const when = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+        const pop = document.createElement('div');
+        pop.className = 'cal-ph-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Day label');
+        pop.innerHTML = '<div class="cal-ph-pop-h">Label for ' + _calEsc(when) + '</div>' +
+            '<input type="text" class="cal-ph-input" maxlength="40" placeholder="Short label, e.g. Shoot day" value="' + _calEscAttr(cur) + '">' +
+            '<div class="cal-ph-actions">' + (cur ? '<button type="button" class="cal-ph-del">Remove</button>' : '') +
+            '<span class="cal-ph-sp"></span><button type="button" class="cal-ph-cancel">Cancel</button><button type="button" class="cal-ph-save">Save</button></div>';
+        document.body.appendChild(pop);
+        _pop = pop;
+        const r = anchor.getBoundingClientRect();
+        const w = 300;
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+        pop.style.top = Math.max(8, Math.min(window.innerHeight - 200, r.bottom + 6)) + 'px';
+        const input = pop.querySelector('.cal-ph-input');
+        const save = () => { const v = input.value; popClose(); setDay(iso, v); };
+        pop.addEventListener('click', ev => {
+            if (ev.target.closest('.cal-ph-cancel')) popClose();
+            else if (ev.target.closest('.cal-ph-save')) save();
+            else if (ev.target.closest('.cal-ph-del')) { popClose(); setDay(iso, ''); }
+        });
+        input.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') { ev.preventDefault(); save(); }
+            else if (ev.key === 'Escape') { ev.preventDefault(); popClose(); }
+        });
+        setTimeout(() => input.focus(), 30);
+    }
+
+    function marksClick(ev) {
+        const t = ev.target;
+        if (!t || !t.closest) return;
+        const sw = t.closest('[data-sv-mark="promo-sw"]');
+        if (sw) { ev.preventDefault(); const id = sw.getAttribute('data-id'); if (id) setPromo(id, !M.promo.has(id)); return; }
+        if (_pop && !t.closest('.cal-ph-pop')) popClose();
+        if (!M.canDay || !M.visible) return;
+        const root = document.getElementById('calView');
+        if (!root || !root.contains(t) || t.closest('.cal-ph-add')) return;
+        const chip = t.closest('[data-sv-mark="day"]');
+        const head = chip ? chip.closest('.cal-month-cell, .cal-week-col') : (t.closest('.cal-month-cellhead, .cal-week-head') || null);
+        const cell = chip ? head : (head && head.closest('.cal-month-cell, .cal-week-col'));
+        if (!cell || cell.classList.contains('out')) return;
+        const iso = cell.getAttribute('data-iso');
+        if (!iso) return;
+        ev.preventDefault();
+        if (chip) chip.classList.add('show');
+        popOpen(iso, chip || head);
+    }
+
+    function marksInit() {
+        if (_obs || typeof MutationObserver === 'undefined') return;
+        _obs = new MutationObserver(() => { if (document.getElementById('calView')) marksSchedule(); });
+        _obs.observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('click', marksClick, true);
+        document.addEventListener('keydown', ev => { if (ev.key === 'Escape') popClose(); });
+        marksSchedule();
+    }
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marksInit); else marksInit();
+    }
+export { marksLoad, marksDecorate };

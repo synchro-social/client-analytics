@@ -174,7 +174,7 @@ Other:
 
 - `functions/v1/calendar-upsert`, `functions/v1/calendar-reorder` — Track A ports of the
   calendar write path
-- `functions/v1/calendar-placeholder-write` — the calendar's placeholder writer (add, edit, delete placeholder cards in `calendar_placeholders`); same gateway rules as calendar-card-write.
+- `functions/v1/calendar-placeholder-write` — the calendar's placeholder writer (add, edit, delete placeholder cards in `calendar_placeholders`); same gateway rules as calendar-card-write. Also writes promo marks and day labels (`promo_set`, `day_label_set`, table `calendar_marks`, switch `calendar_marks`); a client link may set a day label when the switch has `clients: true`, never a promo mark.
 - `functions/v1/calendar-card-write` — the native card writer replacing calendar-upsert
   (retirement plan step 1, 2026-10-16): same request and answers, staff key required, used only
   for clients on the `calendar_card_write_clients` switch; not deployed yet
