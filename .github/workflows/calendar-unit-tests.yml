@@ -467,6 +467,7 @@ jobs:
           Creatives open on their own work in Workload and SyncLinear|node docs/syncview-design/tests/smart-defaults-browser.js
           Expanded staff Selection and Samples phone states|node docs/syncview-design/tests/staff-selection-samples-browser.js
           Calendar work item hover card and per-card files menu|node docs/syncview-design/tests/calendar-hover-files-browser.js
+          A Calendar card moves only by its grip, and a cut-off title shows the app's own tooltip|node docs/syncview-design/tests/calendar-grip-drag-tooltip-browser.js
           Samples client approve and request-changes always save through the function|node test/samples-client-approve-function-browser.js
           A client Samples link stays on the Samples review with the new review page on|node test/samples-client-link-review-stage-browser.js
           Top bar keeps flat tabs on a page with no tab of its own (Messages)|node docs/syncview-design/tests/header-nav-no-active-tab-browser.js
@@ -524,6 +525,10 @@ jobs:
           Trial versions (V1): each version row's status picker is the card's own, behind trial_versions_v2, admin and SMM only|node test/trial-version-status-browser.js
           Trial versions: a status pill's tooltip never sits over its menu and never comes back after it closes|node test/trial-hover-tooltip-browser.js
           Trial versions (V3): each version's own thumbnail and caption behind trial_versions_v2, and the winner's copied onto the card with Undo|node test/trial-version-fields-browser.js
+          Kasper's review page: a change note from an earlier round reads grey, last round, instead of staying orange|node test/review-stage-last-round-note-browser.js
+          Kasper's review page: an Approve cut off by a reload is sent again once, and the part does not come back waiting|node test/review-stage-replay-approve-after-reload-browser.js
+          Kasper's review page: a Tweaks are on Frame press cut off by a reload is sent again once|node test/review-stage-replay-frame-after-reload-browser.js
+          The one Trial menu: the switch, the Trial reels button, the strip's menu and Set all behave as one menu, fully offline|node test/trial-one-menu-browser.js
           Trial versions on the card (688 part 2): Version A/B/C tabs on the picture in the Quiet look behind trial_versions_v2, the picked version's row, picture and caption shown read only, nothing written; desktop and phone|node test/trial-version-card-tabs-browser.js
           Trial version card (step 1b, the route gate): on a v2 trial card a client's change-request root and the approve after a client's caption edit write no status (the words still save); a v1 card as today|node test/trial-route-gate-browser.js
           Trial versions (V4, 688): the review boards' Version tabs, each version's own thumbnail and caption on its parts, one Approve covers its parts, a change picks its part|node test/trial-version-review-parts-browser.js
