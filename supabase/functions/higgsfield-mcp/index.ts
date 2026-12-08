@@ -2277,10 +2277,22 @@ Deno.serve(async (req) => {
 });
 
 // studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
-// graphics bot. Writes only work items assigned to the Graphics Bot member; pictures go to the private graphic-kits bucket.
+// graphics bot. Writes only work items assigned to the Graphics Bot member. The bot puts the PNG in the card's Google Drive
+// folder itself; Drive reads and folder making go through pipeline-google (the one service account, no file ownership).
 function graphicBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status";
+  const drive = async (action: string, body: JsonMap) => {
+    const key = Deno.env.get("PIPELINE_GOOGLE_KEY") || "";
+    if (!key) throw new Error("Drive is not set up here (PIPELINE_GOOGLE_KEY is missing).");
+    const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/pipeline-google", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-pipeline-key": key },
+      body: JSON.stringify({ action, ...body }), signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json().catch(() => ({})) as JsonMap;
+    if (!r.ok || j.ok === false) throw new Error(String(j.error || `Drive answered ${r.status}`).slice(0, 200));
+    return (j.result ?? j) as JsonMap;
+  };
   return {
     item: async (id: string) => {
       const { data, error } = await db().from("deliverables").select(COLS).eq("id", id).maybeSingle();
@@ -2293,7 +2305,7 @@ function graphicBotDeps() {
       return data || [];
     },
     card: async (id: string) => {
-      const { data } = await db().from("calendar_posts").select("id,name,graphic_tweaks").eq("id", id).maybeSingle();
+      const { data } = await db().from("calendar_posts").select("id,name,graphic_tweaks,thumbnail_folder_id").eq("id", id).maybeSingle();
       return data;
     },
     clientName: async (slug: string) => {
@@ -2310,25 +2322,35 @@ function graphicBotDeps() {
       const { error } = await db().from("calendar_posts").update(patch).eq("id", id);
       if (error) throw fail("update the calendar card", error);
     },
-    fromBase64: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)),
-    fetchImage: async (url: string) => {
+    // The client's other cards already know their thumbnail folder.
+    clientFolder: async (slug: string) => {
+      const { data } = await db().from("calendar_posts").select("thumbnail_folder_id").eq("client", slug).not("thumbnail_folder_id", "is", null).neq("thumbnail_folder_id", "").order("thumbnail_folder_resolved_at", { ascending: false }).limit(1);
+      return String((data && data[0] as JsonMap | undefined)?.thumbnail_folder_id || "");
+    },
+    // Where the team's thumbnail folders live: the parent of the newest folder on any card.
+    driveParent: async () => {
+      const { data } = await db().from("calendar_posts").select("thumbnail_folder_id").not("thumbnail_folder_id", "is", null).neq("thumbnail_folder_id", "").order("thumbnail_folder_resolved_at", { ascending: false }).limit(5);
+      for (const row of (data || []) as JsonMap[]) {
+        try {
+          const f = await drive("drive.get", { fileId: String(row.thumbnail_folder_id), fields: "id,parents" });
+          const p = Array.isArray(f.parents) ? String(f.parents[0] || "") : "";
+          if (p) return p;
+        } catch (_e) { /* try the next folder */ }
+      }
+      return "";
+    },
+    driveFolder: async (parentId: string, name: string) => String((await drive("drive.folder", { parentId, name })).id || ""),
+    driveFile: async (id: string) => await drive("drive.get", { fileId: id, fields: "id,name,mimeType,parents" }),
+    // Optional backup copy of the picture in the private graphic-kits bucket.
+    backup: async (slug: string, cardId: string, url: string) => {
       const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-      if (!r.ok) throw new Error(`Could not download the picture (${r.status}).`);
-      return { bytes: new Uint8Array(await r.arrayBuffer()) };
-    },
-    nextNumber: async (prefix: string) => {
-      const { data } = await db().storage.from("graphic-kits").list(prefix, { limit: 1000 });
-      return ((data || []).length) + 1;
-    },
-    upload: async (path: string, bytes: Uint8Array) => {
+      if (!r.ok) return null;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) return null;
+      const safe = (v: string) => v.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 120);
+      const path = `${safe(slug)}/thumbnails/${safe(cardId)}/${Date.now()}.png`;
       const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType: "image/png", upsert: false });
-      if (error) throw fail("store the picture", error);
-    },
-    // A long lived signed link (10 years) to the private file.
-    sign: async (path: string) => {
-      const { data, error } = await db().storage.from("graphic-kits").createSignedUrl(path, 315360000);
-      if (error || !data) throw fail("make the picture link", error);
-      return data.signedUrl;
+      return error ? null : path;
     },
   };
 }
