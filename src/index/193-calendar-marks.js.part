@@ -20,7 +20,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const MARKS_FLAG_URL = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.calendar_marks&limit=1';
     const MARKS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/calendar-placeholder-write';
     const TAG_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5V3a1 1 0 0 1 1-1h5.5l5.5 5.5-6 6z"/><circle cx="5.2" cy="5.2" r=".8" fill="currentColor"/></svg>';
-    const M = { visible: false, slug: '', promo: new Set(), days: new Map(), canPromo: false, canDay: false, at: 0, busy: false, sig: '' };
+    const M = { again: false, decorated: false, visible: false, slug: '', promo: new Set(), days: new Map(), canPromo: false, canDay: false, at: 0, busy: false, sig: '' };
     let _pop = null;
     let _raf = 0;
     let _obs = null;
@@ -28,7 +28,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function marksLabelClean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40); }
     async function marksLoad(force) {
         const slug = calClientSlug(calState.client);
-        if (!slug || M.busy) return;
+        if (!slug) return;
+        if (M.busy) { if (force) M.again = true; return; }
         if (!force && M.slug === slug && Date.now() - M.at < 30000) return;
         M.busy = true;
         const hdr = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
@@ -65,6 +66,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             M.slug = slug; M.at = Date.now();   // retry after the quiet period, never in a loop
         } finally {
             M.busy = false;
+            if (M.again) { M.again = false; marksLoad(true); return; }
             if (calClientSlug(calState.client) !== slug) marksLoad(true);
         }
     }
@@ -146,6 +148,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (row && row.classList.contains('sv-pm-ctarow') && inp && row.parentElement) { row.parentElement.insertBefore(inp, row); row.remove(); }
         });
         root.removeAttribute('data-sv-marks-day');
+        M.decorated = false;
     }
     function marksDecorate() {
         _raf = 0;
@@ -156,6 +159,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_obs) _obs.disconnect();
         try {
             if (!M.visible) { marksClear(root); return; }
+            M.decorated = true;
             if (M.canDay) root.setAttribute('data-sv-marks-day', '1'); else root.removeAttribute('data-sv-marks-day');
             root.querySelectorAll('.cal-card[data-pid]').forEach(card => {
                 const id = card.getAttribute('data-pid');
@@ -179,16 +183,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function marksSchedule() { if (!_raf) _raf = requestAnimationFrame(marksDecorate); }
 
-    async function marksWrite(payload) {
-        const slug = calClientSlug(calState.client);
+    async function marksWrite(payload, slug) {
         const resp = await fetch(MARKS_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
         const json = await resp.json().catch(() => null);
         if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
         return json;
     }
     async function marksRun(payload, apply, revert) {
+        const slug = M.slug;
         apply(); marksSchedule();
-        try { await marksWrite(payload); M.at = 0; marksLoad(true); }
+        try { await marksWrite(payload, slug); M.at = 0; marksLoad(true); }
         catch (e) {
             console.warn('[Calendar] mark write failed', e);
             try { _writeUiRecordSaveFailure('calendar', 'calendar_mark', e, null, { client_slug: M.slug }); } catch (_) {}
@@ -212,6 +216,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function popClose() { if (_pop) { _pop.remove(); _pop = null; } document.querySelectorAll('.sv-pm-lab.show').forEach(n => n.classList.remove('show')); }
     function popOpen(iso, anchor) {
         popClose();
+        const slug0 = M.slug;
         const cur = M.days.get(iso) || '';
         const d = new Date(iso + 'T12:00:00');
         const when = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -230,11 +235,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
         pop.style.top = Math.max(8, Math.min(window.innerHeight - 200, r.bottom + 6)) + 'px';
         const input = pop.querySelector('.cal-ph-input');
-        const save = () => { const v = input.value; popClose(); setDay(iso, v); };
+        const save = () => { const v = input.value; popClose(); if (M.slug === slug0) setDay(iso, v); };
         pop.addEventListener('click', ev => {
             if (ev.target.closest('.cal-ph-cancel')) popClose();
             else if (ev.target.closest('.cal-ph-save')) save();
-            else if (ev.target.closest('.cal-ph-del')) { popClose(); setDay(iso, ''); }
+            else if (ev.target.closest('.cal-ph-del')) { popClose(); if (M.slug === slug0) setDay(iso, ''); }
         });
         input.addEventListener('keydown', ev => {
             if (ev.key === 'Enter') { ev.preventDefault(); save(); }
@@ -265,7 +270,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     function marksInit() {
         if (_obs || typeof MutationObserver === 'undefined') return;
-        _obs = new MutationObserver(() => { if (document.getElementById('calView')) marksSchedule(); });
+        _obs = new MutationObserver(() => {
+            if (!document.getElementById('calView')) return;
+            // Switch off for this viewer and nothing drawn: no work on redraws, only the quiet-period re-read.
+            if (M.slug && M.slug === calClientSlug(calState.client) && !M.visible && !M.decorated) { marksLoad(false); return; }
+            marksSchedule();
+        });
         _obs.observe(document.body, { childList: true, subtree: true });
         document.addEventListener('click', marksClick, true);
         document.addEventListener('keydown', ev => { if (ev.key === 'Escape') popClose(); });
