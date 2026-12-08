@@ -4,7 +4,7 @@
 //   queue:  the bot's open cards (the 6 hourly sweep reads this).
 //   claim:  In Progress, once. A card already In Progress answers already_claimed, unless it was claimed over an hour ago
 //           (the run died): then it is taken back. No folder lookup: the bot saves into its OWN Drive folder.
-//   finish: the bot uploads the PNG to <client>/<batch>/ inside its own Drive root folder "Graphic Bot" (owner: the house
+//   finish: the bot uploads the PNG to <client>/<batch>/ inside its own Drive root folder "Graphics Bot" (owner: the house
 //           account; Sidney, 8 Dec 2026 17:30) and hands in the file link plus drive_folder (the batch folder). The card then
 //           points at that Drive file (thumbnail_url, the work item's file_url) and moves to Rocio Approval. An optional
 //           image_url is copied into the private graphic-kits bucket as a backup.
@@ -87,7 +87,7 @@ export async function graphicBotClaim(deps, a) {
   const name = clean(card && card.name) || clean(d.title) || "thumbnail";
   return { ok: true, claimed: true, retaken_stale_claim: retaken, card: view(got, card, client),
     drive_root_folder_id: BOT_DRIVE_ROOT,
-    note: "Save the PNG in your own Drive: Graphic Bot / <client> / <batch> /, then call graphic_bot_finish with drive_file_url and drive_folder (the batch folder id).",
+    note: "Save the PNG in your own Drive: Graphics Bot / <client> / <batch> /, then call graphic_bot_finish with drive_file_url and drive_folder (the batch folder id).",
     suggested_file_name: name.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 100) + " - Thumbnail.png" };
 }
 
@@ -98,7 +98,7 @@ export async function graphicBotFinish(deps, a) {
   if (error) return { ok: false, error };
   if (d.status !== "in_progress") return { ok: false, error: `Claim the card first (it is "${d.status}", it must be in_progress).` };
   const fileId = driveFileId(a.drive_file_url || a.drive_file_id);
-  if (!fileId) return { ok: false, error: "Give drive_file_url: the link of the thumbnail you uploaded to your own Drive folder (Graphic Bot / client / batch)." };
+  if (!fileId) return { ok: false, error: "Give drive_file_url: the link of the thumbnail you uploaded to your own Drive folder (Graphics Bot / client / batch)." };
   const folder = driveFileId(a.drive_folder);
   let verified = false, fileName = "";
   try {
@@ -107,13 +107,13 @@ export async function graphicBotFinish(deps, a) {
       fileName = clean(f.name);
       if (f.mimeType && !/^image\//i.test(f.mimeType)) return { ok: false, error: `That Drive file is ${f.mimeType}, not a picture.` };
       const inside = await underBotRoot(deps, fileId);
-      if (inside === false) return { ok: false, error: "That file is not inside the Graphic Bot Drive folder. Upload it to Graphic Bot / <client> / <batch> / and try again." };
+      if (inside === false) return { ok: false, error: "That file is not inside the Graphics Bot Drive folder. Upload it to Graphics Bot / <client> / <batch> / and try again." };
       verified = inside === true;
     }
   } catch (_e) { /* Drive could not be read: accept the link, say so below */ }
   if (!verified && folder && folder !== BOT_DRIVE_ROOT) {
     const inside = await underBotRoot(deps, folder);
-    if (inside === false) return { ok: false, error: "drive_folder is not inside the Graphic Bot Drive folder." };
+    if (inside === false) return { ok: false, error: "drive_folder is not inside the Graphics Bot Drive folder." };
     verified = inside === true;
   }
   const link = "https://drive.google.com/file/d/" + fileId + "/view?usp=drive_link";

@@ -2278,7 +2278,7 @@ Deno.serve(async (req) => {
 
 // studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
 // graphics bot. Writes only work items assigned to the Graphics Bot member. The bot saves the PNG in its own Drive folder
-// (root "Graphic Bot") itself; Drive reads go through pipeline-google (the one service account, read only here).
+// (root "Graphics Bot") itself; Drive reads go through pipeline-google (the one service account, read only here).
 function graphicBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at";

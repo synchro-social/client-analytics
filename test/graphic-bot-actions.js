@@ -55,7 +55,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok((await G.graphicBotFinish(w2.deps, { deliverable_id: 'd1' })).ok === false, 'finish without a Drive link is refused');
   ok((await G.graphicBotFinish(w2.deps, { deliverable_id: 'd1', drive_file_url: 'https://example.com/a.png' })).ok === false, 'a non Drive link is refused');
   const outside = world({ tree: { FILEID123456: { name: 'x.png', mimeType: 'image/png', parents: ['SOMEOTHERFOLDER1'] }, SOMEOTHERFOLDER1: { parents: [] } } }); outside.items.d1.status = 'in_progress';
-  ok((await G.graphicBotFinish(outside.deps, { deliverable_id: 'd1', drive_file_url: link })).ok === false, 'a file outside the Graphic Bot folder is refused');
+  ok((await G.graphicBotFinish(outside.deps, { deliverable_id: 'd1', drive_file_url: link })).ok === false, 'a file outside the Graphics Bot folder is refused');
   const notpic = world({ tree: { FILEID123456: { name: 'x.pdf', mimeType: 'application/pdf', parents: [ROOT] } } }); notpic.items.d1.status = 'in_progress';
   ok((await G.graphicBotFinish(notpic.deps, { deliverable_id: 'd1', drive_file_url: link })).ok === false, 'a file that is not a picture is refused');
   const f = await G.graphicBotFinish(w2.deps, { deliverable_id: 'd1', drive_file_url: 'https://drive.google.com/file/d/FILEID123456/view?usp=sharing', drive_folder: 'BATCHFOLDER12345', image_url: 'https://x.example/a.png', note: 'Done, bold title' });
