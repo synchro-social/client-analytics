@@ -55,7 +55,7 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const vs = versions();
     const cardF = { thumbnail_url: card.thumbnail_url || null, caption: card.caption || null, cta: null };
     const base = L.readShape(vs, { client: false, mainLink: mainLink(), cardStatus: null, card: cardF });
-    const shape = Object.assign({ enabled: true, winner_letter: T.winner }, V.readShapeV2(base, vs, { client: false, cardLetter: T.winner || 'A', card: cardF, mainLink: mainLink() }), { swap: null });
+    const shape = Object.assign({ enabled: true, winner_letter: T.winner }, V.readShapeV2(base, vs, { client: false, cardLetter: T.winner || 'A', card: cardF, mainLink: mainLink() }), { swap: null }, T.trialOnly ? { trial_only: true } : {});
     const body = b.action === 'list' ? { ok: true, cards: { p_t1: shape } }
       : b.action === 'list_many' ? { ok: true, clients: Object.fromEntries((b.clients || []).map((c) => [c, { cards: c === 'fixtureclient' ? { p_t1: shape } : {} }])) }
         : Object.assign({ ok: true }, shape);
@@ -152,6 +152,18 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     ok(!(await marks(page)), `${label}: after a winner Month shows an ordinary card, no dots`);
     await page.close();
   }
+  // 8 Dec 2026 (Sidney): a trial only card says so on its Month and Week tile, with several versions and with one.
+  for (const n of [3, 1]) {
+    T.winner = null; T.n = n; T.trialOnly = true;
+    for (const v of ['month', 'week']) {
+      const page = await open(1440, 900);
+      await toView(page, v);
+      const tag = await page.evaluate(() => { const t = document.querySelector('.trl-only-tag'); return t ? t.textContent.trim() : null; });
+      ok(tag === 'Trial only', `trial only tile on ${v} with ${n} version(s) says Trial only (${tag})`);
+      await page.close();
+    }
+  }
+  T.trialOnly = false;
   await S.close();
   console.log(`\ntrial-step7-month-browser (${ENGINE}): ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);

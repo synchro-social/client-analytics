@@ -1139,13 +1139,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const live = shape.versions.filter(TRL_LIVE);
         // A card with one version looks like any other card on Month and Week, as before; except a trial only card, which
         // says so (the client's tag says it too).
-        if (live.length < 2) return shape.trial_only === true && shape.enabled ? '<span class="trl-mk trl-mk-only' + (week ? ' trl-mk-w' : '') + '" data-tip="Trial only: not going to the feed">Trial only</span>' : '';
+        if (live.length < 2) return shape.trial_only === true && shape.enabled ? '<span class="trl-only-tag' + (week ? ' trl-mk-w' : '') + '" data-tip="Trial only: not going to the feed">Trial only</span>' : '';
         const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
         // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
         const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
         if (pop) _trlPopInstall();
-        return '<span class="trl-mk' + (week ? ' trl-mk-w' : '') + '" role="img" aria-label="' + _calEscAttr(say) + '"' + (pop ? '' : ' data-tip="' + _calEscAttr(say) + '"') + pop + '>'
+        const dots = '<span class="trl-mk' + (week ? ' trl-mk-w' : '') + '" role="img" aria-label="' + _calEscAttr(say) + '"' + (pop ? '' : ' data-tip="' + _calEscAttr(say) + '"') + pop + '>'
             + live.map(v => '<span class="trl-mk-v" data-tone="' + _trlTabTone(v) + '"><i class="trl-tab-d"></i>' + (week ? _calEsc(v.letter) + (v.status === 'on trial' ? ' Trial' : '') : '') + '</span>').join('') + '</span>';
+        // A trial only card says so on its tile as well, next to the versions' dots (Sidney, 8 Dec 2026).
+        const onlyTag = shape.trial_only === true ? '<span class="trl-only-tag' + (week ? ' trl-mk-w' : '') + '" data-tip="Trial only: not going to the feed">Trial only</span>' : '';
+        return onlyTag + dots;
     }
     /* Step 7: the grid of a v2 card, for the Month and Week popover (read only: its row buttons become plain text) and
        for the phone's sheet (as on the card: a row picks that version). '' when the card is not a v2 trial card. */
