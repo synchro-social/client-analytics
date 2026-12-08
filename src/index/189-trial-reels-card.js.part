@@ -1777,7 +1777,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return '<div class="trl-v2" data-trl-v2="' + p + '" onclick="event.stopPropagation()">' + strip + (oneOnly ? '' : pills) + '</div>';
     }
     function _trlOneVersion(post, shape) {
-        if (!post || !shape || !shape.enabled || shape.rules !== 'v2' || shape.trial_closed || shape.scheduled_at) return false;
+        if (!post || !shape || !shape.enabled || shape.rules !== 'v2') return false;
+        // An ended trial is an ordinary card: its own pills stand (they are what the client reads, and edits go to the card).
+        if (shape.trial_closed) return !(shape.swap && shape.swap.state === 'pending');
+        if (shape.scheduled_at) return false;
         const vs = shape.versions || [];
         if (vs.some(v => v.status === 'on trial' || v.status === 'winner')) return false;
         if (shape.swap && shape.swap.state === 'pending') return false;

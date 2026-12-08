@@ -159,9 +159,10 @@ export function captionFollows(video, current) {
  * word of the approval ladder is written (never Scheduled or Posted: captionFollows owns those) and a caption already
  * Scheduled or Posted is left alone.
  */
-export function captionPlacement(computed, current) {
+export function captionPlacement(computed, current, { takeBack } = {}) {
   const w = clean(computed, 40), c = clean(current, 40);
-  if (!w || w === "Scheduled" || w === "Posted" || c === "Scheduled" || c === "Posted") return null;
+  if (!w || w === "Scheduled" || w === "Posted") return null;
+  if ((c === "Scheduled" || c === "Posted") && !takeBack) return null;
   return w === c ? null : w;
 }
 

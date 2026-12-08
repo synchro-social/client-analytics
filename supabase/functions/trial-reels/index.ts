@@ -692,8 +692,24 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     const link = await mainLink(supabase, card);
     const cur = currentOf(versions, card, clean(sw.card_letter, 1) || "A", link);
     const video = Route.computedFor(versions, sw, "video", cur);
-    let to = Route.captionFollows(video, clean(card.caption_status, 40));
-    if (!to && live) to = Route.captionPlacement(Route.computedFor(versions, sw, "caption", cur), clean(card.caption_status, 40));
+    // A card with ONE live version, not scheduled and not won, is not placed: its video column is only the version's own
+    // word (or a leftover Scheduled), so the caption must not follow it up to Scheduled (Dec 2026 pass 3: trial off then
+    // on flipped Caption to Scheduled). It takes the version's word instead, taking back a Scheduled or Posted left behind.
+    const plain = !Route.inScope(sw, versions) && !sw.scheduled_at && !clean(sw.winner_letter, 1) && Route.mirrorsOne(sw, versions);
+    let to = plain ? null : Route.captionFollows(video, clean(card.caption_status, 40));
+    if (!to && live) to = Route.captionPlacement(Route.computedFor(versions, sw, "caption", cur), clean(card.caption_status, 40), { takeBack: plain });
+    // Clear winner: the caption the pick had moved up to Posted comes back with the video (only when the last thing to
+    // touch the caption was this function's own move to Posted, never a Posted a person set).
+    if (!to && own && !sw.scheduled_at && !clean(sw.winner_letter, 1) && clean(card.caption_status, 40) === "Posted") {
+      const { data: last } = await supabase.from("calendar_post_events").select("action,to_status,from_status").eq("client", client).eq("post_id", postId)
+        .eq("component", "caption").order("ts", { ascending: false }).limit(1);
+      const ev = Array.isArray(last) ? last[0] as JsonMap | undefined : undefined;
+      if (ev && ev.action === "trial_caption_follows" && ev.to_status === "Posted") {
+        const w = clean(Route.computedFor(versions, sw, "caption", cur), 40);
+        const back = w && w !== "Scheduled" && w !== "Posted" ? w : clean(ev.from_status, 40);
+        if (back && back !== "Posted") to = back;
+      }
+    }
     if (!to) return;
     const now = new Date().toISOString();
     let q = supabase.from("calendar_posts").update({ caption_status: to }).eq("client", client).eq("id", postId);
