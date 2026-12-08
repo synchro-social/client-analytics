@@ -250,6 +250,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // A card marked "trial only" is never posted to the feed: the client is told so, in the same small tag. It always
         // shows, even with one version (Sidney, 7 Dec 2026).
         const only = shape.trial_only === true;
+        // An ended trial is an ordinary card again: no "Trial reel" tag (Dec 2026, live pass 4); a trial only marker stays.
+        if (shape.trial_closed && !only) return '';
         if (!only && !n && shape.versions.filter(v => v.status !== 'dropped').length < 2) return '';
         const words = (only ? 'Trial only' : 'Trial reel') + (n && !month ? ' \u00b7 ' + n + ' to review' : '');
         _trlTagHoverInstall();
@@ -1135,8 +1137,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _trlShape(post);
         if (!_trlTabsOn(post, shape)) return '';
         const live = shape.versions.filter(TRL_LIVE);
-        // A card with one version looks like any other card on Month and Week, as before.
-        if (live.length < 2) return '';
+        // A card with one version looks like any other card on Month and Week, as before; except a trial only card, which
+        // says so (the client's tag says it too).
+        if (live.length < 2) return shape.trial_only === true && shape.enabled ? '<span class="trl-mk trl-mk-only' + (week ? ' trl-mk-w' : '') + '" data-tip="Trial only: not going to the feed">Trial only</span>' : '';
         const say = live.map(v => 'Version ' + v.letter + ' ' + (v.client_pass_at ? 'client dropped' : TRL_TAB_SAY[_trlTabTone(v)])).join(', ');
         // Step 7 (plan 4.3): on a v2 card, hovering or focusing the pill opens the grid in a small popover.
         const pop = shape.rules === 'v2' ? ' data-trl-pop="' + _calEscAttr(post.id) + '"' : '';
