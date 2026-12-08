@@ -114,9 +114,9 @@ ok(/function _calOnCaptionBlur\(ta\)\s+\{ _calCaptionDragLock\(ta, false\);/.tes
 ok(/function _calCaptionDragLock\(/.test(INDEX) &&
    /card\.setAttribute\('draggable', 'false'\);/.test(INDEX),
    '_calCaptionDragLock turns the card draggable attr off while focused');
-ok(/card\.dataset\.dragPrev = card\.getAttribute\('draggable'\)/.test(INDEX) &&
+ok(/card\.dataset\.dragPrev = card\.dataset\.dragHold != null \? card\.dataset\.dragHold : \(card\.getAttribute\('draggable'\)/.test(INDEX) &&
    /card\.setAttribute\('draggable', card\.dataset\.dragPrev\);/.test(INDEX),
-   'it stashes + restores the pre-focus draggable value (blank/select-mode safe)');
+   'it stashes + restores the pre-focus draggable value, the grip-only hold value first (blank/select-mode safe, 65db2b7)');
 ok(/function _calOnCaptionKey\(e, ta\) \{\s*if \(!e\) return;\s*e\.stopPropagation\(\);/.test(INDEX),
    'caption key events stop at the textarea so arrows/Enter/Space do not leak to card/page handlers');
 ok(/if \(e\.key !== 'Escape' \|\| !ta\) return;/.test(INDEX) &&

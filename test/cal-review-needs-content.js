@@ -43,15 +43,27 @@ const sandbox = [
   extractFunction(INDEX, '_kasperCompReviewable'),
   extractFunction(INDEX, '_calCompHasContent'),
   extractFunction(INDEX, '_calStatusNeedsContent'),
+  // Alfred Review (2 Dec 2026): an SMM's Kasper Approval goes to Alfred first. Stand-ins for the page's own switch, trial and identity reads.
+  'let _alfredOn = false, _role = "";',
+  'const svAlfredReviewOn = () => _alfredOn; const svTrialCardOn = () => false; const _syncviewStaffIdentityForHeaders = () => ({ role: _role });',
+  extractFunction(INDEX, '_calSmmSkipsAlfred'),
   extractFunction(INDEX, '_calReviewBlockReason'),
-  'module.exports = { _calCompHasContent, _calStatusNeedsContent, _calReviewBlockReason, CAL_STATUSES };',
+  'module.exports = { _calCompHasContent, _calStatusNeedsContent, _calReviewBlockReason, CAL_STATUSES, setAlfred: (on, role) => { _alfredOn = on; _role = role; } };',
 ].join('\n');
 
 const tmp = path.join(require('os').tmpdir(), 'cal-review-needs-content-' + process.pid + '.js');
 fs.writeFileSync(tmp, sandbox);
 let api;
 try { api = require(tmp); } finally { try { fs.unlinkSync(tmp); } catch (e) {} }
-const { _calReviewBlockReason: block, _calCompHasContent: has, CAL_STATUSES } = api;
+const { _calReviewBlockReason: block, _calCompHasContent: has, CAL_STATUSES, setAlfred } = api;
+
+/* ---- 0. an SMM sending to Kasper goes through Alfred first (switch on) --- */
+setAlfred(true, 'smm');
+ok(/Alfred reviews this first/.test(block({}, 'caption', 'Kasper Approval')), 'an SMM asking for Kasper Approval is told Alfred reviews first');
+setAlfred(true, 'admin');
+ok(!/Alfred reviews this first/.test(block({}, 'caption', 'Kasper Approval')), 'an admin is not sent through Alfred');
+setAlfred(false, 'smm');
+ok(!/Alfred reviews this first/.test(block({}, 'caption', 'Kasper Approval')), 'with the Alfred switch off nobody is');
 
 /* ---- 1. the block fires exactly where it should ------------------------- */
 

@@ -61,9 +61,10 @@ const localStorage = {
   removeItem(k){ delete _store[k]; }
 };
 let calState = { client: null, monthFilter: null, statusFilter: 'all', cardStatusFilter: { mode: 'show', picks: [] }, sortMode: 'manual' };
+const _isClientLink = false;   // the staff app (the client link also keeps its month and week cursors, 7 Dec 2026)
 function calClientSlug(c){ return String(c || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
 ${grabConst('CAL_FILTERS_KEY')}
-const CAL_STATUSES = ['N/A','In Progress','For SMM Approval','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
+const CAL_STATUSES = ['N/A','In Progress','Rocio Approval','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved','Scheduled','Posted'];
 ${grabFunc('_calNormCardStatusFilter')}
 ${grabFunc('_calNormMonthFilter')}
 ${grabFunc('_calNormStatusFilter')}
