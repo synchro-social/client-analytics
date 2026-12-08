@@ -1,5 +1,6 @@
 // Supabase Edge Function: calendar-placeholder-write
 //
+// Writer for Calendar placeholders (staff only) and, since 7 Dec 2026, promo marks and day labels (switch calendar_marks)
 // Staff-only writer for Calendar placeholders (migrations/2026-11-23-calendar-placeholders.sql):
 // "something of this type is planned for this day". Actions: create, update (title, kind, date), delete.
 // A placeholder is not a post, so nothing here touches calendar_posts, Production or Workload.
@@ -19,6 +20,7 @@ import {
 
 const FN = "calendar-placeholder-write";
 const FLAG_KEY = "calendar_placeholders_staff";
+const MARKS_FLAG_KEY = "calendar_marks";
 const KINDS = ["Reel", "Carousel", "Talking head", "Podcast", "Photo", "Story", "Other"];
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -34,6 +36,12 @@ function json(obj: unknown, status = 200): Response {
 }
 function clean(v: unknown): string { return String(v == null ? "" : v).trim(); }
 function cleanKind(v: unknown): string { const k = clean(v); return KINDS.includes(k) ? k : "Other"; }
+function cleanLabel(v: unknown): string { return clean(v).replace(/\s+/g, " ").slice(0, 40); }
+function cleanKey(v: unknown): string {
+  const k = clean(v);
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(k)) throw new Error("bad id");
+  return k;
+}
 function cleanTitle(v: unknown): string { return clean(v).slice(0, 80); }
 function cleanDate(v: unknown): string {
   const d = clean(v).slice(0, 10);
@@ -66,6 +74,41 @@ Deno.serve(async (req: Request) => {
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
     const principal = await authorizeBrowserWrite(supabase, req, client, FN);
+    // Promo marks and day labels (Sidney, 7 Dec 2026) share this writer; they have their own switch, calendar_marks,
+    // and a CLIENT may set a day label on its own calendar (never a promo mark). Everything else here stays staff only.
+    if (action === "promo_set" || action === "day_label_set") {
+      const { data: mflag } = await supabase.from("syncview_runtime_flags").select("value").eq("key", MARKS_FLAG_KEY).maybeSingle();
+      const mv = (mflag && mflag.value && typeof mflag.value === "object" ? mflag.value : null) as JsonMap | null;
+      if (!mv || mv.enabled === false) return json({ ok: false, error: "marks_not_enabled" }, 403);
+      if (principal.kind !== "staff" && (action === "promo_set" || mv.clients !== true)) return json({ ok: false, error: "staff_only" }, 403);
+      const mnow = new Date().toISOString();
+      const mwho = clean(principal.actor).slice(0, 80);
+      if (action === "promo_set") {
+        const postId = cleanKey(body.post_id);
+        if (body.on === true) {
+          const { error } = await supabase.from("calendar_marks").upsert(
+            { client, kind: "promo", key: postId, label: "", updated_by: mwho, updated_at: mnow }, { onConflict: "client,kind,key" });
+          if (error) throw new Error("promo mark failed");
+        } else {
+          const { error } = await supabase.from("calendar_marks").delete().eq("client", client).eq("kind", "promo").eq("key", postId);
+          if (error) throw new Error("promo mark failed");
+        }
+        outcome = "ok";
+        return json({ ok: true, on: body.on === true });
+      }
+      const day = cleanDate(body.date);
+      const label = cleanLabel(body.label);
+      if (label) {
+        const { error } = await supabase.from("calendar_marks").upsert(
+          { client, kind: "day", key: day, label, updated_by: mwho, updated_at: mnow }, { onConflict: "client,kind,key" });
+        if (error) throw new Error("day label failed");
+      } else {
+        const { error } = await supabase.from("calendar_marks").delete().eq("client", client).eq("kind", "day").eq("key", day);
+        if (error) throw new Error("day label failed");
+      }
+      outcome = "ok";
+      return json({ ok: true, label });
+    }
     if (principal.kind !== "staff") return json({ ok: false, error: "staff_only" }, 403);
 
     // Kill switch: no `calendar_placeholders_staff` row (or enabled:false) means no writes. Which staff see the

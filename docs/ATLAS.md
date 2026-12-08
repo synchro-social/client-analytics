@@ -2104,6 +2104,7 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261129120000_studio_trial_requests.sql -->[`supabase/migrations/20261129120000_studio_trial_requests.sql`](../supabase/migrations/20261129120000_studio_trial_requests.sql) | `public.studio_trial_requests` (trial reels request queue; service role only; commit `fb23778`) |
 | <!-- atlas:migration supabase/migrations/20261201210000_hf_checkins.sql -->[`supabase/migrations/20261201210000_hf_checkins.sql`](../supabase/migrations/20261201210000_hf_checkins.sql) | `public.hf_checkins` (account manager daily check-ins; service role only) |
 | <!-- atlas:migration migrations/2026-11-23-calendar-placeholders.sql -->[`migrations/2026-11-23-calendar-placeholders.sql`](../migrations/2026-11-23-calendar-placeholders.sql) | `public.calendar_placeholders` (OPEN_REPAIRS 745; applied by hand) |
+| <!-- atlas:migration migrations/20261207200000_calendar_marks.sql -->[`migrations/20261207200000_calendar_marks.sql`](../migrations/20261207200000_calendar_marks.sql) | `public.calendar_marks` (promo cards and day labels; applied by hand) |
 
 ## Verification limits and keeping this map true
 

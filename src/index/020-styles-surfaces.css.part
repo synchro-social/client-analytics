@@ -9858,3 +9858,28 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
 
 
 .cal-files-from { font-size: 11px; color: var(--text-secondary); font-weight: 400; }
+
+        /* Promo cards and day labels (193-calendar-marks, switch calendar_marks). Same corners as the status bars (8px field, 5px tags), never a pill. */
+        .sv-pm-ctarow { display: flex; gap: 6px; align-items: stretch; }
+        .sv-pm-ctarow .cal-fld-cta { flex: 1 1 auto; min-width: 0; width: auto; }
+        .sv-pm-sw { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--field-bg); color: var(--text-secondary); font-family: inherit; font-size: 0.68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+        .sv-pm-sw:hover { background: var(--field-bg-hover); color: var(--text-primary); }
+        .sv-pm-sw.on { color: var(--text-primary); }
+        .sv-pm-tr { position: relative; width: 30px; height: 17px; border-radius: 5px; background: var(--border); flex: 0 0 auto; transition: background .15s; }
+        .sv-pm-tr::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 4px; background: var(--sv-promo-fg); box-shadow: 0 1px 2px var(--sv-shadow-rgba-0-0-0-0_3); transition: left .15s; }
+        .sv-pm-sw.on .sv-pm-tr { background: var(--sv-promo-bg); }
+        .sv-pm-sw.on .sv-pm-tr::after { left: 15px; }
+        .sv-pm-badge { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 5px; background: var(--sv-promo-bg); color: var(--sv-promo-fg); font-size: 9px; font-weight: 800; line-height: 1; letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 1px 2px var(--sv-shadow-rgba-0-0-0-0_3); pointer-events: none; }
+        .sv-pm-badge svg { width: 9px; height: 9px; }
+        .sv-pm-badge.tl { left: 8px; top: 8px; }
+        .sv-pm-badge.tr { right: 6px; top: 6px; }
+        .sv-pm-badge.bl { left: 5px; bottom: 5px; }
+        @media (max-width: 640px) { .sv-pm-badge.bl { height: 14px; padding: 0 4px; font-size: 8px; gap: 2px; } .sv-pm-badge.bl svg { width: 8px; height: 8px; } }
+        .sv-pm-lab { display: inline-flex; align-items: center; flex: 0 1 auto; max-width: 100%; min-width: 0; height: 18px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--sv-promo-soft-bg); color: var(--sv-promo-soft-fg); font-family: inherit; font-size: 0.62rem; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+        .cal-month-cellhead .sv-pm-lab { margin-left: 2px; }
+        .cal-week-head .sv-pm-lab { display: flex; width: max-content; margin-top: 5px; }
+        html .sv-pm-lab.ghost { background: transparent; color: var(--text-muted); font-weight: 600; border: 1px dashed var(--border); opacity: 0; }
+        .cal-month-cell:hover .sv-pm-lab.ghost, .cal-week-col:hover .sv-pm-lab.ghost, html .sv-pm-lab.ghost.show { opacity: 1; }
+        @media (hover: none) { html .sv-pm-lab.ghost { opacity: .7; } }
+        .sv-pm-lab.ph { display: flex; width: max-content; height: 22px; margin: 0 0 2px; padding: 0 9px; font-size: 12px; }
+        [data-sv-marks-day] .cal-month-cellhead, [data-sv-marks-day] .cal-week-head { cursor: pointer; }
