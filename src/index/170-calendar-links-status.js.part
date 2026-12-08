@@ -350,19 +350,21 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            excluded from CAL_PRIORITY, so a lane that will never have content
            stops holding the whole card's status down. */
         const _menuBlocked = {};
+        let _menuAlfred = false;
         if (which) {
             for (const s of svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which)) {
                 const reason = _calReviewBlockReason(post, which, s);
-                if (reason) _menuBlocked[s] = reason;
+                if (reason && !_calIsAlfredBlock(reason)) _menuBlocked[s] = reason;
+                else if (reason) _menuAlfred = true;
             }
         }
         menu.innerHTML = _calStatusMenuTitleHtml((COMP_LABELS[which] || 'Card') + ' status') + svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which).map(s => {
             const blocked = _menuBlocked[s];
             return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled title="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
         }).join('')
-            + (Object.keys(_menuBlocked).some(k => _menuBlocked[k].indexOf('Alfred reviews') !== 0)
+            + (Object.keys(_menuBlocked).length
                 ? `<div class="cal-fld-status-note">${_calEsc(_calMenuBlockedNote(which))}</div>`
-                : (Object.keys(_menuBlocked).length ? '<div class="cal-fld-status-note">Alfred reviews this first. Kasper gets it after Alfred approves.</div>' : ''));
+                : (_menuAlfred ? '<div class="cal-fld-status-note">Alfred reviews this first. You can still send it to Kasper if it cannot wait.</div>' : ''));
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 200);
@@ -422,7 +424,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             /* Refuse to send an empty component for review. */
             const blocked = _calReviewBlockReason(post, which, status);
             if (blocked) {
-                showNotify('Nothing to review yet', blocked);
+                _calNotifyReviewBlock(post, blocked, () => _calStatusPick(pid, status, comp));
                 return;
             }
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
@@ -437,6 +439,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             _calMarkLocalStatus(pid, which);
         } else {
             if (post.status === status) return;
+            if (_calSmmSkipsAlfred(post, status)) { _calOfferKasperAnyway(post, () => _calStatusPick(pid, status, comp)); return; }
             // Main status dropdown is a bulk override — set every sub-status
             // so the lower-wins overall computation lands on the chosen value.
             /* ...except a component with nothing in it, which is skipped rather
@@ -606,14 +609,21 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        existing media warning phrases it so the two agree. */
     /* With Alfred Review on, an SMM cannot send a card to Kasper themselves (owner ruling, 3 Dec 2026): it goes to Alfred, and
        only Alfred's board, Kasper or an admin moves it on. Trial cards keep their own routing straight to Kasper. */
+    /* ...but an SMM may still choose to send one card to Kasper on purpose (owner, 8 Dec 2026: for example Alfred asked
+       for a tweak and the SMM already fixed it). "Send to Kasper anyway" allows that card for two minutes, long enough for
+       the action it was pressed for and its saves, and nothing else changes. */
+    const CAL_ALFRED_FIRST = 'Alfred reviews this first. Kasper gets it after Alfred approves.';
+    const _calAlfredSkipOk = {};
+    function _calAlfredSkipAllowed(post) { return !!(post && post.id && _calAlfredSkipOk[post.id] > Date.now()); }
     function _calSmmSkipsAlfred(post, status) {
         if (_calNormStatus(status || '') !== 'Kasper Approval') return false;
         if (!svAlfredReviewOn() || (post && svTrialCardOn(post))) return false;
+        if (_calAlfredSkipAllowed(post)) return false;
         const identity = _syncviewStaffIdentityForHeaders();
         return String(identity && identity.role || '').trim().toLowerCase() === 'smm';
     }
     function _calReviewBlockReason(post, comp, status) {
-        if (_calSmmSkipsAlfred(post, status)) return 'Alfred reviews this first. Kasper gets it after Alfred approves.';
+        if (_calSmmSkipsAlfred(post, status)) return CAL_ALFRED_FIRST;
         if (!_calStatusNeedsContent(status)) return '';
         if (_calCompHasContent(post, comp)) return '';
         if (comp === 'video') return 'Add the video Frame link before sending it for approval.';
@@ -621,6 +631,22 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (comp === 'caption') return 'Write the caption first.';
         if (comp === 'title') return 'Write the title first.';
         return '';
+    }
+    function _calIsAlfredBlock(reason) { return String(reason || '').indexOf(CAL_ALFRED_FIRST) === 0; }
+    /* The one box every "Alfred first" refusal shows: the warning stays, with a way past it. `retry` runs the action
+       again once the card is allowed, so the SMM does not have to press it twice. */
+    function _calOfferKasperAnyway(post, retry) {
+        showConfirm('Alfred reviews this first',
+            'Kasper usually gets this after Alfred approves it. If this one cannot wait, for example you already fixed what Alfred asked for, you can send it to Kasper now.',
+            () => {
+                if (post && post.id) _calAlfredSkipOk[post.id] = Date.now() + 2 * 60 * 1000;
+                try { retry(); } catch (e) { console.warn('[SyncView] send to Kasper anyway failed:', e); }
+            }, 'Send to Kasper anyway');
+    }
+    /* showNotify for a review refusal, except the Alfred one, which offers the way past it. */
+    function _calNotifyReviewBlock(post, reason, retry, tail) {
+        if (_calIsAlfredBlock(reason) && typeof retry === 'function') { _calOfferKasperAnyway(post, retry); return; }
+        showNotify('Nothing to review yet', reason + (tail || ''));
     }
     const CAL_COMP_LABEL = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'Title' };
     /* What the greyed-out review statuses mean, and the way out. N/A is named
@@ -724,6 +750,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calCloseStatusMenu();
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        if (_calSmmSkipsAlfred(post, status)) { _calOfferKasperAnyway(post, () => _calSetAllStatus(pid, status)); return; }
         /* Same rule as the pill: a component with no content is not settable to
            a review status. Filtered here rather than inside apply() so the
            confirm dialog counts what will actually move. */
@@ -2431,7 +2458,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             for (const c of CAL_COMPONENTS) {
                 const chosen = intent.edits[c + '_status'];
                 const why = chosen ? _calReviewBlockReason(post, c, chosen) : '';
-                if (why) { showNotify('Nothing to review yet', why); return; }
+                if (why) { _calNotifyReviewBlock(post, why, () => _calRetrySave(pid)); return; }
             }
             const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
             bucket._calPriorStatus = bucket._calPriorStatus || {};
@@ -4052,7 +4079,7 @@ export {
   _calNativePostCountMax, _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState,
   _calNativeReceiptHtml, _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calOnCaptionInput,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
-  _calRefreshMediaWarning, _calRenderInlineCard, _calRestoreParkedEdits, _calReviewBlockReason, _calUnsentFields,
+  _calRefreshMediaWarning, _calRenderInlineCard, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
 };
