@@ -324,12 +324,12 @@ function shapeFor(versions: Version[], o: { client: boolean; link: string; card:
   out.scheduled = V2.isScheduled(o.sw, o.card) as unknown as boolean;
   // Trial only (Sidney, 7 Dec 2026): the trial is tested as trial reels and never goes to the feed. The client sees the tag.
   out.trial_only = o.sw!.trial_only === true;
+  out.trial_closed = !!o.sw!.trial_closed_at;
   if (!o.client) {
     // The strip (step 4): the Schedule and Start gate with its one reason, when it was scheduled from the strip,
     // whether the trial ended without a winner, and whether Start trial is switched on for this client (16.5).
     out.gate = V2.gate(versions, { cardLetter: cardLetter || "A", current: currentOf(versions, o.card, cardLetter, o.link) }) as unknown as JsonMap;
     out.scheduled_at = o.sw!.scheduled_at || null;
-    out.trial_closed = !!o.sw!.trial_closed_at;
     out.start_on = o.startOn === true;
     const rec = o.sw!.swap_record as JsonMap | null;
     out.swap = rec && typeof rec === "object" ? { state: rec.state, direction: rec.direction, attempt_id: rec.attempt_id, target: rec.target || null,
