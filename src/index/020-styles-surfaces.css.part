@@ -9885,3 +9885,11 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
         [data-sv-marks-day] .cal-month-cellhead, [data-sv-marks-day] .cal-week-head { cursor: pointer; }
 
 .trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: rgba(148,163,184,.18); color: #cbd5e1; white-space: nowrap; }
+
+.trl-strip-fix { display: flex; gap: 6px; margin-top: 4px; }
+.trl-fixbtn { font: inherit; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border-subtle, rgba(148,163,184,.35)); background: transparent; color: var(--text-primary); cursor: pointer; }
+.trl-fixbtn.primary { background: var(--accent, #7c5cff); border-color: transparent; color: #fff; }
+.trl-fixbtn:disabled { opacity: .5; cursor: default; }
+/* The paste-a-link row of a new version: the label above, the field the full width of the card (live pass 4: the field was cramped beside the label). */
+.trl-v.trl-editing.trl-add { flex-wrap: wrap; }
+.trl-v.trl-editing.trl-add .trl-link-input { flex: 1 1 100%; }

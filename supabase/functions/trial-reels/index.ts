@@ -679,6 +679,12 @@ async function reconcileCard(supabase: SupabaseClient, client: string, postId: s
  * card only, and only when the card has a schedule or a winner (or this is a pick or Clear's own reconcile, which can
  * also undo it). Best effort: a failure is logged and never shown to the caller; the next reconcile tries again.
  */
+/* The only write this function makes to the card row itself: the caption's status, on its current value (a conditional write). */
+async function writeCaptionStatus(supabase: SupabaseClient, client: string, postId: string, current: unknown, to: string): Promise<{ data: unknown; error: unknown }> {
+  let q = supabase.from("calendar_posts").update({ caption_status: to }).eq("client", client).eq("id", postId);
+  q = current == null ? q.is("caption_status", null) : q.eq("caption_status", current as string);
+  return await q.select("id");
+}
 async function captionFollowsVideo(supabase: SupabaseClient, client: string, postId: string, own: boolean): Promise<void> {
   try {
     const sw = await readSwitch(supabase, client, postId);
@@ -720,9 +726,7 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     }
     if (!to) return;
     const now = new Date().toISOString();
-    let q = supabase.from("calendar_posts").update({ caption_status: to }).eq("client", client).eq("id", postId);
-    q = card.caption_status == null ? q.is("caption_status", null) : q.eq("caption_status", card.caption_status);
-    const { data, error } = await q.select("id");
+    const { data, error } = await writeCaptionStatus(supabase, client, postId, card.caption_status, to) as { data: unknown; error: unknown };
     if (error || !Array.isArray(data) || !data.length) {
       if (error) console.warn(JSON.stringify({ fn: FN, caption: "follow_failed", post_id: postId }));
       return;
@@ -765,9 +769,7 @@ async function settleAfterEnd(supabase: SupabaseClient, client: string, postId: 
     }
     const cap = wordOf("caption"), cur = clean(card.caption_status, 40);
     if (cap && cap !== "Scheduled" && cap !== "Posted" && cur !== cap && (cur === "Scheduled" || cur === "Posted")) {
-      let q = supabase.from("calendar_posts").update({ caption_status: cap }).eq("client", client).eq("id", postId);
-      q = card.caption_status == null ? q.is("caption_status", null) : q.eq("caption_status", card.caption_status);
-      await q;
+      await writeCaptionStatus(supabase, client, postId, card.caption_status, cap);
     }
   } catch (_e) {
     console.warn(JSON.stringify({ fn: FN, route: "end_settle_error", post_id: postId }));

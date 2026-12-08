@@ -44,7 +44,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const block = src.slice(src.indexOf('if (action === "switch_set") {'));
   const first = block.split('\n').slice(1).find((l) => l.trim());
   ok(/await assertSwitchStaff\(supabase, req, principal\);/.test(first || ''), 'switch_set checks the list first, before anything is written (' + (first || '').trim() + ')');
-  ok((src.match(/await assertSwitchStaff\(/g) || []).length === 1, 'no other action is gated: a trial card that is on keeps working for everyone');
+  // switch_set, and feed_set (Trial only marker, 7 Dec 2026, the same people who may switch the trial on): no other action is gated.
+  ok((src.match(/await assertSwitchStaff\(/g) || []).length === 2 && /if \(action === "feed_set"\) \{\s*await assertSwitchStaff/.test(src), 'no other action is gated: a trial card that is on keeps working for everyone');
   console.log(`\ntrial-switch-staff-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
