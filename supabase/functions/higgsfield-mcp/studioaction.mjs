@@ -34,6 +34,7 @@ export const STUDIO_ACTIONS = {
       client: "the client's name as SyncView shows it (required)",
       videos: "the video numbers, e.g. [7, 8, 12] (optional; leave out for the whole newest batch)",
       batch: "which batch, by words from its name or date (e.g. \"19 Oct\") or \"latest\" (optional)",
+      post_id: "the Calendar card's id (post_id): finds that one video whatever its batch name or number, so repeated batch names and video numbers never mix (optional)",
       frameio: "false for a quicker answer without Frame.io notes and download link (optional, default true)",
     },
     run: (deps, args) => videoCards(deps.reviewNotes(), args),

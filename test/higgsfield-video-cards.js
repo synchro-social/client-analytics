@@ -343,5 +343,13 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   for (const f of ['videocards.mjs', 'studioaction.mjs']) assert.ok(!/\b(insert|upsert)\(|\.delete\(/.test(read(f)), f + ' never writes');
   assert.ok(who.FAILURE_OPENINGS.includes('Which batch?'));
 
+  // post_id finds one card whatever its batch name or number.
+  out = await v.videoCards(deps(), { client: 'Test Client', post_id: 'p8', frameio: false });
+  assert.ok(/Video 8/.test(out) && !/Video 7 /.test(out), 'post_id returns only that card');
+  assert.ok(!/Which batch/.test(out), 'post_id never asks which batch');
+  out = await v.videoCards(deps(), { client: 'Test Client', post_id: 'nope' });
+  assert.ok(/No card with post_id nope/.test(out), 'an unknown post_id is said plainly');
+  assert.ok(/post_id/.test(read('studioaction.mjs')), 'the action lists post_id');
+
   console.log('higgsfield-video-cards: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
