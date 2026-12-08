@@ -87,7 +87,7 @@ deploy-functions-manual:
     # TEST since 7 Dec 2026: the same folder (carried-over bundles included) to Cloudflare
     # Pages, syncview.pages.dev only. Must never fail the job: docs/ops/PAGES_SITE_ALLOWLIST.md,
     # "Cloudflare Pages, test" (undo: GITHUB_RETURN_CHECKLIST.md).
-    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview || echo "WARN: the Cloudflare Pages test upload failed; Netlify is live and unaffected."
+    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview || echo "WARN, the Cloudflare Pages test upload failed; Netlify is live and unaffected."
 
 # Batched deploys (17 Nov 2026): a push no longer deploys the site by itself.
 # The site goes live from the scheduled pipeline (site-deploy-scheduled, a few
