@@ -567,6 +567,20 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.kasperPingRead([], [A, B], o).live, false, 'ping: nor is a malformed one');
   }
 
+  // ---- clients do not review trials (8 Dec 2026) ----
+  {
+    const atClient = () => allParts({ smm_ok_at: T0, kasper_ok_at: T0 });
+    const A = v('A', Object.assign({}, ownFields, { parts: atClient() }));
+    const B = v('B', Object.assign({}, ownFields, { parts: atClient() }));
+    eq(V.PARTS.map((p) => V.ownPartWord(B, p)), ['Client Approval', 'Client Approval', 'Client Approval'], 'client step: by default a version waits on the client');
+    const [A2, B2] = V.skipClientStep([A, B], 'A');
+    eq(V.PARTS.map((p) => V.ownPartWord(B2, p)), ['Approved', 'Approved', 'Approved'], 'client step: off, a non-card version reads Approved once the team approved it');
+    eq(V.PARTS.map((p) => V.ownPartWord(A2, p)), ['Client Approval', 'Client Approval', 'Client Approval'], 'client step: the card version keeps its route');
+    const early = v('C', Object.assign({}, ownFields, { parts: allParts({ smm_ok_at: T0 }) }));
+    eq(V.PARTS.map((p) => V.ownPartWord(V.skipClientStep([early], 'A')[0], p)), ['Kasper Approval', 'Kasper Approval', 'Kasper Approval'], 'client step: the team steps before it stay');
+    eq(V.skipClientStep([v('D', { parts: null })], 'A')[0].parts, null, 'client step: a version with no parts is left as it is');
+  }
+
   console.log(`\ntrial-v2-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
