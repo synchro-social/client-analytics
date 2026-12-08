@@ -1557,7 +1557,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (_rsLeaving) return;
         try {
             const S = R.S, saving = Object.keys((S && S.inflight) || {}).map(k => S.inflight[k]).slice(0, 10)
-                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr, rp: e.rp }));
+                .map(e => ({ card: e.card, component: e.component, client_slug: e.client_slug, board: e.board, act: e.act, sxr: e.sxr, rp: e.rp, fr: e.fr }));
             // The tab's own store first; the shared one too, as a fallback where a reload starts a fresh session store.
             for (const store of [sessionStorage, localStorage]) {
                 try {
@@ -1568,13 +1568,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         } catch (e) {}
     }
     let _rsInflightTimer = 0;
+    let _rsFramePress = false;   // true only while a "Tweaks are on Frame" press is being tracked (see _rsReplayFrames)
     let _rsReplaying = false;   // true only while a reload-cut Approve is being sent again (see _rsReplayApproves)
     // An entry leaves once its save has been seen running and has stopped, or after 3 s if it never started.
     function _rsInflightTrack(m, comp, act) {
         try {
             if (!_rsBoardOn()) return;
             const S = R.S;
-            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false, rp: _rsReplaying ? 1 : 0 });
+            (S.inflight || (S.inflight = {}))[m.id + '|' + comp] = Object.assign(_rsReportIds(m, comp), { act, sxr: !!m.sample, t: Date.now(), seen: false, rp: _rsReplaying ? 1 : 0, fr: _rsFramePress ? 1 : 0 });
             _rsInflightWrite();
             if (_rsInflightTimer) return;
             const tick = () => {
@@ -1690,6 +1691,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         };
         [4000, 10000].forEach(ms => setTimeout(() => reread(Date.now() + 60000), ms));
         _rsReplayApproves(note.saving.filter(x => x && x.act === 'approve' && !x.sxr && !x.rp && x.card && x.component));
+        _rsReplayFrames(note.saving.filter(x => x && x.act === 'tweak' && x.fr && !x.sxr && !x.rp && x.card && x.component), Number(note.at) || Date.now());
     }
     /* An Approve the reload cut off BEFORE the server got it never lands (owner, 7 Dec 2026: Kasper's Approve on a card
        showed "Saving your answers", then reverted after a reload; the log showed the browser's pre-check and no save
@@ -1724,6 +1726,44 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                         try { _rsApprove(m, x.component, ''); } finally { _rsReplaying = false; }
                         try { _writeUiReviewEvent('calendar', 'review_reload_mid_save', 'replayed', { card: String(x.card), component: String(x.component), client_slug: String(x.client_slug || ''), board: x.board }); } catch (e) {}
                         try { showNotify('Approve sent again', 'Your Approve did not save before the page reloaded, so it was sent again.'); } catch (e) {}
+                    }
+                    if (todo.length) setTimeout(go, 1000);
+                } catch (e) {}
+            };
+            setTimeout(go, 1000);
+        } catch (e) {}
+    }
+    /* The same for "Tweaks are on Frame" (owner, 8 Dec 2026: the review bot pressed it, the page reloaded, and the
+       part came back undecided with no note saved). Its words are fixed, so sending it again cannot send the wrong
+       thing. Same rules as the Approve above: only on his own board, only after a fresh read taken 12 s after the
+       reload still shows the part waiting, never when a Frame note newer than the press is already on the part,
+       never twice (a replayed press carries `rp`), never a trial card, and nothing after a minute. */
+    function _rsReplayFrames(todo, pressedAt) {
+        try {
+            if (!todo.length || R.mode !== 'kasper') return;
+            const t0 = Date.now(), S0 = R.S;
+            let askedAt = 0;
+            const go = () => {
+                try {
+                    if (R.S !== S0 || !_rsBoardOn() || R.mode !== 'kasper' || !todo.length || Date.now() - t0 > 60000) return;
+                    if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
+                    if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
+                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt)) { setTimeout(go, 500); return; }
+                    for (let i = todo.length - 1; i >= 0; i--) {
+                        const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
+                        if (found === undefined) continue;
+                        todo.splice(i, 1);
+                        const m = found ? _rsModelById(String(x.card)) : null, fx = m && m.parts.find(p => p.key === x.component);
+                        if (!m || m.gone || m.sample || m.trial || !fx || fx.st !== 'wait') continue;
+                        if (R.S.acted.has(key) || _rsSaving(m, x.component) || _rsError(m, x.component)) continue;
+                        // A Frame note written after the press is already there (its status did not move): not sent twice.
+                        const notes = _rsComments(found.post, x.component, 'kasper', found.item).filter(c => c.is_tweak && c.role === 'kasper');
+                        const last = notes[notes.length - 1];
+                        if (last && String(last.body || '').trim() === RS_FRAME_NOTE && Date.parse(last.created_at || '') >= pressedAt - 120000) continue;
+                        _rsReplaying = true;
+                        try { _rsSendChange(m, x.component, RS_FRAME_NOTE, { where: '', quiet: true }); } finally { _rsReplaying = false; }
+                        try { _writeUiReviewEvent('calendar', 'review_reload_mid_save', 'replayed', { card: String(x.card), component: String(x.component), client_slug: String(x.client_slug || ''), board: x.board }); } catch (e) {}
+                        try { showNotify('Tweaks note sent again', 'Your "Tweaks are on Frame" did not save before the page reloaded, so it was sent again.'); } catch (e) {}
                     }
                     if (todo.length) setTimeout(go, 1000);
                 } catch (e) {}
@@ -4147,7 +4187,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // The part the change was saved on, so a caller that watches the save (the client's queue) watches that one.
             return savedOn;
         }
-        _rsActed(m, comp, 'tweak');
+        _rsFramePress = text === RS_FRAME_NOTE && R.mode === 'kasper' && !m.sample;
+        try { _rsActed(m, comp, 'tweak'); } finally { _rsFramePress = false; }
         R.S.saved = null;
         delete R.S.editErrors[m.id + '|' + comp];
         R.S.retry[m.id + '|' + comp] = () => { const cur = _rsModelById(m.id); if (cur) _rsSendChange(cur, comp, text, Object.assign({}, opts, { where: '' })); };
