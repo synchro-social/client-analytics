@@ -736,6 +736,43 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     console.warn(JSON.stringify({ fn: FN, caption: "follow_error", post_id: postId }));
   }
 }
+/*
+ * After "End the trial" (live pass 4, Dec 2026): the card is an ordinary card again, but its video, thumbnail and caption
+ * still read Scheduled from the trial. They go back to the words of the card's own version (the one the card keeps), so
+ * the team and the client read what the version says. Best effort, never shown to the caller; a push the gateway
+ * refuses is logged and left (the card keeps its column, as before).
+ */
+async function settleAfterEnd(supabase: SupabaseClient, client: string, postId: string): Promise<void> {
+  try {
+    const sw = await readSwitch(supabase, client, postId);
+    if (!sw || !isV2(sw) || !sw.trial_closed_at) return;
+    const versions = await readVersions(supabase, client, postId, sw.winner_letter);
+    const keep = clean(sw.card_letter, 1) || "A";
+    const v = versions.find((x) => x.letter === keep);
+    if (!v) return;
+    const { data: cardRow } = await supabase.from("calendar_posts").select("id,video_status,graphic_status,caption_status,video_deliverable_id,graphic_deliverable_id").eq("client", client).eq("id", postId).maybeSingle();
+    if (!cardRow) return;
+    const card = cardRow as JsonMap;
+    const wordOf = (part: string) => clean(((V2 as unknown) as { partWord: (...a: unknown[]) => string }).partWord(v, part, versions, { cardLetter: keep }), 40);
+    for (const [component, key] of Route.COMPONENTS as [string, string][]) {
+      const id = clean(card[key], 80);
+      const word = wordOf(component === "graphic" ? "thumbnail" : "video");
+      if (!id || !word || word === "Scheduled" || word === "Posted") continue;
+      const { data: item } = await supabase.from("deliverables").select("id,status,updated_at,file_url").eq("id", id).maybeSingle();
+      if (!item || Route.slugToCal((item as JsonMap).status) === word) continue;
+      const res = await pushPlacement(id, word, item as JsonMap, Route.requestIdFor(postId, component, nonce()));
+      if (!res.ok) console.warn(JSON.stringify({ fn: FN, route: "end_settle_refused", post_id: postId, component, code: res.error }));
+    }
+    const cap = wordOf("caption"), cur = clean(card.caption_status, 40);
+    if (cap && cap !== "Scheduled" && cap !== "Posted" && cur !== cap && (cur === "Scheduled" || cur === "Posted")) {
+      let q = supabase.from("calendar_posts").update({ caption_status: cap }).eq("client", client).eq("id", postId);
+      q = card.caption_status == null ? q.is("caption_status", null) : q.eq("caption_status", card.caption_status);
+      await q;
+    }
+  } catch (_e) {
+    console.warn(JSON.stringify({ fn: FN, route: "end_settle_error", post_id: postId }));
+  }
+}
 // A conditional write of route_written: on its rv, or (the first) on it being null. True when this write landed.
 async function writeRoute(supabase: SupabaseClient, client: string, postId: string, before: JsonMap | null, next: JsonMap): Promise<boolean> {
   let q = supabase.from("trial_reel_cards").update({ route_written: next }).eq("client", client).eq("post_id", postId);
@@ -1217,6 +1254,7 @@ Deno.serve(async (req: Request) => {
         if (error) { await undoWritten(supabase, versions, [...ends], now); throw new Refusal(500, "write_failed"); }
         const { error: le } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, ends, principal, now, "trial_end"));
         if (le) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
+        await settleAfterEnd(supabase, client, postId);
       }
       const fresh = await readSwitch(supabase, client, postId);
       if (fresh) Object.assign(sw!, fresh);
