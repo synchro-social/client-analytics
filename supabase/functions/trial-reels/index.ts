@@ -696,7 +696,15 @@ async function captionFollowsVideo(supabase: SupabaseClient, client: string, pos
     // word (or a leftover Scheduled), so the caption must not follow it up to Scheduled (Dec 2026 pass 3: trial off then
     // on flipped Caption to Scheduled). It takes the version's word instead, taking back a Scheduled or Posted left behind.
     const plain = !Route.inScope(sw, versions) && !sw.scheduled_at && !clean(sw.winner_letter, 1) && Route.mirrorsOne(sw, versions);
-    let to = plain ? null : Route.captionFollows(video, clean(card.caption_status, 40));
+    // The caption only follows the video up to Scheduled or Posted while the card really is placed: scheduled, on trial
+    // or won. Otherwise a leftover Scheduled video column (from an earlier trial) must never lift the caption, and a
+    // caption this left at Scheduled is taken back to the versions' word (live pass 4: trial off then on, End the trial).
+    const placed = !!sw.scheduled_at || !!clean(sw.winner_letter, 1) || versions.some((v) => v.status === "on trial");
+    let to = plain || !placed ? null : Route.captionFollows(video, clean(card.caption_status, 40));
+    if (!to && !placed && clean(card.caption_status, 40) === "Scheduled") {
+      const w = clean(Route.computedFor(versions, sw, "caption", cur), 40);
+      if (w && w !== "Scheduled" && w !== "Posted") to = w;
+    }
     if (!to && live) to = Route.captionPlacement(Route.computedFor(versions, sw, "caption", cur), clean(card.caption_status, 40), { takeBack: plain });
     // Clear winner: the caption the pick had moved up to Posted comes back with the video (only when the last thing to
     // touch the caption was this function's own move to Posted, never a Posted a person set).
