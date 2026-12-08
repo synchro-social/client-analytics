@@ -1519,7 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2275,3 +2275,62 @@ Deno.serve(async (req) => {
   }
   return rpcError(id, -32601, "Method not found: " + method);
 });
+
+// studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
+// graphics bot. Writes only work items assigned to the Graphics Bot member; pictures go to the private graphic-kits bucket.
+function graphicBotDeps() {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status";
+  return {
+    item: async (id: string) => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("id", id).maybeSingle();
+      if (error) throw fail("read the work item", error);
+      return data;
+    },
+    openItems: async () => {
+      const { data, error } = await db().from("deliverables").select(COLS).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", OPEN_STATUSES).order("created_at", { ascending: true }).limit(200);
+      if (error) throw fail("read the bot's cards", error);
+      return data || [];
+    },
+    card: async (id: string) => {
+      const { data } = await db().from("calendar_posts").select("id,name,graphic_tweaks").eq("id", id).maybeSingle();
+      return data;
+    },
+    clientName: async (slug: string) => {
+      const { data } = await db().from("clients").select("display_name").eq("slug", slug).maybeSingle();
+      return String((data as JsonMap | null)?.display_name || slug);
+    },
+    // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
+    setItem: async (id: string, from: string[], patch: JsonMap) => {
+      const { data, error } = await db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from).select(COLS);
+      if (error) throw fail("update the work item", error);
+      return (data && data[0]) || null;
+    },
+    setCard: async (id: string, patch: JsonMap) => {
+      const { error } = await db().from("calendar_posts").update(patch).eq("id", id);
+      if (error) throw fail("update the calendar card", error);
+    },
+    fromBase64: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)),
+    fetchImage: async (url: string) => {
+      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(`Could not download the picture (${r.status}).`);
+      return { bytes: new Uint8Array(await r.arrayBuffer()) };
+    },
+    nextNumber: async (prefix: string) => {
+      const { data } = await db().storage.from("graphic-kits").list(prefix, { limit: 1000 });
+      return ((data || []).length) + 1;
+    },
+    upload: async (path: string, bytes: Uint8Array) => {
+      const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType: "image/png", upsert: false });
+      if (error) throw fail("store the picture", error);
+    },
+    // A long lived signed link (10 years) to the private file.
+    sign: async (path: string) => {
+      const { data, error } = await db().storage.from("graphic-kits").createSignedUrl(path, 315360000);
+      if (error || !data) throw fail("make the picture link", error);
+      return data.signedUrl;
+    },
+  };
+}
+const GRAPHIC_BOT_ID = "57641ba5-d73a-4221-bdf2-aba28bc21101";
+const OPEN_STATUSES = ["triage", "backlog", "todo", "in_progress", "tweak"];
