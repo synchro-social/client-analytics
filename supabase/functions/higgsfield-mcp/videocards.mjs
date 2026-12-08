@@ -273,6 +273,14 @@ export async function videoCards(deps, args) {
     videos.push({ item: null, card: c, cardProblem: "", batch: null, num });
   }
 
+  // post_id: the one video whose Calendar card has this id, whatever its batch name or number (batch names and video
+  // numbers repeat across batches). Everything below then works on that single video.
+  if (clean(a.post_id)) {
+    const mine = videos.filter((v) => v.card && clean(v.card.id) === clean(a.post_id));
+    if (!mine.length) return `No card with post_id ${clean(a.post_id)} for ${name}. Check the post_id, or ask by batch and video number.`;
+    videos.length = 0;
+    videos.push(...mine);
+  }
   // Which batch: the one asked for; otherwise, for each number, the newest
   // batch that has it (a card with no work item counts as the newest).
   const picked = pickBatches(allBatches.filter((b) => videos.some((v) => v.batch === b)), a.batch);
