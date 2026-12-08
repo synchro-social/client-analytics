@@ -1499,9 +1499,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const setAll = _trlSetAllOn[pid]
             ? '<button type="button" class="trl-setall" aria-haspopup="menu" aria-expanded="false" aria-label="Set the status of all versions" data-tip="Set one status on every version at once"'
                 + ' onclick="event.stopPropagation();svTrialSetAllMenu(event,\'' + p + '\',this)">Set all' + TRL_CHEV + '</button>' : '';
+        // A swap that did not finish (Dec 2026, live pass 4): Finish and Put back stand on the strip itself, not only inside the
+        // menu, because the card is stuck until one of them is pressed.
+        const fix = loud && tone === 'warn' && (acts || []).some(a => a.key === 'finish' || a.key === 'putback')
+            ? '<div class="trl-strip-fix">' + (acts || []).map((a, i) => (a.key === 'finish' || a.key === 'putback')
+                ? '<button type="button" class="trl-fixbtn' + (a.key === 'finish' ? ' primary' : '') + '"' + (a.on ? '' : ' disabled') + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)">' + _calEsc(a.label) + '</button>' : '').join('') + '</div>' : '';
         return '<div class="trl-strip" role="group" aria-label="Trial, for the whole card">'
             + '<div class="trl-strip-top">' + head + pill + setAll + '</div>'
-            + (line && loud ? '<div class="trl-strip-line" data-tone="' + _calEscAttr(tone) + '">' + _calEsc(line) + '</div>' : '') + '</div>';
+            + (line && loud ? '<div class="trl-strip-line" data-tone="' + _calEscAttr(tone) + '">' + _calEsc(line) + '</div>' : '')
+            + fix + '</div>';
     }
     /* THE ONE TRIAL MENU (Sidney, 7 Dec 2026): the switch, the Trial reels button, the strip's menu and Set all were four
        controls in four places. Now one: the strip's "Trial · N versions" on a trial card, a "Trial" button by Notes on any
