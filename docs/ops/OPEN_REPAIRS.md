@@ -37889,3 +37889,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Where it lives:** new table `calendar_marks` (migration `20261207200000_calendar_marks.sql`, applied by hand). Written by `calendar-placeholder-write` (actions `promo_set`, `day_label_set`). The page code is `src/index/193-calendar-marks.js.part`; it only decorates the calendar after each draw.
 - **Switch:** `syncview_runtime_flags` row `calendar_marks`: `{ "enabled": true, "staff": [ids] }` or `{ "all": true }`; add `"clients": true` to show badges and labels on the client link and let a client add day labels. A viewer the switch does not cover sees nothing.
 - **Test:** `test/calendar-marks-browser.js` (new, offline, 26 checks).
+
+## 784. [2026-12-08 UTC, BUILT, MR OPEN on GitLab (thread "Build Rocio's review board")] Designers can open Rocio's board
+- **Why:** owner go, 8 Dec: only admins could open the Kasper page, so a designer opening `kasper?board=rocio` was sent Home.
+- **Change (200, 005):** `_kasperAdminAllowed` also allows any signed-in staff member when the address is Rocio's board. Kasper's own page and Alfred's board stay admin-only, and the Kasper tab is still shown only to real admins. No switch.
+- **Test:** `test/rocio-board-browser.js` (a designer opens Rocio's board, cannot open Alfred's board or Kasper's page; the first fails on the code before this change).
