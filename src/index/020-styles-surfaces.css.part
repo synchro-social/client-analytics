@@ -2155,7 +2155,7 @@
         .trl-mm .trl-mm-sw .trl-sbtn-t { flex: 1 1 auto; }
         .trl-mm .trl-mm-state { font-size: 11px; font-weight: 700; color: var(--text-muted); }
         .trl-mm .trl-sw { position: relative; display: inline-block; flex: none; width: 24px; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--text-secondary) 45%, transparent); }
-        .trl-mm .trl-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .12s; }
+        .trl-mm .trl-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--trl-white); transition: left .12s; }
         .trl-mm .trl-sw.on { background: var(--sv-slot-video-fg); }
         .trl-mm .trl-sw.on::after { left: 12px; }
         .trl-mm .trl-mm-opt { position: relative; padding-left: 28px; }
@@ -2163,12 +2163,12 @@
         .trl-mm .trl-mm-opt.is-on::before { border-color: var(--sv-slot-video-fg); background: radial-gradient(circle, var(--sv-slot-video-fg) 0 3px, transparent 3.5px); }
         .trl-mm .trl-mm-opt.is-on .trl-sbtn-t { color: var(--text-primary); }
         /* The client's hover card for the Trial reel and Trial only tags. */
-        .trl-hover { position: fixed; z-index: 10050; width: 250px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); box-shadow: 0 8px 24px rgba(0,0,0,.22); display: flex; flex-direction: column; gap: 4px; pointer-events: none; font-size: 12px; line-height: 1.45; }
+        .trl-hover { position: fixed; z-index: 10050; width: 250px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); box-shadow: var(--trl-hover-shadow); display: flex; flex-direction: column; gap: 4px; pointer-events: none; font-size: 12px; line-height: 1.45; }
         .trl-hover b { font-size: 12px; letter-spacing: .01em; }
         .trl-hover span { color: var(--text-secondary); }
         .trl-hover em { font-style: normal; font-weight: 700; color: var(--text-primary); }
         /* Month and Week, the client's link: over the picture's top corner, so the card is no taller. */
-        .cal-trial-tag-ov { position: absolute; top: 5px; left: 5px; z-index: 3; margin: 0; padding: 0 5px; font-size: 9px; line-height: 15px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+        .cal-trial-tag-ov { position: absolute; top: 5px; left: 5px; z-index: 3; margin: 0; padding: 0 5px; font-size: 9px; line-height: 15px; box-shadow: var(--trl-tag-shadow); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="approved"] { background: var(--cal-status-approved-bg); color: var(--cal-status-approved-fg); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="change asked"] { background: var(--wl-tweaks-chip-bg); color: var(--wl-tweaks-chip-fg); }
         :is(.trl-v, .trl-prod-v) .trl-lab[data-l="on trial"] { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
@@ -9884,11 +9884,11 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
         .sv-pm-lab.ph { display: flex; width: max-content; height: 22px; margin: 0 0 2px; padding: 0 9px; font-size: 12px; }
         [data-sv-marks-day] .cal-month-cellhead, [data-sv-marks-day] .cal-week-head { cursor: pointer; }
 
-.trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: rgba(148,163,184,.18); color: #cbd5e1; white-space: nowrap; }
+.trl-only-tag { font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
 
 .trl-strip-fix { display: flex; gap: 6px; margin-top: 4px; }
-.trl-fixbtn { font: inherit; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border-subtle, rgba(148,163,184,.35)); background: transparent; color: var(--text-primary); cursor: pointer; }
-.trl-fixbtn.primary { background: var(--accent, #7c5cff); border-color: transparent; color: #fff; }
+.trl-fixbtn { font: inherit; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border-subtle, var(--trl-line)); background: transparent; color: var(--text-primary); cursor: pointer; }
+.trl-fixbtn.primary { background: var(--uf-accent); border-color: transparent; color: var(--uf-on-accent); }   /* the app's accent pair, tuned for contrast in both themes (the old purple read 4.35:1 with white, under the 4.5 line) */
 .trl-fixbtn:disabled { opacity: .5; cursor: default; }
 /* The paste-a-link row of a new version: the label above, the field the full width of the card (live pass 4: the field was cramped beside the label). */
 .trl-v.trl-editing.trl-add { flex-wrap: wrap; }
