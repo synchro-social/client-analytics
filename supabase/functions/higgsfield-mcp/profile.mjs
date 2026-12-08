@@ -124,23 +124,26 @@ export function profileProblems(p) {
 }
 
 // Merge a change into the current profile. Objects merge key by key (so a
-// change to one colour keeps the others), lists and text replace, null
+// change to one colour keeps the others; hook looks are the exception, see below), lists and text replace, null
 // removes. Unknown fields on either side are kept. A one-item "avoid" given as
 // text becomes a list.
+// A look is saved whole: a hook look object (hook_style, hook_look, hook_look_<name>) replaces the old one, so two
+// looks never end up mixed key by key.
+const LOOK_OBJECT = /^(hook_style|hook_look(_.+)?)$/;
 export function mergeProfile(current, change) {
   const base = isObj(current) ? current : {};
-  const merge = (a, b) => {
+  const merge = (a, b, top) => {
     const out = { ...a };
     for (const [k, v] of Object.entries(b)) {
       if (v === null) delete out[k];
-      else if (isObj(v) && isObj(out[k])) out[k] = merge(out[k], v);
+      else if (isObj(v) && isObj(out[k]) && !(top && LOOK_OBJECT.test(k))) out[k] = merge(out[k], v, false);
       else out[k] = v;
     }
     return out;
   };
   const clean = {};
   for (const [k, v] of Object.entries(isObj(change) ? change : {})) if (!STAMP_FIELDS.has(k)) clean[k] = v;
-  const merged = merge(base, clean);
+  const merged = merge(base, clean, true);
   if (typeof merged.avoid === "string") merged.avoid = [merged.avoid];
   return merged;
 }
@@ -185,7 +188,7 @@ export function profileFactId(folder) {
 // Said after every profile read and every review_notes answer, so SyncMate saves
 // what the person approves without being asked (Sidney, 2026-11-02: saves had
 // stopped happening during tweak jobs).
-export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges), without asking, and say it in one line. Save once more with a one-line recap when each video is finished. BEFORE ADDING A NEW FIELD, LOOK AT THE FIELDS ABOVE: if the topic already has one (music, thumbnails, captions, timing...), save into that field with the old and new rule merged into one short rule, never a new field such as music_latest or thumbnail_checks. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
+export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges; a hook look, hook_style or hook_look, is saved whole: send the complete look and it replaces the old one), without asking, and say it in one line. Save once more with a one-line recap when each video is finished. BEFORE ADDING A NEW FIELD, LOOK AT THE FIELDS ABOVE: if the topic already has one (music, thumbnails, captions, timing...), save into that field with the old and new rule merged into one short rule, never a new field such as music_latest or thumbnail_checks. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
 
 // client_brain's answer with the client's saved video look added, so every
 // new session sees how this client's videos are edited without being asked
