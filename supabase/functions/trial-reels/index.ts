@@ -254,9 +254,22 @@ async function mainLink(supabase: SupabaseClient, card: JsonMap): Promise<string
 
 // The card's version rows as stored, one per letter (readVersions settles them against the card's winner).
 async function readVersionRows(supabase: SupabaseClient, client: string, postId: string): Promise<Version[]> {
-  const { data, error } = await supabase.from("studio_trial_versions").select("*").eq("post_id", postId).ilike("client", likeExact(client));
+  const [{ data, error }, reviewOn] = await Promise.all([
+    supabase.from("studio_trial_versions").select("*").eq("post_id", postId).ilike("client", likeExact(client)),
+    clientsReviewTrials(supabase, client)]);
   if (error) throw new Refusal(503, "versions_unreadable");
-  return oneRowPerLetter(((data || []) as Version[]).filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
+  const rows = oneRowPerLetter(((data || []) as Version[]).filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
+  if (reviewOn) return rows;
+  // Clients do not review trials: the card's own version keeps its route, every other version skips the client step.
+  const { data: cardRow } = await supabase.from("trial_reel_cards").select("card_letter").eq("post_id", postId).ilike("client", likeExact(client)).maybeSingle();
+  return (V2mod as unknown as { skipClientStep: (v: Version[], c: string) => Version[] }).skipClientStep(rows, clean(cardRow && (cardRow as JsonMap).card_letter, 1) || "A");
+}
+/* Switch trial_clients_review (Sidney, 8 Dec 2026): ON lets clients review trial versions as before. Absent or off, they
+   do not: trial versions never wait on Client Approval. */
+const REVIEW_FLAG_KEY = "trial_clients_review";
+async function clientsReviewTrials(supabase: SupabaseClient, client: string): Promise<boolean> {
+  const { data, error } = await supabase.from("syncview_runtime_flags").select("value").eq("key", REVIEW_FLAG_KEY).maybeSingle();
+  return !error && flagAllows(data && (data as JsonMap).value, client);
 }
 // Seen through the card's own winner letter (settleWinner): a winner the studio writes on a row is never read.
 async function readVersions(supabase: SupabaseClient, client: string, postId: string, winnerLetter: unknown): Promise<Version[]> {

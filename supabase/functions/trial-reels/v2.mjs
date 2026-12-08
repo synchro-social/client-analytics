@@ -533,6 +533,17 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
 export function explicitParts(v) {
   return Object.fromEntries(PARTS.map((p) => [p, partRecord(v, p)]));
 }
+/* Clients do not review trials (Sidney, 8 Dec 2026): with the switch off, every v2 version except the card's own
+   skips the client step, so its parts read Approved once the team has approved them instead of Client Approval.
+   Read-side only: it changes what the version rows say, never the rows stored until a normal write carries it. */
+export function skipClientStep(versions, cardLetter) {
+  return versions.map((v) => {
+    if (!hasParts(v) || (cardLetter && v.letter === cardLetter)) return v;
+    const parts = Object.assign({}, v.parts);
+    for (const p of PARTS) if (!parts[p] || parts[p].client_needed !== false) parts[p] = Object.assign({}, parts[p] || {}, { client_needed: false });
+    return Object.assign({}, v, { parts });
+  });
+}
 /* A part starts again through the SMM (16.1, 21.3): its stamps, change and approved value go, its rev goes up; the
    route is the full one again (Kasper back on it, the client at the end). */
 /* Step 8 (16.2): a restart keeps where the part's route ends. A staff send-back on a Scheduled card is "team only" unless
