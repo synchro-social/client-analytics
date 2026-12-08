@@ -2277,11 +2277,11 @@ Deno.serve(async (req) => {
 });
 
 // studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
-// graphics bot. Writes only work items assigned to the Graphics Bot member. The bot puts the PNG in the card's Google Drive
-// folder itself; Drive reads and folder making go through pipeline-google (the one service account, no file ownership).
+// graphics bot. Writes only work items assigned to the Graphics Bot member. The bot saves the PNG in its own Drive folder
+// (root "Graphic Bot") itself; Drive reads go through pipeline-google (the one service account, read only here).
 function graphicBotDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
-  const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status";
+  const COLS = "id,kind,assignee_id,card_id,client_slug,title,brief,status,status_at";
   const drive = async (action: string, body: JsonMap) => {
     const key = Deno.env.get("PIPELINE_GOOGLE_KEY") || "";
     if (!key) throw new Error("Drive is not set up here (PIPELINE_GOOGLE_KEY is missing).");
@@ -2305,7 +2305,7 @@ function graphicBotDeps() {
       return data || [];
     },
     card: async (id: string) => {
-      const { data } = await db().from("calendar_posts").select("id,name,graphic_tweaks,thumbnail_folder_id").eq("id", id).maybeSingle();
+      const { data } = await db().from("calendar_posts").select("id,name,graphic_tweaks").eq("id", id).maybeSingle();
       return data;
     },
     clientName: async (slug: string) => {
@@ -2313,8 +2313,10 @@ function graphicBotDeps() {
       return String((data as JsonMap | null)?.display_name || slug);
     },
     // Guarded: only changes the row while it is still the bot's thumbnail in one of the expected statuses.
-    setItem: async (id: string, from: string[], patch: JsonMap) => {
-      const { data, error } = await db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from).select(COLS);
+    setItem: async (id: string, from: string[], patch: JsonMap, seenStatusAt?: string) => {
+      let q = db().from("deliverables").update(patch).eq("id", id).eq("kind", "thumbnail").eq("assignee_id", GRAPHIC_BOT_ID).in("status", from);
+      if (seenStatusAt) q = q.eq("status_at", seenStatusAt);   // retaking a stale claim: only if nobody retook it since
+      const { data, error } = await q.select(COLS);
       if (error) throw fail("update the work item", error);
       return (data && data[0]) || null;
     },
@@ -2322,24 +2324,6 @@ function graphicBotDeps() {
       const { error } = await db().from("calendar_posts").update(patch).eq("id", id);
       if (error) throw fail("update the calendar card", error);
     },
-    // The client's other cards already know their thumbnail folder.
-    clientFolder: async (slug: string) => {
-      const { data } = await db().from("calendar_posts").select("thumbnail_folder_id").eq("client", slug).not("thumbnail_folder_id", "is", null).neq("thumbnail_folder_id", "").order("thumbnail_folder_resolved_at", { ascending: false }).limit(1);
-      return String((data && data[0] as JsonMap | undefined)?.thumbnail_folder_id || "");
-    },
-    // Where the team's thumbnail folders live: the parent of the newest folder on any card.
-    driveParent: async () => {
-      const { data } = await db().from("calendar_posts").select("thumbnail_folder_id").not("thumbnail_folder_id", "is", null).neq("thumbnail_folder_id", "").order("thumbnail_folder_resolved_at", { ascending: false }).limit(5);
-      for (const row of (data || []) as JsonMap[]) {
-        try {
-          const f = await drive("drive.get", { fileId: String(row.thumbnail_folder_id), fields: "id,parents" });
-          const p = Array.isArray(f.parents) ? String(f.parents[0] || "") : "";
-          if (p) return p;
-        } catch (_e) { /* try the next folder */ }
-      }
-      return "";
-    },
-    driveFolder: async (parentId: string, name: string) => String((await drive("drive.folder", { parentId, name })).id || ""),
     driveFile: async (id: string) => await drive("drive.get", { fileId: id, fields: "id,name,mimeType,parents" }),
     // Optional backup copy of the picture in the private graphic-kits bucket.
     backup: async (slug: string, cardId: string, url: string) => {
