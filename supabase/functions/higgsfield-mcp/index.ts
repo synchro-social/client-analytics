@@ -1519,7 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2400,5 +2400,77 @@ function graphicBotDeps() {
     },
   };
 }
+// studio_action "pizarra_*" (pizarra.mjs): the graphics page's design boards. Personal links work only for the names in
+// fp_settings key pizarra_members (a list of SyncMate member names; empty or missing = off); the team link works with a
+// first name (who.mjs makes the actions need "who" there). Files sit in the private graphic-kits bucket under pizarra/.
+async function pizarraAllowed(member: string): Promise<boolean> {
+  if (isTeamLink(member)) return true;
+  try {
+    const v = await fpSetting("pizarra_members");
+    const list = Array.isArray(v) ? v : (v && typeof v === "object" && Array.isArray((v as JsonMap).members) ? (v as JsonMap).members as unknown[] : []);
+    return list.map((x) => String(x)).includes(member);
+  } catch (_e) { return false; }
+}
+function pizarraDeps(member: string, author: string) {
+  const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const chk = (what: string, e: { code?: string; message?: string } | null) => { if (gone(e)) throw { missing: true }; if (e) throw fail(what, e); };
+  return {
+    allowed: () => pizarraAllowed(member),
+    author,
+    id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
+    list: async () => {
+      const { data, error } = await db().from("pizarra_boards").select("client_slug").limit(2000);
+      chk("read the boards", error);
+      const out: JsonMap[] = [];
+      for (const r of (data || []) as JsonMap[]) {
+        const { data: v, error: e2 } = await db().from("pizarra_board_versions").select("version,made_by,created_at").eq("client_slug", r.client_slug).order("version", { ascending: false }).limit(1);
+        chk("read the board versions", e2);
+        if (v && v[0]) out.push({ client_slug: r.client_slug, version: v[0].version, made_by: v[0].made_by, updated_at: v[0].created_at });
+      }
+      return out.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    },
+    clientNames: async () => {
+      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
+      if (error) return new Map();
+      return new Map((data || []).map((r: JsonMap) => [String(r.client_slug), String(r.client_name)]));
+    },
+    latest: async (slug: string) => {
+      const { data, error } = await db().from("pizarra_board_versions").select("version,board,made_by,created_at").eq("client_slug", slug).order("version", { ascending: false }).limit(1);
+      chk("read the board", error); return (data && data[0]) || null;
+    },
+    insertVersion: async (row: JsonMap) => {
+      const { error } = await db().from("pizarra_board_versions").insert(row);
+      if (error && (error as { code?: string }).code === "23505") return { conflict: true };
+      chk("save the board", error); return { ok: true };
+    },
+    registerBoard: async (slug: string, by: string) => {
+      const { error } = await db().from("pizarra_boards").upsert({ client_slug: slug, created_by: by }, { onConflict: "client_slug", ignoreDuplicates: true });
+      chk("list the board", error); return { ok: true };
+    },
+    uploadLink: async (path: string) => {
+      const { data, error } = await db().storage.from("graphic-kits").createSignedUploadUrl(path);
+      if (error || !data?.signedUrl) throw new Error(`Could not make the upload link: ${error?.message || "no link returned"}`);
+      return { url: data.signedUrl };
+    },
+    imageLink: async (path: string, seconds: number) => {
+      const { data, error } = await db().storage.from("graphic-kits").createSignedUrl(path, seconds);
+      if (error || !data?.signedUrl) return { url: "" };
+      return { url: data.signedUrl };
+    },
+    put: async (path: string, bytes: Uint8Array, contentType: string) => {
+      const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType, upsert: false });
+      if (error && /already exists|duplicate/i.test(String(error.message))) return { exists: true };
+      if (error) throw new Error(`Could not store the file: ${error.message}`);
+      return { ok: true };
+    },
+    read: async (path: string) => {
+      const { data, error } = await db().storage.from("graphic-kits").download(path);
+      if (error || !data) return null;
+      return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "" };
+    },
+  };
+}
+
 const GRAPHIC_BOT_ID = "57641ba5-d73a-4221-bdf2-aba28bc21101";
 const OPEN_STATUSES = ["triage", "backlog", "todo", "in_progress", "tweak"];
