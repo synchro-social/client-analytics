@@ -67,6 +67,7 @@ function makeReq(method, headers, body, spy) {
       client_onboarding_summary_v1: [{ client_slug: 'alpha', required_steps: 2, required_done: 1, required_todo: 1, onboarded: false }, { client_slug: 'beta', required_steps: 2, required_done: 0, required_todo: 2, onboarded: false }],
       client_resource_status_v1: [{ client_slug: 'alpha', token_present: true, email_present: true }],
       client_resources: [{ client_slug: 'alpha', resource_key: 'drive_client_folder', value: 'folder-1', status: 'found', source: 'manual', confirmed_by: 'x', confirmed_at: null, updated_at: null }],
+      crm_people: [{ id: 'p1', client_slug: 'alpha', stage: 'won', deal_value: 1200, contract_signed_at: '2026-11-01T00:00:00Z', first_paid_at: '2026-11-02T00:00:00Z', onboarding_sent_at: null }, { id: 'p2', client_slug: 'beta', stage: 'won', deal_value: 50, contract_signed_at: null, first_paid_at: null, onboarding_sent_at: null }],
       client_sales_state: [{ client_slug: 'alpha', hubspot_deal_id: 'd1', hubspot_contact_id: 'c1', hubspot_stage: 'x', contract_state: 'unknown', payment_state: 'unknown', imported_unknown: true, synced_at: null }],
     },
     rpc: {},
@@ -116,6 +117,8 @@ function makeReq(method, headers, body, spy) {
   ok(out.steps[0].status === 'done' && out.steps[1].status === 'todo' && out.steps[1].updated_at === null, 'get: a step with no progress row is todo');
   ok(out.steps[2].required === false, 'get: the optional step is marked optional');
   ok(out.summary.required_todo === 1 && out.resources.present.token_present === true && out.resources.stored[0].resource_key === 'drive_client_folder' && out.sales.imported_unknown === true, 'get: summary, resource presence, stored resources and sales state are returned');
+  ok(out.lead && out.lead.id === 'p1' && out.lead.deal_value === 1200 && out.lead.first_paid_at === '2026-11-02T00:00:00Z', 'get: the lead linked to this client in Leads is returned for the Sales band');
+  ok(h.db.calls.selects.filter((q) => q.table === 'crm_people')[0].filters.some(([c, v]) => c === 'client_slug' && v === 'alpha'), 'get: the lead is read for that client only');
   const selected = h.db.calls.selects.map((q) => q.table);
   ok(!selected.some((t) => /client_credentials|client_access/.test(t)), 'get: credentials and review tokens are never read');
   ok(!/review_token|password/.test(JSON.stringify(out)), 'get: nothing secret is in the response');

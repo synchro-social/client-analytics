@@ -319,19 +319,23 @@ export function buildHandler(deps) {
           const m = mapRpcError(ensured.error.message);
           return json({ ok: false, error: m.code }, m.status);
         }
-        const [catalog, progress, summary, status, stored, sales] = await Promise.all([
+        const [catalog, progress, summary, status, stored, sales, lead] = await Promise.all([
           must(db.from('onboarding_steps').select('*').order('position', { ascending: true })),
           must(db.from('client_onboarding_progress').select('*').eq('client_slug', slug)),
           must(db.from('client_onboarding_summary_v1').select('*').eq('client_slug', slug).maybeSingle()),
           must(db.from('client_resource_status_v1').select('*').eq('client_slug', slug).maybeSingle()),
           must(db.from('client_resources').select('resource_key,value,status,source,confirmed_by,confirmed_at,updated_at').eq('client_slug', slug)),
           must(db.from('client_sales_state').select('hubspot_deal_id,hubspot_contact_id,hubspot_stage,contract_state,payment_state,imported_unknown,synced_at').eq('client_slug', slug).maybeSingle()),
+          // The profile's Sales band reads the lead linked to this client in Leads
+          // (crm_people.client_slug is unique), not HubSpot.
+          must(db.from('crm_people').select('id,stage,deal_value,contract_signed_at,first_paid_at,onboarding_sent_at').eq('client_slug', slug).maybeSingle()),
         ]);
         return json({
           ok: true, client_slug: slug,
           steps: mergeSteps(catalog, progress), summary: summary || null,
           resources: { present: status || null, stored: stored || [] },
           sales: sales || null,
+          lead: lead || null,
         });
       }
 
