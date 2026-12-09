@@ -67,12 +67,12 @@ export async function reviewDecide(deps, args) {
   const now = () => at;
   const note = (is_tweak) => ({
     operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
-    request_id: `mcp-review-${base}-note`,
+    request_id: `mcp-review-${base}-note`, expected_status: FROM,
     comment: { body: BOT_TAG + text, native_comment_id: `mcp-review-${base}`, parent_id: "", audience: "internal", component: "video", is_tweak, round: null },
   });
   const status = (target) => ({
     operation: "status", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
-    request_id: `mcp-review-${base}-status`, status: target,
+    request_id: `mcp-review-${base}-status`, status: target, expected_status: FROM,
   });
 
   if (decision === "comment") {
@@ -89,6 +89,8 @@ export async function reviewDecide(deps, args) {
   if (!s.ok) return fail("status", steps.length ? `${FROM}, the note was saved but the status did not move` : FROM, { error: s.error, request_id: base, retry: "Send the same request_id again to retry safely." });
   steps.push("status");
   const back = await deps.item(id);
-  if (!back || clean(back.status) !== to) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", request_id: base, steps });
-  return { saved: true, decision, card_state: to, request_id: base, steps };
+  // Our own write was committed; the card may have moved on since (Kasper is fast), which is fine. Still sitting at
+  // Alfred Review, or unreadable, is not.
+  if (!back || clean(back.status) === FROM) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", request_id: base, steps });
+  return { saved: true, decision, card_state: clean(back.status), request_id: base, steps };
 }

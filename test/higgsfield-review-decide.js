@@ -45,6 +45,18 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(m.st.posts.length, 1);
   assert.deepStrictEqual([m.st.posts[0].operation, m.st.posts[0].entity, m.st.posts[0].surface, m.st.posts[0].status], ['status', 'deliverable', 'calendar', 'kasper_approval']);
 
+  // every write names the status it expects, so a card moved meanwhile is refused by the server, not overwritten
+  m = make();
+  await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x' });
+  assert(m.st.posts.every((p) => p.expected_status === 'alfred_review'));
+
+  // the card moved on after our committed write: still saved
+  m = make();
+  const base2 = m.deps.post;
+  m.deps.post = async (b) => { const r0 = await base2(b); if (b.operation === 'status') m.st.status = 'client_approval'; return r0; };
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
+  assert(r.saved && r.card_state === 'client_approval');
+
   // not at Alfred Review (someone moved it): refused, nothing written
   m = make(); m.st.status = 'kasper_approval';
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
