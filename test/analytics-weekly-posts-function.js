@@ -58,7 +58,8 @@ const dayOf = (days) => new Date(monday(7).getTime() + days * 86400000).toISOStr
 const seedCards = () => [ // aaa: the team's calendar; only "Posted" cards dated before this Monday count
   { client: 'aaa', status: 'Posted', scheduled_date: dayOf(-30) }, { client: 'aaa', status: 'Posted', scheduled_date: dayOf(1) },
   { client: 'aaa', status: 'Posted', scheduled_date: dayOf(6) }, { client: 'aaa', status: 'Posted', scheduled_date: dayOf(7) },
-  { client: 'aaa', status: 'Approved', scheduled_date: dayOf(2) }, { client: 'bbb', status: 'In Progress', scheduled_date: dayOf(2) },
+  { client: 'aaa', status: 'Approved', scheduled_date: dayOf(2) },
+  { client: 'aaa', status: 'In Progress', video_status: 'In Progress', graphic_status: 'Posted', caption_status: 'Posted', graphic_deliverable_id: 'del_g', scheduled_date: dayOf(3) }, // a carousel: reads Posted { client: 'bbb', status: 'In Progress', scheduled_date: dayOf(2) },
 ];
 const reset = () => {
   globalThis.__DB = { clients: JSON.parse(JSON.stringify(clients)), client_profiles: JSON.parse(JSON.stringify(profiles)), analytics_weekly_snapshot: seedSnapshots(), calendar_posts: seedCards(),
@@ -140,7 +141,7 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
   const first = new Date(`${dayOf(-30)}T00:00:00Z`);
   assert.equal(msg('aaa').text, [
     HEAD('Dana'),
-    `Posts this week: 2 · This cycle: 3 of 30 (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
+    `Posts this week: 3 · This cycle: 4 of 30 (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
     'New followers: +115 (Instagram +100 · TikTok +20 · YouTube -5)'.replace('+115', '+115'),
     'Views: 5,300',
     'Top post: "TikTok winner" 3,000 views · 40 comments',

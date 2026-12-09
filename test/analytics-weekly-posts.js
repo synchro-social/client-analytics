@@ -103,6 +103,16 @@ const ROOT = path.resolve(__dirname, '..');
     { abc: { size: 30, start: '20 Oct' } }, { abc: { size: 30 } }, { abc: { size: 9999, start: '2026-10-20' } }, { other: { size: 30, start: '2026-10-20' } }]) {
     assert.equal(m.cycleOf(bad, 'abc'), null, 'no usable cycle: no line ' + JSON.stringify(bad));
   }
+  // a card reads as posted the way the team sees it: a carousel with no video work item shows video N/A
+  const carousel = { status: 'In Progress', video_status: 'In Progress', graphic_status: 'Posted', caption_status: 'Posted', video_deliverable_id: null, graphic_deliverable_id: 'del_g' };
+  assert.equal(m.cardPosted(carousel), true, 'graphic-only card: video shows N/A, graphic and caption Posted');
+  assert.equal(m.cardPosted({ ...carousel, video_deliverable_id: 'del_v' }), false, 'a real video still in progress: not posted');
+  assert.equal(m.cardPosted({ ...carousel, caption_status: 'Approved' }), false, 'caption not posted yet');
+  assert.equal(m.cardPosted({ ...carousel, status: 'Archived' }), false, 'archived: never counted');
+  assert.equal(m.cardPosted({ status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'Posted' }), false, 'only the caption posted: not a post');
+  assert.equal(m.cardPosted({ status: 'In Progress', video_status: 'Posted', graphic_status: 'N/A', caption_status: 'posted', video_deliverable_id: 'del_v', graphic_deliverable_id: 'del_g' }), true, 'graphic marked N/A by hand');
+  assert.equal(m.cardPosted({ status: 'Posted' }), true);
+  assert.equal(m.cardPosted(null), false);
   const card = (scheduled_date, status = 'Posted') => ({ status, scheduled_date });
   const cards = [card('2026-10-10'), card('2026-10-20'), card('2026-10-26'), card('2026-11-02'), card('2026-11-08'), card('2026-11-09'), card('2026-11-12'),
     card('2026-11-03', 'Approved'), card(''), card(null), card('soon')];

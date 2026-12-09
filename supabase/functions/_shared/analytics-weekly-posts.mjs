@@ -142,7 +142,29 @@ export function cycleOf(value, slug) {
   return { size, start };
 }
 
-// Posts the team has published, from the client's SyncView calendar: cards whose status is "Posted", dated
+// Does a calendar card read as posted to the team? The card's own status says Posted, or every part the card
+// shows reads Posted or N/A, with the video or the graphic Posted. Same display rule as the calendar pills
+// (_calPillDisplayStatus): a video or graphic part with no work item behind it (no deliverable id) shows N/A,
+// unless it already reads Approved, Scheduled or Posted. That is how a carousel or thumbnail card reads Posted
+// to the team while its stored overall status still says In Progress (its unused video part counts against it).
+const READY = new Set(["Approved", "Scheduled", "Posted"]);
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+export function cardPosted(c) {
+  if (!c || typeof c !== "object") return false;
+  if (norm(c.status) === "posted") return true;
+  if (norm(c.status) === "archived") return false; // taken off the calendar
+  const shown = (part) => {
+    const v = String(c[`${part}_status`] ?? "").trim() || "In Progress";
+    const ready = [...READY].find((r) => r.toLowerCase() === v.toLowerCase());
+    if (ready) return ready;
+    if (part !== "caption" && !String(c[`${part}_deliverable_id`] ?? "").trim()) return "N/A";
+    return /^n\/a$/i.test(v) ? "N/A" : v;
+  };
+  const parts = ["video", "graphic", "caption"].map(shown);
+  return parts.every((v) => v === "Posted" || v === "N/A") && (parts[0] === "Posted" || parts[1] === "Posted");
+}
+
+// Posts the team has published, from the client's SyncView calendar: cards that read as posted (cardPosted), dated
 // (scheduled_date, YYYY-MM-DD) from the cycle start to before this Monday. Each card counts once, however many
 // platforms it went to; a trial counts once, not once per version. Every `size` posts a new cycle starts.
 // -> { week, inCycle, size, since } (since = the first post of the current cycle) or null without a cycle.
@@ -151,7 +173,7 @@ export function countPosted(cards, weekOf, cycle) {
   const end = String(weekOf);
   const weekStart = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
   const dates = (Array.isArray(cards) ? cards : [])
-    .filter((c) => c && c.status === "Posted" && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date >= cycle.start && c.scheduled_date < end)
+    .filter((c) => cardPosted(c) && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date >= cycle.start && c.scheduled_date < end)
     .map((c) => c.scheduled_date).sort();
   const week = dates.filter((d) => d >= weekStart).length;
   if (!dates.length) return { week, inCycle: 0, size: cycle.size, since: cycle.start };

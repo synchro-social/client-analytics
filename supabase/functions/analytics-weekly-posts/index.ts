@@ -137,7 +137,7 @@ async function postedOf(db: SupabaseClient, slug: string, week: string): Promise
     if (fe) return null;
     const cycle = cycleOf(f?.value, slug);
     if (!cycle) return null;
-    const { data, error } = await db.from("calendar_posts").select("status,scheduled_date").eq("client", slug).eq("status", "Posted");
+    const { data, error } = await db.from("calendar_posts").select("status,scheduled_date,video_status,graphic_status,caption_status,video_deliverable_id,graphic_deliverable_id").eq("client", slug);
     if (error) return null;
     return countPosted(data || [], week, cycle) as Posted | null;
   } catch (_e) { return null; }
