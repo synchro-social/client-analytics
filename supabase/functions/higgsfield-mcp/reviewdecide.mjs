@@ -70,7 +70,7 @@ export async function reviewDecide(deps, args) {
   // A retry may find the video already moved by its own earlier try; a first try may not.
   // A retry is let through whatever the card says now: the server replays what already landed, or refuses cleanly
   // (409) if the first write never landed and the card has moved. A first try must find the video at Alfred Review.
-  if (clean(d.status) !== FROM && !retry) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
+  if (clean(d.status) !== FROM && !retry) return { saved: false, error: `That ${component === "graphic" ? "thumbnail" : "video"} is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());
   const at = sourceTimeOf(base, nowMs);
   const now = () => at;
@@ -159,7 +159,7 @@ async function decideOnCard(deps, a) {
   const target = decision === "approve" ? "Kasper Approval" : decision === "ask_change" ? "Tweaks Needed" : "Alfred Review";
   // A retry may find its own earlier write already landed (at the target); anywhere else the card has moved on and a
   // second write would overwrite that move, so it is refused, retry or not.
-  if (at !== "Alfred Review" && !(retry && at === target)) return { saved: false, error: `That ${part} is not at Alfred Review any more (it is at ${at}).${retry ? " Your earlier try may have saved; check the card." : ""} Nothing was saved.` };
+  if (at !== "Alfred Review" && !(retry && (at === target || decision === "comment"))) return { saved: false, error: `That ${part === "thumbnail" ? "thumbnail" : part} is not at Alfred Review any more (it is at ${at}).${retry ? " Your earlier try may have saved; check the card." : ""} Nothing was saved.` };
   const landed = at === target && decision !== "comment";   // a retry whose status write already landed: send the note only
   if (decision === "approve" && at === "Alfred Review" && !hasContent(card, comp)) return { saved: false, error: `That ${part} has nothing to review yet. Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());

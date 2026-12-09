@@ -226,6 +226,12 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const rid3 = 't' + (1790000000000 - 1000).toString(36) + '-abcd1234';
   r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it', request_id: rid3 });
   assert(r.saved && !('caption_status' in c.st.writes[0].post) && JSON.parse(c.st.writes[0].post.caption_tweaks).length === 1);
+  // a comment retry still works after the card moved on (a comment never changes the status; its id dedups)
+  c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'comment', text: 'Nice' });
+  c.st.card.caption_status = 'Client Approval';
+  const cr = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'comment', text: 'Nice', request_id: r.request_id });
+  assert(cr.saved && JSON.parse(c.st.card.caption_tweaks).length === 1);
   // ask_change cancels an earlier approved-after-tweaks flag
   c = cardMake({}, { kasper_approved_after_tweaks: 'caption' });
   await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'x' });
