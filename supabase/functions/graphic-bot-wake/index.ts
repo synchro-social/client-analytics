@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
     supabase.from("clients").select("display_name").eq("slug", slug).maybeSingle(),
   ]);
   const text = wakeText({ postId, deliverableId: id, client: clean((cl as JsonMap | null)?.display_name, 80) || slug,
-    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200) });
+    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200), tweaks: clean(body.reason, 20) === "tweaks" });
   try {
     const r = await fetch(url, {
       method: "POST",

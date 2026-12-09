@@ -11,7 +11,9 @@ export function stillBot(d) {
   return !!d && clean(d.assignee_id, 60) === GRAPHIC_BOT_ID && clean(d.kind, 20) === "thumbnail";
 }
 
-export function wakeText({ postId, deliverableId, client, cardName }) {
+export function wakeText({ postId, deliverableId, client, cardName, tweaks }) {
+  if (tweaks) return clean("Tweaks needed on Graphics Bot card " + (clean(postId, 120) || "(no card)") + " (work item " + (clean(deliverableId, 120) || "unknown") + "): "
+    + (clean(client, 80) || "unknown client") + ", " + (clean(cardName, 200) || "untitled card") + ". Claim it again to read the tweak note.", 4000);
   return clean("New Graphics Bot card " + (clean(postId, 120) || "(no card)") + " (work item " + (clean(deliverableId, 120) || "unknown") + "): "
     + (clean(client, 80) || "unknown client") + ", " + (clean(cardName, 200) || "untitled card") + ", assigned in SyncView.", 4000);
 }
