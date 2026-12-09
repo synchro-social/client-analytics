@@ -74,6 +74,25 @@ async function runEngine(type, origin) {
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
     } finally { await t.browser.close(); }
   }
+  // His one-at-a-time page (below 1360) and a phone: Scrap clip shows, fits inside the window, and works the same.
+  for (const w of [1100, 390]) {
+    const t = await openKasper(type, origin, { width: w });
+    try {
+      await sleep(500);
+      const b0 = await scrapOf(t.page);
+      expect(!!b0 && /^Scrap clip$/.test(b0.label), w + ' wide: Scrap clip shows (' + JSON.stringify(b0 && b0.label) + ')');
+      expect(b0 && b0.x >= 0 && b0.r <= b0.vw + 0.5 && b0.h >= 24, w + ' wide: it sits inside the window and is big enough to press');
+      const wide = await t.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(wide <= 1, w + ' wide: the page does not scroll sideways (' + wide + 'px)');
+      await inS(t.page, '#scrapBtn').first().click(); await sleep(500);
+      expect((await scrapOf(t.page)).armed && !notes(t).length, w + ' wide: the first press arms it and writes nothing');
+      await inS(t.page, '#scrapBtn').first().click();
+      for (let i = 0; i < 100 && !notes(t).length; i++) await sleep(100);
+      await sleep(1500);
+      expect(notes(t).length === 1 && card(t).video_status === 'N/A' && card(t).graphic_status === 'N/A' && card(t).caption_status === 'N/A', w + ' wide: the second press scraps the clip once');
+      expect(!t.errors.length, w + ' wide: no page errors (' + t.errors.join(' | ') + ')');
+    } finally { await t.browser.close(); }
+  }
   // Keyboard: Enter arms, focus stays, a second Enter scraps once.
   {
     const t = await openKasper(type, origin, {});
