@@ -1265,7 +1265,7 @@ function voiceDeps(author: string) {
 // ---- Tool handlers -------------------------------------------------------
 
 // Runs the tool, then quietly checks the caller has the daily check-ins: a note is added only when they do not (or are quiet).
-async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false): Promise<string> {
+async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
   await refreshCatalog();
   const text = await runTool(name, rawArgs, member, advisorOk);
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return text;
@@ -1519,7 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1656,6 +1656,15 @@ function vidiqDeps(author: string) {
         params: { ...(r.params as JsonMap), credits: r.credits }, est_cost_usd: 0, status: r.status, error: r.error || null,
       });
     },
+  };
+}
+
+// The Client Vault is its own edge function; it checks the caller's own pass, so the pass goes on (never a service key).
+function vaultDeps(pass: () => Promise<string | null>, who: unknown) {
+  return {
+    pass, who: typeof who === "string" ? who : null,
+    url: String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/client-vault",
+    fetch, timeout: (ms: number) => AbortSignal.timeout(ms),
   };
 }
 
@@ -2251,7 +2260,7 @@ Deno.serve(async (req) => {
       background(logActivity(writeActivity, activityRow({ member, tool: toolName, args: callArgs, ok, error })));
     };
     try {
-      const text = await callTool(toolName, callArgs, member, () => advisorFor(req));
+      const text = await callTool(toolName, callArgs, member, () => advisorFor(req), () => passFor(req));
       // A refusal returned as text is logged as a failure, not a success.
       const outcome = outcomeOf(toolName, text);
       log(outcome.ok, outcome.error);
