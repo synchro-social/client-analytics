@@ -3451,6 +3451,15 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        untouched legacy branch below, byte for byte what it was. */
     const CAL_WRITE_FLAG_READ_MS = 4000;
     const CAL_WRITE_FLAG_READ_TRIES = 4;
+    const CAL_WRITE_FLAG_LATE_MS = 1000;
+    const CAL_WRITE_FLAG_GRACE_MS = 2000;
+    /* After two failed fresh reads, a SAVE may use the last good answer from the past few minutes, but only one that
+       listed this client (owner, 9 Dec 2026, same rule as prod_authority on 7 Dec: a failed read must not refuse a
+       review press). A fresh answer that does not list the client still pauses at once, and with no recent good answer
+       the save is held exactly as before. */
+    const CAL_WRITE_FLAG_LAST_GOOD_MS = 10 * 60 * 1000;
+    const CAL_WRITE_FLAG_LAST_GOOD_AFTER = 2;
+    const _calFlagLastGood = Object.create(null);
     function _calWriteHeldError(code, message) {
         const error = new Error(message);
         /* Recordable codes only: the refusal log's code list lives in a deployed
@@ -3478,11 +3487,23 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         }
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         let timer = null;
+        const startedAt = Date.now();
+        let graced = false;
         const timeout = new Promise((resolve, reject) => {
-            timer = setTimeout(() => {
+            const fire = () => {
+                /* A timer that fires well past its time means the page itself was frozen (a big redraw), not that the
+                   server was slow: on 9 Dec the server answered these reads in 30 ms while the page gave up at 4 s. The
+                   answer may already be waiting behind the freeze, so it gets one short grace before the read counts
+                   as failed. */
+                if (!graced && Date.now() - startedAt > CAL_WRITE_FLAG_READ_MS + CAL_WRITE_FLAG_LATE_MS) {
+                    graced = true;
+                    timer = setTimeout(fire, CAL_WRITE_FLAG_GRACE_MS);
+                    return;
+                }
                 try { if (ctrl) ctrl.abort(); } catch (e) {}
                 reject(_calWriteHeldError('calendar_flag_timeout', 'Checking whether saving is on took too long. Your change is kept; retry in a moment.'));
-            }, CAL_WRITE_FLAG_READ_MS);
+            };
+            timer = setTimeout(fire, CAL_WRITE_FLAG_READ_MS);
         });
         const read = (async () => {
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(flagKey || CALENDAR_UPSERT_FLAG_KEY) + '&limit=1';
@@ -3536,8 +3557,13 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         try { slug = calClientSlug(clientOrSlug); } catch (e) { slug = String(clientOrSlug || '').toLowerCase().replace(/[^a-z0-9&]+/g, ''); }
         let lastError = null;
         for (let attempt = 0; attempt < CAL_WRITE_FLAG_READ_TRIES; attempt++) {
+            if (attempt >= CAL_WRITE_FLAG_LAST_GOOD_AFTER && slug) {
+                const good = _calFlagLastGood[flagKey];
+                if (good && Date.now() - good.at < CAL_WRITE_FLAG_LAST_GOOD_MS && good.listed.has(slug)) return true;
+            }
             try {
                 const listed = await ((attempt === 0 && _calTakePrefetchedFlag(flagKey)) || _calReadWriteFlagFresh(flagKey));
+                _calFlagLastGood[flagKey] = { at: Date.now(), listed: new Set(listed) };
                 // Keep the boot copy honest too, so the rest of the page (which
                 // still asks the cached set for display decisions) agrees.
                 try { onListed(new Set(listed)); } catch (e) {}
