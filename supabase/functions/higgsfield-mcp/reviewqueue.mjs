@@ -108,7 +108,7 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
       if (!has) continue;
       const t = new Date(clean(c[atCol])).getTime();
       const o = {
-        client, kind, card: clean(c.name) || null,
+        client, kind, part: kind, card: clean(c.name) || null, card_id: clean(c.id),
         waiting_since: Number.isFinite(t) ? new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null,
         days_waiting: Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 86400000)) : null,
         syncview_card: `${SYNCVIEW}/#calendar/${encodeURIComponent(slug)}/${encodeURIComponent(clean(c.id))}`,

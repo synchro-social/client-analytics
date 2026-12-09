@@ -68,8 +68,8 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert(m.st.posts.length === 1);
 
   // only video items
-  m = make(); m.st.kind = 'thumbnail';
-  assert(/Only video/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' })).error));
+  m = make(); m.st.kind = 'description';
+  assert(/Only video and thumbnail/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' })).error));
 
   // ask_change: the tweak note first, then the status to tweak
   m = make();
@@ -128,6 +128,90 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // answered OK but the read back disagrees: not reported as saved
   m = make({ post: async () => ({ status: 200, json: { ok: true, native_committed: true } }) });
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
+  assert(!r.saved && r.failed_step === 'read_back');
+
+
+  // ---- the card path: captions, titles, parts with no work item ---------------------------------------------------
+  const cardMake = (over = {}, cardOver = {}) => {
+    const st = { card: { id: 'c1', client: 'x', status: 'In Progress', name: 'A title', video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Alfred Review', title_status: '', caption: 'Hello', caption_alt: '', asset_url: 'v', thumbnail_url: 't', caption_tweaks: '', client_caption_approved_at: '', kasper_approved_at: '', updated_at: '2026-12-09T10:00:00Z', video_deliverable_id: '', graphic_deliverable_id: '', ...cardOver }, writes: [] };
+    const base = make(over);
+    base.deps.card = async () => st.card;
+    base.deps.writeCard = async (b) => { st.writes.push(b); Object.assign(st.card, b.post); return { status: 200, json: { ok: true } }; };
+    return { st, deps: base.deps, wi: base.st };
+  };
+  let c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
+  assert(r.saved && r.card_state === 'Kasper Approval' && r.part === 'caption');
+  assert.strictEqual(c.st.writes.length, 1);
+  assert.strictEqual(c.st.writes[0].comments_base_at, '2026-12-09T10:00:00Z');
+  assert.strictEqual(c.st.writes[0].post.caption_status, 'Kasper Approval');
+  assert.strictEqual(c.st.writes[0].post.status, 'Kasper Approval');   // overall: lowest of Client Approval, Client Approval, Kasper Approval
+  assert.deepStrictEqual(Object.keys(c.st.writes[0].post).sort(), ['caption_status', 'id', 'status']);
+  // the work-item path is untouched by a card-only part
+  assert.strictEqual(c.wi.posts.length, 0);
+
+  // ask_change: a tweak in caption_tweaks with a round, status Tweaks Needed, overall Tweaks Needed, stale client stamp cleared
+  c = cardMake({}, { client_caption_approved_at: '2026-12-01T00:00:00Z' });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it' });
+  assert(r.saved && r.card_state === 'Tweaks Needed');
+  const w = c.st.writes[0].post;
+  assert.strictEqual(w.status, 'Tweaks Needed'); assert.strictEqual(w.client_caption_approved_at, '');
+  const list = JSON.parse(w.caption_tweaks);
+  assert.strictEqual(list.length, 1); assert.strictEqual(list[0].is_tweak, true); assert.strictEqual(list[0].round, 1);
+  assert.strictEqual(list[0].audience, 'internal'); assert(list[0].body.endsWith('Shorten it'));
+  assert.strictEqual(list[0].created_at, list[0].updated_at);
+  // existing notes are kept and the round counts on
+  c = cardMake({}, { caption_tweaks: JSON.stringify([{ id: 'old', is_tweak: true, body: 'earlier', created_at: 'a', updated_at: 'a' }]) });
+  await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Again' });
+  const l2 = JSON.parse(c.st.writes[0].post.caption_tweaks);
+  assert.deepStrictEqual([l2.length, l2[0].id, l2[1].round], [2, 'old', 2]);
+
+  // comment: a note only, no status fields
+  c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'comment', text: 'Nice' });
+  assert(r.saved && !('caption_status' in c.st.writes[0].post) && !('status' in c.st.writes[0].post));
+  assert.strictEqual(JSON.parse(c.st.writes[0].post.caption_tweaks)[0].is_tweak, false);
+
+  // title never feeds the overall status
+  c = cardMake({}, { title_status: 'Alfred Review' });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'title', decision: 'approve' });
+  assert(r.saved && !('status' in c.st.writes[0].post) && c.st.writes[0].post.title_status === 'Kasper Approval');
+
+  // refusals: not at Alfred Review, archived, nothing to review, bad part, unknown card
+  c = cardMake({}, { caption_status: 'Kasper Approval' });
+  assert(/not at Alfred Review/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' })).error) && c.st.writes.length === 0);
+  c = cardMake({}, { status: 'Archived' });
+  assert(/archived/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' })).error));
+  c = cardMake({}, { caption: '', caption_alt: '' });
+  assert(/nothing to review/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' })).error));
+  assert(/part must be/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'music', decision: 'approve' })).error));
+  c = cardMake(); c.deps.card = async () => null;
+  assert(/No calendar card/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' })).error));
+
+  // a part with a work item goes the work-item way (production-write), never the card writer
+  c = cardMake({}, { video_status: 'Alfred Review', video_deliverable_id: 'd1' });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'video', decision: 'approve' });
+  assert(r.saved && c.st.writes.length === 0 && c.wi.posts.length === 1 && c.wi.posts[0].entity === 'deliverable');
+  // a thumbnail work item writes component graphic
+  c = cardMake({}, { graphic_deliverable_id: 'd1' }); c.wi.kind = 'thumbnail';
+  await reviewDecide(c.deps, { card_id: 'c1', part: 'thumbnail', decision: 'comment', text: 'ok' });
+  assert.strictEqual(c.wi.posts[0].comment.component, 'graphic');
+
+  // the card writer refuses (conflict): not saved, says so, retry hint
+  c = cardMake(); c.deps.writeCard = async () => ({ status: 200, json: { ok: false, conflict: true, error: 'Not saved: someone else updated this card' } });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
+  assert(!r.saved && r.failed_step === 'card' && /someone else/.test(r.error) && r.request_id);
+
+  // retry of a comment/ask_change with the same id does not add the note twice
+  c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it' });
+  const rid2 = r.request_id;
+  const again2 = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it', request_id: rid2 });
+  assert(again2.saved && JSON.parse(c.st.card.caption_tweaks).length === 1);
+
+  // wrote OK but the card still reads Alfred Review: not reported as saved
+  c = cardMake(); c.deps.writeCard = async () => ({ status: 200, json: { ok: true } });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
   assert(!r.saved && r.failed_step === 'read_back');
 
   // reachable through studio_action

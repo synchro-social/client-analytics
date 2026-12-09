@@ -70,9 +70,11 @@ export const STUDIO_ACTIONS = {
     run: async (deps, args) => JSON.stringify(await graphicBotFinish(deps.graphicBot(), args), null, 2),
   },
   review_decide: {
-    does: "Save a decision on a video waiting at Alfred Review, the same way the SyncView page does: approve (sends it to Kasper), ask_change (saves your note as a tweak and moves the video to Tweaks Needed) or comment (a team-only note, no status change). Answers saved true only when every write landed; otherwise it says which step failed and where the card is. Only for keys switched on for review decisions.",
+    does: "Save a decision on a video, thumbnail, caption or title waiting at Alfred Review, the same way the SyncView page does: approve (sends it to Kasper), ask_change (saves your note as a tweak and moves the video to Tweaks Needed) or comment (a team-only note, no status change). Answers saved true only when every write landed; otherwise it says which step failed and where the card is. Only for keys switched on for review decisions.",
     args: {
-      deliverable_id: "the video's id from review_queue (required)",
+      deliverable_id: "a video or thumbnail's deliverable_id from review_queue's waiting list (use this, or card_id with part)",
+      card_id: "a part from review_queue's other_parts: its card_id (with part). Parts with a work item are saved the work-item way automatically",
+      part: "with card_id: video, thumbnail, caption or title",
       decision: "approve, ask_change or comment (required)",
       text: "the note: required for ask_change and comment, up to 2000 characters",
       request_id: "leave out on the first try. If a try fails or times out, send back the request_id the answer gave you, so nothing is saved twice. Any other value is refused (optional)",
