@@ -400,6 +400,15 @@ The operational source-of-truth UI is the main **Filming Plans** tab. Kasper's *
 
 ### 6c. Two Slack channels, both created automatically (the client channel and the creative channel)
 
+> **Who invites the client, and who posts the kickoff (owner, 2026-12-09).** Neither the finalizer nor
+> a hand-made channel ever invites the client. **Kasper invites the client (and any assistant who runs
+> their account) into the private client channel**; ask him, do not invite them yourself. Posting the
+> kickoff and the full form answers in the `-creative` channel is the **supervisor's** job, never the
+> owner's: when the finalizer cannot do it (for example the form was filled in under an assistant's
+> name, so the job never matches), make the channels by hand, render the kickoff with
+> `scripts/n8n-finalizer-build-kickoff.js` from the queue row's snapshot, and post both messages as the
+> SyncView Bot, kickoff first.
+
 These are genuinely different channels for different audiences. Don't conflate them.
 
 **Client channel (automatic since the 2026-08-24 rebuild; docs corrected 2026-10-01)**
