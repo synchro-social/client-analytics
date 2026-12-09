@@ -27,6 +27,7 @@ import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
+import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUploadLink } from "./pizarra.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -78,6 +79,31 @@ export const STUDIO_ACTIONS = {
       request_id: "leave out on the first try. If a try fails or times out, send back the request_id the answer gave you, so nothing is saved twice. Any other value is refused (optional)",
     },
     run: async (deps, args) => JSON.stringify(await reviewDecide(deps.reviewDecide(), args), null, 2),
+  },
+  pizarra_list: {
+    does: "The graphics page's design boards (Pizarra): every client that has a board, with its version and when it was saved. Read only. Only on Rocio's and Sidney's own links, or the team link with who.",
+    args: {},
+    run: async (deps) => JSON.stringify(await pizarraList(deps.pizarra()), null, 2),
+  },
+  pizarra_get: {
+    does: "One client's Pizarra board (brief, references and tags, fonts, palette, layout per format, samples) and its version number, or null when the client has none. Read only.",
+    args: { client_slug: "the client's slug as the database spells it (required)" },
+    run: async (deps, args) => JSON.stringify(await pizarraGet(deps.pizarra(), args), null, 2),
+  },
+  pizarra_save: {
+    does: "Save a client's whole Pizarra board as a NEW version (every old version is kept). The board replaces the whole board, so read it with pizarra_get first and send it back complete with your change. Up to about 1 MB of JSON: keep pictures and fonts as uploaded files and put only their paths in the board.",
+    args: { client_slug: "the client's slug (required)", board: "the whole board as one JSON object (required)", made_by: "the person's first name (required; ask if you do not know it)" },
+    run: async (deps, args) => JSON.stringify(await pizarraSave(deps.pizarra(), args), null, 2),
+  },
+  pizarra_upload_link: {
+    does: "A 2 hour upload link for a reference picture or a font, into the private graphic-kits bucket under pizarra/<client_slug>/. Returns the storage path to put in the board.",
+    args: { client_slug: "the client's slug (required)", name: "the file's name with its type, e.g. look.png or brand.woff2 (required; png, jpg, jpeg, webp, gif, ttf, otf, woff, woff2)" },
+    run: async (deps, args) => JSON.stringify(await pizarraUploadLink(deps.pizarra(), args), null, 2),
+  },
+  pizarra_image: {
+    does: "A 1 hour link to show a stored Pizarra picture or font. Read only.",
+    args: { path: "the storage path from pizarra_upload_link or the board, starting with pizarra/ (required)" },
+    run: async (deps, args) => JSON.stringify(await pizarraImage(deps.pizarra(), args), null, 2),
   },
   review_queue: {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
