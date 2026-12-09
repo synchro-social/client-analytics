@@ -209,6 +209,32 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const again2 = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it', request_id: rid2 });
   assert(again2.saved && JSON.parse(c.st.card.caption_tweaks).length === 1);
 
+  // a retry after the card moved on past the target is refused, never overwritten
+  c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
+  c.st.card.caption_status = 'Client Approval'; c.st.writes.length = 0;
+  const lost = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', request_id: r.request_id });
+  assert(!lost.saved && /Your earlier try may have saved/.test(lost.error) && c.st.writes.length === 0);
+  // a retry of an approve that already landed writes nothing and says saved
+  c = cardMake();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
+  c.st.writes.length = 0;
+  const same = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', request_id: r.request_id });
+  assert(same.saved && c.st.writes.length === 0);
+  // a retry of an ask_change whose status landed but whose note did not: sends the note only
+  c = cardMake({}, { caption_status: 'Tweaks Needed' });
+  const rid3 = 't' + (1790000000000 - 1000).toString(36) + '-abcd1234';
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorten it', request_id: rid3 });
+  assert(r.saved && !('caption_status' in c.st.writes[0].post) && JSON.parse(c.st.writes[0].post.caption_tweaks).length === 1);
+  // ask_change cancels an earlier approved-after-tweaks flag
+  c = cardMake({}, { kasper_approved_after_tweaks: 'caption' });
+  await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'x' });
+  assert.strictEqual(c.st.writes[0].post.kasper_approved_after_tweaks, '');
+  // the note must be on the card after the write, or it is not reported as saved
+  c = cardMake(); c.deps.writeCard = async () => ({ status: 200, json: { ok: true } });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'comment', text: 'hi' });
+  assert(!r.saved && r.failed_step === 'read_back');
+
   // wrote OK but the card still reads Alfred Review: not reported as saved
   c = cardMake(); c.deps.writeCard = async () => ({ status: 200, json: { ok: true } });
   r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });

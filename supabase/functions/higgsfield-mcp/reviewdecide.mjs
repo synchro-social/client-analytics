@@ -156,16 +156,22 @@ async function decideOnCard(deps, a) {
   const retry = !!given;
   const statusKey = comp + "_status";
   const at = normStatus(card[statusKey]);
-  if (at !== "Alfred Review" && !retry) return { saved: false, error: `That ${part} is not at Alfred Review any more (it is at ${at}). Nothing was saved.` };
+  const target = decision === "approve" ? "Kasper Approval" : decision === "ask_change" ? "Tweaks Needed" : "Alfred Review";
+  // A retry may find its own earlier write already landed (at the target); anywhere else the card has moved on and a
+  // second write would overwrite that move, so it is refused, retry or not.
+  if (at !== "Alfred Review" && !(retry && at === target)) return { saved: false, error: `That ${part} is not at Alfred Review any more (it is at ${at}).${retry ? " Your earlier try may have saved; check the card." : ""} Nothing was saved.` };
+  const landed = at === target && decision !== "comment";   // a retry whose status write already landed: send the note only
   if (decision === "approve" && at === "Alfred Review" && !hasContent(card, comp)) return { saved: false, error: `That ${part} has nothing to review yet. Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());
   const when = sourceTimeOf(base, nowMs);
   const patch = { id: cardId };
   const next = { ...card };
-  if (decision !== "comment") {
+  if (decision !== "comment" && !landed) {
     const to = decision === "approve" ? "Kasper Approval" : "Tweaks Needed";
     patch[statusKey] = to; next[statusKey] = to;
     if (comp !== "title") patch.status = overallStatus(next);
+    // A new change request cancels an earlier "approved after tweaks" pre-clearance (the page does the same).
+    if (decision === "ask_change" && clean(card.kasper_approved_after_tweaks)) patch.kasper_approved_after_tweaks = "";
     // The page's stale-approval rule: a part below Client Approval holds no client sign-off, and the card holds no Kasper sign-off once no part is above it.
     const stamp = "client_" + comp + "_approved_at";
     if (!ABOVE.has(to) && clean(card[stamp])) { patch[stamp] = ""; next[stamp] = ""; }
@@ -174,7 +180,7 @@ async function decideOnCard(deps, a) {
   if (decision !== "approve") {
     const col = comp + "_tweaks";
     const list = parseList(card[col]);
-    const id = `mcp-review-${base}`;
+    const id = `mcp-review-${base}-${comp}-${decision}`;
     if (!list.some((c) => c.id === id)) {
       const tweak = decision === "ask_change";
       list.push({
@@ -185,11 +191,13 @@ async function decideOnCard(deps, a) {
     }
     patch[col] = JSON.stringify(list);
   }
+  if (decision === "approve" && landed) return { saved: true, decision, part, card_state: at, request_id: base, note: "Already saved by your earlier try." };
   const r = await sendCard(deps, { client: clean(card.client), post: patch, comments_base_at: clean(card.updated_at) });
   if (!r.ok) return fail("card", at, { error: r.error, request_id: base, retry: "Send the same request_id again to retry safely. A conflict means someone changed the card first: read it again." });
   const back = await deps.card(cardId);
   const now = normStatus(back && back[statusKey]);
-  if (decision !== "comment" && (!back || now === "Alfred Review")) return fail("read_back", "unknown: the write answered OK but the card still reads Alfred Review", { error: "Check the card in SyncView before trying again.", request_id: base });
+  if (decision !== "comment" && !landed && (!back || now === "Alfred Review")) return fail("read_back", "unknown: the write answered OK but the card still reads Alfred Review", { error: "Check the card in SyncView before trying again.", request_id: base });
+  if (decision !== "approve" && (!back || !parseList(back[comp + "_tweaks"]).some((c) => c.id === `mcp-review-${base}-${comp}-${decision}`))) return fail("read_back", "unknown: the write answered OK but the note is not on the card", { error: "Check the card in SyncView before trying again.", request_id: base });
   return { saved: true, decision, part, card_state: back ? now : "unknown", request_id: base };
 }
 
