@@ -44,6 +44,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ev = c.changeEvents(before, { first_paid_at: '2026-11-05T00:00:00.000Z', deal_value: null }, '');
   ok(ev[0].detail.changes.first_paid_at.from === null && ev[0].detail.changes.deal_value.from === 2500 && ev[0].detail.changes.deal_value.to === null, 'from and to are recorded, clearing a value too');
 
+  const DEAL_DATES_TOUCHED = (patch) => ['contract_signed_at', 'first_paid_at', 'onboarding_sent_at'].some((f) => f in patch);
   // ── ingest of the three money events ──
   const base = { idempotency_key: 'k', person: { email: 'a@example.invalid' }, occurred_at: '2026-11-10T12:00:00Z' };
   const cases = [['contract_signed', 'contract_signed_at'], ['invoice_paid', 'first_paid_at'], ['onboarding_sent', 'onboarding_sent_at']];
@@ -60,6 +61,17 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
     ok(c.ingestPlan({ tags: [] }, noTime, '2026-12-01T00:00:00.000Z').patch[field] === '2026-12-01T00:00:00.000Z', event + ' without a time uses now');
   }
   ok(!c.validateIngest({ event: 'contract_signed', idempotency_key: 'k', person: {} }).ok, 'a money event still needs a contact');
+
+  // ── ingest of the onboarding form (the client is won) ──
+  const fv = c.validateIngest(Object.assign({ event: 'onboarding_form' }, base));
+  ok(fv.ok && fv.kind === 'deal_set', 'onboarding_form is accepted');
+  for (const st of ['call2_done', 'lost', 'to_contact']) {
+    const fp = c.ingestPlan({ stage: st, tags: [] }, fv);
+    ok(fp.patch.stage === 'won' && fp.events[0].kind === 'deal_set' && fp.events[0].detail.event === 'onboarding_form' && fp.events.some((e) => e.kind === 'stage_changed' && e.detail.from === st && e.detail.to === 'won'), 'onboarding_form moves ' + st + ' to Won, with the stage change on the timeline');
+  }
+  const fw = c.ingestPlan({ stage: 'won', tags: [] }, fv);
+  ok(!('stage' in fw.patch) && fw.events.length === 1, 'onboarding_form on a Won lead changes nothing but its own timeline row');
+  ok(!DEAL_DATES_TOUCHED(c.ingestPlan({ stage: 'call2_done', tags: [] }, fv).patch), 'onboarding_form sets no money date');
 
   // ── the Clients split ──
   const NOW = Date.parse('2026-12-07T00:00:00Z');

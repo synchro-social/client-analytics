@@ -440,6 +440,9 @@ export const INGEST_EVENTS = {
   contract_signed: { kind: 'deal_set', channel: 'system', sets: 'contract_signed_at' },
   invoice_paid: { kind: 'deal_set', channel: 'system', sets: 'first_paid_at' },
   onboarding_sent: { kind: 'deal_set', channel: 'system', sets: 'onboarding_sent_at' },
+  // The client sent back the onboarding form (n8n Onboarding Provisioning, where
+  // HubSpot marks the deal Closed Won): the lead moves to Won, from any stage.
+  onboarding_form: { kind: 'deal_set', channel: 'system', won: true },
 };
 export const SOURCE_KINDS = ['csv_import', 'quiz', 'ad', 'referral', 'manual', 'other'];
 const INGEST_CHANNELS = ['instagram_dm', 'email', 'sms', 'call', 'task', 'system'];
@@ -531,6 +534,7 @@ export function ingestPlan(before, v, now = new Date().toISOString()) {
     const to = forwardTo(b.stage, 'replied', ['to_contact', 'contacted']);
     if (to) patch.stage = to;
   }
+  if (INGEST_EVENTS[v.event] && INGEST_EVENTS[v.event].won && b.stage !== 'won') patch.stage = 'won';
   const gate = INGEST_EVENTS[v.event] && INGEST_EVENTS[v.event].sets;
   if (gate && !b[gate]) patch[gate] = v.occurredAt || now;
   if (v.person.timezone && !b.timezone) patch.timezone = v.person.timezone;
