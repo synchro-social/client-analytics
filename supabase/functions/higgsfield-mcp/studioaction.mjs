@@ -26,6 +26,7 @@ import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload
 import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { watchOrder } from "./watchorder.mjs";
+import { reviewDecide } from "./reviewdecide.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -67,6 +68,16 @@ export const STUDIO_ACTIONS = {
     does: "For the Graphics Bot only: hand in the finished thumbnail you uploaded under your own Drive root (Graphics Bot / <client> / <batch> /). Points the card at that Drive file (thumbnail_url and the work item's file_url) and moves it to Rocio Approval (graphic status and work item status rocio_approval).",
     args: { deliverable_id: "the work item id (required)", drive_file_url: "the Google Drive link of the file you uploaded under the Graphics Bot folder (required)", drive_folder: "the batch folder id you used (optional)", image_url: "an https link to the PNG, copied to the private graphic-kits bucket as a backup (optional)", note: "a short note for the activity log (optional)" },
     run: async (deps, args) => JSON.stringify(await graphicBotFinish(deps.graphicBot(), args), null, 2),
+  },
+  review_decide: {
+    does: "Save a decision on a video waiting at Alfred Review, the same way the SyncView page does: approve (sends it to Kasper), ask_change (saves your note as a tweak and moves the video to Tweaks Needed) or comment (a team-only note, no status change). Answers saved true only when every write landed; otherwise it says which step failed and where the card is. Only for keys switched on for review decisions.",
+    args: {
+      deliverable_id: "the video's id from review_queue (required)",
+      decision: "approve, ask_change or comment (required)",
+      text: "the note: required for ask_change and comment, up to 2000 characters",
+      request_id: "leave out on the first try. If a try fails or times out, send back the request_id the answer gave you, so nothing is saved twice. Any other value is refused (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await reviewDecide(deps.reviewDecide(), args), null, 2),
   },
   review_queue: {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
