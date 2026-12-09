@@ -378,6 +378,8 @@ svg{display:block;flex-shrink:0}
 .cl-chghint:not([hidden])~.cl-foot .cl-hint{display:none}
 .b-ask:hover,.b-ask:focus-visible{background:var(--chgb);color:var(--chg-fg)}
 .b-pass:hover,.b-pass:focus-visible{background:var(--fill-hover);color:var(--text-primary)}
+.b-ask.b-edr{color:var(--text-primary,var(--text-secondary));font-weight:700;box-shadow:inset 0 0 0 1px var(--border)}
+.b-ask.b-edr:hover,.b-ask.b-edr:focus-visible{background:var(--fill-hover);color:var(--text-primary)}
 .dst{display:inline-flex;align-items:center;gap:8px;font-size:.84rem;font-weight:700;white-space:nowrap}
 .dst .ck{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--tl-ok);color:var(--tl-ok-fg)}
 .dst .ck.chg{background:var(--tl-chg);color:var(--tl-chg-fg)}
@@ -931,6 +933,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .b-cmt{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:9px;background:var(--deck);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border);font-size:.8rem;font-weight:700;transition:background .14s,box-shadow .14s}
 .b-cmt:hover:not(:disabled){background:var(--fill)}
 .b-cmt svg{width:12px;height:12px}
+.csplit{position:relative;display:inline-flex;flex-shrink:0}
+.csplit>.b-send-chg{padding-right:46px}
+.csplit>.carr{position:absolute;right:0;top:0;bottom:0;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;color:var(--warn-solid-fg);box-shadow:inset 1px 0 0 rgba(0,0,0,.14);transition:background .14s}
+.csplit>.carr svg{width:12px;height:12px;opacity:.6;transition:opacity .14s,transform .16s var(--ease)}
+.csplit>.carr:hover:not(:disabled),.csplit.open>.carr{background:var(--warn-solid-bg-hover)}
+.csplit>.carr:hover svg,.csplit.open>.carr svg{opacity:1}
+.csplit.open>.carr svg{transform:rotate(180deg)}
+.csplit>.carr:disabled{color:var(--off-fg);box-shadow:inset 1px 0 0 var(--off-line);cursor:not-allowed}
+.csplit>.cmenu{left:auto;right:0;min-width:0}
+.csplit>.cmenu button{color:var(--text-primary)}
+.csplit>.cmenu button:hover,.csplit>.cmenu button:focus-visible{background:var(--fill)}
 .b-cmt:disabled,.cl-foot .b-send-chg:disabled{background:transparent;color:var(--off-fg);box-shadow:inset 0 0 0 1px var(--off-line);cursor:not-allowed}
 /* A comment is only a message (session Linkpolish, 2026-11-01): one calm line beside the buttons, and the inline
    "What should change?" row "Ask for a change" opens when no part is picked. Hover lights only the button under it. */
@@ -2330,6 +2343,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.root.addEventListener('click', (e) => {
             R.pressing = false;
             if (R.S.menu && !e.target.closest('.split')) { R.S.menu = ''; _rsDecide(); }
+            if (R.S.cmtMenu && !e.target.closest('.csplit')) { R.S.cmtMenu = false; _rsRender({ force: true }); }
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
         });
@@ -3029,6 +3043,16 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }, 150);
         _rsSwapT = job;
     }
+    /* Whether the caption (or YouTube title) on stage can be edited here. A version that is not the one on the card is
+       shown, not edited here: its caption is its own (688). Nor is the one on the card when it has its own caption: Edit
+       writes the card's caption, which that caption hides (Codex on #2590). */
+    function _rsCanEdit(m, k) {
+        const S = R.S, x = m && m.parts.find(p => p.key === k);
+        if (!x || _rsKind(k) !== 'text' || S.editing === k) return false;
+        const vw = k === 'caption' ? _rsShown(m)._vw : null;
+        return R.mode !== 'kasper' && _rsActive(m) && x.st === 'wait' && !_rsWriting(x) && !S.editSaving[m.id + '|' + k] && !(vw && (!vw.onCard || vw.ownCaption));
+    }
+    function _rsEditText(m, k) { return k === 'title' ? m.ytitle : _rsShown(m).caption; }
     function _rsCard(m) {
         const S = R.S, k = S.step, tc = _rsQ('tcard');
         if (_rsKind(k) !== 'text') { tc.innerHTML = ''; return; }
@@ -3039,8 +3063,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const vw = k === 'caption' ? _rsShown(m)._vw : null;
         // A version that is not the one on the card is shown, not edited here: its caption is its own (688). Nor is the
         // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on #2590).
-        const canEdit = R.mode !== 'kasper' && _rsActive(m) && x.st === 'wait' && !_rsWriting(x) && !S.editSaving[m.id + '|' + k] && !(vw && (!vw.onCard || vw.ownCaption));
-        const head = '<div class="tc-h">' + (canEdit && !editing ? '<button class="b-edit" type="button" id="editBtn">' + RI.pen + 'Edit the ' + _rsLname(k) + '</button>' : '') + '</div>';
+        /* Edit the caption sits in the button row under the box, after Ask for a change (Sidney, 2026-12-09: a client
+           could not find it inside the box). _rsActions draws it; the card keeps no edit button. */
+        const head = '<div class="tc-h"></div>';
         const fold = R.mode === 'kasper' && x.st === 'ok' && !yt;
         const open = !!S.exp[m.id + k];
         const text = yt ? m.ytitle : _rsShown(m).caption;
@@ -3059,7 +3084,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             : '<div class="tc-foot num">' + chars + ' characters</div>';
         if (yt) { tc.className = 'tcard'; tc.innerHTML = body + head; }
         else { tc.className = 'tcard wc'; tc.innerHTML = '<div class="tc-main"><span class="tc-lbl" style="' + _rsPv(k) + '">' + _rsDot(k) + 'Caption</span>' + body + head + '</div>' + foot; }
-        const eb = _rsQ('editBtn'); if (eb) eb.addEventListener('click', () => _rsStartEdit(k, text));
         const xb = _rsQ('expBtn'); if (xb) xb.addEventListener('click', () => { S.exp[m.id + k] = !S.exp[m.id + k]; _rsCard(m); });
         const cs = _rsQ('capSave'); if (cs) cs.addEventListener('click', () => _rsSaveEdit(m, k));
         const cc = _rsQ('capCancel'); if (cc) cc.addEventListener('click', () => { _rsEditDiscard(m.id + '|' + k); _rsRender({ force: true }); });
@@ -3301,8 +3325,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
+        const edit = !busy && !R.l2 && _rsCanEdit(_rsCur(), x.key) ? '<button class="b-ask b-ask-cl b-edr" type="button" id="editBtn" data-edit="' + x.key + '">' + RI.pen + 'Edit the ' + _rsLname(x.key) + '</button>' : '';
         return approve + '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>'
-            + pass + left + apNote;
+            + edit + pass + left + apNote;
     }
     /* The pieces of the decision row, shared by the one-part-at-a-time page and Kasper's all-parts layout (session
        Easel, 2026-10-20): what a part answered by someone else reads, who can be pinged, the active part's buttons or
@@ -3465,6 +3490,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             setTimeout(() => { if (R.S === S0 && S0.redoArm && S0.redoArm.key === key) { S0.redoArm = null; _rsRender({ force: true }); refocus(); } }, RS_REDO_ARM_MS);
         }));
         el.querySelectorAll('[data-chg]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.chg, 'stage')));
+        el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         svTrialReviewBindTabs(el, cur());
         el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
@@ -3571,6 +3597,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsLooksLikeChange(t) {
         return /\b(change|softer|instead|rather|don'?t (love|like)|do not (love|like)|can we|could we|can you (make|change|fix|remove|add)|please (fix|change|remove|add)|too (long|short|loud|fast|slow)|remove|swap|replace|redo|different|not sure about|prefer)\b/i.test(String(t || ''));
     }
+    /* Ask for a change is the client's one send button; a plain comment sits behind the arrow on its right edge (Sidney,
+       2026-12-09: clients' notes that meant a change kept landing as comments when "Send comment" sat beside it). */
+    function _rsClientSendSplit(typed, chgLabel, k, pick) {
+        const open = !!R.S.cmtMenu && typed;
+        const menu = open ? '<div class="apmenu cmenu" role="menu"><button role="menuitem" type="button" id="cmtBtn">' + RI.send + 'Send as a comment only</button></div>' : '';
+        return '<div class="csplit' + (open ? ' open' : '') + '"><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + (k || pick ? '' : ' aria-describedby="clHint"') + (pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>'
+            + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" title="Send as a comment only"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
+    }
     function _rsClientComposer(m, opts, ph, paused, typed, cpst) {
         const nt = R.S.note, k = nt.part, x = k ? m.parts.find(p => p.key === k) : null;
         const reopenNote = x && x.st === 'ok' && !(k === 'video' && svTrialReviewCanReopen(m, R.mode, nt.trialLetter));
@@ -3594,8 +3628,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const looksChange = !k && !notesOnly && keys.length && _rsLooksLikeChange(nt.text);
         const chgHint = keys.length && !k ? '<div class="cl-chghint" id="chgHint"' + (looksChange ? '' : ' hidden') + '>This sounds like a change. Use <b>Ask for a change</b> so your team fixes it. A comment is only a message.</div>' : '';
         const foot = pick + chgHint + '<div class="cl-foot">' + hint
-            + '<button class="b-cmt" type="button" id="cmtBtn"' + (typed ? '' : ' disabled') + '>' + RI.send + 'Send comment</button>'
-            + (keys.length ? '<button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + (k || pick ? '' : ' aria-describedby="clHint"') + (pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>' : '') + '</div>';
+            + (keys.length ? _rsClientSendSplit(typed, chgLabel, k, pick)
+                : '<button class="b-cmt" type="button" id="cmtBtn"' + (typed ? '' : ' disabled') + '>' + RI.send + 'Send comment</button>') + '</div>';
         // Polish: a reply says whom it answers, with a cross to make it a plain comment again.
         const re = R.cp && !k && nt.re ? nt.re : null;
         const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" title="Not a reply">' + RI.x + '</button></div>' : '';
@@ -3968,7 +4002,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const nb = q('noteBtn'); if (nb) nb.addEventListener('click', () => _rsSendNote(true));
         const rx = q('reX'); if (rx) rx.addEventListener('click', () => { S.note.re = null; _rsRender({ force: true }); _rsFocusTa(); });
         root.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { const S2 = R.S; S2.note.re = null; if (S2.note.part === b.dataset.pc) _rsClearChange(true, false); else { _rsClientSetPart(b.dataset.pc); _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); } }));
-        const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => _rsSendNote(true));
+        const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => { R.S.cmtMenu = false; _rsSendNote(true); });
+        const mm = q('cmtMenuBtn'); if (mm) mm.addEventListener('click', (e) => { e.stopPropagation(); R.S.cmtMenu = !R.S.cmtMenu; _rsRender({ force: true }); const c = q('cmtBtn'); if (c) c.focus({ preventScroll: true }); });
         const sb = q('sendBtn'); if (sb) sb.addEventListener('click', () => _rsAskChange(q));
         root.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { _rsClientSetPart(b.dataset.ask); _rsSendNote(false); }));
         const px = q('clPickX'); if (px) px.addEventListener('click', () => _rsAskPickClose(true));
@@ -3983,6 +4018,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const cp = q('compose'); if (cp) cp.classList.toggle('typed', has);
             const s = q('sendBtn'); if (s) s.disabled = !has;
             const cm = q('cmtBtn'); if (cm) cm.disabled = !has;
+            const ca = q('cmtMenuBtn'); if (ca) ca.disabled = !has;
             const ch = q('chgHint'); if (ch) ch.hidden = !_rsLooksLikeChange(ta.value);
             grow();
         });
