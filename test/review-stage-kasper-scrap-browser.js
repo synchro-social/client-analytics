@@ -70,6 +70,8 @@ async function runEngine(type, origin) {
       expect(!nativeAll.includes('tweak'), 'no part went to Tweaks Needed (' + nativeAll.join(', ') + ')');
       const still = await R(t.page, r => !!r.querySelector('#scrapBtn') && !!r.querySelector('.finish'));
       await sleep(300);
+      const _pop = await t.page.evaluate(() => Array.from(document.querySelectorAll('.sv-modal, [role="dialog"], .sv-notify-overlay')).filter(e => e.offsetParent !== null).map(e => e.className).join(','));
+      expect(!_pop, 'no pop-up (' + _pop + ') is left to close after a scrap');
       expect(notes(t).length === 1, 'still one note after everything settled');
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
     } finally { await t.browser.close(); }

@@ -3408,9 +3408,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                         S0.keepK = null; S0.curId = null; S0.note = _rsBlankNote();
                         ['urgent', 'waiting', 'tweaks'].forEach(sec => { if (R.kparts && R.kparts[sec]) R.kparts[sec] = R.kparts[sec].filter(it => it.post.id !== cur.id); });
                         window._kasperClose(cur.id);
-                        try { showNotify('Clip scrapped', 'Video, thumbnail and caption are set to N/A.'); } catch (e) {}
                     }
                     _rsRender({ force: true });
+                    // A short line that fades by itself, not a pop-up he has to close: he scraps many clips.
+                    if (ok) _rsFlash('Clip scrapped. Video, thumbnail and caption are N/A.', '');
                 });
                 _rsRender({ force: true });
                 return;
