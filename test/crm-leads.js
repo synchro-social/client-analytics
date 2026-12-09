@@ -233,7 +233,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
     ok(c.validateIngest(Object.assign({}, base, { source: { name: 's', kind: 'weird' } })).source.kind === 'other', 'unknown source kind becomes other');
     ok(c.validateIngest(Object.assign({}, base, { person: { email: 'sidney.laruel+t1@gmail.com' } })).isTest, 'plus-address test email is tagged test');
     ok(c.validateIngest(Object.assign({}, base, { detail: { utm_source: 'TEST' } })).isTest, 'utm_source test is tagged test');
-    for (const ev of Object.keys(c.INGEST_EVENTS)) ok(['imported', 'booked', 'call', 'message_sent', 'reply'].concat(['contract_signed', 'invoice_paid', 'onboarding_sent'].includes(ev) ? ['deal_set'] : []).includes(c.INGEST_EVENTS[ev].kind), ev + ' maps to an allowed kind');
+    for (const ev of Object.keys(c.INGEST_EVENTS)) ok(['imported', 'booked', 'call', 'message_sent', 'reply'].concat(['contract_signed', 'invoice_paid', 'onboarding_sent', 'onboarding_form'].includes(ev) ? ['deal_set'] : []).includes(c.INGEST_EVENTS[ev].kind), ev + ' maps to an allowed kind');
 
     let plan = c.ingestPlan({ stage: 'contacted', tags: [], call_at: null, timezone: null }, v);
     ok(plan.patch.stage === 'call1_booked' && plan.patch.call_at === '2026-11-02T15:00:00.000Z' && plan.patch.timezone === 'America/Chicago', 'booked moves forward and sets call_at and timezone');
