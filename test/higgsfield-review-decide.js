@@ -62,6 +62,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
   assert(!r.saved && /not at Alfred Review/.test(r.error) && m.st.posts.length === 0);
 
+  // a retry of an approve that landed, after the card moved on further, still reaches the server (it replays)
+  m = make(); m.st.status = 'client_approval';
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', request_id: 't' + (1790000000000 - 1000).toString(36) + '-abcd1234' });
+  assert(m.st.posts.length === 1);
+
   // only video items
   m = make(); m.st.kind = 'thumbnail';
   assert(/Only video/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' })).error));

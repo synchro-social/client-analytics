@@ -61,7 +61,9 @@ export async function reviewDecide(deps, args) {
   if (given && !sourceTimeOf(given, nowMs)) return { saved: false, error: "request_id must be the one this tool returned on your first try (or left out on a first try). Nothing was saved." };
   const retry = !!given;
   // A retry may find the video already moved by its own earlier try; a first try may not.
-  if (clean(d.status) !== FROM && !(retry && clean(d.status) === to)) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
+  // A retry is let through whatever the card says now: the server replays what already landed, or refuses cleanly
+  // (409) if the first write never landed and the card has moved. A first try must find the video at Alfred Review.
+  if (clean(d.status) !== FROM && !retry) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());
   const at = sourceTimeOf(base, nowMs);
   const now = () => at;
