@@ -132,23 +132,36 @@ export function pickTopPost(posts) {
   return withViews[0] || null;
 }
 
-// Posts the team has published, from the client's SyncView calendar: cards whose status is "Posted",
-// dated (scheduled_date, YYYY-MM-DD) before this Monday. week = the 7 days of the message, total = all of
-// them, since = the first one's date. Each card counts once, however many platforms it went to.
-// -> { week, total, since } or null when nothing has been marked Posted yet.
-export function countPosted(cards, weekOf) {
+// A client's billing cycle, from the runtime flag analytics_weekly_post_cycles ({"<slug>": {"size": 30,
+// "start": "YYYY-MM-DD"}}). -> { size, start } or null (bad or missing: no Posts line).
+export function cycleOf(value, slug) {
+  const c = value && typeof value === "object" ? value[slug] : null;
+  if (!c || typeof c !== "object") return null;
+  const size = c.size, start = String(c.start ?? "");
+  if (!Number.isInteger(size) || size < 1 || size > 500 || !/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(`${start}T00:00:00Z`))) return null;
+  return { size, start };
+}
+
+// Posts the team has published, from the client's SyncView calendar: cards whose status is "Posted", dated
+// (scheduled_date, YYYY-MM-DD) from the cycle start to before this Monday. Each card counts once, however many
+// platforms it went to; a trial counts once, not once per version. Every `size` posts a new cycle starts.
+// -> { week, inCycle, size, since } (since = the first post of the current cycle) or null without a cycle.
+export function countPosted(cards, weekOf, cycle) {
+  if (!cycle) return null;
   const end = String(weekOf);
-  const start = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
+  const weekStart = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
   const dates = (Array.isArray(cards) ? cards : [])
-    .filter((c) => c && c.status === "Posted" && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date < end)
+    .filter((c) => c && c.status === "Posted" && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date >= cycle.start && c.scheduled_date < end)
     .map((c) => c.scheduled_date).sort();
-  if (!dates.length) return null;
-  return { week: dates.filter((d) => d >= start).length, total: dates.length, since: dates[0] };
+  const week = dates.filter((d) => d >= weekStart).length;
+  if (!dates.length) return { week, inCycle: 0, size: cycle.size, since: cycle.start };
+  const done = Math.floor((dates.length - 1) / cycle.size) * cycle.size; // posts in finished cycles
+  return { week, inCycle: dates.length - done, size: cycle.size, since: dates[done] };
 }
 
 // platforms: { instagram: { status: 'ok' | 'failed', posts: [...] }, ... } for the platforms on file.
 // followers: { this: { pf: n }, last: { pf: n } } from the snapshot (ok rows only).
-// posted: countPosted(...) or null (no line).
+// posted: countPosted(...) or null (no Posts line).
 // -> the client text, or null when no platform could be read (nothing true to say).
 export function buildMessage({ firstName, weekOf, platforms, followers, posted = null }) {
   const ok = PLATFORMS.filter((p) => platforms[p]?.status === "ok");
@@ -157,8 +170,8 @@ export function buildMessage({ firstName, weekOf, platforms, followers, posted =
   const start = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY);
   const sunday = new Date(Date.parse(`${weekOf}T00:00:00Z`) - DAY);
   const lines = [`${firstName}, here's your week on social (${md(start)} to ${md(sunday)})`];
-  if (posted && posted.total > 0) {
-    lines.push(`Posts this week: ${num(posted.week)} · Total so far: ${num(posted.total)} (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
+  if (posted) {
+    lines.push(`Posts this week: ${num(posted.week)} · This cycle: ${num(posted.inCycle)} of ${num(posted.size)} (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
   }
 
   // Followers: this Monday minus last Monday, only where both are real counts.

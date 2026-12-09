@@ -61,7 +61,8 @@ const seedCards = () => [ // aaa: the team's calendar; only "Posted" cards dated
   { client: 'aaa', status: 'Approved', scheduled_date: dayOf(2) }, { client: 'bbb', status: 'In Progress', scheduled_date: dayOf(2) },
 ];
 const reset = () => {
-  globalThis.__DB = { clients: JSON.parse(JSON.stringify(clients)), client_profiles: JSON.parse(JSON.stringify(profiles)), analytics_weekly_snapshot: seedSnapshots(), calendar_posts: seedCards() };
+  globalThis.__DB = { clients: JSON.parse(JSON.stringify(clients)), client_profiles: JSON.parse(JSON.stringify(profiles)), analytics_weekly_snapshot: seedSnapshots(), calendar_posts: seedCards(),
+    syncview_runtime_flags: [{ key: 'analytics_weekly_post_cycles', value: { aaa: { size: 30, start: dayOf(-40) }, bbb: { size: 12, start: dayOf(-3) } } }] };
   globalThis.__DB_FAIL = {};
 };
 
@@ -139,7 +140,7 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
   const first = new Date(`${dayOf(-30)}T00:00:00Z`);
   assert.equal(msg('aaa').text, [
     HEAD('Dana'),
-    `Posts this week: 2 · Total so far: 3 (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
+    `Posts this week: 2 · This cycle: 3 of 30 (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
     'New followers: +115 (Instagram +100 · TikTok +20 · YouTube -5)'.replace('+115', '+115'),
     'Views: 5,300',
     'Top post: "TikTok winner" 3,000 views · 40 comments',
@@ -152,7 +153,8 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
 
   // tick 2 (bbb): one platform, no posts in the week -> a real 0, no top post, no link
   await call({ action: 'tick' });
-  assert.equal(msg('bbb').text, `${HEAD('Bo')}\nNew followers: +20 (Instagram +20)\nViews: 0`);
+  const bStart = new Date(`${dayOf(-3)}T00:00:00Z`);
+  assert.equal(msg('bbb').text, `${HEAD('Bo')}\nPosts this week: 0 · This cycle: 0 of 12 (since ${MONTHS[bStart.getUTCMonth()]} ${bStart.getUTCDate()})\nNew followers: +20 (Instagram +20)\nViews: 0`, 'a cycle with nothing posted yet: 0 of 12; a card not marked Posted is not counted');
   assert.equal(posts('bbb').length, 0, 'an old post is not stored');
 
   // tick 3 (ccc): TikTok failed (not found), Instagram ok and week one (no previous count)
