@@ -57,7 +57,7 @@ export function teamTools(tools, member) {
 // links never need "who": they already name the person.
 // studio_action is one tool for many actions; its saving action tool_save needs
 // the name too (args is the tool's arguments, so the action can be read).
-export const WHO_REQUIRED_ACTIONS = new Set(["tool_save", "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_image"]);
+export const WHO_REQUIRED_ACTIONS = new Set(["tool_save", "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_upload", "pizarra_image"]);
 export function whoRefusal(member, tool, who, args) {
   const action = tool === "studio_action" && args && typeof args.action === "string" ? args.action.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
   if (!isTeamLink(member) || !(WHO_REQUIRED_TOOLS.has(tool) || WHO_REQUIRED_ACTIONS.has(action))) return "";

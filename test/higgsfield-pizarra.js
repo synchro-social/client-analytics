@@ -10,7 +10,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const W = await import(dir + 'who.mjs');
   function world(o) {
     o = o || {};
-    const vers = []; const boards = new Set(); const st = { conflicts: o.conflicts || 0, signed: [], uploads: [] };
+    const vers = []; const boards = new Set(); const st = { conflicts: o.conflicts || 0, signed: [], uploads: [], files: {} };
     const deps = {
       allowed: async () => o.allowed !== false, author: o.author === undefined ? 'Pat' : o.author, id: () => 'ab12cd34',
       list: async () => [...boards].map((s) => { const v = vers.filter((x) => x.client_slug === s).sort((a, b) => b.version - a.version)[0]; return { client_slug: s, version: v.version, made_by: v.made_by, updated_at: v.created_at }; }),
@@ -23,6 +23,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       },
       registerBoard: async (s) => { boards.add(s); return { ok: true }; },
       uploadLink: async (p) => { st.uploads.push(p); return { url: 'https://example.test/up?p=' + p }; },
+      put: async (p, bytes, type) => { if (st.files[p]) return { exists: true }; st.files[p] = { bytes, type }; return { ok: true }; },
+      read: async (p) => (st.files[p] ? { bytes: st.files[p].bytes, contentType: st.files[p].type } : null),
       imageLink: async (p, sec) => { st.signed.push([p, sec]); return { url: 'https://example.test/get?p=' + p }; },
     };
     return { vers, boards, st, deps };
@@ -83,6 +85,31 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(w.st.signed.length === sc, 'a refused path is never signed');
   r = await P.pizarraImage({ ...w.deps, imageLink: async () => ({ url: '' }) }, { path: 'pizarra/fixtureco/a.png' });
   ok(r.ok === false && /No file/.test(r.error), 'a path with no file answers plainly');
+  // upload and as_data (pages that cannot reach links)
+  w = world();
+  const raw = Buffer.from([1, 2, 3, 250, 251, 252, 0, 9]);
+  r = await P.pizarraUpload(w.deps, { client_slug: 'fixtureco', name: 'Look 1.jpg', data_base64: raw.toString('base64'), content_type: 'image/jpeg' });
+  ok(r.ok && r.path === 'pizarra/fixtureco/ab12cd34-Look_1.jpg' && r.bytes === 8 && Buffer.from(w.st.files[r.path].bytes).equals(raw) && w.st.files[r.path].type === 'image/jpeg', 'pizarra_upload stores the bytes under pizarra/<slug>/ with the right type');
+  const back = await P.pizarraImage(w.deps, { path: r.path, as_data: true });
+  ok(back.ok && back.content_type === 'image/jpeg' && Buffer.from(back.data_base64, 'base64').equals(raw) && !('url' in back), 'as_data returns the same bytes as base64, no link');
+  ok((await P.pizarraImage(w.deps, { path: r.path, as_data: 'true' })).data_base64 !== undefined && (await P.pizarraImage(w.deps, { path: r.path })).url, 'as_data "true" works and the link form is unchanged');
+  r = await P.pizarraUpload(w.deps, { client_slug: 'fixtureco', name: 'a.png', data_base64: 'data:image/png;base64,' + raw.toString('base64') });
+  ok(r.ok && r.content_type === 'image/png', 'a data: link prefix is accepted and the type comes from the name');
+  const fc = Object.keys(w.st.files).length;
+  const badUp = [
+    { client_slug: 'fixtureco', name: 'a.exe', data_base64: 'AAAA' }, { client_slug: 'fixtureco', name: '../../a.png/..', data_base64: 'AAAA' }, { client_slug: '../x', name: 'a.png', data_base64: 'AAAA' },
+    { client_slug: 'fixtureco', name: 'a.png', data_base64: '' }, { client_slug: 'fixtureco', name: 'a.png', data_base64: 'not base64!!' }, { client_slug: 'fixtureco', name: 'a.png' },
+    { client_slug: 'fixtureco', name: 'a.png', data_base64: 'AAAA', content_type: 'text/html' },
+    { client_slug: 'fixtureco', name: 'a.png', data_base64: Buffer.alloc(P.MAX_FILE_BYTES + 10).toString('base64') },
+  ];
+  for (const a of badUp) ok((await P.pizarraUpload(w.deps, a)).ok === false, 'upload refused: ' + JSON.stringify(a).slice(0, 70));
+  ok(Object.keys(w.st.files).length === fc, 'a refused upload stores nothing');
+  ok((await P.pizarraUpload(w.deps, { client_slug: 'fixtureco', name: 'big.png', data_base64: Buffer.alloc(P.MAX_FILE_BYTES).toString('base64') })).ok, 'a file at the 6 MB cap is accepted');
+  w.st.files['pizarra/fixtureco/huge.png'] = { bytes: new Uint8Array(P.MAX_FILE_BYTES + 1), type: 'image/png' };
+  ok((await P.pizarraImage(w.deps, { path: 'pizarra/fixtureco/huge.png', as_data: true })).ok === false, 'as_data refuses a file over the cap');
+  ok((await P.pizarraImage(w.deps, { path: 'pizarra/fixtureco/none.png', as_data: true })).ok === false && (await P.pizarraImage(w.deps, { path: 'pizarra/../x/a.png', as_data: true })).ok === false, 'as_data needs a real file and a clean path');
+  const off = world({ allowed: false });
+  ok((await P.pizarraUpload(off.deps, { client_slug: 'fixtureco', name: 'a.png', data_base64: 'AAAA' })).ok === false && !Object.keys(off.st.files).length && (await P.pizarraImage(off.deps, { path: 'pizarra/fixtureco/a.png', as_data: true })).ok === false, 'upload and as_data are refused for someone who is not allowed');
   // tables not set up
   const gone = { allowed: async () => true, author: 'Pat', id: () => 'x', list: async () => ({ missing: true }), clientNames: async () => new Map(), latest: async () => ({ missing: true }), insertVersion: async () => ({ missing: true }), registerBoard: async () => ({ missing: true }) };
   r = await P.pizarraSave(gone, { ...A, board: { a: 1 } });
@@ -92,8 +119,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const txt = await S.studioAction({ pizarra: () => world().deps }, 'pizarra_save', { client_slug: 'fixtureco', made_by: 'Pat', board: { a: 1 } });
   ok(typeof txt === 'string' && JSON.parse(txt).version === 1, 'studio_action answers JSON text');
   const list = await S.studioAction({}, 'nope', {});
-  const names = ['pizarra_list', 'pizarra_get', 'pizarra_save', 'pizarra_upload_link', 'pizarra_image'];
-  ok(names.every((a) => list.includes('- ' + a + ':') && S.TOOL_DESCRIPTION.includes(a)), 'the five actions are in the action list and the tool description (no new tool)');
+  const names = ['pizarra_list', 'pizarra_get', 'pizarra_save', 'pizarra_upload_link', 'pizarra_upload', 'pizarra_image'];
+  ok(names.every((a) => list.includes('- ' + a + ':') && S.TOOL_DESCRIPTION.includes(a)), 'the six actions are in the action list and the tool description (no new tool)');
   for (const a of names) {
     ok(W.whoRefusal('Team', 'studio_action', '', { action: a }) !== '' && W.whoRefusal('Team', 'studio_action', 'Lee', { action: a }) === '' && W.whoRefusal('Pat', 'studio_action', '', { action: a }) === '', a + ': the team link needs a first name, personal links do not');
   }

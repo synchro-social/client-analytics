@@ -2443,6 +2443,17 @@ function pizarraDeps(member: string, author: string) {
       if (error || !data?.signedUrl) return { url: "" };
       return { url: data.signedUrl };
     },
+    put: async (path: string, bytes: Uint8Array, contentType: string) => {
+      const { error } = await db().storage.from("graphic-kits").upload(path, bytes, { contentType, upsert: false });
+      if (error && /already exists|duplicate/i.test(String(error.message))) return { exists: true };
+      if (error) throw new Error(`Could not store the file: ${error.message}`);
+      return { ok: true };
+    },
+    read: async (path: string) => {
+      const { data, error } = await db().storage.from("graphic-kits").download(path);
+      if (error || !data) return null;
+      return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "" };
+    },
   };
 }
 

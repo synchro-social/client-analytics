@@ -15,10 +15,13 @@
 //   registerBoard(slug, by)                                           (insert the client into pizarra_boards if new)
 //   uploadLink(path) -> { url }                                       (2 hour signed upload link)
 //   imageLink(path, seconds) -> { url }                               (signed download link)
+//   put(path, bytes, contentType) -> { ok: true } | { exists: true }  (store bytes; never overwrites)
+//   read(path) -> { bytes, contentType } | null                       (the stored file)
 //   Any dep may return { missing: true } or throw { missing: true } when the tables are not set up yet.
 export const MAX_BOARD_CHARS = 1000000;
 export const UPLOAD_SECONDS = 7200;
 export const IMAGE_SECONDS = 3600;
+export const MAX_FILE_BYTES = 6 * 1024 * 1024;
 export const PREFIX = "pizarra/";
 export const FILE_TYPES = ["png", "jpg", "jpeg", "webp", "gif", "ttf", "otf", "woff", "woff2"];
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -127,10 +130,61 @@ export function pizarraUploadLink(deps, args) {
   });
 }
 
+const TYPE_OF = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2" };
+export const typeOfName = (name) => TYPE_OF[String(name).split(".").pop().toLowerCase()] || "";
+
+// Bytes from base64 text (plain or a data: link). Returns { bytes } or { error }. The size is checked from the text first,
+// so a huge string is never decoded.
+export function decodeBase64(raw) {
+  let t = clean(raw);
+  const m = /^data:[^;,]*;base64,/i.exec(t);
+  if (m) t = t.slice(m[0].length);
+  t = t.replace(/\s+/g, "");
+  if (!t) return { error: "data_base64 is empty." };
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(t) || t.length % 4 === 1) return { error: "data_base64 is not valid base64 text." };
+  const approx = Math.floor((t.length * 3) / 4);
+  if (approx > MAX_FILE_BYTES + 3) return { error: `The file is about ${Math.round(approx / 1024)} KB; the limit is ${Math.round(MAX_FILE_BYTES / 1024)} KB. Shrink it first (a photo at about 1600 px wide as a JPEG is plenty).` };
+  const bin = atob(t);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (!bytes.length || bytes.length > MAX_FILE_BYTES) return { error: `The file must be between 1 byte and ${Math.round(MAX_FILE_BYTES / 1024)} KB.` };
+  return { bytes };
+}
+const toBase64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+
+// Same path and file type rules as the upload link, but the bytes come in the call (for pages that cannot reach a link).
+export function pizarraUpload(deps, args) {
+  return guard(deps, async () => {
+    const slug = slugOf(args);
+    if (!slug) return NEED_SLUG;
+    const name = fileNameOf(args && args.name);
+    if (!name) return { ok: false, error: `Give name: the file's name ending in one of ${FILE_TYPES.join(", ")} (letters, digits, dots and dashes).` };
+    const type = typeOfName(name);
+    const given = clean(args && args.content_type).toLowerCase();
+    if (given && given !== type && !(type === "image/jpeg" && given === "image/jpg")) return { ok: false, error: `content_type ${given.slice(0, 40)} does not match the file name (${name} is ${type}).` };
+    const d = decodeBase64(args && args.data_base64);
+    if (d.error) return { ok: false, error: d.error };
+    const path = `${PREFIX}${slug}/${clean(deps.id()).replace(/[^A-Za-z0-9]/g, "").slice(0, 12) || "f"}-${name}`;
+    if (!pathOk(path)) return { ok: false, error: "That file name cannot be stored. Try a shorter, plainer name." };
+    const r = await deps.put(path, d.bytes, type);
+    if (missing(r)) return NOT_ON;
+    if (r && r.exists) return { ok: false, error: "A file with that name was just stored. Call again." };
+    return { ok: true, path, bytes: d.bytes.length, content_type: type };
+  });
+}
+
 export function pizarraImage(deps, args) {
   return guard(deps, async () => {
     const path = clean(args && args.path);
     if (!pathOk(path)) return { ok: false, error: "That is not a pizarra file path. It looks like pizarra/<client_slug>/<file>, as pizarra_upload_link gave it." };
+    const asData = args && (args.as_data === true || /^(true|yes|1)$/i.test(clean(args.as_data)));
+    if (asData) {
+      const f = await deps.read(path);
+      if (missing(f)) return NOT_ON;
+      if (!f || !f.bytes) return { ok: false, error: "No file at that path (or it is not uploaded yet)." };
+      if (f.bytes.length > MAX_FILE_BYTES) return { ok: false, error: `That file is over ${Math.round(MAX_FILE_BYTES / 1024)} KB, too big to send as data. Use pizarra_image without as_data for a link.` };
+      return { ok: true, path, content_type: f.contentType || typeOfName(path), data_base64: toBase64(f.bytes) };
+    }
     const r = await deps.imageLink(path, IMAGE_SECONDS);
     if (missing(r)) return NOT_ON;
     if (!r || !r.url) return { ok: false, error: "No file at that path (or it is not uploaded yet)." };

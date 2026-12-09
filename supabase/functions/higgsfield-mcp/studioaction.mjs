@@ -27,7 +27,7 @@ import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
-import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUploadLink } from "./pizarra.mjs";
+import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -100,9 +100,14 @@ export const STUDIO_ACTIONS = {
     args: { client_slug: "the client's slug (required)", name: "the file's name with its type, e.g. look.png or brand.woff2 (required; png, jpg, jpeg, webp, gif, ttf, otf, woff, woff2)" },
     run: async (deps, args) => JSON.stringify(await pizarraUploadLink(deps.pizarra(), args), null, 2),
   },
+  pizarra_upload: {
+    does: "Store a reference picture or font straight from the call, for pages that cannot reach an upload link: same place and file types as pizarra_upload_link, up to about 6 MB. Returns the storage path to put in the board.",
+    args: { client_slug: "the client's slug (required)", name: "the file's name with its type, e.g. look.jpg (required)", data_base64: "the file's bytes as base64 text (required)", content_type: "the file's type, e.g. image/jpeg (optional)" },
+    run: async (deps, args) => JSON.stringify(await pizarraUpload(deps.pizarra(), args), null, 2),
+  },
   pizarra_image: {
-    does: "A 1 hour link to show a stored Pizarra picture or font. Read only.",
-    args: { path: "the storage path from pizarra_upload_link or the board, starting with pizarra/ (required)" },
+    does: "A 1 hour link to show a stored Pizarra picture or font; with as_data true it returns the file itself as base64 text instead (up to about 6 MB), for pages that cannot open links. Read only.",
+    args: { path: "the storage path from pizarra_upload_link or the board, starting with pizarra/ (required)", as_data: "true to get data_base64 and content_type instead of a link (optional)" },
     run: async (deps, args) => JSON.stringify(await pizarraImage(deps.pizarra(), args), null, 2),
   },
   review_queue: {
