@@ -2350,6 +2350,95 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
            re-routes an actionable component to Kasper Approval. Replies update
            the thread in place and do not re-open the Waiting bucket. See
            _kasperIsFinished / kasper_finished_at. */
+    /* SCRAP CLIP (Sidney, 2026-12-08). Kasper does not want this clip at all: one press writes the plain note "Kasper
+       scrapped this clip." on the video (team only) and sets the video, thumbnail and caption to N/A, the status that
+       means "no work here". N/A parts hold nothing back and show in no editor's list. Before this, he typed "scrap this
+       clip" as a change request, which sent work to the editors. One note, one row save: the same two writes a change
+       request makes, so the Slack "New comment" ping and the native bridge behave as they already do. Returns true when
+       the card was saved, false when it was not (the card is put back and the failure is reported). */
+    const KASPER_SCRAP_NOTE = 'Kasper scrapped this clip.';
+    async function _kasperScrapClip(pid) {
+        const item = _kasperState.items.find(x => x.post.id === pid);
+        if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }
+        const comps = ['video', 'graphic', 'caption'].filter(c => _calComponentsFor(item.post).includes(c));
+        if (!comps.length) return false;
+        if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
+        if (!item._errors) item._errors = { video: null, graphic: null, caption: null };
+        if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
+        if (!item._touchedComps) item._touchedComps = new Set();
+        if (comps.some(c => item._saving[c])) { _kasperDropped('scrap', 'save_in_flight', pid, 'all'); return false; }
+        _kasperInvalidateInFlightLoad();
+        const noteComp = comps.includes('video') ? 'video' : comps[0];
+        const prev = Object.assign({
+            status: item.post.status,
+            updated_at: item.post.updated_at,
+            client_video_approved_at:   item.post.client_video_approved_at,
+            client_graphic_approved_at: item.post.client_graphic_approved_at,
+            client_caption_approved_at: item.post.client_caption_approved_at,
+            kasper_approved_at:         item.post.kasper_approved_at,
+            kasper_approved_after_tweaks: item.post.kasper_approved_after_tweaks,
+        }, comps.reduce((o, c) => { o[c + '_status'] = item.post[c + '_status']; return o; }, {}), _kasperCommentSnapshot(item.post));
+        const list = _calCommentsFor(item.post, noteComp).slice();
+        const _now = new Date().toISOString();
+        const newComment = {
+            id: _calMintCommentId(),
+            parent_id: null,
+            author: 'Kasper',
+            role: 'kasper',
+            is_tweak: false,
+            round: _calNextTweakRound(item.post, noteComp),
+            audience: 'internal',
+            body: KASPER_SCRAP_NOTE,
+            created_at: _now,
+            updated_at: _now,
+            done: false,
+            done_at: '',
+            done_by: '',
+        };
+        list.push(newComment);
+        _calSetCommentsFor(item.post, noteComp, list);
+        comps.forEach(c => { item.post[c + '_status'] = 'N/A'; _calClearApprovedAfterTweaks(item.post, c); });
+        item.post.status = computeOverallStatus(item.post);
+        _calClearStaleApprovals(item.post, null);
+        item.post.updated_at = new Date().toISOString();
+        comps.forEach(c => { item._touchedComps.add(c); item._saving[c] = true; item._errors[c] = null; });
+        _kasperRepaintCard(pid);
+        let nativeCommentCommitted = false;
+        try {
+            const linUrl = _calLinearUrlFor(item.post, noteComp);
+            const edits = { status: item.post.status, [noteComp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, noteComp)) };
+            comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
+            const acknowledgement = await _calPostLinearComment(linUrl, KASPER_SCRAP_NOTE, 'Kasper', {
+                post: item.post, component: noteComp, comment: newComment, audience: 'internal',
+                isTweak: false, round: newComment.round, clientSlug: item.slug,
+                /* No reserved status: N/A is a Calendar-row status only (a work item has no N/A), so the gateway
+                   would refuse it. The row save below carries the three N/A parts, as the SMM's N/A does. */
+                repairLane: 'kasper-calendar', repairEdits: edits
+            });
+            nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
+            _writeUiAdoptRepairAck(item.post, acknowledgement);
+            const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
+            await _kasperPersistPost(item, {
+                precommitted: nativeCommentCommitted,
+                refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
+                companions
+            });
+            comps.forEach(c => { item._saving[c] = false; });
+            _kasperPersistCache();
+            return true;
+        } catch (e) {
+            if (!nativeCommentCommitted) {
+                Object.assign(item.post, prev);
+                _writeUiReportFailure('calendar', 'comment', e);
+            } else {
+                _kasperPersistCache();
+                showNotify('Card sync incomplete', _kasperCalCopyText(e));
+            }
+            comps.forEach(c => { item._saving[c] = false; });
+            _kasperRepaintCard(pid);
+            return nativeCommentCommitted && !(e && e._kasperStatusUncommitted);
+        }
+    }
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
@@ -2902,6 +2991,6 @@ export {
   _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
   _kasperDismiss, _kasperHistoryThumbFallback, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
   _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperRenderEditors, _kasperRenderReview,
-  _kasperRequestTweakComp, _kasperReviewInFlight, _kasperSetEditorsAvg, _kasperToggleCard,
+  _kasperRequestTweakComp, _kasperReviewInFlight, _kasperScrapClip, _kasperSetEditorsAvg, _kasperToggleCard,
   _kasperToggleHistory, _kedToggleInfo
 };
