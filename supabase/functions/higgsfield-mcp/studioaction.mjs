@@ -12,6 +12,7 @@
 
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
+import { guideHistory, guideSave } from "./guidesave.mjs";
 import { checkinDecline, checkinInstall, checkinReport, checkinRun } from "./checkins.mjs";
 import { trialReels } from "./trialreels.mjs";
 import { requestTrials, trialRequests, trialRunner } from "./trialrequests.mjs";
@@ -123,6 +124,20 @@ export const STUDIO_ACTIONS = {
       include_old: "true to also list old items with no card that have waited over 60 days (hidden by default; optional)",
     },
     run: (deps, args) => reviewQueue(deps.queue(), args),
+  },
+  guide_save: {
+    does: "Save a new version of a team guide so everyone gets it on their next call. Only the guide \"pizarra\" can be saved this way; any other topic is refused. Send the WHOLE new text. Old versions are kept (see guide_history).",
+    args: {
+      topic: "the guide's topic: pizarra (required)",
+      body: "the whole new guide text, up to 20,000 characters (required)",
+      written_by: "who is changing it, up to 80 characters (required)",
+    },
+    run: (deps, args) => guideSave(deps.guides(), args),
+  },
+  guide_history: {
+    does: "List the last 10 versions of the guide \"pizarra\": when, by whom and how long, newest (live) first. Read only.",
+    args: { topic: "the guide's topic: pizarra (required)" },
+    run: (deps, args) => guideHistory(deps.guides(), args),
   },
   tool_save: {
     does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",

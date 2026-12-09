@@ -1519,8 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
-  if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -1836,6 +1835,20 @@ function checkinDeps(name: string) {
       const { data, error } = await db().from("hf_checkins").select("*").limit(1000);
       if (gone(error)) return { missing: true };
       if (error) throw fail("read the check-ins", error);
+      return data || [];
+    },
+  };
+}
+
+function guideSaveDeps() {
+  return {
+    insert: async (row: JsonMap) => {
+      const { error } = await db().from("hf_guides").insert(row);
+      if (error) throw new Error(`Could not save the guide: ${error.message || "no answer"}`);
+    },
+    recent: async (topic: string, limit: number) => {
+      const { data, error } = await db().from("hf_guides").select("created_at,written_by,body").eq("topic", topic).order("created_at", { ascending: false }).limit(limit);
+      if (error) throw new Error(`Could not read the guide history: ${error.message || "no answer"}`);
       return data || [];
     },
   };
