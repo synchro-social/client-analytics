@@ -67,7 +67,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 
   // Wiring and privilege.
   assert.ok(/guides: \(\) => guideSaveDeps\(\)/.test(read('index.ts')));
-  const mig = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261209190000_hf_guides_insert_grant.sql'), 'utf8');
+  const mig = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261209190100_hf_guides_insert_grant.sql'), 'utf8');
   assert.ok(/grant insert on table public\.hf_guides to service_role/.test(mig));
   assert.ok(!/grant[^;]*(update|delete)[^;]*hf_guides/i.test(mig), 'no update or delete grant');
   assert.ok(/ef-auto-deploy-applied-when/.test(mig));
