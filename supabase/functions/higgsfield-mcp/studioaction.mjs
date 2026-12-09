@@ -29,6 +29,7 @@ import { calendarSummary } from "./calendarsummary.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
+import { graphicKit, graphicKitHistory, graphicKitSave, graphicKitUndo } from "./graphickit.mjs";
 import { graphicBotClaim, graphicBotFinish, graphicBotQueue } from "./graphicbot.mjs";
 
 export const STUDIO_ACTIONS = {
@@ -112,6 +113,26 @@ export const STUDIO_ACTIONS = {
     does: "A 1 hour link to show a stored Pizarra picture or font; with as_data true it returns the file itself as base64 text instead (up to about 6 MB), for pages that cannot open links. Read only.",
     args: { path: "the storage path from pizarra_upload_link or the board, starting with pizarra/ (required)", as_data: "true to get data_base64 and content_type instead of a link (optional)" },
     run: async (deps, args) => JSON.stringify(await pizarraImage(deps.pizarra(), args), null, 2),
+  },
+  graphic_kit: {
+    does: "A client's graphic kit (fonts, colours, title spec, photo sources, title rules): the kit that is live now and its version number, or null when the client has none. Pass version to read an old version instead. Read only.",
+    args: { client_slug: "the client's slug as the database spells it (required)", version: "an old version number to read instead (optional)" },
+    run: async (deps, args) => JSON.stringify(await graphicKit(deps.graphicKit(), args), null, 2),
+  },
+  graphic_kit_save: {
+    does: "Save a client's whole graphic kit as a NEW version. It is live at once, with no review, and every old version is kept so it can be undone. The kit replaces the whole kit, so read it with graphic_kit first and send it back complete with your change. Returns the version number.",
+    args: { client_slug: "the client's slug (required)", kit: "the whole kit as one JSON object (required)", note: "what changed, one short sentence (optional)", made_by: "the person's first name (required; ask if you do not know it)" },
+    run: async (deps, args) => JSON.stringify(await graphicKitSave(deps.graphicKit(), args), null, 2),
+  },
+  graphic_kit_history: {
+    does: "The versions of a client's graphic kit, newest first: number, when, who saved it and the note. Read only.",
+    args: { client_slug: "the client's slug (required)", limit: "how many versions to list (optional, default 20, most 100)" },
+    run: async (deps, args) => JSON.stringify(await graphicKitHistory(deps.graphicKit(), args), null, 2),
+  },
+  graphic_kit_undo: {
+    does: "Go back to an earlier version of a client's graphic kit: that version is saved again as the newest, so nothing is deleted and the undo can itself be undone.",
+    args: { client_slug: "the client's slug (required)", to_version: "the version number to bring back, from graphic_kit_history (required)", note: "why (optional)", made_by: "the person's first name (required)" },
+    run: async (deps, args) => JSON.stringify(await graphicKitUndo(deps.graphicKit(), args), null, 2),
   },
   review_queue: {
     does: "Everything waiting on Kasper's approval, across every client: client, batch, video number, title, how long it has waited, the latest edit link, the SyncView and SyncLinear links, and Frame.io download links for the first 10 (ask again for more). Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
