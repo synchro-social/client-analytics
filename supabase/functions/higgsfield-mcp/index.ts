@@ -2070,21 +2070,26 @@ async function reviewBotOn(member: string): Promise<boolean> {
 
 // studio_action "review_decide" (reviewdecide.mjs): saves through production-write with the SMM role key, from here.
 function reviewDecideDeps(member: string) {
+  // production-write only accepts a person on the roster: the bot writes as one roster row whose name is in
+  // fp_settings review_bot_actor (an SMM row, so the SMM role key fits). History then shows that name.
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
   const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
   return {
     allowed: async () => !!roleKey && (await reviewBotOn(member)),
-    id: () => crypto.randomUUID().slice(0, 8),
+    id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
+    now: () => Date.now(),
     item: async (id: string) => {
       const { data, error } = await db().from("deliverables").select("id,kind,status,client_slug,card_id").eq("id", id).maybeSingle();
       if (error) throw new Error(`Could not read the work item: ${error.message}`);
       return data;
     },
     post: async (body: JsonMap) => {
+      const actor = String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { status: 503, json: { ok: false, error: "review_bot_actor is not set" } };
       const r = await fetch(supabaseUrl + "/functions/v1/production-write", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-source": "calendar", "x-syncview-traffic": "automation" },
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-source": "calendar", "x-syncview-traffic": "automation" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
       });
       return { status: r.status, json: await r.json().catch(() => ({})) };

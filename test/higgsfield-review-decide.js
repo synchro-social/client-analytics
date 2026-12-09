@@ -13,7 +13,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     const st = { status: 'alfred_review', kind: 'video', posts: [], reads: 0 };
     const deps = {
       allowed: async () => true,
-      id: () => 'abc',
+      id: () => 'abcd1234', now: () => 1790000000000,
       item: async () => { st.reads++; return { id: 'd1', kind: st.kind, status: st.status, client_slug: 'x', card_id: 'c1' }; },
       post: async (b) => {
         st.posts.push(b);
@@ -56,14 +56,25 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // ask_change: the tweak note first, then the status to tweak
   m = make();
-  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'Cut the first 2 seconds', request_id: 'r1' });
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'Cut the first 2 seconds', });
   assert(r.saved && r.card_state === 'tweak');
+  const rid = r.request_id; assert(/^t[0-9a-z]+-abcd1234$/.test(rid));
   assert.deepStrictEqual(m.st.posts.map((p) => p.operation), ['comment', 'status']);
   assert.strictEqual(m.st.posts[0].comment.is_tweak, true);
   assert.strictEqual(m.st.posts[0].comment.audience, 'internal');
   assert(m.st.posts[0].comment.body.endsWith('Cut the first 2 seconds'));
-  assert.strictEqual(m.st.posts[0].request_id, 'mcp-review-r1-note');
-  assert.strictEqual(m.st.posts[1].request_id, 'mcp-review-r1-status');
+  assert.strictEqual(m.st.posts[0].request_id, `mcp-review-${rid}-note`);
+  assert.strictEqual(m.st.posts[1].request_id, `mcp-review-${rid}-status`);
+  // both writes carry the SAME source time, derived from the id, so a retry is byte-identical
+  assert.strictEqual(m.st.posts[0].source_edited_at, m.st.posts[1].source_edited_at);
+  const firstPosts = JSON.stringify(m.st.posts);
+  // retry after success with the same id: the video is already at tweak, the replay goes through and is identical
+  m.st.posts.length = 0;
+  const again = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'Cut the first 2 seconds', request_id: rid });
+  assert(again.saved && again.request_id === rid);
+  assert.strictEqual(JSON.stringify(m.st.posts), firstPosts);
+  // a made-up id is not trusted: a video that already moved is refused
+  assert(/not at Alfred Review/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x', request_id: 'r1' })).error));
 
   // comment: a note only, no status write, is_tweak false
   m = make();
@@ -73,7 +84,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // the note fails: nothing moved, says so
   m = make({ post: async () => ({ status: 503, json: { ok: false, error: 'authority_unavailable' } }) });
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x' });
-  assert(!r.saved && r.failed_step === 'note' && /authority_unavailable/.test(r.error) && /Nothing changed/.test(r.retry));
+  assert(!r.saved && r.failed_step === 'note' && /authority_unavailable/.test(r.error) && /same request_id/.test(r.retry) && r.request_id);
 
   // the note lands, the status does not: the answer says the note was saved
   m = make();
@@ -82,13 +93,18 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x' });
   assert(!r.saved && r.failed_step === 'status' && /note was saved/.test(r.card_state));
 
+  // answered OK but not committed: not saved
+  m = make({ post: async () => ({ status: 200, json: { ok: true } }) });
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'comment', text: 'hi' });
+  assert(!r.saved && r.failed_step === 'note');
+
   // a write that throws (network) is a clean failure
   m = make({ post: async () => { throw new Error('fetch failed'); } });
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
   assert(!r.saved && r.failed_step === 'status' && /fetch failed/.test(r.error));
 
   // answered OK but the read back disagrees: not reported as saved
-  m = make({ post: async () => ({ status: 200, json: { ok: true } }) });
+  m = make({ post: async () => ({ status: 200, json: { ok: true, native_committed: true } }) });
   r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' });
   assert(!r.saved && r.failed_step === 'read_back');
 

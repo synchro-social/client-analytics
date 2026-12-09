@@ -13,13 +13,24 @@ export const MAX_TEXT = 2000;
 export const BOT_TAG = "[Review bot] ";
 const clean = (v) => String(v == null ? "" : v).trim();
 const DECISIONS = ["approve", "ask_change", "comment"];
+// A request id carries the moment the decision was first made: t<ms in base 36>-<random>. A retry sends the same id,
+// so every part of the payload (request_id, source_edited_at) is byte-identical and production-write replays it
+// instead of refusing it as a conflict. An id that does not look like ours is replaced by a fresh one.
+export const REQUEST_ID = /^t([0-9a-z]{6,12})-([0-9a-z]{4,12})$/;
+export function mintRequestId(now, rand) { return `t${now.toString(36)}-${rand}`; }
+export function sourceTimeOf(requestId) {
+  const m = REQUEST_ID.exec(requestId);
+  const ms = m ? parseInt(m[1], 36) : NaN;
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
 
 const fail = (step, state, extra) => ({ saved: false, failed_step: step, card_state: state, ...extra });
 
 async function send(deps, body) {
   try {
     const r = await deps.post(body);
-    const ok = r && r.status >= 200 && r.status < 300 && r.json && r.json.ok === true;
+    // Same test as the page's own gateway write: answered OK AND committed.
+    const ok = r && r.status >= 200 && r.status < 300 && r.json && r.json.ok === true && r.json.native_committed === true;
     return { ok, status: r && r.status, error: ok ? null : clean(r && r.json && (r.json.error || r.json.message)) || "no answer" };
   } catch (e) { return { ok: false, status: 0, error: clean(e && e.message) || "no answer" }; }
 }
@@ -37,34 +48,38 @@ export async function reviewDecide(deps, args) {
   const d = await deps.item(id);
   if (!d) return { saved: false, error: "No work item with that id. Nothing was saved." };
   if (clean(d.kind) !== "video") return { saved: false, error: "Only video work items for now. Nothing was saved." };
-  if (clean(d.status) !== FROM) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
-  const base = clean(a.request_id) ? clean(a.request_id).slice(0, 80) : deps.id();
-  const now = () => new Date().toISOString();
+  const to = decision === "approve" ? "kasper_approval" : decision === "ask_change" ? "tweak" : FROM;
+  const given = clean(a.request_id);
+  const retry = !!sourceTimeOf(given);
+  // A retry may find the video already moved by its own earlier try; a first try may not.
+  if (clean(d.status) !== FROM && !(retry && clean(d.status) === to)) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
+  const base = retry ? given : mintRequestId(deps.now ? deps.now() : Date.now(), deps.id());
+  const at = sourceTimeOf(base);
+  const now = () => at;
   const note = (is_tweak) => ({
     operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
     request_id: `mcp-review-${base}-note`,
     comment: { body: BOT_TAG + text, native_comment_id: `mcp-review-${base}`, parent_id: "", audience: "internal", component: "video", is_tweak, round: null },
   });
-  const status = (to) => ({
+  const status = (target) => ({
     operation: "status", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
-    request_id: `mcp-review-${base}-status`, status: to,
+    request_id: `mcp-review-${base}-status`, status: target,
   });
 
   if (decision === "comment") {
     const r = await send(deps, note(false));
-    return r.ok ? { saved: true, decision, card_state: FROM } : fail("note", FROM, { error: r.error, retry: "Same request_id is safe to send again." });
+    return r.ok ? { saved: true, decision, card_state: FROM, request_id: base } : fail("note", FROM, { error: r.error, request_id: base, retry: "Send the same request_id again to retry safely." });
   }
   let steps = [];
   if (decision === "ask_change") {
     const n = await send(deps, note(true));
-    if (!n.ok) return fail("note", FROM, { error: n.error, retry: "Nothing changed. Same request_id is safe to send again." });
+    if (!n.ok) return fail("note", FROM, { error: n.error, request_id: base, retry: "Nothing is known to have changed. Send the same request_id again to retry safely." });
     steps.push("note");
   }
-  const to = decision === "approve" ? "kasper_approval" : "tweak";
   const s = await send(deps, status(to));
-  if (!s.ok) return fail("status", steps.length ? `${FROM}, the note was saved but the status did not move` : FROM, { error: s.error, retry: "Same request_id is safe to send again." });
+  if (!s.ok) return fail("status", steps.length ? `${FROM}, the note was saved but the status did not move` : FROM, { error: s.error, request_id: base, retry: "Send the same request_id again to retry safely." });
   steps.push("status");
   const back = await deps.item(id);
-  if (!back || clean(back.status) !== to) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", steps });
-  return { saved: true, decision, card_state: to, steps };
+  if (!back || clean(back.status) !== to) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", request_id: base, steps });
+  return { saved: true, decision, card_state: to, request_id: base, steps };
 }
