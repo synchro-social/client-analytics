@@ -3365,10 +3365,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* Scrap clip (Sidney, 2026-12-08): Kasper's whole-card "I do not want this clip". Like Redo it cannot be unsent, so the
        first press only arms it in place ("Scrap it?") and the second, within RS_SCRAP_ARM_MS, scraps: one team-only
        note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Kasper's second layout only,
-       on a Calendar post (not a sample, a trial card or the Alfred board, which does not scrap). */
+       on a Calendar post (not a sample, a trial card or the Alfred board, which does not scrap), in both of his layouts. */
     const RS_SCRAP_ARM_MS = 4000;
     const RS_SCRAP_ICO = _rsSv('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 2);
-    function _rsScrapOffered(m) { return R.mode === 'kasper' && R.l2 && !!m && !m.sample && !m.trial && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard); }
+    function _rsScrapOffered(m) { return R.mode === 'kasper' && !!m && !m.sample && !m.trial && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard); }
     function _rsScrapArmed(m) { const a = R.S.scrapArm; return !!(m && a && a.id === m.id && Date.now() < a.until); }
     function _rsScrapHtml(m, sending) {
         if (!_rsScrapOffered(m)) return '';

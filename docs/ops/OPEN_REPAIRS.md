@@ -37897,6 +37897,7 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 ## 789. [2026-12-09 UTC, BUILT, MR OPEN on GitLab (thread "Improve the Scrap video button")] Kasper's Scrap clip button
 - **Why:** there was no scrap button. Kasper scrapped clips by typing "scrap this clip" as a change request (22 Oct, 30 Oct, 25 Nov twice, 8 Dec), which sent Tweaks Needed work to the editor and designer for a clip nobody wanted.
+- **Follow-up, same day:** the first MR offered it in his second layout only (1360 wide and up); a window below that got no button. It now shows in both layouts and on the phone (test checks 1100 and 390 wide).
 - **Change (195, 330, 340):** in his second layout the top bar of a Calendar post has "Scrap clip". First press arms it in place ("Scrap it?", disarms after 4 seconds, like Redo); the second writes one team-only note "Kasper scrapped this clip." on the video and sets the video, thumbnail and caption to N/A, then the card leaves his stage. `_kasperScrapClip` (330) uses the same two writes as a change request (comment, then the row save), with no reserved status because a work item has no N/A.
 - **Not offered:** client page, SMM page, Alfred's board, samples, trial cards.
 - **Known limit:** N/A is a Calendar-row status only, so a work item already at Tweaks Needed stays on the editor's list until the SMM cancels it (the same as any N/A today).
