@@ -3566,8 +3566,11 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
                 if (good && Date.now() - good.at < CAL_WRITE_FLAG_LAST_GOOD_MS && good.listed.has(slug)) return true;
             }
             try {
+                const t0 = Date.now() - (attempt === 0 ? CAL_SAVE_GUARD_REUSE_MS : 0);   // a reused prefetch may be up to that old
                 const listed = await ((attempt === 0 && _calTakePrefetchedFlag(flagKey)) || _calReadWriteFlagFresh(flagKey));
-                _calFlagLastGood[flagKey] = { at: Date.now(), listed: new Set(listed) };
+                // Never let an answer that started before a newer one (a live pause, say) replace it.
+                const prev = _calFlagLastGood[flagKey];
+                if (!prev || t0 >= prev.at) _calFlagLastGood[flagKey] = { at: t0, listed: new Set(listed) };
                 // Keep the boot copy honest too, so the rest of the page (which
                 // still asks the cached set for display decisions) agrees.
                 try { onListed(new Set(listed)); } catch (e) {}
