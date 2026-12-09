@@ -54,6 +54,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   w2.items.d1.status = 'in_progress';
   ok((await G.graphicBotFinish(w2.deps, { deliverable_id: 'd1' })).ok === false, 'finish without a Drive link is refused');
   ok((await G.graphicBotFinish(w2.deps, { deliverable_id: 'd1', drive_file_url: 'https://example.com/a.png' })).ok === false, 'a non Drive link is refused');
+  const linkOnly = world({ tree: { FILEID123456: { name: 'x.png', mimeType: 'image/png', parents: [] } } }); linkOnly.items.d1.status = 'in_progress';
+  const lo = await G.graphicBotFinish(linkOnly.deps, { deliverable_id: 'd1', drive_file_url: link });
+  ok(lo.ok === true && lo.checked_under_bot_root === false, 'a link-only reader (no parents shown) is accepted as unverified');
   const outside = world({ tree: { FILEID123456: { name: 'x.png', mimeType: 'image/png', parents: ['SOMEOTHERFOLDER1'] }, SOMEOTHERFOLDER1: { parents: [] } } }); outside.items.d1.status = 'in_progress';
   ok((await G.graphicBotFinish(outside.deps, { deliverable_id: 'd1', drive_file_url: link })).ok === false, 'a file outside the Graphics Bot folder is refused');
   const notpic = world({ tree: { FILEID123456: { name: 'x.pdf', mimeType: 'application/pdf', parents: [ROOT] } } }); notpic.items.d1.status = 'in_progress';
