@@ -681,3 +681,10 @@ Why: the "CRM: Log ..." nodes added earlier today only run after HubSpot found t
 Not changed: every existing node, email, HubSpot step, Slack alert, condition and credential.
 Tested: no workflow was run by hand (they write HubSpot and send emails). The next real signature or payment from someone HubSpot does not know is the end-to-end check: look for its `crm_events` row and the green node in that execution.
 Undo: restore the "before" version of a workflow in n8n's workflow history and publish.
+
+## 2026-12-09 Onboarding Provisioning logs the returned onboarding form into Leads (owner's go on card 23:30 UTC)
+Why: the last live HubSpot workflow with no Leads mirror. It marks the HubSpot deal Closed Won when a client sends back the onboarding form; Leads now hears the same fact through the new `onboarding_form` ingest event (crm-leads v40), which moves the lead to Won.
+- Client, Onboarding Provisioning (`t2RP7QNHrbQx52f4`): before `8d7425ec-ab7b-4bb1-a4c6-f482f7d76175`, after `e181a22f-16cd-42f1-a891-6b1a0880e534` (published). One HTTP Request node, "CRM: Log Onboarding Form", copied from the other "CRM: Log ..." nodes (same URL, same Supabase credential, `onError` continueRegularOutput, 10 second timeout, no outgoing connection), wired as an extra output of "Create Client Folder", so it runs whether or not HubSpot knows the contact. `match_only: true`; person carries name, email and phone; key `onboarding_form:<email>`.
+Not changed: every existing node, HubSpot step, Slack alert and the Slack queue.
+Tested: not run by hand (it makes a Drive folder and writes HubSpot). The next real onboarding form is the end-to-end check: look for its `crm_events` row (detail.event onboarding_form) and the green node.
+Undo: restore the "before" version in n8n's workflow history and publish.
