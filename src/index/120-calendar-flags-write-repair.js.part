@@ -53,6 +53,9 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
     }
     function _calSetUpsertFlagValue(value) {
         _calSetUpsertEfClients(new Set(_calRuntimeFlagClients(value)));
+        // A newer answer from the boot read or a live change replaces the remembered one, so a pause it carries is
+        // never overridden by an older answer that still listed the client (review of MR 277).
+        try { _calFlagLastGood[CALENDAR_UPSERT_FLAG_KEY] = { at: Date.now(), listed: new Set(_calRuntimeFlagClients(value)) }; } catch (e) {}
         _calV2Log('calendar-upsert EF clients:', Array.from(_calUpsertEfClients).join(',') || '(none)');
     }
     function _clientCommentGatewaySetFlagValue(value) {

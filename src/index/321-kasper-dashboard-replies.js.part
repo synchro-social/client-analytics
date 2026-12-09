@@ -485,6 +485,13 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
             return;
         }
         if (_kasperBgTimer) { clearTimeout(_kasperBgTimer); _kasperBgTimer = null; }
+        // A load already running may have read the table before this change, and a box being typed in must keep its
+        // focus: try again shortly instead of dropping the refresh.
+        const typing = document.activeElement && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.closest && document.activeElement.closest('#kasperContent');
+        if (_kasperState.loading || typing) {
+            _kasperBgTimer = setTimeout(() => { _kasperBgTimer = null; _kasperMaybeBackgroundRefresh(); }, 3000);
+            return;
+        }
         _kasperBgLastAt = Date.now();
         // Samples listed in the Review queue get the same tab-return catch-up:
         // their realtime socket can suspend in a backgrounded tab and miss
