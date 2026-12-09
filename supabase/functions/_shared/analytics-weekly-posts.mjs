@@ -158,7 +158,7 @@ export function buildMessage({ firstName, weekOf, platforms, followers, posted =
   const sunday = new Date(Date.parse(`${weekOf}T00:00:00Z`) - DAY);
   const lines = [`${firstName}, here's your week on social (${md(start)} to ${md(sunday)})`];
   if (posted && posted.total > 0) {
-    lines.push(`Posts: ${num(posted.week)} last week · ${num(posted.total)} so far (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
+    lines.push(`Posts this week: ${num(posted.week)} · Total so far: ${num(posted.total)} (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
   }
 
   // Followers: this Monday minus last Monday, only where both are real counts.

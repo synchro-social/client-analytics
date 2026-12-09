@@ -105,10 +105,10 @@ const ROOT = path.resolve(__dirname, '..');
   assert.equal(m.countPosted([card('2026-11-03', 'Approved')], W), null, 'nothing marked Posted: no line');
   assert.equal(m.countPosted(null, W), null);
   const withPosts = m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: m.countPosted(cards, W) });
-  assert.equal(withPosts, "D, here's your week on social (Nov 2 to Nov 8)\nPosts: 2 last week · 4 so far (since Oct 20)\nViews: 0");
+  assert.equal(withPosts, "D, here's your week on social (Nov 2 to Nov 8)\nPosts this week: 2 · Total so far: 4 (since Oct 20)\nViews: 0");
   assert(m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: { week: 0, total: 1200, since: '2026-06-05' } })
-    .includes('Posts: 0 last week · 1,200 so far (since Jun 5)'), 'a quiet week still shows the total');
-  assert(!m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: null }).includes('Posts:'), 'no count: no line');
+    .includes('Posts this week: 0 · Total so far: 1,200 (since Jun 5)'), 'a quiet week still shows the total');
+  assert(!m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: null }).includes('Posts this week'), 'no count: no line');
 
   // the migration's promises
   const sql = fs.readFileSync(path.join(ROOT, 'migrations/2026-11-04-analytics-weekly-posts.sql'), 'utf8');

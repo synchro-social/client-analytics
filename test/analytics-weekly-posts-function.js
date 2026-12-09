@@ -139,7 +139,7 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
   const first = new Date(`${dayOf(-30)}T00:00:00Z`);
   assert.equal(msg('aaa').text, [
     HEAD('Dana'),
-    `Posts: 2 last week · 3 so far (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
+    `Posts this week: 2 · Total so far: 3 (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
     'New followers: +115 (Instagram +100 · TikTok +20 · YouTube -5)'.replace('+115', '+115'),
     'Views: 5,300',
     'Top post: "TikTok winner" 3,000 views · 40 comments',
