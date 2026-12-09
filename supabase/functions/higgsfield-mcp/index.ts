@@ -2084,6 +2084,21 @@ function reviewDecideDeps(member: string) {
       if (error) throw new Error(`Could not read the work item: ${error.message}`);
       return data;
     },
+    card: async (id: string) => {
+      const { data, error } = await db().from("calendar_posts").select("id,client,status,name,video_status,graphic_status,caption_status,title_status,asset_url,thumbnail_url,caption,caption_alt,video_tweaks,graphic_tweaks,caption_tweaks,title_tweaks,client_video_approved_at,client_graphic_approved_at,client_caption_approved_at,client_title_approved_at,kasper_approved_at,kasper_approved_after_tweaks,updated_at,video_deliverable_id,graphic_deliverable_id").eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the card: ${error.message}`);
+      return data;
+    },
+    writeCard: async (body: JsonMap) => {
+      const actor = String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { status: 503, json: { ok: false, error: "review_bot_actor is not set" } };
+      const r = await fetch(supabaseUrl + "/functions/v1/calendar-card-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      return { status: r.status, json: await r.json().catch(() => ({})) };
+    },
     post: async (body: JsonMap) => {
       const actor = String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { status: 503, json: { ok: false, error: "review_bot_actor is not set" } };

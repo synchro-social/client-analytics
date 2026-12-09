@@ -37909,3 +37909,13 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Change (120):** the "is saving on" read gets a 2 s grace when its timer fires late (frozen page). After two failed reads, a save may use the last good answer from the past 10 minutes, only one that listed the client (same rule the owner set for prod_authority on 7 Dec). A fresh answer without the client still pauses at once.
 - **Not changed:** a full per-row patch from the realtime payload (instead of a whole-table read) would cut the load further; follow-up if needed.
 - **Tests:** `test/cal-flag-frozen-page.js` (new, offline; fails on the old code), `test/kasper-board-browser.js` gains a burst check (10 realtime changes and 2 focuses in the gap: 0 full reads, 6 before the change; 1 catch-up read after). Registry: also classifies `higgsfield-vault.js`, which was present but unlisted.
+
+## 791. [2026-12-09 UTC, BUILT, MR OPEN on GitLab (thread "Assess a SyncView reviews MCP for Kasper")] Review bot actions (review_decide) for Alfred's bot: leftover follow-ups
+- **What:** SyncMate `review_decide` (MR 279 videos, MR 288 captions, titles, thumbnails and card-only parts) lets Alfred's bot approve, ask for a change or comment at Alfred Review without driving the browser. Off unless the SyncMate member is listed in `fp_settings.review_bot_members`; saves are written as the roster actor named in `review_bot_actor`.
+- **Left open (P2, after 4 + 2 independent review passes, none P1 at the end):**
+  1. A retry can say "Already saved by your earlier try" when someone else moved the part to the same target in between (data is correct, only the report is off).
+  2. `calendar-card-write` `SCALAR_FIELDS` lacks `title_status`, the `client_*_approved_at` stamps and `kasper_approved_after_tweaks`, so a title-only write has no stale-card check beyond the fresh read just before it.
+  3. The card path clears the stale client stamp only on the part it decides; the page clears it on every part.
+  4. A change request on a card-only video or thumbnail that has a Linear issue but no work item sends no Linear ping (the page does).
+  5. Round numbers: the work-item path writes round null on a tweak note; the page writes the next round.
+- **Not offered:** Scrap (Kasper only; the page disables it on Alfred's board).
