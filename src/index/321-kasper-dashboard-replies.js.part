@@ -461,12 +461,38 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     function _kasperIsReviewMounted() {
         return _kasperState.tab === 'review' && !!document.getElementById('kasperContent');
     }
+    /* Background reloads are rationed (9 Dec 2026, Alfred's board). Every realtime change to ANY card, and every
+       window focus, re-read the whole card table (about 1,900 rows) and redrew the board. On a busy morning that was
+       one full read and redraw every 30 to 40 seconds while the reviewer worked: the page froze for seconds at a time,
+       the save switch reads ran past their limit though the server answered in 30 ms ("took too long", "Failed to
+       fetch", 25 to 60 s saves), and the redraw moved the board mid-review. Now a background reload runs at most once
+       per KASPER_BG_MIN_GAP_MS, and not while the reviewer is working (KASPER_RT_ACTIVE_MS after his last press, a save
+       in flight, or typing). A skipped reload is not lost: one catch-up runs when the gap or his pause ends. His own
+       presses repaint their card at once as before; the Refresh button and opening the tab still read at once. */
+    const KASPER_BG_MIN_GAP_MS = 45000;
+    let _kasperBgLastAt = 0;
+    let _kasperBgTimer = null;
     function _kasperMaybeBackgroundRefresh() {
         if (document.visibilityState === 'hidden') return;
         // Refresh on the Review AND Replies tabs (both mount into #kasperContent).
         // Replies was excluded before, so the inbox stayed frozen until you left
         // the tab and came back — incoming SMM/client replies never arrived live.
         if (!document.getElementById('kasperContent')) return;
+        const lastFull = Math.max(_kasperBgLastAt, Number(_kasperState.lastLoaded) || 0);   // any full read counts, the tab's own open included
+        const wait = Math.max(lastFull + KASPER_BG_MIN_GAP_MS - Date.now(), _kasperViewBusy() ? 3000 : 0);
+        if (wait > 0) {
+            if (!_kasperBgTimer) _kasperBgTimer = setTimeout(() => { _kasperBgTimer = null; _kasperMaybeBackgroundRefresh(); }, wait);
+            return;
+        }
+        if (_kasperBgTimer) { clearTimeout(_kasperBgTimer); _kasperBgTimer = null; }
+        // A load already running may have read the table before this change, and a box being typed in must keep its
+        // focus: try again shortly instead of dropping the refresh.
+        const typing = document.activeElement && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.closest && document.activeElement.closest('#kasperContent');
+        if (_kasperState.loading || typing) {
+            _kasperBgTimer = setTimeout(() => { _kasperBgTimer = null; _kasperMaybeBackgroundRefresh(); }, 3000);
+            return;
+        }
+        _kasperBgLastAt = Date.now();
         // Samples listed in the Review queue get the same tab-return catch-up:
         // their realtime socket can suspend in a backgrounded tab and miss
         // events, so cards routed to Kasper while he was away need a refetch.
@@ -521,6 +547,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         _kasperSetMoreOpen(false, false, false);
         _kasperUnwireMoreNav();
         if (_kasperPollTimer) { clearInterval(_kasperPollTimer); _kasperPollTimer = null; }
+        if (_kasperBgTimer) { clearTimeout(_kasperBgTimer); _kasperBgTimer = null; }
         if (_kasperWiredVisibility) {
             document.removeEventListener('visibilitychange', _kasperMaybeBackgroundRefresh);
             window.removeEventListener('focus', _kasperMaybeBackgroundRefresh);
@@ -550,12 +577,15 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     let _kasperV2Channel = null;
     let _kasperV2RtTimer = null;
     const KASPER_RT_SELF_ECHO_MS = 5000;
+    // A reviewer going card to card presses every 10 to 40 seconds: a reload between two presses redrew the board under
+    // him. Background reloads wait until he has paused this long (9 Dec 2026).
+    const KASPER_RT_ACTIVE_MS = 30000;
     function _kasperViewBusy() {
         // True while Kasper is actively working: a recent local action (its own
         // realtime echo is still incoming), a save in flight, a draft being
         // written, or a textarea focused. The realtime refresh waits until he's
         // settled so it never reloads thumbnails or drops his caret mid-review.
-        if (Date.now() - _kasperLastLocalWriteAt < KASPER_RT_SELF_ECHO_MS) return true;
+        if (Date.now() - _kasperLastLocalWriteAt < Math.max(KASPER_RT_SELF_ECHO_MS, KASPER_RT_ACTIVE_MS)) return true;
         const items = (_kasperState && _kasperState.items) || [];
         for (const it of items) {
             if (it._saving && (it._saving.video || it._saving.graphic || it._saving.caption)) return true;

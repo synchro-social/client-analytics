@@ -51,14 +51,17 @@ const urgent = (id, over) => row(id, Object.assign({
 const FAKE_SUPABASE = "window.__rts={};window.supabase={createClient:function(){return{channel:function(name){var ch={on:function(t,f,cb){window.__rts[name]=cb;return ch;},subscribe:function(){return ch;}};return ch;},removeChannel:function(){}};}};";
 
 async function openBoard(browser, server, { rows, seedCache }) {
-  const state = { rows };
+  const state = { rows, fullReads: 0 };
   const context = await browser.newContext();
+  // A page clock the test can move forward: background reloads are rationed (one per 45 s, none while he works).
+  await context.clock.install();
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
     const req = route.request();
     const url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (/supabase-js/.test(url)) return route.fulfill({ status: 200, contentType: 'application/javascript', headers: cors, body: FAKE_SUPABASE });
     if (/\/rest\/v1\/calendar_posts\?/.test(url) && !/id\.gt\./.test(url)) {
+      if (!/client=eq\./.test(url)) state.fullReads++;
       const body = /client=eq\./.test(url) && !/client=eq\.sidneylaruel/.test(url) ? [] : state.rows;
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     }
@@ -131,7 +134,28 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
       state.rows = [row('p_nodraft_a'), urgent('p_nodraft_b')];
       await page.evaluate(() => window.__rts['kasper-cal']({}));
+      await page.clock.fastForward(50000);   // past the 45 s gap since the board's own load
       record('control: with no draft, a card that turns urgent arrives', await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_nodraft_b"]'), null, { timeout: 12000 }).then(() => true, () => false));
+      await context.close();
+    }
+    /* 2b. A busy team must not make the board re-read every card over and over (9 Dec 2026: one full read and
+          redraw every 30 to 40 s froze Alfred's board, and saves timed out). Ten realtime changes and two window
+          focuses inside the 45 s gap make no full read at all; once the gap is over, exactly one catch-up read runs
+          and brings the new card in. */
+    {
+      const { context, page, state } = await openBoard(browser, server, { rows: [row('p_burst_a')] });
+      await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
+      // Let the board's own opening reads finish (it reads again once its trial and client lists are in).
+      await page.clock.fastForward(22000); await page.waitForTimeout(1500);
+      const before = state.fullReads;
+      state.rows = [row('p_burst_a'), urgent('p_burst_b')];
+      for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__rts['kasper-cal']({})); await page.clock.fastForward(1600); }
+      await page.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('focus')); });
+      await page.clock.fastForward(5000);
+      record('a burst of changes inside the gap makes no full re-read (' + (state.fullReads - before) + ')', state.fullReads === before);
+      await page.clock.fastForward(30000);
+      const came = await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_burst_b"]'), null, { timeout: 12000 }).then(() => true, () => false);
+      record('after the gap one catch-up read brings the card in (' + (state.fullReads - before) + ' read)', came && state.fullReads - before === 1);
       await context.close();
     }
     /* 2. An unsent draft must not freeze the live refresh. */
@@ -145,6 +169,7 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       // Two cards become urgent while the page is open; the realtime channel tells the page.
       state.rows = [row('p_draft_a'), urgent('p_draft_b'), urgent('p_draft_c')];
       await page.evaluate(() => window.__rts['kasper-cal']({}));
+      await page.clock.fastForward(50000);
       const arrived = await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_draft_b"]') && !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_draft_c"]'), null, { timeout: 12000 }).then(() => true, () => false);
       record('with an unsent draft on the board, cards that turn urgent still arrive', arrived);
       const draftKept = await page.evaluate(() => { const ta = document.querySelector('.kcard[data-kasper-pid="p_draft_a"] .cal-review-textarea'); return !!ta && ta.value === 'a note I have not sent yet'; });
