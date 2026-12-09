@@ -54,16 +54,15 @@ deploy-functions-manual:
 # ---- SyncView site (syncview.synchrosocial.com) on Netlify -------------------
 # Replaces .github/workflows/pages-site.yml: same build (npm run build:index, the
 # allowlisted folder from scripts/pages-site.js), same checks, then a Netlify
-# production deploy. NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID are protected, masked,
-# hidden variables, so only main pipelines get them. Runbook:
+# production deploy to Cloudflare Pages. CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are
+# protected, masked, hidden variables, so only main pipelines get them. Runbook:
 # docs/ops/PAGES_SITE_ALLOWLIST.md, "GitLab and Netlify".
 .site-deploy:
   stage: deploy
   image: mcr.microsoft.com/playwright:v1.56.1-noble
-  resource_group: netlify-site
+  resource_group: cloudflare-site
   timeout: 30m
   variables:
-    NETLIFY_CLI_VERSION: "27.14.2"
     PLAYWRIGHT_VERSION: "1.56.1"
     WRANGLER_VERSION: "4.171.1"
   script:
@@ -83,20 +82,18 @@ deploy-functions-manual:
         echo "SKIPPED the browser gates (prod-write-gateway-browser, pages-site-browser): this image could not install or launch Playwright ${PLAYWRIGHT_VERSION}."
         tail -n 5 /tmp/pw-install.log || true
       fi
-    - node scripts/netlify-site-deploy.js deploy --dir=.pages-site
-    # TEST since 7 Dec 2026: the same folder (carried-over bundles included) to Cloudflare
-    # Pages, syncview.pages.dev only. Must never fail the job: docs/ops/PAGES_SITE_ALLOWLIST.md,
-    # "Cloudflare Pages, test" (undo: GITHUB_RETURN_CHECKLIST.md).
-    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview || echo "WARN, the Cloudflare Pages test upload failed; Netlify is live and unaffected."
+    # Since 9 Dec 2026 the site is served by Cloudflare Pages (syncview.synchrosocial.com).
+    # Netlify is no longer deployed to; it stays a week as the way back
+    # (docs/ops/PAGES_SITE_ALLOWLIST.md, "Cloudflare Pages"). A failed upload or live check fails the job.
+    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview
 
-# Batched deploys (17 Nov 2026): a push no longer deploys the site by itself.
-# The site goes live from the scheduled pipeline (site-deploy-scheduled, a few
-# times a day, and only when something on the site changed), or at once when the
-# merge commit message contains [site-now], or by hand with site-deploy-manual.
+# Every push to main that touches the site deploys it (9 Dec 2026). Cloudflare Pages has
+# no deploy credits, so the 17 Nov batching (scheduled runs, [site-now]) is gone;
+# [site-now] in a message is now harmless. site-deploy-manual redeploys by hand.
 site-deploy:
   extends: .site-deploy
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_MESSAGE =~ /\[site-now\]/
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
       changes:
         - index.html
         - 404.html
@@ -118,7 +115,6 @@ site-deploy:
         - scripts/index-modules.js
         - scripts/index-split.js
         - scripts/index-minify.js
-        - scripts/netlify-site-deploy.js
         - scripts/cloudflare-site-deploy.js
         - test/pages-site-allowlist.js
         - docs/syncview-design/tests/pages-site-browser.js
@@ -132,16 +128,3 @@ site-deploy-manual:
     - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
       when: manual
       allow_failure: true
-
-site-deploy-scheduled:
-  extends: .site-deploy
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "main"
-  script:
-    - |
-      set +e
-      node scripts/netlify-site-changed.js
-      code=$?
-      set -e
-      if [ "$code" = "3" ]; then exit 0; fi
-    - !reference [.site-deploy, script]

@@ -5,7 +5,7 @@
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
 
 Single-file SPA (`index.html`, built from `src/index/`) + Supabase Edge Functions + Postgres migrations,
-built and deployed to `syncview.synchrosocial.com` (Netlify) by the GitLab job `site-deploy` in
+built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages since 9 Dec 2026, every push to main that touches the site) by the GitLab job `site-deploy` in
 `.gitlab-ci.yml` on every push to `main` that touches the site (since 15 Nov 2026; GitHub
 Actions and `pages-site.yml` cannot run since the GitHub account was suspended on 10 Nov;
 runbook `docs/ops/PAGES_SITE_ALLOWLIST.md`, "GitLab and Netlify").
