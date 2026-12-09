@@ -43,6 +43,7 @@ async function videoQueue(deps, a, stage) {
     const t = new Date(since).getTime();
     const link = firstLink(c && c.asset_url) || firstLink(d.file_url);
     return {
+      deliverable_id: d.id,
       client: nameOf(d.client_slug),
       batch: clean(batchById.get(d.batch_id) && batchById.get(d.batch_id).name) || null,
       video: videoNumber(d.title, c && c.name),

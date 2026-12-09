@@ -1519,7 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), tools: () => sharedToolDeps(author), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2059,12 +2059,45 @@ function soundDeps() {
 
 // studio_action "review_queue" (reviewqueue.mjs): read only, every client's work items in
 // kasper_approval. Allowed only for the people on the filming plan user list, never the team link.
+// The review bot's switch: fp_settings key review_bot_members, a list of SyncMate member names. Empty or missing = off.
+async function reviewBotOn(member: string): Promise<boolean> {
+  try {
+    const v = await fpSetting("review_bot_members");
+    const list = Array.isArray(v) ? v : (v && typeof v === "object" && Array.isArray((v as JsonMap).members) ? (v as JsonMap).members as unknown[] : []);
+    return !isTeamLink(member) && list.map((x) => String(x)).includes(member);
+  } catch (_e) { return false; }
+}
+
+// studio_action "review_decide" (reviewdecide.mjs): saves through production-write with the SMM role key, from here.
+function reviewDecideDeps(member: string) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  return {
+    allowed: async () => !!roleKey && (await reviewBotOn(member)),
+    id: () => crypto.randomUUID().slice(0, 8),
+    item: async (id: string) => {
+      const { data, error } = await db().from("deliverables").select("id,kind,status,client_slug,card_id").eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the work item: ${error.message}`);
+      return data;
+    },
+    post: async (body: JsonMap) => {
+      const r = await fetch(supabaseUrl + "/functions/v1/production-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-source": "calendar", "x-syncview-traffic": "automation" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      return { status: r.status, json: await r.json().catch(() => ({})) };
+    },
+  };
+}
+
 function reviewQueueDeps(member: string, teamLink: boolean) {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
   const base = videoCardDeps();
   const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
   return {
-    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null,
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
     items: async (stage?: string) => {
       const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", stage === "alfred" ? "alfred_review" : "kasper_approval").order("id").range(from, to));
       if (error) throw fail("the work items", error);

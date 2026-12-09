@@ -1,0 +1,70 @@
+// studio_action "review_decide": the review bot saves a decision on a video waiting at Alfred Review, by the same
+// server writes the SyncView page makes (production-write: a status change, a team-only note), so the bot no longer
+// drives the browser. Plain JavaScript with no Deno parts, so a unit test can run it (test/higgsfield-review-decide.js).
+//   approve     Alfred Review -> Kasper Approval            (page: _kasperApproveComp, Alfred board)
+//   ask_change  a tweak note (text required), then the part to Tweaks Needed   (page: _kasperRequestTweakComp)
+//   comment     a team-only note; the card stays where it is (page: _kasperAddCommentComp)
+// It answers saved:true only after every write answered OK and the work item is read back at the expected status.
+// A failed step says which step failed and what state the card is in. Video work items only in this first version.
+// deps: allowed() -> true/false (the switch + the member), item(id) -> { id, kind, status, client_slug, card_id } or null,
+//       post(body) -> { status, json } for a POST to production-write, id() -> a fresh random id
+export const FROM = "alfred_review";
+export const MAX_TEXT = 2000;
+export const BOT_TAG = "[Review bot] ";
+const clean = (v) => String(v == null ? "" : v).trim();
+const DECISIONS = ["approve", "ask_change", "comment"];
+
+const fail = (step, state, extra) => ({ saved: false, failed_step: step, card_state: state, ...extra });
+
+async function send(deps, body) {
+  try {
+    const r = await deps.post(body);
+    const ok = r && r.status >= 200 && r.status < 300 && r.json && r.json.ok === true;
+    return { ok, status: r && r.status, error: ok ? null : clean(r && r.json && (r.json.error || r.json.message)) || "no answer" };
+  } catch (e) { return { ok: false, status: 0, error: clean(e && e.message) || "no answer" }; }
+}
+
+export async function reviewDecide(deps, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (!(await deps.allowed())) return { saved: false, error: "Not allowed: this key is not switched on for review decisions. Nothing was saved." };
+  const id = clean(a.deliverable_id);
+  if (!id) return { saved: false, error: "Give deliverable_id (from review_queue). Nothing was saved." };
+  const decision = clean(a.decision).toLowerCase();
+  if (!DECISIONS.includes(decision)) return { saved: false, error: `decision must be one of: ${DECISIONS.join(", ")}. Nothing was saved.` };
+  const text = clean(a.text);
+  if (decision !== "approve" && !text) return { saved: false, error: `${decision} needs text. Nothing was saved.` };
+  if (text.length > MAX_TEXT) return { saved: false, error: `text is longer than ${MAX_TEXT} characters. Nothing was saved.` };
+  const d = await deps.item(id);
+  if (!d) return { saved: false, error: "No work item with that id. Nothing was saved." };
+  if (clean(d.kind) !== "video") return { saved: false, error: "Only video work items for now. Nothing was saved." };
+  if (clean(d.status) !== FROM) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
+  const base = clean(a.request_id) ? clean(a.request_id).slice(0, 80) : deps.id();
+  const now = () => new Date().toISOString();
+  const note = (is_tweak) => ({
+    operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
+    request_id: `mcp-review-${base}-note`,
+    comment: { body: BOT_TAG + text, native_comment_id: `mcp-review-${base}`, parent_id: "", audience: "internal", component: "video", is_tweak, round: null },
+  });
+  const status = (to) => ({
+    operation: "status", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
+    request_id: `mcp-review-${base}-status`, status: to,
+  });
+
+  if (decision === "comment") {
+    const r = await send(deps, note(false));
+    return r.ok ? { saved: true, decision, card_state: FROM } : fail("note", FROM, { error: r.error, retry: "Same request_id is safe to send again." });
+  }
+  let steps = [];
+  if (decision === "ask_change") {
+    const n = await send(deps, note(true));
+    if (!n.ok) return fail("note", FROM, { error: n.error, retry: "Nothing changed. Same request_id is safe to send again." });
+    steps.push("note");
+  }
+  const to = decision === "approve" ? "kasper_approval" : "tweak";
+  const s = await send(deps, status(to));
+  if (!s.ok) return fail("status", steps.length ? `${FROM}, the note was saved but the status did not move` : FROM, { error: s.error, retry: "Same request_id is safe to send again." });
+  steps.push("status");
+  const back = await deps.item(id);
+  if (!back || clean(back.status) !== to) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", steps });
+  return { saved: true, decision, card_state: to, steps };
+}
