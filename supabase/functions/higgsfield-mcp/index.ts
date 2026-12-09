@@ -1267,12 +1267,12 @@ function voiceDeps(author: string) {
 // Runs the tool, then quietly checks the caller has the daily check-ins: a note is added only when they do not (or are quiet).
 async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
   await refreshCatalog();
-  const text = await runTool(name, rawArgs, member, advisorOk);
+  const text = await runTool(name, rawArgs, member, advisorOk, passOf);
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return text;
   return text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
 }
 
-async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false): Promise<string> {
+async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
   const args = forgiveArgs(name, rawArgs) as JsonMap;
   // A malformed cap stops new spending only; job checks, details and imports keep working.
   const BAD_CAP = "The monthly budget setting (HF_MONTHLY_CAP_USD) is not a valid dollar amount, so nothing new can be made. Ask the account owner.";
