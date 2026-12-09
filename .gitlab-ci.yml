@@ -83,11 +83,12 @@ deploy-functions-manual:
         echo "SKIPPED the browser gates (prod-write-gateway-browser, pages-site-browser): this image could not install or launch Playwright ${PLAYWRIGHT_VERSION}."
         tail -n 5 /tmp/pw-install.log || true
       fi
-    - node scripts/netlify-site-deploy.js deploy --dir=.pages-site
-    # TEST since 7 Dec 2026: the same folder (carried-over bundles included) to Cloudflare
-    # Pages, syncview.pages.dev only. Must never fail the job: docs/ops/PAGES_SITE_ALLOWLIST.md,
-    # "Cloudflare Pages, test" (undo: GITHUB_RETURN_CHECKLIST.md).
-    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview || echo "WARN, the Cloudflare Pages test upload failed; Netlify is live and unaffected."
+    # 9 Dec 2026: syncview.synchrosocial.com is attached to the Cloudflare Pages project "syncview" (DNS on
+    # Cloudflare), so Cloudflare is the live site and Netlify only keeps its own copy. Netlify's "is the domain
+    # serving the new build" check can therefore no longer pass and must not stop the job before Cloudflare runs.
+    # Cloudflare goes first and is the one that must succeed.
+    - node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview
+    - node scripts/netlify-site-deploy.js deploy --dir=.pages-site || echo "WARN, the Netlify copy did not verify (the live domain is on Cloudflare Pages)."
 
 # Batched deploys (17 Nov 2026): a push no longer deploys the site by itself.
 # The site goes live from the scheduled pipeline (site-deploy-scheduled, a few
