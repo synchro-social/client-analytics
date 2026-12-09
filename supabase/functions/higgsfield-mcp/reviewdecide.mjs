@@ -18,10 +18,15 @@ const DECISIONS = ["approve", "ask_change", "comment"];
 // instead of refusing it as a conflict. An id that does not look like ours is replaced by a fresh one.
 export const REQUEST_ID = /^t([0-9a-z]{6,12})-([0-9a-z]{4,12})$/;
 export function mintRequestId(now, rand) { return `t${now.toString(36)}-${rand}`; }
-export function sourceTimeOf(requestId) {
+// null unless the id is ours and its time is sane: not in the future (production-write refuses a time over 5 minutes
+// ahead) and not older than 3 days (a retry that late is a new decision, not a retry).
+export const RETRY_WINDOW_MS = 3 * 24 * 3600 * 1000;
+export function sourceTimeOf(requestId, nowMs) {
   const m = REQUEST_ID.exec(requestId);
   const ms = m ? parseInt(m[1], 36) : NaN;
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  if (!Number.isFinite(ms) || ms > now + 60000 || ms < now - RETRY_WINDOW_MS) return null;
+  return new Date(ms).toISOString();
 }
 
 const fail = (step, state, extra) => ({ saved: false, failed_step: step, card_state: state, ...extra });
@@ -50,11 +55,15 @@ export async function reviewDecide(deps, args) {
   if (clean(d.kind) !== "video") return { saved: false, error: "Only video work items for now. Nothing was saved." };
   const to = decision === "approve" ? "kasper_approval" : decision === "ask_change" ? "tweak" : FROM;
   const given = clean(a.request_id);
-  const retry = !!sourceTimeOf(given);
+  const nowMs = deps.now ? deps.now() : Date.now();
+  // Only an id this tool gave out can be sent back. Anything else is refused, never swapped for a new one, because a
+  // swapped id would make a retry look like a new decision and post the note twice.
+  if (given && !sourceTimeOf(given, nowMs)) return { saved: false, error: "request_id must be the one this tool returned on your first try (or left out on a first try). Nothing was saved." };
+  const retry = !!given;
   // A retry may find the video already moved by its own earlier try; a first try may not.
   if (clean(d.status) !== FROM && !(retry && clean(d.status) === to)) return { saved: false, error: `That video is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
-  const base = retry ? given : mintRequestId(deps.now ? deps.now() : Date.now(), deps.id());
-  const at = sourceTimeOf(base);
+  const base = retry ? given : mintRequestId(nowMs, deps.id());
+  const at = sourceTimeOf(base, nowMs);
   const now = () => at;
   const note = (is_tweak) => ({
     operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),

@@ -75,7 +75,7 @@ export const STUDIO_ACTIONS = {
       deliverable_id: "the video's id from review_queue (required)",
       decision: "approve, ask_change or comment (required)",
       text: "the note: required for ask_change and comment, up to 2000 characters",
-      request_id: "any short id; send the same one when you retry, so nothing is saved twice (optional)",
+      request_id: "leave out on the first try. If a try fails or times out, send back the request_id the answer gave you, so nothing is saved twice. Any other value is refused (optional)",
     },
     run: async (deps, args) => JSON.stringify(await reviewDecide(deps.reviewDecide(), args), null, 2),
   },

@@ -73,8 +73,13 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const again = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'Cut the first 2 seconds', request_id: rid });
   assert(again.saved && again.request_id === rid);
   assert.strictEqual(JSON.stringify(m.st.posts), firstPosts);
-  // a made-up id is not trusted: a video that already moved is refused
-  assert(/not at Alfred Review/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x', request_id: 'r1' })).error));
+  // a made-up id is refused, never swapped for a new one (that would post the note twice)
+  for (const bad of ['r1', 'tzzzzzzzzzzzz-abcd', 't1-abcd1234', 'tzz-abcd1234']) {
+    const e = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'x', request_id: bad });
+    assert(!e.saved && /request_id must be/.test(e.error), bad);
+  }
+  // a time in the future is refused too
+  assert(/request_id must be/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'comment', text: 'x', request_id: 't' + (1790000000000 + 3600000).toString(36) + '-abcd1234' })).error));
 
   // comment: a note only, no status write, is_tweak false
   m = make();
