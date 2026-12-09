@@ -69,7 +69,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // passOf must be in scope where studio_action is built (runTool), not only in callTool: a missed hop made every
   // vault call fail with "passOf is not defined" while the string checks above still passed.
   const runToolSrc = idx.slice(idx.indexOf('async function runTool('), idx.indexOf('function reply('));
-  assert.ok(/async function runTool\([^)]*passOf: \(\) => Promise<string \| null>/.test(runToolSrc), 'runTool takes passOf');
+  assert.ok(/async function runTool\([^\n]*passOf: \(\) => Promise<string \| null>/.test(runToolSrc), 'runTool takes passOf');
   assert.ok(/runTool\(name, rawArgs, member, advisorOk, passOf\)/.test(idx), 'callTool hands passOf to runTool');
   assert.ok(/vaultDeps\(passOf, args\.who\)/.test(runToolSrc), 'the vault deps are built inside runTool');
   console.log('higgsfield-vault: ok');
