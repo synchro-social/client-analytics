@@ -64,7 +64,10 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(/name: "guide",/.test(idx), 'the guide tool is offered');
   assert.ok(/if \(name === "guide"\) \{\n\s*try \{\n\s*return guideReply\(await readGuides\(\), args\.topic\);/.test(idx), 'the tool answers from the table');
   assert.ok(/from\("hf_guides"\)\.select\("topic,body,created_at"\)/.test(idx), 'reads hf_guides');
-  assert.ok(!/from\("hf_guides"\)\.(insert|update|upsert|delete)/.test(idx), 'the connector never writes guides');
+  // Since 2026-12-09 the connector may INSERT a new version, but only through guide_save (guidesave.mjs, one allowed topic); it never updates or deletes a guide row.
+  assert.ok(!/from\("hf_guides"\)\.(update|upsert|delete)/.test(idx), 'the connector never edits or deletes guides');
+  assert.strictEqual((idx.match(/from\("hf_guides"\)\.insert/g) || []).length, 1, 'exactly one guide insert');
+  assert.ok(/function guideSaveDeps\(\) \{\n  return \{\n    insert: async \(row: JsonMap\) => \{\n      const \{ error \} = await db\(\)\.from\("hf_guides"\)\.insert/.test(idx), 'the one insert is guide_save');
   assert.ok(/\$\{await guideList\(\)\}/.test(idx), 'start_here lists the guides');
   assert.ok(/Before any task, call guide with that task's topic and follow it/.test(idx), 'the instructions send Claude to the guide');
 
