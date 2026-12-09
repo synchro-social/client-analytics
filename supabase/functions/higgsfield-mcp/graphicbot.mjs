@@ -61,7 +61,8 @@ export async function underBotRoot(deps, id) {
     let f;
     try { f = await deps.driveFile(cur); } catch (_e) { return null; }
     const parents = f && Array.isArray(f.parents) ? f.parents : [];
-    if (!parents.length) return false;
+    // A link-only reader gets no parents for the file itself: cannot confirm. Later in the chain, no parents means it ended outside.
+    if (!parents.length) return i === 0 ? null : false;
     if (parents.includes(BOT_DRIVE_ROOT)) return true;
     cur = parents[0];
   }
