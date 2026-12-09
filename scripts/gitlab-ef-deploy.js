@@ -37,7 +37,9 @@ const REQUEST_FILE = path.join(ROOT, '.gitlab', 'deploy-functions.txt');
 const MANUAL_SECTION4_ALLOWED = Object.freeze(['production-write']);
 // Functions whose PRECONDITIONS safeguard is not ported but that the owner has allowed the MANUAL job to
 // deploy (the automatic job keeps refusing them). production-comments: owner go, 3 Dec 2026.
-const MANUAL_PRECONDITION_ALLOWED = Object.freeze(['production-comments']);
+// client-onboarding: owner go, 9 Dec 2026 (profile Sales band from Leads); its onboarding-schema
+// readback passed by hand the same day (7 of 7 tables and views, both functions present).
+const MANUAL_PRECONDITION_ALLOWED = Object.freeze(['production-comments', 'client-onboarding']);
 function refusal(slug, mode) {
   if (MANUAL_ONLY[slug]) return MANUAL_ONLY[slug];
   if (F27_LANE.includes(slug) && mode === 'manual' && MANUAL_SECTION4_ALLOWED.includes(slug)) return null;
