@@ -5,24 +5,23 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
     // ── Onboarding on the Clients profile (step 2.4 of docs/plans/2026-10-01-onboarding-checklist-and-profile.md) ──
-    // Three sections under a client's details: HubSpot (deal, contract and payment
-    // state), Resources (what the client has, found / missing / unknown, with its
-    // source and a link) and the Onboarding checklist (27 steps). ADMIN ONLY, reads
-    // and writes: the browser talks to the client-onboarding function (checklist and
-    // resources) and to client-hubspot-sync (a refresh when a profile is opened).
+    // Three sections under a client's details: Sales (deal, contract, payment and
+    // onboarding email, read from the lead linked to this client in Leads), Resources
+    // (what the client has, found / missing / unknown, with its source and a link) and
+    // the Onboarding checklist (27 steps). ADMIN ONLY, reads and writes: the browser
+    // talks to the client-onboarding function only. HubSpot is no longer asked
+    // when a profile opens (Leads is the source of truth, 2026-12-09).
     // It never reads those tables itself, and it never shows a review token, a
     // login or a password: presence only.
     const CB_URL = CAL_SUPABASE_URL + '/functions/v1/client-onboarding';
-    const CB_HUBSPOT_URL = CAL_SUPABASE_URL + '/functions/v1/client-hubspot-sync';
     const CB_OPTIONAL_SKIP_NOTE = 'Skipped (optional step).';
     const CB_MAX_TEXT = 2000;
     // Who does the work on a step, in plain words (the catalog's `kind`).
     const CB_KIND = { client: 'The client does this', auto: 'Happens automatically', claude: 'A Claude session does this', owner: 'Done by hand' };
-    // HubSpot board stages the sales pipeline really uses (docs/CLIENT_LIFECYCLE_MAP.md).
-    const CB_STAGES = {
-        appointmentscheduled: 'Call Scheduled', presentationscheduled: 'Next Steps Sent', closedwon: 'Contract Signed',
-        '3230372548': 'Invoice Paid', closedlost: 'Onboard Email', decisionmakerboughtin: 'Form Completed',
-        '3230452433': 'Closed Won', '3230452434': 'Closed Lost',
+    // Lead stages, worded as on the Leads page (328-crm-leads CRM_STAGES).
+    const CB_LEAD_STAGES = {
+        to_contact: 'To contact', contacted: 'Contacted', replied: 'Replied', call1_booked: 'Call 1 booked', no_show: 'No-show',
+        call1_done: 'Call 1 done', call2_done: 'Call 2 done', nurture: 'Gone quiet', won: 'Won', lost: 'Lost',
     };
     const CB_SOURCES = { manual: 'Added by hand', brain: 'Brain repo', hubspot: 'HubSpot', drive: 'Google Drive', slack: 'Slack', backfill: 'Backfill' };
     const CB_RESOURCE_ORDER = ['saved', 'systems', 'activity', 'stored'];
@@ -61,14 +60,14 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
     ];
     const CB_STORED_SOURCE_DEFAULT = { drive_client_folder: 'Google Drive', drive_filming_plan_folder: 'Google Drive', hubspot_contact: 'HubSpot', brain_folder: 'Brain repo', sandcastles_project: 'Sandcastles', postforme_instagram_account: 'Post For Me', kickoff_notes: 'Fathom or iClosed' };
 
-    const _cbState = { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, hs: { kind: 'idle' }, open: null, draft: {}, busy: '', notice: {} };
+    const _cbState = { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: '', notice: {} };
     // Bumped by every purge and every client change, so an answer for one client
     // can never be drawn under another, or under another staff identity.
     let _cbGeneration = 0;
 
     function _cbPurge() {
         _cbGeneration++;
-        Object.assign(_cbState, { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, hs: { kind: 'idle' }, open: null, draft: {}, busy: '', notice: {} });
+        Object.assign(_cbState, { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: '', notice: {} });
         for (const id of ['caOnboarding', 'caHubspot', 'caOnbSummary']) { const el = document.getElementById(id); if (el) el.innerHTML = ''; }
         // A sign-out or role change also closes an open "New client" dialog.
         if (_cnTimer) { clearTimeout(_cnTimer); _cnTimer = 0; }
@@ -132,36 +131,13 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         return false;
     }
 
-    // Ask HubSpot (through our own function) for this client's deal and states. It answers
-    // "off" or "not enabled" until the switch is on for the client; never an error for that.
-    async function _cbRefreshHubspot(slug, generation) {
-        _cbState.hs = { kind: 'checking' };
-        let out;
-        try { out = await _cbPost(CB_HUBSPOT_URL, { action: 'refresh', slug }, false); }
-        catch (e) { if (!_cbStale(generation, slug)) _cbState.hs = { kind: 'error', code: 'network_error' }; return null; }
-        if (_cbStale(generation, slug, out.ident)) return null;
-        const j = out.json;
-        if (out.resp.status === 200 && j.ok) {
-            if (j.skipped) _cbState.hs = { kind: j.skipped, synced_at: j.synced_at || null };
-            else _cbState.hs = { kind: 'checked', match: j.match || '', contract_state: j.contract_state, payment_state: j.payment_state, synced_at: j.synced_at || null, changed: !!j.changed };
-        } else if (out.resp.status === 401 || out.resp.status === 403) _cbState.hs = { kind: 'error', code: 'admin_needed' };
-        else _cbState.hs = { kind: 'error', code: j.error || ('http_' + out.resp.status) };
-        return _cbState.hs;
-    }
-
     // keep = read again in the background (the profile was saved): keep what is drawn until the new answer lands.
     async function _cbLoad(slug, keep) {
         const generation = _cbGeneration;
         const seq = ++_cbState.seq;
         if (!keep) { _cbState.loading = true; _cbState.error = null; _cbState.data = null; _cbPaint(); }
-        const hubspot = _cbRefreshHubspot(slug, generation).then(hs => { if (generation === _cbGeneration && _cbState.slug === slug) _cbPaint(); return hs; });
         await _cbFetchChecklist(slug, generation, seq);
         if (generation === _cbGeneration && _cbState.slug === slug) { _cbState.loading = false; _cbPaint(); }
-        const hs = await hubspot;
-        // A real lookup may have saved a new deal or state: read the sections again to show it.
-        if (hs && hs.kind === 'checked' && generation === _cbGeneration && _cbState.slug === slug && seq === _cbState.seq) {
-            if (await _cbFetchChecklist(slug, generation, seq)) _cbPaint();
-        }
     }
 
     function _cbReload() {
@@ -192,7 +168,7 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
             return;
         }
         // The profile was saved (or copied from the sheet) while it is open: email, handles, keywords and
-        // channels feed Resources and the HubSpot search, so read them again rather than show the old answer.
+        // channels feed Resources, so read them again rather than show the old answer.
         const stamp = String(row.updated_at || '');
         if (stamp !== _cbState.stamp) {
             _cbState.stamp = stamp;
@@ -202,50 +178,32 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         _cbPaint();
     }
 
-    // ---- HubSpot section ----
-    const CB_CONTRACT = { signed: 'Signed', unsigned: 'Not signed yet', unknown: 'Unknown' };
-    const CB_PAYMENT = { paid: 'Paid', unpaid: 'Not paid yet', unknown: 'Unknown' };
-    const CB_MATCH = {
-        no_email: 'This client has no email saved, so HubSpot cannot be searched.',
-        no_contact: 'HubSpot has no contact with this email.',
-        ambiguous_contact: 'HubSpot has more than one contact with this email. Nothing was saved.',
-        no_deal: 'The HubSpot contact has no deal.',
-        ambiguous_deal: 'The HubSpot contact has several deals and none is the final one. Nothing was saved.',
-    };
-    function _cbHubspotNote() {
-        const hs = _cbState.hs || {};
-        switch (hs.kind) {
-            case 'checking': return 'Checking HubSpot…';
-            case 'off': return 'The HubSpot refresh is switched off, so this shows what was saved earlier.';
-            case 'not_enabled': return 'The HubSpot refresh is not switched on for this client yet, so this shows what was saved earlier.';
-            case 'fresh': return 'Checked with HubSpot a moment ago' + (hs.synced_at ? ` (${_cbWhen(hs.synced_at)})` : '') + '.';
-            case 'checked': return hs.match && CB_MATCH[hs.match] ? CB_MATCH[hs.match] : 'Checked with HubSpot just now.';
-            case 'error': return hs.code === 'admin_needed' ? 'The HubSpot refresh needs an Admin sign-in.'
-                : hs.code === 'hubspot_rate_limited' ? 'HubSpot asked us to slow down. Showing what was saved earlier; open this client again in a minute.'
-                : hs.code === 'hubspot_not_configured' ? 'The HubSpot refresh is not set up on the server yet. Showing what was saved earlier.'
-                : 'Could not reach HubSpot just now. Showing what was saved earlier.';
-            default: return '';
-        }
+    // ---- Sales section (from Leads) ----
+    function _cbMoney(v) {
+        const n = Number(v);
+        return v == null || v === '' || !isFinite(n) ? '' : '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
     }
-    function _cbHubspotHtml() {
-        const sales = (_cbState.data && _cbState.data.sales) || null;
-        const stage = sales && sales.hubspot_stage ? (CB_STAGES[sales.hubspot_stage] || 'A stage HubSpot has but SyncView has no name for') : '';
-        const deal = sales && sales.hubspot_deal_id ? `Found${stage ? ' · ' + _calEsc(stage) : ''}` : '<span class="ca-empty">No deal saved yet</span>';
-        const contract = CB_CONTRACT[sales && sales.contract_state] || CB_CONTRACT.unknown;
-        const payment = CB_PAYMENT[sales && sales.payment_state] || CB_PAYMENT.unknown;
-        const imported = sales && sales.imported_unknown
-            ? `<p class="cb-lead">This customer was added to HubSpot by hand, which has no contract or payment record, so both stay Unknown.</p>` : '';
-        const synced = sales && sales.synced_at ? `Last saved from HubSpot ${_calEsc(_cbWhen(sales.synced_at))}.` : 'Not saved from HubSpot yet.';
-        const note = _cbHubspotNote();
-        return `<section class="cb-section ca-hs-band" id="cbHubspot"><h4>HubSpot</h4>
-            <dl class="cb-facts">
+    function _cbSalesHtml() {
+        const d = _cbState.data;
+        const lead = (d && d.lead) || null;
+        const open = lead && lead.id
+            ? ` <a class="cb-sales-link" href="${_calEscAttr('/leads?v=' + encodeURIComponent('person:' + lead.id))}" target="_blank" rel="noopener noreferrer">Open in Leads</a>` : '';
+        let body;
+        if (!d) body = `<p class="cb-lead">${_cbState.error ? 'Could not load the sales details.' : 'Loading…'}</p>`;
+        else if (!lead) body = `<p class="cb-lead">No lead is linked to this client yet. Link one in Leads, on the Clients page.</p>`;
+        else {
+            const when = (iso, yes, no) => iso ? `${yes} ${_calEsc(_cbWhen(iso))}` : `<span class="ca-empty">${no}</span>`;
+            const money = _cbMoney(lead.deal_value);
+            const stage = CB_LEAD_STAGES[lead.stage] || '';
+            const deal = [stage, money].filter(Boolean).map(_calEsc).join(' · ') || '<span class="ca-empty">No deal value yet</span>';
+            body = `<dl class="cb-facts">
                 <div class="ca-field"><dt>Deal</dt><dd>${deal}</dd></div>
-                <div class="ca-field"><dt>Contract</dt><dd>${_calEsc(contract)}</dd></div>
-                <div class="ca-field"><dt>First payment</dt><dd>${_calEsc(payment)}</dd></div>
-            </dl>
-            ${imported}
-            <p class="cb-lead">${_calEsc(synced)}${note ? ' ' + _calEsc(note) : ''}</p>
-        </section>`;
+                <div class="ca-field"><dt>Contract</dt><dd>${when(lead.contract_signed_at, 'Signed', 'Not signed yet')}</dd></div>
+                <div class="ca-field"><dt>First payment</dt><dd>${when(lead.first_paid_at, 'Paid', 'Not paid yet')}</dd></div>
+                <div class="ca-field"><dt>Onboarding email</dt><dd>${when(lead.onboarding_sent_at, 'Sent', 'Not sent yet')}</dd></div>
+            </dl>`;
+        }
+        return `<section class="cb-section ca-hs-band" id="cbSales"><h4>Sales${open}</h4>${body}</section>`;
     }
 
     // ---- Resources section ----
@@ -412,10 +370,10 @@ import { _ccEnsureIdentity } from './321-kasper-dashboard-replies.js';
         const active = document.activeElement;
         const focusId = active && mount.contains(active) && active.id ? active.id : '';
         const caret = focusId && typeof active.selectionStart === 'number' ? active.selectionStart : null;
-        // HubSpot is its own band under the core details; Resources and the
+        // Sales is its own band under the core details; Resources and the
         // checklist live in the folded Onboarding section (owner, 2026-10-07).
         const hub = document.getElementById('caHubspot');
-        if (hub) hub.innerHTML = _cbHubspotHtml();
+        if (hub) hub.innerHTML = _cbSalesHtml();
         mount.innerHTML = _cbResourcesHtml() + _cbChecklistHtml();
         const summary = document.getElementById('caOnbSummary');
         if (summary) summary.textContent = _cbSummaryText();
