@@ -132,16 +132,34 @@ export function pickTopPost(posts) {
   return withViews[0] || null;
 }
 
+// Posts the team has published, from the client's SyncView calendar: cards whose status is "Posted",
+// dated (scheduled_date, YYYY-MM-DD) before this Monday. week = the 7 days of the message, total = all of
+// them, since = the first one's date. Each card counts once, however many platforms it went to.
+// -> { week, total, since } or null when nothing has been marked Posted yet.
+export function countPosted(cards, weekOf) {
+  const end = String(weekOf);
+  const start = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
+  const dates = (Array.isArray(cards) ? cards : [])
+    .filter((c) => c && c.status === "Posted" && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date < end)
+    .map((c) => c.scheduled_date).sort();
+  if (!dates.length) return null;
+  return { week: dates.filter((d) => d >= start).length, total: dates.length, since: dates[0] };
+}
+
 // platforms: { instagram: { status: 'ok' | 'failed', posts: [...] }, ... } for the platforms on file.
 // followers: { this: { pf: n }, last: { pf: n } } from the snapshot (ok rows only).
+// posted: countPosted(...) or null (no line).
 // -> the client text, or null when no platform could be read (nothing true to say).
-export function buildMessage({ firstName, weekOf, platforms, followers }) {
+export function buildMessage({ firstName, weekOf, platforms, followers, posted = null }) {
   const ok = PLATFORMS.filter((p) => platforms[p]?.status === "ok");
   if (!ok.length) return null;
   // The 7 days counted, UTC: the previous Monday through the Sunday just ended (windowOf is [Mon 00:00, next Mon 00:00)).
   const start = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY);
   const sunday = new Date(Date.parse(`${weekOf}T00:00:00Z`) - DAY);
   const lines = [`${firstName}, here's your week on social (${md(start)} to ${md(sunday)})`];
+  if (posted && posted.total > 0) {
+    lines.push(`Posts: ${num(posted.week)} last week · ${num(posted.total)} so far (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
+  }
 
   // Followers: this Monday minus last Monday, only where both are real counts.
   const parts = [];

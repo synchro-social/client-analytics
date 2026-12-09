@@ -54,8 +54,14 @@ const seedSnapshots = () => [
   snapshot('ccc', 'instagram', WEEK, 50), // week one: no previous count
   { client_slug: 'ccc', platform: 'tiktok', week_of: WEEK, followers: null, status: 'failed', error_class: 'not_found' },
 ];
+const dayOf = (days) => new Date(monday(7).getTime() + days * 86400000).toISOString().slice(0, 10); // days after last Monday
+const seedCards = () => [ // aaa: the team's calendar; only "Posted" cards dated before this Monday count
+  { client: 'aaa', status: 'Posted', scheduled_date: dayOf(-30) }, { client: 'aaa', status: 'Posted', scheduled_date: dayOf(1) },
+  { client: 'aaa', status: 'Posted', scheduled_date: dayOf(6) }, { client: 'aaa', status: 'Posted', scheduled_date: dayOf(7) },
+  { client: 'aaa', status: 'Approved', scheduled_date: dayOf(2) }, { client: 'bbb', status: 'In Progress', scheduled_date: dayOf(2) },
+];
 const reset = () => {
-  globalThis.__DB = { clients: JSON.parse(JSON.stringify(clients)), client_profiles: JSON.parse(JSON.stringify(profiles)), analytics_weekly_snapshot: seedSnapshots() };
+  globalThis.__DB = { clients: JSON.parse(JSON.stringify(clients)), client_profiles: JSON.parse(JSON.stringify(profiles)), analytics_weekly_snapshot: seedSnapshots(), calendar_posts: seedCards() };
   globalThis.__DB_FAIL = {};
 };
 
@@ -130,8 +136,10 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
   let t = await call({ action: 'tick' });
   assert.deepEqual(t.body, { ok: true, week_of: WEEK, claimed: 1, results: { done: 1 } });
   assert.deepEqual(globalThis.__DB.analytics_weekly_posts_queue.map(r => r.client_slug).sort(), ['aaa', 'bbb', 'ccc', 'ddd', 'eee'], 'only active clients are seeded by the timer');
+  const first = new Date(`${dayOf(-30)}T00:00:00Z`);
   assert.equal(msg('aaa').text, [
     HEAD('Dana'),
+    `Posts: 2 last week · 3 so far (since ${MONTHS[first.getUTCMonth()]} ${first.getUTCDate()})`,
     'New followers: +115 (Instagram +100 · TikTok +20 · YouTube -5)'.replace('+115', '+115'),
     'Views: 5,300',
     'Top post: "TikTok winner" 3,000 views · 40 comments',

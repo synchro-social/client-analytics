@@ -97,6 +97,19 @@ const ROOT = path.resolve(__dirname, '..');
   // a post without comments data omits the comments part
   assert(m.buildMessage({ firstName: 'D', weekOf: W, platforms: { youtube: ok([{ ...post('https://y/1', 5, null), comments: null }]) }, followers: {} }).includes('Top post: "t" 5 views\n'));
 
+  // the "Posts" line: the team's cards marked Posted in SyncView, dated before this Monday
+  const card = (scheduled_date, status = 'Posted') => ({ status, scheduled_date });
+  const cards = [card('2026-10-20'), card('2026-10-26'), card('2026-11-02'), card('2026-11-08'), card('2026-11-09'), card('2026-11-12'),
+    card('2026-11-03', 'Approved'), card(''), card(null), card('soon')];
+  assert.deepEqual(m.countPosted(cards, W), { week: 2, total: 4, since: '2026-10-20' }, 'last week = Nov 2 to Nov 8; this week and later are not counted yet; other statuses and bad dates never count');
+  assert.equal(m.countPosted([card('2026-11-03', 'Approved')], W), null, 'nothing marked Posted: no line');
+  assert.equal(m.countPosted(null, W), null);
+  const withPosts = m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: m.countPosted(cards, W) });
+  assert.equal(withPosts, "D, here's your week on social (Nov 2 to Nov 8)\nPosts: 2 last week · 4 so far (since Oct 20)\nViews: 0");
+  assert(m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: { week: 0, total: 1200, since: '2026-06-05' } })
+    .includes('Posts: 0 last week · 1,200 so far (since Jun 5)'), 'a quiet week still shows the total');
+  assert(!m.buildMessage({ firstName: 'D', weekOf: W, platforms: { instagram: ok([]) }, followers: {}, posted: null }).includes('Posts:'), 'no count: no line');
+
   // the migration's promises
   const sql = fs.readFileSync(path.join(ROOT, 'migrations/2026-11-04-analytics-weekly-posts.sql'), 'utf8');
   assert.equal((sql.match(/^-- ef-auto-deploy-applied-when:/gm) || []).length, 1);
