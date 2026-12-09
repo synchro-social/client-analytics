@@ -151,30 +151,26 @@ variables: only `main` pipelines get them, and the job never prints either.
 previous deploy and choose "Publish deploy". To stop automatic deploys, remove the
 `site-deploy` job from `.gitlab-ci.yml` (the manual job can stay).
 
-### Batched site deploys (17 Nov 2026)
+### Batched site deploys (17 Nov to 9 Dec 2026, ended)
 
-To save GitLab compute minutes and Netlify credits (each production deploy costs about 15 credits; 31 SyncView deploys in the first six days used half the month's credits), a push to main no longer deploys the site by itself:
+Netlify charged about 15 credits per production deploy, so from 17 Nov the site deployed
+only three times a day or on `[site-now]`. Since 9 Dec 2026 the site is on Cloudflare
+Pages, which has no deploy credits: every push to main that touches the site deploys it
+(`site-deploy`), `[site-now]` is harmless, and `site-deploy-scheduled` is gone. By hand:
+run `site-deploy-manual` on the main pipeline.
 
-- **Scheduled:** the GitLab pipeline schedule "SyncView site, batched" runs `site-deploy-scheduled` three times a day. It first runs `scripts/netlify-site-changed.js`, which compares the commit Netlify is serving with main over the site's paths, and skips the build when nothing changed.
-- **Now:** put `[site-now]` in the merge commit message (the MR title works with squash merges) and the push deploys at once, as before.
-- **By hand:** run `site-deploy-manual` on the main pipeline.
+## Cloudflare Pages (live since 9 Dec 2026)
 
-## Cloudflare Pages, test (since 7 Dec 2026)
+syncview.synchrosocial.com is served by Cloudflare Pages (project `syncview`, production
+branch main; also https://syncview.pages.dev/). The domain's DNS is on Cloudflare.
 
-A second host on trial next to Netlify, on its temporary address only:
-https://syncview.pages.dev/ (Cloudflare Pages project `syncview`, production
-branch main). No custom domain and no DNS change: syncview.synchrosocial.com is
-still served by Netlify.
-
-- **When:** in every site deploy job (`site-deploy`, `site-deploy-manual`,
-  `site-deploy-scheduled`), right after the Netlify deploy succeeds.
-- **What:** the same `.pages-site` folder Netlify got, including the older
-  `js/sv-*.js` bundles the Netlify carry-over step copied into it.
-- **How:** `scripts/cloudflare-site-deploy.js` creates the project if missing,
-  uploads with wrangler (Cloudflare's command line tool, pinned in
-  `WRANGLER_VERSION`), then checks the live `index.html` equals the built one.
-- **Never blocks Netlify:** the step ends with `|| echo WARN`, so a Cloudflare
-  failure only prints a warning in the job log.
+- **When:** `site-deploy` on every push to main that touches the site; `site-deploy-manual` by hand.
+- **How:** `scripts/cloudflare-site-deploy.js` creates the project if missing, uploads
+  `.pages-site` with wrangler (pinned in `WRANGLER_VERSION`), then checks the live
+  `index.html` equals the built one. A failure fails the job.
+- **Netlify:** no longer deployed to. The Netlify site stays untouched until about
+  16 Dec as the way back (point the `syncview` CNAME at `cerulean-meerkat-bdbf73.netlify.app`,
+  DNS only), then gets cancelled.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (Pages Edit) and `CLOUDFLARE_ACCOUNT_ID`,
   protected, masked, hidden GitLab variables, main only.
 - **Undo:** docs/ops/GITHUB_RETURN_CHECKLIST.md, section 3.
