@@ -1519,7 +1519,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2350,6 +2350,41 @@ Deno.serve(async (req) => {
   }
   return rpcError(id, -32601, "Method not found: " + method);
 });
+
+// studio_action "graphic_kit" / "graphic_kit_save" / "graphic_kit_history" / "graphic_kit_undo" (graphickit.mjs).
+function graphicKitDeps() {
+  const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const chk = (what: string, e: { code?: string; message?: string } | null) => { if (gone(e)) throw { missing: true }; if (e) throw fail(what, e); };
+  return {
+    current: async (slug: string) => {
+      const { data, error } = await db().from("graphic_kits").select("kit,updated_at,updated_by").eq("client_slug", slug).maybeSingle();
+      chk("read the kit", error); return data;
+    },
+    latest: async (slug: string) => {
+      const { data, error } = await db().from("graphic_kit_versions").select("version").eq("client_slug", slug).order("version", { ascending: false }).limit(1);
+      chk("read the kit versions", error); return (data && data[0]) || null;
+    },
+    versions: async (slug: string, limit: number) => {
+      const { data, error } = await db().from("graphic_kit_versions").select("version,note,made_by,created_at,kit").eq("client_slug", slug).order("version", { ascending: false }).limit(limit);
+      chk("read the kit versions", error);
+      return (data || []).map((r: JsonMap) => ({ version: r.version, note: r.note, made_by: r.made_by, created_at: r.created_at, size: JSON.stringify(r.kit).length }));
+    },
+    version: async (slug: string, n: number) => {
+      const { data, error } = await db().from("graphic_kit_versions").select("version,kit,note,made_by,created_at").eq("client_slug", slug).eq("version", n).maybeSingle();
+      chk("read the kit version", error); return data;
+    },
+    insertVersion: async (row: JsonMap) => {
+      const { error } = await db().from("graphic_kit_versions").insert(row);
+      if (error && (error as { code?: string }).code === "23505") return { conflict: true };
+      chk("save the kit version", error); return { ok: true };
+    },
+    setCurrent: async (slug: string, kit: JsonMap, by: string) => {
+      const { error } = await db().from("graphic_kits").upsert({ client_slug: slug, kit, updated_at: new Date().toISOString(), updated_by: by }, { onConflict: "client_slug" });
+      chk("make the kit live", error);
+    },
+  };
+}
 
 // studio_action "graphic_bot_queue" / "graphic_bot_claim" / "graphic_bot_finish" (graphicbot.mjs): Rocio's board, the Claude
 // graphics bot. Writes only work items assigned to the Graphics Bot member. The bot saves the PNG in its own Drive folder
