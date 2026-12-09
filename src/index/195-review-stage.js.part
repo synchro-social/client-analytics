@@ -344,6 +344,12 @@ svg{display:block;flex-shrink:0}
 .btn-dark:hover{background:var(--okb-h)}
 .btn-quiet{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;color:var(--text-secondary);font-size:.8rem;font-weight:600;transition:background .12s,color .12s}
 .btn-quiet:hover{background:var(--fill);color:var(--text-primary)}
+.btn-scrap{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;color:var(--text-secondary);font-size:.8rem;font-weight:600;white-space:nowrap;transition:background .12s,color .12s}
+.btn-scrap svg{width:13px;height:13px}
+.btn-scrap:hover{color:var(--err-solid-bg);background:color-mix(in srgb,var(--err-solid-bg) 10%,transparent)}
+.btn-scrap.armed{color:var(--err-solid-fg);background:var(--err-solid-bg);box-shadow:0 0 0 3px color-mix(in srgb,var(--err-solid-bg) 22%,transparent)}
+.btn-scrap:focus-visible{outline:2px solid var(--err-solid-bg);outline-offset:2px}
+.btn-scrap:disabled{opacity:.5;cursor:default}
 .flash{position:absolute;right:14px;top:13px;z-index:4;transform:translateY(-4px);display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 8px;border-radius:99px;background:var(--flash-bg);color:var(--flash-fg);font-size:.76rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);white-space:nowrap}
 .flash.on{opacity:1;transform:none}
 .flash .tk{width:18px;height:18px;border-radius:50%;background:var(--tl-ok);color:var(--tl-ok-fg);display:inline-flex;align-items:center;justify-content:center}
@@ -3356,6 +3362,20 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     // and a closed tab).
     // What Close card really does (_kasperClose): it only hides the card, it writes no answer and approves nothing.
     const RS_CLOSE_TIP = 'Hides this card from your list, on every device, without approving or changing anything. It comes back if someone writes on it.';
+    /* Scrap clip (Sidney, 2026-12-08): Kasper's whole-card "I do not want this clip". Like Redo it cannot be unsent, so the
+       first press only arms it in place ("Scrap it?") and the second, within RS_SCRAP_ARM_MS, scraps: one team-only
+       note "Kasper scrapped this clip." on the video and every part set to N/A (_kasperScrapClip). Kasper's second layout only,
+       on a Calendar post (not a sample, a trial card or the Alfred board, which does not scrap). */
+    const RS_SCRAP_ARM_MS = 4000;
+    const RS_SCRAP_ICO = _rsSv('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', 2);
+    function _rsScrapOffered(m) { return R.mode === 'kasper' && R.l2 && !!m && !m.sample && !m.trial && !m.gone && !(typeof window !== 'undefined' && window.__svAlfredBoard); }
+    function _rsScrapArmed(m) { const a = R.S.scrapArm; return !!(m && a && a.id === m.id && Date.now() < a.until); }
+    function _rsScrapHtml(m, sending) {
+        if (!_rsScrapOffered(m)) return '';
+        const armed = _rsScrapArmed(m);
+        return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
+            + ' title="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+    }
     function _rsFinishHtml(m) {
         const S = R.S, parts = m.parts, left = parts.filter(p => p.st === 'wait').length;
         const sending = R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k));
@@ -3367,6 +3387,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const tc = svTrialReviewCount(m, R.mode), vid = parts.find(p => p.key === 'video');
         const done = (parts.length - left) - (tc && vid && vid.st !== 'wait' ? 1 : 0) + (tc ? tc.done : 0), total = parts.length - (tc && vid ? 1 : 0) + (tc ? tc.total : 0);
         return (R.l2 ? '' : svTrialReviewAllHtml(m, R.mode))
+            + _rsScrapHtml(m, sending)
             + '<button class="finish' + glow + '" type="button" id="finishBtn"' + (all ? '' : ' disabled') + '>' + RI.check + 'Finish reviewing' + (all ? '' : sending ? (R.cp ? ' <span class="fc num" id="finishWait">' + _rsSpinner('Saving your answers') + '</span>' : ' <span class="fc num" id="finishWait">' + (R.mode !== 'client' ? svBusyHtml('Saving…') : 'Saving…') + '</span>') : ' <span class="fc num">' + done + ' of ' + total + '</span>') + '</button>'
             + (R.mode === 'kasper' && !m.gone ? (R.l2
                 ? '<span class="closew"><button class="btn-quiet" type="button" id="closeBtn" aria-describedby="closeTip"' + (sending ? ' disabled' : '') + '>Close card</button><span class="tip" id="closeTip" role="tooltip">' + RS_CLOSE_TIP + '</span></span>'
@@ -3374,6 +3395,33 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsBindFinish(m, root) {
         const fb = root.querySelector('#finishBtn'); if (fb) fb.addEventListener('click', _rsFinish);
+        const sb = root.querySelector('#scrapBtn'); if (sb) sb.addEventListener('click', () => {
+            const cur = _rsModelById(m.id) || m;
+            if (!_rsScrapOffered(cur) || sb.disabled) return;
+            if (_rsScrapArmed(cur)) {
+                R.S.scrapArm = null;
+                const S0 = R.S;
+                Promise.resolve(window._kasperScrapClip(cur.id)).then(ok => {
+                    if (R.S !== S0) return;
+                    if (ok) {
+                        // The card is done: it leaves the stage the way Close card does.
+                        S0.keepK = null; S0.curId = null; S0.note = _rsBlankNote();
+                        ['urgent', 'waiting', 'tweaks'].forEach(sec => { if (R.kparts && R.kparts[sec]) R.kparts[sec] = R.kparts[sec].filter(it => it.post.id !== cur.id); });
+                        window._kasperClose(cur.id);
+                        try { showNotify('Clip scrapped', 'Video, thumbnail and caption are set to N/A.'); } catch (e) {}
+                    }
+                    _rsRender({ force: true });
+                });
+                _rsRender({ force: true });
+                return;
+            }
+            const S0 = R.S, id = cur.id;
+            const refocus = () => { if (!R.root || R.root.activeElement) return; const nb = R.root.querySelector('#scrapBtn'); if (nb) nb.focus({ preventScroll: true }); };
+            R.S.scrapArm = { id, until: Date.now() + RS_SCRAP_ARM_MS };
+            _rsRender({ force: true });
+            refocus();
+            setTimeout(() => { if (R.S === S0 && S0.scrapArm && S0.scrapArm.id === id) { S0.scrapArm = null; _rsRender({ force: true }); refocus(); } }, RS_SCRAP_ARM_MS);
+        });
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
             // An explicit close leaves the card; the kept-card rule is only for a background list change.

@@ -869,6 +869,11 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           KASPER_REDO_REQUIRE_WEBKIT: '1'
         run: node test/review-stage-kasper-redo-browser.js
+      - name: Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          KASPER_SCRAP_REQUIRE_WEBKIT: '1'
+        run: node test/review-stage-kasper-scrap-browser.js
       - name: Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
