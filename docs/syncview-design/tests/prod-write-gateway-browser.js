@@ -68,6 +68,9 @@ const PHASES = [
   // the park has stopped reaching production-write entirely since that
   // ruling shipped (see docs/ops/OPEN_REPAIRS.md).
   'archive_park_sub_issues',
+  // Owner, 2026-12-10: a video moved to For SMM Approval with no file opens
+  // a "no file yet" box instead of writing the status straight away.
+  'video_missing_file',
 ];
 let currentPhase = PHASES[0];
 function phase(name) {
@@ -386,6 +389,12 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
         body: JSON.stringify({
           ok: true,
           complete: true,
+          /* Only the video fixture answers with its identity, which is what
+             makes the page accept the read as complete. Its empty file slot is
+             then a KNOWN empty slot, which the video_missing_file phase
+             needs; every other row keeps the unaccepted shape the earlier
+             phases were written against. */
+          ...(body.id === 'vid-fixture' ? { id: 'vid-fixture', client_slug: 'normal-fixture', team: 'video' } : {}),
           assets: [
             { slot: 'filming_plan', state: 'missing', url: null },
             { slot: 'raw_footage', state: 'missing', url: null },
@@ -685,6 +694,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       return;
     }
     if (body.operation === 'status') row.status = body.status;
+    if (body.operation === 'attachment') row.file_url = body.file_url || null;
     if (body.operation === 'due') row.due_date = body.due_date || null;
     if (body.operation === 'assignee') row.assignee_id = body.assignee_id || null;
     if (body.operation === 'description') row.brief = body.description;
@@ -1913,6 +1923,55 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       'labels on vid-fixture');
     expect(Array.isArray(vidLabelWrite.body.label_ids) && vidLabelWrite.body.label_ids.includes('workload-2'),
       'video label write did not carry the selected label');
+    await page.evaluate(() => _prodClearLayer());
+
+    phase('video_missing_file');
+    /* Owner, 2026-12-10: an editor handed a video to the SMM with nothing in
+       its file box, and the SMM found an empty card hours later. The asset read
+       above always answers deliverable_file `missing`, so picking For SMM
+       approval on this video must open the "no file yet" box and write NOTHING
+       until the reader chooses. Save and send writes the file, THEN the
+       status; Send without file writes the status alone. */
+    const smmPick = () => page.locator('[data-prod-pick]').filter({ hasText: /^For SMM approval/ });
+    const statusWritesOnVid = () => writes.filter(write => write.body.operation === 'status' && write.body.id === 'vid-fixture').length;
+    const vidStatusBefore = statusWritesOnVid();
+    await page.evaluate(() => _prodOpenDeliverable('vid-fixture'));
+    await page.locator('[data-prod-prop="status"]').click();
+    await smmPick().first().click();
+    await page.waitForSelector('.prod-nofile-pop [data-prod-nofile-input]');
+    expect(statusWritesOnVid() === vidStatusBefore, 'a video with no file reached the gateway before the reader chose');
+    await page.locator('.prod-nofile-pop [data-prod-nofile-save]').click();
+    expect(await page.locator('.prod-nofile-pop [data-prod-nofile-error]').isVisible(),
+      'Save and send with an empty link did not ask for the link');
+    await page.locator('.prod-nofile-pop [data-prod-nofile-input]').fill('https://f.io/browser-fixture');
+    await page.locator('.prod-nofile-pop [data-prod-nofile-save]').click();
+    const attachWrite = await waitForWrite(
+      write => write.body.operation === 'attachment' && write.body.id === 'vid-fixture',
+      'attachment on vid-fixture');
+    expect(attachWrite.body.file_url === 'https://f.io/browser-fixture', 'Save and send did not send the pasted link');
+    const smmAfterSave = await waitForWrite(
+      write => write.body.operation === 'status' && write.body.id === 'vid-fixture' && write.body.status === 'smm_approval',
+      'status smm_approval on vid-fixture after Save and send');
+    expect(writes.indexOf(attachWrite) < writes.indexOf(smmAfterSave), 'the status was written before the file');
+    await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'smm_approval');
+
+    // Back to Tweak Needed, then For SMM approval again, this time without a file.
+    await page.locator('[data-prod-prop="status"]').click();
+    await page.locator('[data-prod-pick]', { hasText: 'Tweak Needed' }).click();
+    await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'tweak');
+    const writesBeforeSkip = writes.length;
+    await page.locator('[data-prod-prop="status"]').click();
+    await smmPick().first().click();
+    await page.waitForSelector('.prod-nofile-pop [data-prod-nofile-skip]');
+    expect(writes.length === writesBeforeSkip, 'the second pick wrote before the reader chose');
+    await page.locator('.prod-nofile-pop [data-prod-nofile-skip]').click();
+    await waitForWrite(
+      write => writes.indexOf(write) >= writesBeforeSkip && write.body.operation === 'status'
+        && write.body.id === 'vid-fixture' && write.body.status === 'smm_approval',
+      'status smm_approval on vid-fixture after Send without file');
+    expect(!writes.slice(writesBeforeSkip).some(write => write.body.operation === 'attachment'),
+      'Send without file still wrote a file');
+    await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'smm_approval');
     await page.evaluate(() => _prodClearLayer());
 
     phase('authoritative_locks');
