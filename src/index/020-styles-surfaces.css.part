@@ -776,6 +776,76 @@
         .cal-native-batch-name::placeholder { color: var(--sv-fg-aaa); font-weight: 500; }
         .cal-native-batch-name:hover { border-color: var(--text-muted); }
         .cal-native-batch-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        /* Batch description in Create Post (2026-12-10). The editor is the
+           Production description editor, so it needs the --prod-* colours it
+           reads; they are mapped onto the dialog's own tokens here. */
+        .cal-native-desc {
+            position: relative; margin-top: 12px;
+            --prod-text: var(--text-primary); --prod-strong: var(--text-primary); --prod-faint: var(--sv-fg-aaa);
+            --prod-divider: var(--border); --prod-line: var(--border);
+            --prod-link: #4162db;
+            --prod-column: var(--bg-secondary, #f4f4f2);
+            --prod-accent: #5e6ad2;
+            --cnd-hover: rgba(127,127,127,.12);
+            --cnd-thumb: rgba(127,127,127,.35);
+            --cnd-ring: 0 0 0 3px rgba(94,106,210,.18);
+            --cnd-bar-bg: #1b1b1f;
+            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.25);
+            --cnd-bar-fg: #f1f1f3;
+            --cnd-bar-hover: rgba(255,255,255,.1);
+            --cnd-bar-on: rgba(255,255,255,.18);
+            --cnd-bar-rule: rgba(255,255,255,.16);
+            --cnd-bar-focus: #8ea0ff;
+            --cnd-ok: #43bc58;
+            --cnd-err: #d64b4b;
+            --cnd-warn-bg: rgba(230,184,102,.16);
+        }
+        html[data-theme="dark"] .cal-native-desc {
+            --prod-link: #8ea0ff;
+            --cnd-bar-bg: #2a2a30;
+            --cnd-bar-shadow: 0 8px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);
+        }
+        .cal-native-desc-add { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
+        .cal-native-desc-add:hover { background: var(--cnd-hover); color: var(--text-primary); }
+        .cal-native-desc-add:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .cal-native-desc-add svg { width: 12px; height: 12px; }
+        .cal-native-desc-head { display: flex; align-items: baseline; margin-bottom: 6px; }
+        .cal-native-desc-head .cal-native-field-label { margin: 0; }
+        .cal-native-desc-remove, .cal-native-desc-link { border: 0; background: none; font: inherit; font-weight: 700; color: var(--text-secondary); padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+        .cal-native-desc-remove { margin-left: auto; font-size: 0.74rem; }
+        .cal-native-desc-link { padding: 0 2px; text-decoration: underline; color: inherit; }
+        .cal-native-desc-remove:hover { background: var(--cnd-hover); color: var(--text-primary); }
+        .cal-native-desc-box { position: relative; border: 1px solid var(--border); border-radius: 10px; background: var(--white); transition: border-color .12s, box-shadow .12s; }
+        .cal-native-desc-box:hover { border-color: var(--text-muted); }
+        .cal-native-desc-box:focus-within { border-color: var(--text-muted); box-shadow: var(--cnd-ring); }
+        .cal-native-desc-box.is-drop-target { border-color: var(--prod-accent); border-style: dashed; box-shadow: var(--cnd-ring); }
+        .cal-native-desc-ed.prod-desc { position: relative; min-height: 88px; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; outline: none; margin: 0; font-size: 0.84rem; line-height: 1.55; color: var(--text-primary); white-space: pre-wrap; scrollbar-width: thin; border-radius: 10px; cursor: text; }
+        .cal-native-desc-ed::-webkit-scrollbar { width: 8px; }
+        .cal-native-desc-ed::-webkit-scrollbar-thumb { background: var(--cnd-thumb); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+        .cal-native-desc-ed.prod-desc .prod-md-heading { margin: 10px 0 2px; font-size: 0.92rem; line-height: 1.4; font-weight: 700; }
+        .cal-native-desc-ed.prod-desc > :first-child { margin-top: 0; }
+        .cal-native-desc-ed.prod-desc .prod-desc-image { max-height: 150px; margin: 6px 0; border-radius: 8px; cursor: default; }
+        .cal-native-desc-ed.is-empty::before { content: 'What this batch is about: hook, shots, references. Paste images here.'; position: absolute; left: 12px; right: 12px; top: 10px; color: var(--sv-fg-aaa); pointer-events: none; }
+        .cal-native-desc-bar { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: var(--cnd-bar-bg); box-shadow: var(--cnd-bar-shadow); }
+        .cal-native-desc-bar[hidden] { display: none; }
+        .cal-native-desc-bar button { min-width: 30px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--cnd-bar-fg); font: inherit; font-size: 0.8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+        .cal-native-desc-bar button:hover { background: var(--cnd-bar-hover); }
+        .cal-native-desc-bar button.is-on { background: var(--cnd-bar-on); }
+        .cal-native-desc-bar button:focus-visible { outline: 2px solid var(--cnd-bar-focus); outline-offset: -2px; }
+        .cal-native-desc-bar > i { width: 1px; background: var(--cnd-bar-rule); margin: 5px 2px; }
+        .cal-native-desc-bar svg { width: 15px; height: 15px; }
+        .cal-native-desc-i { font-style: italic; font-family: Georgia, serif; }
+        .cal-native-desc-bar.is-docked { position: static; margin-top: 6px; justify-content: space-between; }
+        .cal-native-desc-bar.is-docked button { flex: 1; height: 36px; }
+        .cal-native-desc-foot { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 0.72rem; color: var(--text-muted); }
+        .cal-native-desc-saved { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .cal-native-desc-saved[hidden] { display: none; }
+        .cal-native-desc-saved i { width: 6px; height: 6px; border-radius: 50%; background: var(--cnd-ok); display: inline-block; }
+        .cal-native-desc-err { margin-top: 6px; font-size: 0.74rem; color: var(--cnd-err); font-weight: 600; }
+        .cal-native-desc-err[hidden] { display: none; }
+        .cal-native-desc-warn { margin-bottom: 6px; padding: 8px 10px; border-radius: 8px; background: var(--cnd-warn-bg); font-size: 0.74rem; color: var(--text-primary); }
+        .cal-native-desc-note, .cal-native-desc-loading { margin-top: 6px; font-size: 0.72rem; color: var(--text-muted); }
+        .cal-native-desc-loading { margin-top: 12px; }
         /* CREATE POST, OPTION A (owner pick 2026-09-08).
            The four hint blocks are gone. Three of them described the same
            thing in prose -- the issue tree about to be created -- so one live
@@ -8027,6 +8097,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             body:has(#sxrView[data-pocket-staff-samples]) #calNativePostOverlay .cal-native-mode-toggle { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
             body:has(#sxrView[data-pocket-staff-samples]) #calNativePostOverlay .cal-native-mode-toggle span { min-height: 44px; padding: 6px 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
             body:has(#sxrView[data-pocket-staff-samples]) #calNativePostOverlay .cal-native-batch-name { font-size: 16px; font-weight: 400; line-height: 1.4; letter-spacing: 0; padding: 10px; height: auto; min-height: 46px; resize: none; overflow: hidden; }
+            body:has(#sxrView[data-pocket-staff-samples]) #calNativePostOverlay .cal-native-desc-ed.prod-desc { font-size: 16px; max-height: 200px; }
         }
                 @media (max-width: 767px) {
             body:has(#sxrView[data-pocket-staff-samples]) .thumb-compare-overlay button { min-width: 44px; min-height: 44px; }
@@ -8141,6 +8212,7 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
             body:has(#calView[data-pocket-staff-phone]) #calNativePostOverlay .cal-native-mode-toggle { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
             body:has(#calView[data-pocket-staff-phone]) #calNativePostOverlay .cal-native-mode-toggle span { min-height: 44px; padding: 6px 4px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
             body:has(#calView[data-pocket-staff-phone]) #calNativePostOverlay .cal-native-batch-name { font-size: 16px; font-weight: 400; line-height: 1.4; letter-spacing: 0; padding: 10px; height: auto; min-height: 46px; resize: none; overflow: hidden; }
+            body:has(#calView[data-pocket-staff-phone]) #calNativePostOverlay .cal-native-desc-ed.prod-desc { font-size: 16px; max-height: 200px; }
             #calView[data-pocket-staff-phone] .cal-card-color-tag { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-raised); box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_14); display: inline-flex; align-items: center; justify-content: center; }
             #calView[data-pocket-staff-phone] .cal-card-color-tag-dot { width: 14px; height: 14px; }
         }

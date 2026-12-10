@@ -309,13 +309,21 @@
     "240-production-description.js.part|_prodDescriptionPostImage|PROD_DESCRIPTION_IMAGE_EF_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
-        "_prodDescriptionUploadImage"
+        "_prodDescriptionUploadImage",
+        "_calNativeDescUpload"
       ],
-      "note": "Description image upload. Recorded as description_image by its caller."
+      "note": "Description image upload. Recorded as description_image by its caller (create_post_description_image from Create Post)."
     },
     "240-production-description.js.part|_prodEnsureDescription|PROD_WRITE_EF_URL|POST": {
       "status": "read",
       "note": "Reads a description."
+    },
+    "241-create-post-description.js.part|_calNativeDescWriteExisting|PROD_WRITE_EF_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "_calSubmitNativePost"
+      ],
+      "note": "Batch description written from Create Post before the posts are created. Recorded as create_post_batch_description by Create Post."
     },
     "255-production-thumbnail-titles.js.part|_prodTtCall|THUMBNAIL_TITLES_EF_URL|POST": {
       "status": "reports-in-callers",

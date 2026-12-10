@@ -1,3 +1,5 @@
+import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescWriteExisting } from './241-create-post-description.js';
+import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
@@ -367,7 +369,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                             autocomplete="off" value="${_calEscAttr(String(state.batchFilter || ''))}"
                             oninput="_calNativeBatchFilter(this)" onmousedown="event.stopPropagation()">` : ''}
                         <span class="cal-native-batch-field"><select class="cal-native-batch-select" aria-label="Choose a batch"${shownBatches.length ? '' : ' disabled'} onmousedown="_calNativePrevBatchPick(this, true)" onchange="_calNativePrevBatchPick(this, true)">${prevBatchOptions}</select></span>
-                        <span class="cal-native-batch-filter-empty" id="calNativeBatchFilterEmpty" style="display:${shownBatches.length ? 'none' : ''};">No batch matches that name.</span>` : '';
+                        <span class="cal-native-batch-filter-empty" id="calNativeBatchFilterEmpty" style="display:${shownBatches.length ? 'none' : ''};">No batch matches that name.</span>
+                        <div id="calNativeDescSlot">${prevBatchId ? _calNativeDescHtml(state, prevBatchId) : ''}</div>` : '';
         /* THE NAME IS PREFILLED, NOT PLACEHELD (owner, 2026-09-08: "it should
            be clear that we can change the name"). A greyed placeholder reads
            as a system-generated value you are being shown, not a field you own
@@ -385,7 +388,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                             : `<input type="text" class="cal-native-batch-name" id="calNativeBatchName" maxlength="${CAL_NATIVE_NAME_MAX}"
                             value="${_calEscAttr(_calNativeBatchNameFor(state))}" placeholder="${_calEscAttr(_linearIntakeBatchTitle(state.clientName, state.surface))}"
                             aria-label="Name for the new batch" autocomplete="off"
-                            oninput="_calSetNativeBatchName(this.value)" onfocus="_calNativeNewBatchPick()" onmousedown="_calNativeNewBatchPick(); event.stopPropagation();">`}`;
+                            oninput="_calSetNativeBatchName(this.value)" onfocus="_calNativeNewBatchPick()" onmousedown="_calNativeNewBatchPick(); event.stopPropagation();">`}
+                        <div id="calNativeDescSlot">${_calNativeDescHtml(state, 'new')}</div>`;
         /* Shown only when this post actually makes video work. In Thumbnail-only
            mode there is no video sub-issue to assign, and offering a picker
            that changes nothing is worse than not offering one. */
@@ -441,7 +445,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         try {
             const el = document.activeElement;
             if (el && modal.contains(el)) {
-                if (el.id) focusKept = { sel: '#' + CSS.escape(el.id) };
+                if (el.id) {
+                    focusKept = { sel: '#' + CSS.escape(el.id) };
+                    /* The batch description is a contenteditable: its caret is
+                       a block and an offset, not selectionStart. */
+                    if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
+                }
                 else if (el.classList.contains('cal-native-name-input')) {
                     focusKept = { sel: '.cal-native-name-input', index: Array.prototype.indexOf.call(modal.querySelectorAll('.cal-native-name-input'), el) };
                 } else if (el.type === 'radio' && el.name) {
@@ -452,6 +461,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
             }
         } catch (e) { focusKept = null; }
+        /* The body's scroll position survives the redraw too: with a batch
+           description open the dialog is long, and a redraw that lands while
+           someone is down at the description must not throw them to the top. */
+        const keptBody = modal.querySelector('.cal-import-body');
+        const keptBodyScroll = keptBody ? keptBody.scrollTop : 0;
+        const keptDesc = document.getElementById('calNativeDesc');
+        const keptDescScroll = keptDesc ? keptDesc.scrollTop : 0;
         modal.innerHTML = `
             <div class="cal-import-head">
                 <button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
@@ -501,10 +517,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 const target = focusKept.index == null ? found[0] : found[focusKept.index];
                 if (target && !target.disabled) {
                     target.focus({ preventScroll: true });
+                    if (focusKept.richCaret) _prodDescRichSetCaret(target, focusKept.richCaret);
                     if (focusKept.start != null && typeof target.setSelectionRange === 'function') target.setSelectionRange(focusKept.start, focusKept.end, focusKept.dir);
                 }
             } catch (e) {}
         }
+        try {
+            const body = modal.querySelector('.cal-import-body');
+            if (body && keptBodyScroll) body.scrollTop = keptBodyScroll;
+            const desc = document.getElementById('calNativeDesc');
+            if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
+        } catch (e) {}
         /*
          * The ends, on the FIRST paint.
          *
@@ -589,6 +612,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         state.postCount = numbers.length || 1;
         state.postNames = numbers.map(nameOf);
         state.batchName = payload.batch && payload.batch.name ? String(payload.batch.name) : '';
+        if (payload.batch && typeof payload.batch.description === 'string' && payload.batch.description.trim()) {
+            /* Text written here since that submission is newer and stays. */
+            const descEntry = _calNativeDescEntry(state, 'new');
+            if (descEntry && !descEntry.draft.trim()) { descEntry.draft = payload.batch.description; descEntry.open = true; }
+        }
         state.batchChoice = payload.batch_id ? { value: 'batch', batchId: String(payload.batch_id) } : { value: 'new', batchId: '' };
         _writeUiQueueDiagnostic(work.surface, 'saved_submission_restored', { kind: 'native' }, null);
         _calRenderNativePostChoice();
@@ -605,6 +633,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 if (current && _linearIntakeJobId(current) === requestId && current.replace_on_submit) { delete current.replace_on_submit; _linearIntakeWrite(current); }
             });
             await _resumeNativeIntakeJob('calendar-create-post');
+            /* The description that went with it is on the server now: this
+               device's copy goes too, so it is not offered for the next batch. */
+            const sent = work.job && work.job.payload && work.job.payload.batch && work.job.payload.batch.description;
+            const st = _calNativePostState;
+            const entry = st && typeof sent === 'string' && sent && st.clientSlug === String(work.job.payload.client_slug || '') ? _calNativeDescEntry(st, 'new') : null;
+            if (entry && entry.draft.replace(/\s+$/, '') === sent) {
+                _calNativeDescClearDraft(st, 'new');
+                entry.draft = ''; entry.open = false; entry.restored = false;
+                _calNativeDescRefreshSlot(false);
+            }
             _calNativeSavedRefresh();
             const errorBox = document.getElementById('calNativePostError');
             if (errorBox) errorBox.hidden = true;
@@ -889,6 +927,54 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             return;
         }
         const choice = latest ? 'latest' : 'new';
+        /* The batch description is checked BEFORE anything is sent: an image
+           still uploading or an oversized text stops here, with nothing made. */
+        const descTarget = choice === 'latest' ? String(latest.id || '') : 'new';
+        let desc;
+        try { desc = _calNativeDescForSubmit(state, descTarget); }
+        catch (error) { if (errorBox) { errorBox.hidden = false; errorBox.textContent = error.message; } return; }
+        if (choice === 'latest' && desc.entry && _calNativeDescChanged(desc.entry)) {
+            /* Writing the description moves the batch clock, and the append below
+               is checked against that clock. When the clock the description was
+               loaded at is the one the batch picker saw, nothing else changed in
+               between, so the append moves on to the new clock. When they differ
+               the batch changed after the picker read it: the append would be
+               refused anyway, so the description is not written either and the
+               person reopens the dialog (the text comes back). */
+            const clockSeen = String(latest.updated_at || '');
+            if (clockSeen !== String(desc.entry.updatedAt || '')) {
+                if (errorBox) {
+                    errorBox.hidden = false;
+                    errorBox.textContent = 'This batch changed after Create Post opened. Nothing was created or saved, and your text is kept. Close Create Post and open it again.';
+                    try { errorBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+                }
+                return;
+            }
+            /* One save at a time: a redraw can re-enable the button while this
+               waits, and a second press would conflict with the first. */
+            if (state.descSaving) return;
+            state.descSaving = true;
+            overlay.dataset.busy = '1';
+            if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
+            try {
+                const newClock = await _calNativeDescWriteExisting(state, descTarget, desc.entry);
+                if (newClock) latest.updated_at = newClock;
+            }
+            catch (error) {
+                state.descSaving = false;
+                overlay.dataset.busy = '0';
+                _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post_batch_description', error);
+                if (button) { button.disabled = false; button.textContent = 'Create post'; }
+                if (errorBox) {
+                    errorBox.hidden = false; errorBox.textContent = error.message;
+                    try { errorBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+                }
+                return;
+            }
+            state.descSaving = false;
+            overlay.dataset.busy = '0';
+            if (button) { button.disabled = false; button.textContent = 'Create post'; }
+        }
         const todayISO = wlTodayISO();
         /* N posts, not one. _linearIntakeItems already expands each entry into
            one item PER TEAM sharing a card id, so 12 entries in "both" mode is
@@ -954,6 +1040,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ...(videoUnassigned ? { video_unassigned: true } : {}),
             ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
+            ...(choice === 'new' && desc.text ? { batch_description: desc.text } : {}),
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id
@@ -971,7 +1058,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     payload.batch_id = String(latest.id || '');
                     payload.expected_batch_updated_at = String(latest.updated_at || '');
                 } else {
-                    payload.batch = { name: batchName, description: null };
+                    payload.batch = { name: batchName, description: desc.text || null };
                 }
                 return payload;
             }, {
@@ -993,6 +1080,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
             _calNativeDraftClear(state);   // created: the names are no longer unsaved
+            /* A new batch's description went with the posts. An existing batch's
+               draft is cleared only by its own confirmed save, never here. */
+            if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
             _calCloseNativePost(true);
             if (first && first.card_id) {
                 // Calendar retains its native focus handoff. The phone Samples
