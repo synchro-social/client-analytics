@@ -138,7 +138,7 @@ export async function studioLatest(deps, { member, who }) {
 export async function toolkitLatest(deps, name, { member, who }) {
   const kitName = typeof name === "string" ? name.trim().toLowerCase() : "";
   const kit = Object.prototype.hasOwnProperty.call(TOOLKITS, kitName) ? TOOLKITS[kitName] : null;
-  if (!kit) return `Give name: ${TOOLKIT_NAMES.map((n) => `"${n}"`).join(" or ")}.`;
+  if (!kit) return `Give name: ${TOOLKIT_NAMES.map((n) => `"${n}"`).join(" or ")}. "studio" is the video studio (any video work, installed with studio_latest), "filming-plan" is the filming plan toolkit, "jeremy-ai" is the sales-call coach app and "whisper" is the Windows dictation app.`;
   let prefix = kit.prefix;
   const at = (f) => prefix + f;
   const say = (text, version, file) => {
