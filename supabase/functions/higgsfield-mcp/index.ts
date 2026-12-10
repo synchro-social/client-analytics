@@ -45,7 +45,7 @@ import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from 
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
-import { activityTarget, logActivity } from "./vaultlog.mjs";
+import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
@@ -1668,7 +1668,7 @@ async function logClientActivity(name: string, rawArgs: JsonMap, member: string,
     if (!activityTarget(name, rawArgs)) return;
     const who = callerName(member, rawArgs?.who);
     const deps = { ...vaultDeps(passOf, who), timeout: (ms: number) => AbortSignal.timeout(Math.min(ms, 8000)) };
-    await logActivity({
+    await logVaultActivity({
       enabled: String(Deno.env.get("HF_VAULT_ACTIVITY") || "").toLowerCase() !== "off",
       vault: (action: string, a: JsonMap) => vault(deps, action, a),
       resolve: async (t: { client: string }) => { const f = await findClient(db(), t.client); return f.plan?.client_slug || null; },
