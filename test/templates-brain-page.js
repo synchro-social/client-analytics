@@ -21,6 +21,7 @@ const checks = [
   ['brief labels use the darker ink tokens and swatches skip links', INDEX.includes('color: var(--kink)') && INDEX.includes('--brief-about-ink:') && INDEX.includes('never inside a link')],
   ['brief sections are colour-coded panels with shared labels shown once', INDEX.includes('function _tplBriefKind(heading)') && INDEX.includes('tpl-brief-label') && INDEX.includes('--brief-look:')],
   ['only the clicked brief row opens a change form, never a second copy in All facts', INDEX.includes('_tplBriefFormRow === srcKey') && INDEX.includes('if (fact && !fromBrief && _tplBriefFormRow)')],
+  ['the optional call-notes file has its own tab next to Editor spec', INDEX.includes("['editor-spec', 'Editor spec'], ['call-notes', 'Call notes']") && fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'brain', 'index.ts'), 'utf8').includes('"editor-spec", "call-notes"')],
   ['a failed folders load says so and can be retried', INDEX.includes('function tplFoldersRetry()') && INDEX.includes("Couldn't load recent folders.")],
 ];
 let fail = 0;
