@@ -681,11 +681,11 @@ import {
             } catch (e) { return false; }
             return read() === true;
         }
-        function _prodOpenNoFilePop(ids, missing, anchor) {
+        function _prodOpenNoFilePop(ids, missing) {
             const single = missing.length === 1 ? missing[0] : null;
             const canAttach = !!single && _prodCanWrite(single, 'attachment');
-            const x = anchor && Number.isFinite(anchor.x) ? anchor.x : innerWidth / 2 - 160;
-            const y = anchor && Number.isFinite(anchor.y) ? anchor.y : 140;
+            const x = innerWidth / 2;
+            const y = 140;
             const title = single ? 'This video has no file yet' : missing.length + ' of these videos have no file yet';
             const copy = canAttach
                 ? 'Paste the finished video link so the SMM can review it.'
@@ -711,7 +711,15 @@ import {
                 x, y
             );
             pop.classList.add('prod-nofile-pop');
-            _prodPlacePop(pop, x, y);
+            /* Centred over a dimmed page, not at the status menu (Sidney,
+               2026-12-10): anchored there it covered the status line it is
+               about, and a warning should be hard to miss. */
+            const backdrop = pop.parentNode && pop.parentNode.querySelector('.prod-pop-bd');
+            if (backdrop) backdrop.classList.add('prod-nofile-bd');
+            const box = pop.getBoundingClientRect();
+            _prodPlacePop(pop,
+                Math.round((innerWidth - box.width) / 2),
+                Math.max(16, Math.round((innerHeight - box.height) / 3)));
             const form = pop.querySelector('[data-prod-nofile]');
             const input = pop.querySelector('[data-prod-nofile-input]');
             const errorEl = pop.querySelector('[data-prod-nofile-error]');
@@ -794,7 +802,7 @@ import {
                         const flags = await Promise.all(videos.map(issue => _prodVideoFileMissing(issue).catch(() => false)));
                         const missing = videos.filter((issue, n) => flags[n]);
                         if (missing.length) {
-                            _prodOpenNoFilePop(ids, missing, opts);
+                            _prodOpenNoFilePop(ids, missing);
                             return;
                         }
                     }

@@ -358,12 +358,9 @@ import {
                     if (blocked) _prodEnsureAssets(blocked.issue.id, true);
                     return;
                 }
-                // Where the menu sat, so a follow-up box (the missing-file check
-                // on "For SMM Approval") opens in the same spot.
-                const anchorRect = pop.getBoundingClientRect();
                 _prodClearLayer();
                 if (!item || kind === 'proj') return _prodReadonlyGuard();
-                _prodRunPickerWrite(kind, ids, item.v, { x: anchorRect.left, y: anchorRect.top });
+                _prodRunPickerWrite(kind, ids, item.v);
             };
             pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('click', e => {
                 e.preventDefault();
