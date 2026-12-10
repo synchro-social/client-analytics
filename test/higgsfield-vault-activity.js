@@ -98,5 +98,16 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(!/name: "vault_/.test(src), 'no new top-level tool');
   assert.ok(!/service[_-]?role/i.test(fs.readFileSync(path.join(dir, 'vaultlog.mjs'), 'utf8')), 'no service key in the logger');
 
+  // 10 Dec 2026: the connector would not start (BOOT_ERROR, every call 503) because index.ts imported the name logActivity twice. No unit test imports index.ts, so check the imports here: every imported name is declared once.
+  const seen = new Map();
+  for (const m of src.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from/gm)) {
+    for (const part of m[1].split(',')) {
+      const n = part.trim().split(/\s+as\s+/).pop().trim();
+      if (n) seen.set(n, (seen.get(n) || 0) + 1);
+    }
+  }
+  for (const m of src.matchAll(/^import\s+(?:type\s+)?(\w+)\s+from/gm)) seen.set(m[1], (seen.get(m[1]) || 0) + 1);
+  assert.deepStrictEqual([...seen].filter(([, c]) => c > 1).map(([n]) => n), [], 'index.ts imports a name twice (the connector would not boot)');
+
   console.log('higgsfield-vault-activity: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
