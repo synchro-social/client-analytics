@@ -44,6 +44,8 @@ import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frame
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
+import { vault } from "./vault.mjs";
+import { activityTarget, logActivity } from "./vaultlog.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
@@ -1268,6 +1270,8 @@ function voiceDeps(author: string) {
 async function callTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
   await refreshCatalog();
   const text = await runTool(name, rawArgs, member, advisorOk, passOf);
+  // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
+  try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return text;
   return text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
 }
@@ -1656,6 +1660,21 @@ function vidiqDeps(author: string) {
       });
     },
   };
+}
+
+// Automatic activity line in the client's Client Vault (vaultlog.mjs). Quiet on every failure. HF_VAULT_ACTIVITY=off turns it off.
+async function logClientActivity(name: string, rawArgs: JsonMap, member: string, passOf: () => Promise<string | null>): Promise<void> {
+  try {
+    if (!activityTarget(name, rawArgs)) return;
+    const who = callerName(member, rawArgs?.who);
+    const deps = { ...vaultDeps(passOf, who), timeout: (ms: number) => AbortSignal.timeout(Math.min(ms, 8000)) };
+    await logActivity({
+      enabled: String(Deno.env.get("HF_VAULT_ACTIVITY") || "").toLowerCase() !== "off",
+      vault: (action: string, a: JsonMap) => vault(deps, action, a),
+      resolve: async (t: { client: string }) => { const f = await findClient(db(), t.client); return f.plan?.client_slug || null; },
+      who,
+    }, name, rawArgs);
+  } catch { /* quiet */ }
 }
 
 // The Client Vault is its own edge function; it checks the caller's own pass, so the pass goes on (never a service key).
