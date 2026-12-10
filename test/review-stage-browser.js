@@ -70,7 +70,7 @@ async function shot(t, name) { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursi
     expect(look.name === CLIENT, 'on: the client name heads the page (' + look.name + ')');
     expect(!look.partsList, 'on: no part list on the left');
     expect(look.date === 'Fri 23 Oct', 'on: the date sits at the stage top left, written "Fri 23 Oct" (' + look.date + ')');
-    expect(look.steps.join('|') === '1Video|2Thumbnail|3Caption', 'on: the step bar has the three parts (' + look.steps.join('|') + ')');
+    expect(look.steps.join('|') === '1Video|2Visual|3Caption', 'on: the step bar has the three parts, the still one named Visual for clients (Sidney, 2026-12-10) (' + look.steps.join('|') + ')');
     expect(look.cursor === 'pointer', 'on: a step shows the hand cursor');
     expect(!look.help, 'on: the "?" is hidden with no help video address');
     expect(look.player, 'on: the video plays in the Notes view player (#2120)');
@@ -135,7 +135,8 @@ async function shot(t, name) { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursi
     expect(await inS(t.page, '#finishBtn').isEnabled(), 'client: Finish reviewing turns on once every part has an answer');
     await inS(t.page, '#finishBtn').click();
     await sleep(600);
-    expect(await inS(t.page, '.sd-t h2').textContent() === 'Three habits for a calmer week', 'client: Finish opens the next waiting post');
+    // The client's title carries the parts still waiting after " · " (2026-12-10): the post's own name is the first node.
+    expect(await t.page.evaluate(() => { const h = document.getElementById('svReviewStage').shadowRoot.querySelector('.sd-t h2'); return h ? h.firstChild.textContent : ''; }) === 'Three habits for a calmer week', 'client: Finish opens the next waiting post');
     expect(t.errors.length === 0, 'client: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 

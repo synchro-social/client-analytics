@@ -164,6 +164,7 @@ svg{display:block;flex-shrink:0}
 .cd.ct .pt:not(.w){opacity:.75}
 .sd-t h2 .wt{font-weight:600;color:var(--text-secondary);letter-spacing:-.01em}
 @media (max-width:700px){.sd-t h2 .wt{display:none}}
+@media (max-width:600px){.cd.ct{gap:6px;font-size:.64rem}.cd.ct .pt{gap:3px}}
 .chipp.cur{background:var(--deck);box-shadow:0 0 0 1px var(--deck-line),var(--shadow-sm)}
 .chipp.cur .cn{color:var(--text-primary)}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
@@ -2251,7 +2252,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.mode = mode; R.key = key;
         /* What the client sees each part called, by its format (Sidney, 2026-12-10: "Thumbnail" is wrong for a carousel).
            The team keeps Video and Thumbnail. */
-        RS_PART.video = mode === 'client' ? 'Clip' : 'Video'; RS_PART.graphic = mode === 'client' ? 'Visual' : 'Thumbnail';
+        RS_PART.graphic = mode === 'client' ? 'Visual' : 'Thumbnail';
         // The client page's polish (review_client_polish), read once with the other switches; off everywhere else.
         // Round 3: Kasper's Review Session gets the same polish, for every signed-in staff member (188).
         R.cp = mode === 'client' ? svRsClientPolishOn(calState.client) : mode === 'kasper' && svRsKasperPolishOn();
