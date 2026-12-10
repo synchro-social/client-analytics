@@ -1,4 +1,4 @@
-import { _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescWriteExisting } from './241-create-post-description.js';
+import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescWriteExisting } from './241-create-post-description.js';
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
@@ -922,18 +922,27 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         let desc;
         try { desc = _calNativeDescForSubmit(state, descTarget); }
         catch (error) { if (errorBox) { errorBox.hidden = false; errorBox.textContent = error.message; } return; }
-        if (choice === 'latest' && desc.entry && desc.entry.draft !== desc.entry.baseline) {
-            if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
+        if (choice === 'latest' && desc.entry && _calNativeDescChanged(desc.entry)) {
             /* Writing the description moves the batch clock, and the append below
                is checked against that clock. When the clock the description was
                loaded at is the one the batch picker saw, nothing else changed in
-               between, so the append moves on to the new clock. Otherwise the old
-               one is kept and the append refuses exactly as it would have. */
+               between, so the append moves on to the new clock. When they differ
+               the batch changed after the picker read it: the append would be
+               refused anyway, so the description is not written either and the
+               person reopens the dialog (the text comes back). */
             const clockSeen = String(latest.updated_at || '');
-            const sameClock = clockSeen === String(desc.entry.updatedAt || '');
+            if (clockSeen !== String(desc.entry.updatedAt || '')) {
+                if (errorBox) {
+                    errorBox.hidden = false;
+                    errorBox.textContent = 'This batch changed after Create Post opened. Nothing was created or saved, and your text is kept. Close Create Post and open it again.';
+                    try { errorBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+                }
+                return;
+            }
+            if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
             try {
                 const newClock = await _calNativeDescWriteExisting(state, descTarget, desc.entry);
-                if (sameClock && newClock) latest.updated_at = newClock;
+                if (newClock) latest.updated_at = newClock;
             }
             catch (error) {
                 _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post_batch_description', error);
@@ -1011,7 +1020,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ...(videoUnassigned ? { video_unassigned: true } : {}),
             ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
-            batch_description: choice === 'new' ? desc.text : '',
+            ...(choice === 'new' && desc.text ? { batch_description: desc.text } : {}),
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id

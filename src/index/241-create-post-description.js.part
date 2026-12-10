@@ -78,7 +78,7 @@ import {
     function _calNativeDescKeep(state, target, entry) {
         if (!state || !state.clientSlug || !entry) return;
         const surface = _calNativeDescDraftSurface(state), card = _calNativeDescDraftCard(target);
-        if (target !== 'new' && entry.draft === entry.baseline) { _svDraftClear(surface, state.clientSlug, card, 'description'); return; }
+        if (target !== 'new' && !_calNativeDescChanged(entry)) { _svDraftClear(surface, state.clientSlug, card, 'description'); return; }
         _svDraftSave(surface, state.clientSlug, card, 'description', entry.draft, target === 'new' ? null : { baseline: entry.baseline });
     }
     function _calNativeDescClearDraft(state, target) {
@@ -340,9 +340,18 @@ import {
             : (_calNativeDescIsPhone() ? 'Paste images. Select text to format.' : 'Paste or drop images. Select text to format it.');
         const button = document.getElementById('calNativePostCreate');
         const overlay = document.getElementById('calNativePostOverlay');
+        /* Only the state this function set is undone: a button disabled for any
+           other reason stays as it was. */
         if (button && !(overlay && overlay.dataset.busy === '1')) {
-            button.disabled = n > 0;
-            button.textContent = n > 0 ? 'Waiting for image…' : 'Create post';
+            if (n > 0 && button.dataset.descWait !== '1') {
+                button.dataset.descWait = '1'; button.dataset.descWaitWas = button.disabled ? '1' : '';
+                button.dataset.descWaitLabel = button.textContent;
+                button.disabled = true; button.textContent = 'Waiting for image…';
+            } else if (n === 0 && button.dataset.descWait === '1') {
+                button.disabled = button.dataset.descWaitWas === '1';
+                button.textContent = button.dataset.descWaitLabel || 'Create post';
+                delete button.dataset.descWait; delete button.dataset.descWaitWas; delete button.dataset.descWaitLabel;
+            }
         }
     }
     /* The image goes on its own line at the caret as an "Uploading image" chip,
@@ -512,6 +521,17 @@ import {
        Called by _calSubmitNativePost. Returns the text to send with a NEW batch
        (or null), or throws a message for the error box. For an EXISTING batch it
        writes the description first; on any refusal nothing is created. */
+    /* Changed means changed by the person: the stored text read back through
+       the editor can differ in spacing alone, and that must not cause a write. */
+    function _calNativeDescChanged(entry) {
+        if (!entry || entry.draft === entry.baseline) return false;
+        if (entry._roundFor !== entry.baseline) {
+            let round = entry.baseline;
+            try { const d = document.createElement('div'); d.innerHTML = _prodDescRichBuild(entry.baseline); round = _prodDescRichSerialize(d); } catch (e) {}
+            entry._roundFor = entry.baseline; entry._round = round;
+        }
+        return entry.draft !== entry._round;
+    }
     function _calNativeDescForSubmit(state, target) {
         const entry = state && state.descByTarget instanceof Map ? state.descByTarget.get(target) : null;
         if (!entry) return { text: '', entry: null };
@@ -531,7 +551,7 @@ import {
         return { text: entry.draft.replace(/\s+$/, ''), entry };
     }
     async function _calNativeDescWriteExisting(state, target, entry) {
-        if (!entry || entry.draft === entry.baseline) return '';
+        if (!entry || !_calNativeDescChanged(entry)) return '';
         const requestId = 'batch-desc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
         const response = await fetch(PROD_WRITE_EF_URL, {
             method: 'POST',
@@ -580,5 +600,5 @@ import {
     });
 export {
   _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescForSubmit,
-  _calNativeDescWriteExisting, _calNativeDescClearDraft, _calNativeDescEntry
+  _calNativeDescWriteExisting, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescChanged
 };
