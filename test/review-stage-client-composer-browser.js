@@ -93,27 +93,27 @@ async function shots(browser, origin) {
           aboveText: chips.every(c => c.getBoundingClientRect().bottom <= a.top + 1),
           left: chips.length ? Math.round(chips[0].parentElement.firstElementChild.getBoundingClientRect().left - b.left) : -1,
           inBox: chips.every(c => { const x = c.getBoundingClientRect(); return x.left >= b.left && x.right <= b.right && x.top >= b.top; }),
-          cmt: !!r.getElementById('cmtBtn'), chgBtn: !!r.getElementById('sendBtn'),
+          cmt: !!r.getElementById('cmtMenuBtn'), chgBtn: !!r.getElementById('sendBtn'),
         };
       });
       expect(box.parts.join(',') === 'video:BUTTON:pointer,graphic:BUTTON:pointer,caption:BUTTON:pointer', 'the parts are clickable chips: ' + box.parts.join(', '));
       expect(box.aboveText && box.inBox && box.left >= 0 && box.left < 24, 'the chips sit at the top left of the message box, above the text (' + box.left + 'px from its left edge)');
-      expect(box.cmt && box.chgBtn, 'the box has a comment button and a change-request button');
+      expect(box.cmt && box.chgBtn, 'the box has a change-request button with the comment behind its arrow (Sidney, 2026-12-09)');
       await inS(t.page, '#ta').fill('Hello team, this one looks great.');
       await sleep(300);
       const typing = await R(t.page, (r) => ({
         prompt: /Is this a change\?/.test(r.getElementById('chat').innerText), sugg: !!r.querySelector('#chat .sugg'),
-        cmt: !r.getElementById('cmtBtn').disabled, chg: !r.getElementById('sendBtn').disabled,
-        // One row (comment, then change) or, where a wider fallback font wraps them, stacked at the right (comment above).
-        order: (() => { const a = r.getElementById('cmtBtn').getBoundingClientRect(), b = r.getElementById('sendBtn').getBoundingClientRect(), cb = r.querySelector('#chat .cbox').getBoundingClientRect();
-          const row = a.right <= b.left + 1 && Math.abs(a.top - b.top) < 4, stack = a.bottom <= b.top + 1 && cb.right - a.right < 16;
-          return { ok: (row || stack) && cb.right - b.right < 16 && cb.bottom - b.bottom < 16, at: [a.left, a.top, a.right, b.left, b.top, b.right, cb.right, cb.bottom].map(Math.round).join(',') }; })(),
+        cmt: !r.getElementById('cmtMenuBtn').disabled, chg: !r.getElementById('sendBtn').disabled,
+        // Ask for a change at the bottom right, its arrow (the comment menu) on its right edge, inside the button (2026-12-09).
+        order: (() => { const a = r.getElementById('cmtMenuBtn').getBoundingClientRect(), b = r.getElementById('sendBtn').getBoundingClientRect(), cb = r.querySelector('#chat .cbox').getBoundingClientRect();
+          const inside = a.left >= b.left && a.right <= b.right + 1 && Math.abs(a.top - b.top) < 4 && b.right - a.right < 2;
+          return { ok: inside && cb.right - b.right < 16 && cb.bottom - b.bottom < 16, at: [a.left, a.top, a.right, b.left, b.top, b.right, cb.right, cb.bottom].map(Math.round).join(',') }; })(),
       }));
       expect(!typing.prompt && !typing.sugg, 'typing shows no "Is this a change?" prompt');
       // Since 2026-11-01 (owner, session Linkpolish): "Ask for a change" is on as soon as there are words; with no part
       // picked it asks what should change (test/review-stage-client-ask-change-browser.js).
-      expect(typing.cmt && typing.chg, 'with words typed, "Send comment" and "Ask for a change" are both on');
-      expect(typing.order.ok, 'the two buttons sit at the bottom right of the box, comment first (' + typing.order.at + ')');
+      expect(typing.cmt && typing.chg, 'with words typed, "Ask for a change" and its comment arrow are both on');
+      expect(typing.order.ok, 'Ask for a change sits at the bottom right of the box with its arrow on its right edge (' + typing.order.at + ')');
       await inS(t.page, '[data-pc="graphic"]').click();
       await sleep(200);
       let st = await R(t.page, (r) => ({ pressed: r.querySelector('[data-pc="graphic"]').getAttribute('aria-pressed'), chg: r.getElementById('compose').classList.contains('chg'), on: !r.getElementById('sendBtn').disabled, why: (r.querySelector('.cl-parts .why') || {}).textContent || '', kept: r.getElementById('ta').value }));
@@ -127,7 +127,7 @@ async function shots(browser, origin) {
       // a comment on a chosen part: a plain note, no status change
       await inS(t.page, '[data-pc="video"]').click();
       let n0 = t.state.upserts.length;
-      await inS(t.page, '#cmtBtn').click();
+      await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })();
       const c1 = await waitUpsert(t, n0, u => notes(u, 'video_tweaks').some(n => /Hello team/.test(n.body)));
       const c1n = c1 && notes(c1, 'video_tweaks').find(n => /Hello team/.test(n.body));
       expect(!!c1n && !c1n.is_tweak, 'Send comment saves a plain comment on the chosen part (the video)');

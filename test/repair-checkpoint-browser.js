@@ -209,6 +209,7 @@ ${helpers}
             } else {
               if(action==='change') await stage('[data-chg="video"]').click();
               await stage('textarea').fill('Keep every checkpoint word.');
+              if(action==='note'&&role==='client') await fixture.openCmt(t.page);
               await stage(action==='note'&&role==='client'?'#cmtBtn':'#sendBtn').click();
             }
             await t.page.waitForFunction(()=>Object.keys(_calSaveInFlight).length===0&&Object.keys(_calReviewState.saving).every(k=>!_calReviewState.saving[k]),null,{timeout:15000});

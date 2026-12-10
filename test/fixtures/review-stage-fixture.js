@@ -350,4 +350,10 @@ async function confirmText(page) { return page.evaluate(() => { const o = docume
 async function answerConfirm(page) { const txt = await confirmText(page); if (txt) { console.log('     (the page asked: ' + txt.replace(/\s+/g, ' ').slice(0, 160) + ')'); await page.locator('#confirmYes').click(); } return txt; }
 
 
-module.exports = { CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };
+/* The client's plain comment sits behind the arrow on Ask for a change (2026-12-09): open that menu when it is closed. */
+async function openCmt(page, scope) {
+  const pre = scope ? scope + ' ' : '';
+  if (await inS(page, pre + '#cmtBtn').count()) return;
+  if (await inS(page, pre + '#cmtMenuBtn').count()) { await inS(page, pre + '#cmtMenuBtn').click(); await sleep(80); }
+}
+module.exports = { openCmt, CLIENT, SLUG, TOKEN, STAFF, OTHER, FRAME, MEDIA, cards, open, openClient, host, inS, waitNew, confirmText, answerConfirm, sleep };

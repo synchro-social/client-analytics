@@ -106,7 +106,7 @@ const box = t => R(t.page, (r) => {
       if (run('comment')) {
         await typeIn(t, 'Lovely music.');
         const n0 = t.state.upserts.length;
-        await F.inS(t.page, '#chat #cmtBtn').click();
+        await (async () => { const o = F.inS(t.page, '#chat #cmtMenuBtn'); if (await o.count() && !(await F.inS(t.page, '#chat #cmtBtn').count())) await o.click(); return F.inS(t.page, '#chat #cmtBtn').click(); })();
         const u = await waitUpsert(t, n0, x => ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(col => notes(x, col).some(n => /Lovely music/.test(n.body))));
         expect(!!u && ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].every(col => notes(u, col).filter(n => /Lovely music/.test(n.body)).every(n => !n.is_tweak)), 'comment: "Send comment" sends a plain comment');
         expect(!t.state.upserts.slice(n0).some(x => ['video_status', 'graphic_status', 'caption_status'].some(k => x[k] === 'Tweaks Needed')), 'comment: and asks for no change');
@@ -136,7 +136,7 @@ const box = t => R(t.page, (r) => {
       await ta(t).focus();
       const order = [];
       for (let i = 0; i < 3; i++) { await t.page.keyboard.press('Tab'); order.push(await R(t.page, (r) => (r.activeElement && r.activeElement.id) || '')); }
-      expect(order.includes('cmtBtn') && order.includes('sendBtn'), 'keys: Tab from the box reaches "Send comment" and "Ask for a change" (' + order.join(' > ') + ')');
+      expect(order.includes('cmtMenuBtn') && order.includes('sendBtn'), 'keys: Tab from the box reaches "Ask for a change" and its comment arrow (' + order.join(' > ') + ')');
       await R(t.page, (r) => r.getElementById('sendBtn').focus());
       await t.page.keyboard.press('Enter'); await sleep(300);
       let B = await box(t);

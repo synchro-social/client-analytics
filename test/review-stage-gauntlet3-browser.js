@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, firefox, webkit } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils');
-const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture');
+const { CLIENT, STAFF, open, openClient, inS, waitNew, sleep, openCmt } = require('./fixtures/review-stage-fixture');
 const engines = { chromium, firefox, webkit };
 const cachedStage = process.env.G3_CACHE_REF ? '(function(){\n' + require('node:child_process').execFileSync('git', ['show', process.env.G3_CACHE_REF + ':src/index/195-review-stage.js.part'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).replace(/^import .*;\r?\n/gm, '') + '\n})();' : '';
 const failures = [];
@@ -254,6 +254,7 @@ async function regressions(browser, origin, role, width) {
   await runCase(browser, origin, role, width, 'refused plain note is visible and recoverable', async t => {
     t.state.writeFail = 20;
     await inS(t.page, '#ta').fill('Plain note words');
+    if (role === 'client') await openCmt(t.page);
     await inS(t.page, role === 'client' ? '#cmtBtn' : '#noteBtn').click();
     await sleep(2200);
     const text = await inS(t.page, role === 'client' ? '#chat' : '#rsApp').textContent();
@@ -309,6 +310,7 @@ async function exercise(t, role, action, condition) {
       else if (condition !== 'status-moved') throw Error('missing change control');
     }
     await enterWords(t, '#ta', text, condition === 'long-unicode');
+    if (role === 'client' && (kind === 'note' || (condition === 'status-moved' && !await inS(t.page, '#sendBtn').count()))) await openCmt(t.page);
     button = inS(t.page, kind === 'note' || (condition === 'status-moved' && !await inS(t.page, '#sendBtn').count()) ? (role === 'client' ? '#cmtBtn' : '#noteBtn') : '#sendBtn');
     if (role === 'kasper' && kind === 'note') button = inS(t.page, '#noteBtn');
   }
@@ -318,6 +320,7 @@ async function exercise(t, role, action, condition) {
   if (condition === 'two-tabs') {
     peer = await setup(t.browser, t.origin, role, 1440, t.state);
     await step(peer, 'caption'); await inS(peer.page, '#ta').fill('Other tab words');
+    if (role === 'client') await openCmt(peer.page);
     await inS(peer.page, role === 'client' ? '#cmtBtn' : '#noteBtn').click();
   }
   try { if (condition === 'double-click') await button.evaluate(b => { b.click(); b.click(); }); else await button.click(); }
