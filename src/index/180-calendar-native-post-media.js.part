@@ -1,4 +1,4 @@
-import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescWriteExisting } from './241-create-post-description.js';
+import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescWriteExisting } from './241-create-post-description.js';
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
@@ -613,8 +613,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         state.postNames = numbers.map(nameOf);
         state.batchName = payload.batch && payload.batch.name ? String(payload.batch.name) : '';
         if (payload.batch && typeof payload.batch.description === 'string' && payload.batch.description.trim()) {
+            /* Text written here since that submission is newer and stays. */
             const descEntry = _calNativeDescEntry(state, 'new');
-            if (descEntry) { descEntry.draft = payload.batch.description; descEntry.open = true; }
+            if (descEntry && !descEntry.draft.trim()) { descEntry.draft = payload.batch.description; descEntry.open = true; }
         }
         state.batchChoice = payload.batch_id ? { value: 'batch', batchId: String(payload.batch_id) } : { value: 'new', batchId: '' };
         _writeUiQueueDiagnostic(work.surface, 'saved_submission_restored', { kind: 'native' }, null);
@@ -632,6 +633,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 if (current && _linearIntakeJobId(current) === requestId && current.replace_on_submit) { delete current.replace_on_submit; _linearIntakeWrite(current); }
             });
             await _resumeNativeIntakeJob('calendar-create-post');
+            /* The description that went with it is on the server now: this
+               device's copy goes too, so it is not offered for the next batch. */
+            const sent = work.job && work.job.payload && work.job.payload.batch && work.job.payload.batch.description;
+            const st = _calNativePostState;
+            const entry = st && typeof sent === 'string' && sent && st.clientSlug === String(work.job.payload.client_slug || '') ? _calNativeDescEntry(st, 'new') : null;
+            if (entry && entry.draft.replace(/\s+$/, '') === sent) {
+                _calNativeDescClearDraft(st, 'new');
+                entry.draft = ''; entry.open = false; entry.restored = false;
+                _calNativeDescRefreshSlot(false);
+            }
             _calNativeSavedRefresh();
             const errorBox = document.getElementById('calNativePostError');
             if (errorBox) errorBox.hidden = true;
