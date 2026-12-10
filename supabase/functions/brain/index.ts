@@ -4,7 +4,7 @@
 // SyncView Templates page, and records a "Send a change" submission there.
 //
 // The public site never sees the brain token. Reads return only the
-// client files (identity, voice, editing, relationship, plus brief.md and
+// client files (identity, voice, editing, editor-spec, call-notes, relationship, plus brief.md and
 // audience.md) of the one client asked for, parsed into facts; nothing under inputs/, company/ or POLICY/ is
 // ever read back. A change is written verbatim as a new file under
 // inputs/syncview-changes/ (brain rule 5); a brain-side workflow processes it
@@ -45,7 +45,8 @@ const CORS: Record<string, string> = {
   "Cache-Control": "no-store",
 };
 // editor-spec: exact editing values (colours, sizes, sound levels); the team connector skips it.
-const FILES = ["identity", "voice", "editing", "editor-spec", "relationship"];
+// call-notes: full point by point write ups of calls and workshops (optional, most clients have none).
+const FILES = ["identity", "voice", "editing", "editor-spec", "call-notes", "relationship"];
 const CACHE_MS = 3 * 60 * 1000;
 const cache = new Map<string, { at: number; body: unknown }>();
 let folderCache: { at: number; names: string[] } | null = null;
