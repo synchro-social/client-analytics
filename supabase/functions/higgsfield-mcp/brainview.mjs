@@ -9,7 +9,9 @@
 // brief, identity, voice, editing, relationship, audience). focus.md (what the
 // content is focused on right now) is part of the head: always sent whole,
 // before the brief, never left out. history.md holds old
-// notes and is never read or served here. dreams.md (what the brain dreamt:
+// notes; it is served only on the topic "history", like call-notes.md and
+// editor-spec.md (the side files, sideFileView below: each its own answer,
+// outside the 60,000 cut, never in the overview). dreams.md (what the brain dreamt:
 // our read of the client, not facts) is sent whole after the brief, under its
 // "Dreamt by the brain" heading, and on the topic "dreams".
 
@@ -67,30 +69,89 @@ function leftOutLine(facts) {
 }
 
 // Add blocks in order while they fit; name every one that does not.
-function fit(head, blocks, facts) {
+function fit(head, blocks, facts, ask = ASK) {
   let out = head;
   const left = [];
   for (let i = 0; i < blocks.length; i++) {
     if (left.length) { left.push(facts[i]); continue; }
     const rest = facts.slice(i + 1);
-    const room = BRAIN_MAX_CHARS - (rest.length ? footer(rest).length : 0);
+    const room = BRAIN_MAX_CHARS - (rest.length ? footer(rest, ask).length : 0);
     if (out.length + 2 + blocks[i].length <= room) out += (out ? "\n\n" : "") + blocks[i];
     else left.push(facts[i]);
   }
-  return left.length ? out + footer(left) : out;
+  return left.length ? out + footer(left, ask) : out;
 }
 
 // The list of left-out facts is itself bounded: past this size it names only
 // the files and how many facts each lost, so the reply stays within budget.
 const FOOTER_MAX = 12_000;
 
-function footer(left) {
-  const head = `\n\n# Left out for length\n\nThese facts did not fit in this answer and were not sent. To read one, ${ASK}:\n`;
+function footer(left, ask = ASK) {
+  const head = `\n\n# Left out for length\n\nThese facts did not fit in this answer and were not sent. To read one, ${ask}:\n`;
   const ids = leftOutLine(left);
   if (head.length + ids.length <= FOOTER_MAX) return head + ids;
   const counts = new Map();
   for (const f of left) counts.set(f.file, (counts.get(f.file) || 0) + 1);
   return head + [...counts].map(([file, n]) => `${file}.md: ${n} facts (too many to list; ask with the file name, or a heading word)`).join("\n");
+}
+
+// The side files: facts that live next to the main files and are never in the
+// overview or its 60,000 character cut. Asked for by topic, each is its own
+// answer with its own budget.
+export const SIDE_FILES = {
+  "call-notes": "full call notes",
+  "editor-spec": "exact editing specs",
+  "history": "older notes",
+};
+
+// "call-notes", "call notes", "editor-spec.md", "history: approval flow" ->
+// { file, filter }, or null when the topic is not a side file.
+export function sideTopic(topic) {
+  const m = /^\s*(call[- ]notes|editor[- ]spec|history)(?:\.md)?\s*(?:[:/]\s*(.+?))?\s*$/i.exec(String(topic || ""));
+  if (!m) return null;
+  return { file: m[1].toLowerCase().replace(/\s+/g, "-"), filter: String(m[2] || "").trim() };
+}
+
+// The files in SIDE_FILES that the main text points at ("call-notes.md").
+export function sidePointers(text) {
+  return Object.keys(SIDE_FILES).filter((f) => new RegExp("\\b" + f.replace("-", "[- ]") + "\\.md\\b", "i").test(text));
+}
+
+// One line for the overview, outside the budget, naming the side files that
+// exist and that the main files point at.
+export function sideFileNote(names) {
+  if (!names.length) return "";
+  const list = names.map((f) => `${f}.md (${SIDE_FILES[f]}; topic "${f}")`).join(", ");
+  return `\n\nSide files for this client, not part of the answer above: ${list}. Call client_brain again with that topic to read one in full.`;
+}
+
+// A side file as its own answer. facts: its written facts (parseBrainFacts);
+// text: the raw file, used only when it holds no fact blocks.
+export function sideFileView({ name, file, facts, text = "", filter = "" }) {
+  const what = SIDE_FILES[file];
+  const f = String(filter || "").trim();
+  if (!facts.length) {
+    const raw = String(text || "").trim();
+    if (!raw) return `${name}: ${file}.md has no written facts yet.`;
+    const cut = raw.length > BRAIN_MAX_CHARS ? raw.slice(0, BRAIN_MAX_CHARS).replace(/\s+\S*$/, "") + "\n\n[This file is longer than this answer can hold; the rest was not sent.]" : raw;
+    return `${name}, ${file}.md from the Synchro Brain (${what}):\n\n${cut}`;
+  }
+  let hits = facts;
+  if (f) {
+    const want = norm(f);
+    hits = facts.filter((x) => norm(x.id || "").includes(want) || norm(x.heading).includes(want));
+    if (!hits.length) {
+      return `${name}: no fact in ${file}.md matches "${f}". These are its facts; ask again with one of their headings:\n` + facts.map((x) => `- ${x.heading} (fact id: ${x.id || "none"})`).join("\n");
+    }
+  }
+  const ask = `call client_brain again with topic "${file}: " and a heading word`;
+  const head = `${name}, ${file}.md from the Synchro Brain (${what}), ${f ? `the facts matching "${f}"` : "every written fact"}, in full.\n\n# Facts`;
+  const blocks = hits.map((x) => {
+    const b = fullFact(x);
+    const room = BRAIN_MAX_CHARS - head.length - 400;
+    return b.length > room ? b.slice(0, room) + `\n\n[This fact is longer than this answer can hold; the rest of ${x.id || x.heading} was not sent.]` : b;
+  });
+  return fit(head, blocks, hits, ask);
 }
 
 // dreams.md, capped, always under one heading that says these are not facts.

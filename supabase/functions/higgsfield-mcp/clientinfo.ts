@@ -11,7 +11,7 @@ import { findClientFolder, parseAudience, parseBrainFacts } from "../brain/parse
 import { b64, MAX_CHANGE_CHARS, changePath, recordChange } from "../brain/change.mjs";
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import { handbookChangeReply, handbookChangeText, handbookPagesIn, handbookPageName, handbookPath, handbookReply } from "./handbook.mjs";
-import { brainView } from "./brainview.mjs";
+import { brainView, sideFileNote, sideFileView, sidePointers, sideTopic } from "./brainview.mjs";
 import { checkQuestionId, markAnswered, questionFor, reopenQuestion } from "./questions.mjs";
 const SAY_WHAT_CHANGED = "Say what changed first: send the new fact in plain words as the what_changed argument, for example {\"client\": \"<client>\", \"what_changed\": \"<the fact, as the person said it>\"}. Nothing was saved.";
 
@@ -161,7 +161,9 @@ export async function clientStyle(db: SupabaseClient, client: string): Promise<s
 
 // The client files client_brain reads, in this order after brief.md. money.md,
 // history.md (old notes moved out of the live facts) and everything under
-// inputs/ are never read here: this fixed list is the only way in.
+// inputs/ are never read here: this fixed list is the only way in. The one
+// exception is the side files (call-notes, editor-spec, history), opened only
+// on their own topic in clientBrain (brainview.mjs, sideFileView).
 const BRAIN_FILES = ["identity", "voice", "editing", "relationship"];
 
 export async function brainFolder(slug: string, name: string): Promise<{ folder?: string; folders: string[]; error?: string }> {
@@ -219,6 +221,24 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
     if (!r.ok) throw new Error(String(r.status));
     return await r.text();
   };
+  // A side file is its own answer, outside the overview and its cut.
+  const side = sideTopic(topic);
+  let sideText = "";
+  if (side) {
+    let text: string;
+    try {
+      text = sideText = await read(side.file);
+    } catch (e) {
+      return `Could not read the Synchro Brain (${(e as Error).message}). Try again in a minute; do not answer as if ${p.client_name} had no ${side.file}.md.`;
+    }
+    // A client without history.md still answers the topic "history" the old way (a fact headed History).
+    if (!text.trim() && side.file !== "history") return `${p.client_name} has no ${side.file}.md in the Synchro Brain.`;
+  }
+  if (side && sideText.trim()) {
+    const text = sideText;
+    const sideFacts = parseBrainFacts(text, side.file).filter((f: { status: string; body: string }) => f.status === "written" && f.body);
+    return sideFileView({ name: p.client_name, file: side.file, facts: sideFacts, text, filter: side.filter });
+  }
   let brief: string, audience: string, focus: string, dreams: string, texts: string[];
   try {
     [brief, audience, focus, dreams, ...texts] = await Promise.all([read("brief"), read("audience"), read("focus"), read("dreams"), ...BRAIN_FILES.map(read)]);
@@ -231,7 +251,21 @@ export async function clientBrain(db: SupabaseClient, client: string, topic = ""
     ...BRAIN_FILES.flatMap((f, i) => parseBrainFacts(texts[i], f)),
     ...parseAudience(audience),
   ].filter((f: { status: string; body: string }) => f.status === "written" && f.body);
-  const view = brainView({ name: p.client_name, brief, focus: focusFacts, facts, topic, dreams });
+  let view = brainView({ name: p.client_name, brief, focus: focusFacts, facts, topic, dreams });
+  // On the overview, say which side files exist when the main files point at one.
+  // One extra directory listing, only when something points; a failure just leaves the line out.
+  if (!String(topic || "").trim()) {
+    const pointed = sidePointers([brief, ...focusFacts.map((f: { body: string }) => f.body), ...facts.map((f: { body: string }) => f.body)].join("\n"));
+    if (pointed.length) {
+      try {
+        const dir = await gh(`contents/clients/${where.folder}?ref=${ref}`);
+        if (dir.ok) {
+          const names = new Set(((await dir.json()) as Array<{ name: string }>).map((i) => i.name));
+          view += sideFileNote(pointed.filter((f: string) => names.has(`${f}.md`)));
+        }
+      } catch { /* the line is a hint only */ }
+    }
+  }
   // A question rides only on the overview (no topic), at most one per call.
   if (!asker || String(topic || "").trim()) return view;
   const note = await questionFor(

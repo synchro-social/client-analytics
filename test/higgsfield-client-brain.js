@@ -2,7 +2,7 @@
 // client_brain's reply shape (brainview.mjs): the whole brain in full by
 // default when it fits, else the brief plus each fact's first paragraph; one
 // fact in full on request; named left-outs instead of a bare "[cut here]";
-// history.md never read.
+// side files (call-notes, editor-spec, history) only by topic.
 // Fictional client and text only; nothing touches the network.
 const assert = require('assert');
 const fs = require('fs');
@@ -123,14 +123,14 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(brainView({ name: 'F', brief, focus, facts, topic: 'client.fixture.focus.current' }).includes('Detail: three videos'), 'a focus fact by id');
   assert.ok(/no written brief or facts/.test(brainView({ name: 'F', brief: '', facts: [] })) && !/no written brief or facts/.test(brainView({ name: 'F', brief: '', focus, facts: [] })), 'focus alone counts as a written brain');
 
-  // 4. history.md is never read: the read list is fixed.
+  // 4. history.md is read only on the topic "history" (side files); the overview read list is fixed.
   const info = read('supabase/functions/higgsfield-mcp/clientinfo.ts');
   const code = (s) => s.replace(/\/\/.*$/gm, '');
   const brainPart = code(info.slice(info.indexOf('export async function clientBrain'), info.indexOf('export async function brainChange')));
   assert.ok(/Promise\.all\(\[read\("brief"\), read\("audience"\), read\("focus"\), read\("dreams"\), \.\.\.BRAIN_FILES\.map\(read\)\]\)/.test(brainPart), 'client_brain reads brief, audience, focus, dreams and the fixed list only');
   assert.ok(/brainView\(\{ name: p\.client_name, brief, focus: focusFacts, facts, topic, dreams \}\)/.test(brainPart), 'focus facts are passed to brainView on their own');
-  assert.ok(!/history/i.test(code(info)), 'clientinfo.ts code never names history.md');
-  assert.ok(!/history/i.test(code(read('supabase/functions/higgsfield-mcp/brainview.mjs'))), 'brainview.mjs never reads history');
+  assert.ok(!/BRAIN_FILES = \[[^\]]*history/i.test(code(info)) && (code(info).match(/history/gi) || []).length === 1, 'clientinfo.ts names history only in the side-topic guard');
+  assert.ok(!/history/i.test(code(read('supabase/functions/higgsfield-mcp/brainview.mjs')).replace(/"history"[^\n]*\n/g, '').replace(/call\[- \]notes\|editor\[- \]spec\|history/, '')), 'brainview.mjs names history only as a side file');
   assert.ok(!/contents\/clients\/\$\{where\.folder\}\/\$\{file\}/.test(brainPart.replace(/read = async \(file: string\) => \{[\s\S]*?\};/, '')), 'no other file read in client_brain');
 
   // Dreams: sent under their own not-facts heading, and on the topic "dreams".
@@ -148,5 +148,47 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/When you need more on a topic/.test(def) && /topic: \{ type: "string"/.test(def), 'description and schema offer topic');
   assert.ok(/clientBrain\(db\(\), String\(args\.client \|\| ""\), String\(args\.topic \|\| ""\)(, askerFor\(member, args\.who\))?\)/.test(idx), 'topic is passed to clientBrain');
 
-  console.log('higgsfield-client-brain: whole brain when it fits, else first paragraphs, one fact in full, named left-outs, history.md never read ✅');
+  // Side files (call-notes, editor-spec, history): own answer by topic, outside the cut, named in the overview only when pointed at.
+  const { sideTopic, sidePointers, sideFileNote, sideFileView, SIDE_FILES } = view;
+  assert.deepStrictEqual(Object.keys(SIDE_FILES), ['call-notes', 'editor-spec', 'history'], 'three side files');
+  assert.deepStrictEqual(sideTopic('call-notes'), { file: 'call-notes', filter: '' });
+  assert.deepStrictEqual(sideTopic(' Call Notes.md '), { file: 'call-notes', filter: '' }, 'spelling variants');
+  assert.deepStrictEqual(sideTopic('editor spec'), { file: 'editor-spec', filter: '' });
+  assert.deepStrictEqual(sideTopic('history: approval flow'), { file: 'history', filter: 'approval flow' }, 'a heading word after a colon');
+  for (const t of ['', 'voice', 'call-notes-extra', 'my history', 'editing', 'dreams']) assert.strictEqual(sideTopic(t), null, `"${t}" is not a side file`);
+  assert.deepStrictEqual(sidePointers('Full call notes: `call-notes.md`, "Approval flow". Exact values: editor-spec.md'), ['call-notes', 'editor-spec'], 'pointers found');
+  assert.deepStrictEqual(sidePointers('Nothing here, only call notes in words and my-call-notes.mdx'), [], 'no pointer, no mention');
+  assert.strictEqual(sideFileNote([]), '', 'no note without a side file');
+  assert.ok(/call-notes\.md \(full call notes; topic "call-notes"\)/.test(sideFileNote(['call-notes'])), 'note names file and topic');
+  const notes = '# Fixture: call notes\n\n' +
+    fact('call-notes', 'approval-flow', 'Approval flow', 'Point one.\n\nPoint two, in full.') +
+    fact('call-notes', 'pricing-review', 'Pricing review', 'Detail about pricing.') +
+    fact('call-notes', 'draft', 'Draft', '', 'not-written');
+  const nf = parseBrainFacts(notes, 'call-notes').filter((f) => f.status === 'written' && f.body);
+  const sv = sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf });
+  assert.ok(sv.startsWith('Fixture Client, call-notes.md from the Synchro Brain') && sv.includes('Point two, in full.') && sv.includes('Detail about pricing.'), 'every written fact in full');
+  assert.ok(!sv.includes('Draft') && !sv.includes('<!--'), 'unwritten facts and markup stay out');
+  const one = sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf, filter: 'pricing' });
+  assert.ok(one.includes('Detail about pricing.') && !one.includes('Point two'), 'a heading word picks one fact');
+  assert.ok(/no fact in call-notes\.md matches "zzz"/.test(sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: nf, filter: 'zzz' })), 'a miss lists the headings');
+  assert.ok(/no written facts yet/.test(sideFileView({ name: 'Fixture Client', file: 'history', facts: [], text: '' })), 'empty file says so');
+  assert.ok(/raw prose/.test(sideFileView({ name: 'Fixture Client', file: 'history', facts: [], text: 'raw prose, no fact blocks' })), 'a file without fact blocks is sent as written');
+  // Not counted in the cut: a side file as big as the whole budget is its own answer, and what does not fit is named.
+  const bigSide = []; for (let i = 0; i < 30; i++) bigSide.push({ file: 'call-notes', heading: `Call ${i}`, id: `client.fixture.call-notes.call-${i}`, body: 'notes '.repeat(800).trim(), sure: '' });
+  const bigOut = sideFileView({ name: 'Fixture Client', file: 'call-notes', facts: bigSide });
+  assert.ok(bigOut.length <= BRAIN_MAX_CHARS && /# Left out for length/.test(bigOut) && /topic "call-notes: "/.test(bigOut), 'an oversized side file is bounded and names what was left out');
+  // The overview never carries side-file facts.
+  const mainOnly = brainView({ name: 'Fixture Client', brief, facts });
+  assert.ok(!mainOnly.includes('Point two') && !mainOnly.includes('Side files for this client'), 'the overview has no side-file text of its own');
+  // Wiring: clientinfo reads the file only on its topic, and lists the folder only when a pointer exists.
+  const ci = read('supabase/functions/higgsfield-mcp/clientinfo.ts');
+  assert.ok(/sideTopic\(topic\)/.test(ci) && /sideFileView\(/.test(ci) && /sidePointers\(/.test(ci) && /sideFileNote\(/.test(ci), 'clientinfo uses the side file helpers');
+  assert.ok(!/BRAIN_FILES = \[[^\]]*(call-notes|editor-spec|history)/.test(ci), 'side files are not in the overview file list');
+  assert.ok(/call-notes/.test(def2()) , 'the tool description names the side topics');
+  function def2() { const i = read('supabase/functions/higgsfield-mcp/index.ts'); return i.slice(i.indexOf('name: "client_brain"'), i.indexOf('name: "brain_change"')); }
+  // index.ts must not import any name twice (the 2026-12-10 boot error), and the new names must not clash.
+  const imports = [...read('supabase/functions/higgsfield-mcp/index.ts').matchAll(/^import\s*\{([^}]*)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+  assert.strictEqual(new Set(imports).size, imports.length, 'no duplicate import names in index.ts');
+
+  console.log('higgsfield-client-brain: whole brain when it fits, else first paragraphs, one fact in full, named left-outs, side files by topic, history.md only on topic history ✅');
 })().catch((e) => { console.error(e); process.exit(1); });
