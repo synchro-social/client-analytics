@@ -158,6 +158,13 @@ svg{display:block;flex-shrink:0}
 .cd i{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--tl-dot)}
 .cd i.ok{background:var(--tl-ok);box-shadow:none}
 .cd i.chg{background:var(--tl-chg);box-shadow:none}
+.cd.ct{gap:9px;font-size:.68rem;font-weight:600;color:var(--text-secondary);white-space:nowrap;overflow:hidden}
+.cd.ct .pt{display:inline-flex;align-items:center;gap:4px}
+.cd.ct .pt.w{color:var(--text-primary)}
+.cd.ct .pt:not(.w){opacity:.75}
+.sd-t h2 .wt{font-weight:600;color:var(--text-secondary);letter-spacing:-.01em}
+@media (max-width:700px){.sd-t h2 .wt{display:none}}
+@media (max-width:600px){.cd.ct{gap:6px;font-size:.64rem}.cd.ct .pt{gap:3px}}
 .chipp.cur{background:var(--deck);box-shadow:0 0 0 1px var(--deck-line),var(--shadow-sm)}
 .chipp.cur .cn{color:var(--text-primary)}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
@@ -2243,6 +2250,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const fresh = !R.host || !R.host.isConnected || R.mode !== mode || R.key !== key;
         if (R.mode !== mode || R.key !== key) { R.S = _rsFreshState(); R.chatKey = null; R.listCur = R.stripCur = undefined; }
         R.mode = mode; R.key = key;
+        /* What the client sees each part called, by its format (Sidney, 2026-12-10: "Thumbnail" is wrong for a carousel).
+           The team keeps Video and Thumbnail. */
+        RS_PART.graphic = mode === 'client' ? 'Visual' : 'Thumbnail';
         // The client page's polish (review_client_polish), read once with the other switches; off everywhere else.
         // Round 3: Kasper's Review Session gets the same polish, for every signed-in staff member (188).
         R.cp = mode === 'client' ? svRsClientPolishOn(calState.client) : mode === 'kasper' && svRsKasperPolishOn();
@@ -2666,7 +2676,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsChipImg(m) {
         return '<span class="sl"><span class="si' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" loading="lazy" src="' + _re(m.thumb) + '">' : '') + '</span></span>';
     }
-    function _rsDots(m) { return '<span class="cd" aria-hidden="true">' + m.parts.map(x => '<i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>').join('') + '</span>'; }
+    // The client's strip names each part with its state dot: what is still waiting reads at full strength.
+    function _rsPartTags(m) { return '<span class="cd ct" aria-hidden="true">' + m.parts.map(x => '<span class="pt' + (x.st === 'wait' ? ' w' : '') + '"><i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>' + RS_PART[x.key] + '</span>').join('') + '</span>'; }
+    function _rsDots(m) { if (R.mode === 'client') return _rsPartTags(m); return '<span class="cd" aria-hidden="true">' + m.parts.map(x => '<i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>').join('') + '</span>'; }
     // Kasper's rows (strip chip and list panel). Only "With the editors" rows read "Client · Title" on the first line
     // with the small date below; Urgent and Waiting rows keep the title with the client on their small line.
     function _rsKRowHead(m) {
@@ -2794,7 +2806,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             d.hidden = !m.date && !extra;
             return;
         }
-        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + '</h2></div>', m);
+        const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
+        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         _rsCalm(d, m.date ? RI.cal + _re(m.date) : '', m);
         d.hidden = !m.date;
     }
@@ -2904,7 +2917,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsTrialMedia(m, box) {
         const fv = _rsQ('fvHost'), nv = _rsQ('novid'), mb = fv && fv.parentElement;
         const trial = m && m.trial;
-        const label = trial ? svTrialReviewWord(m) + (trial.winner ? trial.winner.letter : svTrialReviewLetter(m, R.mode)) : 'Video';
+        const label = trial ? svTrialReviewWord(m) + (trial.winner ? trial.winner.letter : svTrialReviewLetter(m, R.mode)) : RS_PART.video;
         [fv, nv].forEach(el => { const p = el && el.querySelector(':scope > .mpill'); if (p && p.lastChild && p.lastChild.nodeType === 3 && p.lastChild.textContent !== label) p.lastChild.textContent = label; });
         if (!mb) return;
         /* The arrows sit on the media box, not inside the player: the poster box (#novid, a version that opens in a new
@@ -3004,7 +3017,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsCarouselBadge(bt, m) {
         const car = m && m.car && m.thumb && m.car.thumb === m.thumb ? m.car.look : null;
         const pill = bt.querySelector(':scope > .mpill');
-        const label = car ? 'Carousel' : 'Thumbnail';
+        const label = car ? 'Carousel' : RS_PART.graphic;
         if (pill && pill.lastChild && pill.lastChild.nodeType === 3 && pill.lastChild.textContent !== label) pill.lastChild.textContent = label;
         const html = car ? svCarouselBadgeHtml(car) : '';
         const cur = bt.querySelector(':scope > .sv-car-bdg');
