@@ -16,7 +16,7 @@ import { _calOpenCommentsPid, _calRenderCommentsModal } from './190-calendar-app
 import {
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
-  _prodAssetDefaultEvidence, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
+  _prodAssetDefaultEvidence, _prodAssetState, _prodBoardStatus, _prodEnabled, _prodEnsureAssets, _prodEnsureLabels,
   _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodNextLabelRequestToken,
   _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, _prodSmmArtifactGate,
   _prodState
@@ -646,7 +646,145 @@ import {
                 String(entry.row[field] == null ? '' : entry.row[field])
                     === String(entry.patch[field] == null ? '' : entry.patch[field]));
         }
-        async function _prodRunPickerWrite(kind, ids, value) {
+        /* VIDEOS HANDED TO THE SMM WITH NO FILE (Sidney, 2026-12-10).
+           An editor moved a video to For SMM Approval with nothing in its file
+           box and nothing on its calendar card; the SMM found an empty card
+           three hours later and pasted the link in by hand. Thumbnails already
+           have a hard gate (_prodSmmArtifactGate, server-enforced). Videos get
+           a WARNING instead of a stop: a few videos are handed over without a
+           file on purpose, and a hard stop would freeze that editor.
+
+           "No file" means the protected asset read answered and said the
+           deliverable slot is EMPTY (state `missing`, no url). That read
+           already falls back to the bound calendar card's link, so a file
+           that lives only on the card counts as a file. Anything less certain
+           (a read that failed, timed out, or could not see the slot) lets the
+           status change through: this is a nudge, and a wrong nudge on a video
+           that does have a file would be worse than no nudge. */
+        const PROD_NO_FILE_CHECK_MS = 4000;
+        async function _prodVideoFileMissing(issue) {
+            if (!issue || _prodWriteTeam(issue.team) !== 'video' || issue.syntheticBatchParent === true) return false;
+            const read = () => {
+                const state = _prodAssetState(issue.id, issue);
+                if (!state || state.status !== 'ready' || state.complete !== true) return null;
+                const slot = state.assets && state.assets.deliverable_file || null;
+                if (!slot) return null;
+                return String(slot.state || '') === 'missing' && !String(slot.url || '').trim();
+            };
+            const known = read();
+            if (known !== null) return known;
+            try {
+                await Promise.race([
+                    Promise.resolve(_prodEnsureAssets(issue.id, true)),
+                    new Promise(resolve => setTimeout(resolve, PROD_NO_FILE_CHECK_MS))
+                ]);
+            } catch (e) { return false; }
+            return read() === true;
+        }
+        function _prodOpenNoFilePop(ids, missing) {
+            const single = missing.length === 1 ? missing[0] : null;
+            const canAttach = !!single && _prodCanWrite(single, 'attachment');
+            const x = innerWidth / 2;
+            const y = 140;
+            const title = single ? 'This video has no file yet' : missing.length + ' of these videos have no file yet';
+            const copy = canAttach
+                ? 'Paste the finished video link so the SMM can review it.'
+                : single
+                    ? 'Add the finished video link in Assets first, so the SMM can review it.'
+                    : 'Add each finished video link in Assets first, so the SMM can review them.';
+            const pop = _prodLayerPop(
+                '<div class="prod-pop-hd prod-nofile-hd">' + _calEsc(title) + '</div>'
+                + '<form class="prod-nofile" data-prod-nofile="1" novalidate>'
+                + '<p class="prod-nofile-copy">' + _calEsc(copy) + '</p>'
+                + (canAttach
+                    ? '<input class="prod-assets-input" data-prod-nofile-input="1" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the video link" aria-label="Video link">'
+                    : '')
+                + '<div class="prod-assets-editor-actions">'
+                + '<button class="prod-assets-action" type="button" data-prod-nofile-skip="1">' + (single ? 'Send without file' : 'Send without files') + '</button>'
+                + '<span class="prod-spacer"></span>'
+                + (canAttach
+                    ? '<button class="prod-assets-action prod-assets-save" type="submit" data-prod-nofile-save="1">Save and send</button>'
+                    : '<button class="prod-assets-action prod-assets-save" type="button" data-prod-nofile-cancel="1">Go back</button>')
+                + '</div>'
+                + '<div class="prod-assets-error" data-prod-nofile-error="1" role="alert" hidden></div>'
+                + '</form>',
+                x, y
+            );
+            pop.classList.add('prod-nofile-pop');
+            /* Centred over a dimmed page, not at the status menu (Sidney,
+               2026-12-10): anchored there it covered the status line it is
+               about, and a warning should be hard to miss. */
+            const backdrop = pop.parentNode && pop.parentNode.querySelector('.prod-pop-bd');
+            if (backdrop) backdrop.classList.add('prod-nofile-bd');
+            const box = pop.getBoundingClientRect();
+            _prodPlacePop(pop,
+                Math.round((innerWidth - box.width) / 2),
+                Math.max(16, Math.round((innerHeight - box.height) / 3)));
+            const form = pop.querySelector('[data-prod-nofile]');
+            const input = pop.querySelector('[data-prod-nofile-input]');
+            const errorEl = pop.querySelector('[data-prod-nofile-error]');
+            const buttons = () => Array.from(pop.querySelectorAll('button'));
+            const sendStatus = () => {
+                _prodClearLayer();
+                _prodRunPickerWrite('status', ids, 'smm', { skipFileCheck: true });
+            };
+            pop.querySelector('[data-prod-nofile-skip]').addEventListener('click', e => {
+                e.preventDefault();
+                sendStatus();
+            });
+            const cancel = pop.querySelector('[data-prod-nofile-cancel]');
+            if (cancel) cancel.addEventListener('click', e => {
+                e.preventDefault();
+                _prodClearLayer();
+                _prodOpenDeliverable(single ? single.id : missing[0].id);
+            });
+            let requestId = '';
+            let sourceEditedAt = '';
+            let lastValue = '';
+            form.addEventListener('submit', async e => {
+                e.preventDefault();
+                if (!canAttach || !input) return;
+                const value = String(input.value || '').trim();
+                const showError = text => {
+                    errorEl.textContent = text;
+                    errorEl.hidden = !text;
+                };
+                if (!value) {
+                    showError('Paste the video link first, or send without a file.');
+                    try { input.focus(); } catch (err) {}
+                    return;
+                }
+                if (value !== lastValue || !requestId) {
+                    requestId = _prodWriteRequestId('attachment');
+                    sourceEditedAt = new Date().toISOString();
+                    lastValue = value;
+                }
+                showError('');
+                const save = pop.querySelector('[data-prod-nofile-save]');
+                buttons().forEach(b => { b.disabled = true; });
+                input.disabled = true;
+                if (save) save.innerHTML = svBusyHtml('Saving…');
+                try {
+                    const result = await _prodGatewayWrite(single, 'attachment', { file_url: value }, requestId, sourceEditedAt);
+                    if (!result) throw new Error('attachment_not_saved');
+                    _prodEnsureAssets(single.id, true);
+                    sendStatus();
+                } catch (error) {
+                    _writeUiRecordFailure('production', 'attachment', error, { id: String(single.id) });
+                    if (!pop.isConnected) {
+                        _prodToast(_prodWriteErrorText(error, single, 'attachment'));
+                        return;
+                    }
+                    buttons().forEach(b => { b.disabled = false; });
+                    input.disabled = false;
+                    if (save) save.textContent = 'Save and send';
+                    showError(_prodWriteErrorText(error, single, 'attachment'));
+                }
+            });
+            if (input) setTimeout(() => { try { input.focus(); } catch (e) {} }, 0);
+            return pop;
+        }
+        async function _prodRunPickerWrite(kind, ids, value, opts) {
             const operation = kind === 'assign' ? 'assignee' : kind;
             const issues = (ids || []).map(_prodIssue).filter(Boolean);
             if (!issues.length) return;
@@ -656,6 +794,18 @@ import {
                     _prodToast(blockedArtifact.guidance);
                     _prodEnsureAssets(blockedArtifact.issue.id, true);
                     return;
+                }
+                if (!(opts && opts.skipFileCheck)) {
+                    const videos = issues.filter(issue => _prodWriteTeam(issue.team) === 'video'
+                        && !['smm', 'smm_approval'].includes(String(issue.status || '')));
+                    if (videos.length) {
+                        const flags = await Promise.all(videos.map(issue => _prodVideoFileMissing(issue).catch(() => false)));
+                        const missing = videos.filter((issue, n) => flags[n]);
+                        if (missing.length) {
+                            _prodOpenNoFilePop(ids, missing);
+                            return;
+                        }
+                    }
                 }
             }
             if (kind === 'assign' && new Set(issues.map(issue => _prodWriteTeam(issue.team))).size > 1) {

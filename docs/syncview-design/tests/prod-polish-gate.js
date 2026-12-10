@@ -195,6 +195,8 @@ const FAILURE_SIGNATURES = [
   // Owner ruling 2026-08-17: archiving a post parks its sub-issues in
   // Backlog. Added 2026-09-21 alongside the suite's own new phase.
   ['pwg_archive_park_sub_issues', /PWG_PHASE_ARCHIVE_PARK_SUB_ISSUES\b/],
+  // Owner, 2026-12-10: the "no file yet" box on a video's For SMM approval.
+  ['pwg_video_missing_file', /PWG_PHASE_VIDEO_MISSING_FILE\b/],
 ];
 
 /* Fallback vocabulary: JavaScript's own built-in error constructor names.
