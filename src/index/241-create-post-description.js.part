@@ -520,7 +520,14 @@ import {
         }
         if (entry.draft.length > CAL_NATIVE_DESC_MAX) throw new Error('The batch description is longer than 100,000 characters. Shorten it, then Create post.');
         if (entry.draft.includes('\0')) throw new Error('The batch description contains a character that cannot be saved.');
-        if (target !== 'new' && entry.status !== 'ready') throw new Error('This batch’s description is still loading. Try again in a moment.');
+        /* An existing batch whose description has not loaded (slow or failed
+           read) was never edited here, so it does not hold Create post up. The
+           one exception is text of this person's own, restored from an earlier
+           visit: it waits for the load rather than being skipped. */
+        if (target !== 'new' && entry.status !== 'ready') {
+            if (entry.restored && entry.draft.trim()) throw new Error('This batch’s description is still loading, and your saved text for it is waiting. Try again in a moment.');
+            return { text: '', entry: null };
+        }
         return { text: entry.draft.replace(/\s+$/, ''), entry };
     }
     async function _calNativeDescWriteExisting(state, target, entry) {
@@ -546,11 +553,11 @@ import {
         if (!response.ok || !json || json.ok !== true) {
             const code = String(json && json.error || 'write_failed');
             if (code === 'write_conflict') {
-                /* Take the server's clock so a deliberate second press goes
-                   through, but only after the person has been told. */
-                if (json && json.batch && json.batch.updated_at) entry.updatedAt = String(json.batch.updated_at);
-                entry.restoredOver = null;
-                const e = new Error('Someone changed this batch’s description while you were writing. Nothing was created. Your text is still here: press Create post again to replace their version with yours.');
+                /* The clock is NOT moved on: the batch itself changed, so the
+                   posts could not be added against the clock this dialog read
+                   either. Reopening reads both afresh, brings this text back
+                   and shows the "keep yours or use theirs" choice. */
+                const e = new Error('Someone changed this batch’s description while you were writing. Nothing was created and your text is kept. Close Create post and open it again: your text comes back and you can keep yours or use theirs.');
                 e.code = code;
                 throw e;
             }

@@ -445,10 +445,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         try {
             const el = document.activeElement;
             if (el && modal.contains(el)) {
-                if (el.id) focusKept = { sel: '#' + CSS.escape(el.id) };
-                /* The batch description is a contenteditable: its caret is a
-                   block and an offset, not selectionStart. */
-                if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
+                if (el.id) {
+                    focusKept = { sel: '#' + CSS.escape(el.id) };
+                    /* The batch description is a contenteditable: its caret is
+                       a block and an offset, not selectionStart. */
+                    if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
+                }
                 else if (el.classList.contains('cal-native-name-input')) {
                     focusKept = { sel: '.cal-native-name-input', index: Array.prototype.indexOf.call(modal.querySelectorAll('.cal-native-name-input'), el) };
                 } else if (el.type === 'radio' && el.name) {

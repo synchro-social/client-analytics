@@ -27,6 +27,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
   const base = `http://127.0.0.1:${server.address().port}/`;
   const writes = [];
   let descReply = 'ok';
+  let descReadFails = false;
   // SHOTS=<dir> saves screenshots along the way; PHONE=1 and THEME=dark vary them.
   const shots = process.env.SHOTS || '';
   const phone = process.env.PHONE === '1';
@@ -40,6 +41,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
     if (/key-verify/.test(url)) return json({ ok: true, role: 'admin', member: ADMIN });
     if (/\/rest\/v1\/team_members/.test(url)) return json([{ ...ADMIN, active: true }]);
     if (/\/rest\/v1\/batches\?select=id%2Cdescription|\/rest\/v1\/batches\?select=id,description/.test(url)) {
+      if (descReadFails) return json({ message: 'boom' }, 500);
       return json([{ id: 'b1', description: 'Old text', updated_at: CLOCK0 }]);
     }
     if (/\/rest\/v1\/batches\?/.test(url)) {
@@ -216,6 +218,22 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
   ok(/Someone changed this batch/.test(await page.textContent('#calNativePostError')), 'the dialog says what happened and what to do');
   ok((await draft('b1')) === mine, 'the text written is still there');
   await shot('3-conflict');
+  await page.click('#calNativePostCreate');
+  await page.waitForTimeout(1200);
+  ok(!writes.some(w => w.body && w.body.operation === 'intake_create'), 'pressing again after a conflict still creates nothing (no loop into a refused append)');
+
+  // ---- Existing batch whose description cannot be read: Create post still works ----
+  await page.evaluate(() => { try { _calCloseNativePost(true); } catch (e) {} for (const k of Object.keys(localStorage)) if (/cal-create|linearIntake|nativeIntake|intake/i.test(k)) localStorage.removeItem(k); });
+  descReadFails = true;
+  await open();
+  await choose('batch');
+  await page.waitForTimeout(1500);
+  writes.length = 0;
+  await page.click('#calNativePostCreate');
+  await page.waitForTimeout(1500);
+  ok(writes.some(w => w.body && w.body.operation === 'intake_create') && !writes.some(w => w.body && w.body.operation === 'batch_description'),
+    'when the description cannot be read, posts are still created and no description is written');
+  descReadFails = false;
 
   ok(errors.length === 0, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   await browser.close();
