@@ -939,12 +939,19 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
                 return;
             }
+            /* One save at a time: a redraw can re-enable the button while this
+               waits, and a second press would conflict with the first. */
+            if (state.descSaving) return;
+            state.descSaving = true;
+            overlay.dataset.busy = '1';
             if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
             try {
                 const newClock = await _calNativeDescWriteExisting(state, descTarget, desc.entry);
                 if (newClock) latest.updated_at = newClock;
             }
             catch (error) {
+                state.descSaving = false;
+                overlay.dataset.busy = '0';
                 _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post_batch_description', error);
                 if (button) { button.disabled = false; button.textContent = 'Create post'; }
                 if (errorBox) {
@@ -953,6 +960,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
                 return;
             }
+            state.descSaving = false;
+            overlay.dataset.busy = '0';
             if (button) { button.disabled = false; button.textContent = 'Create post'; }
         }
         const todayISO = wlTodayISO();

@@ -329,11 +329,14 @@ import {
         err.hidden = !text;
         err.textContent = text || '';
     }
-    function _calNativeDescSetUploading(delta) {
-        const state = _calNativePostState;
+    /* The counter belongs to the dialog the upload started in: an upload that
+       outlives its dialog must not lower a newer dialog's count. */
+    function _calNativeDescSetUploading(delta, forState) {
+        const state = forState || _calNativePostState;
         if (!state) return;
         state.descUploading = Math.max(0, (Number(state.descUploading) || 0) + delta);
         const n = state.descUploading;
+        if (state !== _calNativePostState) return;
         const hint = document.getElementById('calNativeDescHint');
         if (hint) hint.textContent = n
             ? 'Uploading ' + (n === 1 ? '1 image' : n + ' images') + '. Create post waits for it.'
@@ -373,7 +376,8 @@ import {
         _prodDescRichInsertText(root, (leftEmpty ? '' : '\n') + placeholder + (rightEmpty ? '' : '\n'));
         _calNativeDescRebuild(root);
         _calNativeDescInput(root);
-        _calNativeDescSetUploading(1);
+        const uploadState = _calNativePostState;
+        _calNativeDescSetUploading(1, uploadState);
         const swap = replacement => {
             const live = document.getElementById('calNativeDesc');
             const chip = live && live.querySelector('[data-md-placeholder="' + n + '"]');
@@ -415,7 +419,7 @@ import {
             _calNativeDescSay(_prodDescriptionImageErrorText(error));
             return false;
         } finally {
-            _calNativeDescSetUploading(-1);
+            _calNativeDescSetUploading(-1, uploadState);
         }
     }
 
