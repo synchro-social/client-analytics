@@ -1596,6 +1596,14 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-batch-description-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the batch description in Create Post: typing, format bar, image paste, refresh, new-batch payload, existing-batch save before the posts and a refused save.",
+      "reproduce": "node test/create-post-batch-description-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "dialog-backdrop-press-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
