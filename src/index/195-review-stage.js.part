@@ -935,7 +935,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .b-cmt svg{width:12px;height:12px}
 .csplit{position:relative;display:inline-flex;flex-shrink:0}
 .csplit>.b-send-chg{padding-right:46px}
-.csplit>.carr{position:absolute;right:0;top:0;bottom:0;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;color:var(--warn-solid-fg);box-shadow:inset 1px 0 0 rgba(0,0,0,.14);transition:background .14s}
+.csplit>.carr{position:absolute;right:0;top:0;bottom:0;width:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;color:var(--warn-solid-fg);box-shadow:inset 1px 0 0 var(--warn-solid-bg-hover);transition:background .14s}
 .csplit>.carr svg{width:12px;height:12px;opacity:.6;transition:opacity .14s,transform .16s var(--ease)}
 .csplit>.carr:hover:not(:disabled),.csplit.open>.carr{background:var(--warn-solid-bg-hover)}
 .csplit>.carr:hover svg,.csplit.open>.carr svg{opacity:1}
@@ -2343,7 +2343,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.root.addEventListener('click', (e) => {
             R.pressing = false;
             if (R.S.menu && !e.target.closest('.split')) { R.S.menu = ''; _rsDecide(); }
-            if (R.S.cmtMenu && !e.target.closest('.csplit')) { R.S.cmtMenu = false; _rsRender({ force: true }); }
+            if (R.S.cmtMenu && !e.target.closest('.csplit')) _rsCmtMenu(false);
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
         });
@@ -3052,6 +3052,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const vw = k === 'caption' ? _rsShown(m)._vw : null;
         return R.mode !== 'kasper' && _rsActive(m) && x.st === 'wait' && !_rsWriting(x) && !S.editSaving[m.id + '|' + k] && !(vw && (!vw.onCard || vw.ownCaption));
     }
+    function _rsEditRowBtn(x, busy) {
+        return !busy && !R.l2 && _rsCanEdit(_rsCur(), x.key) ? '<button class="b-ask b-ask-cl b-edr" type="button" id="editBtn" data-edit="' + x.key + '">' + RI.pen + 'Edit the ' + _rsLname(x.key) + '</button>' : '';
+    }
     function _rsEditText(m, k) { return k === 'title' ? m.ytitle : _rsShown(m).caption; }
     function _rsCard(m) {
         const S = R.S, k = S.step, tc = _rsQ('tcard');
@@ -3282,7 +3285,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return tabs + partOk;
             const chg = busy === 'chg';
             return tabs + partOk + '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>'
-                + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>';
+                + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>' + _rsEditRowBtn(x, busy);
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
            today's approve on the video part, with a line saying why it is there. A version passed on or out for a change
@@ -3325,7 +3328,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">Approving sends this ' + _re(n) + ' on to be posted. Need something fixed? Use Ask for a change.</span>' : '';
-        const edit = !busy && !R.l2 && _rsCanEdit(_rsCur(), x.key) ? '<button class="b-ask b-ask-cl b-edr" type="button" id="editBtn" data-edit="' + x.key + '">' + RI.pen + 'Edit the ' + _rsLname(x.key) + '</button>' : '';
+        const edit = _rsEditRowBtn(x, busy);
         return approve + '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(busy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change')) + '</button>'
             + edit + pass + left + apNote;
     }
@@ -3604,6 +3607,22 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const menu = open ? '<div class="apmenu cmenu" role="menu"><button role="menuitem" type="button" id="cmtBtn">' + RI.send + 'Send as a comment only</button></div>' : '';
         return '<div class="csplit' + (open ? ' open' : '') + '"><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + (k || pick ? '' : ' aria-describedby="clHint"') + (pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>'
             + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" title="Send as a comment only"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
+    }
+    function _rsCmtMenu(open) {
+        R.S.cmtMenu = !!open;
+        const sp = R.root && R.root.querySelector('.csplit'); if (!sp) return;
+        const arr = sp.querySelector('#cmtMenuBtn'), old = sp.querySelector('.cmenu');
+        if (old) old.remove();
+        sp.classList.toggle('open', !!open);
+        if (arr) arr.setAttribute('aria-expanded', String(!!open));
+        if (!open) return;
+        // The comment goes on the part on stage when the arrow was pressed, even if an answer moves the stage on meanwhile.
+        const stepAt = R.S.step;
+        const box = document.createElement('div');
+        box.className = 'apmenu cmenu'; box.setAttribute('role', 'menu');
+        box.innerHTML = '<button role="menuitem" type="button" id="cmtBtn">' + RI.send + 'Send as a comment only</button>';
+        box.querySelector('#cmtBtn').addEventListener('click', () => { R.S.cmtMenu = false; _rsSendNote(true, stepAt); });
+        sp.appendChild(box);
     }
     function _rsClientComposer(m, opts, ph, paused, typed, cpst) {
         const nt = R.S.note, k = nt.part, x = k ? m.parts.find(p => p.key === k) : null;
@@ -4003,7 +4022,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const rx = q('reX'); if (rx) rx.addEventListener('click', () => { S.note.re = null; _rsRender({ force: true }); _rsFocusTa(); });
         root.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { const S2 = R.S; S2.note.re = null; if (S2.note.part === b.dataset.pc) _rsClearChange(true, false); else { _rsClientSetPart(b.dataset.pc); _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); } }));
         const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => { R.S.cmtMenu = false; _rsSendNote(true); });
-        const mm = q('cmtMenuBtn'); if (mm) mm.addEventListener('click', (e) => { e.stopPropagation(); R.S.cmtMenu = !R.S.cmtMenu; _rsRender({ force: true }); const c = q('cmtBtn'); if (c) c.focus({ preventScroll: true }); });
+        // The arrow opens its menu in place (no redraw), so it works while a save holds the page's redraws.
+        const mm = q('cmtMenuBtn'); if (mm) mm.addEventListener('click', (e) => { e.stopPropagation(); _rsCmtMenu(!R.S.cmtMenu); const c = q('cmtBtn'); if (c) c.focus({ preventScroll: true }); });
         const sb = q('sendBtn'); if (sb) sb.addEventListener('click', () => _rsAskChange(q));
         root.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { _rsClientSetPart(b.dataset.ask); _rsSendNote(false); }));
         const px = q('clPickX'); if (px) px.addEventListener('click', () => _rsAskPickClose(true));
@@ -4572,7 +4592,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         t.focus({ preventScroll: true });
         const L = t.value.length; try { t.setSelectionRange(L, L); } catch (e) {}
     }
-    function _rsSendNote(asNote) {
+    function _rsSendNote(asNote, stepAt) {
         const S = R.S, t = String(S.note.text || '').trim();
         if (!t) { _rsFocusTa(); return; }
         const m = _rsCur();
@@ -4626,7 +4646,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc); return; }
         if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, needsClient: nc }); return; }
         // a plain note goes on the part it is about, else the part on stage (every note belongs to a part on a card)
-        const comp = (asNote && picked && m.parts.some(p => p.key === picked)) ? picked : reply || (m.parts.some(p => p.key === S.step) ? S.step : (m.parts[0] || { key: 'video' }).key);
+        const comp = (asNote && picked && m.parts.some(p => p.key === picked)) ? picked : reply || (stepAt && m.parts.some(p => p.key === stepAt) ? stepAt : m.parts.some(p => p.key === S.step) ? S.step : (m.parts[0] || { key: 'video' }).key);
         _rsSendNoteTo(m, comp, t, vis, comp === reply ? replyTo : '');
         _rsRender({ force: true });
     }

@@ -54,7 +54,7 @@ async function shots(browser, origin) {
         await g1.hover(); await g1.locator('[data-cp-reply]').click(); await sleep(150);
         await u.page.keyboard.type('Thanks, that works for us.'); await u.page.keyboard.press('Enter');
       } else {
-        await inS(u.page, '#ta').fill('Thanks, that works for us.'); await inS(u.page, '[data-pc="graphic"]').click(); await sleep(100); await inS(u.page, '[data-pc="graphic"]').click(); await inS(u.page, '#cmtBtn').click();
+        await inS(u.page, '#ta').fill('Thanks, that works for us.'); await inS(u.page, '[data-pc="graphic"]').click(); await sleep(100); await inS(u.page, '[data-pc="graphic"]').click(); await (async () => { const o = inS(u.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(u.page, '#cmtBtn').count())) await o.click(); return inS(u.page, '#cmtBtn').click(); })();
       }
       await sleep(1200);
       const repRow = inS(u.page, polish ? '.cpm' : '.bub').filter({ hasText: 'that works for us' }).last();
@@ -165,7 +165,7 @@ async function shots(browser, origin) {
       const box = await R(t.page, (r) => ({ val: (r.getElementById('ta') || {}).value || '', line: ((r.getElementById('reLine') || {}).innerText || '').replace(/\s+/g, ' ').trim() }));
       expect(/Kept for later/.test(box.val) && /^Replying to/.test(box.line), 'after a reload the words and their reply target come back (' + box.line + ')');
       const n0 = t.state.upserts.length;
-      await inS(t.page, '#cmtBtn').click();
+      await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })();
       let saved = null;
       for (let i = 0; i < 60 && !saved; i++) { await sleep(100); for (const u of t.state.upserts.slice(n0)) for (const col of ['video_tweaks', 'graphic_tweaks', 'caption_tweaks']) { const n = notes(u, col).find(x => /Kept for later/.test(x.body)); if (n) saved = { col, n }; } }
       expect(!!saved && saved.col === 'graphic_tweaks' && !saved.n.is_tweak, 'and it is saved as a comment on the thumbnail, not the part on stage (' + (saved ? saved.col : 'not saved') + ')');
@@ -177,7 +177,7 @@ async function shots(browser, origin) {
       const t = await openClient(browser, origin, { thread: false });
       for (const w of ['First thought on this one.', 'And a second one.']) {
         await inS(t.page, '#ta').fill(w);
-        await inS(t.page, '#cmtBtn').click();
+        await (async () => { const o = inS(t.page, '#cmtMenuBtn'); if (await o.count() && !(await inS(t.page, '#cmtBtn').count())) await o.click(); return inS(t.page, '#cmtBtn').click(); })();
         await sleep(900);
       }
       const g = await R(t.page, (r) => Array.from(r.querySelectorAll('#chat .cpm.me')).map(x => (x.classList.contains('cont') ? 'cont' : 'head') + ':' + (x.querySelector('.cpm-x') || {}).textContent));
