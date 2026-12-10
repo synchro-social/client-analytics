@@ -222,6 +222,26 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
   await page.waitForTimeout(1200);
   ok(!writes.some(w => w.body && w.body.operation === 'intake_create'), 'pressing again after a conflict still creates nothing (no loop into a refused append)');
 
+  // ---- Saved text for a batch whose description cannot be read: held, not dropped ----
+  await page.evaluate(() => { try { _calCloseNativePost(true); } catch (e) {} for (const k of Object.keys(localStorage)) if (/cal-create|linearIntake|nativeIntake|intake/i.test(k)) localStorage.removeItem(k); });
+  await open();
+  await choose('batch');
+  await page.waitForSelector('#calNativeDesc', { timeout: 10000 });
+  await page.click('#calNativeDesc');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' waiting');
+  descReadFails = true;
+  await open();
+  await choose('batch');
+  await page.waitForTimeout(1500);
+  writes.length = 0;
+  await page.click('#calNativePostCreate');
+  await page.waitForTimeout(1200);
+  ok(!writes.some(w => w.body && w.body.operation === 'intake_create'), 'saved text for a batch whose description could not load holds Create post');
+  ok(/saved text for it is waiting/.test(await page.textContent('#calNativePostError')), 'and says why');
+  ok(await page.evaluate(() => Object.keys(localStorage).some(k => /cal-create/.test(k) && /batch/.test(k))), 'and the saved text is still on this device');
+  descReadFails = false;
+
   // ---- Existing batch whose description cannot be read: Create post still works ----
   await page.evaluate(() => { try { _calCloseNativePost(true); } catch (e) {} for (const k of Object.keys(localStorage)) if (/cal-create|linearIntake|nativeIntake|intake/i.test(k)) localStorage.removeItem(k); });
   descReadFails = true;

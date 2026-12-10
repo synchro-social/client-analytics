@@ -1069,7 +1069,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
             _calNativeDraftClear(state);   // created: the names are no longer unsaved
-            _calNativeDescClearDraft(state, descTarget);   // and neither is the batch description
+            /* A new batch's description went with the posts. An existing batch's
+               draft is cleared only by its own confirmed save, never here. */
+            if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
             _calCloseNativePost(true);
             if (first && first.card_id) {
                 // Calendar retains its native focus handoff. The phone Samples

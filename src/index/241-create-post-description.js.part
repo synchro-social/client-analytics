@@ -549,7 +549,12 @@ import {
            one exception is text of this person's own, restored from an earlier
            visit: it waits for the load rather than being skipped. */
         if (target !== 'new' && entry.status !== 'ready') {
-            if (entry.restored && entry.draft.trim()) throw new Error('This batch’s description is still loading, and your saved text for it is waiting. Try again in a moment.');
+            const kept = state.clientSlug ? _svDraftRead(_calNativeDescDraftSurface(state), state.clientSlug, _calNativeDescDraftCard(target), 'description') : null;
+            if ((entry.restored && entry.draft.trim()) || (kept && _calNativeDescStripPlaceholders(kept.text).trim())) {
+                throw new Error(entry.status === 'error'
+                    ? 'This batch’s description could not be loaded, and your saved text for it is waiting. Press Try again under Batch description, then Create post.'
+                    : 'This batch’s description is still loading, and your saved text for it is waiting. Try again in a moment.');
+            }
             return { text: '', entry: null };
         }
         return { text: entry.draft.replace(/\s+$/, ''), entry };
