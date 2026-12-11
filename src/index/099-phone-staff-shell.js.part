@@ -13,7 +13,7 @@ import { wlState } from './066-core-workload-state.js';
         'tiktok-upload': { title: () => (document.getElementById('tkPlatInstagram')?.classList.contains('on') ? 'Post to Instagram' : 'Post to TikTok'), client: true },
         home: { title: () => 'Analytics', client: true },
         workload: { title: () => 'Workload', client: false },
-        production: { title: () => 'Production', client: false }
+        production: { title: () => 'SyncLinear', client: false }
     };
     const FPH_MQ = window.matchMedia('(max-width: 767px)');
     let _fphBar = null;
