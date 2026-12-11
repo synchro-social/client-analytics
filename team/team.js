@@ -65,7 +65,7 @@
       .then(function (j) {
         var v = document.getElementById('teamVideo');
         if (v && j.video) v.src = j.video;
-        pics.forEach(function (i) { var u = j.pictures && j.pictures[i.getAttribute('data-pic')]; if (u) i.src = u; });
+        pics.forEach(function (i) { var u = j.pictures && j.pictures[i.getAttribute('data-pic')]; if (u) i.src = u; });   // loading="lazy": fetched only near the screen
       }, function () {
         var v = document.getElementById('teamVideo');
         if (v) v.insertAdjacentHTML('afterend', '<p class="ctl">The video and pictures could not load right now. Reload the page to try again.</p>');
@@ -116,12 +116,12 @@
     var right = document.createElement('div'); right.className = 'bar-r';
     var time = document.createElement('span'); time.className = 'time';
     time.innerHTML = '<span class="cur">0:00</span><span class="dur"> / ' + fmt(known) + '</span>';
-    var speed = btn('ctl speed', 'Playback speed, 1x', '1x');
-    var back = btn('ctl back', 'Back 5 seconds', ICO.back);
-    var pp = btn('ctl pp', 'Play', ICO.play);
-    var fwd = btn('ctl fwd', 'Forward 5 seconds', ICO.fwd);
-    var vol = btn('ctl vol', 'Mute', ICO.sound);
-    var full = btn('ctl full', 'Full screen', ICO.full);
+    var speed = btn('vctl speed', 'Playback speed, 1x', '1x');
+    var back = btn('vctl back', 'Back 5 seconds', ICO.back);
+    var pp = btn('vctl pp', 'Play', ICO.play);
+    var fwd = btn('vctl fwd', 'Forward 5 seconds', ICO.fwd);
+    var vol = btn('vctl vol', 'Mute', ICO.sound);
+    var full = btn('vctl full', 'Full screen', ICO.full);
     left.append(time, speed); mid.append(back, pp, fwd); right.append(vol, full);
     bar.append(left, mid, right); ctrls.append(scrub, bar);
     box.append(shade, big, ctrls);
@@ -208,6 +208,9 @@
     root.appendChild(document.getElementById('teamPage').content.cloneNode(true));
     render();
     Array.prototype.forEach.call(document.querySelectorAll('[data-player]'), makePlayer);
+    // Pictures fade in once loaded (the a4 illustration is already there).
+    root.addEventListener('load', function (e) { if (e.target.tagName === 'IMG') e.target.classList.add('on'); }, true);
+    Array.prototype.forEach.call(document.querySelectorAll('.pic img'), function (i) { if (i.complete && i.naturalWidth) i.classList.add('on'); });
     loadMedia(identity);
     if (location.hash) { var d = document.querySelector(location.hash.replace(/[^#\w-]/g, '')); if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); } }
   }

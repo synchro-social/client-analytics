@@ -122,8 +122,19 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       await page.click('.player .big-play');
       await page.waitForFunction(() => !document.getElementById('teamVideo').paused, null, { timeout: 5000 }).catch(() => {});
       expect(await page.evaluate(() => !document.getElementById('teamVideo').paused), view.name + ': the big play button plays the video');
-      await page.click('.player .ctl.pp');
+      await page.click('.player .vctl.pp');
       expect(await page.evaluate(() => document.getElementById('teamVideo').paused), view.name + ': the bar button pauses it');
+      const lay = await page.evaluate(() => {
+        const v = document.getElementById('teamVideo').getBoundingClientRect(), bar = document.querySelector('.player .ctrls').getBoundingClientRect();
+        const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+        const row = ['.player .time', '.player .vctl.speed', '.player .vctl.pp', '.player .vctl.full'].map(s => mid(document.querySelector(s)));
+        const btns = [...document.querySelectorAll('#ex, #co')].map(b => b.getBoundingClientRect());
+        return { below: bar.top >= v.bottom - 1, spread: Math.max(...row) - Math.min(...row), sameLine: Math.abs(btns[0].top - btns[1].top) < 2 && btns[0].right <= btns[1].left, wide: btns.every(r => r.width > 60) };
+      });
+      expect(lay.below, view.name + ': the control bar sits under the picture, so it never covers the video captions');
+      expect(lay.spread <= 2, view.name + ': time, speed, play and full screen sit on one line (' + lay.spread.toFixed(1) + ' px apart)');
+      expect(lay.sameLine && lay.wide, view.name + ': "Open all chapters" and "Close all chapters" sit side by side at full width');
+      expect(await page.evaluate(() => [...document.querySelectorAll('.pic img')].every(i => i.loading === 'lazy')), view.name + ': every picture loads lazily');
       expect(await page.evaluate(() => !document.documentElement.innerHTML.includes('onboarding-720p.mp4') || document.getElementById('teamVideo').src.includes('token=')), view.name + ': the page holds no plain address of the video');
       await page.click('#ex');
       const imgs = page.locator('.pic img');
