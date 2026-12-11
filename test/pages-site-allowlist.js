@@ -193,6 +193,13 @@ async function main() {
     assert.match(deployJob, /github\.ref == 'refs\/heads\/main'/, 'the deploy job runs only from main');
     assert.match(deployJob, /needs\.build\.outputs\.source == 'workflow'/, 'the deploy job runs only once the Pages source is switched to Actions');
     ok('the workflow builds and checks on every pull request and deploys only from main, after the Pages source is switched');
+
+    // 7. A change to any published folder starts the GitLab site publish (team/ was missing on 2026-12-11,
+    //    so the first fix to /team merged without going live).
+    const ci = fs.readFileSync(path.join(ROOT, '.gitlab-ci.yml'), 'utf8');
+    const siteJob = ci.slice(ci.indexOf('\nsite-deploy:'), ci.indexOf('\nsite-deploy-manual:'));
+    for (const d of site.PUBLISHED_DIRS) assert.ok(siteJob.includes('- ' + d + '/**/*'), d + '/ is in the site-deploy changes list');
+    ok('every published folder is in the GitLab site-deploy changes list');
   } finally {
     if (repoServer) repoServer.close();
     if (siteServer) siteServer.close();
