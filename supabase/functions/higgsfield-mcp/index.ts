@@ -46,6 +46,7 @@ import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, han
 import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
+import { pendingRecapNote } from "./recap.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
@@ -1272,8 +1273,29 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   const text = await runTool(name, rawArgs, member, advisorOk, passOf);
   // One activity line in the client's vault, after the answer is ready and in the background: it never delays or breaks the call.
   try { background(logClientActivity(name, rawArgs, member, passOf)); } catch { /* logging must never break a call */ }
-  if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return text;
-  return text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
+  // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
+  // A reply that is JSON text (the kit, board and tool actions) is never prefixed, so a bot can still read it; the note waits for the next reply.
+  const recap = /^\s*[\[{]/.test(text) ? "" : await recapReminder(name, rawArgs, member);
+  if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + text;
+  return recap + text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
+}
+
+// The person's own activity rows from today (UTC): client work with no recap saved after it makes the next reply about that
+// client open with RECAP STILL MISSING. On the team link the rows are the named person's ("who"); without a name nobody is nagged.
+async function recapReminder(name: string, rawArgs: JsonMap, member: string): Promise<string> {
+  try {
+    const target = activityTarget(name, rawArgs);
+    if (!target) return "";
+    const person = isTeamLink(member) ? cleanWho(rawArgs?.who) : member;
+    if (!person) return "";
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    let q = db().from("hf_activity").select("tool,summary,ok,client,created_at").eq("member_name", member).gte("created_at", since.toISOString());
+    if (isTeamLink(member)) q = q.ilike("who", person);
+    const { data } = await q.order("created_at", { ascending: false }).limit(1000);
+    return pendingRecapNote([...(data || [])].reverse(), target.client);
+  } catch (_e) {
+    return "";
+  }
 }
 
 async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk: () => Promise<boolean> = async () => false, passOf: () => Promise<string | null> = async () => null): Promise<string> {
