@@ -10,6 +10,7 @@
  *   - a stored key the server refuses also goes to SyncView's sign-in;
  *   - someone signed in to SyncView (the app's stored key, accepted by the server) goes straight in:
  *     the chapters, the menu and the screenshots;
+ *   - the video sits in SyncView's client review player (big round play, slim bar) and plays and pauses;
  *   - the onboarding video and the app screenshots are asked of team-media only after the key is accepted,
  *     with that key, and load from the signed links it returns (answered here locally); none of them is in
  *     the site or the repository;
@@ -34,6 +35,7 @@ const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
 (async () => {
+  const media = await import('../supabase/functions/team-media/logic.mjs');
   expect(site.PUBLISHED_DIRS.includes('team'), 'team/ is on the publish allow-list');
   const planned = site.plan().files;
   expect(['team/index.html', 'team/team.js', 'team/team.css', 'team/s/logo.png'].every(f => planned.includes(f)), 'the site build includes the page, its script and styles');
@@ -66,12 +68,14 @@ function expect(value, message) { if (!value) { failures.push(message); console.
         if (u === MEDIA) {
           const ok = req.headers()['x-syncview-key'] === GOOD_KEY;
           mediaAsks.push(ok);
-          const asked = (JSON.parse(req.postData() || '{}').pictures || []);
+          const asked = media.picturePaths(JSON.parse(req.postData() || '{}').pictures);   // the function's own rule
           const pictures = {};
           for (const p of asked) pictures[p] = SIGN_BASE + p + '?token=test';
           return route.fulfill({ status: ok ? 200 : 401, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, video: SIGNED, pictures } : { ok: false }) });
         }
-        if (u === SIGNED) return route.fulfill({ status: 200, contentType: 'video/webm', body: CLIP });
+        if (u === SIGNED) return process.env.TEAM_PAGE_VIDEO   // TEAM_PAGE_VIDEO=<mp4> shows the real video (for MR pictures only)
+          ? route.fulfill({ status: 200, contentType: 'video/mp4', body: fs.readFileSync(process.env.TEAM_PAGE_VIDEO) })
+          : route.fulfill({ status: 200, contentType: 'video/webm', body: CLIP });
         if (u.startsWith(SIGN_BASE) && /\.jpg\?token=test$/.test(u)) {
           // TEAM_PAGE_PICTURES=<folder with v3/ and v4/> shows the real screenshots (for MR pictures only).
           const real = process.env.TEAM_PAGE_PICTURES && path.join(process.env.TEAM_PAGE_PICTURES, u.slice(SIGN_BASE.length).replace(/\?.*$/, ''));
@@ -114,12 +118,20 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       await page.waitForFunction(() => { const v = document.getElementById('teamVideo'); return v && v.src && v.readyState >= 1; }, null, { timeout: 10000 }).catch(() => {});
       expect(await page.evaluate(s => document.getElementById('teamVideo').src === s, SIGNED), view.name + ': the video plays from the signed link');
       expect(mediaAsks.length > 0 && mediaAsks.every(Boolean), view.name + ': the video link is asked for with the accepted key');
+      expect(await page.locator('.player .big-play').count() === 1 && await page.locator('.player .ctrls .scrub').count() === 1 && await page.evaluate(() => !document.getElementById('teamVideo').hasAttribute('controls')), view.name + ': the video uses the SyncView review player (big play button, slim bar), not the browser one');
+      await page.click('.player .big-play');
+      await page.waitForFunction(() => !document.getElementById('teamVideo').paused, null, { timeout: 5000 }).catch(() => {});
+      expect(await page.evaluate(() => !document.getElementById('teamVideo').paused), view.name + ': the big play button plays the video');
+      await page.click('.player .ctl.pp');
+      expect(await page.evaluate(() => document.getElementById('teamVideo').paused), view.name + ': the bar button pauses it');
       expect(await page.evaluate(() => !document.documentElement.innerHTML.includes('onboarding-720p.mp4') || document.getElementById('teamVideo').src.includes('token=')), view.name + ': the page holds no plain address of the video');
       await page.click('#ex');
       const imgs = page.locator('.pic img');
       const n = await imgs.count();
       expect(n > 20, view.name + ': the screenshots are drawn (' + n + ')');
       expect(await page.evaluate(b => [...document.querySelectorAll('.pic img[data-pic]')].every(i => i.src.startsWith(b)), SIGN_BASE), view.name + ': every app screenshot comes from a signed link');
+      const missing = await page.evaluate(() => [...document.querySelectorAll('.pic img[data-pic]')].filter(i => !i.src).map(i => i.getAttribute('data-pic')));
+      expect(missing.length === 0, view.name + ': the function signs every picture the page asks for' + (missing.length ? ' (missing ' + missing.join(', ') + ')' : ''));
       for (let i = 0; i < n; i++) await imgs.nth(i).scrollIntoViewIfNeeded();
       await page.waitForFunction(() => [...document.querySelectorAll('.pic img')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }).catch(() => {});
       expect(await page.evaluate(() => [...document.querySelectorAll('.pic img')].every(i => i.naturalWidth > 0)), view.name + ': every screenshot loads');
@@ -127,8 +139,12 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       if (SHOTS) {
         fs.mkdirSync(SHOTS, { recursive: true });
         await page.click('#co');
-        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.evaluate(() => { const v = document.getElementById('teamVideo'); v.currentTime = 3; v.closest('.player').classList.remove('started'); window.scrollTo(0, 0); });
+        await page.waitForTimeout(600);
         await page.screenshot({ path: path.join(SHOTS, `team-${view.name}-top.png`) });
+        await page.evaluate(() => { const d = document.getElementById('c2'); d.open = true; d.scrollIntoView(); });
+        await page.waitForTimeout(600);
+        await page.screenshot({ path: path.join(SHOTS, `team-${view.name}-talking-to-clients.png`) });
         await page.evaluate(() => { const d = document.getElementById('c4'); d.open = true; d.scrollIntoView(); });
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(SHOTS, `team-${view.name}-chapter.png`) });
