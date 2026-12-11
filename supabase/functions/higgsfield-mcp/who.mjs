@@ -7,6 +7,8 @@
 // the activity log names the person. Personal links ignore "who" and keep
 // their own name.
 
+import { RECAP_MARK, isRecapSave } from "./recap.mjs";
+
 export const TEAM_NAME = "Team";
 
 // What Claude shows for this connector, and its icon (the real favicon of the
@@ -157,6 +159,12 @@ export function fallbackSummary(tool, action, a, inner, client) {
   return parts.join(" ");
 }
 
+// A vault_save of a recap (context, sessions/...) ends its summary with the mark, kept inside the 200 characters, so the
+// recap reminder (recap.mjs) can tell it from any other save.
+function withRecapMark(summary, isRecap) {
+  return isRecap ? `${summary.slice(0, SUMMARY_MAX - RECAP_MARK.length - 1).trim()} ${RECAP_MARK}` : summary;
+}
+
 // The row for one tool call. "who" is kept only on the team link; personal
 // links already carry the person's name in member_name.
 export function activityRow({ member, tool, args, ok, error }) {
@@ -166,7 +174,7 @@ export function activityRow({ member, tool, args, ok, error }) {
   const inner = tool === "studio_action" && a.args && typeof a.args === "object" && !Array.isArray(a.args) ? a.args : {};
   const action = tool === "studio_action" ? cleanLine(typeof a.action === "string" ? a.action : "", 40).toLowerCase().replace(/[\s-]+/g, "_") : "";
   const said = cleanSummary(a.summary);
-  const client = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || null;
+  const client = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || cleanLine(inner.client_slug, 120) || null;
   const guessed = said || !args || typeof args !== "object" || Array.isArray(args) ? "" : fallbackSummary(tool, action, a, inner, client);
   return {
     member_name: cleanLine(String(member ?? ""), 80),
@@ -174,7 +182,7 @@ export function activityRow({ member, tool, args, ok, error }) {
     tool: cleanLine(String(tool ?? ""), 60),
     client,
     summary: tool === "studio_action"
-      ? cleanSummary(`[${action || "no action"}] ${said || [frameDetail(action, inner), guessed].filter(Boolean).join(", ")}`)
+      ? withRecapMark(cleanSummary(`[${action || "no action"}] ${said || [frameDetail(action, inner), guessed].filter(Boolean).join(", ")}`), isRecapSave(action, inner))
       : (said || guessed || null),
     ok: ok === true,
     error: ok === true ? null : (cleanLine(String(error ?? ""), ERROR_MAX) || "error"),
@@ -201,7 +209,8 @@ export const FAILURE_OPENINGS = [
 const LINE_TOOLS = new Set(["check_job", "check_video", "check_jobs", "wait_for_job", "run_recipe"]);
 
 export function outcomeOf(tool, text) {
-  const body = typeof text === "string" ? text : "";
+  // A reminder paragraph put in front of the answer (RECAP STILL MISSING, SAVE STILL MISSING) must not hide a refusal under it.
+  const body = (typeof text === "string" ? text : "").replace(/^(?:(?:RECAP|SAVE) STILL MISSING[^\n]*\n\n)+/, "");
   const lines = LINE_TOOLS.has(tool) ? body.split("\n") : [body.split("\n")[0]];
   for (const raw of lines) {
     const line = raw.replace(/^\s*\d+\.\s*(\[[^\]]*\]\s*)?/, "").trim();

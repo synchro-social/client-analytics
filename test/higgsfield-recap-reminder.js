@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Client memory, ask 4: the recap reminder (recap.mjs). Client work today with no recap saved under context/sessions/ after
+// it makes the next reply about that client open with RECAP STILL MISSING. Offline, fictional data.
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp');
+
+(async () => {
+  const rc = await import(path.join(dir, 'recap.mjs'));
+  const who = await import(path.join(dir, 'who.mjs'));
+  const row = (tool, args, ok = true) => who.activityRow({ member: 'Pat', tool, args, ok });
+  const sa = (action, inner, summary) => row('studio_action', { action, args: inner, summary });
+  const C = 'Fixture Co';
+
+  // A recap save is marked, whatever else is in the summary; any other save is not.
+  const recap = sa('vault_save', { client: 'fixture-co', area: 'context', name: 'sessions/2026-12-11-pat-test.md', text: 'x' }, 'saved the recap');
+  assert.strictEqual(recap.summary, '[vault_save] saved the recap (recap)');
+  assert.ok(rc.isRecapRow(recap));
+  const long = sa('vault_save', { client: 'fixture-co', area: 'context', name: 'sessions/a.md' }, 'x'.repeat(300));
+  assert.ok(long.summary.length <= 200 && long.summary.endsWith('(recap)') && rc.isRecapRow(long), 'the mark survives the 200 character cap');
+  for (const inner of [{ area: 'context', name: 'notes.md' }, { area: 'smm', name: 'sessions/a.md' }, { area: 'context', name: 'activity/activity-log-2026-12.md' }, { area: 'context', name: 'my-sessions/a.md' }]) {
+    const r = sa('vault_save', { client: 'fixture-co', ...inner }, 'saved');
+    assert.ok(!r.summary.endsWith('(recap)') && !rc.isRecapRow(r), 'not a recap: ' + JSON.stringify(inner));
+  }
+  // The caller cannot fake the mark in a different action or with a failed save.
+  assert.ok(!rc.isRecapRow(sa('vault_read', { client: 'x', area: 'context', name: 'sessions/a.md' }, 'read (recap)')), 'only vault_save counts');
+  assert.ok(!rc.isRecapRow(row('studio_action', { action: 'vault_save', args: { client: 'x', area: 'context', name: 'sessions/a.md' } }, false)), 'a refused recap is not a recap');
+
+  // What counts as work.
+  const work = [
+    row('brain_change', { client: C }), row('studio_profile_save', { client: C }),
+    sa('review_notes', { client: C }, 'tweaks'), sa('graphic_kit_save', { client_slug: 'fixture-co' }, 's'), sa('pizarra_save', { client_slug: 'fixture-co' }, 's'),
+    sa('tool_save', { client: C }, 's'), sa('frame_upload', { client: C }, 's'), sa('frame_finish', { client: C }, 's'), sa('frame_plan', { client: C }, 's'),
+    sa('vault_save', { client: C, area: 'context', name: 'notes.md' }, 's'),
+  ];
+  for (const w of work) assert.ok(rc.isWorkRow(w), 'work: ' + w.tool + ' ' + w.summary);
+  for (const n of [row('client_brain', { client: C }), row('feedback_notes', { client: C }), sa('vault_read', { client: C }, 's'), sa('graphic_kit', { client: C }, 's'), sa('tool_list', {}, 's'), recap, row('brain_change', { client: C }, false)]) {
+    assert.ok(!rc.isWorkRow(n), 'not work: ' + n.tool + ' ' + n.summary);
+  }
+  assert.strictEqual(work[3].client, 'fixture-co', 'a kit save by slug is attributed to that client');
+
+  // The reminder: exact text, only while work has no recap after it, per client.
+  const text = (c) => `RECAP STILL MISSING for ${c}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts), then tell the person in one line.\n\n`;
+  assert.strictEqual(rc.pendingRecapNote([work[0]], C), text(C));
+  assert.strictEqual(rc.pendingRecapNote([], C), '');
+  assert.strictEqual(rc.pendingRecapNote([row('client_brain', { client: C })], C), '', 'reading is not work');
+  assert.strictEqual(rc.pendingRecapNote([work[0], recap], C), '', 'a recap after the work clears it');
+  assert.strictEqual(rc.pendingRecapNote([recap, work[0]], C), text(C), 'work after the recap brings it back');
+  assert.strictEqual(rc.pendingRecapNote([work[0], recap, work[2]], C), text(C), 'new work after a recap needs a new recap');
+  assert.strictEqual(rc.pendingRecapNote([work[0]], 'Other Client'), '', 'another client is not nagged');
+  assert.strictEqual(rc.pendingRecapNote([row('brain_change', { client: 'Other Client' }), recap], C), '', 'a recap for a different client clears nothing');
+  assert.strictEqual(rc.pendingRecapNote([row('brain_change', { client: 'Other Client' }), row('studio_action', { action: 'vault_save', args: { client: 'other-client', area: 'context', name: 'sessions/a.md' } })], 'Other Client'), '', 'recap by slug matches the name spelled out');
+  // A refused recap does not clear it.
+  const refused = row('studio_action', { action: 'vault_save', args: { client: C, area: 'context', name: 'sessions/a.md' } }, false);
+  assert.strictEqual(rc.pendingRecapNote([work[0], refused], C), text(C));
+  assert.strictEqual(rc.pendingRecapNote([{ tool: 'brain_change', ok: true, client: C }], undefined), '');
+  assert.strictEqual(rc.pendingRecapNote(null, C), '');
+
+  // The reminder paragraph never hides a refusal from the activity log.
+  assert.strictEqual(who.outcomeOf('studio_action', text(C) + 'Refused: nope').ok, false);
+  assert.strictEqual(who.outcomeOf('studio_action', text(C) + 'All fine').ok, true);
+
+  // Wiring in index.ts: after the answer, JSON replies are left alone, quiet on any failure, no new tool, nothing new imported twice.
+  const src = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
+  assert.ok(/import \{ pendingRecapNote \} from "\.\/recap\.mjs";/.test(src));
+  assert.ok(/const recap = \/\^\\s\*\[\\\[\{\]\/\.test\(text\) \? "" : await recapReminder\(name, rawArgs, member\);/.test(src), 'JSON replies are never prefixed');
+  const fn = src.slice(src.indexOf('async function recapReminder'));
+  assert.ok(/ilike\("who", person\)/.test(fn.slice(0, 1200)) && /catch \(_e\) \{\n    return "";/.test(fn.slice(0, 1500)), 'team link rows are the named person\'s; failures are quiet');
+  assert.ok(!/name: "recap/.test(src), 'no new tool');
+  const seen = new Map();
+  for (const m of src.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from/gm)) for (const part of m[1].split(',')) { const n = part.trim().split(/\s+as\s+/).pop().trim(); if (n) seen.set(n, (seen.get(n) || 0) + 1); }
+  assert.deepStrictEqual([...seen].filter(([, c]) => c > 1).map(([n]) => n), [], 'index.ts imports a name twice (the connector would not boot)');
+
+  console.log('higgsfield-recap-reminder: ok');
+})().catch((e) => { console.error(e); process.exit(1); });
