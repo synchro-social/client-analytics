@@ -35,11 +35,11 @@ export function authorFor(member, who) {
 }
 
 export const TEAM_START_NOTE =
-  'This is the shared team link, so at the start of this conversation ask the person for their first name once (say it is only so the activity log shows who did what), remember it, and pass it as "who" on every tool call, together with "summary". brain_change and studio_profile_save refuse to save without it.';
+  'This is the shared team link, so at the start of this conversation ask the person for their first name once (say it is only so the activity log shows who did what), remember it, and pass it as "who" on every tool call, together with "summary". brain_change and studio_profile_save refuse to save without it. So does every other call that changes something about a client (feedback notes, kits, uploads, vault saves, review decisions, trial reel logs); reading stays free.';
 
 // On the team link, the tools that save to a client's brain need a person's
 // name, or the save is signed only "Team". Every other tool works without it.
-export const WHO_REQUIRED_TOOLS = new Set(["brain_change", "studio_profile_save"]);
+export const WHO_REQUIRED_TOOLS = new Set(["brain_change", "studio_profile_save", "feedback_note"]);
 export const WHO_REQUIRED_REPLY =
   "Tell me your first name first, so the team knows who saved this. Then I'll save it. (Nothing was saved: on the shared team link, pass the person's first name as \"who\" and call this again.)";
 
@@ -57,10 +57,33 @@ export function teamTools(tools, member) {
 // links never need "who": they already name the person.
 // studio_action is one tool for many actions; its saving action tool_save needs
 // the name too (args is the tool's arguments, so the action can be read).
-export const WHO_REQUIRED_ACTIONS = new Set(["tool_save", "tool_undo", "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_upload", "pizarra_image"]);
+// Every studio_action action that changes something about a client (client memory, 11 Dec 2026). Reads stay free:
+// frame_plan, vault_everything, vault_list, vault_read, vault_download_link, vault_usage, graphic_kit and the history actions.
+// The pizarra reads are listed too (they were before). test/higgsfield-team-who-required.js walks ACTION_NAMES, so a new
+// saving or uploading action that is not listed here fails the test.
+export const WHO_REQUIRED_ACTIONS = new Set([
+  "tool_save", "tool_undo", "graphic_kit_save", "graphic_kit_undo", "guide_save",
+  "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_upload", "pizarra_image",
+  "review_decide",
+  "frame_comment", "frame_upload_test", "frame_upload", "frame_version", "frame_finish",
+  "vault_save", "vault_upload_link", "vault_link_videos", "vault_delete",
+]);
+// trial_reels is one action with steps: log and update change a client's rows, guide and list only read.
+const WHO_REQUIRED_STEPS = { trial_reels: new Set(["log", "update"]) };
+function innerArgs(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.trim().startsWith("{")) { try { const v = JSON.parse(raw); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch { /* none */ } }
+  return {};
+}
 export function whoRefusal(member, tool, who, args) {
   const action = tool === "studio_action" && args && typeof args.action === "string" ? args.action.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
-  if (!isTeamLink(member) || !(WHO_REQUIRED_TOOLS.has(tool) || WHO_REQUIRED_ACTIONS.has(action))) return "";
+  if (!isTeamLink(member)) return "";
+  let needs = WHO_REQUIRED_TOOLS.has(tool) || WHO_REQUIRED_ACTIONS.has(action);
+  if (!needs && WHO_REQUIRED_STEPS[action]) {
+    const step = String(innerArgs(args.args).step || "").trim().toLowerCase();
+    needs = WHO_REQUIRED_STEPS[action].has(step);
+  }
+  if (!needs) return "";
   // A name needs at least one letter: "-" or "." is not a person.
   return /\p{L}/u.test(cleanWho(who)) ? "" : WHO_REQUIRED_REPLY;
 }
@@ -98,6 +121,42 @@ function frameDetail(action, inner) {
   return bits.join(", ");
 }
 
+// When the caller gave no summary, a fixed-words one built from the tool and its SAFE arguments only: the action,
+// the client, video numbers and a file name. Never free text, links or money: a value that is not a plain number or a
+// plain file name is left out.
+function videoNumbers(a, inner) {
+  const raw = [inner.videos, inner.video, inner.video_number, a.videos, a.video].flat().filter((v) => v != null);
+  const out = [];
+  for (const v of raw.flatMap((x) => (typeof x === "string" ? x.split(/[,;]/) : [x]))) {
+    const m = /^\s*(?:video\s*)?(\d{1,4})\s*$/i.exec(String(v));
+    if (m && !out.includes(m[1])) out.push(m[1]);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+function fileName(a, inner) {
+  for (const v of [inner.name, inner.file, inner.filename, typeof inner.path === "string" ? inner.path : null, a.name, a.file]) {
+    if (typeof v !== "string") continue;
+    if (/[:?#&=@$%]/.test(v)) continue; // a link, a query or an amount: never a file name
+    const t = v.trim().split("/").pop().trim();
+    // Letters, digits, dots, dashes, underscores, spaces and brackets only: a link, a path or an amount never passes.
+    // Either a real file name (ends in a short extension) or a tool style name (no spaces); a sentence never passes.
+    if (t && t.length <= 60 && /^[\w.() -]+$/.test(t) && /[A-Za-z]/.test(t) && (/\.[A-Za-z0-9]{1,6}$/.test(t) || /^[a-z0-9][a-z0-9._-]*$/.test(t))) return t;
+  }
+  return "";
+}
+export function fallbackSummary(tool, action, a, inner, client) {
+  const parts = [];
+  // studio_action's summary already opens with [action], so only the other tools name themselves here.
+  if (tool !== "studio_action") parts.push(`used ${cleanLine(String(tool || ""), 60).replace(/[^a-z0-9_]/gi, "")}`.trim());
+  if (client) parts.push(`for ${client}`);
+  const vids = videoNumbers(a, inner);
+  if (vids.length) parts.push(`video${vids.length > 1 ? "s" : ""} ${vids.join(", ")}`);
+  const file = fileName(a, inner);
+  if (file) parts.push(`file ${file}`);
+  return parts.join(" ");
+}
+
 // The row for one tool call. "who" is kept only on the team link; personal
 // links already carry the person's name in member_name.
 export function activityRow({ member, tool, args, ok, error }) {
@@ -107,12 +166,16 @@ export function activityRow({ member, tool, args, ok, error }) {
   const inner = tool === "studio_action" && a.args && typeof a.args === "object" && !Array.isArray(a.args) ? a.args : {};
   const action = tool === "studio_action" ? cleanLine(typeof a.action === "string" ? a.action : "", 40).toLowerCase().replace(/[\s-]+/g, "_") : "";
   const said = cleanSummary(a.summary);
+  const client = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || null;
+  const guessed = said || !args || typeof args !== "object" || Array.isArray(args) ? "" : fallbackSummary(tool, action, a, inner, client);
   return {
     member_name: cleanLine(String(member ?? ""), 80),
     who: isTeamLink(member) ? (cleanWho(a.who) || null) : null,
     tool: cleanLine(String(tool ?? ""), 60),
-    client: cleanLine(a.client, 120) || cleanLine(inner.client, 120) || null,
-    summary: tool === "studio_action" ? cleanSummary(`[${action || "no action"}] ${said || frameDetail(action, inner)}`) : (said || null),
+    client,
+    summary: tool === "studio_action"
+      ? cleanSummary(`[${action || "no action"}] ${said || [frameDetail(action, inner), guessed].filter(Boolean).join(", ")}`)
+      : (said || guessed || null),
     ok: ok === true,
     error: ok === true ? null : (cleanLine(String(error ?? ""), ERROR_MAX) || "error"),
   };
