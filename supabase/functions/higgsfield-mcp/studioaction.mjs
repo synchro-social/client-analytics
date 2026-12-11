@@ -11,7 +11,7 @@
 // parts, so a unit test can run it; index.ts passes in each action's deps.
 
 import { videoCards } from "./videocards.mjs";
-import { toolGet, toolList, toolSave } from "./sharedtools.mjs";
+import { toolGet, toolHistory, toolList, toolSave, toolUndo } from "./sharedtools.mjs";
 import { guideHistory, guideSave } from "./guidesave.mjs";
 import { checkinDecline, checkinInstall, checkinReport, checkinRun } from "./checkins.mjs";
 import { trialReels } from "./trialreels.mjs";
@@ -161,7 +161,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => guideHistory(deps.guides(), args),
   },
   tool_save: {
-    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
+    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version, and the old one is kept (see tool_history). Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
     args: {
       name: "short lowercase name, e.g. kit-<client> (required)",
       what: "one line saying what it is (required)",
@@ -170,6 +170,16 @@ export const STUDIO_ACTIONS = {
       bundle: "the tool's text, up to 20,000 characters (required)",
     },
     run: (deps, args) => toolSave(deps.tools(), args),
+  },
+  tool_history: {
+    does: "List the saved versions of a shared tool or client kit: version number, when, who, size, newest (live) first. Every save is kept. Read only.",
+    args: { name: "the tool's name from tool_list (required)", limit: "how many versions to show, up to 100 (optional, default 20)" },
+    run: (deps, args) => toolHistory(deps.tools(), args),
+  },
+  tool_undo: {
+    does: "Bring an old version of your shared tool or client kit back: it is saved again as the newest version and nothing is deleted. On the shared team link, pass who (first name) or nothing is changed.",
+    args: { name: "the tool's name (required)", to_version: "the version number to bring back, from tool_history (required)" },
+    run: (deps, args) => toolUndo(deps.tools(), args),
   },
   tool_list: {
     does: "List the shared tools and client kits: name, what it is, when to use it, client, who made it, status, when. Read only.",

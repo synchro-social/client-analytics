@@ -1875,6 +1875,8 @@ function guideSaveDeps() {
 
 function sharedToolDeps(author: string) {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
+  const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
+  const chk = (what: string, e: { code?: string; message?: string } | null) => { if (gone(e)) throw { missing: true }; if (e) throw fail(what, e); };
   return {
     author,
     get: async (name: string) => {
@@ -1896,6 +1898,25 @@ function sharedToolDeps(author: string) {
       const { data, error } = await q.order("updated_at", { ascending: false }).limit(1000);
       if (error) throw fail("read the shared tools", error);
       return data || [];
+    },
+    // Version history (hf_tool_versions). A missing table throws { missing: true }, so saves still work without it.
+    latestVersion: async (name: string) => {
+      const { data, error } = await db().from("hf_tool_versions").select("version").eq("name", name).order("version", { ascending: false }).limit(1);
+      chk("read the tool versions", error); return (data && data[0]) || null;
+    },
+    insertVersion: async (row: JsonMap) => {
+      const { error } = await db().from("hf_tool_versions").insert(row);
+      if (error && (error as { code?: string }).code === "23505") return { conflict: true };
+      chk("save the tool version", error); return { ok: true };
+    },
+    versions: async (name: string, limit: number) => {
+      const { data, error } = await db().from("hf_tool_versions").select("version,made_by,note,created_at,bundle").eq("name", name).order("version", { ascending: false }).limit(limit);
+      chk("read the tool versions", error);
+      return (data || []).map((r: JsonMap) => ({ version: r.version, made_by: r.made_by, note: r.note, created_at: r.created_at, size: String(r.bundle || "").length }));
+    },
+    version: async (name: string, n: number) => {
+      const { data, error } = await db().from("hf_tool_versions").select("version,what,use,client,bundle,made_by,note,created_at").eq("name", name).eq("version", n).maybeSingle();
+      chk("read the tool version", error); return data;
     },
   };
 }
