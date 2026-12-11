@@ -32,13 +32,20 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(vl.activityLine(T0, '', { tool: 'studio_action', action: 'review_notes' }), '- 2026-12-10 00:05 UTC | someone | studio_action review_notes | ran review_notes');
   assert.strictEqual(vl.activityLine(T0, 'Pat | x\nInjected', { tool: 'brain_change', action: '' }).split('\n').length, 1, 'one line only');
 
-  // Appending keeps the header and the last MAX_LINES lines.
+  // One file per month, named by the UTC month; the name starts with "activity-log" so the vault does not version every line.
+  assert.strictEqual(vl.activityFileName(T0), 'activity/activity-log-2026-12.md');
+  assert.strictEqual(vl.activityFileName(Date.UTC(2027, 0, 1, 0, 0, 0)), 'activity/activity-log-2027-01.md');
+  assert.strictEqual(vl.activityFileName(Date.UTC(2026, 11, 31, 23, 59, 59)), 'activity/activity-log-2026-12.md');
+  assert.ok(/^activity\/activity-log/.test(vl.activityFileName(T0)));
+
+  // Appending never trims: every earlier line stays, however many there are.
   let text = '';
-  for (let i = 0; i < vl.MAX_LINES + 20; i++) text = vl.appendLine(text, `- line ${i}`);
+  for (let i = 0; i < 400; i++) text = vl.appendLine(text, `- line ${i}`, T0);
   const kept = text.split('\n').filter((l) => l.startsWith('- '));
-  assert.strictEqual(kept.length, vl.MAX_LINES);
-  assert.strictEqual(kept[kept.length - 1], `- line ${vl.MAX_LINES + 19}`);
-  assert.ok(text.startsWith('# Activity log'));
+  assert.strictEqual(kept.length, 400, 'nothing is trimmed');
+  assert.strictEqual(kept[0], '- line 0');
+  assert.strictEqual(kept[kept.length - 1], '- line 399');
+  assert.ok(text.startsWith('# Activity log 2026-12\n') && /Nothing is ever trimmed/.test(text) && !/last \d+ lines/.test(text));
 
   // End to end through vault.mjs with a fake client-vault: first call creates the file, second appends.
   const store = new Map();
@@ -62,8 +69,8 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   };
   assert.strictEqual(await vl.logActivity(mk(), 'client_brain', { client: 'Some Client' }), 'logged');
   assert.strictEqual(await vl.logActivity(mk(), 'studio_action', { action: 'review_notes', args: { client: 'Some Client' } }), 'logged');
-  const file = store.get('clients/some-slug/context/activity-log.md');
-  assert.ok(file && file.startsWith('# Activity log'));
+  const file = store.get('clients/some-slug/context/activity/activity-log-2026-12.md');
+  assert.ok(file && file.startsWith('# Activity log 2026-12'));
   assert.deepStrictEqual(file.split('\n').filter((l) => l.startsWith('- ')), [
     '- 2026-12-10 00:05 UTC | Pat | client_brain | read the brain',
     '- 2026-12-10 00:05 UTC | Pat | studio_action review_notes | ran review_notes',
@@ -73,13 +80,13 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // A client slug given directly skips the lookup.
   assert.strictEqual(await vl.logActivity(mk({ resolve: async () => { throw new Error('should not look up'); } }), 'studio_action', { action: 'graphic_kit', args: { client_slug: 'other-slug' } }), 'logged');
-  assert.ok(store.has('clients/other-slug/context/activity-log.md'));
+  assert.ok(store.has('clients/other-slug/context/activity/activity-log-2026-12.md'));
 
   // Quiet failures: never throws, never overwrites a file it could not read.
   assert.strictEqual(await vl.logActivity(mk({ enabled: false }), 'client_brain', { client: 'Some Client' }), 'off');
   assert.strictEqual(await vl.logActivity(mk(), 'client_brain', { client: 'Unknown' }), 'no client');
   assert.strictEqual(await vl.logActivity(mk({ resolve: async () => { throw new Error('db down'); } }), 'client_brain', { client: 'x' }), 'failed');
-  const before = store.get('clients/some-slug/context/activity-log.md');
+  const before = store.get('clients/some-slug/context/activity/activity-log-2026-12.md');
   const broken = { pass: async () => 'p', who: 'Pat', url: 'u', fetch: async () => { throw new Error('network'); }, timeout: () => undefined };
   assert.strictEqual(await vl.logActivity(mk({ vault: (a, x) => vt.vault(broken, a, x) }), 'client_brain', { client: 'Some Client' }), 'unreadable');
   const odd = { ok: true, status: 200, text: async () => 'not json at all' };
@@ -87,9 +94,21 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(await vl.logActivity(mk({ vault: (a, x) => vt.vault(oddDeps, a, x) }), 'client_brain', { client: 'Some Client' }), 'unreadable');
   const noPass = { ...broken, pass: async () => null };
   assert.strictEqual(await vl.logActivity(mk({ vault: (a, x) => vt.vault(noPass, a, x) }), 'client_brain', { client: 'Some Client' }), 'unreadable');
-  assert.strictEqual(store.get('clients/some-slug/context/activity-log.md'), before, 'an unreadable file is never overwritten');
+  assert.strictEqual(store.get('clients/some-slug/context/activity/activity-log-2026-12.md'), before, 'an unreadable file is never overwritten');
   const refuse = { ...broken, fetch: async (u, init) => (JSON.parse(init.body).action === 'read_text' ? { ok: true, status: 200, text: async () => JSON.stringify({ path: 'p', text: '' }) } : { ok: false, status: 500, text: async () => 'boom' }) };
   assert.strictEqual(await vl.logActivity(mk({ vault: (a, x) => vt.vault(refuse, a, x) }), 'client_brain', { client: 'Some Client' }), 'not saved');
+
+  // The old single file is left exactly as it was; a new month starts a new file and the old month is not touched.
+  store.set('clients/some-slug/context/activity-log.md', '# Activity log\n- old line\n');
+  assert.strictEqual(await vl.logActivity(mk(), 'client_brain', { client: 'Some Client' }), 'logged');
+  assert.strictEqual(store.get('clients/some-slug/context/activity-log.md'), '# Activity log\n- old line\n', 'the old file is never written again');
+  const dec = store.get('clients/some-slug/context/activity/activity-log-2026-12.md');
+  const jan = Date.UTC(2027, 0, 2, 9, 0, 0);
+  assert.strictEqual(await vl.logActivity(mk({ now: () => jan }), 'client_brain', { client: 'Some Client' }), 'logged');
+  assert.strictEqual(store.get('clients/some-slug/context/activity/activity-log-2026-12.md'), dec, 'last month is left alone');
+  const janText = store.get('clients/some-slug/context/activity/activity-log-2027-01.md');
+  assert.ok(janText.startsWith('# Activity log 2027-01') && janText.split('\n').filter((l) => l.startsWith('- ')).length === 1);
+  assert.ok(calls.every((c) => !c.b.name || /^activity\/activity-log-\d{4}-\d{2}\.md$/.test(c.b.name)), 'only month files are saved');
 
   // Wired into the connector: in the background after the answer, never a new tool, a switch to turn it off.
   const src = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');

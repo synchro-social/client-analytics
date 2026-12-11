@@ -1,16 +1,26 @@
 // Activity line in the Client Vault: after a SyncMate call that works on one client, one line is added to that
-// client's file context/activity-log.md (time, who, tool, what). It reuses vault.mjs, so it goes through the
+// client's file for the month, context/activity/activity-log-YYYY-MM.md (time, who, tool, what). A month's file is
+// never trimmed and an old month is never touched again (client memory, 11 Dec 2026). The file name starts with
+// "activity-log" on purpose: the vault does not keep a copy of every version of files named that way. The old single
+// file context/activity-log.md (last 150 lines) is left exactly as it was and is no longer written.
+// It reuses vault.mjs, so it goes through the
 // client-vault function with the CALLER's own pass. It never blocks or breaks the main call (the caller runs it in
 // the background and every failure here is swallowed), and the line is built from fixed words only: no arguments,
 // no links, no file contents, no money. Plain JavaScript so a unit test can run it.
 
-export const ACTIVITY_FILE = "activity-log.md";
-export const MAX_LINES = 150;
-const HEADER = [
-  "# Activity log",
-  "One line per SyncMate call about this client: when (UTC), who, which tool, what. No links, files or money. Newest at the bottom; only the last " + MAX_LINES + " lines are kept.",
-  "",
-];
+// The file for the month of `now` (UTC), as the name vault_save takes inside the context area.
+export function activityFileName(now) {
+  const month = new Date(now).toISOString().slice(0, 7);
+  return `activity/activity-log-${month}.md`;
+}
+function header(now) {
+  const month = new Date(now).toISOString().slice(0, 7);
+  return [
+    `# Activity log ${month}`,
+    "One line per SyncMate call about this client: when (UTC), who, which tool, what. No links, files or money. Newest at the bottom. Nothing is ever trimmed; each month has its own file.",
+    "",
+  ];
+}
 
 // What a tool does, in fixed words. A tool not listed here gets "used <tool>".
 const SUMMARY = {
@@ -51,11 +61,12 @@ export function activityLine(now, who, target) {
   return `- ${when} | ${person} | ${tool}${target.action ? " " + target.action.slice(0, 40) : ""} | ${what}`;
 }
 
-// Add a line to the end of the file text, keeping the header and the last MAX_LINES lines.
-export function appendLine(existing, line) {
+// Add a line to the end of the month's file text. Every earlier line is kept. The header is rewritten the same way each
+// time; a file that has no lines yet starts from it.
+export function appendLine(existing, line, now) {
   const lines = String(existing || "").split("\n").filter((l) => l.startsWith("- "));
   lines.push(line);
-  return HEADER.join("\n") + "\n" + lines.slice(-MAX_LINES).join("\n") + "\n";
+  return header(now === undefined ? Date.now() : now).join("\n") + "\n" + lines.join("\n") + "\n";
 }
 
 // deps: { vault(action, args) -> reply text (vault.mjs), resolve(target) -> vault client slug or null,
@@ -67,7 +78,9 @@ export async function logActivity(deps, tool, args) {
     if (!target) return "skipped";
     const slug = target.slug ? target.client : await deps.resolve(target);
     if (!slug) return "no client";
-    const path = `clients/${slug}/context/${ACTIVITY_FILE}`;
+    const now = deps.now ? deps.now() : Date.now();
+    const file = activityFileName(now);
+    const path = `clients/${slug}/context/${file}`;
     const read = await deps.vault("vault_read", { path });
     let existing = "";
     if (/^The Client Vault said no \(404\)/.test(read)) existing = "";
@@ -78,8 +91,8 @@ export async function logActivity(deps, tool, args) {
       if (!j || typeof j.text !== "string") return "unreadable";
       existing = j.text;
     }
-    const text = appendLine(existing, activityLine(deps.now ? deps.now() : Date.now(), deps.who, target));
-    const saved = await deps.vault("vault_save", { client: slug, area: "context", name: ACTIVITY_FILE, text });
+    const text = appendLine(existing, activityLine(now, deps.who, target), now);
+    const saved = await deps.vault("vault_save", { client: slug, area: "context", name: file, text });
     return /"saved"/.test(saved) ? "logged" : "not saved";
   } catch {
     return "failed";
