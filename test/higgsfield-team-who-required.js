@@ -39,7 +39,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
     assert.strictEqual(who.whoRefusal('team', tool, undefined), '', 'only the exact member name "Team" is the team link');
   }
   // Every other tool on the team link keeps working without "who".
-  for (const tool of ['client_brain', 'guide', 'start_here', 'create', 'price_check', 'feedback_note', 'studio_profile']) {
+  for (const tool of ['client_brain', 'guide', 'start_here', 'create', 'price_check', 'studio_profile', 'feedback_notes']) {
     assert.strictEqual(who.whoRefusal('Team', tool, undefined), '', `${tool} works without who`);
   }
   assert.ok(/brain_change and studio_profile_save refuse to save without it/.test(who.TEAM_START_NOTE), 'start_here on the team link says so');
