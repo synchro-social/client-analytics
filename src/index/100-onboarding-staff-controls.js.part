@@ -1282,6 +1282,17 @@ import {
             } catch (e) {}
         }
     }
+    // A staff-only page outside the app (/team) sends a signed-out visitor here to sign in, leaving
+    // { to, at } in sessionStorage. After a sign-in through the form, go back there. Only known pages,
+    // and only within 30 minutes, so an old note never moves someone who signs in later.
+    const SYNCVIEW_RETURN_PAGES = ['/team/'];
+    function _syncviewReturnAfterSignIn() {
+        let note = null;
+        try { note = JSON.parse(sessionStorage.getItem('syncview_after_signin') || 'null'); sessionStorage.removeItem('syncview_after_signin'); } catch (e) { return false; }
+        if (!note || !SYNCVIEW_RETURN_PAGES.includes(note.to) || !(Date.now() - Number(note.at) < 30 * 60 * 1000)) return false;
+        location.assign(note.to);
+        return true;
+    }
     function _syncviewInvalidateStaffVerification() {
         _syncviewStaffIdentityVerified = false;
         _syncviewStaffVerificationEpoch++;
@@ -1936,6 +1947,7 @@ import {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
                 _syncviewAcceptStaffVerification();
                 _syncviewStaffIdentitySave(verified);
+                if (_syncviewReturnAfterSignIn()) return;   // leaving for /team: drawing the app here would cancel that
                 _syncviewStaffRefreshChrome();
                 _syncviewCloseStaffIdentity(verified);
                 if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
