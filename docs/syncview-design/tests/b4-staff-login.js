@@ -552,6 +552,29 @@ async function selectMember(page, member) {
     if (SCREENSHOT_DIR) await mobile.screenshot({ path: path.join(SCREENSHOT_DIR, 'b4-staff-account-mobile-dark.png') });
     await mobileContext.close();
 
+    // /team sends a signed-out visitor here with a note; signing in through this form goes back there.
+    const backContext = await browser.newContext();
+    const back = await backContext.newPage();
+    await seedStaffApp(back);
+    await installMocks(back);
+    // This test server has no folder index pages, so /team/ is answered with a marker (team-page-browser covers the page).
+    await back.route(/\/team\/$/, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>team</title>' }));
+    await back.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+    await back.waitForSelector('#staffIdentityForm', { timeout: 10000 });
+    await back.evaluate(() => sessionStorage.setItem('syncview_after_signin', JSON.stringify({ to: '/team/', at: Date.now() })));
+    await selectMember(back, ADMIN);
+    await back.fill('#staffIdentityKey', ADMIN_KEY);
+    await back.click('#staffIdentitySubmit');
+    await back.waitForURL(/\/team\/$/, { timeout: 5000 }).catch(() => {});
+    assert(/\/team\/$/.test(back.url()), 'signing in after /team sent you here goes back to /team/');
+    assert(await back.evaluate(() => sessionStorage.getItem('syncview_after_signin')) === null, 'and the note is used up');
+    await back.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+    await back.evaluate(() => sessionStorage.setItem('syncview_after_signin', JSON.stringify({ to: 'https://example.invalid/', at: Date.now() })));
+    const went = await back.evaluate(() => _syncviewReturnAfterSignIn());
+    await back.waitForTimeout(300);
+    assert(went === false && back.url().startsWith(`http://127.0.0.1:${port}/`), 'a note naming any other page is ignored');
+    await backContext.close();
+
     console.log(`B4 staff login browser checks passed (${verifyCalls} key-verify calls)`);
   } finally {
     await browser.close();

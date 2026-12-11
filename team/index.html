@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Welcome to Synchro Social</title>
+<link rel="icon" type="image/png" href="/syncview-favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/team/team.css">
+</head>
+<body>
+<main id="teamRoot"><div class="gate"><p class="wait">Loading</p></div></main>
+<noscript>This page needs JavaScript.</noscript>
+<!-- The page itself. team.js copies it in only after the server accepts a SyncView staff key. -->
+<template id="teamPage">
+<header><img class="logo" src="/team/s/logo.png" alt="Synchro Social"></header>
+<h1>Welcome to Synchro Social</h1>
+<p class="sub">Start with the video. Everything in it is also below, in the same order.</p>
+<video class="video" id="teamVideo" controls preload="metadata" poster="/team/s/title_bg.jpg" playsinline></video>
+<details class="toc"><summary>Chapters</summary><nav id="menu"></nav></details>
+<div class="thread"><button class="outer" id="outer" aria-label="Open or close all chapters"></button><div id="chs"></div></div><p class="ctl"><button id="ex">Open all chapters</button> · <button id="co">Close all chapters</button></p>
+<section class="end"><h2>Welcome aboard.</h2><p>Forget something? Ask SyncMate in Claude, with the company Claude account.</p></section>
+</template>
+<script src="/team/team.js"></script>
+</body>
+</html>

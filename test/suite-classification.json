@@ -76,6 +76,7 @@
     "trial-request-logic.js",
     "edit-bot-wake-logic.js",
     "graphic-bot-wake-logic.js",
+    "team-media-logic.js",
     "graphic-bot-actions.js",
     "higgsfield-pizarra.js",
     "higgsfield-graphic-kit.js",
@@ -2197,6 +2198,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; the repository served the way GitHub Pages serves it, the two tutorial MP4 addresses answered locally with the frame viewer's generated clip, every other outside request refused, no hosted credentials and no live data. Checks the public start-here page at /start: no console errors, both players carry the right MP4 and play and pause, the videographer view hides the client-only video, and start/ is published.",
       "reproduce": "node test/start-page-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "team-page-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; the repository served the way the site is published, the key-verify function answered locally with a fictional staff key, the font answered empty, every other outside request refused, no hosted credentials and no live data. Checks the staff-only team page at /team: signed out shows only the sign-in card, a refused key keeps it closed, an accepted key or a SyncView sign-in opens every chapter and screenshot, and team/ is published.",
+      "reproduce": "node test/team-page-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

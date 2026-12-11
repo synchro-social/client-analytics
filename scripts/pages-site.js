@@ -63,6 +63,7 @@ const PUBLISHED_DIRS = [
   'onboarding-video',
   'start', // the public "start here" page for clients and videographers (2026-10-18)
   'hub', // the admin-only Hub page (Ads and Projects), its own page at /hub (2026-11-24)
+  'team', // the staff-only team page (new account manager onboarding) at /team (2026-12-11)
 ];
 // Addresses that must NOT answer on the live site. Each is a repository
 // location that used to be served and holds source, plans or credentials-adjacent
