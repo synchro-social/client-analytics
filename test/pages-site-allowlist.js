@@ -112,6 +112,12 @@ async function main() {
     ok('site folder holds exactly the planned files');
 
     for (const f of built.files) {
+      // A stamped page differs only by the ?v=<hash> added to its own .js and .css links.
+      if (site.STAMPED_PAGES.includes(f)) {
+        const unstamped = raw(path.join(siteDir, f)).toString('utf8').replace(/\?v=[0-9a-f]{10}"/g, '"');
+        assert.equal(unstamped, raw(path.join(ROOT, f)).toString('utf8'), f + ' differs from the repository copy beyond its version stamps');
+        continue;
+      }
       assert.ok(Buffer.compare(raw(path.join(siteDir, f)), raw(path.join(ROOT, f))) === 0, f + ' differs from the repository copy');
     }
     ok('every published file is byte-identical to the repository copy');
@@ -142,6 +148,7 @@ async function main() {
       const before = await site.fetchStatus(repoOrigin, a);
       const after = await site.fetchStatus(siteOrigin, a);
       assert.equal(after.status, 200, 'published file does not load: ' + a);
+      if (site.STAMPED_PAGES.includes(a.replace(/^\//, ''))) continue;   // checked above, beyond its version stamps
       assert.deepEqual(after, before, 'published file changed: ' + a);
     }
     ok(assets.length + ' published files load with unchanged bytes');

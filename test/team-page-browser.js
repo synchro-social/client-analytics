@@ -41,6 +41,20 @@ function expect(value, message) { if (!value) { failures.push(message); console.
   expect(['team/index.html', 'team/team.js', 'team/team.css', 'team/s/logo.png'].every(f => planned.includes(f)), 'the site build includes the page, its script and styles');
   expect(!planned.some(f => /^team\/(v[0-9]+\/|.*\.mp4$)/.test(f)), 'no app screenshot and no video is in the site or the repository (they live behind the login)');
 
+  // The built site stamps team.js and team.css with a content hash, so a cached old copy is never used after a publish.
+  {
+    const os = require('node:os'), crypto = require('node:crypto');
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'team-site-'));
+    site.build(path.join(out, 'site'));
+    const built = fs.readFileSync(path.join(out, 'site', 'team', 'index.html'), 'utf8');
+    for (const f of ['team.js', 'team.css']) {
+      const v = crypto.createHash('sha256').update(fs.readFileSync(path.join(site.ROOT, 'team', f))).digest('hex').slice(0, 10);
+      expect(built.includes('/team/' + f + '?v=' + v + '"'), 'the built page links ' + f + ' with its content hash');
+    }
+    expect(fs.readFileSync(path.join(site.ROOT, 'team', 'index.html'), 'utf8').includes('"/team/team.js"'), 'the repository page keeps the plain link');
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+
   const server = await site.pagesServer(site.ROOT);
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
