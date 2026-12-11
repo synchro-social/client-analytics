@@ -47,7 +47,8 @@ h1{font-size:clamp(40px,6vw,68px);line-height:1;letter-spacing:-.045em;margin:40
 .m h3{font-size:21px;margin:0;letter-spacing:-.015em}
 .m p{margin:2px 0 14px;color:var(--mut);max-width:40em}
 .pic{position:relative;border-radius:12px;overflow:hidden}
-.pic img{display:block;width:100%}
+.pic img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:linear-gradient(110deg,#f1edf8 30%,#f8f5fc 50%,#f1edf8 70%);opacity:0;transition:opacity .35s}
+.pic img.on{opacity:1}
 .hl{position:absolute;border-radius:8px;box-shadow:0 0 0 9999px rgba(18,10,36,.42);outline:2px solid rgba(255,255,255,.9)}
 .flow{display:flex;flex-wrap:wrap;gap:.3em .8em;font-size:clamp(18px,2.4vw,24px);font-weight:500}
 .flow span:nth-child(even){color:var(--vi)}
@@ -82,17 +83,27 @@ h1{font-size:clamp(40px,6vw,68px);line-height:1;letter-spacing:-.045em;margin:40
 .bar-r{justify-self:end;display:inline-flex;gap:2px}
 .time{font-size:.78rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .time .dur{opacity:.6}
-.ctl{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
-.ctl:hover{background:rgba(255,255,255,.16)}
-.ctl svg{width:17px;height:17px}
-.ctl.speed{width:auto;min-width:34px;padding:0 6px;font-size:.78rem;font-weight:800}
-.ctl.pp{width:40px;height:40px;border-radius:50%;background:#fff;color:#111}
-.ctl.pp:hover{background:#fff;transform:scale(1.05)}
-.ctl.pp svg{width:15px;height:15px}
-@container (max-width:420px){.time .dur{display:none}.bar-m,.bar-l{gap:2px}.ctl{width:30px;height:30px}.ctl.pp{width:36px;height:36px}.big-play{width:60px;height:60px;margin:-30px 0 0 -30px}}
+.vctl{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
+.vctl:hover{background:rgba(255,255,255,.16)}
+.vctl svg{width:17px;height:17px}
+.vctl.speed{width:auto;min-width:34px;padding:0 6px;font-size:.78rem;font-weight:800}
+.vctl.pp{width:40px;height:40px;border-radius:50%;background:#fff;color:#111}
+.vctl.pp:hover{background:#fff;transform:scale(1.05)}
+.vctl.pp svg{width:15px;height:15px}
+@container (max-width:420px){.time .dur{display:none}.bar-m,.bar-l{gap:2px}.vctl{width:30px;height:30px}.vctl.pp{width:36px;height:36px}.big-play{width:60px;height:60px;margin:-30px 0 0 -30px}}
 .player:fullscreen{border-radius:0}
 .player button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-.player .big-play{background:rgba(0,0,0,.42)}.player .ctl.pp{background:#fff;color:#111}
+
+/* /team: the bar sits under the picture, so the video's own captions are never covered (Sidney, 11 Dec). */
+.player{aspect-ratio:auto;display:flex;flex-direction:column;line-height:1}
+.player video{position:relative;inset:auto;display:block;width:100%;height:auto;aspect-ratio:16/9}
+.player .shade{display:none}
+.player .big-play{top:calc((100% - 66px) / 2);background:rgba(0,0,0,.42)}
+.player .ctrls{position:relative;padding:6px 14px 10px;background:#141218;opacity:1!important}
+.player .vctl{color:#fff}
+.player .vctl.pp{background:#fff;color:#111}
+.player .vctl.speed{line-height:34px}
+.player .time{line-height:34px}
 
 /* Before the page draws (team.js): loading, or a problem with a Try again button. */
 .gate{min-height:100vh;display:grid;place-items:center;padding:24px}
