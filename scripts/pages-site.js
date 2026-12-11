@@ -147,7 +147,23 @@ function build(outDir, root = ROOT) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(path.join(root, f), to);
   }
+  for (const page of STAMPED_PAGES) if (files.includes(page)) stampAssets(path.join(abs, page), abs);
   return { out: abs, files };
+}
+
+// Pages whose own .js and .css links get ?v=<content hash> in the built site, so a browser that
+// cached the old file (Cloudflare lets browsers keep .js and .css for 4 hours) picks up a publish
+// at once. Found on /team, 2026-12-11. The repository copy keeps the plain links.
+const STAMPED_PAGES = ['team/index.html'];
+function stampAssets(pageFile, siteDir) {
+  const html = fs.readFileSync(pageFile, 'utf8');
+  const out = html.replace(/(\s(?:src|href)=")(\/[A-Za-z0-9_\/-]+\.(?:js|css))(")/g, (m, a, url, z) => {
+    const file = path.join(siteDir, url);
+    if (!fs.existsSync(file)) return m;
+    const v = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+    return a + url + '?v=' + v + z;
+  });
+  fs.writeFileSync(pageFile, out);
 }
 
 // ---- GitHub-Pages-style server ------------------------------------------
@@ -264,6 +280,7 @@ async function main() {
 
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });
 module.exports = {
+  STAMPED_PAGES,
   ROOT, PAGE_FILES, PUBLISHED_FILES, PUBLISHED_DIRS, DENIED_PATHS,
   plan, build, listFiles, resolvePagesPath, pagesServer, fetchStatus, routeStubNames,
 };
