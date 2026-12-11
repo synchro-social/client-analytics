@@ -225,7 +225,7 @@ const backgroundRedraw = page => page.evaluate(() => {
 
     /* ---- 5. wording ---- */
     console.log('--- wording ---');
-    expect((await page.locator('#navProd').innerText()).trim() === 'Production', 'the tab is called Production');
+    expect((await page.locator('#navProd').innerText()).trim() === 'SyncLinear', 'the tab is called SyncLinear');
     const pills = await page.locator('.prod-comment .prod-comment-pill').allInnerTexts();
     expect(pills.length > 0 && !pills.some(t => /native/i.test(t)), 'a comment written here carries no "Native comment" tag (' + pills.join(', ') + ')');
     expect(await page.locator('.prod-feedback-status').count() === 1, 'an issue with feedback still says what was checked');

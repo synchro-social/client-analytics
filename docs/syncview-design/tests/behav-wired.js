@@ -233,7 +233,7 @@ async function txt(page, sel) {
       const home = document.getElementById('navHome');
       if (!mirror || !submit || !home) return false;
       const items = Array.from(document.querySelectorAll('#headerNav > .header-nav-btn'));
-      return mirror.textContent.trim() === 'Production' && mirror.title === 'SyncLinear'
+      return mirror.textContent.trim() === 'SyncLinear' && mirror.title === 'SyncLinear'
         && submit.textContent.trim() === 'Submit'
         && mirror.getAttribute('href') === '/synclinear'
         && submit.getAttribute('href') === '/submit'
