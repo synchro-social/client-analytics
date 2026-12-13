@@ -23,6 +23,7 @@ const CARDS = [
   card('f', 'Scheduled', '2027-01-15T09:00:00Z', { caption: '', caption_status: '' }),
   card('g', 'Scheduled', '2026-11-20'),
   card('h', 'In Progress', '2026-12-15', { caption: 'x'.repeat(2000), caption_alt: 'Alt h' }),
+  { id: 'p_cal_settings', name: '__cal_settings__', status: '', video_status: '', scheduled_date: '', caption: '{}' },
 ];
 const TODAY = new Date('2026-12-02T18:00:00Z');
 const json = (out) => JSON.parse(out.slice(out.indexOf('JSON: ') + 6));

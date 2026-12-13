@@ -29,6 +29,8 @@ export function pick(cards, args, todayIso) {
   const rows = [];
   let leftOut = 0;
   for (const c of cards) {
+    // The calendar's own settings entry is stored as a card; it is not a post, so it is neither listed nor counted.
+    if (clean(c.id) === "p_cal_settings" || clean(c.name) === "__cal_settings__") continue;
     const b = bucketOf(c);
     if (b === "left_out") { leftOut++; continue; }
     if (bucket && b !== bucket) continue;
