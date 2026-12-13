@@ -27,6 +27,7 @@ import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload
 import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { calendarRead } from "./calendarread.mjs";
+import { calendarCaption, calendarMove } from "./calendaredit.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
@@ -70,6 +71,26 @@ export const STUDIO_ACTIONS = {
       offset: "start after this many matches, to get the next page (optional)",
     },
     run: (deps, args) => calendarRead(deps.calendarRead(), args),
+  },
+  calendar_move: {
+    does: "Move Calendar cards to a new date, or take them off the calendar (\"unscheduled\"). Up to 10 cards a call. The first call only previews old and new dates and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking member's name. Refuses archived, N/A and already posted cards. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      moves: "a list of { id, date } (required, up to 10): id from calendar_read, date like 2026-12-20 or \"unscheduled\"",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await calendarMove(deps.calendarEdit(), args), null, 2),
+  },
+  calendar_caption: {
+    does: "Edit the caption and/or alternate caption of Calendar cards. Up to 10 cards a call. The first call only previews old and new text and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking member's name; the caption's status is not changed. Refuses archived, N/A and already posted cards. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      edits: "a list of { id, caption, caption_alt } (required, up to 10): id from calendar_read; give the whole new text of whichever you change (an empty string clears it)",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await calendarCaption(deps.calendarEdit(), args), null, 2),
   },
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",

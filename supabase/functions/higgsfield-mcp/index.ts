@@ -1545,7 +1545,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2054,6 +2054,45 @@ function calendarReadDeps(member: string, teamLink: boolean) {
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
+  };
+}
+
+// studio_action "calendar_move" and "calendar_caption" (calendaredit.mjs): saved through calendar-card-write with the
+// SMM role key, like review_decide, but under the asking member's own name (the writer's ledger takes the name from the
+// request header and does not check a roster for it). Personal filming plan links only; fp_settings key
+// calendar_edit_enabled switches it off when its value is false (or "off", or { enabled: false }); no row means on.
+async function calendarEditOn(): Promise<boolean> {
+  try {
+    const v = await fpSetting("calendar_edit_enabled");
+    const x = v && typeof v === "object" && !Array.isArray(v) && "enabled" in (v as JsonMap) ? (v as JsonMap).enabled : v;
+    return !(x === false || (typeof x === "string" && /^(off|false|no|0)$/i.test(x.trim())));
+  } catch (_e) { return false; }
+}
+
+function calendarEditDeps(member: string, teamLink: boolean) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  return {
+    allowed: async () => !!roleKey && !teamLink && (await pipelineGate(fpSetting, { member, teamLink })) === null && (await calendarEditOn()),
+    findClient: (q: string) => findClient(db(), q),
+    card: async (slug: string, id: string) => {
+      const { data, error } = await db().from("calendar_posts").select("id,client,name,status,video_status,caption_status,scheduled_date,caption,caption_alt,updated_at").eq("client", slug).eq("id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the card: ${error.message}`);
+      return data;
+    },
+    write: async (body: JsonMap) => {
+      // The member's own name; only if it is somehow blank, the review bot's roster name (and the answer says which).
+      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const r = await fetch(supabaseUrl + "/functions/v1/calendar-card-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      return { status: r.status, json: await r.json().catch(() => ({})), actor };
+    },
+    record: async (row: JsonMap) => { await writeActivity({ member_name: member, who: null, tool: "calendar_edit", client: row.client, summary: String(row.summary || "").slice(0, 3000), ok: row.ok === true, error: row.ok === true ? null : "not all saved" }); },
   };
 }
 
