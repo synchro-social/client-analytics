@@ -688,3 +688,9 @@ Why: the last live HubSpot workflow with no Leads mirror. It marks the HubSpot d
 Not changed: every existing node, HubSpot step, Slack alert and the Slack queue.
 Tested: not run by hand (it makes a Drive folder and writes HubSpot). The next real onboarding form is the end-to-end check: look for its `crm_events` row (detail.event onboarding_form) and the green node.
 Undo: restore the "before" version in n8n's workflow history and publish.
+
+## 2026-12-13 23:06 UTC, Booked Call to Meta: use the latest lead check verdict (owner's go, 13 Dec)
+Why: the page calls the lead check several times while the form is filled. The Meta step read the first row it found for the email, which can be an early "unsure" or "pass". The owner decided the calendar opens for everyone and only a FINAL pass reaches Meta.
+- Sales, Booked Call to Meta CAPI (`s8lsPpKqWYhscLPV`): before `3cb56eb3-b9a4-4429-9779-e951082d0e2e`, after `eadf6395-70b6-4da1-8f28-1d31c28fb22c` (published). Only the "Decide Send" code changed: it picks the guard row with the highest id.
+Tested: two pinned test runs with a test email (latest junk after pass: not sent; latest pass after unsure: sent, Meta step pinned so nothing reached Meta).
+Undo: restore the "before" version in n8n's workflow history and publish.
