@@ -1545,7 +1545,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2037,6 +2037,20 @@ function calendarDeps() {
     findClient: (q: string) => findClient(db(), q),
     cards: async (slug: string) => {
       const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,scheduled_date").eq("client", slug).order("id").range(from, to));
+      if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
+      return data || [];
+    },
+  };
+}
+
+// studio_action "calendar_read" (calendarread.mjs): read only, one client's calendar cards with dates and captions.
+// Allowed only for the people on the filming plan user list (or the review bot's list), never the team link.
+function calendarReadDeps(member: string, teamLink: boolean) {
+  return {
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
+    findClient: (q: string) => findClient(db(), q),
+    cards: async (slug: string) => {
+      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,caption_status,scheduled_date,caption,caption_alt").eq("client", slug).order("id").range(from, to));
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
