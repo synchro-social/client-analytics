@@ -1545,7 +1545,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2054,6 +2054,16 @@ function calendarReadDeps(member: string, teamLink: boolean) {
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
+    placeholders: async (slug: string) => {
+      const { data, error } = await db().from("calendar_placeholders").select("id,scheduled_date,kind,title").eq("client", slug).is("archived_at", null).order("scheduled_date").limit(1000);
+      if (error) throw new Error(`Could not read the placeholders: ${error.message || "no answer"}`);
+      return data || [];
+    },
+    dayLabels: async (slug: string) => {
+      const { data, error } = await db().from("calendar_marks").select("key,label").eq("client", slug).eq("kind", "day").order("key").limit(1000);
+      if (error) throw new Error(`Could not read the day labels: ${error.message || "no answer"}`);
+      return data || [];
+    },
   };
 }
 
@@ -2093,6 +2103,47 @@ function calendarEditDeps(member: string, teamLink: boolean) {
       return { status: r.status, json: await r.json().catch(() => ({})), actor };
     },
     record: async (row: JsonMap) => { await writeActivity({ member_name: member, who: null, tool: "calendar_edit", client: row.client, summary: String(row.summary || "").slice(0, 3000), ok: row.ok === true, error: row.ok === true ? null : "not all saved" }); },
+  };
+}
+
+// studio_action "calendar_placeholder" and "calendar_day_label" (calendarplace.mjs): saved ONLY through
+// calendar-placeholder-write with the SMM role key, under the asking member's own name, same gate and off switch as the
+// card edits above. The writer's own switches (calendar_placeholders_staff, calendar_marks in syncview_runtime_flags)
+// are read here too, so a switched-off writer is refused clearly before anything is previewed as savable.
+function calendarMarksDeps(member: string, teamLink: boolean) {
+  const base = calendarEditDeps(member, teamLink);
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  return {
+    allowed: base.allowed,
+    findClient: base.findClient,
+    record: base.record,
+    switchOn: async (which: string) => {
+      const { data } = await db().from("syncview_runtime_flags").select("value").eq("key", which === "marks" ? "calendar_marks" : "calendar_placeholders_staff").maybeSingle();
+      const v = data && data.value && typeof data.value === "object" ? data.value as JsonMap : null;
+      return !!v && v.enabled !== false;
+    },
+    placeholder: async (slug: string, id: string) => {
+      const { data, error } = await db().from("calendar_placeholders").select("id,scheduled_date,kind,title").eq("client", slug).eq("id", id).is("archived_at", null).maybeSingle();
+      if (error) throw new Error(`Could not read the placeholder: ${error.message}`);
+      return data;
+    },
+    dayLabel: async (slug: string, day: string) => {
+      const { data, error } = await db().from("calendar_marks").select("label").eq("client", slug).eq("kind", "day").eq("key", day).maybeSingle();
+      if (error) throw new Error(`Could not read the day label: ${error.message}`);
+      return data ? String(data.label || "") : "";
+    },
+    write: async (body: JsonMap) => {
+      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const r = await fetch(supabaseUrl + "/functions/v1/calendar-placeholder-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      return { status: r.status, json: await r.json().catch(() => ({})), actor };
+    },
   };
 }
 
