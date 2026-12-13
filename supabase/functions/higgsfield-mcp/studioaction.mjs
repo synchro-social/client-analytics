@@ -26,6 +26,7 @@ import { frameUploadTest } from "./frameuploadtest.mjs";
 import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload.mjs";
 import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
+import { calendarRead } from "./calendarread.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
@@ -56,6 +57,19 @@ export const STUDIO_ACTIONS = {
     does: "How a client's Calendar stands, to tell when a shoot is needed: video cards counted as waiting (not scheduled yet), scheduled and live, by status, plus how many days ahead are dated, cards with no date, cards past their date and week by week counts. Read only.",
     args: { client: "the client's name as SyncView shows it (required)" },
     run: (deps, args) => calendarSummary(deps.calendar(), args),
+  },
+  calendar_read: {
+    does: "A client's Calendar cards one by one: date, name, stage (waiting, scheduled or live), video status, caption status and the caption text, soonest first, so you can see what is planned to post and when. Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      show: "\"upcoming\" (today on, undated last; the default), \"past\" (before today, newest first) or \"all\" (optional)",
+      from: "only cards dated on or after this day, e.g. 2026-12-20 (optional)",
+      to: "only cards dated on or before this day (optional)",
+      status: "\"waiting\", \"scheduled\" or \"live\" (optional)",
+      limit: "how many cards to list (optional, default 40, most 100)",
+      offset: "start after this many matches, to get the next page (optional)",
+    },
+    run: (deps, args) => calendarRead(deps.calendarRead(), args),
   },
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",
