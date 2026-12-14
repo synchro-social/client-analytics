@@ -1,0 +1,32 @@
+# GitHub is the main home since 14 Dec 2026. This copies every change on main
+# to the GitLab backup (gitlab.com/synchro-social/client-analytics), so a GitHub suspension
+# loses nothing. Needs the repo secret GITLAB_BACKUP_TOKEN (GitLab personal
+# access token with write_repository). A red run here means the backup is behind.
+name: Backup to GitLab
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-to-gitlab
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push main to GitLab
+        env:
+          GITLAB_BACKUP_TOKEN: ${{ secrets.GITLAB_BACKUP_TOKEN }}
+        run: |
+          if [ -z "$GITLAB_BACKUP_TOKEN" ]; then echo "GITLAB_BACKUP_TOKEN secret is missing"; exit 1; fi
+          git push "https://oauth2:${GITLAB_BACKUP_TOKEN}@gitlab.com/synchro-social/client-analytics.git" HEAD:refs/heads/main

@@ -1767,6 +1767,8 @@ There are **54 workflow files** in this checkout. The GitHub catalog includes ad
 
 | Workflow file | Trigger and schedule | Purpose |
 | --- | --- | --- |
+| <!-- atlas:action .github/workflows/backup-to-gitlab.yml -->[`backup-to-gitlab.yml`](../.github/workflows/backup-to-gitlab.yml) | Manual, Push to main | Copies main to the GitLab backup (GitHub is the main home since 2026-12-14). |
+| <!-- atlas:action .github/workflows/syncview-cloudflare-deploy.yml -->[`syncview-cloudflare-deploy.yml`](../.github/workflows/syncview-cloudflare-deploy.yml) | Manual, Push to main (site files) | Builds the SyncView site, runs its checks and browser gates, deploys to Cloudflare Pages project syncview and checks the live site. |
 | <!-- atlas:action .github/workflows/alert-digest.yml -->[`alert-digest.yml`](../.github/workflows/alert-digest.yml) | Manual, Push, Cron `47 * * * *` (database timer) | Builds the one combined problem message; posts only if the `ALERT_DIGEST_ENABLED` variable is `true` (unset per the file's comment, so shadow). |
 | <!-- atlas:action .github/workflows/assurance-ledger-freshness.yml -->[`assurance-ledger-freshness.yml`](../.github/workflows/assurance-ledger-freshness.yml) | Manual, Push, Cron `37 7 * * *` (database timer) | Checks evidence ledger age. |
 | <!-- atlas:action .github/workflows/calendar-e2e-nightly.yml -->[`calendar-e2e-nightly.yml`](../.github/workflows/calendar-e2e-nightly.yml) | Manual, Cron `0 8 * * *` (database timer) | Runs Calendar browser journeys. |

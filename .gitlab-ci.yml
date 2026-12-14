@@ -1,3 +1,11 @@
+# BACKUP ONLY since 14 Dec 2026: GitHub is the main home. Edge Functions deploy from
+# .github/workflows/deploy-edge-functions-on-merge.yml and SyncView from
+# .github/workflows/syncview-cloudflare-deploy.yml. This rule stops every GitLab
+# pipeline so backup pushes never deploy twice. To make GitLab main again, delete it.
+workflow:
+  rules:
+    - when: never
+
 # GitLab interim lane for Edge Functions (docs/ops/EF_AUTO_DEPLOY.md, "GitLab interim lane").
 # GitHub Actions cannot run since the GitHub account was suspended (10 Nov 2026).
 #

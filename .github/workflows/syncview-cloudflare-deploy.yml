@@ -1,0 +1,77 @@
+# SyncView (syncview.synchrosocial.com) on Cloudflare Pages, deployed from GitHub
+# (main home since 14 Dec 2026). Same steps as the old GitLab site-deploy job:
+# build the allowlisted site, run its checks and browser gates, then
+# scripts/cloudflare-site-deploy.js uploads to the Pages project "syncview" and
+# checks the live site. Needs secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# Never echo them and never turn on shell tracing here.
+name: SyncView Cloudflare deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - '404.html'
+      - 'CNAME'
+      - '*.html'
+      - '*.png'
+      - 'js/**'
+      - 'nav-icons/**'
+      - 'thumbnail-styles/**'
+      - 'onboarding-ai/**'
+      - 'onboarding-audio/**'
+      - 'onboarding-video/**'
+      - 'start/**'
+      - 'hub/**'
+      - 'team/**'
+      - 'src/index/**'
+      - 'scripts/pages-site.js'
+      - 'scripts/build-route-stubs.js'
+      - 'scripts/build-index.js'
+      - 'scripts/index-modules.js'
+      - 'scripts/index-split.js'
+      - 'scripts/index-minify.js'
+      - 'scripts/cloudflare-site-deploy.js'
+      - 'test/pages-site-allowlist.js'
+      - 'docs/syncview-design/tests/pages-site-browser.js'
+      - 'docs/syncview-design/tests/prod-write-gateway-browser.js'
+      - 'qa/staff-gate-seed.js'
+      - '.github/actions/build-index/**'
+      - '.github/workflows/syncview-cloudflare-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    env:
+      PLAYWRIGHT_VERSION: "1.56.1"
+      WRANGLER_VERSION: "4.171.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-index
+      - name: Build and check the site
+        run: |
+          node scripts/pages-site.js build --out=.pages-site
+          node test/pages-site-allowlist.js
+      - name: Browser gates
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund --prefix /tmp/pw "playwright@${PLAYWRIGHT_VERSION}"
+          export NODE_PATH=/tmp/pw/node_modules
+          node docs/syncview-design/tests/prod-write-gateway-browser.js
+          node docs/syncview-design/tests/pages-site-browser.js --site=.pages-site
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI_COMMIT_SHA: ${{ github.sha }}
+        run: node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview
