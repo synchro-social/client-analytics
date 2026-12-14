@@ -29,6 +29,7 @@ import { calendarSummary } from "./calendarsummary.mjs";
 import { calendarRead } from "./calendarread.mjs";
 import { calendarCaption, calendarMove } from "./calendaredit.mjs";
 import { calendarDayLabel, calendarPlaceholder } from "./calendarplace.mjs";
+import { calendarTrialOnly } from "./calendartrial.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
@@ -112,6 +113,16 @@ export const STUDIO_ACTIONS = {
       check: "the check code from the preview, needed with confirm (optional)",
     },
     run: async (deps, args) => JSON.stringify(await calendarDayLabel(deps.calendarMarks(), args), null, 2),
+  },
+  calendar_trial_only: {
+    does: "Turn \"trial only\" on or off for Calendar cards (a marker for the team and the client: the card's trial is tested as trial reels and never posted to the feed; it moves no status). Up to 10 cards a call. The first call only previews old and new values and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own trial writer under the asking member's name, then read back. Refuses archived, N/A and already posted cards, and cards whose trial is not turned on. SyncView's own list of who may change trial settings still applies. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      cards: "a list of { id, trial_only } (required, up to 10): id from calendar_read; trial_only true for trial only, false to send it back to the feed",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await calendarTrialOnly(deps.calendarTrial(), args), null, 2),
   },
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",

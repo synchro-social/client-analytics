@@ -1545,7 +1545,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2054,6 +2054,13 @@ function calendarReadDeps(member: string, teamLink: boolean) {
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
+    trialStates: async (slug: string) => {
+      // Before the trial_only column exists the read falls back to the switch alone (nothing is shown as trial only).
+      let r = await db().from("trial_reel_cards").select("post_id,enabled,trial_only").eq("client", slug).eq("enabled", true).limit(2000);
+      if (r.error) r = await db().from("trial_reel_cards").select("post_id,enabled").eq("client", slug).eq("enabled", true).limit(2000);
+      if (r.error) return [];
+      return r.data || [];
+    },
     placeholders: async (slug: string) => {
       const { data, error } = await db().from("calendar_placeholders").select("id,scheduled_date,kind,title").eq("client", slug).is("archived_at", null).order("scheduled_date").limit(1000);
       if (error) throw new Error(`Could not read the placeholders: ${error.message || "no answer"}`);
@@ -2138,6 +2145,37 @@ function calendarMarksDeps(member: string, teamLink: boolean) {
       const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
       const r = await fetch(supabaseUrl + "/functions/v1/calendar-placeholder-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      return { status: r.status, json: await r.json().catch(() => ({})), actor };
+    },
+  };
+}
+
+// studio_action "calendar_trial_only" (calendartrial.mjs): saved ONLY through the trial-reels function (action feed_set,
+// the same call SyncView's Trial menu makes) with the SMM role key, under the asking member's own name. Same gate and off
+// switch as the card edits above. trial-reels itself still decides who may change trial settings (its staff list).
+function calendarTrialDeps(member: string, teamLink: boolean) {
+  const base = calendarEditDeps(member, teamLink);
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
+  return {
+    allowed: base.allowed,
+    findClient: base.findClient,
+    card: base.card,
+    record: base.record,
+    trial: async (slug: string, id: string) => {
+      const { data, error } = await db().from("trial_reel_cards").select("enabled,trial_only").eq("client", slug).eq("post_id", id).maybeSingle();
+      if (error) throw new Error(`Could not read the card's trial state: ${error.message}`);
+      return data;
+    },
+    write: async (body: JsonMap) => {
+      const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
