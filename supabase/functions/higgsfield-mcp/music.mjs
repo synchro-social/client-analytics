@@ -22,7 +22,7 @@ import { elevenKey } from "./transcribe.mjs";
 import { LINK_SECONDS, money } from "./voice.mjs";
 import { extFor, typeFor } from "./isolate.mjs";
 
-import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP, notEnoughCredits } from "./credits.mjs";
 export const MUSIC_URL = "https://api.elevenlabs.io/v1/music";
 export const MUSIC_MODEL = "elevenlabs/music";
 export const MUSIC_MODEL_ID = "music_v2_5";
@@ -90,6 +90,10 @@ export async function makeMusic(d, args) {
   // The hard limits are counted and the row is reserved in ONE serialized database step (hf_music_reserve),
   // so two requests at the same moment cannot both pass a limit. If that step is missing or fails, nothing starts.
   const params = { prompt, seconds: secs, instrumental, engine: "elevenlabs-music", est_credits: creditsFor(usd) };
+  { // refuse only when ElevenLabs itself reports fewer credits left than this job needs
+    const short = notEnoughCredits(d.planCredits ? await d.planCredits() : null, params.est_credits);
+    if (short) return short;
+  }
   const rsv = await d.reserveMusic({ member: d.author, prompt: "Music: " + prompt.slice(0, 200), params, cost: 0, cap: NO_DOLLAR_CAP, idemKey: await d.idemKey(d.author, MUSIC_MODEL, { prompt, secs, instrumental }), day: l.day, month: l.month });
   if (!rsv) return "Could not check the music limits, so nothing was started or spent. Try again in a minute.";
   if (rsv.outcome === "day_budget") return `Refused: this would pass the team's music limit for today of ${money(l.day)} (${money(Number(rsv.used))} already started today). Try again tomorrow, use Music Bank, or ask the account owner.`;

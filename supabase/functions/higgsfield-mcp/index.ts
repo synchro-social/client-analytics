@@ -35,7 +35,7 @@ import { findGuide, guideIndex, guideReply, latestGuides } from "./guides.mjs";
 import { STUDIO_BUCKET, studioLatest } from "./studio.mjs";
 import { TOOLKIT_NAMES, toolkitLatest } from "./studio.mjs";
 import { readAllPages } from "./videocards.mjs";
-import { creditsLine, monthlyCredits } from "./credits.mjs";
+import { creditsLine, fetchPlanCredits } from "./credits.mjs";
 import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
 import { writerIdentity } from "./calendaridentity.mjs";
@@ -53,7 +53,7 @@ import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
 import { GEMINI_ROW_MODEL } from "./watchvideo.mjs";
 import { STT_MODEL, STT_TOOL, studioTranscribe, transcribeCheck } from "./transcribe.mjs";
-import { elevenErrorText } from "./transcribe.mjs";
+import { elevenErrorText, elevenKey } from "./transcribe.mjs";
 import { transcribeStore } from "./transcribe.ts";
 import { pipelineGate } from "../pipeline-google/users.mjs";
 import { PROFILE_FIELDS, withSavedLook } from "./profile.mjs";
@@ -604,9 +604,12 @@ async function monthSpend(): Promise<number> {
     .reduce((sum, r) => sum + Number(r.est_cost_usd || 0), 0);
 }
 
-// ElevenLabs credits used this month (an estimate kept in params.est_credits), as one budget line.
+// ElevenLabs credits as one budget line: what ElevenLabs itself reports (live), with our own
+// logged estimate (params.est_credits) only as a labelled fallback when ElevenLabs cannot be asked.
 async function elevenCreditsLine(): Promise<string> {
   try {
+    const plan = await fetchPlanCredits(fetch, elevenKey((k: string) => Deno.env.get(k)), (ms: number) => AbortSignal.timeout(ms));
+    if (plan) return creditsLine(plan, 0);
     const { data, error } = await readAllPages((from, to) => db()
       .from("hf_generations")
       .select("params,status")
@@ -618,7 +621,7 @@ async function elevenCreditsLine(): Promise<string> {
     const used = (data || [])
       .filter((r) => !["failed", "nsfw", "canceled", "submit_failed"].includes(String(r.status)))
       .reduce((t, r) => t + Number((r.params as JsonMap | null)?.est_credits || 0), 0);
-    return creditsLine(used, monthlyCredits(Deno.env.get("SYNCMATE_MONTHLY_CREDITS")));
+    return creditsLine(null, used);
   } catch (_e) {
     return "";
   }
@@ -1190,6 +1193,7 @@ function transcribeDeps(author: string) {
     uuid: () => crypto.randomUUID(), idemKey, timeout: (ms: number) => AbortSignal.timeout(ms),
     digest: (b: Uint8Array) => crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>),
     budget: async () => (CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`) + "\n" + await elevenCreditsLine(),
+    planCredits: () => fetchPlanCredits(fetch, elevenKey((k: string) => Deno.env.get(k)), (ms: number) => AbortSignal.timeout(ms)),
   };
 }
 
@@ -1263,6 +1267,7 @@ function voiceDeps(author: string) {
     ...voiceStore(db()), env: (k: string) => Deno.env.get(k), fetch, publicHost, directLink, background, author, cap: CAP_USD,
     uuid: () => crypto.randomUUID(), idemKey,
     budget: async () => (CAP_USD === null ? "" : `Team budget this month: ${money(await monthSpend())} of ${money(CAP_USD)} used.`) + "\n" + await elevenCreditsLine(),
+    planCredits: () => fetchPlanCredits(fetch, elevenKey((k: string) => Deno.env.get(k)), (ms: number) => AbortSignal.timeout(ms)),
   };
 }
 
