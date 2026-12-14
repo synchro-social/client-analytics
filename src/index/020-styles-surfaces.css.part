@@ -9889,6 +9889,21 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
 .sv-car-share-note.is-stage { font-size: .78rem; padding: 6px 10px; margin-top: 12px; }
 /* The card view's stage for a post with no video */
 .cal-notes-stage[data-car] { justify-content: center; }
+/* Previous and next card in the Notes view (Sidney, 2026-12-14): square, the status bars' corners, never a pill. */
+.cal-notes-stage { position: relative; }
+.cal-notes-nav.is-stage { position: absolute; inset: 14px 16px auto 16px; display: flex; justify-content: space-between; pointer-events: none; z-index: 4; }
+.cal-notes-nav.is-head { display: inline-flex; gap: 6px; margin-left: auto; flex-shrink: 0; }
+html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-raised); color: var(--text-primary); cursor: pointer; transition: background .12s, border-color .12s; }
+.cal-notes-nav.is-head .cal-notes-nav-btn { width: 28px; height: 28px; }
+.cal-notes-nav-btn svg { width: 16px; height: 16px; }
+.cal-notes-nav-btn:hover:not([disabled]) { background: var(--bg); border-color: var(--text-muted); }
+.cal-notes-nav-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.cal-notes-nav-btn[disabled] { opacity: .35; cursor: default; }
+@media (max-width: 767px) {
+ /* Phone: the Frame.io link rides the top right corner, so the arrows sit halfway down each side of the video. */
+ .cal-notes-nav.is-stage { inset: calc(50% - 18px) 8px auto 8px; }
+ html .cal-notes-nav.is-stage .cal-notes-nav-btn { width: 36px; height: 36px; }
+}
 .sv-car-frame { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; border-radius: 12px; overflow: hidden; background: #16130f; }
 .sv-car-frame > img { display: block; max-width: 100%; max-height: var(--fv-h, 60vh); width: auto; height: auto; object-fit: contain; }
 .sv-car-frame.is-loading { width: min(100%, 320px); aspect-ratio: 4 / 5; }
