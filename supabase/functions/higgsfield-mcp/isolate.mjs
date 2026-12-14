@@ -10,7 +10,7 @@
 // The docs do NOT say what format comes back, so the result is stored under the type the answer names
 // (usually MP3) and the card says so. The first live call must confirm it (HIGGSFIELD_CONNECTOR_LESSONS rule 1).
 import { elevenKey } from "./transcribe.mjs";
-import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP, notEnoughCredits } from "./credits.mjs";
 import { readWavHead, parseWavHeader, MAX_VOICE_SECONDS, LINK_SECONDS, VOICE_MODEL, money } from "./voice.mjs";
 
 export const ISOLATE_URL = "https://api.elevenlabs.io/v1/audio-isolation";
@@ -72,6 +72,10 @@ export async function isolateCleanup(args, d) {
       + "\n\nSay go, or tell me what to change. (After go, call voice_cleanup again with the same file, engine elevenlabs and go: true.)";
   }
   const params = { file: link, engine: "elevenlabs", seconds: Math.round(wav.seconds * 10) / 10, est_credits: creditsFor(usd) };
+  { // refuse only when ElevenLabs itself reports fewer credits left than this job needs
+    const short = notEnoughCredits(d.planCredits ? await d.planCredits() : null, params.est_credits);
+    if (short) return short;
+  }
   const rsv = await d.reserve({ member: d.author, model: VOICE_MODEL, prompt: "Voice isolator", params, cost: 0, cap: NO_DOLLAR_CAP, idemKey: await d.idemKey(d.author, VOICE_MODEL, { file: link, engine: "elevenlabs" }) });
   if (!rsv) return "Could not start: the log is unavailable, so nothing was spent.";
   if (rsv.outcome === "duplicate") {

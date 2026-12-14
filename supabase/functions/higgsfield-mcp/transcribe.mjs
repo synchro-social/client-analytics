@@ -34,7 +34,7 @@
 //    hour). The copy of the audio is deleted when the job ends.
 
 import { money, parseWavHeader, totalBytesOf } from "./voice.mjs";
-import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP } from "./credits.mjs";
+import { creditsFor, creditsText, creditsOfRow, NO_DOLLAR_CAP, notEnoughCredits } from "./credits.mjs";
 
 export const STT_MODEL = "elevenlabs/scribe_v2";
 export const STT_BUCKET = "transcripts";
@@ -390,6 +390,10 @@ export async function studioTranscribe(args, d) {
     cache_ok: false,
     est_credits: creditsFor(usd),
   };
+  { // refuse only when ElevenLabs itself reports fewer credits left than this job needs
+    const short = notEnoughCredits(d.planCredits ? await d.planCredits() : null, params.est_credits);
+    if (short) return short;
+  }
   const rsv = await d.reserve({
     member: d.author,
     model: STT_MODEL,
