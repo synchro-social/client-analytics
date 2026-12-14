@@ -139,6 +139,22 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       await sleep(200);
       ok(!(await page.$('.cal-fld-status-menu')), `${label}: Escape closes the menu`);
 
+      // A card sent on as a whole: the picks the function would refuse are greyed out, with the reason, never offered.
+      card.video_status = 'Kasper Approval';
+      await page.close();
+      fresh(); T.calls = [];
+      page = await open(w, h);
+      await (await pill(page, 'A')).click();
+      await sleep(300);
+      const held = await page.$$eval('.cal-fld-status-menu .cal-fld-status-item', (ns) => ns.filter((n) => n.disabled).map((n) => n.textContent.trim()));
+      ok(JSON.stringify(held) === JSON.stringify(['In Progress', 'For SMM Approval', 'Client Approval', 'Approved']), `${label}: on a card sent on whole, the picks the function refuses are disabled (${held.join(', ')})`);
+      ok(/follows the card/.test(await page.$eval('.cal-fld-status-menu', (n) => n.innerText)), `${label}: and the menu says why`);
+      await page.keyboard.press('Escape'); await sleep(200);
+      card.video_status = 'For SMM Approval';
+      await page.close();
+      fresh(); T.calls = [];
+      page = await open(w, h);
+
       // A refusal puts the row back and says why.
       T.refuse = 'status_follows_card';
       await (await pill(page, 'A')).click();

@@ -631,6 +631,9 @@ export function readShape(versions, { client, mainLink, cardStatus, card }) {
       place: placeOf(v, sorted, cardStatus),
       // The same place in the card's status words, for the version's status picker (V1); null where it has none.
       card_status: versionCardStatus(v, sorted, cardStatus),
+      // The picker words the function would refuse for the card's own state (status_follows_card), so the page greys them
+      // out with the reason instead of offering a pick that can only fail. Same rule as the write, asked ahead.
+      blocked_words: blockedWords(sorted, v, cardStatus),
     });
   });
   const mainRow = sorted.find((v) => v.letter === main);
@@ -710,6 +713,12 @@ export function versionStatusPatches(versions, { letter, status, cardStatus }, n
   const others = (vs) => vs.filter((x) => x.id !== v.id && live(x)).map((x) => x.letter + ":" + placeOf(x, vs, cardStatus)).join();
   if (others(versions) !== others(next)) return { error: "status_follows_card" };
   return { patches: [{ id: v.id, letter: v.letter, from: v.status, from_word: from, to_word: to, patch }] };
+}
+
+/** The picker words that versionStatusPatches would refuse with status_follows_card for this version, as things stand. */
+export function blockedWords(versions, v, cardStatus) {
+  if (!live(v) || [STATUS.trial, STATUS.winner, STATUS.lost].includes(v.status)) return [];
+  return VERSION_STATUSES.filter((w) => versionStatusPatches(versions, { letter: v.letter, status: w, cardStatus }, new Date(0).toISOString()).error === "status_follows_card");
 }
 
 /** The ledger row of a version status pick: the card's status_change shape, under its own action. */
