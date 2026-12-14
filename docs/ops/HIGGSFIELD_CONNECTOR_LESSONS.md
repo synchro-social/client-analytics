@@ -166,3 +166,15 @@ After the merge deploys, with the setting row in place: one real save and undo o
 ## ElevenLabs credits came from our own guess (2026-12-14)
 
 Bug that reached the team: SyncMate told a teammate the ElevenLabs plan was at "295,251 of 300,000" with about 4,750 left and advised against a roughly 6,400 credit transcription. The real account showed a larger total (rollover included) with about 194,000 left. Cause: the line added up our own rough estimates (priced high on purpose) from the job log and compared them with a fixed 300,000, so it drifted further from the truth every month, and the warning at 80 percent made the assistant discourage work. Rule 14: any figure about a provider's balance comes from the provider itself (`credits.mjs` `fetchPlanCredits`, ElevenLabs `/v1/user/subscription`: `character_count` used, `character_limit` total). If the provider cannot be asked, say the amount is unknown and never warn or block. A job is refused for credits only when the live count is known and below what the job needs (`notEnoughCredits`). Our own estimates are never shown as a balance. `test/higgsfield-elevenlabs-credits.js` covers it. The setting `SYNCMATE_MONTHLY_CREDITS` is no longer used.
+
+## review_decide at Kasper Approval (2026-12-14)
+
+Design note, not a bug. `review_decide` took only parts waiting at Alfred Review. It now takes `stage: "kasper"` for parts waiting at Kasper Approval, which are the three buttons Kasper has on the page: approve (Kasper Approval to Client Approval, and the card's Kasper sign-off date is stamped once, as the page does), ask_change (a tweak note, then Tweaks Needed) and comment (a team-only note). The default stage is unchanged, and a part at the wrong stage is refused with nothing written.
+
+Who may: the Kasper stage needs a second switch on top of the review bot switch: the `fp_settings` key `review_bot_kasper_members` (a list of SyncMate member names, same shape as `review_bot_members`). Missing, empty or unreadable means off. The team link is refused before either list is read (Sidney, 2026-11-23: personal links only, never the team link). Turning it on is a database row, not code.
+
+Identity: the bot writes at both stages exactly as it does today (role key SMM, roster name from `review_bot_actor`). `production-write` and `calendar-card-write` keep no rule that reserves a stage for one person (read from the code: SMM and admin keys may set any status, there is no `assertNotKasper` on these writes), so the admin identity from `calendar_admin_members` is not used here. Notes stay tagged "[Review bot]" and are never signed as Kasper. Same safety as before: every write names the status it expects, a retry carries the same request_id, the result is read back, and `hf_activity` logs the call.
+
+Not built: the page's "Approve after tweaks" (a note plus a flag that lets the editor's fix go straight to the client). Ask first if the bot needs it.
+
+After the merge deploys: put the bot's member name in `review_bot_kasper_members`, then one real check on the test client (rule 1). `test/higgsfield-review-decide.js` covers it offline.

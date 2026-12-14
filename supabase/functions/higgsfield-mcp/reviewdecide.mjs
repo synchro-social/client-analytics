@@ -6,18 +6,39 @@
 //   comment     a team-only note; the card stays where it is (page: _kasperAddCommentComp)
 // It answers saved:true only after every write answered OK and the work item is read back at the expected status.
 // A failed step says which step failed and what state the card is in.
+// stage "kasper" (opt in, off unless deps.allowedKasper() says yes) does the same three things on a part waiting at Kasper
+// Approval, which is what Kasper's own buttons do on the page:
+//   approve     Kasper Approval -> Client Approval, and the card's Kasper sign-off date is stamped (page: _kasperApproveComp)
+//   ask_change  a tweak note, then the part to Tweaks Needed
+//   comment     a team-only note
+// Both stages write as the review bot (role key SMM, the bot's own roster name): production-write and calendar-card-write
+// hold no rule that keeps a stage for one person, and the notes stay tagged [Review bot], never signed as Kasper.
 // Targets: deliverable_id (a video or thumbnail work item: production-write), OR card_id + part (video, thumbnail, caption,
 // title): a part with a work item goes the same work-item way, a part with none (captions, titles, card-only videos and
 // thumbnails) is saved on the Calendar card through calendar-card-write, the page's own card writer, which refuses a card
 // someone else changed since it was read. Scrap is Kasper's alone (the page disables it on Alfred's board): not offered.
 // deps: allowed() -> true/false (the switch + the member), item(id) -> { id, kind, status, client_slug, card_id } or null,
 //       post(body) -> { status, json } for a POST to production-write, id() -> a fresh random id,
-//       card(id) -> the calendar card row or null, writeCard(body) -> { status, json } for a POST to calendar-card-write
+//       card(id) -> the calendar card row or null, writeCard(body) -> { status, json } for a POST to calendar-card-write,
+//       allowedKasper() -> true/false (optional): may this key work on parts waiting at Kasper Approval
 export const FROM = "alfred_review";
 export const MAX_TEXT = 2000;
 export const BOT_TAG = "[Review bot] ";
 const clean = (v) => String(v == null ? "" : v).trim();
 const DECISIONS = ["approve", "ask_change", "comment"];
+// The two stages a decision can be made at. alfred is today's behaviour and the default.
+export const STAGES = {
+  alfred: { from: FROM, label: "Alfred Review", approveTo: "kasper_approval", cardFrom: "Alfred Review", cardApproveTo: "Kasper Approval" },
+  kasper: { from: "kasper_approval", label: "Kasper Approval", approveTo: "client_approval", cardFrom: "Kasper Approval", cardApproveTo: "Client Approval" },
+};
+// The stage the caller asked for, or an error text. Kasper Approval needs the extra switch on top of the review bot switch.
+async function stageOf(deps, a) {
+  const name = clean(a.stage).toLowerCase() || "alfred";
+  const st = STAGES[name];
+  if (!st) return { error: `stage must be alfred or kasper. Nothing was saved.` };
+  if (name === "kasper" && !(typeof deps.allowedKasper === "function" && (await deps.allowedKasper()))) return { error: "Not allowed: this key is not switched on for decisions at Kasper Approval. Nothing was saved." };
+  return { name, st };
+}
 // A request id carries the moment the decision was first made: t<ms in base 36>-<random>. A retry sends the same id,
 // so every part of the payload (request_id, source_edited_at) is byte-identical and production-write replays it
 // instead of refusing it as a conflict. An id that does not look like ours is replaced by a fresh one.
@@ -48,7 +69,10 @@ async function send(deps, body) {
 export async function reviewDecide(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   if (!(await deps.allowed())) return { saved: false, error: "Not allowed: this key is not switched on for review decisions. Nothing was saved." };
-  if (clean(a.card_id)) return await decideOnCard(deps, a);
+  const sg = await stageOf(deps, a);
+  if (sg.error) return { saved: false, error: sg.error };
+  const stage = sg.st;
+  if (clean(a.card_id)) return await decideOnCard(deps, a, stage);
   const id = clean(a.deliverable_id);
   if (!id) return { saved: false, error: "Give deliverable_id, or card_id with part (both from review_queue). Nothing was saved." };
   const decision = clean(a.decision).toLowerCase();
@@ -60,7 +84,7 @@ export async function reviewDecide(deps, args) {
   if (!d) return { saved: false, error: "No work item with that id. Nothing was saved." };
   if (!["video", "thumbnail"].includes(clean(d.kind))) return { saved: false, error: "Only video and thumbnail work items. Nothing was saved." };
   const component = clean(d.kind) === "thumbnail" ? "graphic" : "video";
-  const to = decision === "approve" ? "kasper_approval" : decision === "ask_change" ? "tweak" : FROM;
+  const to = decision === "approve" ? stage.approveTo : decision === "ask_change" ? "tweak" : stage.from;
   const given = clean(a.request_id);
   const nowMs = deps.now ? deps.now() : Date.now();
   // Only an id this tool gave out can be sent back. Anything else is refused, never swapped for a new one, because a
@@ -70,38 +94,53 @@ export async function reviewDecide(deps, args) {
   // A retry may find the video already moved by its own earlier try; a first try may not.
   // A retry is let through whatever the card says now: the server replays what already landed, or refuses cleanly
   // (409) if the first write never landed and the card has moved. A first try must find the video at Alfred Review.
-  if (clean(d.status) !== FROM && !retry) return { saved: false, error: `That ${component === "graphic" ? "thumbnail" : "video"} is not at Alfred Review any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
+  if (clean(d.status) !== stage.from && !retry) return { saved: false, error: `That ${component === "graphic" ? "thumbnail" : "video"} is not at ${stage.label} any more (it is at ${clean(d.status) || "unknown"}). Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());
   const at = sourceTimeOf(base, nowMs);
   const now = () => at;
   const note = (is_tweak) => ({
     operation: "comment", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
-    request_id: `mcp-review-${base}-note`, expected_status: FROM,
+    request_id: `mcp-review-${base}-note`, expected_status: stage.from,
     comment: { body: BOT_TAG + text, native_comment_id: `mcp-review-${base}`, parent_id: "", audience: "internal", component, is_tweak, round: null },
   });
   const status = (target) => ({
     operation: "status", surface: "calendar", entity: "deliverable", id, source_edited_at: now(),
-    request_id: `mcp-review-${base}-status`, status: target, expected_status: FROM,
+    request_id: `mcp-review-${base}-status`, status: target, expected_status: stage.from,
   });
 
   if (decision === "comment") {
     const r = await send(deps, note(false));
-    return r.ok ? { saved: true, decision, card_state: FROM, request_id: base } : fail("note", FROM, { error: r.error, request_id: base, retry: "Send the same request_id again to retry safely." });
+    return r.ok ? { saved: true, decision, card_state: stage.from, request_id: base } : fail("note", stage.from, { error: r.error, request_id: base, retry: "Send the same request_id again to retry safely." });
   }
   let steps = [];
   if (decision === "ask_change") {
     const n = await send(deps, note(true));
-    if (!n.ok) return fail("note", FROM, { error: n.error, request_id: base, retry: "Nothing is known to have changed. Send the same request_id again to retry safely." });
+    if (!n.ok) return fail("note", stage.from, { error: n.error, request_id: base, retry: "Nothing is known to have changed. Send the same request_id again to retry safely." });
     steps.push("note");
   }
   const s = await send(deps, status(to));
-  if (!s.ok) return fail("status", steps.length ? `${FROM}, the note was saved but the status did not move` : FROM, { error: s.error, request_id: base, retry: "Send the same request_id again to retry safely." });
+  if (!s.ok) return fail("status", steps.length ? `${stage.from}, the note was saved but the status did not move` : stage.from, { error: s.error, request_id: base, retry: "Send the same request_id again to retry safely." });
   steps.push("status");
   const back = await deps.item(id);
   // Our own write was committed; the card may have moved on since (Kasper is fast), which is fine. Still sitting at
-  // Alfred Review, or unreadable, is not.
-  if (!back || clean(back.status) === FROM) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", request_id: base, steps });
-  return { saved: true, decision, card_state: clean(back.status), request_id: base, steps };
+  // the stage we started from, or unreadable, is not.
+  if (!back || clean(back.status) === stage.from) return fail("read_back", `unknown: the write answered OK but the work item reads ${clean(back && back.status) || "nothing"}`, { error: "Check the card in SyncView before trying again.", request_id: base, steps });
+  const out = { saved: true, decision, card_state: clean(back.status), request_id: base, steps };
+  // Kasper's own Approve also stamps the card's Kasper sign-off date (the page does, in the same save). Best effort: the
+  // status has already moved and been read back, so a stamp that cannot be written is reported, never undone.
+  if (stage.from === "kasper_approval" && decision === "approve") out.kasper_signoff = await stampSignoff(deps, clean(d.card_id), base);
+  return out;
+}
+
+async function stampSignoff(deps, cardId, base) {
+  try {
+    if (!cardId) return "not stamped: the work item has no calendar card";
+    const card = await deps.card(cardId);
+    if (!card) return "not stamped: the calendar card was not found";
+    if (clean(card.kasper_approved_at)) return "already stamped";
+    const r = await sendCard(deps, { client: clean(card.client), post: { id: cardId, kasper_approved_at: sourceTimeOf(base) || new Date().toISOString() }, comments_base_at: clean(card.updated_at) });
+    return r.ok ? "stamped" : `not stamped: ${r.error}`;
+  } catch (e) { return `not stamped: ${clean(e && e.message) || "no answer"}`; }
 }
 
 // ---- the card path: captions, titles, and any part with no work item -------------------------------------------------
@@ -133,7 +172,7 @@ export function hasContent(card, comp) {
 }
 function parseList(s) { try { const a = JSON.parse(clean(s) || "[]"); return Array.isArray(a) ? a.filter((c) => c && c.id) : []; } catch { return []; }; }
 
-async function decideOnCard(deps, a) {
+async function decideOnCard(deps, a, stage) {
   const cardId = clean(a.card_id);
   const part = clean(a.part).toLowerCase();
   const comp = PARTS[part];
@@ -156,22 +195,24 @@ async function decideOnCard(deps, a) {
   const retry = !!given;
   const statusKey = comp + "_status";
   const at = normStatus(card[statusKey]);
-  const target = decision === "approve" ? "Kasper Approval" : decision === "ask_change" ? "Tweaks Needed" : "Alfred Review";
+  const target = decision === "approve" ? stage.cardApproveTo : decision === "ask_change" ? "Tweaks Needed" : stage.cardFrom;
   // A retry may find its own earlier write already landed (at the target); anywhere else the card has moved on and a
   // second write would overwrite that move, so it is refused, retry or not.
-  if (at !== "Alfred Review" && !(retry && (at === target || decision === "comment"))) return { saved: false, error: `That ${part === "thumbnail" ? "thumbnail" : part} is not at Alfred Review any more (it is at ${at}).${retry ? " Your earlier try may have saved; check the card." : ""} Nothing was saved.` };
+  if (at !== stage.cardFrom && !(retry && (at === target || decision === "comment"))) return { saved: false, error: `That ${part === "thumbnail" ? "thumbnail" : part} is not at ${stage.label} any more (it is at ${at}).${retry ? " Your earlier try may have saved; check the card." : ""} Nothing was saved.` };
   const landed = at === target && decision !== "comment";   // a retry whose status write already landed: send the note only
-  if (decision === "approve" && at === "Alfred Review" && !hasContent(card, comp)) return { saved: false, error: `That ${part} has nothing to review yet. Nothing was saved.` };
+  if (decision === "approve" && at === stage.cardFrom && !hasContent(card, comp)) return { saved: false, error: `That ${part} has nothing to review yet. Nothing was saved.` };
   const base = retry ? given : mintRequestId(nowMs, deps.id());
   const when = sourceTimeOf(base, nowMs);
   const patch = { id: cardId };
   const next = { ...card };
   if (decision !== "comment" && !landed) {
-    const to = decision === "approve" ? "Kasper Approval" : "Tweaks Needed";
+    const to = decision === "approve" ? stage.cardApproveTo : "Tweaks Needed";
     patch[statusKey] = to; next[statusKey] = to;
     if (comp !== "title") patch.status = overallStatus(next);
     // A new change request cancels an earlier "approved after tweaks" pre-clearance (the page does the same).
     if (decision === "ask_change" && clean(card.kasper_approved_after_tweaks)) patch.kasper_approved_after_tweaks = "";
+    // Kasper's own Approve stamps his sign-off date once (the page: kasper_approved_at || now).
+    if (decision === "approve" && stage.from === "kasper_approval" && !clean(card.kasper_approved_at)) patch.kasper_approved_at = when;
     // The page's stale-approval rule: a part below Client Approval holds no client sign-off, and the card holds no Kasper sign-off once no part is above it.
     const stamp = "client_" + comp + "_approved_at";
     if (!ABOVE.has(to) && clean(card[stamp])) { patch[stamp] = ""; next[stamp] = ""; }
@@ -196,7 +237,7 @@ async function decideOnCard(deps, a) {
   if (!r.ok) return fail("card", at, { error: r.error, request_id: base, retry: "Send the same request_id again to retry safely. A conflict means someone changed the card first: read it again." });
   const back = await deps.card(cardId);
   const now = normStatus(back && back[statusKey]);
-  if (decision !== "comment" && !landed && (!back || now === "Alfred Review")) return fail("read_back", "unknown: the write answered OK but the card still reads Alfred Review", { error: "Check the card in SyncView before trying again.", request_id: base });
+  if (decision !== "comment" && !landed && (!back || now === stage.cardFrom)) return fail("read_back", `unknown: the write answered OK but the card still reads ${stage.label}`, { error: "Check the card in SyncView before trying again.", request_id: base });
   if (decision !== "approve" && (!back || !parseList(back[comp + "_tweaks"]).some((c) => c.id === `mcp-review-${base}-${comp}-${decision}`))) return fail("read_back", "unknown: the write answered OK but the note is not on the card", { error: "Check the card in SyncView before trying again.", request_id: base });
   return { saved: true, decision, part, card_state: back ? now : "unknown", request_id: base };
 }
