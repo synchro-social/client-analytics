@@ -123,7 +123,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('function calendarTrialDeps('), idx.indexOf('// studio_action "watch_order"'));
   assert.ok(/calendarEditDeps\(member, teamLink\)/.test(block) && /allowed: base\.allowed/.test(block), 'same gate as the card edits: personal links only, same switch');
-  assert.ok(/functions\/v1\/trial-reels/.test(block) && /x-syncview-actor": actor/.test(block) && /ROLE_KEY_SMM/.test(block));
+  assert.ok(/functions\/v1\/trial-reels/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block) && /ROLE_KEY_SMM/.test(block));
   assert.ok(!/\.(insert|update|upsert|delete)\(/.test(block), 'never writes the table directly');
   assert.ok(/calendarTrial: \(\) => calendarTrialDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
   assert.ok(/WHO_REQUIRED_ACTIONS[\s\S]*calendar_trial_only/.test(read('who.mjs')), 'a save needs the asking name');

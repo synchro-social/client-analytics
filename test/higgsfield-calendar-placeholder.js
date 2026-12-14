@@ -167,7 +167,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   assert.ok(JSON.parse(out).preview === true);
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('function calendarMarksDeps('), idx.indexOf('// studio_action "watch_order"'));
-  assert.ok(/calendar-placeholder-write/.test(block) && /x-syncview-actor": actor/.test(block) && /x-syncview-role": "smm"/.test(block));
+  assert.ok(/calendar-placeholder-write/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block) && /x-syncview-role": who\.role/.test(block));
   assert.ok(/allowed: base\.allowed/.test(block), 'same gate and off switch as the card edits');
   assert.ok(!/\.(insert|update|upsert|delete)\(/.test(block), 'no direct table writes');
   assert.ok(/calendarMarks: \(\) => calendarMarksDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
