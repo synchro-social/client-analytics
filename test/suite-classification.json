@@ -3026,6 +3026,14 @@
       "ci": "representative"
     },
     {
+      "file": "trial-compare-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call, picture and clipboard read answered locally (test/helpers/trialcheck-lib.js), no hosted credentials and no live data. Trial card, 14 Dec: the Compare icon on the trial strip (no added height) opens every version side by side with its own picture, caption (or Version A's) and status bars; Copy caption and the call to action icon copy the right text; Full size opens that picture above the panel; Escape closes the picture, then the panel; at 1440 and 390 pixel width, light and dark.",
+      "reproduce": "node test/trial-compare-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-step8b-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
