@@ -28,6 +28,7 @@ import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { calendarRead } from "./calendarread.mjs";
 import { calendarCaption, calendarMove } from "./calendaredit.mjs";
+import { calendarDayLabel, calendarPlaceholder } from "./calendarplace.mjs";
 import { watchOrder } from "./watchorder.mjs";
 import { reviewDecide } from "./reviewdecide.mjs";
 import { pizarraGet, pizarraImage, pizarraList, pizarraSave, pizarraUpload, pizarraUploadLink } from "./pizarra.mjs";
@@ -60,7 +61,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => calendarSummary(deps.calendar(), args),
   },
   calendar_read: {
-    does: "A client's Calendar cards one by one: date, name, stage (waiting, scheduled or live), video status, caption status and the caption text, soonest first, so you can see what is planned to post and when. Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    does: "A client's Calendar cards one by one: date, name, stage (waiting, scheduled or live), video status, caption status and the caption text, soonest first, so you can see what is planned to post and when. Also lists the client's placeholders (with their ids) and day labels for the same date range. Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
     args: {
       client: "the client's name as SyncView shows it (required)",
       show: "\"upcoming\" (today on, undated last; the default), \"past\" (before today, newest first) or \"all\" (optional)",
@@ -91,6 +92,26 @@ export const STUDIO_ACTIONS = {
       check: "the check code from the preview, needed with confirm (optional)",
     },
     run: async (deps, args) => JSON.stringify(await calendarCaption(deps.calendarEdit(), args), null, 2),
+  },
+  calendar_placeholder: {
+    does: "Create, change or delete Calendar placeholders (\"a Reel is planned for this day\"). Up to 10 entries a call. The first call only previews and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own placeholder writer under the asking member's name; a delete archives the placeholder. Refuses clearly when SyncView's placeholder switch is off. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      changes: "a list of { op, id, title, kind, date } (required, up to 10): op is create, update or delete; id (starts ph_, from calendar_read) for update and delete; create needs title and date; kind is Reel, Carousel, Talking head, Podcast, Photo, Story or Other; date like 2026-12-20; title up to 80 characters",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await calendarPlaceholder(deps.calendarMarks(), args), null, 2),
+  },
+  calendar_day_label: {
+    does: "Set or clear the short label on a day of a client's Calendar (for example a holiday or shoot day). Up to 10 days a call. The first call only previews old and new labels and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own writer under the asking member's name. Refuses clearly when SyncView's marks switch is off. Only on Sidney's and Kasper's own links, never the shared team link, and can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required)",
+      labels: "a list of { date, label } (required, up to 10): date like 2026-12-20; label up to 40 characters, or \"clear\" to remove it",
+      confirm: "true to save, with check (optional; leave out to preview)",
+      check: "the check code from the preview, needed with confirm (optional)",
+    },
+    run: async (deps, args) => JSON.stringify(await calendarDayLabel(deps.calendarMarks(), args), null, 2),
   },
   graphic_bot_queue: {
     does: "For the Graphics Bot only: its open thumbnail cards (assigned to the Graphics Bot team member, not yet in Rocio Approval), every client. The 6 hourly sweep reads this.",

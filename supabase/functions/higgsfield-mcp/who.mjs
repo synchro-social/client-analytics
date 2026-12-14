@@ -66,7 +66,7 @@ export function teamTools(tools, member) {
 export const WHO_REQUIRED_ACTIONS = new Set([
   "tool_save", "tool_undo", "graphic_kit_save", "graphic_kit_undo", "guide_save",
   "pizarra_list", "pizarra_get", "pizarra_save", "pizarra_upload_link", "pizarra_upload", "pizarra_image",
-  "review_decide", "calendar_move", "calendar_caption",
+  "review_decide", "calendar_move", "calendar_caption", "calendar_placeholder", "calendar_day_label",
   "frame_comment", "frame_upload_test", "frame_upload", "frame_version", "frame_finish",
   "vault_save", "vault_upload_link", "vault_link_videos", "vault_delete",
 ]);
