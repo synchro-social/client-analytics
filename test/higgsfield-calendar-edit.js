@@ -129,7 +129,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const idx = read('index.ts');
   const block = idx.slice(idx.indexOf('async function calendarEditOn('), idx.indexOf('// studio_action "watch_order"'));
   assert.ok(/pipelineGate\(fpSetting, \{ member, teamLink \}\)/.test(block) && /!teamLink/.test(block), 'personal filming plan links only');
-  assert.ok(/calendar_edit_enabled/.test(block) && /calendar-card-write/.test(block) && /x-syncview-actor": actor/.test(block));
+  assert.ok(/calendar_edit_enabled/.test(block) && /calendar-card-write/.test(block) && /x-syncview-actor": who\.rosterName \|\| actor/.test(block));
   assert.ok(!/calendar-upsert/.test(block) && !/\.from\("calendar_posts"\)\s*\.(insert|update|upsert|delete)/.test(block) && !/\.(insert|update|upsert|delete)\(/.test(block.replace(/writeActivity[^;]*;/, '')), 'no direct table writes');
   assert.ok(/calendarEdit: \(\) => calendarEditDeps\(member, isTeamLink\(member\)\)/.test(idx), 'wired into studio_action');
 

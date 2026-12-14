@@ -38,6 +38,7 @@ import { readAllPages } from "./videocards.mjs";
 import { creditsLine, monthlyCredits } from "./credits.mjs";
 import { SOUND_BANK_SHEET, csvUrl } from "./soundbank.mjs";
 import { forgiveArgs } from "./forgive.mjs";
+import { writerIdentity } from "./calendaridentity.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
@@ -2086,6 +2087,14 @@ async function calendarEditOn(): Promise<boolean> {
   } catch (_e) { return false; }
 }
 
+// Who the three calendar writers save as (calendaridentity.mjs): the member's own SMM identity, or, for a member listed in
+// fp_settings calendar_admin_members, the admin key and the mapped roster name. The answer and hf_activity keep the SyncMate name.
+async function calendarWriter(member: string, teamLink: boolean, smmKey: string) {
+  let setting: unknown = null;
+  try { setting = await fpSetting("calendar_admin_members"); } catch (_e) { setting = null; }
+  return writerIdentity({ member, teamLink, setting, smmKey, adminKey: String(Deno.env.get("ROLE_KEY_ADMIN") || "").trim() });
+}
+
 function calendarEditDeps(member: string, teamLink: boolean) {
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
@@ -2102,9 +2111,10 @@ function calendarEditDeps(member: string, teamLink: boolean) {
       // The member's own name; only if it is somehow blank, the review bot's roster name (and the answer says which).
       const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/calendar-card-write", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
       });
       return { status: r.status, json: await r.json().catch(() => ({})), actor };
@@ -2144,9 +2154,10 @@ function calendarMarksDeps(member: string, teamLink: boolean) {
     write: async (body: JsonMap) => {
       const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/calendar-placeholder-write", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
       });
       return { status: r.status, json: await r.json().catch(() => ({})), actor };
@@ -2175,9 +2186,10 @@ function calendarTrialDeps(member: string, teamLink: boolean) {
     write: async (body: JsonMap) => {
       const actor = String(member || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
       if (!actor) return { status: 503, json: { ok: false, error: "no name to save under" }, actor: "" };
+      const who = await calendarWriter(member, teamLink, roleKey);
       const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": roleKey, "x-syncview-actor": actor, "x-syncview-role": "smm", "x-syncview-source": "calendar" },
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
       });
       return { status: r.status, json: await r.json().catch(() => ({})), actor };
