@@ -23,7 +23,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { configured, TRANSIENT, weekOf } from "../_shared/analytics-weekly-followers.mjs";
-import { buildMessage, firstNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
+import { buildMessage, countPosted, cycleOf, firstNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
 
 type JsonMap = Record<string, unknown>;
 type Post = { url: string; title: string | null; views: number | null; likes: number | null; comments: number | null; shares: number | null; posted_at: string };
@@ -127,6 +127,22 @@ async function followersOf(db: SupabaseClient, slug: string, week: string): Prom
   return out;
 }
 
+// The "Posts" line: only for a client with a billing cycle in the runtime flag analytics_weekly_post_cycles.
+// A read error leaves the line out; the rest of the message still goes.
+const CYCLES_FLAG = "analytics_weekly_post_cycles";
+type Posted = { week: number; inCycle: number; size: number; since: string };
+async function postedOf(db: SupabaseClient, slug: string, week: string): Promise<Posted | null> {
+  try {
+    const { data: f, error: fe } = await db.from("syncview_runtime_flags").select("value").eq("key", CYCLES_FLAG).maybeSingle();
+    if (fe) return null;
+    const cycle = cycleOf(f?.value, slug);
+    if (!cycle) return null;
+    const { data, error } = await db.from("calendar_posts").select("status,scheduled_date,video_status,graphic_status,caption_status,video_deliverable_id,graphic_deliverable_id").eq("client", slug);
+    if (error) return null;
+    return countPosted(data || [], week, cycle) as Posted | null;
+  } catch (_e) { return null; }
+}
+
 async function processClient(db: SupabaseClient, q: QueueRow): Promise<string> {
   const { data: p, error: pe } = await db.from("client_profiles").select("display_name,instagram_handle,tiktok_handle,youtube_channel_id").eq("slug", q.client_slug).maybeSingle();
   if (pe) throw pe;
@@ -149,7 +165,7 @@ async function processClient(db: SupabaseClient, q: QueueRow): Promise<string> {
   const done = Object.entries(stages) as [string, Extract<Stage, { done: true }>][];
   const platforms: Record<string, { status: string; posts: Post[] }> = {};
   for (const [pf, s] of done) platforms[pf] = { status: s.status === "ok" ? "ok" : "failed", posts: s.posts };
-  const text = buildMessage({ firstName: firstNameOf(p.display_name) || "Hi", weekOf: q.week_of, platforms, followers: await followersOf(db, q.client_slug, q.week_of) }) as string | null;
+  const text = buildMessage({ firstName: firstNameOf(p.display_name) || "Hi", weekOf: q.week_of, platforms, followers: await followersOf(db, q.client_slug, q.week_of), posted: await postedOf(db, q.client_slug, q.week_of) }) as string | null;
   const rows = done.map(([platform, s]) => ({ platform, status: s.status, error_class: s.error_class, source: s.source, posts: s.status === "ok" ? s.posts : [] }));
   const platformStatus = Object.fromEntries(done.map(([pf, s]) => [pf, s.status === "ok" ? "ok" : `${s.status}:${s.error_class}`]));
   const { error } = await db.rpc("analytics_weekly_posts_commit", { p_week_of: q.week_of, p_client_slug: q.client_slug, p_platforms: rows, p_text: text, p_platform_status: platformStatus });

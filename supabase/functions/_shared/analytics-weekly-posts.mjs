@@ -132,16 +132,69 @@ export function pickTopPost(posts) {
   return withViews[0] || null;
 }
 
+// A client's billing cycle, from the runtime flag analytics_weekly_post_cycles ({"<slug>": {"size": 30,
+// "start": "YYYY-MM-DD"}}). -> { size, start } or null (bad or missing: no Posts line).
+export function cycleOf(value, slug) {
+  const c = value && typeof value === "object" ? value[slug] : null;
+  if (!c || typeof c !== "object") return null;
+  const size = c.size, start = String(c.start ?? "");
+  if (!Number.isInteger(size) || size < 1 || size > 500 || !/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(`${start}T00:00:00Z`))) return null;
+  return { size, start };
+}
+
+// Does a calendar card read as posted to the team? The card's own status says Posted, or every part the card
+// shows reads Posted or N/A, with the video or the graphic Posted. Same display rule as the calendar pills
+// (_calPillDisplayStatus): a video or graphic part with no work item behind it (no deliverable id) shows N/A,
+// unless it already reads Approved, Scheduled or Posted. That is how a carousel or thumbnail card reads Posted
+// to the team while its stored overall status still says In Progress (its unused video part counts against it).
+const READY = new Set(["Approved", "Scheduled", "Posted"]);
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+export function cardPosted(c) {
+  if (!c || typeof c !== "object") return false;
+  if (norm(c.status) === "posted") return true;
+  if (norm(c.status) === "archived") return false; // taken off the calendar
+  const shown = (part) => {
+    const v = String(c[`${part}_status`] ?? "").trim() || "In Progress";
+    const ready = [...READY].find((r) => r.toLowerCase() === v.toLowerCase());
+    if (ready) return ready;
+    if (part !== "caption" && !String(c[`${part}_deliverable_id`] ?? "").trim()) return "N/A";
+    return /^n\/a$/i.test(v) ? "N/A" : v;
+  };
+  const parts = ["video", "graphic", "caption"].map(shown);
+  return parts.every((v) => v === "Posted" || v === "N/A") && (parts[0] === "Posted" || parts[1] === "Posted");
+}
+
+// Posts the team has published, from the client's SyncView calendar: cards that read as posted (cardPosted), dated
+// (scheduled_date, YYYY-MM-DD) from the cycle start to before this Monday. Each card counts once, however many
+// platforms it went to; a trial counts once, not once per version. Every `size` posts a new cycle starts.
+// -> { week, inCycle, size, since } (since = the first post of the current cycle) or null without a cycle.
+export function countPosted(cards, weekOf, cycle) {
+  if (!cycle) return null;
+  const end = String(weekOf);
+  const weekStart = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
+  const dates = (Array.isArray(cards) ? cards : [])
+    .filter((c) => cardPosted(c) && /^\d{4}-\d{2}-\d{2}$/.test(String(c.scheduled_date ?? "")) && c.scheduled_date >= cycle.start && c.scheduled_date < end)
+    .map((c) => c.scheduled_date).sort();
+  const week = dates.filter((d) => d >= weekStart).length;
+  if (!dates.length) return { week, inCycle: 0, size: cycle.size, since: cycle.start };
+  const done = Math.floor((dates.length - 1) / cycle.size) * cycle.size; // posts in finished cycles
+  return { week, inCycle: dates.length - done, size: cycle.size, since: dates[done] };
+}
+
 // platforms: { instagram: { status: 'ok' | 'failed', posts: [...] }, ... } for the platforms on file.
 // followers: { this: { pf: n }, last: { pf: n } } from the snapshot (ok rows only).
+// posted: countPosted(...) or null (no Posts line).
 // -> the client text, or null when no platform could be read (nothing true to say).
-export function buildMessage({ firstName, weekOf, platforms, followers }) {
+export function buildMessage({ firstName, weekOf, platforms, followers, posted = null }) {
   const ok = PLATFORMS.filter((p) => platforms[p]?.status === "ok");
   if (!ok.length) return null;
   // The 7 days counted, UTC: the previous Monday through the Sunday just ended (windowOf is [Mon 00:00, next Mon 00:00)).
   const start = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 7 * DAY);
   const sunday = new Date(Date.parse(`${weekOf}T00:00:00Z`) - DAY);
   const lines = [`${firstName}, here's your week on social (${md(start)} to ${md(sunday)})`];
+  if (posted) {
+    lines.push(`Posts this week: ${num(posted.week)} · This cycle: ${num(posted.inCycle)} of ${num(posted.size)} (since ${md(new Date(`${posted.since}T00:00:00Z`))})`);
+  }
 
   // Followers: this Monday minus last Monday, only where both are real counts.
   const parts = [];
