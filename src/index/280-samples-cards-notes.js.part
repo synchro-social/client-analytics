@@ -2046,6 +2046,14 @@ import {
     }
     function _sxrCanDeleteComment(c) { return _sxrCommentRole() === 'smm' || c.role === 'client'; }
     function _sxrCanResolveComment() { return _sxrCommentRole() === 'smm'; }
+    /* Same release as the Calendar's _calReleaseCommentBusy: a save during the action can put a fresh copy of the
+       card on screen with the hold still up, so the card on screen is released as well as the one the action began on. */
+    function _sxrReleaseCommentBusy(post) {
+        if (!post) return;
+        post._sxrCommentActionBusy = false;
+        const posts = (typeof sxrState !== 'undefined' && sxrState && Array.isArray(sxrState.posts)) ? sxrState.posts : [];
+        posts.forEach(p => { if (p && p !== post && p.id === post.id) p._sxrCommentActionBusy = false; });
+    }
     /* `threadReady` false (a linked note whose thread has not been read yet, or a
        Mark done / Reopen still in flight) renders the actions disabled, as the
        Calendar does (PR 1642 and its busy mark). Without it a second click, or an
@@ -2333,7 +2341,7 @@ import {
             _sxrCaptureModalDrafts();
             _sxrRenderCommentsModal();
             const done = () => {
-                post._sxrCommentActionBusy = false;
+                _sxrReleaseCommentBusy(post);
                 if (_sxrOpenCommentsPid === pid) { _sxrCaptureModalDrafts(); _sxrRenderCommentsModal(); }
             };
             _writeUiCommitCardCommentLifecycle('sxr', post, comp, root, wasDone ? 'unresolve' : 'resolve')

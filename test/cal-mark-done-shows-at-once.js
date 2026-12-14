@@ -35,6 +35,7 @@ function world(answer) {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(extractFunction(INDEX, '_calReleaseCommentBusy'), ctx);
   vm.runInContext(extractFunction(INDEX, '_calToggleCommentDone'), ctx);
   vm.runInContext(extractFunction(INDEX, '_calCommentsForView'), ctx);
   return { ctx, post, s, view };

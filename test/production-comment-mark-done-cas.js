@@ -294,6 +294,7 @@ function makeStayHarness(surface) {
     _calRenderCommentsModal() {}, _sxrRenderCommentsModal() {},
   };
   vm.createContext(ctx);
+  if (surface === 'calendar') vm.runInContext(extractFunction('_calReleaseCommentBusy'), ctx);
   vm.runInContext(extractFunction(surface === 'calendar' ? '_calResolveLastTweak' : '_sxrResolveLastTweak'), ctx);
   return {
     ctx, post, calls,
