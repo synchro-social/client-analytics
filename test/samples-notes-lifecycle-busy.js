@@ -61,10 +61,14 @@ const lift = name => extractFunction(INDEX, name);
     const _prodComments = { readCanonical: async () => { env.calls.push('read'); } };
     const _prodProjectCanonicalCardComments = async () => { env.calls.push('project'); };
     const _writeUiPersistCanonicalCommentProjection = () => env.calls.push('persist');
+    ${lift('_sxrReleaseCommentBusy')}
     ${lift('_sxrToggleCommentDone')}
     env.post = post;
+    env.state = sxrState;
     return _sxrToggleCommentDone;`)(env);
   toggle('c1');
+  // A save while the write is out puts a fresh copy of the card on screen, hold and all (14 Dec 2026).
+  env.state.posts[0] = Object.assign({}, env.post);
   toggle('c1');
   assert.deepStrictEqual(env.calls, ['write:resolve'], `a second click while the first is out sends nothing (sent: ${env.calls.join(', ')})`);
   assert.ok(env.busySeen, 'the panel is redrawn with its actions busy');
@@ -72,6 +76,7 @@ const lift = name => extractFunction(INDEX, name);
   await new Promise(r => setTimeout(r, 10));
   assert.deepStrictEqual(env.calls, ['write:resolve', 'read', 'project', 'persist'], `when it lands the thread is re-read and redrawn, then the notes save runs (order: ${env.calls.join(', ')})`);
   assert.strictEqual(env.post._sxrCommentActionBusy, false, 'and the actions come back');
+  assert.strictEqual(env.state.posts[0]._sxrCommentActionBusy, false, 'on the copy of the card now on screen too');
   toggle('c1');
   assert.strictEqual(env.calls.filter(c => c.startsWith('write:')).length, 2, 'the next click goes through');
 

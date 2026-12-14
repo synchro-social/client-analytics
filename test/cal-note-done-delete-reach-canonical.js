@@ -91,7 +91,7 @@ function world({ linked = true, crosswalkInFlight = false, unlooked = false } = 
   vm.createContext(ctx);
   vm.runInContext('let _calKeepTweakLetters = null;', ctx);
   for (const name of ['_calReviewApprove', '_calReviewResolveCanonical', '_calCanonicalCrosswalkPending',
-    '_calResolveTweaksDone', '_calToggleCommentDone', '_calDeleteComment',
+    '_calResolveTweaksDone', '_calReleaseCommentBusy', '_calToggleCommentDone', '_calDeleteComment',
     '_calTweakKept', 'svCalReviewApproveKeeping', 'svCalResolveVersionTweaks']) {
     let src;
     try { src = extractFunction(INDEX, name); } catch (e) { continue; } // absent before the fix

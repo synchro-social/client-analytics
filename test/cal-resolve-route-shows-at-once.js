@@ -35,6 +35,7 @@ function world(answer) {
     _calCanonicalCrosswalkPending: () => false, _calResolveTweaksDone: () => {},
   };
   vm.createContext(ctx);
+  vm.runInContext(extractFunction(INDEX, '_calReleaseCommentBusy'), ctx);
   vm.runInContext(extractFunction(INDEX, '_calResolveLastTweak'), ctx);
   vm.runInContext(extractFunction(INDEX, '_calCommentsForView'), ctx);
   return { ctx, post, s };
@@ -48,9 +49,14 @@ const tick = () => new Promise(r => setImmediate(r));
   assert.deepEqual(ok.s.statusShown, ['Kasper Approval'], 'the card shows Kasper Approval at once');
   assert.deepEqual(ok.s.order, ['resolve'], 'the status is not saved before the resolve answers');
   assert.equal(ok.post._calCommentActionBusy, true, 'the note buttons are held while the saves run');
+  // The status / notes save puts a fresh copy of the card on screen while the hold is up (owner, 14 Dec 2026:
+  // every note on the card then said "Notes are still loading" until a reload).
+  const copy = Object.assign({}, ok.post);
+  ok.ctx.calState.posts[0] = copy;
   ok.s.release(); await run;
   assert.deepEqual(ok.s.order, ['resolve', 'status', 'save'], 'same order as before: resolve, status, save');
   assert.equal(ok.post._calCommentActionBusy, false, 'and released when they answer');
+  assert.equal(copy._calCommentActionBusy, false, 'the copy of the card now on screen is released too');
 
   const no = world(null);
   no.ctx._calResolveLastTweak('card-1', 'video', 'pc_1');

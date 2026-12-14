@@ -3346,6 +3346,17 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // SMM can delete anything; the client can only delete their own.
         return _calCommentRole() === 'smm' || c.role === 'client';
     }
+    /* Releases the "a note action is saving" hold on the card. The hold is a flag on the card object, but a save
+       that runs while it is up (the notes save after Mark done, a status change) puts a fresh copy of the card on
+       screen, flag and all. Clearing only the object the action started on left that copy held for good: every
+       note button on the card greyed out as "Notes are still loading" until a reload (owner, 14 Dec 2026, after a
+       Mark done that moved a thumbnail to Kasper Approval). So the card on screen now is released too. */
+    function _calReleaseCommentBusy(post) {
+        if (!post) return;
+        post._calCommentActionBusy = false;
+        const posts = (typeof calState !== 'undefined' && calState && Array.isArray(calState.posts)) ? calState.posts : [];
+        posts.forEach(p => { if (p && p !== post && p.id === post.id) p._calCommentActionBusy = false; });
+    }
     function _calCanResolveComment() {
         // Only the SMM resolves threads — the client never marks anything done.
         return _calCommentRole() === 'smm';
@@ -3929,7 +3940,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             _calCaptureModalDrafts();
             _calRenderCommentsModal();
             const done = () => {
-                post._calCommentActionBusy = false;
+                _calReleaseCommentBusy(post);
                 if (post._calShownDone) delete post._calShownDone[rootId];
                 _calRefreshCommentsBtn(pid);
                 if (_calOpenCommentsPid === pid) { _calCaptureModalDrafts(); _calRenderCommentsModal(); }
@@ -4252,7 +4263,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                     _calCaptureModalDrafts();
                     _calRenderCommentsModal();
                     const undoShown = () => {
-                        post._calCommentActionBusy = false;
+                        _calReleaseCommentBusy(post);
                         if (post._calShownDone) chosen.forEach(id => { delete post._calShownDone[id]; });
                         _calUpdateCardStatusDisplay(pid);
                         _calRefreshCommentsBtn(pid);
@@ -4278,7 +4289,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 if (destPick !== 'stay') _calApplyAutoStatus(pid, 'smm_resolved_last', comp, destPick);
                 if (canonicalGate.linked) {
                     try { await _writeUiPersistCanonicalCommentProjection('calendar', post, comp); }
-                    finally { post._calCommentActionBusy = false; }
+                    finally { _calReleaseCommentBusy(post); }
                 } else _calWatchNoteSave(pid);
                 _calRefreshCommentsBtn(pid);
                 _calUpdateCardStatusDisplay(pid);
