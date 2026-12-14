@@ -3415,6 +3415,159 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return _trlW(post) + l + (part && _trlNotesV2(post) ? part : '') + ': ' + body;
     }
 
+    /* COMPARE VERSIONS (Sidney's voice note and Juani's Slack note, 14 Dec 2026: seeing and copying each trial
+       version's caption and thumbnail one tab at a time is awkward). A small two-column icon on the trial strip opens a
+       panel with every live version side by side, each drawn like a small card: its picture (Full size opens it big),
+       its video link, its whole caption with Copy caption, its call to action with a copy icon, and its three status
+       bars. Read only: nothing is written here; a version is still changed from its tab on the card. The panel reads
+       the same trial-reels answer the card reads, and is drawn again when the card is. */
+    const TRL_CMP_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="5" height="10" rx="1.2"/><rect x="9" y="3" width="5" height="10" rx="1.2"/></svg>';
+    const TRL_CMP_COPY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+    const TRL_CMP_TICK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+    const TRL_CMP_ZOOM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
+    const TRL_CMP_EXT = '<svg class="cal-link-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3L7.5 8.5"/><path d="M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/></svg>';
+    const _trlCmpOn = {};   // pid -> the strip shows the Compare icon (two or more live versions)
+    let _trlCmpPid = '';
+    function _trlCmpBtnHtml(pid) {
+        if (!_trlCmpOn[pid]) return '';
+        return '<button type="button" class="trl-cmp-open" aria-label="Compare versions side by side" data-tip="Compare versions side by side"'
+            + ' onclick="event.stopPropagation();svTrialCompareOpen(\'' + _calEscAttr(pid) + '\',this)">' + TRL_CMP_ICON + '</button>';
+    }
+    // The version that carries the card's own fields (the card's thumbnail, caption and call to action).
+    const _trlCmpCardLetter = shape => (shape && shape.card_letter) || 'A';
+    // What a version shows for one field: the card's own for the version on the card; its own when it has one; else
+    // what it follows (the function's effective copy, then Version A's, which is the card's while A is on the card).
+    function _trlCmpField(post, shape, v, k) {
+        const cardL = _trlCmpCardLetter(shape);
+        if (v.letter === cardL) return String(post[k] || '');
+        const part = k === 'thumbnail_url' ? 'thumbnail' : 'caption';
+        if (!_trlInherits(shape, v, part)) return String(v[k] || '');
+        const eff = v.effective && v.effective[k];
+        if (eff != null && String(eff).trim()) return String(eff);
+        const a = (shape.versions || []).find(x => x.letter === 'A');
+        return cardL === 'A' || !a ? String(post[k] || '') : String(a[k] || '');
+    }
+    function _trlCmpPic(post, shape, v) {
+        const th = _trlCmpField(post, shape, v, 'thumbnail_url').trim();
+        if (!th) return '';
+        try { return _calDeriveThumb({ thumbnail_url: th }) || (/^https:\/\//i.test(th) ? th : ''); } catch (e) { return ''; }
+    }
+    function _trlCmpLink(post, shape, v) {
+        const l = String(v.frame_url || (v.letter === _trlCmpCardLetter(shape) ? post.asset_url : '') || '').trim();
+        return !l ? '' : /^https?:\/\//i.test(l) ? l : 'https://' + l;
+    }
+    function _trlCmpColHtml(post, shape, v) {
+        const p = _calEscAttr(post.id), l = _calEscAttr(v.letter), onCard = v.letter === _trlCmpCardLetter(shape);
+        const tone = _trlTabTone(v), say = v.client_pass_at ? 'client dropped' : (v.status === 'on trial' ? 'on trial' : TRL_TAB_SAY[tone]);
+        const pic = _trlCmpPic(post, shape, v);
+        const picBorrowed = !onCard && _trlInherits(shape, v, 'thumbnail');
+        const capBorrowed = !onCard && _trlInherits(shape, v, 'caption');
+        const cap = _trlCmpField(post, shape, v, 'caption'), cta = _trlCmpField(post, shape, v, 'cta');
+        const link = _trlCmpLink(post, shape, v);
+        const bars = TRL_PARTS.map(([part, label, dot]) => {
+            const word = _trlPartWord(v, part), onTrial = v.status === 'on trial' && word === 'Approved';
+            return '<div class="cal-fld-substatus-wrap trl-part"><span class="cal-fld-substatus-trigger cal-fld-status-' + (onTrial ? 'on-trial' : _calStatusSlug(word)) + '">'
+                + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
+                + '<span class="cal-fld-substatus-label">' + _calEsc(onTrial ? 'Trial' : word) + '</span></span></div>';
+        }).join('');
+        return '<section class="trl-cmp-col" aria-label="Version ' + l + '">'
+            + '<div class="trl-cmp-h" data-tone="' + _calEscAttr(tone) + '"><i class="trl-tab-d"></i><b>Version ' + _calEsc(v.letter) + '</b>'
+            + '<span class="trl-cmp-say">· ' + _calEsc(say) + '</span>' + (onCard ? '<span class="trl-cmp-tag">On the card</span>' : '') + '</div>'
+            + '<div class="trl-cmp-card">'
+            + '<div class="trl-cmp-pic">' + (pic
+                ? '<img alt="" src="' + _calEscAttr(pic) + '" onerror="this.parentNode.classList.add(\'trl-cmp-nopic\');this.remove()">'
+                    + '<button type="button" class="trl-cmp-zoom" onclick="svTrialCompareZoom(\'' + p + '\',\'' + l + '\')" aria-label="Open Version ' + l + '\'s thumbnail full size">' + TRL_CMP_ZOOM + 'Full size</button>'
+                : '<span class="trl-cmp-none">No thumbnail yet</span>')
+            + (pic && picBorrowed ? '<span class="trl-cmp-same">Same as Version A</span>' : '') + '</div>'
+            + '<div class="trl-cmp-body">'
+            + (link ? '<div class="cal-link-field has-link cal-link-ro cal-link-post"><a class="cal-link-pill-open" href="' + _calEscAttr(link) + '" target="_blank" rel="noopener noreferrer">' + TRL_CMP_EXT + '<span class="cal-link-label">Version ' + _calEsc(v.letter) + '</span></a></div>'
+                : '<div class="trl-cmp-nolink">No video link yet</div>')
+            + '<div class="trl-cmp-cap"><div class="trl-cmp-k"><span>' + (cap && capBorrowed ? 'Version A\'s caption' : 'Caption') + '</span>'
+            + (cap.trim() ? '<button type="button" class="trl-cmp-copy" onclick="svTrialCompareCopy(this,\'' + p + '\',\'' + l + '\',\'caption\')">' + TRL_CMP_COPY + '<span>Copy caption</span></button>' : '') + '</div>'
+            + '<div class="trl-cmp-text' + (cap.trim() ? '' : ' trl-cmp-empty') + '">' + (cap.trim() ? _calEsc(cap) : 'No caption yet') + '</div></div>'
+            + (cta.trim() ? '<div class="trl-cmp-cta"><span class="trl-cmp-cta-t">' + _calEsc(cta) + '</span><button type="button" class="trl-cmp-copy trl-cmp-copy-ic" aria-label="Copy Version ' + l + '\'s call to action" data-tip="Copy call to action" onclick="svTrialCompareCopy(this,\'' + p + '\',\'' + l + '\',\'cta\')">' + TRL_CMP_COPY + '</button></div>' : '')
+            + '<div class="cal-card-substatus-row trl-parts trl-cmp-bars">' + bars + '</div>'
+            + '</div></div></section>';
+    }
+    function _trlCmpRender() {
+        const ovl = document.getElementById('trlCmpOverlay');
+        if (!ovl || !ovl.classList.contains('open')) return;
+        const post = _trlPost(_trlCmpPid), shape = post && _trlShape(post);
+        const live = ((shape && shape.versions) || []).filter(TRL_LIVE).sort((a, b) => a.letter.localeCompare(b.letter));
+        if (!post || !shape || !shape.enabled || !live.length) { svTrialCompareClose(); return; }
+        const row = ovl.querySelector('.trl-cmp-row'), keep = row ? { x: row.scrollLeft, y: row.scrollTop } : null;
+        const date = String(post.scheduled_date || '').slice(0, 10);
+        ovl.querySelector('.trl-cmp').innerHTML = '<div class="trl-cmp-head"><div class="trl-cmp-hd"><div class="trl-cmp-t" id="trlCmpTitle">Compare versions</div>'
+            + '<div class="trl-cmp-sub">' + _calEsc([post.name || 'Untitled post', live.length + (live.length === 1 ? ' version' : ' versions'), date ? _trlDateWords(date) : ''].filter(Boolean).join(' · ')) + '</div></div>'
+            + '<button type="button" class="trl-cmp-x" aria-label="Close" onclick="svTrialCompareClose()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'
+            + '<div class="trl-cmp-row">' + live.map(v => _trlCmpColHtml(post, shape, v)).join('') + '</div>';
+        const r2 = ovl.querySelector('.trl-cmp-row');
+        if (keep && r2) { r2.scrollLeft = keep.x; r2.scrollTop = keep.y; }
+    }
+    function svTrialCompareOpen(pid, btn) {
+        _calCloseStatusMenu();
+        _trlCmpPid = pid;
+        let ovl = document.getElementById('trlCmpOverlay');
+        if (!ovl) {
+            ovl = document.createElement('div');
+            ovl.id = 'trlCmpOverlay';
+            ovl.className = 'cal-import-overlay trl-cmp-ov';
+            ovl.innerHTML = '<div class="trl-cmp" role="dialog" aria-modal="true" aria-labelledby="trlCmpTitle"></div>';
+            // The shared backdrop guard (040): closes only on a press that began on the backdrop itself.
+            ovl.setAttribute('data-backdrop-dismiss', '');
+            ovl.addEventListener('click', e => { if (e.target === ovl && ovl._backdropPressBegan) svTrialCompareClose(); });
+            document.body.appendChild(ovl);
+        }
+        ovl.classList.add('open');
+        document.body.classList.add('cal-modal-open');
+        svLayerOverlay('trl-compare', '#trlCmpOverlay', '#trlCmpOverlay > *', () => svTrialCompareClose(), btn ? { opener: btn } : undefined);
+        _trlCmpRender();
+        const row = ovl.querySelector('.trl-cmp-row');
+        if (row) { row.scrollLeft = 0; row.scrollTop = 0; }
+        const x = ovl.querySelector('.trl-cmp-x');
+        if (x) x.focus();
+    }
+    function svTrialCompareClose() {
+        svLayerRelease('trl-compare', { focus: true });
+        const ovl = document.getElementById('trlCmpOverlay');
+        if (ovl) ovl.classList.remove('open');
+        if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
+        _trlCmpPid = '';
+    }
+    function svTrialCompareZoom(pid, letter) {
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        const v = shape && (shape.versions || []).find(x => x.letter === letter);
+        const pic = v ? _trlCmpPic(post, shape, v) : '';
+        if (pic && typeof window._calOpenThumbLightbox === 'function') window._calOpenThumbLightbox(pid, pic);
+    }
+    // Copies the text as it reads now (read again at the press, never the text drawn earlier); the button says Copied.
+    function svTrialCompareCopy(btn, pid, letter, k) {
+        const post = _trlPost(pid), shape = post && _trlShape(post);
+        const v = shape && (shape.versions || []).find(x => x.letter === letter);
+        const text = v ? _trlCmpField(post, shape, v, k) : '';
+        if (!text.trim() || !btn) return;
+        const flash = ok => {
+            const old = btn.dataset.old || btn.innerHTML;
+            btn.dataset.old = old;
+            btn.classList.toggle('done', !!ok);
+            btn.innerHTML = ok ? TRL_CMP_TICK + (k === 'caption' ? '<span>Copied</span>' : '') : old;
+            if (!ok) showToast('Your browser blocked copying. Select the text and copy it instead.');
+            clearTimeout(btn._t);
+            btn._t = setTimeout(() => { btn.innerHTML = old; btn.classList.remove('done'); }, 1500);
+        };
+        const fallback = () => {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+                document.body.appendChild(ta); ta.select();
+                const ok = document.execCommand('copy');
+                ta.remove(); flash(ok);
+            } catch (e) { flash(false); }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(true), fallback);
+        else fallback();
+    }
+
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         TRL_NOTES_WHOLE, svTrialAddMenu, svTrialCapKey, svTrialCapSave, svTrialCtaKey, svTrialCtaSave,
