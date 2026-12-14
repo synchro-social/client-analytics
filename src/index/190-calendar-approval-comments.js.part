@@ -2770,6 +2770,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             }
         }
         _calNotesHeld = '';
+        _calNotesOrderRead(pid);
         _calOpenCommentsPid = pid;
         _calReplyTarget = null;
         _calEditTarget = null;
@@ -2890,6 +2891,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (!on && !car) { svFrameStageUnmount(); svCarouselStageUnmount(stage); stage.hidden = true; }
         else if (on) svCarouselStageUnmount(stage);
         shell.toggleAttribute('data-video', on || car);
+        stage.querySelectorAll('.cal-notes-nav').forEach(n => n.remove());
+        if (on || car) stage.insertAdjacentHTML('beforeend', _calNotesNavHtml(post, 'stage'));
         shell.querySelectorAll('.trl-notes-sw').forEach(n => (n.parentNode && n.parentNode.classList.contains('trl-notes-bar') ? n.parentNode : n).remove());
         // A version whose link cannot play here (a Google Drive or Dropbox link) keeps the switch, in the slim bar with
         // a link to open it, so another version can always be picked again (Codex on PR 2364). Only where the card's
@@ -2995,6 +2998,49 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const n = document.getElementById('calCommentsOverlay');
         if (n && n.classList.contains('open') && !(_calReplyTarget || _calEditTarget)) { e.preventDefault(); closeCalComments(); }
     });
+    /* PREVIOUS AND NEXT CARD (Sidney, 2026-12-14). Two arrows step the open Notes view to the card before or after it,
+       in the order the Sheet shows right now (its sort and filters). The order is read from the Sheet when Notes opens;
+       opened from somewhere without the Sheet (the Review tab, a phone's single card), the last order is kept if it
+       holds the card, otherwise there are no arrows. With a player, the arrows sit in the top corners beside the video;
+       without one, in the Notes header. */
+    let _calNotesOrder = [];
+    function _calNotesOrderRead(pid) {
+        const known = new Set((calState.posts || []).map(p => p.id));
+        const ids = [];
+        document.querySelectorAll('#calStrip .cal-card[data-pid]:not(.is-blank)').forEach(n => {
+            const id = n.getAttribute('data-pid');
+            if (id && known.has(id) && !ids.includes(id)) ids.push(id);
+        });
+        if (ids.length > 1 && ids.includes(pid)) _calNotesOrder = ids;
+        else if (!_calNotesOrder.includes(pid)) _calNotesOrder = [];
+    }
+    function _calNotesNeighbour(pid, step) {
+        const ids = _calNotesOrder.filter(id => calState.posts.some(p => p.id === id));
+        const i = ids.indexOf(pid);
+        return i < 0 ? null : (ids[i + step] || '');
+    }
+    function _calNotesNavHtml(post, where) {
+        if (!post || _calNotesNeighbour(post.id, 1) === null) return '';
+        const btn = (step) => {
+            const to = _calNotesNeighbour(post.id, step);
+            const name = to ? ((calState.posts.find(p => p.id === to) || {}).name || 'Untitled post') : '';
+            const label = step < 0 ? (to ? 'Previous: ' + name : 'This is the first card') : (to ? 'Next: ' + name : 'This is the last card');
+            const path = step < 0 ? 'M10 3.5L5.5 8l4.5 4.5' : 'M6 3.5L10.5 8 6 12.5';
+            return `<button type="button" class="cal-notes-nav-btn" data-notes-step="${step}" onclick="svCalNotesStep(${step})" title="${_calEscAttr(label)}" aria-label="${_calEscAttr(label)}"${to ? '' : ' disabled'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+        };
+        return where === 'stage'
+            ? `<div class="cal-notes-nav is-stage">${btn(-1)}${btn(1)}</div>`
+            : `<div class="cal-notes-nav is-head">${btn(-1)}${btn(1)}</div>`;
+    }
+    function svCalNotesStep(step) {
+        const pid = _calOpenCommentsPid;
+        const to = pid ? _calNotesNeighbour(pid, step) : '';
+        if (!to) return;
+        closeCalComments();
+        openCalComments(to);
+        const again = document.querySelector('.cal-notes-nav-btn[data-notes-step="' + step + '"]:not([disabled])');
+        if (again) again.focus({ preventScroll: true });
+    }
     function closeCalComments() {
         _calEnterWhenReady = '';
         svLayerRelease('cal-notes');
@@ -3248,6 +3294,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                     <h3 id="calCommentsTitle">${_calShowResolved ? 'Resolved' : 'Notes'}</h3>
                     <p>${postName}</p>${trialTag}
                 </div>
+                ${document.querySelector('#calNotesShell[data-video]') ? '' : _calNotesNavHtml(post, 'head')}
                 ${histBtn}
                 <button class="cal-comments-close" type="button" onclick="closeCalComments()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             </div>
@@ -4461,7 +4508,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calSetComposeIsTweak, _calSubmitComposer, _calSubmitComposerAsTweak, _calToggleCommentDone,
         _calToggleComposeAudience, _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse,
         _noteOutboxDiscard, _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview,
-        editInOrganizerFromPreview, openCalComments, openCalPreview, svCardNotesIntent
+        editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
   openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
