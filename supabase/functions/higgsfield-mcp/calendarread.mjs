@@ -8,6 +8,7 @@
 //   findClient(query) -> { plan?: { client_slug, client_name }, choices?: string[] }
 //   cards(slug)       -> EVERY calendar card of the client { id, name, status, video_status, caption_status, scheduled_date, caption, caption_alt }
 //                        (index.ts reads all pages: lessons rule 12)
+//   trialStates(slug)  -> the client's trial rows { post_id, enabled, trial_only } (optional)
 //   placeholders(slug) -> placeholders { id, scheduled_date, kind, title } (optional)
 //   dayLabels(slug)    -> day labels { key (the day), label } (optional)
 //   today()           -> a Date (optional; default now)
@@ -75,6 +76,8 @@ export async function calendarRead(deps, args) {
   const asked = Number(a.limit);
   const limit = Math.min(MAX_LIMIT, Math.max(1, Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : DEFAULT_LIMIT));
   const offset = Math.max(0, Math.floor(Number(a.offset)) || 0);
+  const trials = new Map();
+  if (deps.trialStates) for (const t of ((await deps.trialStates(found.plan.client_slug)) || [])) trials.set(clean(t.post_id), t);
   const { rows, leftOut } = pick(cards, a, todayIso);
   const page = rows.slice(offset, offset + limit);
   const list = page.map(({ card: c, bucket, day }) => {
@@ -87,6 +90,7 @@ export async function calendarRead(deps, args) {
       video_status: clean(c.video_status) || clean(c.status) || null,
       stage: bucket === "live" ? "live (posted)" : bucket === "scheduled" ? "scheduled" : "waiting (not scheduled yet)",
       caption_status: clean(c.caption_status) || null,
+      ...(trials.get(clean(c.id)) && trials.get(clean(c.id)).enabled === true ? { trial: trials.get(clean(c.id)).trial_only === true ? "trial only" : "on trial, goes to the feed" } : {}),
       caption: caption ? cut(caption, CAPTION_CHARS) : null,
       ...(alt ? { caption_alt: cut(alt, CAPTION_CHARS) } : {}),
     };
@@ -106,7 +110,7 @@ export async function calendarRead(deps, args) {
   const more = Math.max(0, rows.length - offset - page.length);
   const lines = [
     `Calendar cards for ${found.plan.client_name}, as of ${todayIso} (UTC): ${list.length} shown of ${rows.length} that match (${leftOut} N/A or archived left out), read from SyncView, nothing changed.`,
-    ...list.map((r, i) => `${offset + i + 1}. ${r.date || "no date"} | ${r.name || r.id} | ${r.stage}${r.video_status ? " (" + r.video_status + ")" : ""} | caption ${r.caption_status || "no status"}${r.caption ? "" : ", none written yet"}`),
+    ...list.map((r, i) => `${offset + i + 1}. ${r.date || "no date"} | ${r.name || r.id} | ${r.stage}${r.video_status ? " (" + r.video_status + ")" : ""} | caption ${r.caption_status || "no status"}${r.caption ? "" : ", none written yet"}${r.trial ? " | " + r.trial : ""}`),
   ];
   if (more) lines.push(`${more} more match. Ask again with offset ${offset + page.length} for the next ones.`);
   if (marks) {
