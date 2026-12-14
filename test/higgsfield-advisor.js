@@ -81,7 +81,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   assert.ok(/contents\/advisor\//.test(block) && !/clients\/|company\//.test(block), 'reads stay inside advisor/');
   const fn = idxTs.slice(idxTs.indexOf('async function advisorFor'), idxTs.indexOf('Deno.serve('));
   assert.ok(/eq\("token", pass\)/.test(fn) && /advisor_access/.test(fn) && /advisorAllowed\(/.test(fn) && /catch/.test(fn) && /return false/.test(fn), 'the check reads this link\'s own row by key and fails closed');
-  assert.ok(/callTool\(toolName, callArgs, member, \(\) => advisorFor\(req\)\)/.test(idxTs), 'callTool gets the per-request check');
+  assert.ok(/callTool\(toolName, callArgs, member, \(\) => advisorFor\(req\)(, \(\) => passFor\(req\))?\)/.test(idxTs), 'callTool gets the per-request check');
   assert.ok(/async \(\) => false/.test(idxTs.slice(idxTs.indexOf('async function callTool'), idxTs.indexOf('async function callTool') + 300)), 'callTool defaults to no access');
   assert.ok(/result: \{ tools: teamTools\(TOOLS, member\) \} \}\);/.test(idxTs) && !/withAdvisorNote/.test(idxTs), 'tools/list is the same for everyone');
   assert.ok(!/advisor/i.test(idxTs.slice(idxTs.indexOf('const INSTRUCTIONS'), idxTs.indexOf('const INSTRUCTIONS') + 4000)), 'the server instructions every link sees never mention it');
