@@ -246,6 +246,93 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve' });
   assert(!r.saved && r.failed_step === 'read_back');
 
+  // ---- stage "kasper": parts waiting at Kasper Approval (a second switch, never the team link) ---------------------
+  // not switched on for Kasper Approval (no allowedKasper, or it says no): nothing read, nothing written, Alfred stage unchanged
+  m = make(); m.st.status = 'kasper_approval';
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(!r.saved && /Kasper Approval/.test(r.error) && m.st.posts.length === 0 && m.st.reads === 0);
+  m = make({ allowedKasper: async () => false }); m.st.status = 'kasper_approval';
+  r = await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(!r.saved && m.st.posts.length === 0);
+  // the base switch still comes first
+  m = make({ allowed: async () => false, allowedKasper: async () => true }); m.st.status = 'kasper_approval';
+  assert(/Not allowed/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' })).error) && m.st.posts.length === 0);
+  // an unknown stage is refused
+  m = make({ allowedKasper: async () => true });
+  assert(/stage must be/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'client' })).error));
+  // with the default stage a part at Kasper Approval is still refused, as before
+  m = make({ allowedKasper: async () => true }); m.st.status = 'kasper_approval';
+  assert(/not at Alfred Review/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve' })).error) && m.st.posts.length === 0);
+  // and a part at Alfred Review is refused by the Kasper stage
+  m = make({ allowedKasper: async () => true });
+  assert(/not at Kasper Approval/.test((await reviewDecide(m.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' })).error) && m.st.posts.length === 0);
+
+  // work item approve: kasper_approval -> client_approval, expected status named, read back, sign-off stamped on the card
+  const kmake = (cardOver = {}) => {
+    const k = cardMake({ allowedKasper: async () => true }, { video_status: 'Kasper Approval', ...cardOver });
+    k.wi.status = 'kasper_approval';
+    return k;
+  };
+  c = kmake();
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(r.saved && r.card_state === 'client_approval' && r.kasper_signoff === 'stamped');
+  assert.deepStrictEqual([c.wi.posts[0].status, c.wi.posts[0].expected_status], ['client_approval', 'kasper_approval']);
+  assert.deepStrictEqual(Object.keys(c.st.writes[0].post).sort(), ['id', 'kasper_approved_at']);
+  // an existing sign-off date is kept
+  c = kmake({ kasper_approved_at: '2026-12-01T00:00:00Z' });
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(r.saved && r.kasper_signoff === 'already stamped' && c.st.writes.length === 0);
+  // a sign-off that cannot be written is reported, the approval stands
+  c = kmake(); c.deps.writeCard = async () => ({ status: 200, json: { ok: false, conflict: true, error: 'changed' } });
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(r.saved && /^not stamped/.test(r.kasper_signoff));
+  // ask_change: note first, then tweak; no sign-off stamp
+  c = kmake();
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'ask_change', text: 'Fix the ending', stage: 'kasper' });
+  assert(r.saved && r.card_state === 'tweak' && !('kasper_signoff' in r) && c.st.writes.length === 0);
+  assert.deepStrictEqual(c.wi.posts.map((p) => p.operation), ['comment', 'status']);
+  assert(c.wi.posts.every((p) => p.expected_status === 'kasper_approval'));
+  assert(c.wi.posts[0].comment.body.startsWith('[Review bot] ') && c.wi.posts[0].comment.is_tweak === true);
+  // comment: a note only, card stays at Kasper Approval
+  c = kmake();
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'comment', text: 'Question', stage: 'kasper' });
+  assert(r.saved && r.card_state === 'kasper_approval' && c.wi.posts.length === 1 && c.wi.posts[0].comment.is_tweak === false);
+  // the card did not move: read_back fails
+  c = kmake(); c.deps.post = async () => ({ status: 200, json: { ok: true, native_committed: true } });
+  r = await reviewDecide(c.deps, { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' });
+  assert(!r.saved && r.failed_step === 'read_back');
+
+  // card path (caption): Kasper Approval -> Client Approval with the sign-off date, overall status rolled up
+  const kcard = (cardOver = {}) => cardMake({ allowedKasper: async () => true }, { caption_status: 'Kasper Approval', ...cardOver });
+  c = kcard();
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', stage: 'kasper' });
+  assert(r.saved && r.card_state === 'Client Approval');
+  assert.strictEqual(c.st.writes[0].post.caption_status, 'Client Approval');
+  assert.strictEqual(c.st.writes[0].post.status, 'Client Approval');
+  assert(c.st.writes[0].post.kasper_approved_at && /^2026|^20/.test(c.st.writes[0].post.kasper_approved_at));
+  // an existing sign-off date is not overwritten
+  c = kcard({ kasper_approved_at: '2026-12-01T00:00:00Z' });
+  await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', stage: 'kasper' });
+  assert(!('kasper_approved_at' in c.st.writes[0].post));
+  // ask_change: Tweaks Needed with a round, the sign-off cleared as the page does
+  c = kcard({ kasper_approved_at: '2026-12-01T00:00:00Z', video_status: 'Tweaks Needed', graphic_status: 'Tweaks Needed' });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'ask_change', text: 'Shorter', stage: 'kasper' });
+  assert(r.saved && r.card_state === 'Tweaks Needed' && c.st.writes[0].post.kasper_approved_at === '');
+  assert.strictEqual(JSON.parse(c.st.writes[0].post.caption_tweaks)[0].round, 1);
+  // refusals: the part is at Alfred Review, and the team-link style "not allowed" never reaches the card
+  c = cardMake({ allowedKasper: async () => true });
+  assert(/not at Kasper Approval/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', stage: 'kasper' })).error) && c.st.writes.length === 0);
+  c = cardMake();
+  assert(/not switched on for decisions at Kasper Approval/.test((await reviewDecide(c.deps, { card_id: 'c1', part: 'caption', decision: 'approve', stage: 'kasper' })).error) && c.st.writes.length === 0);
+  // a linked part keeps its stage when it is sent the work-item way
+  c = kmake({ video_deliverable_id: 'd1' });
+  r = await reviewDecide(c.deps, { card_id: 'c1', part: 'video', decision: 'approve', stage: 'kasper' });
+  assert(r.saved && c.wi.posts[0].status === 'client_approval');
+
+  // studio_action passes the stage through
+  m = make({ allowedKasper: async () => true }); m.st.status = 'kasper_approval';
+  assert(/"saved": true/.test(await studioAction({ reviewDecide: () => m.deps }, 'review_decide', { deliverable_id: 'd1', decision: 'approve', stage: 'kasper' })));
+
   // reachable through studio_action
   m = make();
   const out = await studioAction({ reviewDecide: () => m.deps }, 'review_decide', { deliverable_id: 'd1', decision: 'approve' });

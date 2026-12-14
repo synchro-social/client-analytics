@@ -2294,6 +2294,16 @@ function soundDeps() {
 // studio_action "review_queue" (reviewqueue.mjs): read only, every client's work items in
 // kasper_approval. Allowed only for the people on the filming plan user list, never the team link.
 // The review bot's switch: fp_settings key review_bot_members, a list of SyncMate member names. Empty or missing = off.
+// Decisions at Kasper Approval need a second, separate switch: fp_settings key review_bot_kasper_members, same shape.
+// Sidney's rule (2026-11-23): only personal links, never the team link, so the team link is refused before the list is read.
+async function reviewBotKasperOn(member: string): Promise<boolean> {
+  try {
+    if (isTeamLink(member) || !(await reviewBotOn(member))) return false;
+    const v = await fpSetting("review_bot_kasper_members");
+    const list = Array.isArray(v) ? v : (v && typeof v === "object" && Array.isArray((v as JsonMap).members) ? (v as JsonMap).members as unknown[] : []);
+    return list.map((x) => String(x)).includes(member);
+  } catch (_e) { return false; }
+}
 async function reviewBotOn(member: string): Promise<boolean> {
   try {
     const v = await fpSetting("review_bot_members");
@@ -2311,6 +2321,7 @@ function reviewDecideDeps(member: string) {
   const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
   return {
     allowed: async () => !!roleKey && (await reviewBotOn(member)),
+    allowedKasper: async () => !!roleKey && (await reviewBotKasperOn(member)),
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
     now: () => Date.now(),
     item: async (id: string) => {
