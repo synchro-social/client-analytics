@@ -2906,6 +2906,14 @@
       "ci": "representative"
     },
     {
+      "file": "no-double-tooltip-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. One tip per hover: whenever a styled tip shows (Production's own or the shared one), no title is left on the hovered element or its parents, on the Production list, a batch page and the Calendar, and every title is back once the pointer leaves.",
+      "reproduce": "node test/no-double-tooltip-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-version-fields-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

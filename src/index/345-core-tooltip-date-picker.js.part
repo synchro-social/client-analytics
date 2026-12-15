@@ -119,6 +119,9 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             return null;
         }
 
+        // The browser tooltip hush below asks which element this layer would paint a tip for.
+        window.svGlobalTipBearer = findBearer;
+
         function isNoHoverDevice() {
             return Number(navigator.maxTouchPoints || 0) > 0
                 && !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
@@ -757,5 +760,60 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         document.addEventListener('focusin', function (e) {
             const el = e.target;
             if (el && el.hasAttribute && el.hasAttribute('data-sv-field-tip')) { el.removeAttribute('data-tip'); el.removeAttribute('data-sv-field-tip'); }
+        }, true);
+    })();
+
+    /* One tip per hover, never two (Sidney, 15 Dec: "I don't want any browser-hover repetition").
+       The browser paints its own plain tooltip from the NEAREST `title` on the hovered element or any parent.
+       The shared layer above already takes the title off the one element it paints for, but two cases kept a
+       browser tooltip on screen next to a styled one:
+         1. A styled tip from another layer (Production's data-prod-tip, the Collaborative mode "i", the review
+            page's Close card tip) on an element that also carries `title`: the shared layer stays out of those
+            areas, so nobody took the title off (the batch page's "Missing" label showed both).
+         2. A styled tip on one element inside a parent that has its own `title`: the shared layer painted the
+            inner tip and the browser painted the parent's title.
+       While the pointer is over such an element, every `title` on it and its parents is set aside, except the one
+       the shared layer manages itself, and all are put back the moment the pointer leaves. Where no styled tip
+       shows, the browser tooltip is the only one and is left alone. */
+    (function setupNativeTitleHush() {
+        'use strict';
+        const CUSTOM_TIP_SEL = '[data-prod-tip], .cal-kebab-info-wrap, .closew';
+        const hushed = [];
+        function customTip(target) {
+            const el = target.closest ? target.closest(CUSTOM_TIP_SEL) : null;
+            if (!el) return null;
+            if (el.hasAttribute('data-prod-tip')) {
+                // Production paints its tip only on its own page, and not behind an open menu or dialog.
+                if (!document.getElementById('prodRoot')) return null;
+                const layer = document.getElementById('prodLayer');
+                if (layer && layer.innerHTML && !layer.contains(el)) return null;
+            }
+            return el;
+        }
+        function restore() {
+            while (hushed.length) {
+                const h = hushed.pop();
+                if (!h.el.hasAttribute('title')) h.el.setAttribute('title', h.title);
+            }
+        }
+        document.addEventListener('mouseover', function (e) {
+            restore();
+            const target = e.target;
+            if (!target || target.nodeType !== 1) return;
+            const custom = customTip(target);
+            const bearer = custom ? null : (window.svGlobalTipBearer ? window.svGlobalTipBearer(target) : null);
+            if (!custom && !bearer) return;
+            for (let el = target; el && el.nodeType === 1; el = el.parentElement) {
+                if (el === bearer || el.tagName === 'TITLE') continue;
+                const title = el.getAttribute('title');
+                if (title === null) continue;
+                hushed.push({ el, title });
+                el.removeAttribute('title');
+            }
+        }, true);
+        document.addEventListener('mouseout', function (e) {
+            if (!hushed.length) return;
+            // Moving onto a child keeps the same parents; the next mouseover works the set out again either way.
+            restore();
         }, true);
     })();
