@@ -140,8 +140,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       // The pointer is parked at the page's top-left corner first: scrolling under a resting pointer moves elements
       // with :hover styles (the buttons, the player) beneath it, a style change the page itself never makes.
       await page.mouse.move(0, 0);
-      await sleep(500); // let the one-off panel fade finish
-      const before = await snap();
+      // Let the one-off panel fade finish: wait until two looks 250 ms apart agree (up to 8 s), not a fixed
+      // 500 ms, which a slow runner can outrun. The test still compares this settled look with the look after the scroll.
+      let before = await snap();
+      for (let i = 0; i < 32; i++) { await sleep(250); const now = await snap(); if (now === before) break; before = now; }
       for (let y = 0; y <= 4000; y += 500) { await page.evaluate(v => window.scrollTo(0, v), y); await sleep(40); }
       await sleep(300);
       expect(await snap() === before, 'scrolling the whole page changes no style (no scroll-driven animation)');

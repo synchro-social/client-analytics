@@ -17,7 +17,10 @@ function expect(v, m) { if (!v) { failures.push(m); console.error('FAIL  ' + m);
 const KASPER = { stage: 'kasper', flags: 'on', staff: STAFF, layout2: true, fast: true, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true };
 const part = p => '.pn-d[data-pd="' + p + '"]';
 const card = t => t.state.cards.find(c => c.id === 'rs1');
-const statusWrites = t => t.state.gateway.map(b => { try { return JSON.parse(b); } catch (e) { return {}; } }).filter(b => b.operation === 'status');
+// Writes as the server applied them: one per request id, and never a reconcile read. The page resends a save it
+// could not confirm with the SAME request id (the server treats that as one save), and after a reload it also asks the
+// server whether the save landed (reconcile_only); on a slow machine both can show up, and neither is a second press.
+const statusWrites = t => { const seen = new Set(); return t.state.gateway.map(b => { try { return JSON.parse(b); } catch (e) { return {}; } }).filter(b => { if (b.operation !== 'status' || b.reconcile_only) return false; if (b.request_id) { if (seen.has(b.request_id)) return false; seen.add(b.request_id); } return true; }); };
 async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(250); } return false; }
 async function goKasper(t, origin) {
   await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
@@ -29,7 +32,8 @@ async function goKasper(t, origin) {
 async function openKasper(browser, origin) { const t = await open(browser, origin, KASPER); await goKasper(t, origin); return t; }
 function countSends(t) {
   t.sends = [];
-  t.ctx.on('request', r => { if (r.method() === 'POST' && /production-write/.test(r.url())) { try { const b = JSON.parse(r.postData() || '{}'); if (b.operation === 'status' && !b.reconcile_only) t.sends.push(b.status); } catch (e) {} } });
+  const ids = new Set();   // a resend of one save carries the same request id: that is one send, not two presses
+  t.ctx.on('request', r => { if (r.method() === 'POST' && /production-write/.test(r.url())) { try { const b = JSON.parse(r.postData() || '{}'); if (b.operation === 'status' && !b.reconcile_only && !(b.request_id && ids.has(b.request_id))) { if (b.request_id) ids.add(b.request_id); t.sends.push(b.status); } } catch (e) {} } });
 }
 async function release(t) { t.state.gatewayHang = false; const h = t.state.hung || []; t.state.hung = []; h.forEach(f => f()); }
 
