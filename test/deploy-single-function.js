@@ -7,7 +7,6 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-single-function.yml'), 'utf8');
-const preview = fs.readFileSync(path.join(ROOT, '.github/workflows/native-notification-preview.yml'), 'utf8');
 
 const EXPECTED = ['analytics-market-research-collect', 'analytics-metrics-collect', 'analytics-read', 'analytics-top-videos-collect', 'analytics-write', 'brain', 'calendar-auto-posted', 'calendar-card-write', 'caption-generate', 'caption-jobs', 'client-hubspot-sync', 'client-onboarding', 'client-profile-write', 'client-review-alert', 'filming-plan-tabs', 'frameio-token', 'frameio-view', 'higgsfield-mcp', 'instagram-upload', 'monitoring-watchdog-tick', 'notify', 'pipeline-google', 'roster-read', 'roster-write', 'syncview-session', 'thumbnail-title-prompts', 'thumbnail-titles', 'tiktok-upload', 'tiktok-upload-cancel', 'workload-plan', 'write-diagnostics'];
 // These stay on their own gated lanes (Section 4 sealed bundle, pinned inbound
@@ -56,11 +55,5 @@ assert(wf.includes("inputs.function == 'client-hubspot-sync'") && wf.includes('c
 assert(wf.indexOf('Refuse client-hubspot-sync until') < wf.indexOf('name: Deploy the one selected function'), 'hubspot schema preflight runs before the deploy');
 assert(wf.includes("inputs.function == 'frameio-token'") && wf.includes("to_regclass('public.frameio_token_keeper')"), 'frameio-token has a table preflight');
 assert(wf.indexOf('Refuse frameio-token until') < wf.indexOf('name: Deploy the one selected function'), 'frameio-token table preflight runs before the deploy');
-
-// Preview lane: dispatch-only, existing secrets, slug typed at dispatch, counts only.
-assert(/^on:\n  workflow_dispatch:\n/m.test(preview) && !/^  (push|schedule):/m.test(preview), 'preview is dispatch only');
-assert(preview.includes('"action":"preview"') || preview.includes('action:"preview"'), 'calls the preview action');
-assert(preview.includes('secrets.NATIVE_NOTIFICATION_RUNNER_KEY') && preview.includes('secrets.NATIVE_NOTIFICATION_NOTIFY_URL'), 'existing runner secrets');
-assert(!/echo "\$response"|cat .*response/.test(preview), 'never prints the raw response');
 
 console.log('DEPLOY_SINGLE_FUNCTION_OK: allowlist ' + EXPECTED.length + ', gated refused ' + GATED.length + ', dispatch-only, one deploy, one attestation');

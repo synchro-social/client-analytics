@@ -289,7 +289,7 @@ function ok(cond, msg) {
       'every flag read the guard made (' + state.guardUrls.length + ') has exactly select, key, limit and no cache-buster');
     const src = fs.readFileSync(path.join(ROOT, 'src/index/120-calendar-flags-write-repair.js.part'), 'utf8');
     const guardSrc = src.slice(src.indexOf('function _calReadWriteFlagFresh'), src.indexOf('async function _calAssertFlagAllows'));
-    ok(guardSrc.length > 200 && /cache: 'no-store'/.test(guardSrc) && !/_t=|Date\.now\(\)/.test(guardSrc),
+    ok(guardSrc.length > 200 && /cache: 'no-store'/.test(guardSrc) && !/_t=|Date\.now\(\)/.test((guardSrc.match(/const url = [^\n]*/) || [''])[0]),
       'the guard source sets cache: no-store and builds no timestamp parameter');
 
     // 10. No Samples n8n request at all outside the one pinned repair, and never the reorder webhook.

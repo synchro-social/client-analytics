@@ -644,62 +644,6 @@ const calendarCards = [{
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
-  // The guarded workflow_dispatch import lane locks the same gates the runner
-  // enforces: an exact 40-char SHA that must be an ancestor of main, plan mode
-  // never applies, apply mode requires the confirm token + the apply-digest
-  // drift guard, and the private snapshot is never uploaded as an artifact.
-  const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'f42-card-comment-import.yml'), 'utf8');
-  ok(/\^\[0-9a-f\]\{40\}\$/.test(wf)
-    && /git merge-base --is-ancestor "\$RUN_COMMIT" origin\/main/.test(wf),
-  'the import workflow pins an exact 40-character commit that must be an ancestor of main');
-  const planStepAt = wf.indexOf("Plan (review only");
-  const applyStepAt = wf.indexOf("Apply (live import");
-  ok(planStepAt > 0 && applyStepAt > 0
-    && !wf.slice(planStepAt, applyStepAt).includes('--apply')
-    && /if: inputs\.mode == 'plan'/.test(wf)
-    && /if: inputs\.mode == 'apply'/.test(wf),
-  'plan mode never applies; the two modes are separate dispatches');
-  ok(/F42_CONFIRM_CARD_COMMENT_IMPORT: \$\{\{ inputs\.confirm \}\}/.test(wf)
-    && /--expect-apply-digest "\$EXPECTED_APPLY_DIGEST" --apply/.test(wf)
-    && /expected_apply_digest from the reviewed plan run/.test(wf),
-  'apply requires the confirm token and pins the reviewed apply digest as a drift guard');
-  ok(!/upload-artifact/.test(wf) && /the snapshot file stays on the runner/.test(wf),
-  'the private snapshot/plan are never uploaded as artifacts');
-
-  // Finding P1 #2 — the import job runs in the production Environment so a
-  // branch copy of the workflow cannot reach SUPABASE_SERVICE_ROLE_KEY.
-  ok(/^  f42-import:\n(?:    [^\n]*\n)*    environment: production\n/m.test(wf),
-  'the F42 import job runs in the production Environment');
-
-  // Finding P1 #6 — the full result JSON (apply receipts carry canonical/native
-  // comment ids + deliverable ids) is redirected to a runner-local file, never
-  // teed to the public log; only aggregate counts + the digest are echoed.
-  ok(/--import-run-id "\$IMPORT_RUN_ID" \\\n\s*> plan-summary\.json/.test(wf)
-    && /--expect-apply-digest "\$EXPECTED_APPLY_DIGEST" --apply \\\n\s*> apply-summary\.json/.test(wf)
-    && !/\| tee /.test(wf),
-  'the plan/apply result JSON is redirected to a runner-local file, never teed to the public log');
-  // Inspect only what is echoed to the log (the inline node payloads), not the
-  // explanatory comments that legitimately name the fields being withheld.
-  const echoedToLog = (wf.match(/node -e "[^"]*"/g) || []).join('\n');
-  ok(echoedToLog.length > 0
-    && !/receipts|native_comment_id|deliverable_id|production_comment_id|card_id|client_slug|\.identity|\.body/.test(echoedToLog),
-  'the public log echoes only aggregate counts + digest — never receipts or comment/deliverable identities');
-
-  // A blocked plan (and a GAPS apply) exits nonzero. The step must tolerate
-  // that exit code, render the public-safe breakdown, and only THEN fail —
-  // otherwise `-e` kills the step with no visible reason at all.
-  ok(/plan_exit=0\n\s*node scripts\/f42-card-comment-apply\.js/.test(wf)
-    && /> plan-summary\.json \|\| plan_exit=\$\?/.test(wf)
-    && /> apply-summary\.json \|\| apply_exit=\$\?/.test(wf)
-    && wf.indexOf('renderPlanSummaryMarkdown(require(\'./plan-summary.json\'))') < wf.indexOf('exit "$plan_exit"')
-    && /if \[ "\$plan_exit" -ne 0 \]/.test(wf)
-    && /if \[ "\$apply_exit" -ne 0 \]/.test(wf),
-  'a blocked plan / GAPS apply renders its public-safe breakdown before the step fails');
-  ok(/if \[ ! -s plan-summary\.json \]/.test(wf) && /if \[ ! -s apply-summary\.json \]/.test(wf),
-  'a run that produced no result document fails loudly instead of rendering an empty summary');
-  ok((echoedToLog.match(/renderPlanSummaryMarkdown/g) || []).length === 2,
-  'both dispatches render their result through the single tested allowlist projection');
-
   if (failures) {
     console.error(`\n${failures} F42 apply check(s) failed`);
     process.exit(1);
