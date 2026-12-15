@@ -9,7 +9,8 @@ const baseline=process.argv.includes('--baseline'),out=arg('out','');
 const widths=arg('widths','390,430').split(',').map(Number);
 const selected=new RegExp(arg('only','.*'));
 const routes=['today','calendar','sample-reviews','templates','filming-plans','tiktok-upload','instagram','home','workload','production','linear','kasper','time-off','messages'];
-const admin=['filming','editors','sales-intake','hiring-process','onboarding','client-credentials','clients','save-problems','ad-performance','quiz-leads','time-off'];
+/* Ad Performance is parked (Sidney, 5 Dec): its subtab line is commented out in 320-core-kasper-subtabs, so it is not a surface to open. Add it back here when that line comes back. */
+const admin=['filming','editors','sales-intake','hiring-process','onboarding','client-credentials','clients','save-problems','quiz-leads','time-off'];
 const rows=[],failures=[];
 const trigger='.pocket-staff-tabs-btn,#fphTabsBtn,[data-staff-menu=tabs],.pocket-admin-heading button[aria-haspopup=dialog]';
 async function main(){
