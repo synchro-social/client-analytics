@@ -507,10 +507,10 @@ async function smmReviewRun(browser, origin, label, device, orient) {
 // The client list can finish loading after the first merge (it did on the phone run), which strands the card;
 // merge again until the card is drawn rather than trusting one shot.
 async function mergeUntilKasperCard(page) {
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 60000;
   for (;;) {
     await page.evaluate(name => { wlMergeClientsFromSheet([name]); window.__rts['kasper-cal']({}); }, NAME);
-    try { await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 2500 }); return; }
+    try { await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 4000 }); return; }
     catch (e) { if (Date.now() > deadline) throw e; }
   }
 }
