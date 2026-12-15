@@ -106,7 +106,7 @@ export async function brainFetch(path, init = {}, accept = "", userAgent = "sync
     return new Response(hit.body, { status: 200, headers: { "Content-Type": "application/json" } });
   }
   const res = await brainFetchLive(path, init, accept, userAgent);
-  if (res.ok) {
+  if (res.ok && typeof res.clone === "function") {
     const body = await res.clone().text().catch(() => "");
     if (body) listCache.set(key, { at: Date.now(), body });
   }
