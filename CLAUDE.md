@@ -5,11 +5,11 @@
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
 
 Single-file SPA (`index.html`, built from `src/index/`) + Supabase Edge Functions + Postgres migrations,
-built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages since 9 Dec 2026, every push to main that touches the site) by the GitLab job `site-deploy` in
-`.gitlab-ci.yml` on every push to `main` that touches the site (since 15 Nov 2026; GitHub
-Actions and `pages-site.yml` cannot run since the GitHub account was suspended on 10 Nov;
-runbook `docs/ops/PAGES_SITE_ALLOWLIST.md`, "GitLab and Netlify").
-Edge Functions deploy from GitLab too (`docs/ops/EF_AUTO_DEPLOY.md`, "GitLab interim lane").
+built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages) by the GitHub workflow
+`.github/workflows/syncview-cloudflare-deploy.yml` on every push to `main` that touches the site
+(since 14 Dec 2026, when GitHub `synchro-social/client-analytics` became the main home again).
+Edge Functions deploy from GitHub too (`deploy-edge-functions-on-merge.yml`, below).
+GitLab is a backup copy only: `.gitlab-ci.yml` runs nothing, and `pages-site.yml` (GitHub Pages) is switched off.
 `AGENTS.md` is the house standard and outranks this file; `REPO_MAP.md` is the
 directory map. This file exists for the things a session needs in the first
 minute and would otherwise ask the owner for — again.
@@ -38,12 +38,12 @@ its two values instead of `capture`), but no session should ever ask for it. Do
 NOT ask for or about his Supabase access token; the lanes hold it in the
 `production` Environment.
 
-**What still needs a person, and it is Lighthouse, not Sidney:**
+**What still needs a person, and it is the SyncView supervisor, not Sidney:**
 
 - A merge that ADDS a migration file holds its functions until the migration is
   applied (unless the file says the functions cope without it, or says how to
-  tell it is applied; see the runbook). Lighthouse applies it, then runs
-  [the merge lane](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
+  tell it is applied; see the runbook). The supervisor applies it, then runs
+  [the merge lane](https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
   by hand: `commit_sha` = that merge, `migrations_applied` = true.
 - Anything else the lane holds (a drift guard, a stale Section 4 pin, a failed
   safeguard) is listed in the run summary with how to release it, and the owner
