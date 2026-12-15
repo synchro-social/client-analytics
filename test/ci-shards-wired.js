@@ -48,6 +48,7 @@ function matrixList(block, key) {
 const SPLIT = {
   'entry-links-boot': { key: 'part' },
   'browser-guards': { key: 'part' },
+  'repair-checkpoint': { key: 'part' },
   'staff-phone-rules': { key: 'part', quarters: 4 },
   // The two parts run the same gates against two different builds of the page, on purpose.
   'split-preview': { key: 'part', sameInEveryPart: true },
