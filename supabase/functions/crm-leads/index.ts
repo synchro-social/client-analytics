@@ -759,7 +759,7 @@ Deno.serve(async (req: Request) => {
     if (action === "update") {
       const expected = Number(body.expected_version);
       if (!Number.isInteger(expected) || expected < 1) return json({ ok: false, error: "bad_expected_version" }, 400);
-      const v = validatePatch(body.patch);
+      const v = validatePatch(body.patch) as { ok: boolean; error?: string; patch: Record<string, any> };
       if (!v.ok) return json({ ok: false, error: v.error }, 400);
       let note = "";
       if (body.note != null && body.note !== "") {

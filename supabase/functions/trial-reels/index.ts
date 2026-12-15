@@ -896,7 +896,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     }
     if (judgedId !== state.judged_id || j.yield !== state.yield) {
       const comp = { judged_id: judgedId, yield: j.yield, blocked: state.blocked };
-      const next = Route.nextRouteWritten(rw, it.component, comp);
+      const next: JsonMap = Route.nextRouteWritten(rw, it.component, comp);
       if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
       rw = next;
       state = comp;
@@ -907,7 +907,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     if (!Route.shouldPush({ W, computed, state, candidateHash, force: own })) continue;
     // Claim, then push (round 18 M1): only one reconcile per rv pushes, and the claim clears yield and blocked.
     const claimed = { judged_id: state.judged_id, yield: null, blocked: null };
-    const next = Route.nextRouteWritten(rw, it.component, claimed);
+    const next: JsonMap = Route.nextRouteWritten(rw, it.component, claimed);
     if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
     rw = next;
     const res = await pushPlacement(it.id, computed, it.item, Route.requestIdFor(postId, it.component, nonce()));
@@ -915,7 +915,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     if (!res.ok) {
       console.warn(JSON.stringify({ fn: FN, route: "push_refused", post_id: postId, component: it.component, code: res.error }));
       if (res.error === "artifact_not_resolvable") {
-        const blocked = Route.nextRouteWritten(rw, it.component, Object.assign({}, claimed, { blocked: { code: res.error, candidate_url_hash: candidateHash } }));
+        const blocked: JsonMap = Route.nextRouteWritten(rw, it.component, Object.assign({}, claimed, { blocked: { code: res.error, candidate_url_hash: candidateHash } }));
         if (await writeRoute(supabase, client, postId, rw, blocked)) rw = blocked;
       }
       if (res.error === "route_secret_missing") return false;
@@ -1040,7 +1040,7 @@ Deno.serve(async (req: Request) => {
             const keep = clean(sw.card_letter, 1) || "A";
             const live = (had as JsonMap[]).filter((r) => r.status !== "dropped");
             const cardRow = live.find((r) => r.letter === keep);
-            const startParts = startPartsFor(true, true, card, cleanLink(await linkP!).link);
+            const startParts = startPartsFor(true, true, card, cleanLink(await linkP!).link || "");
             const reset = { status: "waiting", parts: startParts, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, change_part: null, revision: 0, trial_ends_at: null, updated_at: now };
             if (cardRow) await supabase.from("studio_trial_versions").update(reset).eq("client", client).eq("post_id", postId).eq("letter", keep);
             const others = live.filter((r) => r.letter !== keep);
@@ -1449,7 +1449,7 @@ Deno.serve(async (req: Request) => {
         by: principal.kind === "client" ? "client" : "staff", cardLetter: clean(sw.card_letter, 1) || "A" });
       if (r.error) throw new Refusal(r.error === "not_yours" ? 403 : r.error === "change_moved" || r.error === "no_change" ? 409 : 400, r.error);
       const v = versions.find((x) => x.letter === letter)!;
-      changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+      changes = [{ id: v.id, letter, from: v.status, patch: r.patch as JsonMap }];
     } else if (action === "version_status_set") {
       // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
       if (body.all === true) {
