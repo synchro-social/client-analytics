@@ -8,7 +8,8 @@
 //   deps.insert(rows), deps.list({client, batch, video}), deps.get(id), deps.find({client, batch, video, letter}),
 //   deps.findByPost({post_id, letter}),
 //   deps.update(id, patch), deps.author,
-//   deps.cardRules(post_id) -> {rules, enabled, scheduled_at} | null, deps.v2On(client) -> boolean (both optional)
+//   deps.cardRules(post_id) -> {rules, enabled, scheduled_at} | null, deps.v2On(client) -> boolean (both optional),
+//   deps.runnerClaim(post_id) -> boolean (optional): true when a trial_runner request for that same card is working now
 // insert drops post_id and deliverable_id itself when those columns are not there yet (SyncView adds them).
 
 export const STATUSES = ["waiting", "approved", "change asked", "dropped", "on trial", "winner", "lost", "no clear winner"];
@@ -52,6 +53,9 @@ async function cardFollowsV2(deps, postId, client) {
   if (!card || card.missing) return card && card.missing ? null : { rules: null, enabled: false, scheduled_at: null, v2: await v2On(deps, client) };
   const v2 = card.rules === "v2" || (card.rules == null && await v2On(deps, client));
   return { ...card, v2 };
+}
+async function hasRunnerClaim(deps, postId) {
+  return !!postId && typeof deps.runnerClaim === "function" && (await deps.runnerClaim(postId)) === true;
 }
 async function v2On(deps, client) {
   return typeof deps.v2On === "function" ? (await deps.v2On(client)) === true : false;
@@ -130,7 +134,8 @@ export async function trialReels(deps, args) {
         if (!ADD_LETTERS.includes(r.letter)) return `Refused, nothing logged: a new version is A to E; ${r.letter} is past E.`;
         // A card on the new rules (enabled, or with a date) takes a new letter only on SyncView (round 20 L1).
         const gate = r.post_id ? await cardFollowsV2(deps, r.post_id, r.client) : null;
-        if (gate && gate.rules === "v2" && (gate.enabled || gate.scheduled_at)) return `Refused, nothing logged: version ${r.letter}: ${NEW_LETTER_ON_CARD}.`;
+        // The one exception: the trial bot, holding a live trial_runner claim for this same card (post_id), adds B to E itself.
+        if (gate && gate.rules === "v2" && (gate.enabled || gate.scheduled_at) && !(await hasRunnerClaim(deps, r.post_id))) return `Refused, nothing logged: version ${r.letter}: ${NEW_LETTER_ON_CARD}.`;
         fresh.push(r); continue;
       }
       // Only a row SyncView seeded and nobody filled in yet; a changed cut goes through replace.

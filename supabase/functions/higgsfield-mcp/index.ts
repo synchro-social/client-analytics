@@ -1772,6 +1772,15 @@ function trialDeps(author: string) {
       if (error) throw fail("read the card's trial switch", error);
       return (data && data[0]) || null;
     },
+    // A trial_runner request for this card that is working now (claimed in the last 24 hours): lets the trial bot add B to E
+    // on a card on the v2 rules (trialreels.mjs). Quiet false when the queue or its post_id column is not there yet.
+    runnerClaim: async (postId: string) => {
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const { data, error } = await db().from("studio_trial_requests").select("id").eq("post_id", postId).eq("status", "working").gte("updated_at", since).limit(1);
+      if (error && (error.code === "42703" || gone(error))) return false;
+      if (error) throw fail("read the trial runner claim", error);
+      return !!(data && data[0]);
+    },
     // SyncView's trial_versions_v2 switch for this client ({all: true} or {clients: [slug, ...]}).
     v2On: async (client: string) => {
       const { data, error } = await db().from("syncview_runtime_flags").select("value").eq("key", "trial_versions_v2").maybeSingle();
