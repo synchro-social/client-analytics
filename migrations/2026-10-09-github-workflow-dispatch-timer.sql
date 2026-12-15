@@ -77,10 +77,7 @@ begin
       ('native-notification-monitor.yml',      '2-59/5 * * * *',      '{}'),
       ('native-notification-sender.yml',       '*/5 * * * *',         '{}'),
       ('production-polish-gate.yml',           '17 9 * * 1-5',        '{}'),
-      ('rename-propagation-drain.yml',         '*/5 * * * *',         '{}'),
       ('samples-e2e-nightly.yml',              '0 6 * * *',           '{"source":"db-timer"}'),
-      ('sheets-mirror-daily.yml',              '23 9 * * *',          '{"source":"db-timer"}'),
-      ('thumbnail-revision-scan.yml',          '*/10 * * * *',        '{}'),
       ('track-b-backup.yml',                   '23 */6 * * *',        '{"source":"db-timer"}')
     ) as t(workflow, schedule, inputs)
   loop
