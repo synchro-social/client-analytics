@@ -157,7 +157,8 @@ async function check(page, label, failures, totals) {
           const nav = await page.evaluate(() => currentNav);
           if (nav !== 'leads') { failures.push(`Kasper leads: did not open the Leads page (on ${nav})`); continue; }
           await check(page, 'staff Leads page', failures, totals);
-          await page.click('#navKasper');
+          // The Leads page hides the SyncView bar on purpose (Sidney, 5 Dec), so go back the way its own links do.
+          await page.evaluate(() => navTo('kasper'));
           await page.waitForTimeout(SETTLE_MS);
           continue;
         }

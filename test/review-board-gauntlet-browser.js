@@ -159,7 +159,9 @@ async function runEngine(browserType, origin) {
     await until(async () => card(a).video_status === 'Client Approval' && a.state.upserts.length > 0, 10000);
     await sleep(1500);
     await b.page.bringToFront();
-    await b.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+    // The board rations its background reads to one per 45 s (KASPER_BG_MIN_GAP_MS, OPEN_REPAIRS: ration background
+    // reloads), so the tab that sat in the back is brought forward after that gap: its clock moves 46 s on.
+    await b.page.evaluate(() => { const was = Date.now.bind(Date); Date.now = () => was() + 46000; document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
     const caught = await until(async () => /Approved/.test(await rowText(b, 'video')) || !(await inS(b.page, part('video') + ' [data-ok]').count()), 8000);
     expect(caught >= 0, '6: the other tab shows the video approved once it is in front (' + caught + ' ms: "' + (await rowText(b, 'video')).replace(/\s+/g, ' ') + '")');
     g0 = a.state.gateway.length; u0 = a.state.upserts.length;
@@ -185,10 +187,11 @@ async function runEngine(browserType, origin) {
     console.log('--- 8. a nearly full browser store ---');
     t = await openKasper(browser, origin);
     const filled = await t.page.evaluate(() => {
-      // One key the page never frees, filled until the browser refuses more, then 4,000 characters given back.
+      // One key the page never frees, filled until the browser refuses more, then 8,000 characters given back (the
+      // recovery copy of a save now carries the card's whole answer row, so it needs about 5,000 to 6,000).
       let chunk = 'x'.repeat(1 << 20), big = '';
       for (;;) { try { localStorage.setItem('fixture_full_store', big + chunk); big += chunk; } catch (e) { if (chunk.length <= 16) break; chunk = chunk.slice(0, chunk.length >> 1); } }
-      localStorage.setItem('fixture_full_store', big.slice(0, Math.max(0, big.length - 4000)));
+      localStorage.setItem('fixture_full_store', big.slice(0, Math.max(0, big.length - 8000)));
       return big.length;
     });
     await inS(t.page, part('video') + ' [data-ok]').first().click();

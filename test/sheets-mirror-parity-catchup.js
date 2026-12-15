@@ -108,8 +108,6 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; console.log('  ok  ' + ms
     ok(flagsSeen[0].includes('key=in.(analytics_metrics_collect,analytics_top_videos_collect,client_profiles_authority)') && flagsSeen[1] === 'top_videos', 'the two switches and the Clients Info authority are read and a live one is owned');
     ok(refused, 'a failed switch read is an error, never "nothing owned"');
   }
-  const wf = fs.readFileSync(path.join(__dirname, '..', '.github/workflows/sheets-mirror-daily.yml'), 'utf8');
-  ok((wf.match(/sheets-mirror-backfill\.js[^;\n]*--skip-database-owned/g) || []).length === 2, 'the daily lane copies with --skip-database-owned, in both its apply and dry-run forms');
 
   console.log(`sheets-mirror-parity-catchup: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

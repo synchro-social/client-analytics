@@ -1,4 +1,6 @@
 'use strict';
+const path = require('path');
+const fs = require('fs');
 /*
  * Kasper's review board in a REAL page: cards that are at Kasper Approval and urgent must
  * be on his screen (OPEN_REPAIRS 316).
@@ -74,9 +76,13 @@ async function openBoard(browser, server, { rows, seedCache }) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
   });
   if (seedCache) {
-    await context.addInitScript(([key, cache]) => {
-      try { cache.savedAt = Date.now(); localStorage.setItem(key, JSON.stringify(cache)); } catch (e) {}
-    }, [CACHE_KEY, seedCache]);
+    // The storage steward (006) clears every rebuildable cache on the first load of a browser that has not seen its
+    // current epoch. A real returning visitor has, so this one has too. Read from source so a new epoch cannot break it.
+    const epoch = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '006-storage-steward.html.part'), 'utf8').match(/var EPOCH = '([^']+)'/) || [])[1];
+    if (!epoch) throw new Error('EPOCH not found in 006-storage-steward.html.part');
+    await context.addInitScript(([key, cache, epoch]) => {
+      try { cache.savedAt = Date.now(); localStorage.setItem(key, JSON.stringify(cache)); localStorage.setItem('syncview_store_epoch_v1', epoch); } catch (e) {}
+    }, [CACHE_KEY, seedCache, epoch]);
   }
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });

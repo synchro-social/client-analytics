@@ -627,6 +627,8 @@ async function runMain() {
               _kasperState.editorsData = { editors:[] }; _kasperState.filmingData = { rows:[] };
               if(tab==='save-problems') { _spState.days=7;_spState.screen='';_spState.page='';_spState.automation=false; }
               _kasperGotoTab(tab);
+              // Ad Performance is parked as a subtab (Sidney, 5 Dec) but its code is kept, so open it the way the tab does.
+              if (tab === 'ad-performance' && _kasperState.tab !== tab) { _kasperState.tab = tab; _kasperRenderTab(); }
             },t.tab);
             await page.waitForTimeout(250);
             const nativeTab = await page.evaluate(() => _kasperState.tab);

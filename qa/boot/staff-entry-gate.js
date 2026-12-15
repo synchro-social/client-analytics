@@ -217,6 +217,11 @@ function identity(verifiedAt) {
       // The shape number the app writes, read from its source so the next bump cannot break this test.
       const savedV = Number((fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'index', '097-today.js.part'), 'utf8').match(/const TDY_SAVED_V = (\d+);/) || [])[1]);
       if (!savedV) throw new Error('TDY_SAVED_V not found in 097-today.js.part');
+      // The storage steward (006) clears every rebuildable cache, the saved Today page included, on the first load of a
+      // browser that has not seen its current epoch. A real returning visitor has; so does this one. Read from source
+      // so the next epoch bump cannot break this test.
+      const epoch = (fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'index', '006-storage-steward.html.part'), 'utf8').match(/var EPOCH = '([^']+)'/) || [])[1];
+      if (!epoch) throw new Error('EPOCH not found in 006-storage-steward.html.part');
       const saved = JSON.stringify({ v: savedV, who: MEMBER.id + '|' + MEMBER.role, at: Date.now(), day,
         html: '<div class="tdy-top"><h1 class="tdy-date">Gate day</h1></div><p class="tdy-big">GATE-SAVED-MARKER</p>' });
       const watch = () => {
@@ -227,7 +232,7 @@ function identity(verifiedAt) {
       for (const [kv, label] of [[401, 'rejected'], ['down', 'unreachable']]) {
         const { context, page } = await openPage(browser, origin, {
           identity: identity(new Date().toISOString()), keyVerify: kv, suffix: '#today',
-          storage: { syncview_today_paint_v1: saved }, init: watch
+          storage: { syncview_today_paint_v1: saved, syncview_store_epoch_v1: epoch }, init: watch
         });
         await page.waitForSelector('#staffIdentityForm', { timeout: 15000 });
         await page.waitForTimeout(500);
@@ -243,7 +248,7 @@ function identity(verifiedAt) {
       {
         const { context: c2, page } = await openPage(browser, origin, {
           identity: identity(new Date().toISOString()), keyVerify: 'ok', suffix: '#today',
-          storage: { syncview_today_paint_v1: saved }, init: watch
+          storage: { syncview_today_paint_v1: saved, syncview_store_epoch_v1: epoch }, init: watch
         });
         await page.waitForTimeout(800);
         ok(await page.evaluate(() => window.__sawEarly === true), 'with a passing staff check the saved Today page is painted by the boot shell');
@@ -253,7 +258,7 @@ function identity(verifiedAt) {
         const other = JSON.stringify({ ...JSON.parse(saved), who: 'someone-else|smm' });
         const { context: c3, page } = await openPage(browser, origin, {
           identity: identity(new Date().toISOString()), keyVerify: 'ok', suffix: '#today',
-          storage: { syncview_today_paint_v1: other }, init: watch
+          storage: { syncview_today_paint_v1: other, syncview_store_epoch_v1: epoch }, init: watch
         });
         await page.waitForTimeout(800);
         ok(await page.evaluate(() => window.__sawEarly === false), "another person's saved Today page is never painted");
