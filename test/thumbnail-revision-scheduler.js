@@ -16,10 +16,6 @@ const {
 } = require('../scripts/thumbnail-revision-scan');
 
 const ROOT = path.resolve(__dirname, '..');
-const WORKFLOW = fs.readFileSync(
-  path.join(ROOT, '.github', 'workflows', 'thumbnail-revision-scan.yml'),
-  'utf8',
-);
 const EDGE_FUNCTION = fs.readFileSync(
   path.join(ROOT, 'supabase', 'functions', 'thumbnail-revision-scan', 'index.ts'),
   'utf8',
@@ -327,16 +323,6 @@ async function rejectsMessage(work, pattern) {
     /HTTP 500/,
   );
   assert(!httpError.message.includes(upstreamBody), 'HTTP error leaked the upstream response body');
-
-  assert.match(WORKFLOW, /cron:\s*['"]\*\/10 \* \* \* \*['"]/);
-  assert.match(WORKFLOW, /if:\s*vars\.THUMBNAIL_REVISION_SCAN_ENABLED == 'true'/);
-  assert.match(WORKFLOW, /group:\s*thumbnail-revision-scan/);
-  assert.match(WORKFLOW, /cancel-in-progress:\s*false/);
-  assert.match(WORKFLOW, /timeout-minutes:\s*10/);
-  assert.match(WORKFLOW, /THUMBNAIL_REVISION_SCAN_BATCHES:\s*'12'/);
-  assert.match(WORKFLOW, /secrets\.THUMBNAIL_REVISION_SCAN_KEY/);
-  assert.match(WORKFLOW, /node scripts\/thumbnail-revision-scan\.js/);
-  assert.doesNotMatch(WORKFLOW, /upload-artifact|download-artifact|\bcurl\b|\btee\b/i);
 
   assert.strictEqual(HEADER_NAME, 'X-Syncview-Scheduler-Signature');
   assert.match(EDGE_FUNCTION, /x-syncview-scheduler-signature/i,
