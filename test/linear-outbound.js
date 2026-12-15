@@ -1072,14 +1072,6 @@ const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
     && /test_only: testOverride/.test(sharedWrite),
   'write wrappers expose only a service-authenticated active-TEST override');
 
-  const workflow = read('.github/workflows/linear-outbound-drain.yml');
-  ok(/curl --fail-with-body --silent --show-error \\\r?\n/.test(workflow)
-    && !/--show-error \+/.test(workflow),
-  'scheduled drain uses valid shell continuations');
-  ok(/GITHUB_STEP_SUMMARY/.test(workflow)
-    && /oldest_pending_minutes/.test(workflow)
-    && /oldest_pending_alert_teams/.test(workflow),
-    'scheduled drain publishes the persisted watcher summary to the Actions run');
   const deployWorkflow = read('.github/workflows/deploy-onboarding-edge-functions.yml');
   const pushBlock = (deployWorkflow.match(/  push:\r?\n([\s\S]*?)  workflow_dispatch:/) || [])[1] || '';
   const forbiddenPushPaths = [

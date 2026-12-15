@@ -135,6 +135,9 @@ are **per function**, so two PRs re-pinning different functions do not conflict.
   log, the New issue button, the Linear rescue). If a doc line is wrong, fix it
   in the same PR.
 
+- **The Production polish gate robot was retired on 2026-12-15** (OPEN_REPAIRS 794). Its suites that pass offline now run in
+  the browser guards of `calendar-unit-tests.yml`; `npm run test:prod-polish` is a by-hand runner only, and the
+  rest of this note describes that runner, not a check on a PR.
 - `npm test` is the full suite and takes several minutes. `npm run test:prod-polish`
   **cannot pass WHOLE in a sandbox with no route to the live backend** — the
   live-read lanes fail identically on `origin/main`, so verify against `main`

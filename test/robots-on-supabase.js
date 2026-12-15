@@ -34,10 +34,7 @@ const P3 = 'migrations/2026-12-14-robots-on-supabase-3-function-timers.sql';
     'workload-source-freshness', 'calendar-upsert-live-delta']) {
     ok(!exists(`.github/workflows/${wf}.yml`), `${wf}.yml is deleted`);
   }
-  const polish = read('.github/workflows/production-polish-gate.yml');
-  const onBlock = polish.slice(polish.indexOf('\non:'), polish.indexOf('\nconcurrency:'));
-  ok(/^ {2}workflow_dispatch:/m.test(onBlock) && !/^ {2}schedule:/m.test(onBlock) && !/cron:/.test(onBlock),
-    'production-polish-gate keeps its push, pull request and manual triggers and has no schedule block');
+  ok(!exists('.github/workflows/production-polish-gate.yml'), 'production-polish-gate.yml is gone (retired with the robot clean-up), so it has no schedule block left');
   const dispatchTimer = read('migrations/2026-10-09-github-workflow-dispatch-timer.sql');
   for (const wf of ['card-calendar-status-drift', 'clients-roster-sync', 'n8n-execution-quota-watchdog', 'production-polish-gate']) {
     ok(!dispatchTimer.includes(`('${wf}.yml'`), `the old GitHub dispatch timer no longer dispatches ${wf}`);

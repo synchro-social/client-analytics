@@ -254,14 +254,16 @@ async function mainLink(supabase: SupabaseClient, card: JsonMap): Promise<string
 
 // The card's version rows as stored, one per letter (readVersions settles them against the card's winner).
 async function readVersionRows(supabase: SupabaseClient, client: string, postId: string): Promise<Version[]> {
-  const [{ data, error }, reviewOn] = await Promise.all([
+  // The card's own letter is asked beside the other two reads, not after them: it is only used when clients do not review
+  // trials, but waiting to find that out cost every write one more database round trip (the speed check in the Deno test).
+  const [{ data, error }, reviewOn, { data: cardRow }] = await Promise.all([
     supabase.from("studio_trial_versions").select("*").eq("post_id", postId).ilike("client", likeExact(client)),
-    clientsReviewTrials(supabase, client)]);
+    clientsReviewTrials(supabase, client),
+    supabase.from("trial_reel_cards").select("card_letter").eq("post_id", postId).ilike("client", likeExact(client)).maybeSingle()]);
   if (error) throw new Refusal(503, "versions_unreadable");
   const rows = oneRowPerLetter(((data || []) as Version[]).filter((v) => LETTERS.includes(String(v.letter)))) as Version[];
   if (reviewOn) return rows;
   // Clients do not review trials: the card's own version keeps its route, every other version skips the client step.
-  const { data: cardRow } = await supabase.from("trial_reel_cards").select("card_letter").eq("post_id", postId).ilike("client", likeExact(client)).maybeSingle();
   return (V2mod as unknown as { skipClientStep: (v: Version[], c: string) => Version[] }).skipClientStep(rows, clean(cardRow && (cardRow as JsonMap).card_letter, 1) || "A");
 }
 /* Switch trial_clients_review (Sidney, 8 Dec 2026): ON lets clients review trial versions as before. Absent or off, they
@@ -442,12 +444,14 @@ async function assertNotKasper(supabase: SupabaseClient, req: Request, principal
    card that is on keeps working for everyone. */
 async function assertSwitchStaff(supabase: SupabaseClient, req: Request, principal: Principal): Promise<void> {
   if (principal.kind !== "staff") throw new Refusal(403, "switch_not_allowed");
-  const { data: flag, error: flagError } = await supabase.from("syncview_runtime_flags").select("value").eq("key", "trial_reels_switch_staff").maybeSingle();
-  if (flagError) throw new Refusal(503, "switch_unreadable");
-  const value = flag && (flag as JsonMap).value;
   const actor = normalizeActor(req.headers.get("x-syncview-actor"));
   if (!actor) throw new Refusal(403, "roster_actor_required");
-  const { data, error } = await supabase.from("team_members").select("id,name,role,active").eq("active", true);
+  // The switch row and the roster are asked together: one round trip, not two.
+  const [{ data: flag, error: flagError }, { data, error }] = await Promise.all([
+    supabase.from("syncview_runtime_flags").select("value").eq("key", "trial_reels_switch_staff").maybeSingle(),
+    supabase.from("team_members").select("id,name,role,active").eq("active", true)]);
+  if (flagError) throw new Refusal(503, "switch_unreadable");
+  const value = flag && (flag as JsonMap).value;
   if (error) throw new Refusal(503, "roster_lookup_unavailable");
   const keyRole = clean(principal.role, 20).toLowerCase();
   const matches = ((data || []) as JsonMap[]).filter((m) => normalizeActor(m.name) === actor && clean(m.role, 20).toLowerCase() === keyRole);
@@ -896,7 +900,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     }
     if (judgedId !== state.judged_id || j.yield !== state.yield) {
       const comp = { judged_id: judgedId, yield: j.yield, blocked: state.blocked };
-      const next = Route.nextRouteWritten(rw, it.component, comp);
+      const next: JsonMap = Route.nextRouteWritten(rw, it.component, comp);
       if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
       rw = next;
       state = comp;
@@ -907,7 +911,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     if (!Route.shouldPush({ W, computed, state, candidateHash, force: own })) continue;
     // Claim, then push (round 18 M1): only one reconcile per rv pushes, and the claim clears yield and blocked.
     const claimed = { judged_id: state.judged_id, yield: null, blocked: null };
-    const next = Route.nextRouteWritten(rw, it.component, claimed);
+    const next: JsonMap = Route.nextRouteWritten(rw, it.component, claimed);
     if (!(await writeRoute(supabase, client, postId, rw, next))) return pushed;
     rw = next;
     const res = await pushPlacement(it.id, computed, it.item, Route.requestIdFor(postId, it.component, nonce()));
@@ -915,7 +919,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
     if (!res.ok) {
       console.warn(JSON.stringify({ fn: FN, route: "push_refused", post_id: postId, component: it.component, code: res.error }));
       if (res.error === "artifact_not_resolvable") {
-        const blocked = Route.nextRouteWritten(rw, it.component, Object.assign({}, claimed, { blocked: { code: res.error, candidate_url_hash: candidateHash } }));
+        const blocked: JsonMap = Route.nextRouteWritten(rw, it.component, Object.assign({}, claimed, { blocked: { code: res.error, candidate_url_hash: candidateHash } }));
         if (await writeRoute(supabase, client, postId, rw, blocked)) rw = blocked;
       }
       if (res.error === "route_secret_missing") return false;
@@ -965,6 +969,10 @@ Deno.serve(async (req: Request) => {
     const cardP = one ? begun(readCard(supabase, client, postId)) : null;
     const swP = one ? begun(readSwitch(supabase, client, postId)) : null;
     const rowsP = one ? begun(readVersionRows(supabase, client, postId)) : null;
+    // The v2 switch is asked beside the reads above, so the actions that need it (add, link edits) do not wait one more round trip for it.
+    const v2FlagP = one ? begun(v2FlagOn(supabase, client)) : null;
+    // A switch change checks the roster beside the reads too (it is looked at, and can refuse, where it always was).
+    const switchStaffP = action === "switch_set" ? begun(principalP.then((who) => assertSwitchStaff(supabase, req, who))) : null;
     const linkP = cardP ? begun(cardP.then((c) => mainLink(supabase, c))) : null;
     // Step 4's sub-switch, read with everything else so it adds no wait (only a v2 card looks at it).
     const startOnP = one ? begun(v2StartOn(supabase, client)) : null;
@@ -997,7 +1005,7 @@ Deno.serve(async (req: Request) => {
     routeAfter = isV2(sw) && !(principal.kind === "client" && action === "read") ? postId : "";
 
     if (action === "switch_set") {
-      await assertSwitchStaff(supabase, req, principal);
+      await (switchStaffP || assertSwitchStaff(supabase, req, principal));
       const enabled = body.enabled === true;
       // Q-W (step 5): a v2 card that is Posted, or has a winner, cannot be switched back on.
       if (enabled && isV2(sw) && sw!.enabled !== true && (clean(card.video_status, 40) === "Posted" || clean(sw!.winner_letter, 1))) {
@@ -1031,7 +1039,7 @@ Deno.serve(async (req: Request) => {
         try {
           const had = await rowsP!;
           const first = cleanLink(await linkP!).link;
-          const v2 = (!sw || !sw.rules || isV2(sw)) && await v2FlagOn(supabase, client);
+          const v2 = (!sw || !sw.rules || isV2(sw)) && await v2FlagP!;
           if (!had.length && first) await (await insertVersion(supabase, client, card, postId, "A", first, who, now, startPartsFor(v2, true, card, first))).ledger;
           // Switched back on after a trial that was switched off (Sidney, 7 Dec 2026): the old versions must not come back
           // with their old statuses. The card's own version starts again exactly where the card stands (as a new trial
@@ -1040,7 +1048,7 @@ Deno.serve(async (req: Request) => {
             const keep = clean(sw.card_letter, 1) || "A";
             const live = (had as JsonMap[]).filter((r) => r.status !== "dropped");
             const cardRow = live.find((r) => r.letter === keep);
-            const startParts = startPartsFor(true, true, card, cleanLink(await linkP!).link);
+            const startParts = startPartsFor(true, true, card, cleanLink(await linkP!).link as string);
             const reset = { status: "waiting", parts: startParts, smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, change_part: null, revision: 0, trial_ends_at: null, updated_at: now };
             if (cardRow) await supabase.from("studio_trial_versions").update(reset).eq("client", client).eq("post_id", postId).eq("letter", keep);
             const others = live.filter((r) => r.letter !== keep);
@@ -1316,7 +1324,7 @@ Deno.serve(async (req: Request) => {
       if (r.error || !r.letter || !r.link) throw new Refusal(r.error === "attach_first" ? 409 : 400, r.error || "version_has_no_link");
       // Adding stops at E on a v2 card (Q17); old F and G rows stay valid and readable.
       if (isV2(sw) && !V2_LETTERS.includes(r.letter)) throw new Refusal(400, "no_letter_left_v2");
-      const v2 = isV2(sw) || (!sw.rules && await v2FlagOn(supabase, client));
+      const v2 = isV2(sw) || (!sw.rules && await v2FlagP!);
       const { ledger } = await insertVersion(supabase, client, card, postId, r.letter, r.link, principal, now, startPartsFor(v2, !versions.some((x) => x.status !== "dropped"), card, r.link));
       const [after] = await Promise.all([readVersions(supabase, client, postId, sw.winner_letter), ledger]);
       outcome = "ok";
@@ -1341,7 +1349,7 @@ Deno.serve(async (req: Request) => {
       const inserts = (plan.inserts || []) as { letter: string; link: string }[];
       await applyChanges(supabase, versions, updates, now);
       if (inserts.length) {
-        const v2 = isV2(sw) || (!sw.rules && await v2FlagOn(supabase, client));
+        const v2 = isV2(sw) || (!sw.rules && await v2FlagP!);
         const noneLive = !versions.some((x) => x.status !== "dropped");
         const rows = inserts.map((x, i) => ({
           ...(startPartsFor(v2, noneLive && i === 0, card, x.link) ? { parts: startPartsFor(v2, noneLive && i === 0, card, x.link) } : {}),
@@ -1449,7 +1457,7 @@ Deno.serve(async (req: Request) => {
         by: principal.kind === "client" ? "client" : "staff", cardLetter: clean(sw.card_letter, 1) || "A" });
       if (r.error) throw new Refusal(r.error === "not_yours" ? 403 : r.error === "change_moved" || r.error === "no_change" ? 409 : 400, r.error);
       const v = versions.find((x) => x.letter === letter)!;
-      changes = [{ id: v.id, letter, from: v.status, patch: r.patch }];
+      changes = [{ id: v.id, letter, from: v.status, patch: r.patch as JsonMap }];
     } else if (action === "version_status_set") {
       // V1: the card's own status picker on one version (admin and SMM keys; staffAllows). Never writes the card.
       if (body.all === true) {

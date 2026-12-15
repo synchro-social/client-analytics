@@ -162,6 +162,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const page2 = fs.readFileSync(path.join(ROOT, 'src/index/189-trial-reels-card.js.part'), 'utf8');
   ok(page2.includes('class="trl-setall"') && page2.includes('function svTrialSetAllPick') && page2.includes("all: true, status") && page2.includes("'approveall'"), 'the strip has a visible Set all control and an Approve all versions step, and sends all: true');
 
+  // The read names the words the write would refuse for a card sent on whole, so the page never offers them.
+  const wv = [v('A'), v('B')];
+  const rs = L.readShape(wv, { client: false, mainLink: null, cardStatus: 'Kasper Approval' });
+  ok(JSON.stringify(rs.versions[0].blocked_words) === JSON.stringify(['In Progress', 'For SMM Approval', 'Client Approval', 'Approved']), 'a card sent on whole: the read lists the refused words');
+  ok(rs.versions[0].blocked_words.every((w) => L.versionStatusPatches(wv, { letter: 'A', status: w, cardStatus: 'Kasper Approval' }, NOW).error === 'status_follows_card'), 'every listed word is one the write refuses');
+  ok(!L.readShape(wv, { client: false, mainLink: null, cardStatus: 'For SMM Approval' }).versions[0].blocked_words.length, 'a card at the SMM: nothing is refused');
+  ok(!('blocked_words' in L.readShape(wv, { client: true, mainLink: null, cardStatus: 'Kasper Approval' }).versions[0]), 'a client read carries no such list');
+
   console.log(`\ntrial-version-status-logic: ${passed} passed, ${failures.length} failed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
