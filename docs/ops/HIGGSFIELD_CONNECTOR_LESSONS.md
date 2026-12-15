@@ -178,3 +178,11 @@ Identity: the bot writes at both stages exactly as it does today (role key SMM, 
 Not built: the page's "Approve after tweaks" (a note plus a flag that lets the editor's fix go straight to the client). Ask first if the bot needs it.
 
 After the merge deploys: put the bot's member name in `review_bot_kasper_members`, then one real check on the test client (rule 1). `test/higgsfield-review-decide.js` covers it offline.
+
+## feedback_note lost its handler in an edit to the line above it (2026-12-15)
+
+The `feedback_note` tool was still listed, but its line in `runTool` (`if (name === "feedback_note") return await feedbackNote(...)`) was deleted on 2026-12-09 by an edit that replaced the `studio_action` line sitting directly above it (commit `ba4ef78`, the pizarra guide change). A call to the tool therefore fell past every handler. `test/pipeline-store.js` caught it ("a chat note is filed under the caller") and had been failing since, but the unit job was red for an unrelated reason (a duplicate entry in `test/suite-classification.json`), so nobody saw the real failure.
+
+Rule: when an edit replaces one `runTool` line, read the lines either side in the diff, and never leave the unit job red for long: a red check that hides a real failing suite is how this reached production.
+
+After the merge deploys: one real call of `feedback_note` on the live connector, then write it down.
