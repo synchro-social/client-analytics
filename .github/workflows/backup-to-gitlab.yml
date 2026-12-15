@@ -32,7 +32,10 @@ jobs:
         run: |
           if [ -z "$GITLAB_BACKUP_SSH_KEY" ]; then echo "GITLAB_BACKUP_SSH_KEY secret is missing"; exit 1; fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$GITLAB_BACKUP_SSH_KEY" | tr -d '\r' > ~/.ssh/gitlab_backup && chmod 600 ~/.ssh/gitlab_backup
+          # Rebuild the key's line layout: a paste can lose its line breaks or add
+          # Windows line ends, which ssh rejects ("error in libcrypto").
+          python3 -c 'import os,re; k=os.environ["GITLAB_BACKUP_SSH_KEY"]; m=re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END", k, re.S); b=re.sub(r"\s","",m.group(2)) if m else ""; open(os.path.expanduser("~/.ssh/gitlab_backup"),"w").write("-----BEGIN %s-----\n%s\n-----END %s-----\n" % (m.group(1), "\n".join(b[i:i+70] for i in range(0,len(b),70)), m.group(1)) if m else "")'
+          chmod 600 ~/.ssh/gitlab_backup
           if ! fp=$(ssh-keygen -y -f ~/.ssh/gitlab_backup 2>&1); then echo "::error::The GITLAB_BACKUP_SSH_KEY secret is not a valid private key: $fp"; exit 1; fi
           echo "::notice::Backup key public half: $fp"
           echo "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf" > ~/.ssh/known_hosts
