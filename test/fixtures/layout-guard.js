@@ -92,6 +92,9 @@ function layoutScan(opts) {
     }
     const split = a.el.closest('.split');
     if (split && split === b.el.closest('.split') && (a.el.classList.contains('sarr') || b.el.classList.contains('sarr'))) continue;
+    // Ask for a change is the same kind of split: its caret (.carr) sits over its own button's right padding (46 px).
+    const csplit = a.el.closest('.csplit');
+    if (csplit && csplit === b.el.closest('.csplit') && (a.el.classList.contains('carr') || b.el.classList.contains('carr'))) continue;
     // A menu or popover opened over the page covers what is under it on purpose: only its own items are checked
     // against each other. `popups` adds the page's own menu classes to the roles that mark one.
     const POP = '[role="menu"],[role="dialog"],[role="listbox"],[role="tooltip"]' + (opts.popups ? ',' + opts.popups.join(',') : '');
