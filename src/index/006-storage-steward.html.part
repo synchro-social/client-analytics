@@ -61,9 +61,15 @@
             try { return new DOMException('SyncView cache too large for browser storage', 'QuotaExceededError'); }
             catch (e) { var x = new Error('QuotaExceededError'); x.name = 'QuotaExceededError'; return x; }
         }
+        /* The two unsent-save queues are never read here (F184: a client link must not inspect the staff queues, and
+           the boot test watches for it). Only the key's name counts toward the total; the queues are small. */
+        var QUEUE_KEY = /^syncview_(linear_outbox|calCardJobs)_v1$/;
         function usage() {
             var total = 0, ns = names();
-            for (var i = 0; i < ns.length; i++) { var v = val(ns[i]); total += ns[i].length + (v ? v.length : 0); }
+            for (var i = 0; i < ns.length; i++) {
+                if (QUEUE_KEY.test(ns[i])) { total += ns[i].length; continue; }
+                var v = val(ns[i]); total += ns[i].length + (v ? v.length : 0);
+            }
             return total;
         }
         /* Rebuildable caches, least recently written first (never-seen ones first, bigger first). */

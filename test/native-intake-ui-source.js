@@ -660,7 +660,9 @@ const result = {
        moved from the generator call to the resolver that wraps it. The
        generator is still the default and _calNativeBatchNameFor is still the
        only thing that decides, which is what this holds in place. */
-    && createPost.includes('payload.batch = { name: batchName, description: null }')
+    /* 2026-12-10: Create Post's batch description rides with the new batch (null when the SMM wrote none), so the
+       pin now holds the name AND the description field in place. */
+    && createPost.includes('payload.batch = { name: batchName, description: desc.text || null }')
     && createPost.includes('const batchName = _calNativeBatchNameFor(state);')
     && /if \(!typed\) return _linearIntakeBatchTitle\(state && state\.clientName, surface\);/
       .test(extract('_calNativeBatchNameFor')),

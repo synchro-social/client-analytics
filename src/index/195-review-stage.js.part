@@ -3058,7 +3058,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     /* Whether the caption (or YouTube title) on stage can be edited here. A version that is not the one on the card is
        shown, not edited here: its caption is its own (688). Nor is the one on the card when it has its own caption: Edit
-       writes the card's caption, which that caption hides (Codex on #2590). */
+       writes the card's caption, which that caption hides (Codex review of PR 2590). */
     function _rsCanEdit(m, k) {
         const S = R.S, x = m && m.parts.find(p => p.key === k);
         if (!x || _rsKind(k) !== 'text' || S.editing === k) return false;
