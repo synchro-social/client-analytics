@@ -55,12 +55,12 @@ function matrixEqual(actual, expected, message) {
     status: true,
     comment: true,
     due: false,
-    assignee: false,
+    assignee: true,
     labels: false,
     description: false,
     create: false,
     intake_create: false,
-  }, 'creative may change an own-team legal status or comment, but not due, assignee, labels, description, Production create, or intake');
+  }, 'creative may change an own-team legal status, comment or assignee (owner request 2026-12-15), but not due, labels, description, Production create, or intake');
 
   const creativeStatuses = Object.fromEntries(policy.DELIVERABLE_STATUSES.map(status => [
     status,
