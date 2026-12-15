@@ -23,6 +23,9 @@
 --   monitoring-deadman.yml, monitoring-crosscheck.yml  the dead-man's switch already runs every 15
 --     minutes on the database timer (monitoring-watchdog-tick); these two stay on GitHub's own
 --     schedule as the independent second observer, so they must not depend on this timer.
+--   calendar-unit-tests.yml  its nightly deep run (the slow browser walks a pull request no longer
+--     waits for, OPEN_REPAIRS 799) is the same check a pull request runs, on GitHub's own schedule;
+--     it writes nothing live, so a late or missed night only delays a report.
 --
 -- The token is read from Vault (github_dispatch_token) each time a job runs; it is never written
 -- into a job or a file. See the ping file for the exact token to create.
