@@ -121,7 +121,10 @@ function extractFunction(name, bodyMarker = '{') {
     && policy.staffOperationAllowed('creative', 'status', 'video', 'VID', 'smm_approval', mine)
     && policy.staffOperationAllowed('creative', 'status', 'video', 'video', 'client_approval', mine)
     && !policy.staffOperationAllowed('creative', 'status', 'video', 'video', 'client_approval', peers)
-    && !policy.staffOperationAllowed('creative', 'assignee', 'video', 'video', '', mine)
+    // Owner request 2026-12-15: own-team reassignment, also on a peer's row, never cross-team.
+    && policy.staffOperationAllowed('creative', 'assignee', 'video', 'video', '', mine)
+    && policy.staffOperationAllowed('creative', 'assignee', 'graphics', 'graphics', '', peers)
+    && !policy.staffOperationAllowed('creative', 'assignee', 'graphics', 'video', '', mine)
     && !policy.staffOperationAllowed('creative', 'labels', 'video', 'video')
     && !policy.staffOperationAllowed('creative', 'description', 'video', 'video')
     && !policy.staffOperationAllowed('creative', 'create', 'video', 'video')

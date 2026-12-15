@@ -172,7 +172,7 @@ check('preview distinguishes pending descriptions from authoritative empty value
 check('preview maps project and batch descriptions through the shared loaded-state renderer',
   /descField = _prodHasOwn\(c, 'board_desc'\)/.test(prodBlock)
   && /_prodDescriptionHTML\(c\.desc, !!c\.descLoaded, 'No project description\.', false\)/.test(prodBlock)
-  && /_prodDescriptionHTML\(desc, !!descField \|\| descReadFailed, descReadFailed \? 'Description could not load\.' : 'No batch description\.', false\)/.test(prodBlock));
+  && /_prodDescriptionHTML\(desc, !!descField \|\| descReadFailed, descReadFailed \? 'Description could not load\.' : 'No batch description\.', 'links'\)/.test(prodBlock));
 check('preview filters Linear webhook delete/archive markers out of live issues but keeps canceled rows visible', /function _prodDeliverableLive\(d\)/.test(prodBlock)
   && /webhook_delete/.test(prodBlock)
   && /raw\.issue && raw\.issue\.archivedAt/.test(prodBlock)

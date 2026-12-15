@@ -1780,6 +1780,8 @@
         html[data-boot-nav="client"][data-boot-subtab="brief"] .boot-skeleton-client-brief,
         html[data-boot-nav="kasper"]:not([data-boot-subtab="sales-intake"]) .boot-skeleton-kasper,
         html[data-boot-nav="kasper"][data-boot-subtab="sales-intake"] .boot-skeleton-sales-intake { display: block; }
+        /* Leads (328) hides the SyncView bar once it draws (body.crm-ads-bare); hide it from the first paint too, so a reload never flashes the bar. No boot skeleton matches "leads", so the page is blank until Leads draws. */
+        html[data-boot-nav="leads"] header.header { display: none !important; }
         .boot-page-skeleton { width: min(1080px, calc(100vw - 48px)); margin: 42px auto 0; }
         .boot-shell-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
         .boot-tab-skeleton-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
