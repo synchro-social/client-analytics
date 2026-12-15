@@ -43,6 +43,7 @@ function load(opts) {
     window: win, console, JSON, Date: { now: () => clock.now }, encodeURIComponent, String, Number, Array, Object, Math,
     _isClientLink: !!opts.client,
     _calEsc: s => String(s).replace(/</g, '&lt;'),
+    _calEscAttr: s => String(s).replace(/"/g, '&quot;'),
   };
   vm.createContext(sandbox);
   vm.runInContext(helper + '\nthis.api = { _svDraftSave, _svDraftRead, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftKey, SV_DRAFT_TTL_MS, SV_DRAFT_MAX_CHARS, SV_DRAFT_MAX_ENTRIES };', sandbox);

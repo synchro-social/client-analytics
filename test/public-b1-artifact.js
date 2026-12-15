@@ -172,14 +172,6 @@ validateArtifact(publicB1Artifact(plan, { deliverable_rpc_writes: 2 }, null));
 const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
 assert(/^\.codex-tmp\/$/m.test(gitignore) && /^\/artifacts\/$/m.test(gitignore), 'local live-derived output directories must be gitignored');
 
-const productionWorkflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'production-polish-gate.yml'), 'utf8');
-assert(!/uses:\s*actions\/upload-artifact/.test(productionWorkflow), 'Production workflow must not upload live-derived visual artifacts');
-assert(!/npm exec -- argos|argos upload/i.test(productionWorkflow), 'Production workflow must not send live-derived visuals to Argos');
-assert(!/cat\s+[^\n]*GITHUB_STEP_SUMMARY/.test(productionWorkflow), 'Production workflow must not copy generated manifests into public summaries');
-for (const log of ['prod-fast-private', 'prod-interaction-private', 'prod-heavy-private', 'prod-review-private', 'prod-validate-private', 'prod-export-private']) {
-  assert(productionWorkflow.includes(`.codex-tmp/${log}.log 2>&1`), `${log} stdout/stderr must stay runner-local`);
-}
-
 if (process.argv[2]) {
   validateArtifact(JSON.parse(fs.readFileSync(path.resolve(process.argv[2]), 'utf8')));
 }

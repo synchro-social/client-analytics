@@ -405,7 +405,7 @@ async function alertsStayUntilHeAct() {
 async function busyOnlyWhenTypingOrSaving() {
   const fn = must('_kasperViewBusy');
   const mk = (items, active) => {
-    const s = { Date, KASPER_RT_SELF_ECHO_MS: 5000, _kasperLastLocalWriteAt: 0, _kasperState: { items, replies: [] }, document: { activeElement: active || null } };
+    const s = { Date, KASPER_RT_SELF_ECHO_MS: 5000, KASPER_RT_ACTIVE_MS: 30000, _kasperLastLocalWriteAt: 0, _kasperState: { items, replies: [] }, document: { activeElement: active || null } };
     vm.createContext(s); vm.runInContext(fn, s); return s._kasperViewBusy;
   };
   const withDraft = [{ _drafts: { video: 'half a note', graphic: '', caption: '' }, _saving: {} }];

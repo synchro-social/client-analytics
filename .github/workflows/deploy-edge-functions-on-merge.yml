@@ -103,7 +103,11 @@ jobs:
             echo "::error::commit_sha must be one exact 40-character lowercase SHA"
             exit 1
           fi
-          git fetch -q origin main:refs/remotes/origin/main
+          # The checkout keeps no credentials (persist-credentials: false), so the
+          # fetch passes the job token itself; without it git asks for a username.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            fetch -q origin main:refs/remotes/origin/main
           if ! git merge-base --is-ancestor "$DEPLOY_COMMIT" origin/main; then
             echo "::error::The commit is not on origin/main"
             exit 1

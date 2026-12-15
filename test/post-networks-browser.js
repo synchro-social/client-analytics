@@ -194,7 +194,7 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
     {
       const { context, page, log, errors } = await newPage(browser);
       await openSide(page, base, 'linkedin');
-      ok(await page.locator('#igCoverDrop, #igCoverRemote, #igYoutubeCard, #igFacebookCard').count() === 0, 'LinkedIn: no cover, no YouTube card, no Facebook');
+      ok(await page.locator('#igCoverDrop, #igCoverRemote').count() === 1 && await page.locator('#igYoutubeCard, #igFacebookCard').count() === 0, 'LinkedIn: takes a cover (since 24 Nov), no YouTube card, no Facebook');
       await attachVideo(page);
       await page.fill('#igTitle', 'To LinkedIn');
       assert.equal(await textOf(page, '#igSubmit'), 'Post to LinkedIn'); checks++;

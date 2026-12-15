@@ -592,7 +592,7 @@ function monthStart(): string {
 async function monthSpend(): Promise<number> {
   // Read every page: one plain select stops at the database's row limit (1000),
   // which made the shown spend fall short of the real total once the month grew past it.
-  const { data, error } = await readAllPages((from, to) => db()
+  const { data, error } = await readAllPages((from: number, to: number) => db()
     .from("hf_generations")
     .select("est_cost_usd,status")
     .gte("created_at", monthStart())
@@ -610,7 +610,7 @@ async function elevenCreditsLine(): Promise<string> {
   try {
     const plan = await fetchPlanCredits(fetch, elevenKey((k: string) => Deno.env.get(k)), (ms: number) => AbortSignal.timeout(ms));
     if (plan) return creditsLine(plan, 0);
-    const { data, error } = await readAllPages((from, to) => db()
+    const { data, error } = await readAllPages((from: number, to: number) => db()
       .from("hf_generations")
       .select("params,status")
       .gte("created_at", monthStart())
@@ -1552,6 +1552,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
   if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
   if (name === "get_upload_link") {
@@ -2021,18 +2022,18 @@ function videoCardDeps() {
       return data || [];
     },
     deliverables: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,kind,title,brief,status,status_at,file_url,card_id,updated_at").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("deliverables").select("id,batch_id,kind,title,brief,status,status_at,file_url,card_id,updated_at").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
       if (error) throw fail("the work items", error);
       return data || [];
     },
     cards: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_tweaks,tweaks,video_deliverable_id,scheduled_date,updated_at").eq("client", slug).order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_tweaks,tweaks,video_deliverable_id,scheduled_date,updated_at").eq("client", slug).order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
       return data || [];
     },
     comments: async (ids: string[]) => {
       if (!ids.length) return [];
-      const { data, error } = await readAllPages((from, to) => db().from("production_comments")
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("production_comments")
         .select("id,native_comment_id,deliverable_id,parent_id,author_name,role,body,audience,component,is_tweak,round,resolved_at,deleted_at,source_created_at,created_at")
         .in("deliverable_id", ids).is("deleted_at", null).order("id").range(from, to));
       if (error) throw fail("the notes", error);
@@ -2051,7 +2052,7 @@ function calendarDeps() {
   return {
     findClient: (q: string) => findClient(db(), q),
     cards: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,scheduled_date").eq("client", slug).order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts").select("id,name,status,video_status,scheduled_date").eq("client", slug).order("id").range(from, to));
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
@@ -2065,14 +2066,14 @@ function calendarReadDeps(member: string, teamLink: boolean) {
     allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
     findClient: (q: string) => findClient(db(), q),
     cards: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,caption_status,scheduled_date,caption,caption_alt").eq("client", slug).order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts").select("id,name,status,video_status,caption_status,scheduled_date,caption,caption_alt").eq("client", slug).order("id").range(from, to));
       if (error) throw new Error(`Could not read the calendar cards: ${error.message || "no answer"}`);
       return data || [];
     },
     trialStates: async (slug: string) => {
       // Before the trial_only column exists the read falls back to the switch alone (nothing is shown as trial only).
       let r = await db().from("trial_reel_cards").select("post_id,enabled,trial_only").eq("client", slug).eq("enabled", true).limit(2000);
-      if (r.error) r = await db().from("trial_reel_cards").select("post_id,enabled").eq("client", slug).eq("enabled", true).limit(2000);
+      if (r.error) r = await db().from("trial_reel_cards").select("post_id,enabled").eq("client", slug).eq("enabled", true).limit(2000) as unknown as typeof r;
       if (r.error) return [];
       return r.data || [];
     },
@@ -2222,12 +2223,12 @@ function watchOrderDeps() {
       return data || [];
     },
     deliverables: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,kind,title,status,file_url,card_id").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("deliverables").select("id,batch_id,kind,title,status,file_url,card_id").eq("client_slug", slug).eq("kind", "video").order("id").range(from, to));
       if (error) throw fail("the work items", error);
       return data || [];
     },
     cards: async (slug: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_deliverable_id,scheduled_date,order_index").eq("client", slug).order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts").select("id,name,status,video_status,asset_url,video_deliverable_id,scheduled_date,order_index").eq("client", slug).order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
       return data || [];
     },
@@ -2270,7 +2271,7 @@ function frameWriteDeps(member: string, teamLink: boolean) {
     // The bytes go to the signed address Frame.io gave, with no Frame.io login on it.
     put: async (url: string, bytes: Uint8Array, headers: Record<string, string>) => {
       if (!/^https:\/\//i.test(url)) throw new Error("upload address is not https");
-      const r = await fetch(url, { method: "PUT", headers, body: bytes, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(url, { method: "PUT", headers, body: bytes as unknown as BodyInit, signal: AbortSignal.timeout(30000) });
       return { status: r.status, text: (await r.text().catch(() => "")).slice(0, 500) };
     },
     post: async (path: string, body: unknown) => {
@@ -2373,7 +2374,7 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
   return {
     allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await reviewBotOn(member)),
     items: async (stage?: string) => {
-      const { data, error } = await readAllPages((from, to) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", stage === "alfred" ? "alfred_review" : "kasper_approval").order("id").range(from, to));
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("deliverables").select("id,batch_id,client_slug,title,status_at,updated_at,file_url,card_id").eq("kind", "video").eq("status", stage === "alfred" ? "alfred_review" : "kasper_approval").order("id").range(from, to));
       if (error) throw fail("the work items", error);
       return data || [];
     },
@@ -2384,7 +2385,7 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
     },
     parts: async (stage?: string) => {
       const at = stage === "alfred" ? "Alfred Review" : "Kasper Approval";
-      const { data, error } = await readAllPages((from, to) => db().from("calendar_posts")
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts")
         .select("id,client,name,status,video_status,graphic_status,title_status,caption_status,video_status_at,graphic_status_at,title_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt,video_deliverable_id")
         .or(`video_status.eq.${at},graphic_status.eq.${at},title_status.eq.${at},caption_status.eq.${at}`).or("status.is.null,status.not.ilike.archived").order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
