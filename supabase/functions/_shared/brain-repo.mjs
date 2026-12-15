@@ -36,6 +36,54 @@ export function brainConfigured() {
   return brainBackend() !== "";
 }
 
+// Rate limits. The brain host answers 429 ("too many requests") when many
+// answers read it at once (32 failures in 24h on 2026-12-14, none retried).
+// A 429 means the request was not processed, so it is safe to send again,
+// writes included. Retry up to twice, wait the host's Retry-After (seconds or
+// a date), capped so one answer never waits long, and fall back to a short
+// pause when the header is missing.
+export const RETRY_429_MAX = 2;
+export const RETRY_WAIT_CAP_MS = 5000;
+const RETRY_WAIT_DEFAULT_MS = [1000, 2000];
+let sleepImpl = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export function _setSleepForTests(fn) {
+  sleepImpl = fn || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+}
+
+export function retryAfterMs(res, attempt = 0) {
+  const raw = String((res && res.headers && res.headers.get && res.headers.get("retry-after")) || "").trim();
+  let ms = NaN;
+  if (/^\d+(\.\d+)?$/.test(raw)) ms = Number(raw) * 1000;
+  else if (raw) {
+    const at = Date.parse(raw);
+    if (Number.isFinite(at)) ms = at - Date.now();
+  }
+  if (!Number.isFinite(ms)) ms = RETRY_WAIT_DEFAULT_MS[Math.min(attempt, RETRY_WAIT_DEFAULT_MS.length - 1)];
+  return Math.max(0, Math.min(ms, RETRY_WAIT_CAP_MS));
+}
+
+// fetch that retries a 429 (see above). Any other answer is returned as is.
+export async function fetchRetry429(url, init = {}) {
+  let res = await fetch(url, init);
+  for (let attempt = 0; res.status === 429 && attempt < RETRY_429_MAX; attempt++) {
+    if (init.signal && init.signal.aborted) break;
+    const wait = retryAfterMs(res, attempt);
+    console.warn(`[brain-repo] 429 from the brain host, retry ${attempt + 1} of ${RETRY_429_MAX} in ${wait} ms`);
+    await res.body?.cancel().catch(() => {});
+    await sleepImpl(wait);
+    res = await fetch(url, init);
+  }
+  return res;
+}
+
+// The clients folder list, kept for 60 seconds. One answer reads it two to
+// four times and every answer starts with it. Only a good answer is kept.
+export const CLIENT_LIST_TTL_MS = 60000;
+const listCache = new Map();
+export function _clearListCacheForTests() {
+  listCache.clear();
+}
+
 const jsonResponse = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
 
@@ -49,13 +97,29 @@ function headerOf(init, name) {
 
 // GitHub path (relative to /repos/<repo>/) -> Response, GitHub-shaped.
 // accept overrides the Accept header in init when given.
-export function brainFetch(path, init = {}, accept = "", userAgent = "syncview-brain") {
+export async function brainFetch(path, init = {}, accept = "", userAgent = "syncview-brain") {
+  const isList = String(init.method || "GET").toUpperCase() === "GET" && /^contents\/clients\/?(\?|$)/.test(path);
+  if (!isList) return brainFetchLive(path, init, accept, userAgent);
+  const key = `${brainBackend()}|${env("BRAIN_GITLAB_PROJECT") || env("BRAIN_REPO")}|${path}`;
+  const hit = listCache.get(key);
+  if (hit && Date.now() - hit.at < CLIENT_LIST_TTL_MS) {
+    return new Response(hit.body, { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+  const res = await brainFetchLive(path, init, accept, userAgent);
+  if (res.ok) {
+    const body = await res.clone().text().catch(() => "");
+    if (body) listCache.set(key, { at: Date.now(), body });
+  }
+  return res;
+}
+
+function brainFetchLive(path, init = {}, accept = "", userAgent = "syncview-brain") {
   const mime = accept || headerOf(init, "Accept") || "application/vnd.github+json";
   if (brainBackend() === "gitlab") return gitlabFetch(path, init, mime);
   const repo = env("BRAIN_REPO") || "sidney-afk/synchro-brain";
   const headers = { ...(init.headers || {}) };
   for (const k of Object.keys(headers)) if (k.toLowerCase() === "accept") delete headers[k];
-  return fetch(`https://api.github.com/repos/${repo}/${path}`, {
+  return fetchRetry429(`https://api.github.com/repos/${repo}/${path}`, {
     ...init,
     headers: {
       ...headers,
@@ -70,7 +134,7 @@ export function brainFetch(path, init = {}, accept = "", userAgent = "syncview-b
 function gl(rest, init = {}) {
   const api = env("BRAIN_GITLAB_API") || "https://gitlab.com/api/v4";
   const project = encodeURIComponent(env("BRAIN_GITLAB_PROJECT") || "synchro-social/synchro-brain");
-  return fetch(`${api}/projects/${project}/${rest}`, {
+  return fetchRetry429(`${api}/projects/${project}/${rest}`, {
     ...init,
     headers: { ...(init.headers || {}), "PRIVATE-TOKEN": env("BRAIN_GITLAB_TOKEN") },
   });
