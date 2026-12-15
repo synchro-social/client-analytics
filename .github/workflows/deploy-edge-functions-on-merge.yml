@@ -14,11 +14,9 @@ run-name: ${{ github.workflow }} (${{ github.event_name == 'workflow_dispatch' &
 #      readbacks the manual lanes run, migration probes. Token in that step only.
 #   4. Deploy in order, verify_jwt off (every attested function is JWT-off and
 #      authenticates itself), one function at a time; stop at the first failure.
-#      production-write, deliverable-write and batch-write are NEVER deployed by
-#      this job: it dispatches the Section 4 lane, which seals the live source
-#      into its rollback bundle, deploys and attests, and waits for it. It does
-#      so only at the planned commit (or a tip with no function, migration or
-#      lane change since); otherwise it hands over to the tip's own run.
+#      production-write, deliverable-write and batch-write deploy here like
+#      every other function since 2026-12-15 (OPEN_REPAIRS 802). The sealed
+#      Section 4 lane is a by-hand tool only. Undo: revert the merge.
 #   A follower (production-comments, production-archive after production-write;
 #   production-write after notify) is deployed only when its predecessor is live
 #   at this commit's source, in this plan or read live, whatever run planned it.
@@ -227,7 +225,7 @@ jobs:
           while IFS= read -r unit; do
             [ -n "$unit" ] || continue
             case "$unit" in
-              production-write|deliverable-write|batch-write|calendar-upsert|sample-review-upsert|linear-inbound|linear-outbound|client-token-verify)
+              calendar-upsert|sample-review-upsert|linear-inbound|linear-outbound|client-token-verify)
                 # Defense in depth: the plan never lists these as units.
                 echo "::error::Refused: $unit is never deployed by this job"
                 record "$unit" refused; exit 1 ;;

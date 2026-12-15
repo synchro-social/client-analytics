@@ -72,20 +72,20 @@ try {
   put('supabase/functions/beta/index.ts', 'Deno.serve(() => new Response("beta 2"));\n');
   const c2 = pinLane();
   p = run(c1, c2);
-  ok(JSON.stringify(units(p)) === '["beta","notify","@f27-section4","production-comments"]',
-    'order: notify before the Section 4 lane, the comment reader after it, the rest by name: ' + units(p).join(' '));
-  ok(!units(p).includes('production-write') && decision(p, 'production-write') === 'f27-lane',
-    'production-write is never a unit of this lane; it goes through the Section 4 lane');
+  ok(JSON.stringify(units(p)) === '["beta","notify","production-write","production-comments"]',
+    'order: notify before production-write, the comment reader after it, the rest by name: ' + units(p).join(' '));
+  ok(units(p).includes('production-write') && !units(p).includes('@f27-section4') && decision(p, 'production-write') === 'deploy',
+    'production-write deploys here like any function; the Section 4 lane is never dispatched (OPEN_REPAIRS 802)');
+  ok(JSON.stringify(p.functions.find(r => r.slug === 'production-write').preconditions) === '["linear-exit-sql-preflight"]',
+    'production-write keeps the safeguard the Section 4 lane ran before its first deploy');
 
   put('supabase/functions/production-write/index.ts', 'Deno.serve(() => new Response("pw 3"));\n');
   put('supabase/functions/production-comments/index.ts', 'Deno.serve(() => new Response("pc 3"));\n');
   g('add', '.'); g('commit', '-q', '-m', 'unpinned');
   const c3 = g('rev-parse', 'HEAD');
   p = run(c2, c3);
-  ok(decision(p, 'production-write') === 'held' && /pin/.test(p.functions.find(r => r.slug === 'production-write').reason),
-    'a Section 4 change without a matching lane pin is held, not dispatched');
-  ok(decision(p, 'production-comments') === 'held' && /waits for production-write/.test(p.functions.find(r => r.slug === 'production-comments').reason),
-    'a reader whose gateway is held is held too');
+  ok(decision(p, 'production-write') === 'deploy' && decision(p, 'production-comments') === 'deploy',
+    'a stale Section 4 pin no longer holds production-write or its reader: that lane is a by-hand tool only');
 
   put('supabase/functions/calendar-upsert/index.ts', 'Deno.serve(() => new Response("frozen 2"));\n');
   put('migrations/2026-10-16-new-table.sql', 'create table if not exists t (id int);\n');
@@ -137,15 +137,14 @@ try {
   put('supabase/functions/deliverable-write/index.ts', 'Deno.serve(() => new Response("dw 7"));\n');
   const cg = pinLane();
   p = run(c6, cg, ['--functions=production-write,deliverable-write']);
-  ok(units(p).includes('@f27-section4'), 'with all pins right the lane is dispatched once for the group');
+  ok(units(p).includes('production-write') && units(p).includes('deliverable-write') && !units(p).includes('@f27-section4'), 'each of the three is its own unit');
   // Only deliverable-write is held (a hand-chosen run, its pin removed); production-write is fine on its own.
   const laneFile = path.join(tmp, '.github/workflows/deploy-f27-section4-closures.yml');
   fs.writeFileSync(laneFile, fs.readFileSync(laneFile, 'utf8').replace(/DELIVERABLE_WRITE_SOURCE_SHA256: [0-9a-f]{64}/, 'DELIVERABLE_WRITE_SOURCE_SHA256: ' + '0'.repeat(64)));
   g('add', '.'); g('commit', '-q', '-m', 'one bad pin'); const cgBad = g('rev-parse', 'HEAD');
   p = run(c6, cgBad, ['--functions=production-write,deliverable-write']);
-  ok(decision(p, 'deliverable-write') === 'held' && decision(p, 'production-write') === 'held'
-    && /waits for deliverable-write/.test(p.functions.find(r => r.slug === 'production-write').reason) && !units(p).includes('@f27-section4'),
-    'one of the three held means the whole Section 4 group is held and the lane is never dispatched for the others');
+  ok(decision(p, 'deliverable-write') === 'deploy' && decision(p, 'production-write') === 'deploy' && !units(p).includes('@f27-section4'),
+    'a bad Section 4 pin holds none of the three any more');
 
   // A run can span several merges: a migration holds only the functions its own merge changed.
   put('migrations/2026-10-18-needs-apply.sql', 'create table if not exists u (id int);\n');
@@ -209,8 +208,8 @@ ok(at('merge-base --is-ancestor "$DEPLOY_COMMIT" origin/main') > 0 && at('merge-
 ok(!/^    env:\n(?:      [^\n]*\n)*      SUPABASE_ACCESS_TOKEN:/m.test(lane), 'the token is never job-wide');
 const deployLines = lane.match(/supabase functions deploy [^\n]*/g) || [];
 ok(deployLines.length === 1 && deployLines[0].includes('--no-verify-jwt'), 'one deploy command, verify_jwt off');
-ok(/production-write\|deliverable-write\|batch-write\|calendar-upsert\|sample-review-upsert\|linear-inbound\|linear-outbound\|client-token-verify\)\n\s+# Defense in depth/.test(lane),
-  'the Section 4 three and every manual function are refused by name before the deploy command');
+ok(/\n {14}calendar-upsert\|sample-review-upsert\|linear-inbound\|linear-outbound\|client-token-verify\)\n\s+# Defense in depth/.test(lane),
+  'every manual function is refused by name before the deploy command (the Section 4 three deploy here since OPEN_REPAIRS 802)');
 const attest = lane.slice(at('- name: Attest every function this job deployed'), at('- name: Report'));
 ok(attest.includes('x.result!=="PASS"||x.verify_jwt!==false') && /^\s+if: always\(\) && steps\.plan\.outputs\.any == 'true' && steps\.deploy_units\.outputs\.deployed != ''/m.test(attest),
   'every deployed function is attested (fingerprint and JWT), also when a later deploy failed, and only what was deployed');

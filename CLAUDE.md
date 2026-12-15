@@ -18,6 +18,10 @@ minute and would otherwise ask the owner for — again.
 
 ## ⛔ SIDNEY RUNS NOTHING FOR A DEPLOY. DO NOT SEND HIM A CAPTURE SCRIPT OR A DEPLOY BUTTON.
 
+**Since 15 Dec 2026 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and `batch-write` deploy on merge like
+every other function; the sealed Section 4 lane described below is a by-hand tool only and nothing dispatches it.
+Undo for a bad release of the three: revert the merge. See the note at the top of `docs/ops/EF_AUTO_DEPLOY.md`.**
+
 Since 2026-10-16 (session Conveyor) every Edge Function goes live by itself when
 its change merges to `main`, through
 [`deploy-edge-functions-on-merge.yml`](.github/workflows/deploy-edge-functions-on-merge.yml)
