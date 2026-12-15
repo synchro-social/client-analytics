@@ -35,6 +35,7 @@ const CASES = [
   { name: 'Calendar import', overlay: '#calImportOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; _calRenderShell(); openCalImport();`) },
   // Trial reels Import from Frame (V2, OPEN_REPAIRS 658): the Calendar import's dialog, opened from a trial card.
   { name: 'Trial reels import from Frame', overlay: '#trlImportOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); svTrialImportOpen('p1');`) },
+  { name: 'Trial reels compare versions', overlay: '#trlCmpOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); { const v = (letter) => ({ id: 'v_' + letter, letter, status: 'approved', revision: 1, on_card: letter === 'A', frame_url: 'https://f.io/' + letter.toLowerCase(), effective: { thumbnail_url: null, caption: 'Caption ' + letter } }); _trlCards[_trlSlug(${CLIENT})] = { at: Date.now(), cards: { p1: { enabled: true, versions: [v('A'), v('B')] } } }; } svTrialCompareOpen('p1');`) },
   { name: 'Calendar comments', overlay: '#calCommentsOverlay', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); openCalComments('p1');`) },
   { name: 'Calendar caption prompt', overlay: '#calPromptOverlay', open: new Function(`${mountViews}; calState.client = ${CLIENT}; _calRenderShell(); _calOpenCaptionPromptModal();`) },
   { name: 'Samples comments', overlay: '#sxrCommentsOverlay', open: new Function(`${mountViews}; sxrState.client = ${CLIENT}; sxrState.posts = [${POST}]; _sxrRenderShell(); openSxrComments('p1');`) },
@@ -115,6 +116,10 @@ const NOT_A_BACKDROP_CLICK = [
   ['160-calendar-organize-ui', "if (ev.target === dialog || ev.target.closest('.view-tab-btn')) dialog.close();", 'phone Calendar menu sheet (touch: a moved press fires no click)'],
   ['270-samples-model', "dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });", 'phone Samples Tabs and More menus (touch: a moved press fires no click)'],
   ['321-kasper-dashboard-replies', "if (event.target === tabs || event.target.closest('.header-nav-btn')) closeTabs();", 'phone Kasper tabs sheet (touch: a moved press fires no click)'],
+  ['189-trial-reels-card', 'if (pillOf(e.target) === _trlPopFor)', 'a focusout on a trial pill, not a click on a backdrop'],
+  ['189-trial-reels-card', "wrap.addEventListener('click', e => { if (e.target === wrap) svTrialGridSheetClose();", 'phone trial versions sheet (touch: a moved press fires no click)'],
+  ['189-trial-reels-card', 'x.letter === swap.target', 'a version swap target, not an event target'],
+  ['328-crm-leads', "if(event.key===\\'Enter\\'&&event.target===this)", 'a key press on a Leads client row, not a click on a backdrop'],
 ];
 const targetCompare = /(\.(target|currentTarget)\b[\s)]*[!=]==?)|([!=]==?[\s(]*[\w$.]*\.(target|currentTarget)\b)|((?<!\$)\{\s*target\s*\})/g;   // any event variable name, either order, across line breaks, through grouping parentheses
 // Whole files, not single lines, so a comparison split over two lines is seen.

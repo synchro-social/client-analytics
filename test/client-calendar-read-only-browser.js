@@ -227,7 +227,16 @@ const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption
       await ready(t, 'organizer');
       const reorders = []; t.page.on('request', r => { if (r.method() === 'POST' && /calendar-reorder/.test(r.url())) reorders.push(r.postData() || ''); });
       const cards = t.page.locator('.cal-card[draggable="true"]');
-      await cards.nth(0).locator('.cal-card-grip').dragTo(cards.nth(2), { force: true });
+      // The cards slide to the pointer as it passes over them (the Sheet places the dragged card on animation frames), so
+      // the drag is made with the mouse in steps and a beat between them; a one-shot dragTo drops before any card moved.
+      const gripBox = await cards.nth(0).locator('.cal-card-grip').boundingBox();
+      const toBox = await cards.nth(2).boundingBox();
+      await t.page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+      await t.page.mouse.down();
+      const sx = gripBox.x + gripBox.width / 2, sy = gripBox.y + gripBox.height / 2, ex = toBox.x + toBox.width * 0.7, ey = toBox.y + toBox.height / 2;
+      for (let i = 1; i <= 12; i++) { await t.page.mouse.move(sx + (ex - sx) * i / 12, sy + (ey - sy) * i / 12); await sleep(60); }
+      await sleep(250);
+      await t.page.mouse.up();
       for (let i = 0; i < 30 && !reorders.length; i++) await sleep(100);
       expect(reorders.length > 0, 'reorder: dragging a card by its grip on the Sheet still sends the new order');
       await t.ctx.close();

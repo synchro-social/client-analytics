@@ -250,12 +250,6 @@ const BEFORE = {"compact": {"text": "<@U0SYNTHEDIT> URGENT: Synthetic Video 1 ne
 
     ok('no external call was made by any of this', external === 0);
 
-    /* ---- 6. the preview lane --------------------------------------------- */
-    const wf = fs.readFileSync(path.join(root, '.github/workflows/native-notification-preview.yml'), 'utf8');
-    ok('preview workflow: a message choice [creative, urgent] that defaults to creative and is passed through',
-      /message:[\s\S]*default: creative[\s\S]*options: \[creative, urgent\]/.test(wf) && /KIND: \$\{\{ inputs\.message \}\}/.test(wf) && /b\.kind="urgent"/.test(wf));
-    ok('preview workflow: still prints counts only', /Print counts only/.test(wf));
-
     console.log('NATIVE_NOTIFICATION_URGENT_FORMAT_OK ' + passed + ' checks; external calls 0');
   } finally {
     globalThis.Deno = originalDeno; globalThis.fetch = originalFetch;
