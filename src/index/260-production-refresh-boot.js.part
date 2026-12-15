@@ -1868,8 +1868,14 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                so it says so instead. */
             const descReadFailed = !descField && _prodState.batchDescriptionReads.get(String(batch.id || '')) === 'error';
             return '<div class="prod-detail" data-prod-batch-detail="' + _calEscAttr(batch.id) + '" oncontextmenu="return _prodOpenContextMenu(event,' + _jsAttrArg('batch') + ',' + _jsAttrArg(batch.id) + ')"><div class="prod-detail-main"><div class="prod-detail-inner"><div class="prod-detail-id">' + _calEsc(batch.team || 'mixed') + ' batch</div><h1 class="prod-detail-title">' + _calEsc(batch.name || 'Untitled batch') + '</h1>'
-                + '<div class="prod-desc">' + _prodDescriptionHTML(desc, !!descField || descReadFailed, descReadFailed ? 'Description could not load.' : 'No batch description.', false) + '</div>'
-                + (assetRow ? _prodAssetsPanelHTML(assetRow, { slots: ['filming_plan','raw_footage','delivery_folder'], readOnly: true }) : '')
+                + '<div class="prod-desc">' + _prodDescriptionHTML(desc, !!descField || descReadFailed, descReadFailed ? 'Description could not load.' : 'No batch description.', 'links') + '</div>'
+                /* Raw footage and Frame folder belong to the whole batch (the
+                   batch_asset write saves them on the batch row), so the batch
+                   page is the natural place to edit them. It used to be read
+                   only, which sent people hunting for a sub-issue to open
+                   (Sidney, 15 Dec 2026). The filming plan stays without an Edit
+                   control: its spec has no write. */
+                + (assetRow ? _prodAssetsPanelHTML(assetRow, { slots: ['filming_plan','raw_footage','delivery_folder'] }) : '')
                 + '<div class="prod-subsection"><div class="prod-subhead">Deliverables <span class="prod-group-count">' + rows.length + '</span></div>' + rows.map(_prodSubIssueRowHTML).join('') + '</div></div></div><aside class="prod-right"><div class="prod-props">'
                 + '<div class="prod-prop"><span class="prod-prop-label">Client</span><span>' + _calEsc(_prodDisplayClient(batch.client_slug)) + '</span></div>'
                 + '<div class="prod-prop"><span class="prod-prop-label">Team</span><span>' + _calEsc(_prodTeamLabel(batch.team)) + '</span></div>'
