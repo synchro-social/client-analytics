@@ -597,6 +597,10 @@ async function runMain() {
     console.log(JSON.stringify(tests.map(t=>({name:t.label,tab:t.tab,lane:'admin'})),null,2));
     return;
   }
+  /* Ad Performance is parked (Sidney, 5 Dec): its subtab line is commented out in 320-core-kasper-subtabs, so the
+     app never offers it and its states cannot be opened. They come back by themselves when that line does. */
+  const adTabOffered = /^\s*\{ key: 'ad-performance'/m.test(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'index', '320-core-kasper-subtabs.js.part'), 'utf8'));
+  if (!adTabOffered) for (let i = tests.length - 1; i >= 0; i--) if (tests[i].tab === 'ad-performance') tests.splice(i, 1);
   if(tests.some(t=>t.tab==='ad-performance' && selected(t))) chartSource=await loadChartSource();
   const server = await serve(); const origin = 'http://127.0.0.1:'+server.address().port;
   const browser = await chromium.launch({headless:!process.argv.includes('--headed')});
