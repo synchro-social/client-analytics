@@ -18,8 +18,8 @@ Edge Function secrets (Supabase dashboard, Edge Functions, Secrets):
 - `WEEKLY_BACKUP_HMAC_KEY`: a second long random string. Keep a copy in the
   password manager: it is needed to verify a backup.
 - `WEEKLY_BACKUP_DRIVE_FOLDER_ID`: `0ANI53zdcPDVdUk9PVA` (the root of the "SyncView Backups" Shared Drive).
-- `GOOGLE_SERVICE_ACCOUNT_JSON`: already set (pipeline-google). That service
-  account must be a Content manager of the "SyncView Backups" Shared Drive.
+- `WEEKLY_BACKUP_GOOGLE_CREDENTIALS_JSON`: a JSON key of `syncview-backup@syncview-501919.iam.gserviceaccount.com`, already a
+  Content manager of the "SyncView Backups" Shared Drive.
 
 Worker secret: `WEEKLY_BACKUP_KEY` (same value as above).
 

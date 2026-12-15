@@ -8,7 +8,7 @@
 //   WEEKLY_BACKUP_KEY          shared with the Worker; the caller must send it
 //   WEEKLY_BACKUP_HMAC_KEY     signs each backup file
 //   WEEKLY_BACKUP_DRIVE_FOLDER_ID  folder in the Shared Drive
-//   GOOGLE_SERVICE_ACCOUNT_JSON    already set for pipeline-google
+//   WEEKLY_BACKUP_GOOGLE_CREDENTIALS_JSON  key of syncview-backup@syncview-501919 (already a Content manager of the drive); falls back to GOOGLE_SERVICE_ACCOUNT_JSON
 //   SUPABASE_DB_URL            provided by Supabase
 import postgres from "npm:postgres@3.4.5";
 
@@ -30,7 +30,7 @@ const b64url = (bytes: Uint8Array) => {
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 async function googleToken() {
-  const c = JSON.parse(clean(Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON")) || "{}");
+  const c = JSON.parse((clean(Deno.env.get("WEEKLY_BACKUP_GOOGLE_CREDENTIALS_JSON")) || clean(Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON"))) || "{}");
   const email = clean(c.client_email), key = clean(c.private_key).replace(/\\n/g, "\n");
   if (!email || !key) throw new Error("google_credentials_missing");
   const tokenUri = clean(c.token_uri) || "https://oauth2.googleapis.com/token";
