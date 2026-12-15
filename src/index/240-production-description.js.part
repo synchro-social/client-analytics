@@ -2716,7 +2716,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     : url
                         ? '<a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" title="' + _calEscAttr(url) + '">' + _calEsc(_prodFileLinkLabel(url)) + '</a>' + borrowed
                         : '<span>' + _calEsc(unreadable ? String(asset.guidance).trim() : 'Not provided') + '</span>';
-                const tip = String(asset.guidance || (asset.checked_at ? 'Checked ' + asset.checked_at : _prodAssetStateLabel(assetState)));
+                /* The server's "missing" sentence is about the finished file
+                   ("no deliverable link ... Thumbnail link") and it arrives on
+                   every empty slot, so Raw footage and Frame folder said it too.
+                   Those two rows get their own words. */
+                const slotMissingTip = assetState === 'missing' && !url
+                    ? (spec.key === 'raw_footage' ? 'No raw footage link yet.' : spec.key === 'delivery_folder' ? 'No Frame folder link yet.' : '')
+                    : '';
+                const tip = slotMissingTip || String(asset.guidance || (asset.checked_at ? 'Checked ' + asset.checked_at : _prodAssetStateLabel(assetState)));
                 /* The control belongs on the ROW, not in the header.
                    There used to be one writable slot, so one header button
                    could mean "the deliverable file" without saying so. Three
