@@ -22,23 +22,14 @@ name: Calendar unit tests
 # instead of stacking one full run per merge (14 waited at once on 2 Nov night
 # and starved every pull request for hours). Manual runs keep a group per commit.
 #
-# Runner seats (2026-10-17, session Throttle). The account runs at most 20 jobs
-# at once, shared with the production lanes on main that run every 5 minutes
-# (the notification sender, the rename drain, the scans). After the split above
-# one pull-request push started about 19 browser jobs at once, so a few open
-# pull requests filled every runner and the production lanes queued behind them:
-# over the 48 hours to 2026-10-17 15:20 UTC the account sat at 20 jobs for 936
-# minutes, and a sender run waited up to 48 minutes for a runner.
-# So on a pull request each slow job takes one of FOURTEEN named seats (phone
-# parts 1-2 of each width, four seats; entry-links parts 1-3; browser-guards
-# parts 1-2; split-preview parts 1-2; unit parts 1-3), and a seat runs one job at
-# a time across every open pull request. `queue: max`
-# makes later jobs wait in line (up to 100 per seat) instead of GitHub's default,
-# which cancels an older waiting job: nothing here is ever cancelled for a seat,
-# and a job's timeout counts only from when it starts. Pull-request work can
-# therefore hold at most 14 heavy runners, leaving the rest for main and the
-# production lanes. Pushes to main and manual runs get a group of their own per
-# job, so they never wait for a seat. test/ci-runner-seats.js pins all of this.
+# No runner seats (2026-12-15, OPEN_REPAIRS 798). From 17 Oct each slow job on a
+# pull request waited for one of fourteen named seats, shared by every open pull
+# request, so that pull requests could not starve the production robots that ran
+# on this account every 5 minutes. Those robots now run as Supabase timers, and on
+# 15 Dec the seats were most of the wait: jobs that ran 4 to 25 minutes waited up
+# to 43 minutes for a seat (run 49565776078). Every job now starts at once; the
+# account's own limit of 20 jobs is the only queue. Paragraphs below that mention
+# seats describe the history.
 #
 # Lanes (2026-10-19, session Express). The seats were the right guard but the jobs
 # in them were too long: a measured 3 days of pull-request runs (1,075 runs, 6,663
@@ -75,8 +66,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    # `labeled` so adding the ready-to-merge label starts the full run.
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -97,18 +87,11 @@ jobs:
       browser: ${{ steps.files.outputs.browser }}
       phone: ${{ steps.files.outputs.phone }}
       review: ${{ steps.files.outputs.review }}
-      # Robot minutes (2026-12-15). On the synchro-social org the free 3,000
-      # minutes a month were gone in under two days, 91% of it this workflow:
-      # every push to a pull request started about 16 browser jobs. The browser
-      # jobs now run on a pull request only once it carries the label
-      # `ready-to-merge` (add it when the work is done; a later push re-runs them).
-      # A manual run still runs everything. A push to main runs only the unit and
-      # module jobs (owner's spend stop, 2026-12-15: the merge had its full run at
-      # the label, and paying for it again on every merge cost about a dollar or
-      # two each time). Run this workflow by hand on main for a full run. Until the label is on,
-      # `calendar-ci-result` is red with a message saying so, so an untested
-      # pull request never looks green.
-      full: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge')) }}
+      # Free again (2026-12-15 evening): the repository is public, so the label is gone and
+      # a pull request runs its browser jobs on every push, without waiting. A push to
+      # main still runs only the unit and module jobs; the full run on main moves to a
+      # nightly run (OPEN_REPAIRS 798).
+      full: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,11 +117,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-24.04
-    # One of the fourteen pull-request runner seats (see the top of this file).
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('pr-runner-seat-phone-{0}-{1}', matrix.width, matrix.part) || format('calendar-unit-tests-{0}-staff-phone-rules-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -188,11 +166,6 @@ jobs:
 
   unit:
     runs-on: ubuntu-24.04
-    # One of the fourteen pull-request runner seats (see the top of this file).
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('pr-runner-seat-unit-{0}', matrix.shard) || format('calendar-unit-tests-{0}-unit-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     # The expanded classified suite completed close to the ten-minute limit.
     # Keep a bounded margin for runner variance without changing any assertions.
     timeout-minutes: 15
@@ -392,11 +365,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # One of the fourteen pull-request runner seats (see the top of this file).
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('pr-runner-seat-entry-{0}', matrix.part) || format('calendar-unit-tests-{0}-entry-links-boot-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     # 25, not 15 (3 Nov 2026): part 3's suites alone ran about 12.5 minutes, and
     # an ordinary checkout takes 1 to 3 minutes, so the job was cancelled at 15
     # with nothing failing (#2579, and 12 to 14.5 minutes on other PRs that day).
@@ -404,11 +372,12 @@ jobs:
     # limit is a safety net, not a test budget.
     # 40, not 25 (15 Dec 2026): part 3 had grown past 25 minutes on every run with nothing failing (all 85 of its
     # suites passed, then the job was cancelled), and the fourth part is still to be made.
-    timeout-minutes: 40
+    # 25 again (15 Dec 2026, OPEN_REPAIRS 798): the old part 3 is now parts 3, 4 and 5, about a third each.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -420,7 +389,7 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium
-      - name: Entry link and client browser checks, three side by side (part 1 of 3)
+      - name: Entry link and client browser checks, three side by side (part 1 of 5)
         if: ${{ matrix.part == 1 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
@@ -460,7 +429,7 @@ jobs:
           Desktop parity read snapshots retain the write refusal|node docs/syncview-design/tests/desktop-parity-relay.js
           Trial reels round 2 on the review page: the client's Not this one, Kasper's tiles drawn with the card and a video mark for no picture, the player's shape|node test/trial-reels-round2-review-browser.js
           LANES
-      - name: Entry link and client browser checks, three side by side (part 2 of 3)
+      - name: Entry link and client browser checks, three side by side (part 2 of 5)
         if: ${{ matrix.part == 2 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
@@ -494,7 +463,7 @@ jobs:
           The client link shows staff notes as the team and never receives a staff name (mocked)|node docs/syncview-design/tests/note-author-client-browser.js
           Trial reels: every action on every surface (card 1440 and 390, Production, SMM, Kasper, client, Notes, two tabs, slow and refused answers); findings marked KNOWN when open (OPEN_REPAIRS 576)|node test/trial-reels-action-matrix-browser.js
           LANES
-      - name: Entry link and client browser checks, three side by side (part 3 of 3)
+      - name: Entry link and client browser checks, three side by side (part 3 of 5)
         if: ${{ matrix.part == 3 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
@@ -531,6 +500,13 @@ jobs:
           Phone picture grid reaches the Review bar (no empty band, last row not cut off)|node docs/syncview-design/tests/phone-collection-bottom-gap-browser.js
           Calendar card writes route to calendar-card-write only for clients on its switch (calendar-upsert otherwise)|node test/calendar-card-write-routing-browser.js
           Client credentials dialog shows and edits only its own client|node test/credentials-modal-client-switch-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 4 of 5)
+        if: ${{ matrix.part == 4 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
           Trial reels on the staff card behind its switch: today's height, versions, trophy, winner through today's attach, Undo|node test/trial-reels-card-browser.js
           Trial reels in Production's Assets: one Deliverable file row per version, its state and its Edit|node test/trial-reels-production-browser.js
           Trial reels on the review page: Video B of 5, one version at a time, today's saves once a stage is done|node test/trial-reels-review-browser.js
@@ -562,6 +538,13 @@ jobs:
           Trial reels timing: the winner toast shows on the click, and a card set to Posted shows On trial in about a second|node test/trial-reels-timing-browser.js
           Trial reels switched on for everyone: non-trial cards unchanged on the client link, and Kasper's queue not held back by the trial reads|node test/trial-reels-everyone-browser.js
           Trial reels, many clients in one read: one Kasper queue load makes one trial-reels request, an old function falls back to one per client, and a 429 is retried after Retry-After|node test/trial-reels-batch-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 5 of 5)
+        if: ${{ matrix.part == 5 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
           A carousel on Kasper's board says so and opens in Drive from the card|node test/review-stage-kasper-carousel-browser.js
           Trial card polish (items 3, 4, 5): one quiet trial line, compact rows (1440 and 390)|node test/trial-polish-compact-browser.js
           Trial card polish (item 2): a trial starts from the card's own In Progress pills|node test/trial-polish-normal-start-browser.js
@@ -607,11 +590,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # One of the fourteen pull-request runner seats (see the top of this file).
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('pr-runner-seat-guards-{0}', matrix.part) || format('calendar-unit-tests-{0}-browser-guards-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     # Two parts, three suites side by side in each (2026-10-19, session Express). As one serial job the guards
     # took 19 to 26 minutes and were cancelled at the old 20 and 35 minute limits as suites were added; a part
     # now takes about 5 minutes. Add a new guard as a line in the shorter part.
@@ -776,17 +754,16 @@ jobs:
 
 
   review-stage-phones:
-    # Review page only on a pull request (Pitstop); always on main. It shares guards
-    # seat 2 (browser-guards part 2 is the shorter part), so guards seat 1 is not
-    # loaded with 24 minutes per pull request any more.
+    # Review page only on a pull request (Pitstop). Two legs side by side, the client's
+    # page and the reviewer's (15 Dec 2026): as one job it ran 15 to 23 minutes.
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.review == 'true'
     runs-on: ubuntu-24.04
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && 'pr-runner-seat-guards-2' || format('calendar-unit-tests-{0}-review-stage-phones-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [client, kasper]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -801,12 +778,13 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           PHONE_SHOTS: ${{ runner.temp }}/review-stage-phones
+          PHONE_ROLE: ${{ matrix.role }}
         run: node test/review-stage-phone-browser.js
       - name: Retain fictional phone screenshots, including failures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: review-stage-phones
+          name: review-stage-phones-${{ matrix.role }}
           path: ${{ runner.temp }}/review-stage-phones
           if-no-files-found: error
 
@@ -814,12 +792,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # Share a guards seat: this adds coverage without taking another production runner.
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && 'pr-runner-seat-guards-1' || format('calendar-unit-tests-{0}-repair-checkpoint-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
-    timeout-minutes: 40
+    # Two parts, three suites side by side in each (15 Dec 2026, OPEN_REPAIRS 798). As 30 steps one after
+    # another the job ran about 19 minutes and stopped at its first red step, hiding the ones after it.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -830,148 +809,50 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: 'chromium firefox webkit'
-      - name: Checkpoint ownership survives recovery, another tab, storage failure and reload
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 1 of 2)
+        if: ${{ matrix.part == 1 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/repair-checkpoint-browser.js
-      - name: The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Checkpoint ownership survives recovery, another tab, storage failure and reload|node test/repair-checkpoint-browser.js
+          Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)|node test/alfred-review-switch-browser.js
+          The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper|node test/alfred-board-browser.js
+          Calendar Sheet cards can be dragged along the strip|node test/calendar-strip-drag-browser.js
+          The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
+          The Review page chooses its strip from each card's parts alone (same parts as the whole model; a conversation is built only for the cards on the strip)|node test/review-strip-light-choice-browser.js
+          A client's change request after a reload on a slow line keeps its words, or says it was not saved (OPEN_REPAIRS 691; Chromium and WebKit)|REVIEW_SLOW_WORDS_REQUIRE_WEBKIT=1 node test/review-reload-slow-words-browser.js
+          A client's change request refused after a reload offers the words and Try again, and lands once (OPEN_REPAIRS 697; Chromium and WebKit)|REVIEW_RETRY_REQUIRE_WEBKIT=1 node test/review-reload-retry-browser.js
+          Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)|KASPER_REDO_REQUIRE_WEBKIT=1 node test/review-stage-kasper-redo-browser.js
+          Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)|KASPER_STALL_REQUIRE_WEBKIT=1 node test/kasper-tweak-stall-recovery-browser.js
+          The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
+          Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-tab-thumb-shape-browser.js
+          Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-v2-queues-browser.js
+          A test run's diagnostics reports say they are automation and never outlive the test (OPEN_REPAIRS 674)|node test/diagnostics-test-traffic-browser.js
+          Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)|node test/polish2-calendar-browser.js
+          LANES
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 2 of 2)
+        if: ${{ matrix.part == 2 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          SHEET_FIT_REQUIRE_WEBKIT: '1'
-        run: node test/calendar-sheet-fit-window-browser.js
-      - name: Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-review-switch-browser.js
-      - name: Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/rocio-board-browser.js
-      - name: The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-board-browser.js
-      - name: Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-board-saves-browser.js
-      - name: Calendar Sheet cards can be dragged along the strip
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-strip-drag-browser.js
-      - name: Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-caption-sizing-browser.js
-      - name: The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-sheet-quick-repaint-browser.js
-      - name: A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-grip-only-drag-browser.js
-      - name: The Review page chooses its strip from each card's parts alone (same parts as the whole model; a conversation is built only for the cards on the strip)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/review-strip-light-choice-browser.js
-      - name: Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_GAUNTLET_REQUIRE_WEBKIT: '1'
-        run: node test/review-board-gauntlet-browser.js
-      - name: A client's change request after a reload on a slow line keeps its words, or says it was not saved (OPEN_REPAIRS 691; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_SLOW_WORDS_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-slow-words-browser.js
-      - name: A reload while a client's change request saves says when that save lands, and never for a lost one (Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_RELOAD_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-landed-browser.js
-      - name: A client's change request refused after a reload offers the words and Try again, and lands once (OPEN_REPAIRS 697; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_RETRY_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-retry-browser.js
-      - name: A trial version's refused change is sent again unchanged and lands once; a different one is still refused (OPEN_REPAIRS 699; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_RETRY_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 6
-        run: node test/trial-change-retry-browser.js
-      - name: Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_REDO_REQUIRE_WEBKIT: '1'
-        run: node test/review-stage-kasper-redo-browser.js
-      - name: Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_SCRAP_REQUIRE_WEBKIT: '1'
-        run: node test/review-stage-kasper-scrap-browser.js
-      - name: Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_STALL_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 8
-        run: node test/kasper-tweak-stall-recovery-browser.js
-      - name: The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          LAYOUT_GUARD_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 15
-        run: node test/review-layout-guard-browser.js
-      - name: The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          WORKLOAD_REPORTS_REQUIRE_WEBKIT: '1'
-        run: node test/workload-reports-browser.js
-      - name: Trial version tabs on the review boards in WebKit (688; the segmented control, each version's own parts once, the Trial chip, 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-version-review-parts-browser.js
-      - name: Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-tab-thumb-shape-browser.js
-      - name: Trial card in WebKit (the Ping Kasper button when a version waits on him, its message and its marker; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-kasper-ping-browser.js
-      - name: Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-v2-queues-browser.js
-      - name: The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-reports-browser.js
-      - name: A test run's diagnostics reports say they are automation and never outlive the test (OPEN_REPAIRS 674)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/diagnostics-test-traffic-browser.js
-      - name: Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node docs/syncview-design/tests/polish2-production-browser.js
-      - name: Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/polish2-calendar-browser.js
-      - name: Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/polish2-review-browser.js
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
+          Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM|node test/rocio-board-browser.js
+          Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
+          Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js
+          A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)|node test/calendar-grip-only-drag-browser.js
+          Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)|REVIEW_GAUNTLET_REQUIRE_WEBKIT=1 node test/review-board-gauntlet-browser.js
+          A reload while a client's change request saves says when that save lands, and never for a lost one (Chromium and WebKit)|REVIEW_RELOAD_REQUIRE_WEBKIT=1 node test/review-reload-landed-browser.js
+          A trial version's refused change is sent again unchanged and lands once; a different one is still refused (OPEN_REPAIRS 699; Chromium and WebKit)|TRIAL_RETRY_REQUIRE_WEBKIT=1 node test/trial-change-retry-browser.js
+          Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)|KASPER_SCRAP_REQUIRE_WEBKIT=1 node test/review-stage-kasper-scrap-browser.js
+          The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)|LAYOUT_GUARD_REQUIRE_WEBKIT=1 node test/review-layout-guard-browser.js
+          Trial version tabs on the review boards in WebKit (688; the segmented control, each version's own parts once, the Trial chip, 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-version-review-parts-browser.js
+          Trial card in WebKit (the Ping Kasper button when a version waits on him, its message and its marker; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-kasper-ping-browser.js
+          The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
+          Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)|node docs/syncview-design/tests/polish2-production-browser.js
+          Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)|node test/polish2-review-browser.js
+          LANES
 
   split-preview:
     # Plan docs/plans/2026-09-28-load-per-tab-plan.md, step 2. The split build
@@ -985,11 +866,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # One of the fourteen pull-request runner seats (see the top of this file).
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('pr-runner-seat-split-{0}', matrix.part) || format('calendar-unit-tests-{0}-split-preview-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -1124,10 +1000,6 @@ jobs:
     runs-on: ubuntu-24.04
     # Guards seat 1 holds browser-guards part 1 (about 9 min) and repair-checkpoint
     # (about 2 min); this adds about 6 to 7 min on a review pull request only.
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && 'pr-runner-seat-guards-1' || format('calendar-unit-tests-{0}-review-gauntlet-pr-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
     timeout-minutes: 25
     env:
       G3_ENGINES: chromium
@@ -1165,11 +1037,7 @@ jobs:
       matrix:
         engine: [chromium, firefox, webkit]
         width: [1024, 1440, 1920]
-    # Never runs on a pull request; the seat name below only satisfies the seat rule.
-    concurrency:
-      group: ${{ github.event_name == 'pull_request' && 'pr-runner-seat-guards-1' || format('calendar-unit-tests-{0}-review-gauntlet-three-{1}', github.run_id, strategy.job-index) }}
-      cancel-in-progress: false
-      queue: max
+    # Never runs on a pull request.
     timeout-minutes: 35
     env:
       G3_ENGINES: ${{ matrix.engine }}
@@ -1209,16 +1077,10 @@ jobs:
       - name: Every job passed, or was not needed by this change
         env:
           RESULTS: ${{ toJSON(needs) }}
-          FULL: ${{ needs.changes.outputs.full }}
-          EVENT: ${{ github.event_name }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
           if [[ -n "$bad" ]]; then
             echo "::error::Not green: $bad"
-            exit 1
-          fi
-          if [[ "$FULL" != "true" && "$EVENT" == "pull_request" ]]; then
-            echo "::error::Browser checks have not run yet. Add the ready-to-merge label to this pull request when the work is done; that runs them (robot-minute saving, 2026-12-15)."
             exit 1
           fi
