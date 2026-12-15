@@ -29,7 +29,7 @@
  * never latched and fired again next run.
  *
  * The contract above is not guessed. It is read back off live delivered
- * messages produced by `supabase/functions/_shared/n8n-quota-watchdog.mjs`, the one
+ * messages produced by `scripts/n8n-execution-quota-watchdog.js`, the one
  * caller that already sent the typed shape, e.g.
  *
  *   [SyncView] Edge anomaly alert: type=n8n_quota_80
