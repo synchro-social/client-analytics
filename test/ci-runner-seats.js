@@ -110,13 +110,26 @@ ok(/\nconcurrency:\n {2}group: calendar-unit-tests-\$\{\{ github\.event_name == 
 ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: true/.test(WF.split('\njobs:')[0]),
   'pushes to main share one run group and never cancel a started run');
 
+// Robot minutes (2026-12-15): on a pull request the browser jobs wait for the
+// ready-to-merge label; main and manual runs always run everything; and the
+// summing check stays red until they have run, so untested never looks green.
+{
+  const ch = jobBlock(WF, 'changes');
+  ok(/full: \$\{\{ github\.event_name != 'pull_request' \|\| contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-to-merge'\) \}\}/.test(ch), 'browser jobs on a pull request wait for the ready-to-merge label; main always runs them');
+  for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'review-stage-phones', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr'])
+    ok(/\n {4}if: needs\.changes\.outputs\.full == 'true' && /.test(jobBlock(WF, j)), j + ' is gated on the full run');
+  const sum = jobBlock(WF, 'calendar-ci-result');
+  ok(/FULL: \$\{\{ needs\.changes\.outputs\.full \}\}/.test(sum) && /if \[\[ "\$FULL" != "true" \]\]; then[\s\S]*?exit 1/.test(sum), 'the summing check is red until the browser jobs have run');
+  ok(/types: \[opened, synchronize, reopened, labeled\]/.test(WF), 'adding the label starts the run');
+}
+
 // The Gauntlet Three (session Pitstop, 2026-10-19): one reduced job on a pull request,
 // the nine legs only off pull requests. Its nine legs once ran one after another on one
 // shared seat for every page pull request (about 2 h 20 min of seat time each).
 {
   const pr = jobBlock(WF, 'review-gauntlet-pr');
   const full = jobBlock(WF, 'review-gauntlet-three');
-  ok(/\n {4}if: github\.event_name == 'pull_request' && needs\.changes\.outputs\.review == 'true'\n/.test(pr), 'the reduced Gauntlet runs on a pull request only when the review page can change');
+  ok(/\n {4}if: needs\.changes\.outputs\.full == 'true' && github\.event_name == 'pull_request' && needs\.changes\.outputs\.review == 'true'\n/.test(pr), 'the reduced Gauntlet runs on a pull request only when the review page can change');
   ok(!/\n {4}strategy:/.test(pr) && /G3_ENGINES: chromium\n/.test(pr) && /G3_WIDTHS: '1440'\n/.test(pr), 'the reduced Gauntlet is one job: chromium at 1440');
   ok(/G3_ROLES=client node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_ROLES=kasper node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_TITLE=1 G3_MODE=matrix node test\/review-stage-gauntlet3-browser\.js/.test(pr),
     'the reduced Gauntlet still runs both roles and the YouTube title matrix');
