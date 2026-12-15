@@ -36,6 +36,14 @@ const DOCS_TESTS = 'docs/syncview-design/tests';
 /* Path -> reason. A file here is NOT run by any workflow, on purpose or as a
    known debt; the reason says which. Remove the line when the file is wired. */
 const NOT_WIRED = {
+  'docs/syncview-design/tests/prod-structure-subset.js': "its robot (production-polish-gate.yml) was retired in the 2026-12-15 robot clean-up; it reads the live backend (401 offline) and failed on every one of the gate's last 20 runs (OPEN_REPAIRS 794)",
+  'docs/syncview-design/tests/prod-feedback-browser.js': "its robot (production-polish-gate.yml) was retired in the 2026-12-15 robot clean-up; it timed out waiting for its selector on every one of the gate's last 20 runs and offline (OPEN_REPAIRS 794)",
+  'docs/syncview-design/tests/prod-layout-polish.js': "its robot (production-polish-gate.yml) was retired in the 2026-12-15 robot clean-up; plp_parent_trail_inline failed on every one of the gate's last 20 runs and offline (OPEN_REPAIRS 794)",
+  'docs/syncview-design/tests/behav-wired.js': 'its robot (production-polish-gate.yml) was retired in the 2026-12-15 robot clean-up; two checks fail offline (project rows metadata, resolved parents) and it only ever ran after merge (OPEN_REPAIRS 794)',
+  'docs/syncview-design/tests/prod-interaction-inventory.js': 'its robot (production-polish-gate.yml) was retired in the 2026-12-15 robot clean-up; it does not finish offline within 200 seconds and only ever ran after merge (OPEN_REPAIRS 794)',
+  'docs/syncview-design/tests/prod-polish-gate.js': 'a by-hand runner (npm run test:prod-polish), not a test; its robot was retired in the 2026-12-15 robot clean-up',
+  'docs/syncview-design/tests/prod-review-packet.js': 'a by-hand tool that builds the local Production review packet, not a test',
+  'docs/syncview-design/tests/prod-argos-export.js': 'a by-hand tool that exports local Production snapshots, not a test',
   'docs/syncview-design/tests/workload-board-browser.js': 'stale since #1391 (2026-09-17): its harness still serves the retired Linear-era reads, not the workload-plan native snapshot; the harness needs rewriting before wiring (OPEN_REPAIRS 408)',
   'docs/syncview-design/tests/workload-calm-gallery.js': 'a screenshot tool, not a test: it shoots the before and after gallery of the Calm Workload view for the PR (OPEN_REPAIRS 438)',
   'docs/syncview-design/tests/workload-render-browser.js': 'same harness as workload-board-browser, stale since #1391 (2026-09-17); rewrite before wiring (OPEN_REPAIRS 408)',

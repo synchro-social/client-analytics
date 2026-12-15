@@ -147,6 +147,9 @@ async function call(body: Row, who: "smm" | "admin" | "creative" | "client-token
   if (who === "admin") headers["x-syncview-key"] = "fixture-admin-key";
   if (who === "creative") headers["x-syncview-key"] = "fixture-creative-key";
   if (who === "client-token") headers["x-syncview-client-token"] = "fixture-review-token";
+  // A staff call with no named actor is sent as the roster's "Fixture Switcher" (assertSwitchStaff needs a named, active roster
+  // member; a check that is about a missing or different actor sets its own through extraHeaders).
+  headers["x-syncview-actor"] = "Fixture Switcher";
   Object.assign(headers, extraHeaders);
   const res = await handler(new Request("http://fn/trial-reels", { method: "POST", headers, body: JSON.stringify({ client: "fixtureclient", post_id: "p1", ...body }) }));
   return { status: res.status, body: await res.json() as Row };
@@ -163,6 +166,17 @@ ok(off.status === 200 && off.body.ok === true && off.body.enabled === false && !
   "a read of a card whose switch is off answers enabled: false with no versions (no 409 in Production's console)");
 const offWrite = await step({ action: "version_add", link: "https://f.io/x" });
 ok(offWrite.status === 409 && offWrite.body.error === "trial_reels_off", "any other action on a card whose switch is off still answers trial_reels_off");
+// Turning the switch on is a roster-checked staff action (assertSwitchStaff): the person who sends it is a named, active
+// roster member holding the same role as the key, and the trial_reels_switch_staff flag lists them. Every switch_set
+// below runs as this person until a later step replaces the roster.
+tables.syncview_runtime_flags.push({ key: "trial_reels_switch_staff", value: { all: true } });
+// Clients review a trial only where trial_clients_review lists them (default off since 2026-12-08): these checks are about the
+// route that includes the client, so the fixture client is listed. The "clients do not review" route has its own checks below.
+tables.syncview_runtime_flags.push({ key: "trial_clients_review", value: { clients: ["fixtureclient"] } });
+tables.team_members = [
+  { id: "0000aaaa-0000-4000-8000-0000000000a1", name: "Fixture Switcher", role: "smm", active: true },
+  { id: "0000aaaa-0000-4000-8000-0000000000a2", name: "Fixture Switcher", role: "admin", active: true },
+];
 const on = await step({ action: "switch_set", enabled: true });
 ok(on.body.ok === true && tables.trial_reel_cards.length === 1, "switch_set turns the card's switch on");
 const listed = await step({ action: "list", post_id: "" });
@@ -865,6 +879,11 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
   tables.team_members = [
     { id: "0000aaaa-0000-4000-8000-000000000001", name: "Fixture Reviewer", role: "admin", active: true },
     { id: "0000aaaa-0000-4000-8000-000000000002", name: "Fixture Owner", role: "admin", active: true },
+
+    { id: "0000aaaa-0000-4000-8000-0000000000a1", name: "Fixture Switcher", role: "smm", active: true },
+    { id: "0000aaaa-0000-4000-8000-0000000000a2", name: "Fixture Switcher", role: "admin", active: true },
+    { id: "0000aaaa-0000-4000-8000-000000000003", name: "Fixture Reviewer", role: "smm", active: true },
+    { id: "0000aaaa-0000-4000-8000-000000000004", name: "Fixture Owner", role: "smm", active: true },
   ];
   tables.syncview_runtime_flags.push({ key: "trial_reels_kasper_members", value: { member_ids: ["0000aaaa-0000-4000-8000-000000000001"] } });
   extraHeaders["x-syncview-actor"] = "Fixture Reviewer";
