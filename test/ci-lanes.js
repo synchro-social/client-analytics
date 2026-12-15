@@ -65,5 +65,17 @@ const ok = (c, m) => { assert(c, m); checks++; };
   const n2 = await runLanes(parseLines('dead|exit 4'), { lanes: 1, retries: 1, log: s => rl.push(s) });
   ok(n2.failed.length === 1 && n2.results[0].tries === 2 && /exited with code 4 on both tries/.test(rl.join('\n')), 'a command that fails twice fails');
 
+  // [night] lines: left out of an ordinary run, run in a deep one (CI_DEEP=true), never dropped silently.
+  const nl = parseLines('[night] Slow walk|exit 9\nQuick walk|true');
+  ok(nl[0].night === true && nl[0].name === 'Slow walk' && !nl[1].night, 'a [night] name marks the line and is not part of its name');
+  const { spawnSync } = require('child_process');
+  const cli = (text, deep) => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'ci-lanes.js'), '--lanes=1', '--retries=0'],
+    { input: text, encoding: 'utf8', env: { ...process.env, CI_DEEP: deep, GITHUB_STEP_SUMMARY: '' } });
+  const plain = cli('[night] Slow walk|exit 9\nQuick walk|true', 'false');
+  ok(plain.status === 0 && /night {2}Slow walk/.test(plain.stdout), 'an ordinary run leaves the [night] line out and names it');
+  ok(cli('[night] Slow walk|exit 9\nQuick walk|true', 'true').status !== 0, 'a deep run runs the [night] line, and its failure fails the job');
+  const only = cli('[night] Slow walk|exit 9', '');
+  ok(only.status === 0 && /runs in the nightly run/.test(only.stdout), 'a part with only [night] lines passes outside a deep run');
+
   console.log(`ci-lanes: ${checks} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

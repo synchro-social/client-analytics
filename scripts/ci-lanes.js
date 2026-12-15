@@ -22,6 +22,8 @@
  *   - the end of the log is a table of every command with its time and result;
  *   - a command that fails is tried once more (--retries=0 turns that off); it passes
  *     only if the second try passes, and the log names every command that needed it;
+ *   - a line whose name starts with [night] is left out unless CI_DEEP=true, and the log
+ *     lists what was left for the nightly run;
  *   - a cancelled job stops its children;
  *   - the end of the log names the runner's headroom while the commands ran: the
  *     lowest available memory, the peak use of /dev/shm and the peak load against
@@ -40,7 +42,11 @@ function parseLines(text) {
     if (!line || line.startsWith('#')) continue;
     const at = line.indexOf('|');
     if (at < 1) throw new Error('lane line needs "name|command": ' + line);
-    out.push({ name: line.slice(0, at).trim(), cmd: line.slice(at + 1).trim() });
+    // A name that starts with [night] marks a slow walk that runs only in a deep run (the nightly run, a manual
+    // run, or a change to saving, permissions, the database or the checks themselves): OPEN_REPAIRS 799.
+    const name = line.slice(0, at).trim();
+    const night = /^\[night\]\s+/.test(name);
+    out.push({ name: night ? name.replace(/^\[night\]\s+/, '') : name, cmd: line.slice(at + 1).trim(), ...(night ? { night: true } : {}) });
   }
   return out;
 }
@@ -177,8 +183,18 @@ if (require.main === module) {
   const get = k => { const a = args.find(x => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : null; };
   const lanes = Number(get('lanes') || 3);
   if (!(lanes >= 1 && lanes <= 8)) throw new Error('--lanes must be 1 to 8');
-  const items = parseLines(fs.readFileSync(0, 'utf8'));
-  if (!items.length) throw new Error('no commands on stdin');
+  const listed = parseLines(fs.readFileSync(0, 'utf8'));
+  if (!listed.length) throw new Error('no commands on stdin');
+  // CI_DEEP=true runs every line; anything else leaves the [night] lines for the nightly run and says so.
+  const deep = process.env.CI_DEEP === 'true';
+  const items = deep ? listed : listed.filter(i => !i.night);
+  const left = listed.length - items.length;
+  if (left) {
+    console.log(left + ' slow check(s) left for the nightly run (they run on every deep run):');
+    for (const i of listed.filter(x => x.night)) console.log('  night  ' + i.name);
+    if (process.env.GITHUB_STEP_SUMMARY) { try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '_' + left + ' slow check(s) of this part run in the nightly run, not here._\n\n'); } catch (e) { /* optional */ } }
+  }
+  if (!items.length) { console.log('every check of this part runs in the nightly run'); process.exit(0); }
   // One more try for a failed command unless --retries=0 says otherwise.
   const retries = get('retries') === null ? 1 : Number(get('retries'));
   if (!(retries >= 0 && retries <= 1)) throw new Error('--retries must be 0 or 1');
