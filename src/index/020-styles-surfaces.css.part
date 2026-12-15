@@ -1154,6 +1154,8 @@
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-title .sv-skeleton-line { height: 14px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-field { height: 24px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-copy { height: 67px; }
+            /* The real caption has no label row at this size now (its tools sit inside the box), so the skeleton has none. */
+            html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-chip { display: none; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-setall { height: 23px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-sk-status { height: 17px; }
         }
