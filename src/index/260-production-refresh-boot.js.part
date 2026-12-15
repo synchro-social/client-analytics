@@ -1874,8 +1874,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                    page is the natural place to edit them. It used to be read
                    only, which sent people hunting for a sub-issue to open
                    (Sidney, 15 Dec 2026). The filming plan stays without an Edit
-                   control: its spec has no write. */
-                + (assetRow ? _prodAssetsPanelHTML(assetRow, { slots: ['filming_plan','raw_footage','delivery_folder'] }) : '')
+                   control: its spec has no write. Same rule as the synthetic
+                   parent panel: read only when no attributable deliverable can
+                   answer for the batch, since the fallback row cannot be
+                   authorized and an Edit there would be a dead end. */
+                + (assetRow ? _prodAssetsPanelHTML(assetRow, { slots: ['filming_plan','raw_footage','delivery_folder'], readOnly: !_prodAssetEligibleRow(rows) }) : '')
                 + '<div class="prod-subsection"><div class="prod-subhead">Deliverables <span class="prod-group-count">' + rows.length + '</span></div>' + rows.map(_prodSubIssueRowHTML).join('') + '</div></div></div><aside class="prod-right"><div class="prod-props">'
                 + '<div class="prod-prop"><span class="prod-prop-label">Client</span><span>' + _calEsc(_prodDisplayClient(batch.client_slug)) + '</span></div>'
                 + '<div class="prod-prop"><span class="prod-prop-label">Team</span><span>' + _calEsc(_prodTeamLabel(batch.team)) + '</span></div>'
