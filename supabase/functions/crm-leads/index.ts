@@ -770,10 +770,10 @@ Deno.serve(async (req: Request) => {
       const before = await readPerson(db, id);
       if (!before) return json({ ok: false, error: "not_found" }, 404);
       if (before.state_version !== expected) return json({ ok: false, error: "conflict", current: before }, 409);
-      if (v.patch.client_slug) {
-        const hit = must(await db.from("clients").select("slug").eq("slug", v.patch.client_slug).eq("kind", "client").limit(1));
+      if (v.patch!.client_slug) {
+        const hit = must(await db.from("clients").select("slug").eq("slug", v.patch!.client_slug).eq("kind", "client").limit(1));
         if (!hit || !hit.length) return json({ ok: false, error: "bad_client_slug" }, 400);
-        const taken = must(await db.from("crm_people").select("id").eq("client_slug", v.patch.client_slug).neq("id", id).limit(1));
+        const taken = must(await db.from("crm_people").select("id").eq("client_slug", v.patch!.client_slug).neq("id", id).limit(1));
         if (taken && taken.length) return json({ ok: false, error: "client_already_linked" }, 409);
       }
       const patch = effectivePatch(before, v.patch);

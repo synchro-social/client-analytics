@@ -878,7 +878,14 @@
     "pages-retained-bundles-keep.js",
     "higgsfield-calendar-summary.js",
     "higgsfield-plan-route.js",
-    "higgsfield-vault.js"
+    "higgsfield-calendar-edit.js",
+    "higgsfield-calendar-identity.js",
+    "higgsfield-calendar-placeholder.js",
+    "higgsfield-calendar-read.js",
+    "higgsfield-calendar-trial.js",
+    "higgsfield-recap-reminder.js",
+    "higgsfield-team-who-client-changes.js",
+    "higgsfield-tool-versions.js"
   ],
   "profiles": [
     {
@@ -3379,6 +3386,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a client Samples link keeps the Samples review with the new review page switched on for every client, and that a bare link still moves to the Content Calendar.",
       "reproduce": "node test/samples-client-link-review-stage-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-notes-prev-next-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/calendar-notes-prev-next-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     }
   ]

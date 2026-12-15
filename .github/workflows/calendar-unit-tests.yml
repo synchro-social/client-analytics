@@ -402,7 +402,9 @@ jobs:
     # with nothing failing (#2579, and 12 to 14.5 minutes on other PRs that day).
     # The lasting fix is to move suites into a fourth part; until then this
     # limit is a safety net, not a test budget.
-    timeout-minutes: 25
+    # 40, not 25 (15 Dec 2026): part 3 had grown past 25 minutes on every run with nothing failing (all 85 of its
+    # suites passed, then the job was cancelled), and the fourth part is still to be made.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -506,6 +508,8 @@ jobs:
           Hub page gate: staff-only, signed-out and non-admin visitors see nothing (mocked)|node test/hub-page-gate-browser.js
           Ads Hub page: Insights, Dashboard, Analysis and Ads read the local answers (mocked)|node test/ads-hub-page-browser.js
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
+          Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
+          Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
           Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
@@ -1055,7 +1059,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17.11
         env:
           POSTGRES_PASSWORD: postgres
         ports:

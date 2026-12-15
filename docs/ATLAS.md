@@ -2092,6 +2092,9 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261204230000_graphic_studio_storage.sql -->[`supabase/migrations/20261204230000_graphic_studio_storage.sql`](../supabase/migrations/20261204230000_graphic_studio_storage.sql) | `public.graphic_elements`, `public.graphic_kits` and the private `graphic-kits` bucket (service role only) |
 | <!-- atlas:migration migrations/2026-11-23-calendar-placeholders.sql -->[`migrations/2026-11-23-calendar-placeholders.sql`](../migrations/2026-11-23-calendar-placeholders.sql) | `public.calendar_placeholders` (OPEN_REPAIRS 745; applied by hand) |
 | <!-- atlas:migration migrations/20261207200000_calendar_marks.sql -->[`migrations/20261207200000_calendar_marks.sql`](../migrations/20261207200000_calendar_marks.sql) | `public.calendar_marks` (promo cards and day labels; applied by hand) |
+| <!-- atlas:migration supabase/migrations/20261209190200_pizarra_boards.sql -->[`supabase/migrations/20261209190200_pizarra_boards.sql`](../supabase/migrations/20261209190200_pizarra_boards.sql) | `public.pizarra_boards` and `public.pizarra_board_versions` (the graphics design board per client, with every save) |
+| <!-- atlas:migration supabase/migrations/20261210000000_graphic_kit_versions.sql -->[`supabase/migrations/20261210000000_graphic_kit_versions.sql`](../supabase/migrations/20261210000000_graphic_kit_versions.sql) | `public.graphic_kit_versions` (version history for the graphic kits) |
+| <!-- atlas:migration supabase/migrations/20261211070000_hf_tool_versions.sql -->[`supabase/migrations/20261211070000_hf_tool_versions.sql`](../supabase/migrations/20261211070000_hf_tool_versions.sql) | `public.hf_tool_versions` (version history for shared team tools and client kits) |
 
 ## Verification limits and keeping this map true
 
