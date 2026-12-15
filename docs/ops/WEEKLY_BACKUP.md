@@ -13,7 +13,7 @@ this is a second, independent copy.
   starts the next call itself. The last call writes `manifest.json` (each
   part's size, SHA-256 and HMAC, rows per table). **A folder without
   `manifest.json` is a failed run.** Tables are read minutes apart, so it is
-  not one single-moment snapshot. Measured 15 Dec: about 2 s per part.
+  not one single-moment snapshot. Measured 15 Dec: about 2 s per part, the whole run about 13 minutes.
 - Keys live only in Edge Function secrets and the Worker. None in GitHub.
 
 ## Keys
