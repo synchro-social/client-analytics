@@ -76,7 +76,6 @@ begin
       ('native-intake-completion.yml',         '5,20,35,50 * * * *',  '{}'),
       ('native-notification-monitor.yml',      '2-59/5 * * * *',      '{}'),
       ('native-notification-sender.yml',       '*/5 * * * *',         '{}'),
-      ('production-polish-gate.yml',           '17 9 * * 1-5',        '{}'),
       ('samples-e2e-nightly.yml',              '0 6 * * *',           '{"source":"db-timer"}'),
       ('track-b-backup.yml',                   '23 */6 * * *',        '{"source":"db-timer"}')
     ) as t(workflow, schedule, inputs)
