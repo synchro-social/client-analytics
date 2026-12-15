@@ -1179,6 +1179,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         if(state&&state.client){
             const nav=state.nav||'home';
             _syncviewSetCurrentNav(nav);
+            try{window.svKPageSync?.(false);}catch(e){}   // a client profile is never Kasper's page (030)
             try{if(!_isSmmWeeklyRoute(nav))localStorage.setItem(NAV_KEY,nav);}catch(e){}   // full quota must not break Back/Forward nav
             document.body.classList.remove('prod-page'); // Back/Forward out of Production must restore body scroll
             document.getElementById('navHome').classList.toggle('active',nav==='home');

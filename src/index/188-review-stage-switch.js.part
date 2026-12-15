@@ -542,11 +542,16 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Kasper's Review Session, only for the staff member the switch names. Until the server has confirmed who is
     // signed in the answer is no.
-    function svRsKasperOn() { return (typeof window !== 'undefined' && window.__svAlfredBoard) ? !_isClientLink : _rsStaffOn(_rsFlags.staff); }   // the Alfred board is always the review page
+    /* PERMANENT (Sidney, 2026-12-15): review_stage_kasper_staff, review_stage_kasper_layout2 and kasper_fast_boot all
+       read { "all": true }, and waiting for them (and for the key check) drew the old Kasper page, its title and a grey
+       skeleton for a second before the review page replaced them on every hard refresh. The Kasper tab is admin-only
+       already (200 _kasperAdminAllowed), so the review page, its second layout and the fast boot are simply on for
+       every staff page now, from the first paint. The rows are no longer read for this; the client link never gets it. */
+    function svRsKasperOn() { return !_isClientLink; }
     // Kasper's second layout (all parts at once, a list on the left): only where his Review Session is already on, and
     // only for the staff member review_stage_kasper_layout2 names. Until both are read the answer is no: today's layout.
     function svRsKasperLayout2On() {
-        return svRsKasperOn() && ((typeof window !== 'undefined' && window.__svAlfredBoard) || _rsStaffOn(_rsFlags.layout2));   // the Alfred board uses Kasper's layout
+        return svRsKasperOn();   // permanent (see svRsKasperOn); the Alfred board uses it too
     }
     /* FAST BOOT FOR KASPER'S TAB (session Quick, 2026-10-20), behind kasper_fast_boot { "staff": [...] }. The last list
        this browser saw is kept as a hint, so the first second of a visit already knows whether this person is on it
@@ -571,11 +576,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Is the fast boot on for the signed-in staff member? The live answer once it is in, the hint until then.
     function svRsKasperFast() {
-        if (_isClientLink) return false;
-        _rsPrime();
-        if (_rsFlags.loaded) return _rsStaffOn(_rsFlags.fast);
-        // An unreadable switch is an answer of no for this visit; the hint stays for the next one.
-        return !_rsFlagFailed && _rsKasperFastHintHas();
+        return !_isClientLink;   // permanent (see svRsKasperOn)
     }
     // The caption history icon and pop-up on Calendar cards: every signed-in staff member (permanent since 2026-10-29).
     function svCaptionHistoryOn() { return svStaffSignedIn(); }
@@ -595,20 +596,15 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             if (!sub) { try { sub = localStorage.getItem('syncview_kasper_subtab_v1') || ''; } catch (e) { sub = ''; } }
             if (sub && sub !== 'review' && sub !== 'samples') return;   // 'samples' is the old name of the Review Session (_kasperResolveSubtab)
             // The review page's code only if the last read named this person for it too (else it can never mount here).
-            if (_rsKasperFastHintHas('stage')) svArea('reviewstage').catch(() => {});
+            svArea('reviewstage').catch(() => {});
             svFrameFlagWait(0);
         } catch (e) {}
     }
     // While the switch read is still on its way and the hint says the new page is coming for this person, the list holds
     // its loader instead of drawing the old page and then swapping (the same idea as svWorkloadCalmPending).
     let _rsKasperPendingShown = false;
-    function svRsKasperPending() {
-        if (_isClientLink || _rsFlags.loaded || _rsFlagFailed) return false;
-        _rsPrime();
-        if (!_rsFlagPromise || !_rsKasperFastHintHas('fast') || !_rsKasperFastHintHas('stage')) return false;
-        _rsKasperPendingShown = true;
-        return true;
-    }
+    function svRsKasperPending() { return false; }   // the review page no longer waits for a switch (see svRsKasperOn)
+
     /* THE CALM WORKLOAD CALENDAR (session Calm, 2026-10-18): on only for the staff member workload_calm_staff names, by
        id or full name, exactly as Kasper's switch above. Until the switch has been read, or the server has said who is
        signed in, the answer is no: the old calendar shows and nothing else changes. */
@@ -664,7 +660,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
        check at the click, a sent change keeps its box open, "Sent" at once, a spinner only after 1.2 s, replies threaded
        under what they answer. Wherever his Review Session is on (review_stage_kasper_staff), for every signed-in staff
        member (the unread badges are permanent since 2026-10-29). */
-    function svRsKasperPolishOn() { return svRsKasperOn() && svUnreadBadgesOn(); }
+    // Permanent with the page (2026-12-15): asking the key check here changed the page's look once it answered.
+    function svRsKasperPolishOn() { return svRsKasperOn(); }
     /* THE STAFF PAGES' PHONE POLISH (session Grip, 2026-10-25; permanent since 2026-10-29): every signed-in staff member.
        It marks the page with html.sv-phone-polish, and every rule it switches on sits inside a max-width: 767px block
        (020), so a desktop page never changes. */
@@ -860,12 +857,45 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (!svRsKasperHeadSync()) { svRsKasperLeave(); return false; }
         document.documentElement.classList.add('sv-rs-kasper');
         _rsChrome(document.documentElement.classList.contains('sv-rs-cal'), document.documentElement.classList.contains('sv-rs-full'));
-        svArea('reviewstage').then(api => { if (svRsKasperOn()) api.kasper(parts); }, () => {
+        svArea('reviewstage').then(api => { if (svRsKasperOn()) { api.kasper(parts); _rsKasperReadySoon(); } }, () => {
             document.documentElement.classList.remove('sv-rs-kasper', 'sv-rs-khead');
             _rsFlags = Object.assign({}, _rsFlags, { staff: _rsStaffNone() });
             _kasperPaintReview();
         });
         return true;
+    }
+    /* The review page has drawn real cards (or "All caught up"): lift the first frame (030 svKasperReady) once the
+       pictures in view have arrived, so the page appears in one step instead of grey tiles filling in. 0.9 s at most. */
+    function _rsKasperReadySoon() {
+        if (!document.documentElement.classList.contains('sv-kboot') || typeof window.svKasperReady !== 'function') return;
+        requestAnimationFrame(() => {
+            let imgs = [];
+            try {
+                const root = document.getElementById('svReviewStage')?.shadowRoot;
+                const h = window.innerHeight || 900;
+                if (root) imgs = Array.from(root.querySelectorAll('img')).filter(i => !i.complete && i.getAttribute('src') && i.getBoundingClientRect().top < h).slice(0, 16);
+            } catch (e) { imgs = []; }
+            // Lift only onto a drawn page: a repaint can swap the stage between the images landing and this call
+            // (seen at about 1 boot in 3 in kasper-page-shell-browser.js: two frames of an empty stage). Wait for the
+            // parts, the step bar or a settled caught-up card, for at most two seconds.
+            let waited = 0;
+            const done = () => {
+                const r = document.getElementById('svReviewStage')?.shadowRoot;
+                const app = r && r.getElementById('rsApp');
+                // "All caught up" counts only once the list has really been read: an empty first paint while the
+                // read is still running (or the client list is still arriving) is followed by the cards.
+                let settled = true;
+                try { settled = !!_kasperState.lastLoaded && !_kasperState.loading && !_kasperState.rosterPending; } catch (e) {}
+                const drawn = !!(r && !(app && app.classList.contains('skel')) && (r.querySelector('.pn, #stepper > *') || (settled && r.querySelector('.rc-card'))));
+                if (!drawn && waited++ < 120) { requestAnimationFrame(done); return; }
+                try { window.svKasperReady(); } catch (e) {}
+            };
+            if (!imgs.length) return done();
+            let left = imgs.length;
+            const one = () => { if (--left <= 0) done(); };
+            imgs.forEach(i => { i.addEventListener('load', one, { once: true }); i.addEventListener('error', one, { once: true }); });
+            setTimeout(done, 900);
+        });
     }
     /* The Kasper tab's one header (owner feedback 2026-10-17, session Curtain Five): while his switch is on, every
        Kasper section (Review Session, Messages, Filming Plans and the More menu's) sits under the same title-and-tabs

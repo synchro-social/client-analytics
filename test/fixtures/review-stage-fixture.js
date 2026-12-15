@@ -345,7 +345,9 @@ async function openClient(browser, origin, opt) {
 }
 const host = page => page.locator('#svReviewStage');
 const inS = (page, sel) => page.locator('#svReviewStage').locator(sel);
-async function waitNew(t) { await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); return !!(h && !h.hidden && h.shadowRoot && h.shadowRoot.getElementById('stepper') && h.shadowRoot.getElementById('stepper').children.length); }, null, { timeout: 30000 }); }
+// The review page is up: the strip page's step bar, or (Kasper's tab at 1360 wide and over, permanent since
+// 2026-12-15) the second layout's parts.
+async function waitNew(t) { await t.page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; return !!(h && !h.hidden && r && ((r.getElementById('stepper') && r.getElementById('stepper').children.length) || r.querySelectorAll('#l2g .pn').length)); }, null, { timeout: 30000 }); }
 async function confirmText(page) { return page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return o && o.classList.contains('active') ? (document.getElementById('confirmTitle') || {}).textContent + ' | ' + ((document.getElementById('confirmMsg') || document.querySelector('#confirmOverlay p') || {}).textContent || '') : ''; }); }
 async function answerConfirm(page) { const txt = await confirmText(page); if (txt) { console.log('     (the page asked: ' + txt.replace(/\s+/g, ' ').slice(0, 160) + ')'); await page.locator('#confirmYes').click(); } return txt; }
 

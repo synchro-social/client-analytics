@@ -364,6 +364,13 @@
                         try { ksub = localStorage.getItem('syncview_kasper_subtab_v1') || ''; } catch (e) {}
                     }
                     if (ksub) de.setAttribute('data-boot-subtab', ksub);
+                    // Kasper's page stands on its own (Sidney, 2026-12-15): no SyncView bar, a side panel to reach it
+                    // (030 #svKRail), and on the Review Session one calm frame until the page is ready (030
+                    // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred and Rocio boards keep the bar.
+                    if (!/(^|[?&])board=/.test(location.search)) {
+                        de.classList.add('sv-kpage');
+                        if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
+                    }
                 }
             }
             if (target === 'workload' && window.fetch) {
