@@ -37979,3 +37979,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Not changed:** no test was deleted or weakened; every marked walk runs every night and on every careful change.
 - **Known limit:** a slow walk broken by an ordinary page change is found the next morning, not before merge. Nobody is paged by a red night run (no new notification without the owner's go): the supervisor's morning check reads it.
 - **Tests:** `test/ci-lanes.js` (the mark), `test/ci-changes.js` (deep and phone rules), `test/ci-runner-seats.js` (schedule, `CI_DEEP` on each lane job, marks present), `test/github-dispatch-timer.js` (the nightly run is on the skip list with its reason).
+
+## 800. [2026-12-15 UTC, BUILT, PR OPEN (thread "Design the fastest way to ship SyncView changes")] Shipping pipeline, step 4: a preview address for every pull request that changes the page
+- **Why:** the owner wants to look at a visible change before it merges, without waiting for a publish (approved 15 Dec 21:25 UTC as part of the plan).
+- **Change:** new workflow `syncview-preview.yml`. On a pull request that touches the page it builds the same allowlisted site as the live deploy and uploads it to the Pages project as branch `pr-<number>`, so it is served at `https://pr-<number>.<project>.pages.dev`. `scripts/cloudflare-site-deploy.js` takes `--branch` (only `main` or `pr-<number>`) and verifies the address it deployed to. The live address changes only on a deploy of branch `main`, as before.
+- **Know this:** the preview is the branch's page on the LIVE backend. Signing in works as usual and a save is a real save, so use the test client. Forks get no preview (no secrets).
+- **Not built:** old previews are not deleted; Cloudflare keeps them. The preview runs none of the browser gates; the pull request's own checks do that.

@@ -1,0 +1,51 @@
+# A preview of a pull request's page (shipping plan step 4, OPEN_REPAIRS 800).
+# Builds the same allowlisted site as syncview-cloudflare-deploy.yml and uploads it to the
+# Pages project "syncview" as branch pr-<number>, served at https://pr-<number>.<project>.pages.dev.
+# The live address is never touched: only a deploy of branch main changes it.
+# The preview talks to the LIVE backend, so a save there is a real save: use the test client.
+# Needs secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, which a pull request from a
+# fork never gets, so the job skips forks. Never echo them and never turn on shell tracing here.
+name: SyncView preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'src/index/**'
+      - '*.html'
+      - 'js/**'
+      - 'start/**'
+      - 'hub/**'
+      - 'team/**'
+      - 'scripts/pages-site.js'
+      - 'scripts/cloudflare-site-deploy.js'
+      - '.github/workflows/syncview-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syncview-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_VERSION: "4.171.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-index
+      - name: Build and check the site
+        run: |
+          node scripts/pages-site.js build --out=.pages-site
+          node test/pages-site-allowlist.js
+      - name: Upload the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview --branch="pr-${PR_NUMBER}"

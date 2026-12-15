@@ -5,7 +5,10 @@
  * its temporary *.pages.dev address only. No custom domain, no DNS.
  * Runbook and undo: docs/ops/PAGES_SITE_ALLOWLIST.md, "Cloudflare Pages, test".
  *
- *   node scripts/cloudflare-site-deploy.js [--dir=.pages-site] [--project=syncview]
+ *   node scripts/cloudflare-site-deploy.js [--dir=.pages-site] [--project=syncview] [--branch=pr-123]
+ *
+ * --branch (default main) deploys a PREVIEW instead of the live site: Cloudflare serves it at
+ * https://<branch>.<project>.pages.dev and the live address is not touched. Only pr-<number> is accepted.
  *
  * 1. Make sure the Pages project exists (create it, production branch main).
  * 2. Deploy: wrangler at the pinned WRANGLER_VERSION, pages deploy --branch=main.
@@ -27,6 +30,8 @@ const args = process.argv.slice(2);
 const opt = name => { const a = args.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
 const DIR = path.resolve(ROOT, opt('dir') || '.pages-site');
 const PROJECT = opt('project') || 'syncview';
+const BRANCH = opt('branch') || 'main';
+if (BRANCH !== 'main' && !/^pr-\d{1,6}$/.test(BRANCH)) { console.error('ERROR: --branch must be main or pr-<number>'); process.exit(1); }
 const CHECK = ['index.html'];
 
 function redact(s) {
@@ -76,8 +81,8 @@ function deploy() {
   const version = String(process.env.WRANGLER_VERSION || '');
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail('WRANGLER_VERSION must be an exact version');
   const sha = String(process.env.CI_COMMIT_SHA || '');
-  const a = ['--yes', `wrangler@${version}`, 'pages', 'deploy', DIR, `--project-name=${PROJECT}`, '--branch=main', '--commit-dirty=true'];
-  if (sha) a.push(`--commit-hash=${sha}`, `--commit-message=GitLab main ${sha.slice(0, 12)}`);
+  const a = ['--yes', `wrangler@${version}`, 'pages', 'deploy', DIR, `--project-name=${PROJECT}`, `--branch=${BRANCH}`, '--commit-dirty=true'];
+  if (sha) a.push(`--commit-hash=${sha}`, `--commit-message=${BRANCH} ${sha.slice(0, 12)}`);
   const r = spawnSync('npx', a, {
     cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, CLOUDFLARE_API_TOKEN: env('CLOUDFLARE_API_TOKEN'), CLOUDFLARE_ACCOUNT_ID: env('CLOUDFLARE_ACCOUNT_ID'), WRANGLER_SEND_METRICS: 'false', CI: 'true' },
@@ -108,10 +113,14 @@ async function verify(host) {
 
 async function main() {
   if (!fs.existsSync(path.join(DIR, 'index.html'))) fail(`${path.relative(ROOT, DIR)}/index.html is missing`);
-  const host = await ensureProject();
-  console.log(`Cloudflare Pages test address: https://${host}/`);
+  const project = await ensureProject();
+  const host = BRANCH === 'main' ? project : `${BRANCH}.${project}`;
+  console.log(`Cloudflare Pages ${BRANCH === 'main' ? 'test' : 'preview'} address: https://${host}/`);
   deploy();
   await verify(host);
+  if (BRANCH !== 'main' && process.env.GITHUB_STEP_SUMMARY) {
+    try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Preview of this pull request\n\nhttps://${host}/\n\nIt is this branch's page on the live backend: sign in as usual, and use the test client for anything you save.\n`); } catch (e) { /* optional */ }
+  }
 }
 
 main().catch(e => fail(e && e.message || e));
