@@ -241,6 +241,26 @@ const LINEAR_SECRET = /\bLINEAR_[A-Z0-9_]+\b/;
 
 {
   for (const lane of LANES) {
+    // A lane hosted by Supabase's own timer instead of a workflow (2026-12-14: GitHub allows Actions only
+    // for building, testing and deploying) declares no workflow, so the proof is different and just as
+    // strict: the named pg_cron job must exist in a migration, and that same migration must write this
+    // lane's heartbeat. An unhosted lane with neither is still refused.
+    if (Array.isArray(lane.hosts) && lane.hosts.length === 0 && !lane.retired) {
+      const timers = lane.timer_hosts || [];
+      ok(timers.length > 0, `${lane.key} declares no workflow host, so it must name its pg_cron job in timer_hosts`);
+      for (const job of timers) {
+        const migrationsDir = path.join(__dirname, '..', 'migrations');
+        const sql = fs.readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
+          .map(f => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
+          .find(text => text.includes(`cron.schedule('${job}'`)) || '';
+        ok(sql !== '', `${lane.key}: the pg_cron job '${job}' is scheduled in a migration`);
+        ok(sql.includes(`'lane', '${lane.key}'`) && sql.includes("'monitoring_heartbeat'") && sql.includes(`'max_age_minutes', ${lane.max_age_minutes}`),
+          `${lane.key}: the job '${job}' writes this lane's heartbeat with the lane's own max age`);
+        ok(sql.includes("'ok', v_ok") && /exception when others then[\s\S]{0,200}v_ok := false/.test(sql),
+          `${lane.key}: the job '${job}' writes ok=false when the check fails or cannot run (it proves the lane ran, not that it passed)`);
+      }
+      continue;
+    }
     ok(Array.isArray(lane.hosts) && lane.hosts.length > 0,
       `${lane.key} must declare the workflow(s) that run it — an unhosted lane cannot be checked against reality`);
 

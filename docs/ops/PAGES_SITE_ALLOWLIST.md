@@ -168,7 +168,7 @@ branch main; also https://syncview.pages.dev/). The domain's DNS is on Cloudflar
 - **How:** `scripts/cloudflare-site-deploy.js` creates the project if missing, uploads
   `.pages-site` with wrangler (pinned in `WRANGLER_VERSION`), then checks the live
   `index.html` equals the built one. A failure fails the job.
-- **Previews (15 Dec 2026, OPEN_REPAIRS 800):** `syncview-preview.yml` uploads a pull request's page as branch
+- **Previews (15 Dec 2026, OPEN_REPAIRS 801):** `syncview-preview.yml` uploads a pull request's page as branch
   `pr-<number>`, served at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so a save
   there is real: use the test client. The live address only changes on a deploy of branch main.
 - **Netlify:** no longer deployed to. The Netlify site stays untouched until about

@@ -175,13 +175,17 @@ for (const row of rows) {
   }
 }
 
-// The quota watchdog's dry-run overrides read inputs without an event check;
-// a timer run must not pick up their manual defaults ("1", "0.01,0.02").
+// The quota watchdog (now the Edge Function robot-n8n-quota, moved off GitHub on 2026-12-14) takes its
+// dry-run overrides only from the request body; the timer's body is exactly {"action":"run"}, so a timed
+// run uses no override, exactly like the old schedule.
 {
-  const q = read('.github/workflows/n8n-execution-quota-watchdog.yml');
-  ok(/N8N_QUOTA_CAP_OVERRIDE: \$\{\{ inputs\.source != 'db-timer' && inputs\.cap_override \|\| '' \}\}/.test(q)
-    && /N8N_QUOTA_THRESHOLDS_OVERRIDE: \$\{\{ inputs\.source != 'db-timer' && inputs\.thresholds_override \|\| '' \}\}/.test(q),
-  'a timer run of the quota watchdog uses no dry-run override, exactly like the schedule');
+  const timers = read('migrations/2026-12-14-robots-on-supabase-3-function-timers.sql');
+  const fn = read('supabase/functions/robot-n8n-quota/index.ts');
+  const quotaJob = timers.slice(timers.indexOf("cron.schedule('robot-n8n-quota'"));
+  ok(/body := '\{"action":"run"\}'::jsonb/.test(quotaJob),
+    'a timer run of the quota watchdog uses no dry-run override, exactly like the schedule');
+  ok(/dryRun: body\.dry_run, capOverride: body\.cap_override/.test(fn) && !/Deno\.env\.get\("N8N_QUOTA_(CAP|THRESHOLDS)_OVERRIDE/.test(fn),
+    'the quota robot reads its dry-run overrides from the request body only, never from a setting a timed run would pick up');
 }
 // The two dispatched workflows with a destructive or alternate path keep it
 // manual-only: their defaults are what the schedule does.
@@ -218,7 +222,7 @@ for (const row of rows) {
     're-running the file replaces the jobs instead of adding duplicates');
   ok(/raise exception 'no successful token READ/.test(timer) && /raise exception 'no successful token DISPATCH \(204\)/.test(timer),
     'the timer refuses to install unless the ping proved the token can read AND dispatch');
-  ok(ping.includes("net.http_get(") && ping.includes('card-calendar-status-drift.yml/dispatches'),
+  ok(ping.includes("net.http_get(") && ping.includes('assurance-ledger-freshness.yml/dispatches'),
     'the ping reads one workflow and dispatches one read-only workflow');
   ok(/^begin;$/m.test(timer) && /^commit;$/m.test(timer) && /^begin;$/m.test(ping) && /^commit;$/m.test(ping), 'each file is one transaction');
   for (const [name, raw] of [['timer', timerSql], ['ping', read(PING)]]) {

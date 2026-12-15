@@ -13,8 +13,11 @@
  * so the calendar history rows the calendar-auto-posted timer causes say "auto-posted" instead of
  * "ui". Nothing else changes: same guards, same client-link behaviour, same response.
  *
- * THE DEPLOY ROUTE is the manual GitHub Actions lane .github/workflows/calendar-upsert-live-delta.yml
- * (workflow_dispatch only, production environment, typed confirmation). It downloads the LIVE
+ * THE DEPLOY ROUTE was a manual GitHub Actions lane, calendar-upsert-live-delta.yml (workflow_dispatch
+ * only, production environment, typed confirmation). That workflow was deleted on 2026-12-14 with the
+ * other manual and scheduled robots that left GitHub, and there is NO CI route for this function now:
+ * `git show 4e523b87:.github/workflows/calendar-upsert-live-delta.yml` reads the lane back, and its
+ * steps are the safe procedure to follow by hand with the directory modes below. The lane downloaded the LIVE
  * function with `supabase functions download` into a folder outside the checkout, records every
  * file's sha256, refuses unless the live verify_jwt is false, runs --dir-apply below, deploys ONLY
  * that patched copy with --no-verify-jwt, downloads again and runs --dir-verify, and redeploys the
