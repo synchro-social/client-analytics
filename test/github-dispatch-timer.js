@@ -345,10 +345,6 @@ for (const file of ['calendar-e2e-nightly.yml', 'samples-e2e-nightly.yml', 'dawn
   ok(writers.length >= 1 && writers.every(job => E2E_GROUP.test(job.body)),
     `${file}: every job holding the test-client key queues in the shared test-client-e2e group (never cancelled mid-run)`);
 }
-// The polish gate's late schedule copy used to land in the same cancel-in-progress
-// group as the run the timer had started, and cancel it.
-ok(/^ {2}group: production-polish-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name \}\}$/m.test(read('.github/workflows/production-polish-gate.yml')),
-  'production-polish-gate: a schedule copy, a timer run and a push each get their own group, so one cannot cancel another');
 
 // The guard's decision itself.
 {

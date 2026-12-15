@@ -210,14 +210,17 @@ function batchFixture(overrides) {
 }
 
 function renderPicker(options, countEntries, clientName = 'Client A', stateExtra = null) {
-  const modal = { innerHTML: '' };
+  const modal = { innerHTML: '', querySelector: () => null };
   const context = {
     console,
     // The picker asks whether a staff phone layout is showing; this test is the desktop picker.
     _calStaffPhoneActive: () => false,
     _sxrStaffPhoneActive: () => false,
+    // The batch description box (241) is drawn by its own module; the picker only places its markup.
+    _calNativeDescHtml: () => '',
     document: {
       querySelector: selector => selector === '#calNativePostOverlay .cal-import-modal' ? modal : null,
+      getElementById: () => null,
     },
   };
   vm.createContext(context);
@@ -455,12 +458,13 @@ console.log('6) the post-count read is one bounded projection query that counts 
   // -------------------------------------------------------------------------
   console.log('7) the open flow never blocks on the counts read: failure and stall both degrade');
   for (const stall of [false, true]) {
-    const modal = { innerHTML: '' };
-    const overlayStub = {};
+    const modal = { innerHTML: '', querySelector: () => null };
+    const overlayStub = { querySelector: () => null };
     const context2 = {
       console,
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
+      _calNativeDescHtml: () => '',
       setTimeout, clearTimeout,
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
       calState: { client: 'Client A' },
@@ -534,11 +538,12 @@ console.log('6) the post-count read is one bounded projection query that counts 
   // -------------------------------------------------------------------------
   console.log('7b) editor_suggest_last moves the named editors to the end; "Not assigned" is offered');
   for (const flag of [null, { staff: ['ed-out'] }, { staff: 'ed-out' }]) {
-    const modal = { innerHTML: '' };
+    const modal = { innerHTML: '', querySelector: () => null };
     const context3 = {
       console, setTimeout, clearTimeout,
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
+      _calNativeDescHtml: () => '',
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
       calState: { client: 'Client A' },
       calClientSlug: name => String(name || '').trim() ? 'client-a' : '',
@@ -715,6 +720,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
        filter is a different entry point. Pulled in by name here. */
     vm.runInContext(extract('_calNativeBatchFilter'), ctx);
     vm.runInContext('function _calNativeSyncReceipt(){ receiptSyncs++; }', ctx);
+    vm.runInContext('function _calNativeDescRefreshSlot(){}', ctx);   // the description box (241) is its own module
     /* The render assigns this; nothing renders in this world, and the option
        MARKUP is not what is under test here — the radio, the select and the
        no-match line are. */
@@ -804,6 +810,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
        track the batch you just chose" is the whole point of the receipt. */
     context3.receiptSyncs = 0;
     vm.runInContext('function _calNativeSyncReceipt(){ receiptSyncs++; }', context3);
+    vm.runInContext('function _calNativeDescRefreshSlot(){}', context3);   // the description box (241) is its own module
     vm.runInContext(extract('_calNativePrevBatchPick'), context3);
     context3.__sel = { value: 'bat-b' };
     vm.runInContext('_calNativePrevBatchPick(__sel, true)', context3);
