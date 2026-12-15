@@ -1,20 +1,29 @@
-'use strict';
+// n8n-quota-watchdog.mjs: counts this month's production executions on the n8n
+// plan through n8n's own Insights API and pages the owner (through the same
+// alert relay everything else uses) at 80 and 90 percent of the monthly cap.
+// Moved off GitHub Actions on 2026-12-14 (GitHub's terms allow Actions only to
+// build, test or deploy this repository's code, not to run business checks).
+// It now runs as the Edge Function robot-n8n-quota, called once a day by
+// Supabase's own timer (pg_cron through pg_net). The logic is the same as the
+// old scripts/n8n-execution-quota-watchdog.js; the two things GitHub kept for
+// it, the month's count checkpoint and the "already told them at 80/90" markers,
+// now live in the table public.robot_state instead of the Actions cache.
+// Pure: every outside effect comes in through `io`, so it is tested in Node.
 
-const fs = require('fs');
 
-const DEFAULT_BASE_URL = 'https://synchrosocial.app.n8n.cloud';
+export const DEFAULT_BASE_URL = 'https://synchrosocial.app.n8n.cloud';
 const DEFAULT_TIME_ZONE = 'America/Guatemala';
-const DEFAULT_THRESHOLDS = Object.freeze([80, 90]);
+export const DEFAULT_THRESHOLDS = Object.freeze([80, 90]);
 const DEFAULT_ALERT_WORKFLOW_ID = 'Tfhc3vebZyG6obOg';
 const DEFAULT_MAX_HISTORY_DAYS = 14;
 // Two local days minus a two-hour daylight-saving allowance in either zone.
 const MIN_QUERY_SPAN_MS = 46 * 3600 * 1000;
 
-function clean(value) {
+export function clean(value) {
   return String(value == null ? '' : value).trim();
 }
 
-function parseBoolean(value) {
+export function parseBoolean(value) {
   return /^(1|true|yes|on)$/i.test(clean(value));
 }
 
@@ -24,7 +33,7 @@ function positiveNumber(value, label) {
   return parsed;
 }
 
-function parseThresholds(value) {
+export function parseThresholds(value) {
   const raw = clean(value);
   const thresholds = (raw ? raw.split(',') : DEFAULT_THRESHOLDS)
     .map(part => positiveNumber(part, 'threshold'))
@@ -65,7 +74,7 @@ function zonedLocalToUtc(fields, timeZone) {
   return new Date(guess);
 }
 
-function monthWindow(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
+export function monthWindow(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
   // Constructing a formatter validates the IANA time zone before any network call.
   const current = zonedParts(now, timeZone);
   const nextMonth = current.month === 12
@@ -81,7 +90,7 @@ function monthWindow(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
   };
 }
 
-function isRetryableStatus(status) {
+export function isRetryableStatus(status) {
   return status === 429 || status >= 500;
 }
 
@@ -113,7 +122,7 @@ async function fetchJson(url, options, { fetchImpl = fetch, sleepImpl = sleep, a
   throw lastError || new Error('request failed');
 }
 
-async function readMonthlyExecutionCount({
+export async function readMonthlyExecutionCount({
   baseUrl,
   apiKey,
   now = new Date(),
@@ -213,7 +222,7 @@ async function readMonthlyExecutionCount({
   };
 }
 
-function evaluateThresholds({ count, cap, thresholds = DEFAULT_THRESHOLDS, alreadyAlerted = [] }) {
+export function evaluateThresholds({ count, cap, thresholds = DEFAULT_THRESHOLDS, alreadyAlerted = [] }) {
   const numericCap = positiveNumber(cap, 'monthly cap');
   const used = Number(count);
   if (!Number.isFinite(used) || used < 0) throw new Error('execution count must be zero or greater');
@@ -230,7 +239,7 @@ function evaluateThresholds({ count, cap, thresholds = DEFAULT_THRESHOLDS, alrea
   };
 }
 
-function alertPayload({ month, threshold, assessment, dryRun = false, runId = '' }) {
+export function alertPayload({ month, threshold, assessment, dryRun = false, runId = '' }) {
   const percent = assessment.percent.toFixed(1);
   return {
     type: `n8n_quota_${dryRun ? 'dry_run_' : ''}${threshold}`,
@@ -241,7 +250,7 @@ function alertPayload({ month, threshold, assessment, dryRun = false, runId = ''
   };
 }
 
-async function postAlert(webhookUrl, payload, options = {}) {
+export async function postAlert(webhookUrl, payload, options = {}) {
   if (!clean(webhookUrl)) throw new Error('N8N_QUOTA_ALERT_WEBHOOK is required when an alert is due');
   await fetchJson(webhookUrl, {
     method: 'POST',
@@ -258,14 +267,14 @@ function relayBody(execution) {
   }
 }
 
-function findRelayExecution(executions, { runId, type }) {
+export function findRelayExecution(executions, { runId, type }) {
   return (Array.isArray(executions) ? executions : []).find(execution => {
     const body = relayBody(execution);
     return body && body.type === type && body.details && body.details.run_id === runId;
   }) || null;
 }
 
-async function confirmAlertDelivery({
+export async function confirmAlertDelivery({
   baseUrl,
   apiKey,
   workflowId = DEFAULT_ALERT_WORKFLOW_ID,
@@ -300,145 +309,83 @@ async function confirmAlertDelivery({
   throw new Error('owner alert relay did not confirm delivery before timeout');
 }
 
-function appendFile(path, text) {
-  if (clean(path)) fs.appendFileSync(path, text, 'utf8');
-}
 
-function output(name, value) {
-  appendFile(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-}
 
-function summaryMarkdown(usage, assessment, thresholds, due, dryRun, sent) {
-  return [
-    '## n8n monthly execution quota',
-    '',
-    `- Month: \`${usage.month}\` (${usage.time_zone})`,
-    `- Production executions: **${usage.execution_count}**`,
-    `- Monthly cap: **${assessment.cap}**`,
-    `- Usage: **${assessment.percent.toFixed(2)}%**`,
-    `- Remaining headroom: **${assessment.remaining}**`,
-    `- Thresholds: ${thresholds.map(value => `${value}%`).join(', ')}`,
-    `- Alerts due: ${due.length ? due.map(value => `${value}%`).join(', ') : 'none'}`,
-    `- Alerts sent: ${sent.length ? sent.map(value => `${value}%`).join(', ') : 'none'}`,
-    `- Dry run: ${dryRun ? 'yes' : 'no'}`,
-    `- Source: \`${usage.source}\``,
-    '',
-  ].join('\n');
-}
-
-async function main(env = process.env) {
-  const now = env.N8N_QUOTA_NOW ? new Date(env.N8N_QUOTA_NOW) : new Date();
+/* One run. `io` supplies everything outside the logic:
+ *   env        { N8N_API_KEY, N8N_BASE_URL, N8N_MONTHLY_EXECUTION_CAP, N8N_QUOTA_TIMEZONE,
+ *                N8N_QUOTA_MAX_HISTORY_DAYS, N8N_QUOTA_ALERT_WEBHOOK, N8N_QUOTA_ALERT_WORKFLOW_ID }
+ *   options    { dryRun, capOverride, thresholdsOverride, sendDryRunAlert }  (manual calls only)
+ *   now        Date
+ *   runId      string, makes the alert's delivery findable in the relay
+ *   loadState(month) -> { checkpoint, alerted: [80, 90] } | null
+ *   saveState(month, { checkpoint, alerted })
+ *   fetchImpl, sleepImpl  optional
+ * Returns the same facts the old script printed. Counts and percentages only. */
+export async function runQuotaCheck(io) {
+  const env = io.env || {};
+  const options = io.options || {};
+  const now = io.now || new Date();
   const timeZone = clean(env.N8N_QUOTA_TIMEZONE || DEFAULT_TIME_ZONE);
-  if (process.argv.includes('--month-key')) {
-    console.log(`month=${monthWindow(now, timeZone).key}`);
-    return;
-  }
-
-  const dryRun = parseBoolean(env.N8N_QUOTA_DRY_RUN);
-  const sendDryRunAlert = dryRun && parseBoolean(env.N8N_QUOTA_SEND_DRY_RUN_ALERT);
-  const capValue = dryRun && clean(env.N8N_QUOTA_CAP_OVERRIDE)
-    ? env.N8N_QUOTA_CAP_OVERRIDE
-    : env.N8N_MONTHLY_EXECUTION_CAP;
-  const thresholdValue = dryRun && clean(env.N8N_QUOTA_THRESHOLDS_OVERRIDE)
-    ? env.N8N_QUOTA_THRESHOLDS_OVERRIDE
-    : '';
-  const thresholds = parseThresholds(thresholdValue);
-  const alreadyAlerted = DEFAULT_THRESHOLDS.filter(threshold => parseBoolean(env[`N8N_QUOTA_ALREADY_${threshold}`]));
+  const dryRun = parseBoolean(options.dryRun);
+  const sendDryRunAlert = dryRun && parseBoolean(options.sendDryRunAlert);
+  const capValue = dryRun && clean(options.capOverride) ? options.capOverride : env.N8N_MONTHLY_EXECUTION_CAP;
+  const thresholds = parseThresholds(dryRun && clean(options.thresholdsOverride) ? options.thresholdsOverride : '');
+  if (!dryRun && !clean(capValue)) throw new Error('N8N_MONTHLY_EXECUTION_CAP is not set');
+  if (!clean(env.N8N_API_KEY)) throw new Error('N8N_API_KEY is not set');
+  const month = monthWindow(now, timeZone).key;
+  const saved = (await io.loadState(month)) || {};
+  const alreadyAlerted = (saved.alerted || []).map(Number);
   const usage = await readMonthlyExecutionCount({
     baseUrl: env.N8N_BASE_URL,
     apiKey: env.N8N_API_KEY,
     now,
     timeZone,
-    checkpoint: env.N8N_QUOTA_CHECKPOINT_PATH && fs.existsSync(env.N8N_QUOTA_CHECKPOINT_PATH)
-      ? JSON.parse(fs.readFileSync(env.N8N_QUOTA_CHECKPOINT_PATH, 'utf8')) : null,
+    fetchImpl: io.fetchImpl || fetch,
+    sleepImpl: io.sleepImpl || sleep,
+    checkpoint: saved.checkpoint || null,
     maxHistoryDays: env.N8N_QUOTA_MAX_HISTORY_DAYS || DEFAULT_MAX_HISTORY_DAYS,
   });
-  const assessment = evaluateThresholds({
-    count: usage.execution_count,
-    cap: capValue,
-    thresholds,
-    alreadyAlerted,
-  });
+  const assessment = evaluateThresholds({ count: usage.execution_count, cap: capValue, thresholds, alreadyAlerted });
 
   const shouldSend = !dryRun || sendDryRunAlert;
   const sent = [];
   const deliveries = [];
   for (const threshold of assessment.due) {
     if (!shouldSend) continue;
-    const alertRunId = [clean(env.GITHUB_RUN_ID || 'local'), clean(env.GITHUB_RUN_ATTEMPT || '1'), threshold]
-      .join('-');
-    const payload = alertPayload({
-      month: usage.month,
-      threshold,
-      assessment,
-      dryRun,
-      runId: alertRunId,
-    });
-    await postAlert(env.N8N_QUOTA_ALERT_WEBHOOK, payload);
+    const alertRunId = [clean(io.runId || 'local'), threshold].join('-');
+    const payload = alertPayload({ month: usage.month, threshold, assessment, dryRun, runId: alertRunId });
+    await postAlert(env.N8N_QUOTA_ALERT_WEBHOOK, payload, { fetchImpl: io.fetchImpl || fetch, sleepImpl: io.sleepImpl || sleep });
     const delivery = await confirmAlertDelivery({
       baseUrl: env.N8N_BASE_URL,
       apiKey: env.N8N_API_KEY,
       workflowId: env.N8N_QUOTA_ALERT_WORKFLOW_ID || DEFAULT_ALERT_WORKFLOW_ID,
       runId: alertRunId,
       type: payload.type,
+      fetchImpl: io.fetchImpl || fetch,
+      sleepImpl: io.sleepImpl || sleep,
     });
     sent.push(threshold);
     deliveries.push({ threshold, execution_id: delivery.id });
+    // Saved one threshold at a time: a failure on the 90 must never forget an 80 already delivered.
+    if (!dryRun) {
+      alreadyAlerted.push(threshold);
+      await io.saveState(usage.month, { checkpoint: saved.checkpoint || null, alerted: [...new Set(alreadyAlerted)] });
+    }
   }
+  // Saved after the alerts, as before: a failure here must never skip the markers of an alert already delivered.
+  if (!dryRun) await io.saveState(usage.month, { checkpoint: usage.checkpoint, alerted: [...new Set(alreadyAlerted)] });
 
-  output('month', usage.month);
-  if (clean(env.N8N_QUOTA_CHECKPOINT_PATH)) {
-    fs.mkdirSync(require('path').dirname(env.N8N_QUOTA_CHECKPOINT_PATH), { recursive: true });
-    fs.writeFileSync(env.N8N_QUOTA_CHECKPOINT_PATH, `${JSON.stringify(usage.checkpoint)}\n`);
-  }
-  output('execution_count', usage.execution_count);
-  output('remaining', assessment.remaining);
-  output('percent', assessment.percent.toFixed(4));
-  output('dry_run', dryRun ? 'true' : 'false');
-  for (const threshold of DEFAULT_THRESHOLDS) {
-    output(`alert_${threshold}_sent`, !dryRun && sent.includes(threshold) ? 'true' : 'false');
-  }
-  appendFile(env.GITHUB_STEP_SUMMARY, summaryMarkdown(
-    usage,
-    assessment,
-    thresholds,
-    assessment.due,
-    dryRun,
-    sent,
-  ));
-
-  console.log(JSON.stringify({
+  return {
     ok: true,
     dry_run: dryRun,
-    usage,
-    assessment: {
-      count: assessment.count,
-      cap: assessment.cap,
-      percent: Number(assessment.percent.toFixed(4)),
-      remaining: assessment.remaining,
-      overage: assessment.overage,
-      due_thresholds: assessment.due,
-    },
+    month: usage.month,
+    execution_count: usage.execution_count,
+    cap: assessment.cap,
+    percent: Number(assessment.percent.toFixed(4)),
+    remaining: assessment.remaining,
+    overage: assessment.overage,
+    due_thresholds: assessment.due,
     sent_thresholds: sent,
     confirmed_alert_executions: deliveries,
-  }, null, 2));
-}
-
-module.exports = {
-  DEFAULT_THRESHOLDS,
-  alertPayload,
-  confirmAlertDelivery,
-  evaluateThresholds,
-  findRelayExecution,
-  isRetryableStatus,
-  monthWindow,
-  parseThresholds,
-  readMonthlyExecutionCount,
-};
-
-if (require.main === module) {
-  main().catch(error => {
-    console.error(error && error.stack ? error.stack : String(error));
-    process.exitCode = 1;
-  });
+  };
 }

@@ -10,10 +10,10 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 86 |
-| Main-push plus manual-dispatch paths | 81 |
+| Deployable function slugs | 88 |
+| Main-push plus manual-dispatch paths | 83 |
 | Manual-dispatch-only paths | 3 |
-| No CI deploy path | 4 |
+| No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
 
 ## Per-function ownership and dependencies
@@ -37,7 +37,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `calendar-card-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | `calendar-card-write/logic.mjs` |
 | `calendar-placeholder-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `calendar-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
-| `calendar-upsert` | [calendar-upsert-live-delta](../../.github/workflows/calendar-upsert-live-delta.yml) | workflow_dispatch<br>**Manual release note:** FROZEN: the repo source is never deployed (it re-gates client links). The only lane downloads the LIVE function, adds the one auto-posted line, deploys that copy with --no-verify-jwt, verifies by hash and rolls back on failure (OPEN_REPAIRS 402). | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | - |
+| `calendar-upsert` | NONE | **NO CI DEPLOY PATH - DELIBERATE-MANUAL.** FROZEN: the repo source is never deployed (it re-gates client links). The lane that did this (download the LIVE function, add the one auto-posted line, deploy that copy with --no-verify-jwt, verify by hash, roll back on failure; OPEN_REPAIRS 402) was deleted on 2026-12-14, so there is no CI route: do it by hand with scripts/calendar-upsert-live-delta.js directory modes, following the lane in git history (commit 4e523b87). | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | - |
 | `caption-generate` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/brain-repo.mjs`<br>`_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | `brain/parse.mjs`<br>`caption-generate/apify.mjs`<br>`caption-generate/history.mjs`<br>`caption-generate/logic.mjs`<br>`caption-generate/writing-rules.mjs`<br>`caption-jobs/jobs.mjs` |
 | `caption-jobs` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/staff-role-auth.ts` | `caption-jobs/jobs.mjs` |
 | `caption-prompts-save` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |
@@ -86,6 +86,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `quiz-capture` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
 | `quiz-leads-list` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-role-auth.ts` | - |
 | `read-feed` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `read-feed/logic.mjs` |
+| `robot-n8n-quota` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/n8n-quota-watchdog.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
+| `robot-roster-sync` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/robot-timer.mjs`<br>`_shared/roster-sync-robot.mjs`<br>`_shared/sheets-mirror.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `roster-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `roster-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `sample-review-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts` | - |

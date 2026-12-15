@@ -67,7 +67,6 @@ in during the dispatch, but it is still cheaper not to race it.
 | `deploy-edge-functions-on-merge.yml` | Every merge that changes a function, in order (notify, then the Section 4 three, then the comment and archive readers) | Only for a held function (see above) |
 | `deploy-f27-section4-closures.yml` (`production-write`, `deliverable-write`, `batch-write`) | Dispatched by the merge lane with `capture`; seals, stores and verifies the rollback bundle in the run | No. Manual fallback: Run workflow with `capture` as both bundle inputs. `capture-only` is a dry run that deploys nothing |
 | `deploy-single-function.yml`, `deploy-onboarding-edge-functions.yml`, `deploy-pto-edge-functions.yml`, the thumbnail, hiring, review-link and image-upload lanes | Manual fallback only | Only when a held function needs it |
-| `calendar-upsert-live-delta.yml` | Manual; `calendar-upsert` is frozen and never auto-deployed | Yes, as before |
 
 The two Linear sync functions (`linear-inbound`, `linear-outbound`) were deleted
 on 2026-09-24. Their source stays in the repo only as a frozen reference; there

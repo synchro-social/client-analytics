@@ -54,7 +54,7 @@ const F27_PIN_ENV = Object.freeze({
 const F27_LANE_FILE = '.github/workflows/deploy-f27-section4-closures.yml';
 
 const MANUAL_ONLY = Object.freeze({
-  'calendar-upsert': 'FROZEN: its repository source is never deployed (it re-gates client links); only calendar-upsert-live-delta.yml changes it.',
+  'calendar-upsert': 'FROZEN: its repository source is never deployed (it re-gates client links); its former manual lane (calendar-upsert-live-delta.yml) was deleted on 2026-12-14, so a change is by hand only (see scripts/calendar-upsert-live-delta.js).',
   'sample-review-upsert': 'FROZEN by owner directive (AGENTS.md): its repository source re-applies the client write gate.',
   'linear-inbound': 'RETIRED 2026-09-24: deleted live, no deploy path.',
   'linear-outbound': 'RETIRED 2026-09-24: deleted live, no deploy path.',
