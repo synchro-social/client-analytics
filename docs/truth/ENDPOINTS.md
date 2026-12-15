@@ -212,10 +212,10 @@ Other:
   with a note, back to to-do) through the admin-only database function, version checked. The page never reads
   those tables itself and never shows a review token, a login or a password. Step 2.4 of
   `docs/plans/2026-10-01-onboarding-checklist-and-profile.md`.
-- `functions/v1/client-hubspot-sync` — the same panel asks it for a refresh when an admin opens a client
-  (`action: refresh`, admin role key plus member id). Read-only toward HubSpot (never n8n); it answers "off" or
-  "not enabled" until the switch row `client_hubspot_sync` is on for that client. The daily sweep and the ping
-  are called by the database timer with its own key, never by the page.
+- The Edge Function `client-hubspot-sync` is no longer called by index.html (since 2026-12-09 the Sales band reads the
+  linked lead in Leads instead of HubSpot). The function still exists: its daily sweep and ping are called by the
+  database timer with its own key, never by the page, and it answers "off" or "not enabled" until the switch row
+  `client_hubspot_sync` is on for that client.
 - Moved to the separate Hub page (`/hub`), not index.html: `ads-hub-read` — admin-only read for the Ads section of the Hub page (`/hub`).
   GET with the admin role key in `x-syncview-key`; other keys get 401 or 403. Reads the four `ads_hub_*`
   tables with the service role (no anon/authenticated grant) and returns `daily` rows (last 400 days),
