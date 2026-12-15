@@ -22,6 +22,15 @@ const ROOT = path.join(__dirname, '..', '..');
 const MEMBER = { id: 'm_admin', name: 'Gate Admin', role: 'admin', team: 'graphics' };
 const ROSTER = [MEMBER, { id: 'm_smm', name: 'Gate Smm', role: 'smm', team: null }];
 
+// The storage steward clears every rebuildable cache once per browser when its
+// EPOCH is new to that browser. A seeded saved page must look like one the
+// steward already accepted, so the epoch is read from its source (a bump of it
+// cannot break this test) and seeded beside the saved keys.
+const EPOCH_MATCH = fs.readFileSync(path.join(ROOT, 'src', 'index', '006-storage-steward.html.part'), 'utf8')
+  .match(/var EPOCH = '([^']+)', EPOCH_KEY = '([^']+)'/);
+if (!EPOCH_MATCH) throw new Error('EPOCH not found in 006-storage-steward.html.part');
+const STORE_EPOCH = { [EPOCH_MATCH[2]]: EPOCH_MATCH[1] };
+
 let failures = 0;
 function ok(condition, message) {
   if (condition) console.log('  ok  ' + message);
@@ -57,7 +66,7 @@ async function openPage(browser, origin, { identity, keyVerify, suffix, prodRows
     if (sessionStorage.getItem('gate_seeded')) return;
     sessionStorage.setItem('gate_seeded', '1');
     for (const k of Object.keys(items)) localStorage.setItem(k, items[k]);
-  }, storage);
+  }, { ...STORE_EPOCH, ...storage });
   if (init) await context.addInitScript(init);
   // Playwright tries the most recently registered route first, so this
   // catch-all goes in BEFORE the specific stubs or it swallows them.
