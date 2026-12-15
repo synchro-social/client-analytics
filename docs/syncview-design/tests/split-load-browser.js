@@ -72,7 +72,7 @@ const LAZY_VIEWS = {
   ],
   workload: [{ route: 'workload', drawn: '.workload-view' }],
   kasper: [
-    { route: 'kasper', drawn: '.kasper-wrap:not(.boot-page-skeleton) > .kasper-head' },   // while the code downloads, svWithArea (040) draws the boot skeleton's Kasper shape, .kasper-head included: on a busy runner the wait matched it before the code was even asked for ("saw 0" downloads, CI split-preview (2) on 49896f2)
+    { route: 'kasper', drawn: '.kasper-wrap:not(.boot-page-skeleton) > .kasper-subtabs' },   // the section tabs: since 2026-12-15 the review page's one header is permanent on Kasper's tab and hides the old title block (.kasper-head);   // while the code downloads, svWithArea (040) draws the boot skeleton's Kasper shape, .kasper-head included: on a busy runner the wait matched it before the code was even asked for ("saw 0" downloads, CI split-preview (2) on 49896f2)
     { route: 'client-credentials', drawn: '.sv-staff-page' },
   ],
 };

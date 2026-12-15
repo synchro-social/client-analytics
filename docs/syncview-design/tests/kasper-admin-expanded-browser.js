@@ -51,7 +51,7 @@ const add = (label, tab, setup, action) => tests.push({ label, tab, setup, actio
 add('review-empty', 'review');
 add('review-queue', 'review', data => { _kasperState.items = [data]; _kasperPaintReviewNow(); });
 add('review-open', 'review', data => { data._expanded = true; _kasperState.items = [data]; _kasperPaintReviewNow(); });
-add('review-finish-ready', 'review', data => { data._expanded = true; data.post.status = data.post.video_status = data.post.graphic_status = data.post.caption_status = 'Approved'; _kasperState.items = [data]; document.getElementById('kasperReviewBody').innerHTML = _kasperRenderCard(data); });
+add('review-finish-ready', 'review', data => { data._expanded = true; data.post.status = data.post.video_status = data.post.graphic_status = data.post.caption_status = 'Approved'; _kasperState.items = [data]; _kasperPaintReviewNow(); });   // drawn by the review page now (permanent since 2026-12-15), not the old card
 add('review-single', 'review', data => { data._expanded = true; data.post.video_status = 'Approved'; data.post.graphic_status = 'Approved'; _kasperState.items = [data]; _kasperPaintReviewNow(); });
 add('review-unsaved', 'review', data => { data._expanded = true; _kasperState.items = [data]; _kasperState.saveAlerts = [{ pid: data.post.id, client: data.client, name: data.post.name, text: 'Your decision has not saved. Keep this page open and retry.' }]; _kasperPaintReviewNow(); });
 add('review-error', 'review', () => { _kasperState.items = []; _kasperState.error = 'The review queue could not load. Try again.'; _kasperPaintReviewNow(); });
@@ -350,7 +350,9 @@ add('credential-history','client-credentials',null,async p => { await p.evaluate
 add('credential-platform','client-credentials',null,async p => { await p.evaluate(()=>_ccOpenEdit('','kasper','phone-fixture'));await p.locator('#ccEditPlatformBtn').click(); });
 add('sales-date','sales-intake',null,async p => { if(!before&&!desktop) await p.locator('[data-sv-date-trigger]').click(); });
 add('sales-draft','sales-intake',null,async p => { await p.locator('[data-si=client_name]').fill('Example customer');await p.locator('[data-si=deliverables]').fill('Four useful videos each month.'); });
-add('review-note','review',data => {data._expanded=true;_kasperState.items=[data];_kasperPaintReviewNow();},async p => {await p.locator('.cal-review-textarea').first().fill('Please simplify the opening sentence.');});
+// The old review list's note box is gone with the old page (review page permanent since 2026-12-15): this state now
+// checks that the review page is what shows (see REVIEW_PAGE below).
+add('review-note','review',data => {data._expanded=true;_kasperState.items=[data];_kasperPaintReviewNow();});
 add('review-lightbox','review',data => {data._expanded=true;_kasperState.items=[data];_kasperPaintReviewNow();},async p => {await p.evaluate(()=>_kasperOpenLightbox('p_phone_reviewer_fixture'));});
 for (const [label,tab,state,paint] of [['credentials','client-credentials','_ccState.kasper','_ccPaintKasper'],['quiz','quiz-leads','_kqlState','_kqlPaint'],['ads','ad-performance','_kadState','_kadPaint'],['save-problems','save-problems','_spState','_spPaint']]) {
  add(label+'-loading',tab,new Function('data','row',state+'.loading=true;'+state+'.loaded=false;'+state+'.error=null;'+paint+'();'));
@@ -704,28 +706,20 @@ async function runMain() {
               const dashboard = ['review','replies','filming'].includes(t.tab) && !t.label.startsWith('staff-');
               expect(await page.locator('.kasper-subtabs:visible').count() === (dashboard ? 1 : 0), t.label+': reviewer navigation belongs only to dashboard');
               if (dashboard) {
+                // Since 2026-12-15 Kasper's review page is permanent: its one header shows Review and Messages (Filming Plans
+                // moves into More, which a phone reaches from the header), so the bar is two equal columns.
                 const segments=await page.locator('.kasper-subtabs > .kasper-primary-tab:visible').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {top:r.top,width:r.width};}));
-                expect(segments.length===3 && Math.max(...segments.map(s=>s.width))-Math.min(...segments.map(s=>s.width))<1 && Math.max(...segments.map(s=>s.top))-Math.min(...segments.map(s=>s.top))<1,t.label+': reviewer segments fill three equal columns on every view');
+                expect(segments.length===2 && Math.max(...segments.map(s=>s.width))-Math.min(...segments.map(s=>s.width))<1 && Math.max(...segments.map(s=>s.top))-Math.min(...segments.map(s=>s.top))<1,t.label+': reviewer segments fill two equal columns on every view ('+JSON.stringify(segments)+')');
               }
               const header = await page.locator('.pocket-admin-heading').evaluate(el => ({ tabs:!!el.querySelector('button[aria-haspopup="dialog"] svg path[d="m5 7 5 5 5-5"]'),dots:[...el.querySelectorAll('.pocket-admin-more-icon circle,.pocket-admin-heading-actions > .pocket-admin-account circle')].map(n=>n.getAttribute('r')) }));
               expect(header.tabs && header.dots.length===3 && header.dots.every(r=>r==='1.7'), t.label+': approved Calendar header icons');
-              if (t.label === 'review-open') {
-                const finish = await page.locator('.kcard-done-btn').evaluate(b => ({ disabled:b.disabled, opacity:getComputedStyle(b).opacity, nowrap:getComputedStyle(b).whiteSpace, fits:b.scrollWidth<=b.clientWidth }));
-                expect(finish.disabled && Number(finish.opacity)===.55 && finish.nowrap==='nowrap' && finish.fits,'Pending Finish uses the shared disabled appearance and fits on one line');
-                expect(await page.getByRole('button',{name:'Hide card',exact:true}).textContent()==='Hide card','Native queue-hide action has a visible label distinct from Collapse');
-                const actionRows = await page.locator('.cal-review-tweak-actions').evaluateAll(rows => rows.map(row => [...row.children].map(b=>b.getBoundingClientRect().top)));
-                expect(actionRows.length===3 && actionRows.every(tops=>tops.length===3 && Math.max(...tops)-Math.min(...tops)<1),'Review: three secondary actions stay on one row per part');
-                expect(await page.locator('.kcard-actions .kcard-expand-btn:visible').count()===0,'Review: no floating disclosure under card');
-                expect(await page.locator('.kcard-dot:visible').count()===0,'Review: no trailing workspace separator');
-                await page.getByRole('button',{name:'Collapse card',exact:true}).click();
-                expect(await page.locator('.kasper-review-body').count()===0,'Moved disclosure invokes native collapse once');
-                await page.getByRole('button',{name:'Expand card',exact:true}).click();
-                expect(await page.locator('.cal-review-panel').count()===3,'Moved disclosure invokes native expand once');
-              }
-              if (t.label==='review-finish-ready') {
-                const ready=await page.locator('.kcard-done-btn').evaluate(b=>({disabled:b.disabled,opacity:getComputedStyle(b).opacity,color:getComputedStyle(b).color,background:getComputedStyle(b).backgroundColor,nowrap:getComputedStyle(b).whiteSpace,fits:b.scrollWidth<=b.clientWidth}));
-                expect(!ready.disabled && Number(ready.opacity)===1 && ready.color!==ready.background,'Finish reviewing is enabled and visually actionable after every decision');
-                expect(ready.nowrap==='nowrap' && ready.fits,'Enabled Finish fits on one line');
+              // REVIEW_PAGE: since 2026-12-15 the review page is permanent on Kasper's tab, so every state that puts cards in
+              // the queue shows it (one card on stage, its own Finish reviewing), never the old list and its buttons.
+              if (['review-open','review-finish-ready','review-note','review-queue','review-single'].includes(t.label)) {
+                const rp = await page.evaluate(() => { const h=document.getElementById('svReviewStage'); const r=h&&h.shadowRoot; const vis=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'; return { stage: !!(h&&!h.hidden&&vis(h)), parts: r ? r.querySelectorAll('#stepper > *, .pn').length : 0, finish: !!(r && [...r.querySelectorAll('button')].some(b=>/Finish reviewing/.test(b.textContent))), old: [...document.querySelectorAll('.kcard, .kcard-done-btn, .cal-review-textarea')].some(vis) }; });
+                expect(rp.stage && rp.parts > 0, t.label+': the review page shows the card ('+JSON.stringify(rp)+')');
+                expect(rp.finish, t.label+': the review page has its Finish reviewing button');
+                expect(!rp.old, t.label+': the old review list and its buttons are not on screen');
               }
               if (t.label==='credentials' || t.label==='credentials-masked') {
                 expect(await page.locator('.cc-secret code').textContent()===(t.label==='credentials'?'No password saved':'••••••'),'Credentials: absent and hidden values have clear, distinct labels');
@@ -802,8 +796,9 @@ async function runMain() {
             if (!before && !desktop && ['review-open','messages'].includes(t.label)) {
               await page.setViewportSize({width:1280,height:844}); await page.waitForTimeout(100);
               if (t.label==='review-open') {
-                expect(await page.locator('.kcard > .kcard-close-btn').count()===1 && await page.locator('.pocket-admin-close-label').count()===0,'Desktop restores the original queue-hide position and icon');
-                expect(await page.locator('.kcard-close-btn').getAttribute('aria-label')==='Close card','Desktop restores the native close label');
+                // The review page (permanent since 2026-12-15) has its own Close card at the top right of the card on desktop.
+                const dk = await page.evaluate(() => { const r=document.getElementById('svReviewStage')?.shadowRoot; return { close: !!(r && [...r.querySelectorAll('button')].some(b=>/^\s*Close card\s*$/.test(b.textContent))), phoneLabel: document.querySelectorAll('.pocket-admin-close-label').length }; });
+                expect(dk.close && dk.phoneLabel===0,'Desktop: the review page shows its own Close card and no phone close label ('+JSON.stringify(dk)+')');
               } else {
                 expect(await page.locator('.kasper-replies-showall').textContent()==='Show only new' && await page.locator('.kasper-replies-showall').getAttribute('role')===null,'Desktop restores the original message-filter text and semantics');
                 expect(await page.locator('.kasper-replies-thread .cal-review-comment').count()===3,'Desktop resize retains the selected message filter');
