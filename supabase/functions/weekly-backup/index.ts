@@ -147,38 +147,56 @@ Deno.serve(async (req) => {
   const dbUrl = clean(Deno.env.get("SUPABASE_DB_URL"));
   if (!hmacKey || !root || !dbUrl) return json({ ok: false, error: "not_configured" }, 500);
 
-  const sql = postgres(dbUrl, { max: 1, prepare: false });
-  try {
-    const body = await req.json().catch(() => ({}));
-    const tok = await googleToken();
-    let st = body?.state as State | undefined;
-    if (!st || !st.folder) {
-      const run = "syncview-weekly-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-      st = { run, folder: await folderFor(tok, root, run), t: 0, block: -1, blocks: 0, part: 0, parts: [], counts: {} };
+  const body = await req.json().catch(() => ({}));
+  const run = async () => {
+    const sql = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      const tok = await googleToken();
+      let st = body?.state as State | undefined;
+      if (!st || !st.folder) {
+        const name = "syncview-weekly-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+        st = { run: name, folder: await folderFor(tok, root, name), t: 0, block: -1, blocks: 0, part: 0, parts: [], counts: {} };
+      }
+      const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const { done, rows } = await step(sql, st, hk, tok);
+      if (!done && body?.chain) {
+        // The next call answers at once (it works in the background), so this
+        // wait is short and no call stays alive for the whole chain.
+        // Supabase rate-limits a chain of calls that start each other
+        // ("Rate limit exceeded for trace ... Retry after N ms", seen 15 Dec
+        // after ~90 steps), so wait as told and try again.
+        for (let i = 0; ; i++) {
+          let status = 0, text = "";
+          try {
+            const r = await fetch(clean(Deno.env.get("SUPABASE_URL")) + "/functions/v1/weekly-backup", {
+              method: "POST",
+              headers: { "x-backup-key": key, "Content-Type": "application/json" },
+              body: JSON.stringify({ chain: true, state: st }),
+            });
+            status = r.status; text = await r.text();
+          } catch (e) { text = clean((e as Error).message); } // the runtime throws the rate limit
+          if (status === 202) break;
+          if (i >= 8) throw new Error("next_step_refused_" + status + ": " + text.slice(0, 200));
+          const ms = Number((text.match(/Retry after (\d+)ms/) || [])[1]) || 5000;
+          await new Promise((res) => setTimeout(res, ms + 500));
+        }
+      }
+      return { ok: true, done, rows_this_step: rows, parts: st.part, state: st };
+    } catch (e) {
+      console.error("weekly-backup failed", clean((e as Error).message).slice(0, 300));
+      return { ok: false, error: clean((e as Error).message).slice(0, 300) };
+    } finally {
+      await sql.end({ timeout: 5 }).catch(() => {});
     }
-    const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const { done, rows } = await step(sql, st, hk, tok);
-    // chain=true (what the Worker sends): this call starts the next one itself,
-    // so one Worker request runs the whole backup. A run that stops part way has
-    // no manifest.json in its folder.
-    if (!done && body?.chain) {
-      const next = fetch(clean(Deno.env.get("SUPABASE_URL")) + "/functions/v1/weekly-backup", {
-        method: "POST",
-        headers: { "x-backup-key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({ chain: true, state: st }),
-        // Hand off and let go: waiting for the child would keep every earlier
-        // call alive until the whole chain ends, and the first one is cut at
-        // its wall-clock limit (~7 minutes, measured 15 Dec). The child keeps
-        // running after we stop listening.
-        signal: AbortSignal.timeout(3000),
-      }).then((r) => r.text()).catch(() => "");
-      // deno-lint-ignore no-explicit-any
-      (globalThis as any).EdgeRuntime?.waitUntil?.(next);
-    }
-    return json({ ok: true, done, rows_this_step: rows, parts: st.part, state: st });
-  } catch (e) {
-    return json({ ok: false, error: clean((e as Error).message).slice(0, 300) }, 500);
-  } finally {
-    await sql.end({ timeout: 5 }).catch(() => {});
+  };
+  // chain=true (what the Worker sends): answer at once and work in the
+  // background, then start the next step. A run that stops part way has no
+  // manifest.json in its folder. Without chain: one step, answered with state.
+  if (body?.chain) {
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime.waitUntil(run());
+    return json({ ok: true, started: true }, 202);
   }
+  const out = await run();
+  return json(out, out.ok ? 200 : 500);
 });

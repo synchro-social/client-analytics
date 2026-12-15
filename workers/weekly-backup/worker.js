@@ -7,7 +7,7 @@ async function run(env) {
   const r = await fetch(URL_, { method: "POST", headers: { "x-backup-key": env.WEEKLY_BACKUP_KEY, "Content-Type": "application/json" }, body: "{\"chain\":true}" });
   const body = await r.text();
   console.log("weekly-backup", r.status, body.slice(0, 500));
-  if (!r.ok) throw new Error("weekly-backup failed: " + r.status);
+  if (!r.ok) throw new Error("weekly-backup failed: " + r.status); // 202 = started
   return body;
 }
 
