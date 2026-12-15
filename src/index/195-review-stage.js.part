@@ -251,10 +251,13 @@ svg{display:block;flex-shrink:0}
 .app.skel .mbox,.app.skel #flash{visibility:hidden}
 .skm{--aw:9;--ah:16;position:absolute;inset:0;margin:auto;height:auto;width:min(100cqw,calc(100cqh * var(--aw) / var(--ah)));aspect-ratio:var(--aw)/var(--ah);border-radius:12px}
 .skm.land{--aw:16;--ah:9}
+/* The line under the buttons that says what Approve does: its real words, unseen, so the box is the width and the lines the real one has. */
+.app.skel .ap-note.sk-note{position:relative;color:transparent;user-select:none}
+.app.skel .ap-note.sk-note>.sk-b{position:absolute;left:2px;right:2px;top:5px;bottom:2px;height:auto}
 .chipp.skc{pointer-events:none}
 .chipp.skc .cx{display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}
 .stp.skp{pointer-events:none;width:86px}
-#stepper li:nth-child(3) .stp.skp{width:113px}#stepper li:nth-child(5) .stp.skp{width:99px}
+#stepper li:nth-child(3) .stp.skp{width:86px}#stepper li:nth-child(5) .stp.skp{width:99px}
 .stp.skp .sd{background:var(--fill)}
 .sk-bub{display:flex;gap:8px;align-items:flex-end}
 .sk-bub .sk-b{border-radius:14px}
@@ -591,7 +594,7 @@ svg{display:block;flex-shrink:0}
 .stepper::-webkit-scrollbar{display:none}
 .stepper .ln{width:12px;flex-shrink:0}
 .stp{padding:0 11px 0 8px;font-size:.76rem;flex-shrink:0}
-.stp.skp{width:80px}#stepper li:nth-child(3) .stp.skp{width:106px}#stepper li:nth-child(5) .stp.skp{width:93px}
+.stp.skp{width:80px}#stepper li:nth-child(3) .stp.skp{width:80px}#stepper li:nth-child(5) .stp.skp{width:93px}
 .stp .sm{display:none}
 .view{flex:none;height:min(46vh,420px)}
 .sd-news small{display:none}
@@ -2491,7 +2494,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const app = _rsQ('rsApp');
         app.setAttribute('aria-busy', 'true');
         if (!_rsQ('skSay')) app.insertAdjacentHTML('afterbegin', '<span id="skSay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Loading your posts</span>');
-        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + B('192px', '42px', '11px') + B('150px', '42px', '11px') + '</div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
+        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + B('192px', '42px', '11px') + B('150px', '42px', '11px') + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
         _rsQ('chat').innerHTML = '<div class="ch-head"><span class="avs">' + B('28px', '28px', '50%') + '</span><span class="who">' + B('90px', '12px') + B('150px', '9px', '', ';margin-top:6px') + '</span></div>'
             + '<div class="ch-scroll" id="tscroll" style="justify-content:flex-end">' + '<div class="sk-bub">' + B('26px', '26px', '50%') + B('62%', '58px') + '</div><div class="sk-bub" style="justify-content:flex-end">' + B('48%', '40px') + '</div></div>'
             + '<div class="ch-foot">' + B('100%', '46px', '14px') + '</div>';
@@ -3058,7 +3061,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     /* Whether the caption (or YouTube title) on stage can be edited here. A version that is not the one on the card is
        shown, not edited here: its caption is its own (688). Nor is the one on the card when it has its own caption: Edit
-       writes the card's caption, which that caption hides (Codex on #2590). */
+       writes the card's caption, which that caption hides (Codex on PR 2590). */
     function _rsCanEdit(m, k) {
         const S = R.S, x = m && m.parts.find(p => p.key === k);
         if (!x || _rsKind(k) !== 'text' || S.editing === k) return false;
@@ -3078,7 +3081,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const editing = S.editing === k, yt = k === 'title';
         const vw = k === 'caption' ? _rsShown(m)._vw : null;
         // A version that is not the one on the card is shown, not edited here: its caption is its own (688). Nor is the
-        // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on #2590).
+        // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on PR 2590).
         /* Edit the caption sits in the button row under the box, after Ask for a change (Sidney, 2026-12-09: a client
            could not find it inside the box). _rsActions draws it; the card keeps no edit button. */
         const head = '<div class="tc-h"></div>';
@@ -3995,7 +3998,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S, pm = _rsCur(), px = pm && pm.parts.find(p => p.key === key);
         S.note.part = key; S.note.where = 'chat'; S.note.aat = false; S.note.pick = false;
         S.note.was = px ? px.st : '';
-        // A thumbnail or caption change on a version tab is about the version on screen as the box opens, too (Codex on #2590).
+        // A thumbnail or caption change on a version tab is about the version on screen as the box opens, too (Codex on PR 2590).
         S.note.trialLetter = key === 'video' || ((key === 'graphic' || key === 'caption') && svTrialReviewPartView(pm, R.mode)) ? svTrialReviewLetter(pm, R.mode) : '';
         S.note.trialPart = '';
     }

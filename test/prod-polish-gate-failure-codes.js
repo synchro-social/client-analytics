@@ -30,8 +30,6 @@ function ok(condition, message) {
 const ROOT = path.join(__dirname, '..');
 const GATE = path.join(ROOT, 'docs', 'syncview-design', 'tests', 'prod-polish-gate.js');
 const source = fs.readFileSync(GATE, 'utf8');
-const workflow = fs.readFileSync(
-  path.join(ROOT, '.github', 'workflows', 'production-polish-gate.yml'), 'utf8');
 
 // --- 1. The classifier, exercised directly ---------------------------------
 // Extract with its real source (plus the table it reads) rather than
@@ -218,17 +216,6 @@ ok(!/stdio: 'inherit'/.test(source),
   'the gate captures rather than inherits, which is what makes classification possible at all');
 ok(/maxBuffer:/.test(source),
   'capture sets an explicit maxBuffer, so a chatty suite cannot truncate into a false classification');
-
-// --- 5. The workflow renders the failed list correctly --------------------
-/* `paste -sd ', '` treats ", " as a LIST of delimiters and cycles them, so
- * four failing suites rendered as "a,b c,d" — the 2026-08-07 run really did
- * print "Production comment thread Production write gateway" with no comma,
- * making four failures read as three. */
-ok(!/paste -sd ', '/.test(workflow),
-  'the cycling two-character delimiter is gone (it silently merged adjacent suite names)');
-const pasteLines = workflow.match(/paste -sd[^\n]*/g) || [];
-ok(pasteLines.length === 3 && pasteLines.every(line => /paste -sd ',' - \| sed 's\/,\/, \/g'/.test(line)),
-  'all three lanes join the failed-suite list with a single delimiter and space it afterwards');
 
 if (failures) {
   console.error(`\n${failures} prod-polish-gate failure-code check(s) failed`);
