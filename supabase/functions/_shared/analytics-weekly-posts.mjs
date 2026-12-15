@@ -185,7 +185,7 @@ export function countPosted(cards, weekOf, cycle) {
 // followers: { this: { pf: n }, last: { pf: n } } from the snapshot (ok rows only).
 // posted: countPosted(...) or null (no Posts line).
 // -> the client text, or null when no platform could be read (nothing true to say).
-export function buildMessage({ firstName, weekOf, platforms, followers, posted = null }) {
+export function buildMessage({ firstName, weekOf, platforms, followers, posted = /** @type {any} */ (null) }) {
   const ok = PLATFORMS.filter((p) => platforms[p]?.status === "ok");
   if (!ok.length) return null;
   // The 7 days counted, UTC: the previous Monday through the Sunday just ended (windowOf is [Mon 00:00, next Mon 00:00)).
