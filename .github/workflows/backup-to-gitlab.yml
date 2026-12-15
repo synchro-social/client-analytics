@@ -33,8 +33,8 @@ jobs:
           if [ -z "$GITLAB_BACKUP_SSH_KEY" ]; then echo "GITLAB_BACKUP_SSH_KEY secret is missing"; exit 1; fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$GITLAB_BACKUP_SSH_KEY" | tr -d '\r' > ~/.ssh/gitlab_backup && chmod 600 ~/.ssh/gitlab_backup
-          if ! fp=$(ssh-keygen -l -f ~/.ssh/gitlab_backup 2>&1); then echo "::error::The GITLAB_BACKUP_SSH_KEY secret is not a valid private key: $fp"; exit 1; fi
-          echo "::notice::Backup key fingerprint: $fp"
+          if ! fp=$(ssh-keygen -y -f ~/.ssh/gitlab_backup 2>&1); then echo "::error::The GITLAB_BACKUP_SSH_KEY secret is not a valid private key: $fp"; exit 1; fi
+          echo "::notice::Backup key public half: $fp"
           echo "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf" > ~/.ssh/known_hosts
           GIT_SSH_COMMAND="ssh -i ~/.ssh/gitlab_backup -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
             git push --force "git@gitlab.com:synchro-social/client-analytics.git" HEAD:refs/heads/backup-main 2> push.err || { while read -r l; do echo "::error::$l"; done < push.err; exit 1; }
