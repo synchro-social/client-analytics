@@ -33,6 +33,7 @@ const PING = 'migrations/2026-10-09-github-workflow-dispatch-ping.sql';
 const SKIPPED = Object.freeze({
   'monitoring-deadman.yml': 'the dead-man\'s switch already runs every 15 minutes on the database timer (monitoring-watchdog-tick); this host stays on GitHub\'s own schedule as the independent second observer',
   'monitoring-crosscheck.yml': 'same as monitoring-deadman.yml: the independent second observer must not depend on the timer it observes',
+  'calendar-unit-tests.yml': 'its nightly deep run is the pull request check with the slow browser walks added (OPEN_REPAIRS 799); it writes nothing live, so it stays on GitHub\'s own schedule and a late night only delays a report',
 });
 
 let failures = 0;
