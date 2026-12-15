@@ -4,6 +4,8 @@ Session Pitstop, 2026-10-19. The owner asked: "do we even need those checks? whi
 This is the audit and what changed. Companion docs: `docs/ops/CI_SPEED.md` (how the jobs were split and
 seated), `docs/ops/CI_GATE_AUDIT.md` (why main and pull requests trigger the way they do).
 
+> **15 Dec 2026 (OPEN_REPAIRS 797): the seats and the `ready-to-merge` label are gone.** Every job starts at once, a pull request runs its browser jobs on every push, `entry-links-boot` has five parts, the review phones run as two legs, and a failed lane command gets one more try. The text below is the October audit and still describes what each check protects.
+
 ## What was slow
 
 Two small pull requests (#2238, #2241) waited over four hours for the Calendar unit tests. The cause was one job

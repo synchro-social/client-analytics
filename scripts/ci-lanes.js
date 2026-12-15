@@ -20,6 +20,8 @@
  *   - each command's output is printed as one collapsed group when it finishes (so
  *     the log of a failed one is whole), with a heartbeat while it runs;
  *   - the end of the log is a table of every command with its time and result;
+ *   - a command that fails is tried once more (--retries=0 turns that off); it passes
+ *     only if the second try passes, and the log names every command that needed it;
  *   - a cancelled job stops its children;
  *   - the end of the log names the runner's headroom while the commands ran: the
  *     lowest available memory, the peak use of /dev/shm and the peak load against
@@ -110,7 +112,7 @@ async function runLanes(items, opts) {
       const start = Date.now();
       running.set(item.name, start);
       const chunks = [];
-      const code = await new Promise(resolve => {
+      const once = () => new Promise(resolve => {
         const child = spawn('bash', ['-c', item.cmd], { env: Object.assign({}, process.env, { TMPDIR: tmp }), stdio: ['ignore', 'pipe', 'pipe'] });
         children.add(child);
         child.stdout.on('data', d => chunks.push(d));
@@ -118,15 +120,30 @@ async function runLanes(items, opts) {
         child.on('error', e => { chunks.push(Buffer.from(String(e) + '\n')); resolve(127); });
         child.on('close', (c, sig) => { children.delete(child); resolve(c === null ? (sig ? 128 : 1) : c); });
       });
+      let code = await once();
+      let tries = 1;
+      let firstCode = 0;
+      // A second try (owner, 2026-12-15, OPEN_REPAIRS 797): a command that fails is run once
+      // more, by itself in its lane. It passes only if the second try passes, and the log and
+      // the table say it needed two tries, so a suite that fails at random stays visible.
+      while (code !== 0 && tries <= (opts.retries || 0) && !stopping) {
+        firstCode = code;
+        chunks.push(Buffer.from('\n--- try ' + tries + ' exited with code ' + code + '; trying once more ---\n'));
+        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.mkdirSync(tmp, { recursive: true });
+        tries++;
+        code = await once();
+      }
       running.delete(item.name);
       const sec = (Date.now() - start) / 1000;
-      const r = { name: item.name, cmd: item.cmd, code, sec, lane };
+      const r = { name: item.name, cmd: item.cmd, code, sec, lane, tries, firstCode };
       results[idx] = r;
-      log('::group::' + (code === 0 ? 'PASS ' : 'FAIL ') + item.name + ' (' + fmt(sec) + ', lane ' + lane + ')');
+      log('::group::' + (code === 0 ? 'PASS ' : 'FAIL ') + item.name + ' (' + fmt(sec) + ', lane ' + lane + (tries > 1 ? ', ' + tries + ' tries' : '') + ')');
       log('$ ' + item.cmd);
       log(Buffer.concat(chunks).toString('utf8').replace(/\s+$/, ''));
       log('::endgroup::');
-      if (code !== 0) log('::error title=' + item.name.replace(/[,:\r\n]/g, ' ') + '::exited with code ' + code);
+      if (code !== 0) log('::error title=' + item.name.replace(/[,:\r\n]/g, ' ') + '::exited with code ' + code + (tries > 1 ? ' on both tries' : ''));
+      else if (tries > 1) log('::warning title=' + item.name.replace(/[,:\r\n]/g, ' ') + '::passed only on its second try (first try exited with code ' + firstCode + ')');
     }
   }
 
@@ -140,11 +157,11 @@ async function runLanes(items, opts) {
   const serial = done.reduce((a, r) => a + r.sec, 0);
   const table = [
     '| Result | Time | Lane | Check |', '|---|---|---|---|',
-    ...done.map(r => '| ' + (r.code === 0 ? 'pass' : 'FAIL (' + r.code + ')') + ' | ' + fmt(r.sec) + ' | ' + r.lane + ' | ' + r.name.replace(/\|/g, '/') + ' |'),
+    ...done.map(r => '| ' + (r.code === 0 ? (r.tries > 1 ? 'pass on try 2' : 'pass') : 'FAIL (' + r.code + ')') + ' | ' + fmt(r.sec) + ' | ' + r.lane + ' | ' + r.name.replace(/\|/g, '/') + ' |'),
   ];
   log('');
   log(done.length + ' of ' + items.length + ' commands ran in ' + fmt(wall) + ' on ' + lanes + ' lanes (' + fmt(serial) + ' if run one after another); ' + failed.length + ' failed');
-  for (const r of done) log((r.code === 0 ? '  pass ' : '  FAIL ') + fmt(r.sec).padStart(9) + '  ' + r.name);
+  for (const r of done) log((r.code === 0 ? '  pass ' : '  FAIL ') + fmt(r.sec).padStart(9) + '  ' + r.name + (r.code === 0 && r.tries > 1 ? '  (second try)' : ''));
   log(resourceLine(resources));
   if (stopping) log('stopped early by a signal: ' + (items.length - done.length) + ' command(s) never started');
   if (opts.summaryFile) {
@@ -162,6 +179,9 @@ if (require.main === module) {
   if (!(lanes >= 1 && lanes <= 8)) throw new Error('--lanes must be 1 to 8');
   const items = parseLines(fs.readFileSync(0, 'utf8'));
   if (!items.length) throw new Error('no commands on stdin');
-  runLanes(items, { lanes, title: get('title') || 'Checks', summaryFile: process.env.GITHUB_STEP_SUMMARY })
+  // One more try for a failed command unless --retries=0 says otherwise.
+  const retries = get('retries') === null ? 1 : Number(get('retries'));
+  if (!(retries >= 0 && retries <= 1)) throw new Error('--retries must be 0 or 1');
+  runLanes(items, { lanes, retries, title: get('title') || 'Checks', summaryFile: process.env.GITHUB_STEP_SUMMARY })
     .then(r => process.exit(r.failed.length || r.stopped ? 1 : 0), e => { console.error(e); process.exit(2); });
 }
