@@ -67,33 +67,75 @@ async function upload(tok: string, folder: string, name: string, mime: string, d
   return body;
 }
 
-// One JSON line per row, with a header line before each table:
-// {"table":"x","columns":[...]} then {"row":{...}} ... Restore reads it back in order.
-async function exportAll(sql: postgres.Sql) {
-  const tables = await sql<{ name: string }[]>`
-    select table_name as name from information_schema.tables
-    where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name`;
-  const gz = new CompressionStream("gzip");
-  const writer = gz.writable.getWriter();
-  const out = new Response(gz.readable).arrayBuffer();
-  const enc = new TextEncoder();
-  const counts: Record<string, number> = {};
-  await sql.begin("isolation level repeatable read read only", async (tx) => {
-    for (const { name } of tables) {
-      await writer.write(enc.encode(JSON.stringify({ table: name }) + "\n"));
-      let n = 0;
-      const cursor = tx`select to_jsonb(t) as r from public.${tx(name)} t`.cursor(500);
-      for await (const rows of cursor) {
-        let chunk = "";
-        for (const row of rows) chunk += JSON.stringify({ row: row.r }) + "\n";
-        await writer.write(enc.encode(chunk));
-        n += rows.length;
-      }
-      counts[name] = n;
-    }
+// The database is ~1 GB of JSON, far more than one Edge Function call can hold
+// (256 MB memory, 2 s CPU). So the backup runs in steps: each call exports up to
+// PART_BYTES of rows (one table at a time, 256 KB of table pages per read), gzips that slice,
+// signs it and uploads it as one part into a dated folder, then returns where
+// it stopped. The Worker calls again with that state until done=true; the last
+// call writes manifest.json (every part's size, SHA-256, HMAC, and rows per
+// table). Lines: {"table":"x"} starts a table, {"row":{...}} is one row.
+// Not one transactional snapshot: tables are read minutes apart.
+const PART_BYTES = 8 * 1024 * 1024;
+const BLOCKS = 32; // 256 KB of table pages per read (big TOASTed rows blow up 256)
+
+type Part = { name: string; bytes: number; sha256: string; hmac_sha256: string };
+type State = { run: string; folder: string; t: number; block: number; blocks: number; part: number; parts: Part[]; counts: Record<string, number> };
+
+async function gzip(text: string) {
+  const s = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+async function folderFor(tok: string, parent: string, name: string) {
+  const r = await fetch("https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+    body: JSON.stringify({ name, parents: [parent], mimeType: "application/vnd.google-apps.folder" }),
   });
-  await writer.close();
-  return { bytes: new Uint8Array(await out), counts };
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("drive_folder_failed_" + r.status + ": " + clean(body?.error?.message));
+  return String(body.id);
+}
+
+async function step(sql: postgres.Sql, st: State, hk: CryptoKey, tok: string) {
+  const tables = (await sql<{ name: string }[]>`
+    select table_name as name from information_schema.tables
+    where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name`).map((r) => r.name);
+  let buf = "", rows = 0;
+  while (st.t < tables.length && buf.length < PART_BYTES) {
+    const name = tables[st.t];
+    if (st.block < 0) {
+      buf += JSON.stringify({ table: name }) + "\n";
+      st.block = 0;
+      st.blocks = Number((await sql`select pg_relation_size(${"public." + JSON.stringify(name)}::regclass) / 8192 as n`)[0].n);
+    }
+    // A block range read: no sort, no index, touches only these pages.
+    const from = `(${st.block},0)`, to = st.block + BLOCKS >= st.blocks ? "(4294967295,0)" : `(${st.block + BLOCKS},0)`; // last range is open-ended
+    const page = await sql<{ j: string }[]>`
+      select to_jsonb(t)::text as j from public.${sql(name)} t
+      where ctid >= ${from}::tid and ctid < ${to}::tid`;
+    for (const r of page) buf += '{"row":' + r.j + "}\n";
+    rows += page.length;
+    st.counts[name] = (st.counts[name] || 0) + page.length;
+    st.block += BLOCKS;
+    if (st.block >= st.blocks) { st.t++; st.block = -1; }
+  }
+  if (buf) {
+    const bytes = await gzip(buf);
+    const name = `part-${String(st.part).padStart(4, "0")}.jsonl.gz`;
+    const mac = hex(new Uint8Array(await crypto.subtle.sign("HMAC", hk, bytes)));
+    const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+    await upload(tok, st.folder, name, "application/gzip", bytes);
+    st.parts.push({ name, bytes: bytes.length, sha256: sha, hmac_sha256: mac });
+    st.part++;
+  }
+  const done = st.t >= tables.length;
+  if (done) {
+    const manifest = { run: st.run, created_at: new Date().toISOString(), tables: st.counts, parts: st.parts,
+      note: "Each part is signed on its own: HMAC-SHA256 of the .gz bytes with WEEKLY_BACKUP_HMAC_KEY." };
+    await upload(tok, st.folder, "manifest.json", "application/json", new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
+  }
+  return { done, rows };
 }
 
 Deno.serve(async (req) => {
@@ -101,24 +143,34 @@ Deno.serve(async (req) => {
   const key = clean(Deno.env.get("WEEKLY_BACKUP_KEY"));
   if (!key || !sameText(clean(req.headers.get("x-backup-key")), key)) return json({ ok: false, error: "unauthorized" }, 401);
   const hmacKey = clean(Deno.env.get("WEEKLY_BACKUP_HMAC_KEY"));
-  const folder = clean(Deno.env.get("WEEKLY_BACKUP_DRIVE_FOLDER_ID"));
+  const root = clean(Deno.env.get("WEEKLY_BACKUP_DRIVE_FOLDER_ID"));
   const dbUrl = clean(Deno.env.get("SUPABASE_DB_URL"));
-  if (!hmacKey || !folder || !dbUrl) return json({ ok: false, error: "not_configured" }, 500);
+  if (!hmacKey || !root || !dbUrl) return json({ ok: false, error: "not_configured" }, 500);
 
   const sql = postgres(dbUrl, { max: 1, prepare: false });
   try {
-    const started = Date.now();
-    const { bytes, counts } = await exportAll(sql);
-    const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const mac = hex(new Uint8Array(await crypto.subtle.sign("HMAC", hk, bytes)));
-    const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const name = `syncview-weekly-${stamp}.jsonl.gz`;
-    const manifest = { file: name, bytes: bytes.length, sha256: sha, hmac_sha256: mac, tables: counts, created_at: new Date().toISOString() };
+    const body = await req.json().catch(() => ({}));
     const tok = await googleToken();
-    const file = await upload(tok, folder, name, "application/gzip", bytes);
-    await upload(tok, folder, name + ".manifest.json", "application/json", new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
-    return json({ ok: true, file: name, drive_id: file.id, bytes: bytes.length, sha256: sha, tables: Object.keys(counts).length, rows: Object.values(counts).reduce((a, b) => a + b, 0), ms: Date.now() - started });
+    let st = body?.state as State | undefined;
+    if (!st || !st.folder) {
+      const run = "syncview-weekly-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      st = { run, folder: await folderFor(tok, root, run), t: 0, block: -1, blocks: 0, part: 0, parts: [], counts: {} };
+    }
+    const hk = await crypto.subtle.importKey("raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const { done, rows } = await step(sql, st, hk, tok);
+    // chain=true (what the Worker sends): this call starts the next one itself,
+    // so one Worker request runs the whole backup. A run that stops part way has
+    // no manifest.json in its folder.
+    if (!done && body?.chain) {
+      const next = fetch(clean(Deno.env.get("SUPABASE_URL")) + "/functions/v1/weekly-backup", {
+        method: "POST",
+        headers: { "x-backup-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ chain: true, state: st }),
+      }).then((r) => r.text()).catch(() => "");
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(next);
+    }
+    return json({ ok: true, done, rows_this_step: rows, parts: st.part, state: st });
   } catch (e) {
     return json({ ok: false, error: clean((e as Error).message).slice(0, 300) }, 500);
   } finally {
