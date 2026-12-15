@@ -10067,7 +10067,9 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     html.sv-kpage #headerNav .header-nav-sep { display: block; width: auto; height: 1px; margin: 8px 8px; background: var(--border); }
     html.sv-kpage #headerNav > .header-nav-btn, html.sv-kpage #headerNav.is-compact > .header-nav-btn:not(.active) { justify-content: flex-start; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: .84rem; }
     html.sv-kpage #headerNav > .header-nav-btn:hover { background: var(--surface-subtle); color: var(--text-primary); }
-    html.sv-kpage #headerNav > .header-nav-btn.active, html:not([data-boot-nav]).sv-kpage #headerNav.pill-ready > .header-nav-btn.active { background: var(--surface-subtle); border-color: var(--border); color: var(--text-primary); }
+    /* Lit: the active tab once the page has routed; before that (html[data-boot-nav]) the markup's default active tab is
+       not the page's, so the boot target is lit instead, as the header row does (010). */
+    html.sv-kpage:not([data-boot-nav]) #headerNav > .header-nav-btn.active, html.sv-kpage[data-boot-nav="kasper"] #headerNav > #navKasper { background: var(--surface-subtle); border-color: var(--border); color: var(--text-primary); }
     html.sv-kpage body > header.header .header-actions { justify-content: flex-start; gap: 8px; padding: 12px 4px 0; border-top: 1px solid var(--border); }
     html.sv-kpage body > header.header .staff-account-popover { top: auto; bottom: calc(100% + 10px); right: auto; left: 0; transform-origin: bottom left; }
     /* THE REVIEW SESSION'S FIRST FRAME (html.sv-kboot, 030 #svKCurtain): the page's own frame, standing still, drawn from
