@@ -196,7 +196,15 @@ function ok(cond, msg) {
     ok(r.result.sent && r.n8n.length === 1 && r.n8n[0] === 'POST /webhook/calendar-upsert-post' && r.ef === 0,
       'a repair already pinned webhook still replays to its pinned writer (the only n8n call left, until the on-load migration moves it)');
 
-    // 6. A flag that fails, is malformed or is absent HOLDS the save. Nothing goes anywhere.
+    // 5b. A failed read does not refuse a save for a client the page heard listed a moment ago (owner, 9 Dec 2026):
+    // after two failed fresh reads the last good answer is used.
+    state.flag = 'http500';
+    r = await window_('remembered', () => save('a', 'card-8b'));
+    ok(r.result.sent && r.reads === 2,
+      'a failed flag read falls back to the recent good answer after two fresh reads (' + r.reads + ' reads, sent ' + r.result.sent + ')');
+    // 6. With no recent good answer (the page clock moves past the ten minutes it is kept), a flag that fails, is
+    // malformed or is absent HOLDS the save. Nothing goes anywhere.
+    await page.evaluate(() => { const was = Date.now; Date.now = () => was() + 11 * 60 * 1000; });
     for (const mode of ['http500', 'malformed', 'absent']) {
       state.flag = mode;
       r = await window_(mode, () => save('a', 'card-9'));
@@ -250,7 +258,7 @@ function ok(cond, msg) {
       'the confirmation read uses only known PostgREST parameters: ' + JSON.stringify(state.verifyUrls));
     const src = fs.readFileSync(path.join(ROOT, 'src/index/120-calendar-flags-write-repair.js.part'), 'utf8');
     const guardSrc = src.slice(src.indexOf('function _calReadWriteFlagFresh'), src.indexOf('async function _calAssertFlagAllows'));
-    ok(guardSrc.length > 200 && /cache: 'no-store'/.test(guardSrc) && !/_t=|Date\.now\(\)/.test(guardSrc),
+    ok(guardSrc.length > 200 && /cache: 'no-store'/.test(guardSrc) && !/_t=|Date\.now\(\)/.test((guardSrc.match(/const url = [^\n]*/) || [''])[0]),
       'the guard source sets cache: no-store and builds no timestamp parameter');
 
     // 10. No Calendar n8n request at all outside the one pinned repair.

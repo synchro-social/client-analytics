@@ -46,7 +46,7 @@ mapped Calendar/Samples component. Missing or partial source coverage is explici
 client permissions, writers and lifecycle ownership remain unchanged. Contract,
 mixed-version behavior and proof limits: `docs/features/COMPONENT_FEEDBACK.md`.
 
-> Last verified: 2026-10-23 @ db3bf24 (GitHub commit 7065095; the history restarted on GitLab, and the snapshot db3bf24 of 13 Nov carries that commit's verified tree. Not re-verified on the restamp.) — a re-verification of this document's checkable
+> Last verified: 2026-12-15 @ c685a24 (Restamp only: the automated checks in test/truth-sync.js pass against this commit, the prose below was not re-read. Earlier stamp: 2026-10-23 @ db3bf24; GitHub commit 7065095; the history restarted on GitLab, and the snapshot db3bf24 of 13 Nov carries that commit's verified tree. Not re-verified on the restamp.) — a re-verification of this document's checkable
 > current-state claims against the app source (`src/index/` fragments after `npm run build:index`),
 > with the backend facts it leans on re-read from Supabase and n8n (read-only, see the other two
 > truth docs). **One claim had drifted and is corrected in place, marked `Corrected 2026-10-23`:**

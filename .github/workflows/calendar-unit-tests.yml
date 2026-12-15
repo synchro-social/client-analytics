@@ -75,6 +75,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # `labeled` so adding the ready-to-merge label starts the full run.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
@@ -95,6 +97,18 @@ jobs:
       browser: ${{ steps.files.outputs.browser }}
       phone: ${{ steps.files.outputs.phone }}
       review: ${{ steps.files.outputs.review }}
+      # Robot minutes (2026-12-15). On the synchro-social org the free 3,000
+      # minutes a month were gone in under two days, 91% of it this workflow:
+      # every push to a pull request started about 16 browser jobs. The browser
+      # jobs now run on a pull request only once it carries the label
+      # `ready-to-merge` (add it when the work is done; a later push re-runs them).
+      # A manual run still runs everything. A push to main runs only the unit and
+      # module jobs (owner's spend stop, 2026-12-15: the merge had its full run at
+      # the label, and paying for it again on every merge cost about a dollar or
+      # two each time). Run this workflow by hand on main for a full run. Until the label is on,
+      # `calendar-ci-result` is red with a message saying so, so an untested
+      # pull request never looks green.
+      full: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge')) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,7 +132,7 @@ jobs:
     # 2 and 4, and the other checks are split between them by measured time.
     # test/ci-shards-wired.js checks that nothing is dropped or run twice.
     needs: changes
-    if: needs.changes.outputs.phone == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-24.04
     # One of the fourteen pull-request runner seats (see the top of this file).
     concurrency:
@@ -376,7 +390,7 @@ jobs:
     # A suite runs even after an earlier one in its part failed, so one red run
     # names every broken suite.
     needs: changes
-    if: needs.changes.outputs.browser == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     # One of the fourteen pull-request runner seats (see the top of this file).
     concurrency:
@@ -388,7 +402,9 @@ jobs:
     # with nothing failing (#2579, and 12 to 14.5 minutes on other PRs that day).
     # The lasting fix is to move suites into a fourth part; until then this
     # limit is a safety net, not a test budget.
-    timeout-minutes: 25
+    # 40, not 25 (15 Dec 2026): part 3 had grown past 25 minutes on every run with nothing failing (all 85 of its
+    # suites passed, then the job was cancelled), and the fourth part is still to be made.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -492,6 +508,8 @@ jobs:
           Hub page gate: staff-only, signed-out and non-admin visitors see nothing (mocked)|node test/hub-page-gate-browser.js
           Ads Hub page: Insights, Dashboard, Analysis and Ads read the local answers (mocked)|node test/ads-hub-page-browser.js
           Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
+          Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
+          Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
           Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
           Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
@@ -587,7 +605,7 @@ jobs:
     # run names every broken guard. test/browser-guards-wired.js (unit job)
     # fails when a browser test is added that no workflow runs.
     needs: changes
-    if: needs.changes.outputs.browser == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     # One of the fourteen pull-request runner seats (see the top of this file).
     concurrency:
@@ -713,6 +731,22 @@ jobs:
           Public start-here page at /start (loads clean, both tutorial players play, client and videographer views)|node test/start-page-browser.js
           Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
           Today, Open card carries the card in the address|node docs/syncview-design/tests/today-open-card-address-browser.js
+          Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
+          Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
+          Today upload dates: sort order and colours|node docs/syncview-design/tests/today-upload-dates-browser.js
+          Today captions: tweaks needed shows, approved does not|node docs/syncview-design/tests/today-caption-tweaks-browser.js
+          Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
+          Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
+          Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
+          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
+          Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
+          Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
+          Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
+          Production comment thread|node docs/syncview-design/tests/prod-comments-browser.js
+          Archived cards restore|node docs/syncview-design/tests/archived-restore-browser.js
+          Calendar Frame folder button|node docs/syncview-design/tests/calendar-frame-folder-button-browser.js
+          Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
+          Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
           Workload, signed out shows no board|node docs/syncview-design/tests/workload-signed-out-browser.js
           Calm Workload view behind its switch (one click to details, saves once)|node docs/syncview-design/tests/workload-calm-browser.js
           Calm Workload switch off leaves the old Workload byte-identical|node docs/syncview-design/tests/workload-calm-off-browser.js
@@ -746,7 +780,7 @@ jobs:
     # seat 2 (browser-guards part 2 is the shorter part), so guards seat 1 is not
     # loaded with 24 minutes per pull request any more.
     needs: changes
-    if: needs.changes.outputs.review == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.review == 'true'
     runs-on: ubuntu-24.04
     concurrency:
       group: ${{ github.event_name == 'pull_request' && 'pr-runner-seat-guards-2' || format('calendar-unit-tests-{0}-review-stage-phones-{1}', github.run_id, strategy.job-index) }}
@@ -778,7 +812,7 @@ jobs:
 
   repair-checkpoint:
     needs: changes
-    if: needs.changes.outputs.browser == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     # Share a guards seat: this adds coverage without taking another production runner.
     concurrency:
@@ -949,7 +983,7 @@ jobs:
     # Part 1 checks the split build as it would ship, part 2 with everyone on
     # the parts; they ran one after the other in one 13-minute job.
     needs: changes
-    if: needs.changes.outputs.browser == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     # One of the fourteen pull-request runner seats (see the top of this file).
     concurrency:
@@ -1025,7 +1059,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17.11
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -1086,7 +1120,7 @@ jobs:
     # eight engine and width legs run after merge, on every push to main
     # (review-gauntlet-three below).
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.review == 'true'
+    if: needs.changes.outputs.full == 'true' && github.event_name == 'pull_request' && needs.changes.outputs.review == 'true'
     runs-on: ubuntu-24.04
     # Guards seat 1 holds browser-guards part 1 (about 9 min) and repair-checkpoint
     # (about 2 min); this adds about 6 to 7 min on a review pull request only.
@@ -1123,7 +1157,7 @@ jobs:
     # every push to main (and manual runs); a pull request runs review-gauntlet-pr.
     # Main has no seats, so three legs run at a time (about 50 min, not 2 h 20).
     needs: changes
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -1175,10 +1209,16 @@ jobs:
       - name: Every job passed, or was not needed by this change
         env:
           RESULTS: ${{ toJSON(needs) }}
+          FULL: ${{ needs.changes.outputs.full }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
           if [[ -n "$bad" ]]; then
             echo "::error::Not green: $bad"
+            exit 1
+          fi
+          if [[ "$FULL" != "true" && "$EVENT" == "pull_request" ]]; then
+            echo "::error::Browser checks have not run yet. Add the ready-to-merge label to this pull request when the work is done; that runs them (robot-minute saving, 2026-12-15)."
             exit 1
           fi

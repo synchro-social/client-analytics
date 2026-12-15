@@ -1,11 +1,11 @@
 'use strict';
 /* clients-onboarding-browser.js -- Kasper › More › Clients, the onboarding sections on a client's
- * profile (HubSpot, Resources, Onboarding checklist; fragment 324), in a real browser, fully offline.
+ * profile (Sales, Resources, Onboarding checklist; fragment 324), in a real browser, fully offline.
  *
  * Proves, with synthetic clients and every backend answer local:
- *   - an ADMIN opening a profile makes exactly two calls for it, both with the admin key and the
- *     admin's member id: client-onboarding `get` and client-hubspot-sync `refresh`; nothing is
- *     written until a button is pressed;
+ *   - an ADMIN opening a profile makes exactly one call for it, with the admin key and the
+ *     admin's member id: client-onboarding `get` (which carries the linked lead); it no longer
+ *     calls HubSpot (Leads is the source of truth, 9 Dec 2026); nothing is written until a button is pressed;
  *   - the checklist shows all 27 steps in order, 25 Required and 2 Optional, the owner of each,
  *     the evidence and the note, and "N of 25 required steps done";
  *   - "Mark done" sends the step, the evidence, the admin's member id and the row version; "Skip this
@@ -13,8 +13,8 @@
  *     sends nothing without one; "Reopen" asks first; a version conflict shows the latest and says so;
  *   - the Resources list shows found / missing / unknown with the source, a link where one exists,
  *     and "unknown" (not "missing") where nobody has looked;
- *   - the HubSpot block shows the deal, the contract and the payment state, "Unknown" where HubSpot has
- *     nothing, and says plainly when the refresh is off or not switched on for the client;
+ *   - the Sales block shows the linked lead's deal, contract, first payment and onboarding email, and
+ *     says plainly when no lead is linked to the client;
  *   - an archived client makes no onboarding call; a second client opened quickly never shows the first
  *     client's checklist; a failed load offers "Try again";
  *   - an SMM or CREATIVE session never sends either call;
@@ -81,7 +81,7 @@ async function open(browser, origin, role, viewport, opts) {
   const ob = [];            // client-onboarding calls
   const hs = [];            // client-hubspot-sync calls
   const others = [];        // any other non-GET that is not one of the allowed gateway calls
-  const ctl = { getFail: 0, sales: { hubspot_deal_id: 'D-1', hubspot_stage: 'closedwon', contract_state: 'signed', payment_state: 'unknown', imported_unknown: false, synced_at: '2026-10-01T10:00:00Z' },
+  const ctl = { getFail: 0, lead: { id: 'lead-1', stage: 'won', deal_value: 1500, contract_signed_at: '2026-10-01T10:00:00Z', first_paid_at: null, onboarding_sent_at: null },
     hubspot: { status: 200, body: { ok: true, skipped: 'not_enabled' } }, delayFirst: 0, conflict: false, steps: {}, presentPatch: {} };
   const stepsFor = slug => ctl.steps[slug] || (ctl.steps[slug] = makeSteps());
   const dialogs = [];
@@ -98,7 +98,7 @@ async function open(browser, origin, role, viewport, opts) {
       if (b.action === 'get') {
         if (ctl.getFail > 0) { ctl.getFail--; return json({ ok: false, error: 'request_failed' }, 503); }
         if (ctl.delayFirst && b.slug === 'fixture1') { await new Promise(res => setTimeout(res, ctl.delayFirst)); }
-        return json({ ok: true, client_slug: b.slug, steps, summary: null, resources: { present: Object.assign({}, PRESENT, { client_slug: b.slug }, ctl.presentPatch), stored: STORED }, sales: ctl.sales });
+        return json({ ok: true, client_slug: b.slug, steps, summary: null, resources: { present: Object.assign({}, PRESENT, { client_slug: b.slug }, ctl.presentPatch), stored: STORED }, lead: ctl.lead });
       }
       if (b.action === 'set_step') {
         const s = steps.find(x => x.step_key === b.step_key);
@@ -188,7 +188,7 @@ const text = (s, sel) => s.page.$eval(sel, e => e.innerText).catch(() => '');
       const gets = s.ob.filter(c => c.body.action === 'get');
       if (s.ob.length < 1 || gets.length !== 1 || gets[0].body.slug !== 'fixture1' || gets[0].key !== 'qa-admin-key' || gets[0].body.member_id !== 'qa_admin') failures.push(`${label}: opening a profile did not send exactly one admin checklist read (${JSON.stringify(s.ob.map(c => c.body))})`);
       if (s.ob.some(c => c.body.action !== 'get')) failures.push(`${label}: something other than a read was sent on open`);
-      if (s.hs.length !== 1 || s.hs[0].body.action !== 'refresh' || s.hs[0].body.slug !== 'fixture1' || s.hs[0].key !== 'qa-admin-key' || s.hs[0].body.member_id !== 'qa_admin') failures.push(`${label}: opening a profile did not ask HubSpot for exactly one refresh with the admin key`);
+      if (s.hs.length !== 0) failures.push(`${label}: opening a profile still called HubSpot (${s.hs.length} calls)`);
       // checklist shape
       const shape = await s.page.evaluate(() => {
         const items = [...document.querySelectorAll('.cb-step')];
@@ -223,10 +223,10 @@ const text = (s, sel) => s.page.$eval(sel, e => e.innerText).catch(() => '');
       if (res.samplesLink !== null) failures.push(`${label}: a resource that is missing still has a link (${res.samplesLink})`);
       if (!/Google Drive/.test(res.source)) failures.push(`${label}: a stored resource does not say where it came from`);
       if (/folderIdFixture1234567890/.test(res.whole)) failures.push(`${label}: a stored value is printed on the page (only a link may carry it)`);
-      // hubspot block, switched on for nobody yet
-      let hub = await text(s, '#cbHubspot');
-      if (!/Deal\s*Found · Contract Signed/.test(hub) || !/Contract\s*Signed/.test(hub) || !/First payment\s*Unknown/.test(hub)) failures.push(`${label}: the HubSpot block is wrong: ${hub.replace(/\s+/g, ' ')}`);
-      if (!/not switched on for this client yet/.test(hub)) failures.push(`${label}: the "not switched on" note is missing`);
+      // sales block, read from the lead linked to this client
+      const hub = await text(s, '#cbSales');
+      if (!/Deal\s*Won · \$1,500/.test(hub) || !/Contract\s*Signed/.test(hub) || !/First payment\s*Not paid yet/.test(hub) || !/Onboarding email\s*Not sent yet/.test(hub)) failures.push(`${label}: the Sales block is wrong: ${hub.replace(/\s+/g, ' ')}`);
+      if (!/Open in Leads/.test(hub)) failures.push(`${label}: the Sales block has no link to the lead in Leads`);
 
       // Mark done with evidence
       await s.page.click('[data-step="fixture_step_01"] button:has-text("Mark done")');
@@ -311,31 +311,28 @@ const text = (s, sel) => s.page.$eval(sel, e => e.innerText).catch(() => '');
       console.log('ok   ' + label);
     }
 
-    // ---- HubSpot states ----
-    for (const [name, hubspot, sales, expect] of [
-      ['hubspot checked', { status: 200, body: { ok: true, match: 'matched', contract_state: 'signed', payment_state: 'paid', synced_at: '2026-10-02T09:00:00Z', changed: true } },
-        { hubspot_deal_id: 'D-1', hubspot_stage: '3230452433', contract_state: 'signed', payment_state: 'paid', imported_unknown: false, synced_at: '2026-10-02T09:00:00Z' },
-        [/Deal\s*Found · Closed Won/, /Contract\s*Signed/, /First payment\s*Paid/, /Checked with HubSpot just now/]],
-      ['hubspot nothing', { status: 200, body: { ok: true, match: 'no_contact', contract_state: 'unknown', payment_state: 'unknown', synced_at: '2026-10-02T09:00:00Z', changed: false } },
-        null, [/No deal saved yet/, /Contract\s*Unknown/, /First payment\s*Unknown/, /no contact with this email/, /Not saved from HubSpot yet/]],
-      ['hubspot imported', { status: 200, body: { ok: true, skipped: 'fresh', synced_at: '2026-10-02T09:00:00Z' } },
-        { hubspot_deal_id: 'D-2', hubspot_stage: 'closedwon', contract_state: 'unknown', payment_state: 'unknown', imported_unknown: true, synced_at: '2026-10-01T10:00:00Z' },
-        [/added to HubSpot by hand/, /Contract\s*Unknown/, /First payment\s*Unknown/, /a moment ago/]],
-      ['hubspot off', { status: 200, body: { ok: true, skipped: 'off' } }, null, [/switched off/, /Contract\s*Unknown/]],
-      ['hubspot rate limit', { status: 502, body: { ok: false, error: 'hubspot_rate_limited' } }, null, [/slow down/, /Contract\s*Unknown/]],
-      ['hubspot down', { status: 500, body: { ok: false, error: 'hubspot_not_configured' } }, null, [/not set up on the server yet/]],
+    // ---- Sales states (from the linked lead) ----
+    for (const [name, lead, expect] of [
+      ['sales all done', { id: 'lead-2', stage: 'won', deal_value: 2400, contract_signed_at: '2026-10-02T09:00:00Z', first_paid_at: '2026-10-03T09:00:00Z', onboarding_sent_at: '2026-10-03T10:00:00Z' },
+        [/Deal\s*Won · \$2,400/, /Contract\s*Signed/, /First payment\s*Paid/, /Onboarding email\s*Sent/]],
+      ['sales nothing yet', { id: 'lead-3', stage: 'contacted', deal_value: null, contract_signed_at: null, first_paid_at: null, onboarding_sent_at: null },
+        [/Deal\s*Contacted/, /Contract\s*Not signed yet/, /First payment\s*Not paid yet/, /Onboarding email\s*Not sent yet/]],
+      ['sales no value', { id: 'lead-4', stage: 'nurture', deal_value: null, contract_signed_at: null, first_paid_at: null, onboarding_sent_at: null },
+        [/Deal\s*Gone quiet/]],
+      ['sales no lead', null, [/No lead is linked to this client yet/]],
     ]) {
       const s = await open(browser, origin, 'admin', { width: 1440, height: 900 });
       failures.push(...s.failures);
-      s.ctl.hubspot = hubspot; s.ctl.sales = sales;
+      s.ctl.lead = lead;
       await openClients(s, name);
       await pick(s, name, 0);
       await s.page.waitForTimeout(700);
-      const hub = (await text(s, '#cbHubspot')).replace(/\s+/g, ' ');
+      const hub = (await text(s, '#cbSales')).replace(/\s+/g, ' ');
       for (const re of expect) {
         const spaced = new RegExp(re.source.replace(/\\s\*/g, '\\s*'), re.flags);
-        if (!spaced.test(hub)) failures.push(`${name}: HubSpot block lacks ${re}: ${hub}`);
+        if (!spaced.test(hub)) failures.push(`${name}: Sales block lacks ${re}: ${hub}`);
       }
+      if (s.hs.length) failures.push(`${name}: the profile called HubSpot`);
       if (s.errors.length) failures.push(`${name}: page errors: ${s.errors.join(' | ')}`);
       await s.ctx.close();
       console.log('ok   ' + name);
@@ -430,5 +427,5 @@ const text = (s, sel) => s.page.$eval(sel, e => e.innerText).catch(() => '');
     console.error('\nclients-onboarding-browser: FAILED (' + failures.length + ')');
     process.exit(1);
   }
-  console.log('\nclients-onboarding-browser: OK (checklist, resources and HubSpot state on a profile; admin only; phones)');
+  console.log('\nclients-onboarding-browser: OK (checklist, resources and sales state on a profile; admin only; phones)');
 })().catch(e => { console.error(e); process.exit(1); });

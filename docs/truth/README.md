@@ -1,6 +1,6 @@
 # docs/truth/ — the living current-truth layer
 
-> Last verified: 2026-10-22 @ db3bf24 (GitHub commit 340efb0c; the history restarted on GitLab, and the snapshot db3bf24 of 13 Nov carries that commit's verified tree. Not re-verified on the restamp.) — re-verified against the folder itself: all seven
+> Last verified: 2026-12-15 @ c685a24 (Restamp only: the automated checks in test/truth-sync.js pass against this commit, the prose below was not re-read. Earlier stamp: 2026-10-22 @ db3bf24; GitHub commit 340efb0c; the history restarted on GitLab, and the snapshot db3bf24 of 13 Nov carries that commit's verified tree. Not re-verified on the restamp.) — re-verified against the folder itself: all seven
 > docs listed in the table below exist and no truth doc is missing from it, every path and
 > enforcement clause in the contract is still one `test/truth-sync.js` checks, and the
 > 30-day limit in clause 2 is still the constant the test uses. This page describes the

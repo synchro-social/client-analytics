@@ -250,7 +250,7 @@ async function pointAt(page, where) {
     const card = all[i], next = all[Math.min(i + 1, all.length - 1)];
     if (where === 'card') { const r = box(card.querySelector('.cal-card-body')); return { x: r.left + r.width / 2, y: r.top + 60 }; }
     if (where === 'between') { const a = box(card), b = box(next); return { x: (a.right + b.left) / 2, y: a.top + 120 }; }
-    if (where === 'caption') { const r = box(card.querySelector('textarea.cal-fld-cap')); return { x: r.left + 20, y: r.top + 12 }; }
+    if (where === 'caption') { const r = box(card.querySelector('textarea.cal-fld-cap')); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }   // the middle of the text: the corner now holds the caption tool buttons
     if (where === 'field') { const r = box(card.querySelector('input.cal-fld-name')); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     if (where === 'toolbar') { const r = box(document.querySelector('#calView .cal-toolbar')); return { x: r.left + r.width * 0.45, y: r.top + 4 }; }
     if (where === 'empty') { const r = box(strip); return { x: r.right - 8, y: r.top + 80 }; }

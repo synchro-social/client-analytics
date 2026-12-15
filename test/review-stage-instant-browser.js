@@ -95,6 +95,8 @@ async function run(browser, origin, mode, width) {
   }
   await step(t, 'video');
   await inS(t.page, '#chat #ta').fill('Thanks, looks good to me.');
+  // The client's note goes from the menu on the Ask for a change button ("Send as a comment only"); open it first, so the timing below is the send itself.
+  if (mode === 'client') await inS(t.page, '#chat #cmtMenuBtn').click();
   await timed(t, tag + 'send a note', () => mode === 'kasper' ? ((inS(t.page, '#chat #noteBtn').count()).then(n => n ? inS(t.page, '#chat #noteBtn').click() : t.page.keyboard.press('Enter'))) : inS(t.page, '#chat ' + sendId).click(), "(r.getElementById('chat')||{textContent:''}).textContent.indexOf('Thanks, looks good to me.')>=0");
   // Kasper's Finish is not timed here: once he has answered every part the card leaves his lists (his dismiss is local first).
   if (mode === 'kasper') { expect(t.errors.length === 0, tag + 'no page errors (' + t.errors.join(' | ') + ')'); await t.ctx.close(); return; }
@@ -131,13 +133,15 @@ async function refused(browser, origin, mode) {
 }
 
 // Review of #2235: honest labels and exactly-once writes while a part is saving.
+// A client's note goes from the menu on Ask for a change ("Send as a comment only").
+async function sendNote(t) { await inS(t.page, '#chat #cmtMenuBtn').click(); await inS(t.page, '#chat #cmtBtn').click(); }
 async function honest(browser, origin) {
   console.log('--- client: a note never reads "Approved"; one write per action; queued notes go once, in order ---');
   const t = await openMode(browser, origin, 'client', 1440);
   t.state.writeDelay = 1200; t.state.gatewayDelay = 1200;
   // 1. A plain note on a waiting part: the Approve button must not say "Approved" while the note saves.
   await inS(t.page, '#chat #ta').fill('Just a note, not approving.');
-  await inS(t.page, '#chat #cmtBtn').click();
+  await sendNote(t);
   await sleep(300);
   const lab = await inS(t.page, '[data-ok="video"]').textContent();
   expect(!/Approved/.test(lab), 'a note on a waiting part does not make the Approve button read "Approved" (reads "' + lab.trim() + '")');
@@ -149,20 +153,25 @@ async function honest(browser, origin) {
   await sleep(150);
   // 3. Two notes written while that approve is still saving: both show at once, both are sent once, in the order written.
   await inS(t.page, '#chat #ta').fill('First queued note.');
-  await inS(t.page, '#chat #cmtBtn').click();
+  await sendNote(t);
   await inS(t.page, '#chat #ta').fill('Second queued note.');
-  await inS(t.page, '#chat #cmtBtn').click();
+  await sendNote(t);
   await sleep(150);
   const chat = await inS(t.page, '#chat').textContent();
   expect(/First queued note\./.test(chat) && /Second queued note\./.test(chat), 'both queued notes are in the conversation at once');
   t.state.writeDelay = 0; t.state.gatewayDelay = 0;
   await quiet(t); await sleep(1500); await quiet(t);
   expect(t.state.gateway.length - g0 === 1, 'a double click on Approve makes one status write (' + (t.state.gateway.length - g0) + ')');
-  const last = t.state.upserts[t.state.upserts.length - 1] || {};
-  const tw = String(last.video_tweaks || '');
-  const n1 = (tw.match(/First queued note\./g) || []).length, n2 = (tw.match(/Second queued note\./g) || []).length;
-  expect(n1 === 1 && n2 === 1, 'each queued note reached the server exactly once (' + n1 + ', ' + n2 + ')');
-  expect(tw.indexOf('First queued note.') > -1 && tw.indexOf('First queued note.') < tw.indexOf('Second queued note.'), 'in the order they were written');
+  // A note goes on the part that is on stage when its send is pressed (the arrow's menu pins it), so once the approve has
+  // moved the stage on, the second note lands on the next part. Each note must reach the server's card exactly once, in order.
+  const row = t.state.cards.find(c => c.id === 'rs1') || {};
+  const partOf = text => ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].map(k => ({ k, list: JSON.parse(row[k] || '[]') })).filter(x => x.list.some(n => n.body === text));
+  const p1 = partOf('First queued note.'), p2 = partOf('Second queued note.');
+  expect(p1.length === 1 && p2.length === 1 && p1[0].list.filter(n => n.body === 'First queued note.').length === 1 && p2[0].list.filter(n => n.body === 'Second queued note.').length === 1, 'each queued note reached the server exactly once (' + p1.length + ', ' + p2.length + ')');
+  // On the same part the notes keep the order they were written in. A note typed after the approve moved the stage on is
+  // on the next part's thread, which is not waiting on the first part's save, so there is no order between the two.
+  const same = p1.length === 1 && p2.length === 1 && p1[0].k === p2[0].k;
+  expect(!same || p1[0].list.findIndex(n => n.body === 'First queued note.') < p1[0].list.findIndex(n => n.body === 'Second queued note.'), 'notes on the same part are in the order they were written (' + (same ? 'same part' : 'on different parts') + ')');
   expect(await t.page.evaluate(() => calState.posts[0].video_status) === 'Approved', 'and the approval stands');
   expect(t.errors.length === 0, 'no page errors (' + t.errors.join(' | ') + ')');
   await t.ctx.close();

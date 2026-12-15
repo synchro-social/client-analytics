@@ -1,7 +1,9 @@
 # GitHub is the main home since 14 Dec 2026. This copies every change on main
-# to the GitLab backup (gitlab.com/synchro-social/client-analytics), so a GitHub suspension
-# loses nothing. Needs the repo secret GITLAB_BACKUP_TOKEN (GitLab personal
-# access token with write_repository). A red run here means the backup is behind.
+# to the GitLab backup (gitlab.com/synchro-social/client-analytics), branch backup-main, so a
+# GitHub suspension loses nothing. GitLab main is frozen (locked for everyone at
+# the 14 Dec switch); the backup lives in backup-main. Pushes with the SSH deploy
+# key "GitHub backup robot" from the org secret GITLAB_BACKUP_SSH_KEY.
+# A red run here means the backup is behind.
 name: Backup to GitLab
 
 on:
@@ -24,9 +26,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Push main to GitLab
+      - name: Push main to GitLab backup-main
         env:
-          GITLAB_BACKUP_TOKEN: ${{ secrets.GITLAB_BACKUP_TOKEN }}
+          GITLAB_BACKUP_SSH_KEY: ${{ secrets.GITLAB_BACKUP_SSH_KEY }}
         run: |
-          if [ -z "$GITLAB_BACKUP_TOKEN" ]; then echo "GITLAB_BACKUP_TOKEN secret is missing"; exit 1; fi
-          git push "https://oauth2:${GITLAB_BACKUP_TOKEN}@gitlab.com/synchro-social/client-analytics.git" HEAD:refs/heads/main
+          if [ -z "$GITLAB_BACKUP_SSH_KEY" ]; then echo "GITLAB_BACKUP_SSH_KEY secret is missing"; exit 1; fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          # Rebuild the key's layout: a paste can lose its BEGIN/END lines or line
+          # breaks, or add Windows line ends, which ssh rejects ("error in libcrypto").
+          python3 -c 'import os,re; k=os.environ["GITLAB_BACKUP_SSH_KEY"]; m=re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END", k, re.S); t=m.group(1) if m else "OPENSSH PRIVATE KEY"; b=re.sub(r"\s","",m.group(2) if m else k); open(os.path.expanduser("~/.ssh/gitlab_backup"),"w").write("-----BEGIN %s-----\n%s\n-----END %s-----\n" % (t, "\n".join(b[i:i+70] for i in range(0,len(b),70)), t))'
+          chmod 600 ~/.ssh/gitlab_backup
+          if ! fp=$(ssh-keygen -y -f ~/.ssh/gitlab_backup 2>&1); then echo "::error::The GITLAB_BACKUP_SSH_KEY secret is not a valid private key: $fp"; exit 1; fi
+          echo "::notice::Backup key public half: $fp"
+          echo "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf" > ~/.ssh/known_hosts
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/gitlab_backup -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            git push --force "git@gitlab.com:synchro-social/client-analytics.git" HEAD:refs/heads/backup-main 2> push.err || { while read -r l; do echo "::error::$l"; done < push.err; exit 1; }
