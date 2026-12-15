@@ -167,7 +167,7 @@ export const LANES = Object.freeze([
    * it sits apart from `hosts`, which the suite checks against .github/workflows.
    */
   { key: 'monitoring_watchdog', label: 'monitoring watchdog', cadence: 'pg_cron 15m (primary) + GitHub 15m/20m crosscheck (GitHub delivers ~1 per 3-5h)', max_age_minutes: 360,
-    hosts: ['monitoring-deadman.yml', 'monitoring-crosscheck.yml', 'linear-deliverables-reconcile.yml'],
+    hosts: ['monitoring-deadman.yml', 'monitoring-crosscheck.yml'],
     timer_hosts: ['monitoring-watchdog-tick'],
     heartbeat_flag: '--check', retired: null },
   { key: 'production_write_drill', label: 'production write drill', cadence: 'daily 04:17 UTC', max_age_minutes: 2160,
@@ -220,8 +220,12 @@ export const LANES = Object.freeze([
    * 240 minutes against an hourly cadence: three consecutive misses, which is
    * past any plausible Actions queue delay and well short of a working day.
    */
-  { key: 'card_calendar_drift', label: 'card vs calendar status drift', cadence: 'hourly :27', max_age_minutes: 240,
-    hosts: ['card-calendar-status-drift.yml'], retired: null },
+  // Moved off GitHub Actions on 2026-12-14: the check is plain SQL run by Supabase's own timer
+  // (pg_cron job robot-card-calendar-drift, migrations/2026-12-14-robots-on-supabase-1-database.sql),
+  // which writes this lane's heartbeat itself. No workflow hosts it any more, so `hosts` is empty and
+  // `timer_hosts` names the job; test/monitoring-watchdog.js proves that job exists and beats this lane.
+  { key: 'card_calendar_drift', label: 'card vs calendar status drift', cadence: 'hourly :27 (pg_cron)', max_age_minutes: 240,
+    hosts: [], timer_hosts: ['robot-card-calendar-drift'], retired: null },
   /*
    * Added 2026-10-02 (step 29c). The combined problem message is itself a lane,
    * so its silence is not mistaken for "no problems": the existing dead-man's

@@ -200,9 +200,13 @@ ok(/const IDENTIFIER_FILTER = clean\(args\.get\('identifier'\)\)\.toUpperCase\(\
   && /d\.identifier \|\| d\.linear_identifier/.test(script),
   'reconciler must support an opt-in identifier scope for TEST-only healing');
 
-const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'linear-deliverables-reconcile.yml'), 'utf8');
-ok(/default: false/.test(workflow) && /APPLY:/.test(workflow), 'workflow apply default must be false');
-ok(/Missing SUPABASE_SERVICE_ROLE_KEY or LINEAR_API_KEY/.test(workflow), 'workflow must fail loudly on missing secrets');
+// The GitHub workflow that ran this reconciler was deleted on 2026-12-14 (the Linear exit retired it and
+// GitHub allows Actions only to build, test or deploy the code). What its checks protected still lives in
+// the script itself: it never heals without an explicit apply, and it refuses to run without its secrets.
+ok(!fs.existsSync(path.join(__dirname, '..', '.github', 'workflows', 'linear-deliverables-reconcile.yml')),
+  'the reconciler workflow stays deleted');
+ok(/const APPLY = process\.argv\.includes\('--apply'\) \|\| \/\^\(1\|true\|yes\)\$\/i\.test\(process\.env\.APPLY \|\| ''\)/.test(script),
+  'the script apply default is false: it heals only with --apply or APPLY=true');
 
 const fixtureRun = spawnSync(process.execPath, [
   path.join(__dirname, '..', 'scripts', 'linear-deliverables-reconcile.js'),

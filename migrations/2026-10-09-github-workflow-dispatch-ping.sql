@@ -4,9 +4,10 @@
 --
 -- Proves the token works, both halves, before any timer is installed:
 --   1. a READ of one workflow of this repository (answer 200 naming the workflow file), and
---   2. ONE real dispatch of card-calendar-status-drift.yml (answer 204). That workflow only
---      reads: it measures card vs calendar status drift and writes its own heartbeat, and it
---      runs every hour anyway, so one extra run changes nothing.
+--   2. ONE real dispatch of assurance-ledger-freshness.yml (answer 204). That workflow only
+--      reads: it checks the assurance ledger document and writes its own heartbeat, and it
+--      runs every day anyway, so one extra run changes nothing. (It was the card vs calendar
+--      drift check until 2026-12-14, when that check moved to Supabase's own timer.)
 -- It changes nothing in this database except the request records pg_net keeps. The timer file
 -- reads those answers and refuses to install without both.
 --
@@ -28,7 +29,7 @@ end
 $check$;
 
 select net.http_get(
-  url := 'https://api.github.com/repos/sidney-afk/client-analytics/actions/workflows/card-calendar-status-drift.yml',
+  url := 'https://api.github.com/repos/sidney-afk/client-analytics/actions/workflows/assurance-ledger-freshness.yml',
   headers := jsonb_build_object(
     'Accept', 'application/vnd.github+json',
     'X-GitHub-Api-Version', '2022-11-28',
@@ -37,7 +38,7 @@ select net.http_get(
   timeout_milliseconds := 10000);
 
 select net.http_post(
-  url := 'https://api.github.com/repos/sidney-afk/client-analytics/actions/workflows/card-calendar-status-drift.yml/dispatches',
+  url := 'https://api.github.com/repos/sidney-afk/client-analytics/actions/workflows/assurance-ledger-freshness.yml/dispatches',
   headers := jsonb_build_object(
     'Accept', 'application/vnd.github+json',
     'X-GitHub-Api-Version', '2022-11-28',
@@ -49,7 +50,7 @@ select net.http_post(
 commit;
 
 -- VERIFY (a minute later): select status_code, left(content, 120) from net._http_response order by created desc limit 2;
--- expect one 200 (the read; its body names .github/workflows/card-calendar-status-drift.yml) and one 204 (the
+-- expect one 200 (the read; its body names .github/workflows/assurance-ledger-freshness.yml) and one 204 (the
 -- dispatch, empty body). 401 = the token is wrong or expired; 403 = it lacks "Actions: Read and write" on
 -- this repository; 404 = it cannot see this repository. A new "workflow_dispatch" run of
--- card-calendar-status-drift.yml also appears in the Actions tab.
+-- assurance-ledger-freshness.yml also appears in the Actions tab.

@@ -77,16 +77,13 @@ const WORKFLOW_SOURCES = Object.freeze([
   { key: 'analytics_daily_copy', file: 'sheets-mirror-daily.yml', severity: 1, max_success_age: 36 * HOUR,
     stale: 'Analytics daily copy: no passing run in the last 36 hours.',
     red: 'Analytics daily copy: the copy or the comparison failed.' },
-  { key: 'n8n_quota_watchdog', file: 'n8n-execution-quota-watchdog.yml', severity: 1, max_success_age: 36 * HOUR,
-    stale: 'Automation allowance check: no passing run in the last 36 hours.',
-    red: 'Automation allowance check: the last run failed.' },
 ]);
 
 // Alerts that exist in the repository or in n8n but are NOT read by this
 // message in this version. Printed on every run so quiet is never mistaken for
 // "everything is covered".
 const NOT_COVERED = Object.freeze([
-  'n8n_quota_80 and n8n_quota_90: usage is not read here; the existing watchdog still posts them',
+  'n8n_quota_80 and n8n_quota_90: usage is not read here; the watchdog (now the Supabase function robot-n8n-quota, moved off GitHub on 2026-12-14) still posts them',
   'the eleven n8n pager conditions: that workflow is switched off (checked 2026-10-02), so none posts today',
   'reconcile_* alerts: their reconciler workflows no longer exist in the repository',
 ]);

@@ -29,8 +29,6 @@ on:
       - 'docs/syncview-design/**'
       - '.github/workflows/production-polish-gate.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '17 9 * * 1-5'
 
 concurrency:
   # One group per event: the late GitHub schedule copy used to land in the

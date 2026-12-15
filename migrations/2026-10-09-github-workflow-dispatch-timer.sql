@@ -39,7 +39,7 @@ begin
     raise exception 'github_dispatch_token is missing from Vault; create it first, see 2026-10-09-github-workflow-dispatch-ping.sql';
   end if;
   if not exists (select 1 from net._http_response
-                  where status_code = 200 and content::text like '%".github/workflows/card-calendar-status-drift.yml"%'
+                  where status_code = 200 and content::text like '%".github/workflows/assurance-ledger-freshness.yml"%'
                     and created > now() - interval '1 hour') then
     raise exception 'no successful token READ in the last hour; run 2026-10-09-github-workflow-dispatch-ping.sql, wait a minute, then run this file';
   end if;
@@ -68,15 +68,11 @@ begin
       ('alert-digest.yml',                     '47 * * * *',          '{"source":"db-timer"}'),
       ('assurance-ledger-freshness.yml',       '37 7 * * *',          '{}'),
       ('calendar-e2e-nightly.yml',             '0 8 * * *',           '{"source":"db-timer"}'),
-      ('card-calendar-status-drift.yml',       '27 * * * *',          '{}'),
-      ('clients-roster-sync.yml',              '41 6 * * *',          '{"source":"db-timer"}'),
       ('dawn-check.yml',                       '30 11 * * 1-5',       '{"source":"db-timer"}'),
-      ('n8n-execution-quota-watchdog.yml',     '17 13 * * *',         '{"source":"db-timer"}'),
       ('native-intake-completion-monitor.yml', '12,27,42,57 * * * *', '{}'),
       ('native-intake-completion.yml',         '5,20,35,50 * * * *',  '{}'),
       ('native-notification-monitor.yml',      '2-59/5 * * * *',      '{}'),
       ('native-notification-sender.yml',       '*/5 * * * *',         '{}'),
-      ('production-polish-gate.yml',           '17 9 * * 1-5',        '{}'),
       ('rename-propagation-drain.yml',         '*/5 * * * *',         '{}'),
       ('samples-e2e-nightly.yml',              '0 6 * * *',           '{"source":"db-timer"}'),
       ('sheets-mirror-daily.yml',              '23 9 * * *',          '{"source":"db-timer"}'),
