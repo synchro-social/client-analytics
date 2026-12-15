@@ -1016,12 +1016,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && github.event_name == 'pull_request' && needs.changes.outputs.review == 'true'
     runs-on: ubuntu-24.04
-    env:
-      CI_DEEP: ${{ needs.changes.outputs.deep }}
     # Guards seat 1 holds browser-guards part 1 (about 9 min) and repair-checkpoint
     # (about 2 min); this adds about 6 to 7 min on a review pull request only.
     timeout-minutes: 25
     env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
       G3_ENGINES: chromium
       G3_WIDTHS: '1440'
     steps:

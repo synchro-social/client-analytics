@@ -54,6 +54,7 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
   ok(/\n {4}- cron: '23 8 \* \* \*'\n/.test(WF.split('\njobs:')[0]), 'the night run starts once a day');
   ok(/deep: \$\{\{ steps\.files\.outputs\.deep \}\}/.test(ch), 'the changes job says whether this run is a deep one');
   for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr']) {
+    ok((jobBlock(WF, j).match(/^ {4}env:$/gm) || []).length === 1, j + ' has one env block (GitHub refuses a workflow with two)');
     ok(/\n {4}env:\n(?: {6}.*\n)*? {6}CI_DEEP: \$\{\{ needs\.changes\.outputs\.deep \}\}\n/.test(jobBlock(WF, j)), j + ' hands the deep answer to its lanes');
   }
   ok((WF.match(/^ {10}\[night\] /gm) || []).length >= 40, 'the slow walks are marked for the night run, not deleted');
