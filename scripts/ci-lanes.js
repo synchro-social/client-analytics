@@ -123,7 +123,7 @@ async function runLanes(items, opts) {
       let code = await once();
       let tries = 1;
       let firstCode = 0;
-      // A second try (owner, 2026-12-15, OPEN_REPAIRS 797): a command that fails is run once
+      // A second try (owner, 2026-12-15, OPEN_REPAIRS 798): a command that fails is run once
       // more, by itself in its lane. It passes only if the second try passes, and the log and
       // the table say it needed two tries, so a suite that fails at random stays visible.
       while (code !== 0 && tries <= (opts.retries || 0) && !stopping) {

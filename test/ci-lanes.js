@@ -51,7 +51,7 @@ const ok = (c, m) => { assert(c, m); checks++; };
   ok(/lowest available memory \d+ MB of \d+ MB \(\d+% free\)/.test(line) && /peak 1-minute load [\d.]+ on \d+ CPUs/.test(line), 'the log ends with the runner headroom (' + line + ')');
   ok(h.resources && h.resources.samples >= 2 && h.resources.minAvailMb > 0 && h.resources.minAvailMb <= h.resources.totalMb, 'the headroom is sampled while the commands run');
 
-  // One more try (OPEN_REPAIRS 797): off unless asked for; a second pass is a pass that says so; two failures fail.
+  // One more try (OPEN_REPAIRS 798): off unless asked for; a second pass is a pass that says so; two failures fail.
   const os = require('os'), fs = require('fs');
   const mark = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ci-lanes-retry-')), 'seen');
   const flaky = 'if [ -e ' + mark + ' ]; then exit 0; else touch ' + mark + '; exit 7; fi';

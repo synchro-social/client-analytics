@@ -22,7 +22,7 @@ name: Calendar unit tests
 # instead of stacking one full run per merge (14 waited at once on 2 Nov night
 # and starved every pull request for hours). Manual runs keep a group per commit.
 #
-# No runner seats (2026-12-15, OPEN_REPAIRS 797). From 17 Oct each slow job on a
+# No runner seats (2026-12-15, OPEN_REPAIRS 798). From 17 Oct each slow job on a
 # pull request waited for one of fourteen named seats, shared by every open pull
 # request, so that pull requests could not starve the production robots that ran
 # on this account every 5 minutes. Those robots now run as Supabase timers, and on
@@ -90,7 +90,7 @@ jobs:
       # Free again (2026-12-15 evening): the repository is public, so the label is gone and
       # a pull request runs its browser jobs on every push, without waiting. A push to
       # main still runs only the unit and module jobs; the full run on main moves to a
-      # nightly run (OPEN_REPAIRS 797).
+      # nightly run (OPEN_REPAIRS 798).
       full: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
@@ -372,7 +372,7 @@ jobs:
     # limit is a safety net, not a test budget.
     # 40, not 25 (15 Dec 2026): part 3 had grown past 25 minutes on every run with nothing failing (all 85 of its
     # suites passed, then the job was cancelled), and the fourth part is still to be made.
-    # 25 again (15 Dec 2026, OPEN_REPAIRS 797): the old part 3 is now parts 3, 4 and 5, about a third each.
+    # 25 again (15 Dec 2026, OPEN_REPAIRS 798): the old part 3 is now parts 3, 4 and 5, about a third each.
     timeout-minutes: 25
     strategy:
       fail-fast: false

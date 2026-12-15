@@ -1,6 +1,6 @@
 'use strict';
 /*
- * No pull-request runner seats (2026-12-15, OPEN_REPAIRS 797).
+ * No pull-request runner seats (2026-12-15, OPEN_REPAIRS 798).
  *
  * From 17 Oct to 15 Dec 2026 every slow job of calendar-unit-tests.yml waited, on a
  * pull request, for one of fourteen named seats shared by all open pull requests, so
