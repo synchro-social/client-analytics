@@ -261,7 +261,7 @@ begin
            or a.attislocal is distinct from true
            or a.atthasmissing is distinct from false
            or a.attcompression is distinct from ''::"char"
-           or a.attoptions is not null
+           or exists (select 1 from unnest(coalesce(a.attoptions, '{}'::text[])) as o(option) where o.option !~ '^pg_attver=[0-9]+$')
            or a.attfdwoptions is not null
            or not (
              a.attname = 'team'
@@ -622,7 +622,7 @@ begin
          or a.attstattarget is not null
          or a.attndims is distinct from 0
          or a.attcompression is distinct from ''::"char"
-         or a.attoptions is not null
+         or exists (select 1 from unnest(coalesce(a.attoptions, '{}'::text[])) as o(option) where o.option !~ '^pg_attver=[0-9]+$')
          or a.attfdwoptions is not null
          or a.attcollation is distinct from case
               when e.type_name = 'text' then 'pg_catalog.default'::regcollation
@@ -673,7 +673,7 @@ begin
          or a.attstattarget is not null
          or a.attndims is distinct from 0
          or a.attcompression is distinct from ''::"char"
-         or a.attoptions is not null
+         or exists (select 1 from unnest(coalesce(a.attoptions, '{}'::text[])) as o(option) where o.option !~ '^pg_attver=[0-9]+$')
          or a.attfdwoptions is not null
          or a.attcollation is distinct from 0::oid
          or a.attstorage is distinct from 'p'::"char"
