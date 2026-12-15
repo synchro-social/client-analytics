@@ -847,6 +847,11 @@ function installBfcacheSyntheticNetwork(config) {
         ));
         return jsonResponse(rows);
       }
+      if (url.pathname === '/rest/v1/calendar_marks') {
+        // Promo cards and day labels (2026-12-08, behind the calendar_marks switch): the Calendar asks for the client's
+        // marks once its view opens. None here, which is what an empty or switched-off client returns.
+        return jsonResponse([]);
+      }
       if (url.pathname === '/rest/v1/caption_prompts') {
         // n8n exit PR 3: the Calendar reads prompts from this table (the n8n webhook
         // above is now only the error fallback). Same boundary record it used to leave.
@@ -1402,6 +1407,10 @@ async function installSyntheticNetwork(context, origin, config = {}) {
         return;
       }
       if (url.pathname === '/rest/v1/templates') {
+        await fulfillJson(route, []);
+        return;
+      }
+      if (url.pathname === '/rest/v1/calendar_marks') {
         await fulfillJson(route, []);
         return;
       }
