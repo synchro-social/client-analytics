@@ -166,6 +166,11 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { "x-backup-key": key, "Content-Type": "application/json" },
         body: JSON.stringify({ chain: true, state: st }),
+        // Hand off and let go: waiting for the child would keep every earlier
+        // call alive until the whole chain ends, and the first one is cut at
+        // its wall-clock limit (~7 minutes, measured 15 Dec). The child keeps
+        // running after we stop listening.
+        signal: AbortSignal.timeout(3000),
       }).then((r) => r.text()).catch(() => "");
       // deno-lint-ignore no-explicit-any
       (globalThis as any).EdgeRuntime?.waitUntil?.(next);
