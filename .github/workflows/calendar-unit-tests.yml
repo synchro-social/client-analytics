@@ -713,6 +713,22 @@ jobs:
           Public start-here page at /start (loads clean, both tutorial players play, client and videographer views)|node test/start-page-browser.js
           Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
           Today, Open card carries the card in the address|node docs/syncview-design/tests/today-open-card-address-browser.js
+          Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
+          Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
+          Today upload dates: sort order and colours|node docs/syncview-design/tests/today-upload-dates-browser.js
+          Today captions: tweaks needed shows, approved does not|node docs/syncview-design/tests/today-caption-tweaks-browser.js
+          Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
+          Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
+          Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
+          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
+          Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
+          Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
+          Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
+          Production comment thread|node docs/syncview-design/tests/prod-comments-browser.js
+          Archived cards restore|node docs/syncview-design/tests/archived-restore-browser.js
+          Calendar Frame folder button|node docs/syncview-design/tests/calendar-frame-folder-button-browser.js
+          Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
+          Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
           Workload, signed out shows no board|node docs/syncview-design/tests/workload-signed-out-browser.js
           Calm Workload view behind its switch (one click to details, saves once)|node docs/syncview-design/tests/workload-calm-browser.js
           Calm Workload switch off leaves the old Workload byte-identical|node docs/syncview-design/tests/workload-calm-off-browser.js
