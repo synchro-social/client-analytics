@@ -102,11 +102,13 @@ jobs:
       # every push to a pull request started about 16 browser jobs. The browser
       # jobs now run on a pull request only once it carries the label
       # `ready-to-merge` (add it when the work is done; a later push re-runs them).
-      # Every push to main and every manual run still runs everything. Nothing
-      # is checked less: the same suites run, only later. Until the label is on,
+      # A manual run still runs everything. A push to main runs only the unit and
+      # module jobs (owner's spend stop, 2026-12-15: the merge had its full run at
+      # the label, and paying for it again on every merge cost about a dollar or
+      # two each time). Run this workflow by hand on main for a full run. Until the label is on,
       # `calendar-ci-result` is red with a message saying so, so an untested
       # pull request never looks green.
-      full: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
+      full: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ready-to-merge')) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1151,7 +1153,7 @@ jobs:
     # every push to main (and manual runs); a pull request runs review-gauntlet-pr.
     # Main has no seats, so three legs run at a time (about 50 min, not 2 h 20).
     needs: changes
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -1204,6 +1206,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           FULL: ${{ needs.changes.outputs.full }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
@@ -1211,7 +1214,7 @@ jobs:
             echo "::error::Not green: $bad"
             exit 1
           fi
-          if [[ "$FULL" != "true" ]]; then
+          if [[ "$FULL" != "true" && "$EVENT" == "pull_request" ]]; then
             echo "::error::Browser checks have not run yet. Add the ready-to-merge label to this pull request when the work is done; that runs them (robot-minute saving, 2026-12-15)."
             exit 1
           fi

@@ -111,15 +111,16 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
   'pushes to main share one run group and never cancel a started run');
 
 // Robot minutes (2026-12-15): on a pull request the browser jobs wait for the
-// ready-to-merge label; main and manual runs always run everything; and the
+// ready-to-merge label; a manual run runs everything; a push to main runs only
+// the unit and module jobs (owner's spend stop, 2026-12-15); and the
 // summing check stays red until they have run, so untested never looks green.
 {
   const ch = jobBlock(WF, 'changes');
-  ok(/full: \$\{\{ github\.event_name != 'pull_request' \|\| contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-to-merge'\) \}\}/.test(ch), 'browser jobs on a pull request wait for the ready-to-merge label; main always runs them');
+  ok(/full: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'pull_request' && contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-to-merge'\)\) \}\}/.test(ch), 'browser jobs run on a labelled pull request or a manual run, not again on the push to main');
   for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'review-stage-phones', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr'])
     ok(/\n {4}if: needs\.changes\.outputs\.full == 'true' && /.test(jobBlock(WF, j)), j + ' is gated on the full run');
   const sum = jobBlock(WF, 'calendar-ci-result');
-  ok(/FULL: \$\{\{ needs\.changes\.outputs\.full \}\}/.test(sum) && /if \[\[ "\$FULL" != "true" \]\]; then[\s\S]*?exit 1/.test(sum), 'the summing check is red until the browser jobs have run');
+  ok(/FULL: \$\{\{ needs\.changes\.outputs\.full \}\}/.test(sum) && /if \[\[ "\$FULL" != "true" && "\$EVENT" == "pull_request" \]\]; then[\s\S]*?exit 1/.test(sum), 'on a pull request the summing check is red until the browser jobs have run');
   ok(/types: \[opened, synchronize, reopened, labeled\]/.test(WF), 'adding the label starts the run');
 }
 
@@ -133,9 +134,9 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
   ok(!/\n {4}strategy:/.test(pr) && /G3_ENGINES: chromium\n/.test(pr) && /G3_WIDTHS: '1440'\n/.test(pr), 'the reduced Gauntlet is one job: chromium at 1440');
   ok(/G3_ROLES=client node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_ROLES=kasper node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_TITLE=1 G3_MODE=matrix node test\/review-stage-gauntlet3-browser\.js/.test(pr),
     'the reduced Gauntlet still runs both roles and the YouTube title matrix');
-  ok(/\n {4}if: github\.event_name != 'pull_request'\n/.test(full), 'the full Gauntlet never queues on a pull request');
-  ok(/engine: \[chromium, firefox, webkit\]/.test(full) && /width: \[1024, 1440, 1920\]/.test(full), 'the full Gauntlet keeps all nine legs after merge');
-  ok(/review-gauntlet-three\]/.test(jobBlock(WF, 'calendar-ci-result')), 'the full Gauntlet feeds the one summing check on main');
+  ok(/\n {4}if: github\.event_name == 'workflow_dispatch'\n/.test(full), 'the full Gauntlet runs only when started by hand');
+  ok(/engine: \[chromium, firefox, webkit\]/.test(full) && /width: \[1024, 1440, 1920\]/.test(full), 'the full Gauntlet keeps all nine legs');
+  ok(/review-gauntlet-three\]/.test(jobBlock(WF, 'calendar-ci-result')), 'the full Gauntlet feeds the one summing check');
 }
 
 // Seat names belong to this workflow alone, and no seat group anywhere can cancel.
