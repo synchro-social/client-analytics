@@ -130,6 +130,21 @@ async function sweep(page, sel0, label, limit) {
     await sleep(80);
     ok(await cal.evaluate(() => document.getElementById('fxParent').getAttribute('title') === 'Parent says this'), 'titled parent: title is back after the pointer leaves');
     // A plain titled control with no other tip keeps working through the shared layer.
+    await cal.evaluate(() => {
+      const b = document.createElement('button');
+      b.id = 'fxPlain';
+      b.setAttribute('title', 'Plain title');
+      b.textContent = 'plain';
+      b.style.cssText = 'position:fixed;left:600px;top:400px;z-index:99999;padding:10px';
+      document.body.appendChild(b);
+    });
+    const q = await cal.evaluate(() => { const b = document.getElementById('fxPlain').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+    await cal.mouse.move(q.x, q.y);
+    await sleep(300);
+    ok(await cal.evaluate(() => { const g = document.getElementById('globalTooltip'); return !!(g && g.isConnected && g.textContent === 'Plain title') && !document.getElementById('fxPlain').hasAttribute('title'); }), 'plain titled control: the shared tip shows its title and the browser one is off');
+    await cal.mouse.move(2, 2);
+    await sleep(80);
+    ok(await cal.evaluate(() => document.getElementById('fxPlain').getAttribute('title') === 'Plain title'), 'plain titled control: title is back after the pointer leaves');
     ok(!cal.errors.length, 'Calendar: no page errors' + (cal.errors.length ? ' (' + cal.errors[0] + ')' : ''));
   } finally {
     await S.close();
