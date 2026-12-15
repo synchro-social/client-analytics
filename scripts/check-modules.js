@@ -131,7 +131,9 @@ const writeWindowExports = args.includes('--write-window-exports');
 const KNOWN_DEAD_GUARDS = new Set(['_sxrSyncStatusFromLinear']);
 
 const HOST_GLOBALS = new Set(['document', 'window', 'navigator', 'performance', 'indexedDB', 'requestAnimationFrame',
-  'AbortController', 'AbortSignal', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'Chart']);
+  'AbortController', 'AbortSignal', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'Chart',
+  // Real browser globals that a `typeof` guard tests before using them (setTimeout is also a Node global).
+  'ClipboardItem', 'setTimeout']);
 
 
 const failures = [];
