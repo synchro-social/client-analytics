@@ -155,7 +155,8 @@ function countExact(source, value) {
 }
 const exactColumnCatalogPredicates = [
   'a.attcompression is distinct from \'\'::"char"',
-  'a.attoptions is not null',
+  // PostgreSQL 17.12 stamps every column with a server-made pg_attver=<number> option; any other option is still drift.
+  "or exists (select 1 from unnest(coalesce(a.attoptions, '{}'::text[])) as o(option) where o.option !~ '^pg_attver=[0-9]+$')",
   'a.attfdwoptions is not null',
 ];
 ok(
