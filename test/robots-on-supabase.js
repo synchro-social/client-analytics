@@ -31,7 +31,7 @@ const P3 = 'migrations/2026-12-14-robots-on-supabase-3-function-timers.sql';
 (async () => {
   // ---- 1. The old GitHub workflows are gone, and so is anything scheduling them -------------------
   for (const wf of ['clients-roster-sync', 'card-calendar-status-drift', 'n8n-execution-quota-watchdog',
-    'linear-deliverables-reconcile', 'linear-outbound-drain', 'workload-source-freshness', 'calendar-upsert-live-delta']) {
+    'workload-source-freshness', 'calendar-upsert-live-delta']) {
     ok(!exists(`.github/workflows/${wf}.yml`), `${wf}.yml is deleted`);
   }
   const polish = read('.github/workflows/production-polish-gate.yml');

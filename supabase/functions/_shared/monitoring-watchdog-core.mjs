@@ -167,7 +167,7 @@ export const LANES = Object.freeze([
    * it sits apart from `hosts`, which the suite checks against .github/workflows.
    */
   { key: 'monitoring_watchdog', label: 'monitoring watchdog', cadence: 'pg_cron 15m (primary) + GitHub 15m/20m crosscheck (GitHub delivers ~1 per 3-5h)', max_age_minutes: 360,
-    hosts: ['monitoring-deadman.yml', 'monitoring-crosscheck.yml'],
+    hosts: ['monitoring-deadman.yml', 'monitoring-crosscheck.yml', 'linear-deliverables-reconcile.yml'],
     timer_hosts: ['monitoring-watchdog-tick'],
     heartbeat_flag: '--check', retired: null },
   { key: 'production_write_drill', label: 'production write drill', cadence: 'daily 04:17 UTC', max_age_minutes: 2160,
