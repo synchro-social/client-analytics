@@ -34,6 +34,13 @@
  * drives it, so a test run's report is never counted as a person's); added to the golden by hand. The approve and
  * request-changes requests, and every source hash, are unchanged.
  *
+ * 15 Dec 2026 (PR 4, bringing main's checks back after the gap): only the _calReviewApprove hash was re-pinned. The
+ * change is in its staff-only (smm) branch: the block message now goes through _calNotifyReviewBlock and
+ * _calSmmApproveTo also gets the card's status and the card; the client's approve and request-changes requests
+ * above are unchanged. The Samples twin _sxrReviewApprove changed the same way (_sxrSmmApproveTo also gets the card's
+ * status), in the staff-only branch. _writeUiGatewayPost only gained a fallback for a FAILED authority read (it uses
+ * the last good answer from the past 30 minutes, 9 Dec 2026); the request it sends is unchanged.
+ *
  * OPEN_REPAIRS 699 (2026-11-04): only the _calReviewRequestTweak hash was re-pinned. The change is in its conflict
  * branch only (a change request refused as "still being confirmed" is now reported to the refusal log, codes only);
  * the client's approve and request-changes requests above are unchanged.
