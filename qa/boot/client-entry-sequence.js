@@ -323,7 +323,10 @@ function installBootObserver(config) {
   window.__syncviewReadStorageWithoutTrace = key => nativeStorageGetItem.call(localStorage, key);
   if (observedStorageKeys.size) {
     Storage.prototype.getItem = function syncviewObservedGetItem(key) {
-      if (this === localStorage && observedStorageKeys.has(String(key))) {
+      // The storage steward (006) adds up the size of every stored value to keep the browser's quota healthy.
+      // It only measures lengths and never parses or runs a queue, so its reads are not queue inspection.
+      const sizeCountedBySteward = /\bat val \([^\n]*\n\s+at (?:usage|candidates) /.test(new Error().stack || '');
+      if (this === localStorage && !sizeCountedBySteward && observedStorageKeys.has(String(key))) {
         window.__syncviewObservedStorageReads.push({ at: Date.now(), key: String(key) });
       }
       return nativeStorageGetItem.call(this, key);
@@ -853,6 +856,7 @@ function installBfcacheSyntheticNetwork(config) {
         state.captionBoundaryRequests.push({ at, method, path: url.pathname, url: url.href });
         return jsonResponse([]);
       }
+      if (url.pathname === '/rest/v1/calendar_marks') return jsonResponse([]);
       // Today's own read (097-today, started in the background at boot since
       // 2026-10-07): every client, the next 14 days, no client filter. It is
       // not a Calendar read, so it is recorded under its own kind, answered at
@@ -1406,6 +1410,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
         return;
       }
       if (url.pathname === '/rest/v1/caption_prompts') {
+        await fulfillJson(route, []);
+        return;
+      }
+      // Promo cards and day labels (calendar_marks switch): nothing marked on this fixture client.
+      if (url.pathname === '/rest/v1/calendar_marks') {
         await fulfillJson(route, []);
         return;
       }

@@ -2076,9 +2076,11 @@
         .trl-cmp-pic { position: relative; height: 230px; display: flex; align-items: center; justify-content: center; padding: 8px; background: var(--media-tub-empty-bg, var(--field-bg)); }
         .trl-cmp-pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; display: block; }
         .trl-cmp-none { font-size: 12px; color: var(--text-muted); }
+        /* no-hardcoded-colors: allow-start (the zoom button and the "same" tag sit over a picture, so their colours never follow the theme) */
         .trl-cmp-zoom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: zoom-in; }
         .trl-cmp-zoom svg { width: 12px; height: 12px; }
         .trl-cmp-same { position: absolute; top: 12px; left: 12px; font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
+        /* no-hardcoded-colors: allow-end */
         .trl-cmp-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
         .trl-cmp-body .cal-link-field { margin: 0; }
         .trl-cmp-nolink { font-size: 12px; color: var(--text-muted); padding: 6px 2px; }

@@ -3058,7 +3058,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     /* Whether the caption (or YouTube title) on stage can be edited here. A version that is not the one on the card is
        shown, not edited here: its caption is its own (688). Nor is the one on the card when it has its own caption: Edit
-       writes the card's caption, which that caption hides (Codex on #2590). */
+       writes the card's caption, which that caption hides (Codex on PR 2590). */
     function _rsCanEdit(m, k) {
         const S = R.S, x = m && m.parts.find(p => p.key === k);
         if (!x || _rsKind(k) !== 'text' || S.editing === k) return false;
@@ -3078,7 +3078,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const editing = S.editing === k, yt = k === 'title';
         const vw = k === 'caption' ? _rsShown(m)._vw : null;
         // A version that is not the one on the card is shown, not edited here: its caption is its own (688). Nor is the
-        // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on #2590).
+        // one on the card when it has its own caption: Edit writes the card's caption, which that caption hides (Codex on PR 2590).
         /* Edit the caption sits in the button row under the box, after Ask for a change (Sidney, 2026-12-09: a client
            could not find it inside the box). _rsActions draws it; the card keeps no edit button. */
         const head = '<div class="tc-h"></div>';
@@ -3995,7 +3995,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S, pm = _rsCur(), px = pm && pm.parts.find(p => p.key === key);
         S.note.part = key; S.note.where = 'chat'; S.note.aat = false; S.note.pick = false;
         S.note.was = px ? px.st : '';
-        // A thumbnail or caption change on a version tab is about the version on screen as the box opens, too (Codex on #2590).
+        // A thumbnail or caption change on a version tab is about the version on screen as the box opens, too (Codex on PR 2590).
         S.note.trialLetter = key === 'video' || ((key === 'graphic' || key === 'caption') && svTrialReviewPartView(pm, R.mode)) ? svTrialReviewLetter(pm, R.mode) : '';
         S.note.trialPart = '';
     }
