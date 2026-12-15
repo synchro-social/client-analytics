@@ -251,10 +251,13 @@ svg{display:block;flex-shrink:0}
 .app.skel .mbox,.app.skel #flash{visibility:hidden}
 .skm{--aw:9;--ah:16;position:absolute;inset:0;margin:auto;height:auto;width:min(100cqw,calc(100cqh * var(--aw) / var(--ah)));aspect-ratio:var(--aw)/var(--ah);border-radius:12px}
 .skm.land{--aw:16;--ah:9}
+/* The line under the buttons that says what Approve does: its real words, unseen, so the box is the width and the lines the real one has. */
+.app.skel .ap-note.sk-note{position:relative;color:transparent;user-select:none}
+.app.skel .ap-note.sk-note>.sk-b{position:absolute;left:2px;right:2px;top:5px;bottom:2px;height:auto}
 .chipp.skc{pointer-events:none}
 .chipp.skc .cx{display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}
 .stp.skp{pointer-events:none;width:86px}
-#stepper li:nth-child(3) .stp.skp{width:113px}#stepper li:nth-child(5) .stp.skp{width:99px}
+#stepper li:nth-child(3) .stp.skp{width:86px}#stepper li:nth-child(5) .stp.skp{width:99px}
 .stp.skp .sd{background:var(--fill)}
 .sk-bub{display:flex;gap:8px;align-items:flex-end}
 .sk-bub .sk-b{border-radius:14px}
@@ -591,7 +594,7 @@ svg{display:block;flex-shrink:0}
 .stepper::-webkit-scrollbar{display:none}
 .stepper .ln{width:12px;flex-shrink:0}
 .stp{padding:0 11px 0 8px;font-size:.76rem;flex-shrink:0}
-.stp.skp{width:80px}#stepper li:nth-child(3) .stp.skp{width:106px}#stepper li:nth-child(5) .stp.skp{width:93px}
+.stp.skp{width:80px}#stepper li:nth-child(3) .stp.skp{width:80px}#stepper li:nth-child(5) .stp.skp{width:93px}
 .stp .sm{display:none}
 .view{flex:none;height:min(46vh,420px)}
 .sd-news small{display:none}
@@ -2491,7 +2494,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const app = _rsQ('rsApp');
         app.setAttribute('aria-busy', 'true');
         if (!_rsQ('skSay')) app.insertAdjacentHTML('afterbegin', '<span id="skSay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Loading your posts</span>');
-        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + B('192px', '42px', '11px') + B('150px', '42px', '11px') + '</div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
+        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + B('192px', '42px', '11px') + B('150px', '42px', '11px') + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
         _rsQ('chat').innerHTML = '<div class="ch-head"><span class="avs">' + B('28px', '28px', '50%') + '</span><span class="who">' + B('90px', '12px') + B('150px', '9px', '', ';margin-top:6px') + '</span></div>'
             + '<div class="ch-scroll" id="tscroll" style="justify-content:flex-end">' + '<div class="sk-bub">' + B('26px', '26px', '50%') + B('62%', '58px') + '</div><div class="sk-bub" style="justify-content:flex-end">' + B('48%', '40px') + '</div></div>'
             + '<div class="ch-foot">' + B('100%', '46px', '14px') + '</div>';
