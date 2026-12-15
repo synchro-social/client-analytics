@@ -792,7 +792,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # Two parts, three suites side by side in each (15 Dec 2026, OPEN_REPAIRS 798). As 30 steps one after
+    # another the job ran about 19 minutes and stopped at its first red step, hiding the ones after it.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -803,148 +809,50 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: 'chromium firefox webkit'
-      - name: Checkpoint ownership survives recovery, another tab, storage failure and reload
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 1 of 2)
+        if: ${{ matrix.part == 1 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/repair-checkpoint-browser.js
-      - name: The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Checkpoint ownership survives recovery, another tab, storage failure and reload|node test/repair-checkpoint-browser.js
+          Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)|node test/alfred-review-switch-browser.js
+          The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper|node test/alfred-board-browser.js
+          Calendar Sheet cards can be dragged along the strip|node test/calendar-strip-drag-browser.js
+          The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
+          The Review page chooses its strip from each card's parts alone (same parts as the whole model; a conversation is built only for the cards on the strip)|node test/review-strip-light-choice-browser.js
+          A client's change request after a reload on a slow line keeps its words, or says it was not saved (OPEN_REPAIRS 691; Chromium and WebKit)|REVIEW_SLOW_WORDS_REQUIRE_WEBKIT=1 node test/review-reload-slow-words-browser.js
+          A client's change request refused after a reload offers the words and Try again, and lands once (OPEN_REPAIRS 697; Chromium and WebKit)|REVIEW_RETRY_REQUIRE_WEBKIT=1 node test/review-reload-retry-browser.js
+          Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)|KASPER_REDO_REQUIRE_WEBKIT=1 node test/review-stage-kasper-redo-browser.js
+          Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)|KASPER_STALL_REQUIRE_WEBKIT=1 node test/kasper-tweak-stall-recovery-browser.js
+          The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
+          Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-tab-thumb-shape-browser.js
+          Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-v2-queues-browser.js
+          A test run's diagnostics reports say they are automation and never outlive the test (OPEN_REPAIRS 674)|node test/diagnostics-test-traffic-browser.js
+          Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)|node test/polish2-calendar-browser.js
+          LANES
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 2 of 2)
+        if: ${{ matrix.part == 2 }}
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          SHEET_FIT_REQUIRE_WEBKIT: '1'
-        run: node test/calendar-sheet-fit-window-browser.js
-      - name: Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-review-switch-browser.js
-      - name: Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/rocio-board-browser.js
-      - name: The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-board-browser.js
-      - name: Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/alfred-board-saves-browser.js
-      - name: Calendar Sheet cards can be dragged along the strip
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-strip-drag-browser.js
-      - name: Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-caption-sizing-browser.js
-      - name: The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-sheet-quick-repaint-browser.js
-      - name: A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-grip-only-drag-browser.js
-      - name: The Review page chooses its strip from each card's parts alone (same parts as the whole model; a conversation is built only for the cards on the strip)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/review-strip-light-choice-browser.js
-      - name: Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_GAUNTLET_REQUIRE_WEBKIT: '1'
-        run: node test/review-board-gauntlet-browser.js
-      - name: A client's change request after a reload on a slow line keeps its words, or says it was not saved (OPEN_REPAIRS 691; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_SLOW_WORDS_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-slow-words-browser.js
-      - name: A reload while a client's change request saves says when that save lands, and never for a lost one (Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_RELOAD_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-landed-browser.js
-      - name: A client's change request refused after a reload offers the words and Try again, and lands once (OPEN_REPAIRS 697; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          REVIEW_RETRY_REQUIRE_WEBKIT: '1'
-        run: node test/review-reload-retry-browser.js
-      - name: A trial version's refused change is sent again unchanged and lands once; a different one is still refused (OPEN_REPAIRS 699; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_RETRY_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 6
-        run: node test/trial-change-retry-browser.js
-      - name: Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_REDO_REQUIRE_WEBKIT: '1'
-        run: node test/review-stage-kasper-redo-browser.js
-      - name: Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_SCRAP_REQUIRE_WEBKIT: '1'
-        run: node test/review-stage-kasper-scrap-browser.js
-      - name: Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          KASPER_STALL_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 8
-        run: node test/kasper-tweak-stall-recovery-browser.js
-      - name: The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          LAYOUT_GUARD_REQUIRE_WEBKIT: '1'
-        timeout-minutes: 15
-        run: node test/review-layout-guard-browser.js
-      - name: The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          WORKLOAD_REPORTS_REQUIRE_WEBKIT: '1'
-        run: node test/workload-reports-browser.js
-      - name: Trial version tabs on the review boards in WebKit (688; the segmented control, each version's own parts once, the Trial chip, 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-version-review-parts-browser.js
-      - name: Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-tab-thumb-shape-browser.js
-      - name: Trial card in WebKit (the Ping Kasper button when a version waits on him, its message and its marker; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-kasper-ping-browser.js
-      - name: Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          TRIAL_TABS_ENGINE: webkit
-          TRIAL_TABS_REQUIRE_WEBKIT: '1'
-        run: node test/trial-v2-queues-browser.js
-      - name: The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/calendar-reports-browser.js
-      - name: A test run's diagnostics reports say they are automation and never outlive the test (OPEN_REPAIRS 674)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/diagnostics-test-traffic-browser.js
-      - name: Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node docs/syncview-design/tests/polish2-production-browser.js
-      - name: Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/polish2-calendar-browser.js
-      - name: Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)
-        env:
-          NODE_PATH: ${{ runner.temp }}/pw/node_modules
-        run: node test/polish2-review-browser.js
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
+          Rocio's review board lists only graphics at Rocio Approval and Approve hands them to the SMM|node test/rocio-board-browser.js
+          Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
+          Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js
+          A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)|node test/calendar-grip-only-drag-browser.js
+          Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)|REVIEW_GAUNTLET_REQUIRE_WEBKIT=1 node test/review-board-gauntlet-browser.js
+          A reload while a client's change request saves says when that save lands, and never for a lost one (Chromium and WebKit)|REVIEW_RELOAD_REQUIRE_WEBKIT=1 node test/review-reload-landed-browser.js
+          A trial version's refused change is sent again unchanged and lands once; a different one is still refused (OPEN_REPAIRS 699; Chromium and WebKit)|TRIAL_RETRY_REQUIRE_WEBKIT=1 node test/trial-change-retry-browser.js
+          Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)|KASPER_SCRAP_REQUIRE_WEBKIT=1 node test/review-stage-kasper-scrap-browser.js
+          The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)|LAYOUT_GUARD_REQUIRE_WEBKIT=1 node test/review-layout-guard-browser.js
+          Trial version tabs on the review boards in WebKit (688; the segmented control, each version's own parts once, the Trial chip, 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-version-review-parts-browser.js
+          Trial card in WebKit (the Ping Kasper button when a version waits on him, its message and its marker; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-kasper-ping-browser.js
+          The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
+          Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)|node docs/syncview-design/tests/polish2-production-browser.js
+          Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)|node test/polish2-review-browser.js
+          LANES
 
   split-preview:
     # Plan docs/plans/2026-09-28-load-per-tab-plan.md, step 2. The split build
