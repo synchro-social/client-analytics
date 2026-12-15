@@ -37947,7 +37947,14 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **This lowers coverage on purpose:** two changes that each passed alone are no longer browser-tested together after both merge. Cover: run the workflow by hand on main (Actions, Calendar unit tests, Run workflow) after a batch of merges, or once a week.
 - **Also on 15 Dec:** the four automatic workflows were switched off in GitHub's settings during the stop (Calendar unit tests, Production polish gate, Client entry visible boot, Edge Function type ratchet). Production polish stays off (retired, 794). The others are switched back on only on the owner's word.
 
-## 797. [2026-12-15 UTC, FIXED (test-only)] The Kasper reload tests counted resends of one save as extra presses
+## 796. [2026-12-15 UTC, OPEN (thread "Rethink every automatic check (Fable)")] Kasper's review page: an Approve cut off by a reload was sent more than once on a slow runner
+- **Seen:** the one paid run of the main-checks fix (PR 4, head bde96530) and its single re-run, job `entry-links-boot (3)`. Run 1: "nothing was sent from a board he had left (2 sends, Kasper Approval)" and, in the Tweaks are on Frame twin, "3 sends". Run 2: the Approve test failed again with "the press and its one replay were sent, never a third time (3 sends)"; the twin passed. Both pass locally, also under load.
+- **Why it matters:** if it is real, a slow machine can send Kasper's decision three times. If it is the test, its roughly 12 second replay timer races a slow board load.
+- **Decision:** the owner agreed (15 Dec 20:46 UTC) to merge PR 4 with this red, because main was already red on the same job and the PR only improved it.
+- **To do:** reproduce with the CPU slowed on purpose; then fix the page or the test. Do not mark it flaky without that.
+- **Same run, once:** "Trial reels, Nightreel's live walk: early 1440: the trial read starts with the page (1630 ms after the load)" failed on the re-run only; a timing budget on a slow runner, watch for a repeat.
+- **Also 15 Dec:** the repository is public again, so GitHub checks are free and the identity-exposure rule matters again: decision 4 of the robots review (drop that gate) is withdrawn. The push-to-main cut in 795 can be reverted now that the cost reason is gone; left as is until someone decides.
+## 797. [2026-12-15 UTC, FIXED (test-only), closes 796] The Kasper reload tests counted resends of one save as extra presses
 
 **What was wrong.** On the shared GitHub runners `review-stage-replay-approve-after-reload-browser.js` and `review-stage-replay-frame-after-reload-browser.js` failed at "sent again once", "never a third time" and "nothing was sent from a board he had left" (2 or 3 sends where 1 or 2 were expected), and `start-page-browser.js` failed once at "scrolling the whole page changes no style". Each passed alone on a quiet machine, even with the browser slowed 12 times. It reproduced locally only with six of these tests running together under a busy CPU, which is how a CI lane runs them.
 
