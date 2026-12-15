@@ -504,6 +504,17 @@ async function smmReviewRun(browser, origin, label, device, orient) {
   await ctx.close();
 }
 
+// The client list can finish loading after the first merge (it did on the phone run), which strands the card;
+// merge again until the card is drawn rather than trusting one shot.
+async function mergeUntilKasperCard(page) {
+  const deadline = Date.now() + 25000;
+  for (;;) {
+    await page.evaluate(name => { wlMergeClientsFromSheet([name]); window.__rts['kasper-cal']({}); }, NAME);
+    try { await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 2500 }); return; }
+    catch (e) { if (Date.now() > deadline) throw e; }
+  }
+}
+
 async function kasperRun(browser, origin, label, device) {
   console.log(`--- ${label}: Kasper review ---`);
   const state = makeState({ fakeSupabase: true });
@@ -521,8 +532,7 @@ async function kasperRun(browser, origin, label, device) {
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   await page.goto(`${origin}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function' && typeof wlMergeClientsFromSheet === 'function', null, { timeout: 25000 });
-  await page.evaluate(name => { wlMergeClientsFromSheet([name]); window.__rts['kasper-cal']({}); }, NAME);
-  await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 25000 });
+  await mergeUntilKasperCard(page);
   const row = page.locator('.kcard[data-kasper-pid="k1"] .kcard-watch-here');
   await row.and(page.locator(':visible')).waitFor({ timeout: 8000 });
   expect(await page.locator('.kcard[data-kasper-pid="k1"] a.kcard-watch-btn').count() === 1, `${label}: the normal "Watch video" link is still there`);
@@ -694,8 +704,7 @@ async function flagRun(browser, origin) {
     const pageErrors = []; page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
     await page.goto(`${origin}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function' && typeof wlMergeClientsFromSheet === 'function', null, { timeout: 25000 });
-    await page.evaluate(name => { wlMergeClientsFromSheet([name]); window.__rts['kasper-cal']({}); }, NAME);
-    await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 25000 });
+    await mergeUntilKasperCard(page);
     await page.locator('.kcard[data-kasper-pid="k1"] .kcard-expand-btn').click();
     await page.waitForSelector('.kcard[data-kasper-pid="k1"] .cal-review-body', { timeout: 10000 });
     await sleep(1200);
