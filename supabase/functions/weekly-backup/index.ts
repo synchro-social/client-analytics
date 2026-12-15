@@ -51,7 +51,7 @@ async function googleToken() {
   return String(body.access_token);
 }
 
-async function upload(tok: string, folder: string, name: string, mime: string, data: Uint8Array) {
+async function upload(tok: string, folder: string, name: string, mime: string, data: Uint8Array<ArrayBuffer>) {
   const boundary = "b" + crypto.randomUUID();
   const enc = new TextEncoder();
   const head = enc.encode(`--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
