@@ -65,5 +65,25 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(await cp.saveCopy({ ...deps, enabled: false }, pf), 'off');
   assert.strictEqual(await cp.saveCopy({ ...deps, vault: async () => { throw new Error('x'); } }, pf), 'failed');
   assert.ok(/copyToVault\(name, rawArgs, member, passOf, text\)/.test(src) && /HF_VAULT_SAVE_COPY/.test(src));
+  // Piece 3: clients with work but no save.
+  const g = await import(path.join(dir, 'savegaps.mjs'));
+  const sa = (client, action, ok = true, who = 'Pat') => ({ member_name: 'Pat', who, tool: 'studio_action', client, ok, summary: `[${action}] x` });
+  const rows = [
+    sa('Alpha Co', 'review_notes'), sa('Alpha Co', 'graphic_kit_save'),
+    { member_name: 'Pat', tool: 'client_brain', client: 'Beta Co', ok: true, summary: null },
+    sa('Gamma Co', 'review_notes'), { member_name: 'Pat', tool: 'brain_change', client: 'gamma-co', ok: true, summary: null },
+    sa('Test Co', 'review_notes'),
+    sa('Delta Co', 'vault_read'), sa('Eps Co', 'review_notes', false),
+  ];
+  const r = g.saveGaps(rows, ['test co']);
+  assert.deepStrictEqual(r.no_save.map((c) => c.client), ['Beta Co']);
+  assert.deepStrictEqual(r.video_work_no_profile_save.map((c) => c.client).sort(), ['Alpha Co', 'Gamma Co']);
+  assert.strictEqual(r.clients_with_work, 3);
+  assert.deepStrictEqual(r.video_work_no_profile_save.find((c) => c.client === 'Gamma Co').saved, ['brain']);
+  const sa2 = await import(path.join(dir, 'studioaction.mjs'));
+  const denied = await sa2.saveGapsRun({ allowed: async () => false, rows: async () => { throw new Error('read'); } }, {});
+  assert.strictEqual(denied.ok, false);
+  const ran = await sa2.saveGapsRun({ allowed: async () => true, rows: async (since) => { assert.ok(!isNaN(Date.parse(since))); return rows; } }, { hours: 500, skip: 'Test Co' });
+  assert.strictEqual(ran.hours, 72); assert.strictEqual(ran.no_save.length, 1);
   console.log('higgsfield-save-nudge: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
