@@ -207,6 +207,15 @@ async function main() {
     const siteJob = ci.slice(ci.indexOf('\nsite-deploy:'), ci.indexOf('\nsite-deploy-manual:'));
     for (const d of site.PUBLISHED_DIRS) assert.ok(siteJob.includes('- ' + d + '/**/*'), d + '/ is in the site-deploy changes list');
     ok('every published folder is in the GitLab site-deploy changes list');
+
+    // 8. The same rule for the workflow that really publishes since 14 Dec 2026 (GitHub, Cloudflare Pages):
+    //    a change to any published folder or file must start it, or a merge lands without going live.
+    const cf = fs.readFileSync(path.join(ROOT, '.github/workflows/syncview-cloudflare-deploy.yml'), 'utf8');
+    const cfPaths = new Set([...cf.slice(0, cf.indexOf('\njobs:')).matchAll(/^ {6}- '([^']+)'$/gm)].map(m => m[1]));
+    for (const d of site.PUBLISHED_DIRS) assert.ok(cfPaths.has(d + '/**'), d + '/ starts the Cloudflare publish');
+    for (const f of site.PUBLISHED_FILES) assert.ok(cfPaths.has(f) || (f.endsWith('.png') && cfPaths.has('*.png')), f + ' starts the Cloudflare publish');
+    assert.ok(cfPaths.has('src/index/**'), 'a change to the page source starts the Cloudflare publish');
+    ok('every published folder and file starts the Cloudflare publish');
   } finally {
     if (repoServer) repoServer.close();
     if (siteServer) siteServer.close();
