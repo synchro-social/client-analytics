@@ -23,7 +23,7 @@
 //   (old GitHub path); see ../_shared/brain-repo.mjs
 // Optional env:
 //   BRAIN_GITLAB_PROJECT default "synchro-social/synchro-brain"
-//   BRAIN_REPO   default "sidney-afk/synchro-brain" (GitHub fallback only)
+//   BRAIN_REPO   default "synchro-social/synchro-brain" (GitHub fallback only)
 //   BRAIN_BRANCH default "main"
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";

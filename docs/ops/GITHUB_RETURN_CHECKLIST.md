@@ -34,7 +34,7 @@ GitHub's history. So GitLab's commits must be replayed on top of GitHub `main`, 
 - [ ] GitLab deploys through `.gitlab-ci.yml` (jobs `bom-check`, `deploy-functions`, `deploy-functions-manual`, `site-deploy`, `site-deploy-manual`) and `scripts/gitlab-ef-deploy.js`. On return: delete `.gitlab-ci.yml`, the two `scripts/gitlab-*` and `scripts/netlify-site-deploy.js`, `.gitlab/deploy-functions.txt`, and the "GitLab interim lane" section of `docs/ops/EF_AUTO_DEPLOY.md`.
 - [ ] Functions deployed from GitLab are newer than what GitHub's fingerprints expect. Before the first GitHub deploy lane runs, compare live versions with GitHub `main` (after the cherry-picks) so nothing live goes backwards. Live on 16 Nov: higgsfield-mcp v117, thumbnail-titles v38, thumbnail-title-prompts v35, caption-generate v29, pipeline-google v42, plus anything listed in the history files since.
 - [ ] The GitLab lane refuses the three Section 4 functions, calendar-upsert and the safeguard-gated functions: none of those changed on GitLab, unless a later line here says so.
-- [ ] **The brain adapter** (`supabase/functions/_shared/brain-repo.mjs`, OPEN_REPAIRS 722): brain, the SyncMate connector (higgsfield-mcp clientinfo, studioprofile), caption-generate, pipeline-google and thumbnail-title-prompts read and write the brain on GitLab with the Supabase secret `BRAIN_GITLAB_TOKEN`. It falls back to GitHub when that secret is not set. On return: put the brain back on GitHub first, then delete the `BRAIN_GITLAB_TOKEN` secret, then check SyncMate reads a brain and the handbook.
+- [ ] **The brain adapter** (`supabase/functions/_shared/brain-repo.mjs`, OPEN_REPAIRS 722): brain, the SyncMate connector (higgsfield-mcp clientinfo, studioprofile), caption-generate, pipeline-google and thumbnail-title-prompts read and write the brain on GitLab with the Supabase secret `BRAIN_GITLAB_TOKEN`. It falls back to GitHub when that secret is not set. On return: put the brain back on GitHub first (set the non-secret `BRAIN_BACKEND` to `github` and make sure `BRAIN_GITHUB_TOKEN` holds a token that can write to `synchro-social/synchro-brain`), then check SyncMate reads and saves a brain and the handbook. **Do not delete `BRAIN_GITLAB_TOKEN` yet:** vault-sync still needs the GitLab token. Delete it only when vault-sync no longer uses it.
 
 ## 3. Hosting and DNS
 
@@ -48,7 +48,7 @@ GitHub's history. So GitLab's commits must be replayed on top of GitHub `main`, 
 
 - [ ] GitLab CI variables on client-analytics (masked, hidden, protected): `SUPABASE_ACCESS_TOKEN` (Edge Functions read-write, one project, 90 days from 14 Nov), `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`. Revoke the Supabase and Netlify tokens at their source once GitHub's lanes work again.
 - [ ] GitLab CI variables on synchrosocial (masked, hidden, protected, `main` only): `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` (website deploy, section 3). Revoke that Netlify token at its source once GitHub Pages serves the website again.
-- [ ] Supabase secret `BRAIN_GITLAB_TOKEN` (section 2).
+- [ ] Supabase secret `BRAIN_GITLAB_TOKEN` (section 2): keep it until vault-sync stops using it.
 - [ ] The GitLab token the cloud sessions use (`GITLAB_TOKEN`, user "Synchro House") in the cloud environment settings.
 - [ ] GitHub's own `production` Environment token: check it has not expired while the account was suspended.
 
