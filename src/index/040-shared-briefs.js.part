@@ -499,10 +499,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     // One retry, after about a second, for a read that failed at the network level (fetch rejects) or answered 5xx / 429.
     // A 4xx is returned as it is. The retry goes to the SAME address, so the test audit counts it as the recovery of
     // the first attempt. A caller's own abort is never retried. Used by the two boot reads that had no retry.
-    function svFetchRetryOnce(url, opts, pauseMs) {
+    // first: this same request, already sent (the <head> sends the review switches' read at page open, 005); it is
+    // the first try, so nothing is asked twice.
+    function svFetchRetryOnce(url, opts, pauseMs, first) {
         const aborted = () => !!(opts && opts.signal && opts.signal.aborted);
         const later = () => new Promise(go => setTimeout(go, pauseMs == null ? 1000 : pauseMs)).then(() => fetch(url, opts));
-        return fetch(url, opts).then(resp => ((resp.status === 429 || resp.status >= 500) && !aborted()) ? later() : resp, err => {
+        return (first || fetch(url, opts)).then(resp => ((resp.status === 429 || resp.status >= 500) && !aborted()) ? later() : resp, err => {
             if (aborted()) throw err;
             return later();
         });

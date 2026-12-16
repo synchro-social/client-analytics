@@ -1603,6 +1603,20 @@ import {
             return hit ? (hit.row ? [hit.row] : []) : null;
         } catch (e) { return null; }
     }
+    /* A switch read the <head> boot script sent when the page opened, with this reader's own address and headers ('rs':
+       the review pages' switches, 188; 'fv': the video viewer's, 187). It is the reader's own first request, sent
+       early: { rows, response }. rows is the answer when it is ALREADY in (a list), so the reader uses it with no
+       wait and the first draw after the staff check knows the switches; response is the request itself, for a reader
+       that has to wait for it. null when there is none (a client link, a sign-in page) or it is older than a minute.
+       Handed over once, so it can never stand in for a later read. */
+    function _svEarlyFlagRead(name) {
+        try {
+            const reads = window.__svEarlyFlagReads, read = reads && reads[name];
+            if (!read) return null;
+            reads[name] = null;
+            return Date.now() - read.at < 60000 ? read : null;
+        } catch (e) { return null; }
+    }
     async function _syncviewVerifyStaffIdentity(candidate, surface) {
         const early = _syncviewTakeEarlyKeyVerify(candidate, surface);
         let response = null;
@@ -2517,7 +2531,7 @@ export {
   _ptoInvalidateOverviewCaches, _ptoNextAdminOverviewGeneration, _ptoNextFlagGeneration,
   _ptoNextOverviewGeneration, _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration,
   _ptoRefreshAfterConflict, _ptoSetFlagChannel, _ptoSetFlagPromise, _ptoShowToast, _ptoState,
-  _ptoStateConflict, _ptoStoreFlagValue, _ptoUnknownWrite, _svBootFlagRows, _svDateHtml,
+  _ptoStateConflict, _ptoStoreFlagValue, _ptoUnknownWrite, _svBootFlagRows, _svDateHtml, _svEarlyFlagRead,
   _svExplainLabel, _svSelectClose, _svSelectHtml, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone,
   _syncviewCloseStaffAccount, _syncviewCreativeMe, _syncviewOfferStaffSignIn,
   _syncviewOpenStaffAccount, _syncviewOpenStaffGate, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,

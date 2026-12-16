@@ -268,6 +268,42 @@
                         return { row: hit };
                     }, function () { return null; });
                 };
+                // Two more switch reads are SENT now instead of a second later: the
+                // review pages' switches (188) and the video viewer's (187). Every
+                // Calendar card is drawn from them, and both used to be asked only
+                // after key-verify had answered, so a refresh drew every card, then
+                // drew every card again when they arrived (2026-12-16: two freezes
+                // of about 1.7 s on a 164-card Sheet). Each is the reader's own
+                // request, same address and headers, not an extra one: the reader
+                // takes it over once (_svEarlyFlagRead), uses the answer with no
+                // wait when it is already in, waits for it when it is still on its
+                // way, and retries or gives up by its own rules when it fails.
+                // Public settings, as above; they grant nothing. Every later read
+                // is the reader's own, live as before.
+                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1'];
+                var svFvKey = 'frame_viewer_clients';
+                var svEarlyRead = function (url) {
+                    // Given up after 4 s, the readers' own limit for this read.
+                    var svStop = window.AbortController ? new AbortController() : null;
+                    if (svStop) setTimeout(function () { svStop.abort(); }, 4000);
+                    var read = { at: Date.now(), rows: null };
+                    read.response = fetch(url, {
+                        cache: 'no-store', signal: svStop ? svStop.signal : undefined,
+                        headers: { apikey: svKey, Authorization: 'Bearer ' + svKey, Accept: 'application/json' }
+                    });
+                    // rows: the answer once it is in and is a list. Read from a copy,
+                    // so a reader that waits for the response can still read it.
+                    read.response.then(function (r) {
+                        return r.ok ? r.clone().json() : null;
+                    }).then(function (rows) {
+                        if (Array.isArray(rows)) read.rows = rows;
+                    }, function () {});
+                    return read;
+                };
+                window.__svEarlyFlagReads = {
+                    rs: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + svRsKeys.join(',') + ')'),
+                    fv: svEarlyRead(svBase + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(svFvKey) + '&limit=1')
+                };
             }
             // Authed staff: predict the landing tab (mirror of init()'s
             // router, conservative — when unsure, tag nothing and boot
