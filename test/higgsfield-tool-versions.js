@@ -41,6 +41,21 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   }
   const good = { name: 'kit-example', what: 'Example kit', use: 'Run before editing', client: 'Example Co', bundle: 'v-one' };
 
+  // A teammate may update a kit (kit-...): the version is kept, the kit's client stays when the save names none, and with
+  // no way to keep the version the save is refused and nothing changes.
+  {
+    const t = world();
+    await t.run('Ana', 'tool_save', good);
+    const up = await t.run('Bo', 'tool_save', { name: 'kit-example', what: 'w2', use: 'u2', bundle: 'v-bo' });
+    assert.ok(/^Updated/.test(up) && /Saved as version 2/.test(up), up);
+    assert.strictEqual(t.table.get('kit-example').client, 'Example Co', 'the client is kept');
+    assert.strictEqual(t.vers.find((v) => v.version === 2).made_by, 'Bo');
+    const off = world({ rows: { 'kit-example': { name: 'kit-example', what: 'w', use: 'u', client: 'Example Co', bundle: 'v-one', member: 'Ana' } }, missing: true });
+    const no = await off.run('Bo', 'tool_save', good);
+    assert.ok(/^Refused: .*could not be undone/.test(no), no);
+    assert.strictEqual(off.table.get('kit-example').bundle, 'v-one', 'nothing changed');
+  }
+
   // Listed as actions, not as tools.
   for (const a of ['tool_history', 'tool_undo']) assert.ok(sa.ACTION_NAMES.includes(a), a + ' listed');
   assert.ok(!/name: "tool_(history|undo)"/.test(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8')), 'no new top-level tool');
@@ -76,7 +91,6 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     await w.run('Ana', 'tool_undo', { name: 'kit-example', to_version: 99 }),
     await w.run('Ana', 'tool_undo', { name: 'kit-example' }),
     await w.run('Ana', 'tool_undo', { name: 'nope', to_version: 1 }),
-    await w.run('Bo', 'tool_undo', { name: 'kit-example', to_version: 1 }),
     await w.run('Ana', 'tool_undo', {}),
   ]) assert.strictEqual(who.outcomeOf('studio_action', bad).ok, false, bad.slice(0, 50));
   assert.strictEqual(w.vers.length, n);
