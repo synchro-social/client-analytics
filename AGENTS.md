@@ -1,5 +1,7 @@
 # Agent Guide
 
+**How a change ships (checks, who merges, previews, undo) is one page: `docs/ops/HOW_WE_SHIP.md`. Where an older section of this guide disagrees with it about shipping, that page wins.**
+
 > **Owner clarification, 2026-09-19: WHAT THE PUBLIC REPOSITORY MUST PROTECT.** This
 > repository is public. Protect **credentials, client names, client slugs, and
 > share tokens**: none of these may be written into a tracked file, a commit
