@@ -275,7 +275,7 @@ const noSleep = async () => {};
   // ---------------------------------------------------------------------
   {
     const root = path.join(__dirname, '..', 'scripts');
-    for (const file of ['linear-reconcile-inbound-pager.js', 'track-b-backup.js', 'monitoring-alert-relay.js', 'monitoring-watchdog.js']) {
+    for (const file of ['linear-reconcile-inbound-pager.js', 'track-b-backup.js', 'monitoring-alert-relay.js']) {
       const source = fs.readFileSync(path.join(root, file), 'utf8');
       // Match the predicate itself, not the prose explaining why it is gone.
       ok(!/toLowerCase\(\)\s*!==\s*['"]ok['"]/.test(source),

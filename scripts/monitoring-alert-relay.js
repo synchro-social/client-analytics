@@ -57,8 +57,7 @@ const RELAY_WEBHOOK_NODE = 'Receive Edge Alert';
 const core = require('../supabase/functions/_shared/monitoring-alert-relay-core.mjs');
 
 // The payload contract, the public-safety screen and the POST live in the
-// shared core above (the monitoring-watchdog-tick Edge Function sends the same
-// page shape); this file keeps the Node-only half, delivery confirmation.
+// shared core above; this file keeps the Node-only half, delivery confirmation.
 const {
   FORBIDDEN_VALUE_PATTERNS,
   RELAY_RENDERED_FIELDS,

@@ -1,5 +1,7 @@
 # SyncView Monitoring Coverage
 
+**Corrected 2026-12-16 (OPEN_REPAIRS 794, 803 to 811):** most of this page is history. The GitHub monitor workflows it names were deleted in the December robot clean-up, and the dead-man's switch (the Edge Function monitoring-watchdog-tick, its lane registry and its 15-minute database timer) was deleted on 2026-12-16. What watches SyncView now: the hourly status compare and the daily n8n quota robot on Supabase timers, the morning check, the night run, and the three backups. The supervisor reads them in one go each morning: [`MORNING_HEALTH.md`](MORNING_HEALTH.md). Rows below that name a deleted workflow, a lane or `scripts/monitoring-watchdog.js` describe what used to run.
+
 **Corrected 2026-09-21:** Linear was retired as a work surface at the 2026-09-20 cutoff. Staff work in SyncView; normal outbound writes and legacy parity are off. The inbound webhook remains, and STEP 7 credential revocation is still owner-gated. The earlier Linear mirror, provider actions and pre-cutoff procedures below are retained for recovery/history, not the current staff workflow. Do not use them to create new Linear work, require mirror convergence or re-enable retired workers. Consult the cutoff record for an intentional recovery; native operations and unrelated monitoring remain distinct. See [cutoff record](LINEAR_CUTOFF_RUNBOOK.md).
 
 This page answers: what watches each critical SyncView sync edge, where alerts land, and how to

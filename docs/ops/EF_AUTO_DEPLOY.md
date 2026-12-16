@@ -141,7 +141,7 @@ runs nothing on his own machine.
    failed gate, because nothing was deployed.
 7. **Reports**: a table in the run summary (function, decision, result, why and
    how to release), and on any failure or hold a page through the owner alert
-   relay (`SLACK_ALERT_WEBHOOK`, the same relay the backup and the watchdog use).
+   relay (`SLACK_ALERT_WEBHOOK`, the same relay the backup uses).
 
 ## The Section 4 three
 
