@@ -1179,13 +1179,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         });
         open.forEach(t => { try { _calRefreshCaption(t, t === active); } catch (e) {} });
     }
+    // container: one element, or a list of them (the cards a repaint swapped), sized in one go.
     function _calAutosizeTextareas(container) {
         _calCapHookFonts();
-        const root = container || document;
+        const roots = Array.isArray(container) ? container : [container || document];
         const ro = _calCapResizeObs();
-        _calRefreshCaptionsTogether(root.querySelectorAll('.cal-fld-cap, .cal-fld-tweaks'), !!ro);
-        if (ro) root.querySelectorAll('.cal-fld-cap').forEach(t => {
-            if (t.dataset.capRo !== '1') { t.dataset.capRo = '1'; ro.observe(t); }
+        const boxes = [];
+        roots.forEach(root => root.querySelectorAll('.cal-fld-cap, .cal-fld-tweaks').forEach(t => boxes.push(t)));
+        _calRefreshCaptionsTogether(boxes, !!ro);
+        if (ro) boxes.forEach(t => {
+            if (t.classList.contains('cal-fld-cap') && t.dataset.capRo !== '1') { t.dataset.capRo = '1'; ro.observe(t); }
         });
     }
     function _calThumbClick(e, pid) {
