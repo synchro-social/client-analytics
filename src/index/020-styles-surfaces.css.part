@@ -489,8 +489,10 @@
         .cal-month-filter .dropdown-trigger.is-filtered { background: var(--text-primary); color: var(--white); }
         .cal-month-filter .dropdown-trigger.is-filtered:hover { color: var(--white); }
         .cal-month-filter .dropdown-trigger .dd-arrow { font-size: 0.62rem; margin-left: 2px; opacity: 0.55; }
-        .cal-month-filter .dropdown-menu { min-width: 200px; max-height: 320px; overflow-y: auto; left: 0; right: auto; padding: 6px; }
-        .cal-month-filter .dropdown-item { padding: 8px 12px; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        /* A delayed visibility change loses the first key on open and
+           leaves the closed menu in the Tab order for another frame. */
+        .cal-month-filter .dropdown-menu { min-width: 200px; max-height: 320px; overflow-y: auto; left: 0; right: auto; padding: 6px; transition: opacity .1s ease; }
+        .cal-month-filter .dropdown-item { padding: 8px 12px; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; transition-property: color, background-color; }
         .cal-month-filter .dropdown-item .cal-month-filter-tag { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
         .cal-month-filter .dropdown-item.active .cal-month-filter-tag { color: var(--text-primary); }
         .cal-month-filter-custom { position: relative; cursor: pointer; }

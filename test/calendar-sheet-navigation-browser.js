@@ -6,6 +6,64 @@ const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const { openSheet, cards, NAME } = require('../qa/calendar-scroll-perf/measure.js');
 
+async function checkToolbar(page) {
+  const press = key => page.keyboard.press(key);
+  const on = async sel => assert(await page.evaluate(s => document.activeElement.matches(s), sel), 'expected focus on ' + sel);
+  for (const [button, menu] of [
+    ['#calOrganizeBtn', '#calOrganizeMenu'], ['#calCardStatusBtn', '#calCardStatusMenu'], ['.cal-kebab', '#calKebabMenu'],
+  ]) {
+    const trigger = page.locator(button);
+    const list = page.locator(menu + ' button:enabled:visible');
+    const position = () => list.evaluateAll(buttons => buttons.indexOf(document.activeElement));
+    await trigger.press('Enter');
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(await position(), 0, 'focus the first visible choice immediately');
+    await press('ArrowUp');
+    assert.equal(await position(), await list.count() - 1);
+    await press('ArrowDown');
+    assert.equal(await position(), 0);
+    await press('End');
+    assert.equal(await position(), await list.count() - 1);
+    await press('Home');
+    assert.equal(await position(), 0);
+    await press('Escape');
+    await on(button);
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    await press('ArrowUp');
+    assert.equal(await position(), await list.count() - 1);
+    await press('Tab');
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    assert(await trigger.evaluate((t, id) => {
+      const a = document.activeElement;
+      return a !== t && a !== document.body && !document.querySelector(id).contains(a);
+    }, menu), 'Tab leaves the menu and moves to a visible control');
+  }
+  await page.locator('#calOrganizeBtn').press('Space');
+  await press('End');
+  await press('Enter');
+  await on('#calOrganizeMenu [aria-checked="true"]');
+  assert.equal(await page.evaluate(() => calState.statusFilter), 'unscheduled');
+  await press('ArrowUp');
+  await press('ArrowUp');
+  await press('Enter');
+  await on('#calOrganizeMenu [aria-checked="true"]');
+  assert.equal(await page.evaluate(() => calState.statusFilter), 'all');
+  await press('Escape');
+  await page.locator('#calCardStatusBtn').press('ArrowDown');
+  await press('ArrowRight');
+  await on('.cal-sf-mode[aria-checked="true"]');
+  assert.equal(await page.evaluate(() => calState.cardStatusFilter.mode), 'hide');
+  await press('ArrowDown');
+  await press('Enter');
+  await on('.cal-sf-row[aria-checked="true"]');
+  await press('End');
+  await on('.cal-sf-menu-clear');
+  await press('Enter');
+  await on('#calCardStatusBtn');
+  assert.deepEqual(await page.evaluate(() => calState.cardStatusFilter.picks), []);
+  await press('Escape');
+}
+
 async function checkCardFields(browser, origin) {
   const fixture = cards(8);
   const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
@@ -115,6 +173,8 @@ async function checkCardFields(browser, origin) {
     const trigger = page.locator('#calStrip .cal-comp-caption .cal-fld-substatus-trigger');
     const menu = page.locator('.cal-fld-status-menu');
     const press = key => page.keyboard.press(key);
+
+    await checkToolbar(page);
 
     // Rapid view changes can use the last clean Sheet. A change in the
     // meantime, even one made without an input event, must prevent reuse.

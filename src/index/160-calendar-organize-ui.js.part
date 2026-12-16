@@ -208,6 +208,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calRenderShell();
         _calRenderBody({ preserveScroll: true });
     }
+    function _calReplaceFilter(existing, node, setOpen) {
+        const menu = existing.querySelector('.dropdown-menu.open');
+        const top = menu?.scrollTop;
+        // Both filters have fixed rows. The only one which can disappear
+        // is Clear, at the end. Return to the filter button in that case.
+        const index = menu ? [...menu.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+        const trigger = existing.querySelector('.dropdown-trigger') === document.activeElement;
+        existing.replaceWith(node);
+        if (menu) {
+            setOpen(true);
+            node.querySelector('.dropdown-menu').scrollTop = top;
+        }
+        if (trigger || index >= 0) {
+            const button = node.querySelectorAll('.dropdown-menu button')[index] || node.querySelector('.dropdown-trigger');
+            button.focus({ preventScroll: true });
+        }
+    }
     function _calRefreshOrganize() {
         _calRefreshCardStatus();
         const mid = document.querySelector('.cal-toolbar-mid');
@@ -220,9 +237,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
-            const wasOpen = !!existing.querySelector('.dropdown-menu.open');
-            existing.replaceWith(node);
-            if (wasOpen) _calSetOrganizeOpen(true);
+            _calReplaceFilter(existing, node, _calSetOrganizeOpen);
         } else {
             // Same slot the shell builds it into: ahead of the client-links
             // pill when that exists, otherwise straight before the view toggle.
@@ -372,13 +387,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
-            const wasOpen = !!existing.querySelector('.dropdown-menu.open');
-            const keep = wasOpen ? (document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-status')) : null;
-            existing.replaceWith(node);
-            if (wasOpen) {
-                _calSetCardStatusOpen(true);
-                if (keep) { const again = [...node.querySelectorAll('[data-status]')].find(b => b.getAttribute('data-status') === keep); if (again) again.focus(); }
-            }
+            _calReplaceFilter(existing, node, _calSetCardStatusOpen);
         } else {
             const org = mid.querySelector('.cal-organize');
             if (org) org.after(node);
@@ -705,7 +714,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : `<div class="cal-tabs" id="calTabs"></div>`;
         const kebabHtml = (calState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
-                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" title="More" aria-label="More options"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
+                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" title="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="calKebabMenu" hidden>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" title="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div class="cal-kebab-sep" role="separator"></div>
@@ -1214,24 +1223,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (e) e.stopPropagation();
         const menu = document.getElementById('calKebabMenu');
         if (!menu) return;
-        menu.hidden = !menu.hidden;
-        if (!menu.hidden) {
-            setTimeout(() => document.addEventListener('mousedown', _calKebabOutside), 0);
-            svLayerOpen({
-                key: 'cal-kebab',
-                region: '.cal-kebab-wrap',
-                opener: () => document.querySelector('.cal-kebab-wrap > button'),
-                isOpen: () => { const m = document.getElementById('calKebabMenu'); return !!m && !m.hidden; },
-                close: () => _calCloseKebab(),
-            });
-        } else svLayerRelease('cal-kebab');
+        if (!menu.hidden) { _calCloseKebab(); return; }
+        menu.hidden = false;
+        document.querySelector('.cal-kebab')?.setAttribute('aria-expanded', 'true');
+        svLayerOpen({
+            key: 'cal-kebab',
+            region: '.cal-kebab-wrap',
+            opener: () => document.querySelector('.cal-kebab-wrap > button'),
+            isOpen: () => { const m = document.getElementById('calKebabMenu'); return !!m && !m.hidden; },
+            close: () => _calCloseKebab(),
+        });
     }
     function _calCloseKebab() {
         svLayerRelease('cal-kebab', { focus: true });
         const menu = document.getElementById('calKebabMenu');
         if (menu) menu.hidden = true;
+        document.querySelector('.cal-kebab')?.setAttribute('aria-expanded', 'false');
         _calSetImportActionsOpen(false);
-        document.removeEventListener('mousedown', _calKebabOutside);
     }
     function _calSetImportActionsOpen(open) {
         const panel = document.getElementById('calImportPanel');
@@ -1246,9 +1254,41 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!panel) return;
         _calSetImportActionsOpen(!panel.classList.contains('is-open'));
     }
-    function _calKebabOutside(e) {
-        if (!e.target.closest('.cal-kebab-wrap')) _calCloseKebab();
-    }
+    // The three Calendar toolbar menus all open from buttons. Tab leaves
+    // the menu at that button, in either direction. Escape belongs to layers.
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        const wrap = e.target.closest?.('#calOrganizeWrap, #calCardStatusWrap, .cal-kebab-wrap');
+        if (!wrap) return;
+        const trigger = wrap.querySelector('.dropdown-trigger, .cal-kebab');
+        const menu = wrap.querySelector('.dropdown-menu, .cal-kebab-menu');
+        if (!menu || !trigger || (e.target !== trigger && !menu.contains(e.target))) return;
+        // On a phone More is a list inside the tools dialog, with no trigger.
+        if (!trigger.getClientRects().length) return;
+        const open = trigger.getAttribute('aria-expanded') === 'true';
+        if (e.key === 'Tab') {
+            if (open) { trigger.click(); trigger.focus({ preventScroll: true }); }
+            return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            if (!e.target.matches('.cal-sf-mode')) return;
+            const other = [...menu.querySelectorAll('.cal-sf-mode')].find(b => b !== e.target);
+            if (other) { e.preventDefault(); other.focus(); other.click(); }
+            return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && (e.target !== trigger || open)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!open) trigger.click();
+        const list = [...menu.querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+        if (!list.length) return;
+        const pos = list.indexOf(e.target);
+        const next = e.key === 'End' ? list.length - 1
+            : e.key === 'ArrowUp' ? (pos <= 0 ? list.length - 1 : pos - 1)
+            : e.key === 'ArrowDown' ? (pos + 1) % list.length : 0;
+        list[next].focus();
+    }, true);
 
     // Stable hue per client name so each tab keeps its own colour.
     function _calClientHue(name) {
