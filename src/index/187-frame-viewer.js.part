@@ -92,11 +92,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(FRAME_VIEWER_FLAG_KEY) + '&limit=1';
             // On a staff page the <head> already sent this very request when the page opened (005): an answer already in is
             // used at once, so the first card is drawn with the switch known; one still on its way is waited for instead
-            // of asking twice. Otherwise the read below, as always.
+            // of asking twice. That request gives up 4 s after the page opened, however late this reader took it over,
+            // so when it fails the reader asks once itself, within its own time limit. Otherwise the read below, as always.
             const early = _svEarlyFlagRead('fv');
             let rows = early && early.rows;
             if (!rows) {
-                const resp = await (early ? early.response : fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } }));
+                let resp = null;
+                if (early) { try { resp = await early.response; } catch (e) { resp = null; } }
+                if (!resp) resp = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 rows = await resp.json();
             }
