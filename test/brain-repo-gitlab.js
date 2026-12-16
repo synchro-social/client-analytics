@@ -73,7 +73,26 @@ const path = require('path');
     calls.length = 0;
     await mod.brainFetch('contents/clients?ref=main');
     assert.ok(calls[0].url.startsWith('https://api.github.com/repos/'), 'without the GitLab token the old GitHub path is used');
+    r = await mod.brainFetch('contents/clients?ref=main');
+    assert.ok(calls[calls.length - 1].url.includes('/repos/synchro-social/synchro-brain/'), 'the GitHub default repo is the synchro-social one');
+
+    // BRAIN_BACKEND: a non-secret switch between the two hosts.
+    process.env.BRAIN_GITLAB_TOKEN = 'gl';
+    assert.strictEqual(mod.brainBackend(), 'gitlab', 'unset keeps the GitLab-first rule');
+    process.env.BRAIN_BACKEND = 'github';
+    assert.strictEqual(mod.brainBackend(), 'github', '"github" forces GitHub when its token exists');
+    mod._clearListCacheForTests();
+    calls.length = 0;
+    await mod.brainFetch('contents/clients?ref=main');
+    assert.ok(calls[0].url.startsWith('https://api.github.com/repos/'), 'forced GitHub reaches GitHub');
+    process.env.BRAIN_BACKEND = 'GitLab';
+    assert.strictEqual(mod.brainBackend(), 'gitlab', '"gitlab" forces GitLab (any letter case)');
+    delete process.env.BRAIN_GITLAB_TOKEN;
+    assert.strictEqual(mod.brainBackend(), 'github', 'a forced host without its token falls back to the other');
+    process.env.BRAIN_BACKEND = 'github';
     delete process.env.BRAIN_GITHUB_TOKEN;
+    assert.strictEqual(mod.brainBackend(), '', 'no token at all means not configured');
+    delete process.env.BRAIN_BACKEND;
     assert.strictEqual(mod.brainConfigured(), false);
     console.log('brain-repo-gitlab: ok');
   } finally {

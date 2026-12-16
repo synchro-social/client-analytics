@@ -9,7 +9,13 @@
 //
 // Env: BRAIN_GITLAB_TOKEN (preferred), BRAIN_GITLAB_PROJECT (default
 // "synchro-social/synchro-brain"), BRAIN_GITLAB_API (default
-// "https://gitlab.com/api/v4"); fallback BRAIN_GITHUB_TOKEN and BRAIN_REPO.
+// "https://gitlab.com/api/v4"); fallback BRAIN_GITHUB_TOKEN and BRAIN_REPO
+// (default "synchro-social/synchro-brain").
+// BRAIN_BACKEND (not a secret) picks the host: "github" forces GitHub when
+// BRAIN_GITHUB_TOKEN exists, "gitlab" forces GitLab when BRAIN_GITLAB_TOKEN
+// exists, unset keeps the old rule (GitLab token first, then GitHub token).
+// A forced host whose token is missing falls back to the other one that has a
+// token, so a typo never switches the brain off.
 //
 // Concurrency: a GitHub PUT carries the blob sha it read. GitLab's blob_id is
 // the same git blob sha, so an update is refused with 409 when the file's
@@ -27,6 +33,9 @@ const env = (k) => {
 };
 
 export function brainBackend() {
+  const want = env("BRAIN_BACKEND").toLowerCase();
+  if (want === "github" && env("BRAIN_GITHUB_TOKEN")) return "github";
+  if (want === "gitlab" && env("BRAIN_GITLAB_TOKEN")) return "gitlab";
   if (env("BRAIN_GITLAB_TOKEN")) return "gitlab";
   if (env("BRAIN_GITHUB_TOKEN")) return "github";
   return "";
@@ -116,7 +125,7 @@ export async function brainFetch(path, init = {}, accept = "", userAgent = "sync
 function brainFetchLive(path, init = {}, accept = "", userAgent = "syncview-brain") {
   const mime = accept || headerOf(init, "Accept") || "application/vnd.github+json";
   if (brainBackend() === "gitlab") return gitlabFetch(path, init, mime);
-  const repo = env("BRAIN_REPO") || "sidney-afk/synchro-brain";
+  const repo = env("BRAIN_REPO") || "synchro-social/synchro-brain";
   const headers = { ...(init.headers || {}) };
   for (const k of Object.keys(headers)) if (k.toLowerCase() === "accept") delete headers[k];
   return fetchRetry429(`https://api.github.com/repos/${repo}/${path}`, {
