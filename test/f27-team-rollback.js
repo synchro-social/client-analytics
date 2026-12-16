@@ -329,8 +329,8 @@ ok(/ALTER TABLE public\.mirror_outbox DISABLE TRIGGER track_b_f27_hold_guard/.te
 'operational rollback disables only the new guard while retaining additive schema and audit');
 const calendarF27Job = calendarWorkflow.slice(calendarWorkflow.indexOf('  f27-team-rollback-proof:'));
 ok(calendarF27Job.startsWith('  f27-team-rollback-proof:')
-  && /\bimage:\s*postgres:17\b/.test(calendarF27Job)
-  && !/\bimage:\s*postgres:16\b/.test(calendarF27Job),
+  && /\bimage:\s*(?:public\.ecr\.aws\/docker\/library\/)?postgres:17\b/.test(calendarF27Job)
+  && !/\bimage:\s*(?:public\.ecr\.aws\/docker\/library\/)?postgres:16\b/.test(calendarF27Job),
 'the calendar workflow F27 job pins PostgreSQL 17 independently of its PostgreSQL 16 F63 job');
 ok(/origin\/main/.test(snapshotTool)
   && /Release SHA must match both checked-out HEAD and independently fetched origin\/main/.test(snapshotTool),
