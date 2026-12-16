@@ -1062,18 +1062,18 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         return early.response;
     }
     /* One page of every live card, read by the <head> boot script when the page opened on Kasper's Review Session
-       (005 window.__svEarlyAllPosts). Answers the page's rows (a promise) once, by exact URL, only for this same member
-       and key and inside 15 s; null otherwise, and the caller reads the page itself. A failed early read also answers
-       null through the caller's catch, so it can only move when a page is asked for, never what it holds. */
+       (005 window.__svEarlyAllPosts). Answers a promise of the page's rows, by exact URL, only for this same member and
+       key and inside 15 s; null otherwise, and the caller reads the page itself. Every load inside the window gets it, each
+       its own freshly parsed copy: opening the tab starts two overlapping queue loads and the later one is drawn (330
+       _kasperReviewRunsOpen), and each load changes its rows. A failed early read rejects into the caller's catch, so it
+       can only move when a page is asked for, never what it holds. */
     function _calTakeEarlyAllPage(url) {
         let early = null;
         try { early = window.__svEarlyAllPosts; } catch (e) {}
         if (!early || !early.pages || !early.pages[url] || !(Date.now() - early.at < 15000)) return null;
-        const rows = early.pages[url];
-        early.pages[url] = null;
         const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
-        return rows;
+        return early.pages[url].then(text => JSON.parse(text));
     }
     async function _calSupabaseFetchAllRows(baseUrl, signal) {
         const sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
