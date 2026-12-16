@@ -1,6 +1,6 @@
 import { _syncviewApplyTheme, clientViewTab, svArea, svAreaApi, svFetchRetryOnce } from './040-shared-briefs.js';
 import { render } from './050-market-briefs.js';
-import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagRawMembers, _calRuntimeFlagSlug } from './120-calendar-flags-write-repair.js';
 import { _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
@@ -203,9 +203,17 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, RS_FLAG_TIMEOUT_MS) : null;
         try {
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=key,value&key=in.(' + RS_FLAG_KEYS.join(',') + ')';
-            const resp = await svFetchRetryOnce(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            const rows = await resp.json();
+            /* On a staff page the <head> already sent this very request when the page opened (005). An answer that is
+               already in is used here and now, with no wait, so the first draw after the staff check has the switches
+               and no card is drawn twice (2026-12-16). One still on its way is waited for as the first try below, so
+               the read is never sent twice. Anything else (a client link, a later read) asks as it always did. */
+            const early = _svEarlyFlagRead('rs');
+            let rows = early && early.rows;
+            if (!rows) {
+                const resp = await svFetchRetryOnce(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } }, undefined, early && early.response);
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                rows = await resp.json();
+            }
             if (!Array.isArray(rows)) throw new Error('shape');
             const next = _rsParse(rows);
             /* The open page always draws again once the switches are in (session Permafive, 2026-10-29). The five staff

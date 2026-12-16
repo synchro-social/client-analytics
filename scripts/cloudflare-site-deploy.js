@@ -13,7 +13,9 @@
  * 1. Make sure the Pages project exists (create it, production branch main).
  * 2. Deploy: wrangler at the pinned WRANGLER_VERSION, pages deploy --branch=main.
  * 3. Verify: the live index.html on the project's pages.dev address equals the
- *    built one (sha256), with a few retries while the edge switches over.
+ *    built one (sha256), with a few retries while the edge switches over. A
+ *    clean address must answer with those same bytes too: that is the host
+ *    reading the rule file (_redirects), so no address hops through a stub.
  *
  * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (protected GitLab variables),
  * WRANGLER_VERSION, CI_COMMIT_SHA. Never prints the token or the account id.
@@ -32,7 +34,9 @@ const DIR = path.resolve(ROOT, opt('dir') || '.pages-site');
 const PROJECT = opt('project') || 'syncview';
 const BRANCH = opt('branch') || 'main';
 if (BRANCH !== 'main' && !/^pr-\d{1,6}$/.test(BRANCH)) { console.error('ERROR: --branch must be main or pr-<number>'); process.exit(1); }
-const CHECK = ['index.html'];
+// [address, the built file that must answer there]. The second row is a clean address the app owns:
+// the host must serve the app page itself there (the rule file, _redirects), not a stub or 404.html.
+const CHECK = [['index.html', 'index.html'], ['calendar/deploy-check', 'index.html']];
 
 function redact(s) {
   let out = String(s == null ? '' : s);
@@ -93,8 +97,8 @@ function deploy() {
 }
 
 async function verify(host) {
-  for (const rel of CHECK) {
-    const want = sha256(fs.readFileSync(path.join(DIR, rel)));
+  for (const [rel, file] of CHECK) {
+    const want = sha256(fs.readFileSync(path.join(DIR, file)));
     const url = `https://${host}/${rel}`;
     let ok = false;
     for (let attempt = 1; attempt <= 6 && !ok; attempt++) {
@@ -104,10 +108,10 @@ async function verify(host) {
         status = r.status;
         if (r.status === 200 && sha256(Buffer.from(await r.arrayBuffer())) === want) ok = true;
       } catch (e) { status = e && e.message; }
-      if (!ok) { console.log(`Cloudflare ${rel} is not the new build yet (${status}); try ${attempt} of 6.`); await sleep(attempt * 5000); }
+      if (!ok) { console.log(`Cloudflare ${rel} does not answer with the new ${file} yet (${status}); try ${attempt} of 6.`); await sleep(attempt * 5000); }
     }
-    if (!ok) fail(`${url} is not the build that was just deployed`);
-    console.log(`Verified: ${url} serves the built ${rel} (sha256 ${want.slice(0, 12)}).`);
+    if (!ok) fail(`${url} does not answer with the ${file} that was just deployed`);
+    console.log(`Verified: ${url} serves the built ${file} (sha256 ${want.slice(0, 12)}).`);
   }
 }
 

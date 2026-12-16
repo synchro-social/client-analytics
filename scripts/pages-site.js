@@ -26,6 +26,9 @@
  *   - one stub page per top-level address (scripts/build-route-stubs.js owns
  *     that list; a stray root .html that is not on it fails the build);
  *   - CNAME and the three logo/favicon images;
+ *   - _redirects, the host's rule file (Cloudflare Pages): it serves the app page
+ *     itself at every clean address, so no address hops through a stub or
+ *     404.html (scripts/build-route-stubs.js writes it from the router's list);
  *   - the directories the app loads at run time: js/ (the split parts),
  *     nav-icons/, thumbnail-styles/, onboarding-ai/, onboarding-audio/,
  *     onboarding-video/.
@@ -50,6 +53,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PAGE_FILES = ['index.html', '404.html'];
 const PUBLISHED_FILES = [
   'CNAME',
+  '_redirects',
   'synchro-social-favicon.png',
   'synchro-social-logo.png',
   'syncview-favicon.png',
@@ -166,23 +170,39 @@ function stampAssets(pageFile, siteDir) {
   fs.writeFileSync(pageFile, out);
 }
 
-// ---- GitHub-Pages-style server ------------------------------------------
-// What Pages does with an address, as far as this site depends on it:
+// ---- A local server that answers the way the host does --------------------
+// What the host does with an address, as far as this site depends on it:
+//   a rule in _redirects   "<address> <target> 200" serves the target at that
+//                          address, with no redirect, BEFORE any file is looked
+//                          for (Cloudflare Pages; the address is exact or ends
+//                          in "/*"). Only that kind of rule is understood here.
 //   /a/b.ext        the file, if it exists
 //   /a              a.html, if it exists (Pages serves clean paths this way)
 //   /a/ or /        a/index.html, if it exists
 //   anything else   404.html with status 404 (the deep-link router)
 // Paths are case-sensitive. A missing 404.html gives Pages' own bare 404.
+// { rewrites: false } answers like a host that does not read _redirects
+// (GitHub Pages): top-level pages from their stubs, deep links from 404.html.
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4',
   '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
 };
 
-function resolvePagesPath(dir, pathname) {
+function rewriteRules(dir) {
+  let text;
+  try { text = fs.readFileSync(path.join(dir, '_redirects'), 'utf8'); } catch (e) { return []; }
+  return text.split('\n').map(line => line.trim().split(/\s+/)).filter(r => r.length === 3 && r[0][0] === '/' && r[2] === '200');
+}
+
+function resolvePagesPath(dir, pathname, opts = {}) {
   let p;
   try { p = decodeURIComponent(pathname); } catch (e) { return { status: 404, file: path.join(dir, '404.html') }; }
-  const clean = path.posix.normalize('/' + p);
+  let clean = path.posix.normalize('/' + p);
+  if (opts.rewrites !== false) {
+    const rule = rewriteRules(dir).find(([from]) => (from.endsWith('/*') ? clean.startsWith(from.slice(0, -1)) : clean === from));
+    if (rule) clean = rule[1];
+  }
   const tryFile = rel => {
     const full = path.join(dir, rel);
     if (full !== dir && !full.startsWith(dir + path.sep)) return null;
@@ -198,11 +218,11 @@ function resolvePagesPath(dir, pathname) {
   return { status: 404, file: tryFile('404.html') };
 }
 
-function pagesServer(dir) {
+function pagesServer(dir, opts) {
   const abs = path.resolve(dir);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
-    const r = resolvePagesPath(abs, url.pathname);
+    const r = resolvePagesPath(abs, url.pathname, opts);
     if (!r.file) { res.writeHead(r.status, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     res.writeHead(r.status, { 'Content-Type': MIME[path.extname(r.file).toLowerCase()] || 'application/octet-stream' });
     if (req.method === 'HEAD') { res.end(); return; }
@@ -222,7 +242,8 @@ function fetchStatus(origin, pathAndQuery) {
 }
 
 // Live probe: read-only GETs against a running site. App addresses must answer
-// (200, or 404 for deep links, which 404.html routes); source addresses must not.
+// (200; a deep link may also answer 404 on a host without the rule file, where
+// 404.html routes it); source addresses must not.
 async function probe(origin) {
   const https = require('https');
   const get = p => new Promise((resolve, reject) => {
@@ -236,7 +257,7 @@ async function probe(origin) {
   const deep = ['/calendar/synthetic-slug/p_synthetic_1', '/onboarding_form', '/ai_onboarding_form'];
   let bad = 0;
   for (const p of app) { const st = await get(p); const good = st === 200; if (!good) bad++; console.log((good ? 'ok   ' : 'FAIL ') + st + ' ' + p + ' (app address, must answer)'); }
-  for (const p of deep) { const st = await get(p); const good = st === 404 || st === 200; if (!good) bad++; console.log((good ? 'ok   ' : 'FAIL ') + st + ' ' + p + ' (deep link, 404.html routes it)'); }
+  for (const p of deep) { const st = await get(p); const good = st === 404 || st === 200; if (!good) bad++; console.log((good ? 'ok   ' : 'FAIL ') + st + ' ' + p + ' (deep link: the app page itself, or 404.html routes it)'); }
   let served = 0;
   for (const p of DENIED_PATHS) { const st = await get(p); if (st === 200) { served++; console.log('OPEN ' + st + ' ' + p + ' (source address, still published)'); } else console.log('shut ' + st + ' ' + p + ' (source address)'); }
   console.log(`probe ${origin}: ${bad} app addresses failing, ${served} of ${DENIED_PATHS.length} source addresses still published`);

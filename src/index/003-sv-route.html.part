@@ -35,7 +35,8 @@
         };
         var LEGACY = {};
         for (var k in SIMPLE) LEGACY[SIMPLE[k]] = k;
-        // Top-level pages that get a real stub file (answers 200, not 404).
+        // Top-level pages. The host serves this page at each of them (the rules in
+        // _redirects); each also keeps a stub file for a host that reads no rules.
         var TOP = ['synclinear', 'intake', 'onboarding'].concat(Object.keys(SIMPLE));
         var enc = encodeURIComponent;
         function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
@@ -150,12 +151,13 @@
             toLegacy: toLegacy,
             clean: clean,
             cleanAbs: function (url) { return location.origin + clean(url); },
-            // The address to put on a link that opens in a new tab. A clean
-            // path such as /synclinear/<id> is not a real file on the host, so it
-            // answers 404 and 404.html bounces it to the app (one extra round
-            // trip before anything loads). The same page's old form
-            // (/?prod=1&d=<id>#production) is the app document itself and loads
-            // at once; the app then rewrites the address bar to the clean path.
+            // The address to put on a link that opens in a new tab: the page's
+            // old form (/?prod=1&d=<id>#production). That is the app document
+            // itself on any host, so it loads at once, and the app then rewrites
+            // the address bar to the clean path. A clean path such as
+            // /synclinear/<id> loads at once only where the host reads the rules
+            // in _redirects; elsewhere it is not a real file, answers 404, and
+            // 404.html bounces it to the app (one extra round trip).
             fast: function (url) {
                 var c = clean(url);
                 try {

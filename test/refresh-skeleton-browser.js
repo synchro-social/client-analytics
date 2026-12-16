@@ -1,21 +1,18 @@
 'use strict';
 // A refresh never changes the tab and never paints another tab's loading
-// skeleton. Drives the real page offline behind a server that answers like
-// GitHub Pages (top-level pages hop through their stub, deep paths through
-// 404.html), for every top-level tab and a deep path of each, on desktop and
-// phone, for a first load, a normal reload and the update-banner reload
-// (location.reload()). From the first painted frame until the app takes over,
-// the only skeleton allowed on screen is the tab's own, or the neutral one.
+// skeleton. Drives the real page offline behind the local server that answers
+// the way the host does (scripts/pages-site.js: every clean address is answered
+// by the app page itself, with no hop through a stub or 404.html), for every
+// top-level tab and a deep path of each, on desktop and phone, for a first
+// load, a normal reload and the update-banner reload (location.reload()). From
+// the first painted frame until the app takes over, the only skeleton allowed
+// on screen is the tab's own, or the neutral one.
 // Uses an invented client slug only: nothing here reads or writes live data.
-const fs = require('fs');
-const http = require('http');
-const path = require('path');
 const { chromium } = require('playwright');
 const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
 const { analyticsShown } = require('./fixtures/analytics-shown.js');
+const site = require('../scripts/pages-site.js');
 
-const ROOT = path.resolve(__dirname, '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS' };
 const C = 'linkfixtureclient';
@@ -51,24 +48,6 @@ const ROUTES = [
   ['/intake', 'neutral'],
 ];
 
-function pagesServer() {
-  const server = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    let p = decodeURIComponent(u.pathname);
-    if (p === '/') p = '/index.html';
-    const safe = path.normalize(p).replace(/^([.][\\/])+/, '');
-    let file = path.join(ROOT, safe);
-    let status = 200;
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      if (fs.existsSync(file + '.html')) file = file + '.html';
-      else { file = path.join(ROOT, '404.html'); status = 404; }
-    }
-    res.writeHead(status, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
-  });
-  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
-}
-
 async function newContext(browser, viewport) {
   const context = await browser.newContext({ viewport, isMobile: viewport.width < 500, hasTouch: viewport.width < 500 });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
@@ -93,7 +72,6 @@ async function newContext(browser, viewport) {
   await context.addInitScript(() => { try { localStorage.setItem('syncview_kasper_admin_seen', '1'); } catch (e) {} });
   // Record every skeleton on screen, frame by frame, until the app takes over.
   await context.addInitScript(() => {
-    if (location.pathname !== '/' && location.pathname !== '/index.html') return; // the stub page itself paints nothing
     const seen = []; window.__svSkeletons = seen;
     let frames = 0;
     const tick = () => {
@@ -151,7 +129,7 @@ async function skeletons(page) {
 }
 
 (async () => {
-  const server = await pagesServer();
+  const server = await site.pagesServer(site.ROOT);
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   let checks = 0;

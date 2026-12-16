@@ -47,12 +47,19 @@ SyncLinear view state (`group`, `order`, `team`, `view`, ...) stays in the query
   `svRoute.search()`, never `location.hash` / `location.search`. Every
   `history.pushState/replaceState` is shown at its clean path, and an old
   address opened directly is forwarded.
-- GitHub Pages can only serve files. Each top-level page has a tiny stub
-  (`synclinear.html`, `calendar.html`, ...) so it answers 200; the stub hands off
-  to `/?sv_path=<path>` and the app puts the clean path back. Deep links
-  (`/calendar/<client>/<card>`) go through `404.html` the same way. Regenerate
-  the stubs with `node scripts/build-route-stubs.js` after changing the route
-  list; `test/clean-urls-routes.js` fails if one is missing or stale.
+- The host answers a clean address with the app page itself (since 16 Dec 2026,
+  OPEN_REPAIRS 809). `_redirects`, the rule file Cloudflare Pages reads, has one
+  rule per address the router owns (`/calendar / 200`, `/calendar/* / 200`), so a
+  load or a refresh is one request, with no hop and no blank page in between.
+  Every publish and every pull request preview checks it on the real host
+  (`scripts/cloudflare-site-deploy.js`).
+- The way back for a host that only serves files (GitHub Pages): each top-level
+  page still has a tiny stub (`synclinear.html`, `calendar.html`, ...) that
+  answers 200 and hands off to `/?sv_path=<path>`, and the app puts the clean
+  path back. Deep links (`/calendar/<client>/<card>`) go through `404.html` the
+  same way. Regenerate the stubs and `_redirects` with
+  `node scripts/build-route-stubs.js` after changing the route list;
+  `test/clean-urls-routes.js` fails if one is missing or stale.
 - Asset paths are absolute (`/syncview-favicon.png`, `/nav-icons/...`), so they
   load on nested paths.
 - Slack alerts (`supabase/functions/notify`) and the copy-link buttons produce

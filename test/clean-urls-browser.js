@@ -1,14 +1,15 @@
 'use strict';
 // Clean addresses (docs/features/CLEAN_URLS.md). Drives the real page offline
-// in a headless browser, behind a small server that answers the way GitHub
-// Pages does (/x -> x.html when it exists, anything else -> 404.html with a
-// 404 status). Proves:
+// in a headless browser, behind the local server that answers the way the host
+// does (scripts/pages-site.js: the rule file _redirects serves the app page at
+// every clean address, anything else is 404.html with a 404 status). Proves:
 //   1. every old address forwards to its clean path, and loading the old
 //      address or the clean path lands on the same screen with the same
 //      client and card (the legacy form the app routes on is identical);
 //   2. client share links and the onboarding forms are never touched;
-//   3. top-level pages answer 200 from their stub; deep links go through
-//      404.html and still land on their clean path;
+//   3. every clean address, top-level or deep, is answered by the app page
+//      itself, and no load in this whole run goes through the hop address
+//      (/?sv_path=...) that the stubs and 404.html use on other hosts;
 //   4. on a nested path every same-origin image, icon, stylesheet and script
 //      loads (nothing 404s), the same set as at the root;
 //   5. Kasper is admin-only: an SMM gets no tab and /kasper sends them home;
@@ -18,38 +19,20 @@
 //      keep it in the address while open and drop it when it is closed.
 // Uses fixture ids only: no client names, slugs or tokens.
 const assert = require('assert/strict');
-const fs = require('fs');
-const http = require('http');
-const path = require('path');
 const { chromium } = require('playwright');
 const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const site = require('../scripts/pages-site.js');
 
-const ROOT = path.resolve(__dirname, '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.js': 'text/javascript', '.css': 'text/css', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.json': 'application/json' };
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const SMM = { id: 'qa_smm', name: 'QA Smm', role: 'smm', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS' };
 
-function pagesServer() {
-  const server = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    let p = decodeURIComponent(u.pathname);
-    if (p === '/') p = '/index.html';
-    const safe = path.normalize(p).replace(/^([.][\\/])+/, '');
-    let file = path.join(ROOT, safe);
-    let status = 200;
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      if (fs.existsSync(file + '.html')) file = file + '.html';
-      else { file = path.join(ROOT, '404.html'); status = 404; }
-    }
-    res.writeHead(status, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
-  });
-  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
-}
+// Every page load that went through the hop address, in any context of this run.
+const hops = [];
 
 async function newContext(browser, member, opts = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  context.on('request', req => { if (req.isNavigationRequest() && /[?&]sv_path=/.test(req.url())) hops.push(new URL(req.url()).search); });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
     const req = route.request(); const url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -154,7 +137,7 @@ const ADMIN_CASES = [
 ];
 
 (async () => {
-  const server = await pagesServer();
+  const server = await site.pagesServer(site.ROOT);
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   let checks = 0;
@@ -225,13 +208,16 @@ const ADMIN_CASES = [
     }
     await anon.close();
 
-    // 3. Stubs answer 200; deep links hop through 404.html and land.
-    for (const name of ['synclinear', 'submit', 'workload', 'calendar', 'templates', 'kasper', 'onboarding', 'client-credentials', 'intake', 'post', 'tiktok-upload']) {
-      const r = await fetch(`${base}/${name}`);
-      check(r.status === 200, `/${name} answers ${r.status}`);
+    // 3. Every clean address is answered by the app page itself: status 200 and the page's own
+    // bytes, top-level or deep. A path the app does not own still gets 404.html, which sends it home.
+    const appPage = await (await fetch(base + '/')).text();
+    for (const addr of ['/synclinear', '/submit', '/workload', '/calendar', '/templates', '/kasper', '/onboarding', '/client-credentials', '/intake', '/post', '/tiktok-upload',
+      '/calendar/fixture-client/p_fixture_1', '/synclinear/del_fixture_1', '/synclinear/batch/batch_fixture_1', '/kasper/hiring-process', '/onboarding/fixture-client']) {
+      const r = await fetch(base + addr);
+      check(r.status === 200 && (await r.text()) === appPage, `${addr} is answered by the app page itself (status ${r.status})`);
     }
-    const deep = await fetch(`${base}/calendar/fixture-client/p_fixture_1`);
-    check(deep.status === 404, 'a deep link is served by 404.html');
+    const unknown = await fetch(`${base}/unknown/fixture`);
+    check(unknown.status === 404 && /sv_path/.test(await unknown.text()), 'a path the app does not own is served by 404.html');
 
     // 4. Every same-origin asset loads on a nested path, same set as the root.
     const assetsAt = async (addr) => {
@@ -369,6 +355,8 @@ const ADMIN_CASES = [
       check(await focusedPid(p2) === 'p_link_c', 'the copied Samples link opens that card');
       await cx.close();
     }
+    // 3, the other half: every load above (old addresses, clean ones, card links, reloads) was answered at once.
+    check(hops.length === 0, `${hops.length} page load(s) went through the hop address, first: ${hops[0]}`);
   } finally {
     await browser.close();
     server.close();

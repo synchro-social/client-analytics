@@ -13,7 +13,12 @@
  *    only for the exact key + member it was sent for, and only while fresh;
  *  - each batched flag row is taken once, a failed batch falls back to the
  *    consumer's own read, and every consumer still has its own read;
- *  - init() still awaits the staff verification before any staff data loads.
+ *  - init() still awaits the staff verification before any staff data loads;
+ *  - the two early switch reads (the review pages' switches and the video
+ *    viewer's, 2026-12-16) are each their reader's own request, sent early:
+ *    same address, handed over once and only while fresh, the answer kept
+ *    for a no-wait start only when it is a list, and each reader keeps its
+ *    own read for every other case.
  */
 const fs = require('fs');
 const path = require('path');
@@ -60,6 +65,56 @@ check('init() still awaits staff verification before loading',
 check('early verify only starts for a saved identity, after the gate check',
   HEAD.indexOf("if (!authed) { de.classList.add('boot-gate'); return; }") < HEAD.indexOf('__svEarlyKeyVerify'));
 
+// The two early switch reads. Each must ask exactly what its reader asks, so
+// a stub, a log or a cache that knows the reader's address knows this one too.
+const list = (src, re) => JSON.parse((grab(src, re) || '[]').replace(/'/g, '"'));
+const headRsKeys = list(HEAD, /var svRsKeys = (\[[^\]]+\])/);
+const appRsKeys = list(APP, /const RS_FLAG_KEYS = (\[[^\]]+\])/);
+const headFvKey = grab(HEAD, /var svFvKey = '([^']+)'/);
+const appFvKey = grab(APP, /const FRAME_VIEWER_FLAG_KEY = '([^']+)'/);
+check('head asks for the same review switch keys as the reader, in the same order',
+  appRsKeys.length > 0 && JSON.stringify(headRsKeys) === JSON.stringify(appRsKeys));
+check('head asks for the same video viewer switch key as the reader', !!appFvKey && headFvKey === appFvKey);
+// Same address, letter for letter, once the head's own names are swapped for the app's.
+const sameAddress = (headRe, appRe, swaps) => {
+  let head = grab(HEAD, headRe);
+  const app = grab(APP, appRe);
+  if (!head || !app) return false;
+  for (const [from, to] of swaps) head = head.split(from).join(to);
+  return head === app;
+};
+check('early review switch read uses the reader\'s own address',
+  sameAddress(/rs: svEarlyRead\(([^\n]+)\),\n/, /const url = (CAL_SUPABASE_URL \+ '\/rest\/v1\/syncview_runtime_flags\?select=key,value&key=in\.\(' \+ RS_FLAG_KEYS[^\n]+);\n/,
+    [['svBase', 'CAL_SUPABASE_URL'], ['svRsKeys', 'RS_FLAG_KEYS']]));
+check('early video viewer switch read uses the reader\'s own address',
+  sameAddress(/fv: svEarlyRead\(([^\n]+)\)\n/, /const url = (CAL_SUPABASE_URL \+ '\/rest\/v1\/syncview_runtime_flags\?select=value&key=eq\.' \+ encodeURIComponent\(FRAME_VIEWER_FLAG_KEY\)[^\n]+);\n/,
+    [['svBase', 'CAL_SUPABASE_URL'], ['svFvKey', 'FRAME_VIEWER_FLAG_KEY']]));
+check('early switch reads only start for a saved identity, after the gate check',
+  HEAD.indexOf("if (!authed) { de.classList.add('boot-gate'); return; }") < HEAD.indexOf('__svEarlyFlagReads'));
+check('the review switch reader takes the early request over: its answer when in, else it as the first try',
+  /const early = _svEarlyFlagRead\('rs'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*const resp = await svFetchRetryOnce\(url, \{[^\n]+\}, undefined, early && early\.response\);/.test(APP));
+check('the video viewer switch reader takes the early request over: its answer when in, else the request itself',
+  /const early = _svEarlyFlagRead\('fv'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*const resp = await \(early \? early\.response : fetch\(url, /.test(APP));
+check('the retry helper counts a request already sent as its first try',
+  /function svFetchRetryOnce\(url, opts, pauseMs, first\) \{[\s\S]{0,400}?return \(first \|\| fetch\(url, opts\)\)\.then\(/.test(APP));
+
+// Behaviour of the early-read hand-over.
+const earlySrc = grab(APP, /(function _svEarlyFlagRead\([\s\S]*?\n    \})/);
+check('early-read taker found', !!earlySrc);
+if (earlySrc) {
+  const ctx = { window: {}, Date };
+  vm.createContext(ctx);
+  vm.runInContext(earlySrc, ctx);
+  const seed = (over) => { ctx.window.__svEarlyFlagReads = { rs: Object.assign({ at: Date.now(), rows: null, response: 'R' }, over || {}) }; return ctx.window.__svEarlyFlagReads.rs; };
+  const fresh = seed(); check('a fresh early read is handed to its reader', ctx._svEarlyFlagRead('rs') === fresh);
+  check('an early read is handed over only once', ctx._svEarlyFlagRead('rs') === null);
+  seed({ at: Date.now() - 61000 }); check('a stale early read is refused', ctx._svEarlyFlagRead('rs') === null);
+  check('a refused hand-over still discards it', ctx.window.__svEarlyFlagReads.rs === null);
+  seed(); check('another reader\'s name gets nothing', ctx._svEarlyFlagRead('fv') === null);
+  ctx.window.__svEarlyFlagReads = undefined;
+  check('no early read at all (a client link) reads as "read it yourself"', ctx._svEarlyFlagRead('rs') === null);
+}
+
 // Behaviour of the early-verify hand-over.
 const takeSrc = grab(APP, /(function _syncviewTakeEarlyKeyVerify\([\s\S]*?\n    \})/);
 check('early-verify taker found', !!takeSrc);
@@ -101,10 +156,21 @@ async function headBatch(fetchImpl) {
   return { win, calls };
 }
 (async () => {
-  const ok = { ok: true, json: async () => [{ key: 'settings_ef_clients', value: { clients: ['x'] } }] };
+  const ok = { ok: true, json: async () => [{ key: 'settings_ef_clients', value: { clients: ['x'] } }], clone() { return this; } };
   const { win, calls } = await headBatch(async () => ok);
   const flagCalls = calls.filter(c => /syncview_runtime_flags/.test(c.url));
-  check('head fires exactly one flag read', flagCalls.length === 1 && /key=in\./.test(flagCalls[0].url));
+  const base = grab(HEAD, /var svBase = '([^']+)'/) + '/rest/v1/syncview_runtime_flags';
+  const batchCalls = flagCalls.filter(c => /&limit=7$/.test(c.url));
+  check('head fires exactly one batched flag read', batchCalls.length === 1 && /key=in\./.test(batchCalls[0].url));
+  check('head fires the two early switch reads, each once, and no other flag read',
+    flagCalls.length === 3
+    && flagCalls.filter(c => c.url === base + '?select=key,value&key=in.(' + appRsKeys.join(',') + ')').length === 1
+    && flagCalls.filter(c => c.url === base + '?select=value&key=eq.' + encodeURIComponent(appFvKey) + '&limit=1').length === 1);
+  const earlyReads = win.__svEarlyFlagReads;
+  check('each early switch read keeps its request for a reader that has to wait',
+    (await earlyReads.rs.response) === ok && (await earlyReads.fv.response) === ok);
+  await new Promise(r => setTimeout(r, 0));
+  check('and its answer, once in, for a reader that does not', Array.isArray(earlyReads.rs.rows) && Array.isArray(earlyReads.fv.rows));
   const verifyCalls = calls.filter(c => /key-verify/.test(c.url));
   check('head fires exactly one boot key-verify for the stored identity',
     verifyCalls.length === 1 && verifyCalls[0].opts.headers['X-Syncview-Key'] === 'k1'
@@ -117,6 +183,19 @@ async function headBatch(fetchImpl) {
   check('unknown key is not served from the batch', (await win.__svTakeBootFlag('prod_authority')) === null);
   const failed = await headBatch(async () => ({ ok: false, status: 503, json: async () => [] }));
   check('a failed batch makes consumers read for themselves', (await failed.win.__svTakeBootFlag('settings_ef_clients')) === null);
+  await new Promise(r => setTimeout(r, 0));
+  check('a refused early switch read keeps no answer (its reader sees the refusal itself)',
+    failed.win.__svEarlyFlagReads.rs.rows === null && failed.win.__svEarlyFlagReads.fv.rows === null);
+  const notList = await headBatch(async () => ({ ok: true, json: async () => ({ nope: true }), clone() { return this; } }));
+  await new Promise(r => setTimeout(r, 0));
+  check('an answer that is not a list is never kept for a no-wait start', notList.win.__svEarlyFlagReads.rs.rows === null);
+  const broken = await headBatch(async (url) => { if (/key-verify/.test(url)) return ok; throw new Error('offline'); });
+  await new Promise(r => setTimeout(r, 0));
+  check('an early switch read that never connects keeps no answer either',
+    broken.win.__svEarlyFlagReads.rs.rows === null && broken.win.__svEarlyFlagReads.fv.rows === null);
+  let rejected = null;
+  await broken.win.__svEarlyFlagReads.rs.response.catch(e => { rejected = e; });
+  check('and its reader sees the failure (its own retry rule decides what happens next)', !!rejected && rejected.message === 'offline');
   console.log(failures ? `\nboot-entry-tax: ${failures} check(s) failed ❌` : '\nboot-entry-tax: all checks passed ✅');
   process.exit(failures ? 1 : 0);
 })();
