@@ -241,10 +241,24 @@ async function bookingCheck(db: SupabaseClient, body: Record<string, unknown>) {
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   if (!normalizeEmail(email) && !normalizePhone(phone)) return json({ ok: true, found: false });
+  // Wider than findPerson on purpose: a miss here means a message goes out to
+  // someone who booked. Every alt-email owner, and phones matched on their last
+  // 9 digits (the dispatcher pairs on the same), so "+1 ..." finds "555...".
   const found = await findPerson(db, { email, phone });
-  const ids = Array.from(new Set(Object.values(found.owners).filter(Boolean))) as string[];
-  const people = ids.length ? (must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", ids)) || []) as any[] : [];
-  const booked = ids.length ? (must(await db.from("crm_events").select("person_id").in("person_id", ids).eq("kind", "booked").limit(50)) || []) as any[] : [];
+  const ids = new Set(Object.values(found.owners).filter(Boolean) as string[]);
+  const emailNorm = normalizeEmail(email);
+  if (emailNorm) {
+    const alts = must(await db.from("crm_people").select("id").contains("external_ids", { alt_emails: [emailNorm] }).limit(50)) || [];
+    for (const r of alts as any[]) ids.add(r.id);
+  }
+  const phoneNorm = normalizePhone(phone);
+  if (phoneNorm && phoneNorm.length >= 9) {
+    const tail = must(await db.from("crm_people").select("id").like("phone_norm", "%" + phoneNorm.slice(-9)).limit(50)) || [];
+    for (const r of tail as any[]) ids.add(r.id);
+  }
+  const idList = Array.from(ids);
+  const people = idList.length ? (must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", idList)) || []) as any[] : [];
+  const booked = idList.length ? (must(await db.from("crm_events").select("person_id").in("person_id", idList).eq("kind", "booked")) || []) as any[] : [];
   const verdict = bookingVerdict({ email, phone, people, bookedIds: booked.map((e) => e.person_id) });
   return json(Object.assign({ ok: true }, verdict));
 }
