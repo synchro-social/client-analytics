@@ -108,30 +108,10 @@ const P3 = 'migrations/2026-12-14-robots-on-supabase-3-function-timers.sql';
   const badBody = await bad.json();
   ok(bad.status === 502 && badBody.ok === false && badBody.detail.length <= 300, 'a failing run answers 502 with a short detail (it shows in the pg_net log)');
 
-  // ---- 5. The roster sync: same rule, counts only --------------------------------------------------
-  const { runRosterSync } = await mod('supabase/functions/_shared/roster-sync-robot.mjs');
-  const csv = 'client_name,x\nAlpha One,1\nBeta Two,2\n';
-  const calls = [];
-  const fakeFetch = reply => async (url, options = {}) => {
-    calls.push({ url: String(url), body: options.body && JSON.parse(options.body) });
-    if (String(url).includes('docs.google.com')) return { ok: true, status: 200, text: async () => csv };
-    return { ok: reply.ok !== false, status: reply.status || 200, json: async () => reply.json };
-  };
-  const base = { sheetId: 'SHEET', supabaseUrl: 'https://db.test', serviceKey: 'svc', sleepImpl: async () => {} };
-  const dry = await runRosterSync({ ...base, apply: false, fetchImpl: fakeFetch({ json: { sheet_count: 2, deactivated: ['a'], reactivated: [], not_in_clients: [], applied: false } }) });
-  const rpc = calls.find(c => c.url.includes('clients_roster_sync_v1'));
-  ok(rpc.body.p_apply === false && rpc.body.p_current_slugs.length === 2, 'without the apply setting it is a DRY RUN, and sends one slug per client on the tab');
-  ok(dry.switched_off === 1 && dry.mode.startsWith('DRY RUN') && !JSON.stringify(dry).match(/alpha|beta/i), 'the result is counts only, never a client name or slug');
-  let refused = '';
-  try { await runRosterSync({ ...base, apply: true, fetchImpl: fakeFetch({ json: { refused: 'too_many_switch_offs' } }) }); } catch (e) { refused = e.message; }
-  ok(/REFUSED: too_many_switch_offs/.test(refused), 'a refusal by the database rule is a failure, never a quiet success');
-  ok((await runRosterSync({ ...base, apply: true, fetchImpl: fakeFetch({ json: { sheet_count: 2, applied: true } }) })).mode === 'APPLY', 'with apply set it applies');
-  let noSheet = '';
-  try { await runRosterSync({ ...base, sheetId: '', fetchImpl: fakeFetch({ json: {} }) }); } catch (e) { noSheet = e.message; }
-  ok(/CLIENTS_INFO_SHEET_ID is not set/.test(noSheet), 'a missing Sheet id stops the run instead of guessing');
+  // ---- 5. (The roster sync robot was deleted on 2026-12-16 on the owner's decision: OPEN_REPAIRS 805.)
 
   // ---- 6. The functions name their secrets, hold none, and are deliberate -------------------------
-  for (const fn of ['robot-roster-sync', 'robot-n8n-quota']) {
+  for (const fn of ['robot-n8n-quota']) {
     const src = read(`supabase/functions/${fn}/index.ts`);
     ok(src.includes('MONITORING_WATCHDOG_KEY') && src.includes('timingSafeEqual(given, secret)') && /secret\.length >= 32/.test(src),
       `${fn}: only a call signed with the 32+ character timer key runs it`);

@@ -191,15 +191,13 @@ async function main() {
     assert.deepEqual(missing, [], 'the app references repository paths that are not published: ' + missing.join(', '));
     ok('every repository path the page and scripts reference is published');
 
-    // 6. The workflow never deploys from a pull request.
-    const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/pages-site.yml'), 'utf8');
-    const deployJob = wf.slice(wf.indexOf('\n  deploy:'));
-    assert.ok(wf.includes('actions/deploy-pages@'), 'the workflow deploys with deploy-pages');
-    assert.equal((wf.slice(0, wf.indexOf('\n  deploy:')).match(/deploy-pages@/g) || []).length, 0, 'the build job has no deploy step');
-    assert.match(deployJob, /github\.event_name != 'pull_request'/, 'the deploy job refuses pull_request runs');
-    assert.match(deployJob, /github\.ref == 'refs\/heads\/main'/, 'the deploy job runs only from main');
-    assert.match(deployJob, /needs\.build\.outputs\.source == 'workflow'/, 'the deploy job runs only once the Pages source is switched to Actions');
-    ok('the workflow builds and checks on every pull request and deploys only from main, after the Pages source is switched');
+    // 6. The workflow that publishes never runs for a pull request: it starts on a push to main and by hand only.
+    //    (Until 2026-12-16 this group read pages-site.yml, the GitHub Pages workflow, deleted that day.)
+    const live = fs.readFileSync(path.join(ROOT, '.github/workflows/syncview-cloudflare-deploy.yml'), 'utf8');
+    const liveOn = live.slice(live.indexOf('\non:'), live.indexOf('\njobs:'));
+    assert.ok(!/pull_request/.test(liveOn), 'the publish workflow has no pull_request trigger');
+    assert.match(liveOn, /push:\n\s+branches: \[main\]/, 'the publish workflow starts on a push to main only');
+    ok('the publish workflow never runs for a pull request');
 
     // 7. A change to any published folder starts the GitLab site publish (team/ was missing on 2026-12-11,
     //    so the first fix to /team merged without going live).

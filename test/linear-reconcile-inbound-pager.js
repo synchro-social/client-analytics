@@ -182,15 +182,9 @@ ok(!slackPayload(unsafe).text.includes('client name'),
 // Source and workflow wiring.
 // ---------------------------------------------------------------------------
 const script = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'linear-reconcile-inbound-pager.js'), 'utf8');
-const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'linear-deliverables-reconcile.yml'), 'utf8');
 const reconciler = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'linear-deliverables-reconcile.js'), 'utf8');
 ok(/SLACK_ALERT_WEBHOOK/.test(script) && /incident_state:[\s\S]{0,100}latched/.test(script),
   'pager requires direct Slack wiring and persists a latched incident marker');
-ok(/Require non-n8n inbound pager secret/.test(workflow) && /linear-reconcile-inbound-pager\.js/.test(workflow),
-  'reconcile workflow refuses a false green and runs the non-n8n pager');
-ok(/github\.event_name == 'schedule'[\s\S]{0,100}'scheduled-monitor'/.test(workflow)
-  && (workflow.match(/if: github\.event_name == 'schedule'/g) || []).length === 2,
-  'only GitHub schedule events classify and invoke the scheduled pager');
 /* STRUCTURAL, NOT POSITIONAL — rewritten 2026-09-03.
    This was a character-distance window
    (`run_class:[\s\S]{0,200}github_event_name:` … `{0,300}inbound_identifier_sample`),

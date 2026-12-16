@@ -47,7 +47,7 @@ const FUNCTIONS_PREFIX = 'supabase/functions/';
 const SOURCE_EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
 const INDEX_CANDIDATES = ['index.ts', 'index.tsx', 'index.js', 'index.mjs'];
 const API_ORIGIN = 'https://api.supabase.com';
-const GITHUB_REPO = 'sidney-afk/client-analytics';
+const GITHUB_REPO = 'synchro-social/client-analytics';
 const FORBIDDEN_SQL = /\b(insert|update|delete|merge|drop|alter|create|grant|revoke|truncate|copy|call|do|execute|set|reset|perform|vacuum|analyze|lock|refresh|notify|listen|comment|security|pg_read_file|pg_ls_dir|lo_import|dblink|pg_sleep)\b/i;
 
 function fail(message) {

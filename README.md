@@ -123,8 +123,8 @@ npm run test:prod-polish  # Production gate for ?prod=1 UI work; includes live r
 
 ## Deployment
 
-`.github/workflows/pages-site.yml` builds `index.html` from `src/index/` and publishes
-it through GitHub Pages at the `CNAME` domain (`syncview.synchrosocial.com`).
+`.github/workflows/syncview-cloudflare-deploy.yml` builds `index.html` from `src/index/` and publishes
+it to Cloudflare Pages at `syncview.synchrosocial.com` on every push to `main` that touches the site.
 Merging to `main` ships to production immediately. Edge Functions deploy on merge
 too (`.github/workflows/deploy-edge-functions-on-merge.yml`,
 `docs/ops/EF_AUTO_DEPLOY.md`).

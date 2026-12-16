@@ -1,4 +1,6 @@
 -- STATE: BUILT, NOT APPLIED. Part 2 of 3 (see 2026-12-14-robots-on-supabase-1-database.sql).
+-- (Applied on 2026-12-14 and 15. The line below lets the merge deploy robot check that for itself; added 2026-12-16, OPEN_REPAIRS 805.)
+-- ef-auto-deploy-applied-when: select count(*) > 0 from cron.job where jobname = 'robot-n8n-quota'
 -- Run this AFTER robot-roster-sync and robot-n8n-quota are deployed and their secrets are set, and
 -- a minute BEFORE part 3: it asks each function "are you ready?" (it changes nothing), and part 3
 -- refuses to start the timers unless both answered "ready":true in the last hour.

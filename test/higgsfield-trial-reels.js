@@ -155,6 +155,26 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   for (const pid of ['PV2OFF', 'PV1', 'PNULL']) {
     assert.ok(/^Logged 1 version/.test(await runG({ step: 'log', rows: [{ client: T, batch: 'B8', video: pid, letter: 'B', post_id: pid, hook: 'A made-up hook' }] })), pid + ' adds B');
   }
+  // The trial bot with a live trial_runner claim for the same card may add B to E on a v2 card; nobody else.
+  const claims = new Set(['PV2']);
+  const gatedC = () => ({ ...gated(), runnerClaim: async (pid) => claims.has(pid) });
+  const runC = (args) => sa.studioAction({ trials: gatedC }, 'trial reels', args);
+  const logRow = (pid, letter, video) => ({ client: T, batch: 'B9', video, letter, post_id: pid, hook: 'A made-up hook' });
+  assert.ok(/^Logged 1 version.*: B/.test(await runC({ step: 'log', rows: [logRow('PV2', 'B', 'c1')] })), 'claim for the same card adds B');
+  const n1 = table.length;
+  assert.ok(/added on the SyncView card, not here/.test(await runC({ step: 'log', rows: [logRow('PV2DATE', 'B', 'c2')] })), 'claim for another card is refused');
+  assert.ok(/added on the SyncView card, not here/.test(await runG({ step: 'log', rows: [logRow('PV2', 'C', 'c3')] })), 'no claim is refused');
+  claims.clear();
+  assert.ok(/added on the SyncView card, not here/.test(await runC({ step: 'log', rows: [logRow('PV2', 'C', 'c4')] })), 'a finished claim is refused');
+  assert.strictEqual(table.length, n1, 'refusals write nothing');
+  claims.add('PV2');
+  assert.ok(/a new version is A to E; F is past E/.test(await runC({ step: 'log', rows: [logRow('PV2', 'F', 'c5')] })), 'the E limit holds with a claim');
+  assert.ok(/already logged/.test(await runC({ step: 'log', rows: [logRow('PV2', 'B', 'c1')] })), 'a second B on the card is not added');
+  const bs = table.filter((t) => t.post_id === 'PV2' && t.letter === 'B');
+  assert.strictEqual(bs.length, 1, 'one B row only');
+  table.push(addRow('PV2', 'D', { hook: null }));
+  assert.ok(/filled in D already on the card/.test(await runC({ step: 'log', rows: [logRow('PV2', 'D', 'c6')] })), 'an existing row is filled, not doubled');
+  assert.strictEqual(table.filter((t) => t.post_id === 'PV2' && t.letter === 'D').length, 1, 'one D row only');
   // Filling in a version SyncView seeded on a v2 card is still allowed (it adds no letter).
   table.push(addRow('PV2', 'C', { hook: null }));
   assert.ok(/filled in C already on the card/.test(await runG({ step: 'log', rows: [{ client: T, batch: 'B8', video: 'x', letter: 'C', post_id: 'PV2', hook: 'A filled hook' }] })), 'seeded row filled');
@@ -173,6 +193,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/Write 4 hooks \(B to E\)/.test(guide) && !/B to G|After 24 hours/.test(guide), 'guide: B to E, no 24 hours');
   // index.ts gives the two deps, reading the switch row and trial_versions_v2.
   const idx = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
+  assert.ok(/runnerClaim: async[\s\S]{0,400}from\("studio_trial_requests"\)[\s\S]{0,120}\.eq\("post_id", postId\)\.eq\("status", "working"\)/.test(idx), 'runnerClaim reads a working request for the card');
   assert.ok(/cardRules: async[\s\S]{0,200}from\("trial_reel_cards"\)\.select\("rules,enabled,scheduled_at"\)/.test(idx), 'cardRules reads the switch row');
   assert.ok(/v2On: async[\s\S]{0,200}eq\("key", "trial_versions_v2"\)/.test(idx), 'v2On reads trial_versions_v2');
 

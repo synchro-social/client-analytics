@@ -22,22 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  schedule-guard:
-    # The GitHub schedule copy runs only when the database timer missed this slot (OPEN_REPAIRS 403).
-    # Only a schedule copy asks; any other run skips this job and needs no runner for it (Throttle, 2026-10-17).
-    if: github.event_name == 'schedule'
-    uses: ./.github/workflows/schedule-fallback-guard.yml
-    # A stand-down copy goes red when the timer's run it stood down for was red
-    # (OPEN_REPAIRS 505: nine green schedule rows over nine red nights).
-    with:
-      mirror_timer_failure: true
-    permissions:
-      actions: read
-      contents: read
-
   dawn:
-    needs: schedule-guard
-    if: ${{ !cancelled() && (needs.schedule-guard.result == 'skipped' || (needs.schedule-guard.result == 'success' && needs.schedule-guard.outputs.run == 'true')) }}
     # One browser run on the test client at a time: the Samples and Calendar
     # nightlies and the dawn check share this queue (OPEN_REPAIRS 403).
     concurrency:

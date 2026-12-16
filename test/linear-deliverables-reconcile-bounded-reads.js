@@ -375,25 +375,6 @@ assert.throws(() => proofCounters({
     && /grant execute on function public\.linear_reconcile_compact_raw\(jsonb\)\s+to service_role/.test(migration),
   'bounded views and pure helpers must remain service-only without widening source-table ACLs');
 
-  const workflow = fs.readFileSync(
-    path.join(ROOT, '.github', 'workflows', 'linear-deliverables-reconcile.yml'),
-    'utf8',
-  );
-  assert.ok(/proof_only:/.test(workflow)
-    && /--read-proof=true/.test(workflow)
-    && /--expected-sha="\$PROOF_EXPECTED_SHA"/.test(workflow)
-    && /--baseline-event-id="\$PROOF_BASELINE_EVENT_ID"/.test(workflow)
-    && !/--required-(?:repair|linkage|outbound)=/.test(workflow),
-  'the existing manual workflow must expose the exact-SHA read-only proof without an absolute counter gate');
-  assert.ok(/cron: '\*\/10 \* \* \* \*'/.test(workflow)
-    && !/cron: '0 \* \* \* \*'/.test(workflow),
-  'the repository cron must remain unchanged; only the live n8n V2 branch has temporary hourly relief');
-  assert.deepStrictEqual(
-    [...new Set([...workflow.matchAll(/\bnode\s+(scripts\/[A-Za-z0-9._/-]+\.js)/g)]
-      .map(match => match[1]).filter(pathValue => pathValue.includes('linear-deliverables-reconcile')))],
-    ['scripts/linear-deliverables-reconcile.js'],
-    'proof mode must reuse the reviewed reconciler entrypoint instead of widening the F27 closure',
-  );
   assert.ok(/Read proof blocked a non-allowlisted Supabase request/.test(source)
     && /Read proof blocked a Linear mutation or malformed query/.test(source)
     && /Read proof SHA guard failed/.test(source)

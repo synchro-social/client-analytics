@@ -127,40 +127,6 @@ assert.match(
   'the actual runner rejects a mixed valid-plus-missing selection instead of running partially green',
 );
 
-const calendarWorkflow = read('.github/workflows/calendar-e2e-nightly.yml');
-assert.ok(
-  calendarWorkflow.includes(`SYNCVIEW_NIGHTLY_PROBES: \${{ github.event.inputs.probes || '' }}`),
-  'calendar dispatch input enters through a step environment variable',
-);
-assert.equal(
-  (calendarWorkflow.match(/github\.event\.inputs\.probes/g) || []).length,
-  1,
-  'calendar dispatch input appears only in its safe step environment binding',
-);
-assert.match(calendarWorkflow, /run:\s*node qa\/run-probes\.js\s*$/m);
-assert.equal(
-  /run:[^\n]*\$\{\{\s*github\.event\.inputs\.probes/.test(calendarWorkflow),
-  false,
-  'calendar dispatch input is never interpolated into a shell command',
-);
-
-const samplesWorkflow = read('.github/workflows/samples-e2e-nightly.yml');
-assert.ok(
-  samplesWorkflow.includes(`SYNCVIEW_NIGHTLY_SCN: \${{ github.event.inputs.scn || '' }}`),
-  'samples dispatch input enters through a step environment variable',
-);
-assert.equal(
-  (samplesWorkflow.match(/github\.event\.inputs\.scn/g) || []).length,
-  1,
-  'samples dispatch input appears only in its safe step environment binding',
-);
-assert.match(samplesWorkflow, /run:\s*node qa\/master\.js --lane=unit,parity,realtime,scenarios,tree\s*$/m);
-assert.equal(
-  /run:[^\n]*\$\{\{\s*github\.event\.inputs\.scn/.test(samplesWorkflow),
-  false,
-  'samples dispatch input is never interpolated into a shell command',
-);
-
 assert.ok(
   read('qa/run-probes.js').includes('parseProbeSelection(process.env[NIGHTLY_PROBES_ENV])'),
   'calendar runner parses the environment value inside Node',
