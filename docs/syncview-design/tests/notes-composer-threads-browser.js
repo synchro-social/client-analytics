@@ -5,11 +5,12 @@
  * proves the owner-approved composer and threads:
  *   A  the staff composer is the message box plus one quiet line: no
  *      "Who sees this?" or "This is a..." rows; the default is a comment to
- *      Kasper / the team about the selected part, sent with no extra click
+ *      Kasper / the team; since 2026-12-16 the orange main button (and Enter)
+ *      is "Request change" and a plain comment sits behind the arrow
  *   B  the lock/eye icon switches to the client: the box turns blue, the quiet
  *      line says so, the "Request change" arrow is switched off, and the note
  *      is saved with audience client
- *   C  the Send arrow's "Request change" sends a team-only change request on
+ *   C  the orange main button's "Request change" sends a team-only change request on
  *      the selected part and moves only that part to Tweaks Needed
  *   D  a reply carries no audience icon and no arrow (it inherits its thread)
  *   E  threads fold with the rail to "n replies" and open again
@@ -42,8 +43,10 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(shape.icon && shape.more, 'A: audience icon inside the box and the Send arrow are there');
     check(shape.quiet === 'Team only · Caption', 'A: quiet line reads "Team only · Caption"');
     await page.fill('#calCommentComposer', 'Fixture team note');
-    await page.press('#calCommentComposer', 'Enter');
-    check(await until(() => parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).some(c => c.body === 'Fixture team note')), 'A: Enter sends the note');
+    check(await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send').classList.contains('is-tweak')), 'A: the main button is the orange Request change');
+    await page.click('#calCommentsModal .cal-cm-send-more');
+    await page.click('#calCommentsModal .cal-cm-send-menu button');
+    check(await until(() => parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).some(c => c.body === 'Fixture team note')), 'A: Comment in the arrow menu sends the note');
     const a = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture team note') || {};
     check(a.audience === 'internal' && a.is_tweak === false, 'A: saved as a team-only comment');
     check(S.card('p_t1').caption_status === 'In Progress', 'A: a comment changes no status');
@@ -55,7 +58,9 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
       blue: document.querySelector('#calCommentsModal .cal-cm-composer').classList.contains('is-to-client'),
       quiet: document.querySelector('#calCommentsModal [data-cm-quiet]').textContent,
       moreOff: document.querySelector('#calCommentsModal .cal-cm-send-more').disabled,
+      plain: !document.querySelector('#calCommentsModal .cal-cm-send').classList.contains('is-tweak'),
     }));
+    check(b.plain, 'B: to the client the main button is a plain Send');
     check(b.blue, 'B: the box turns blue');
     check(b.quiet === 'The client will see this · Caption', 'B: quiet line says the client will see it');
     check(b.moreOff, 'B: Request change is off when writing to the client');
@@ -87,8 +92,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(await page.isVisible('#calCommentsModal .cal-cm-send-menu'), 'C: the arrow opens the menu');
     await page.keyboard.press('Escape');
     check(!(await page.isVisible('#calCommentsModal .cal-cm-send-menu')), 'F: Escape closes the menu');
-    await page.click('#calCommentsModal .cal-cm-send-more');
-    await page.click('#calCommentsModal .cal-cm-send-menu button');
+    await page.press('#calCommentComposer', 'Enter');
     check(await until(() => S.card('p_t1').caption_status === 'Tweaks Needed'), 'C: Request change moves the caption to Tweaks Needed');
     const cn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture change request') || {};
     check(cn.audience === 'internal' && cn.is_tweak === true, 'C: saved as a team-only change request');
