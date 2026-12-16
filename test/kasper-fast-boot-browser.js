@@ -132,9 +132,17 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await boot(t, origin);
       await stageUp(t.page);
       await sleep(1500);
+      // The read of every live card (the queue's): the <head> starts it behind the staff check, and BOTH overlapping
+      // loads of the tab take it, so the page sends it once (Sidney, 16 Dec 2026: 6 to 8 s of empty first frame when
+      // the drawn load sent its own read late). The fixture's cards fit in one page.
+      const allReads = [];
+      const onReq = r => { const u = r.url(); if (/\/rest\/v1\/calendar_posts\?/.test(u) && /status\.neq\.Archived/.test(u) && !/client=eq\./.test(u)) allReads.push(u); };
+      t.ctx.on('request', onReq);
       await again(t, origin, { flags: 600, posts: 1500, noCache: true, caughtUp: true, askAt: true });
       await stageUp(t.page);
       await sleep(1200);
+      t.ctx.off('request', onReq);
+      expect(allReads.length === 1, label + ': the read of every live card is sent once, by the page start, and both loads of the tab use it (' + allReads.length + ' sent)');
       // The tab's mount starts two overlapping reads; the older one, discarded, ended the newer one's loading, so the
       // SMM sheet landing mid-read drew the empty queue and mounted the review page for it before the first video
       // was asked for (2153 ms vs 2238 ms on a busy CI runner, run 41398021086).

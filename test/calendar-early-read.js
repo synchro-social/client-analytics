@@ -104,6 +104,7 @@ async function read(early, fetchImpl) {
   const ctx = {
     CAL_SUPABASE_ANON_KEY: 'k', CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException,
     _calTakeEarlyPostsPage: (url) => { urls.push('take:' + url); return early; },
+    _calTakeEarlyAllPage: () => null,
     fetch: async (url) => { urls.push('fetch:' + url); return fetchImpl(url); },
   };
   vm.createContext(ctx);

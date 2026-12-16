@@ -555,6 +555,51 @@
                     }
                 } catch (e) {}
             }
+            if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {
+                // Kasper's Review Session (Sidney, 16 Dec 2026: "it stays like this for a couple of seconds"). A saved list
+                // older than three minutes is not drawn (321 KASPER_FAST_FRESH_MS), so the calm first frame stays up until
+                // the queue's read of every live card answers. That read used to start only after every script had run,
+                // the staff check had answered AND the client list had arrived (about 2.5 s into the load, measured in
+                // Sidney's Chrome), and its two pages of about 1,000 cards followed one another (another 2.5 s): 6 to 8 s
+                // of empty frame. Start both pages NOW, each the moment the one before answers, behind the same early
+                // staff check as the reads above. The app takes each page by exact URL, for this same member and key,
+                // inside 15 s, each load its own copy (_calTakeEarlyAllPage in 150, read by _calSupabaseFetchAllRows); a URL that drifts
+                // just misses and the app reads for itself. test/kasper-early-read.js fails if the URLs ever differ.
+                try {
+                    var kqId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                    if (kqId && kqId.key && kqId.member && kqId.member.id) {
+                        var kqKey = 'sb_publishable_P4-NdUWJqjtACWZOB6LPEA_8GANHAUA';
+                        var kqBase = 'https://uzltbbrjidmjwwfakwve.supabase.co/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)';
+                        var kqKv = window.__svEarlyKeyVerify;
+                        var kqGate = kqKv && kqKv.response ? kqKv.response.then(function (r) {
+                            if (!r.ok) throw new Error('verify');
+                            return r.clone().json();
+                        }).then(function (j) { if (!(j && j.ok === true)) throw new Error('verify'); }) : Promise.reject(new Error('verify'));
+                        kqGate.catch(function () {});
+                        var kqE = window.__svEarlyAllPosts = { memberId: String(kqId.member.id), key: String(kqId.key), at: Date.now(), pages: {} };
+                        var kqPage = function (last, n) {
+                            var url = kqBase + '&order=id.asc,client.asc&limit=1000';
+                            if (last) url += '&or=(id.gt.' + encodeURIComponent(last.id) + ',and(id.eq.' + encodeURIComponent(last.id) + ',client.gt.' + encodeURIComponent(last.client == null ? '' : last.client) + '))';
+                            var p = kqGate.then(function () {
+                                return fetch(url, { headers: { apikey: kqKey, Authorization: 'Bearer ' + kqKey, Accept: 'application/json' } });
+                            }).then(function (r) {
+                                if (!r.ok) throw new Error('read');
+                                return r.text();
+                            });
+                            p.catch(function () {});
+                            // Kept as text: the tab starts two overlapping queue loads and the later one is the one drawn,
+                            // so every load in the window takes the page, each parsing its own rows (the load changes them).
+                            kqE.pages[url] = p;
+                            // The next page is registered before the app can ask for it: this handler was attached first.
+                            p.then(function (text) {
+                                var rows = JSON.parse(text);
+                                if (n < 9 && Array.isArray(rows) && rows.length === 1000) kqPage(rows[999], n + 1);
+                            }).catch(function () {});
+                        };
+                        kqPage(null, 0);
+                    }
+                } catch (e) {}
+            }
             if ((target === 'calendar' || target === 'sample-reviews') && window.fetch) {
                 // A Calendar or Samples address that names its client
                 // (/calendar/<slug>, /sample-reviews/<slug>): start the FIRST
