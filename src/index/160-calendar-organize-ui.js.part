@@ -1157,7 +1157,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const view = document.getElementById('calView');
         const main = document.getElementById('mainWrap');
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-        if (!view || !main || !t || !main.contains(t)) return;
+        if (!view || !main || !t) return;
+        // Menus and popups are appended to <body>, outside #mainWrap (the Trial and status menus): they still count as the page.
+        const menuLike = !!t.closest('[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), [role="tooltip"], [class*="-hover"]');
+        if (!main.contains(t) && !menuLike) return;
         // A field the pointer merely rests on must not swallow the wheel (the Sheet sat still for a second or two while
         // one passed under the pointer); only the field being typed in keeps it.
         const fld = t.closest('input, select');
@@ -1167,7 +1170,6 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // still slides the cards (owner, 2026-12-16: "scrolling left or right must always work"), unless the menu itself
         // can still scroll sideways (checked below).
         if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [aria-modal="true"], .cal-preview-overlay, .cal-prompt-overlay')) return;
-        const menuLike = !!t.closest('[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)');
         const strip = view.querySelector('#calStrip');
         if (!strip) return;
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1;

@@ -324,6 +324,13 @@ async function wheelCases(engineName, browser, origin) {
     // A sideways move over the same open menu still slides the cards (owner, 2026-12-16).
     const menuSide = await page.evaluate(wheelAt, ['#calView .cal-organize .dropdown-menu.open .dropdown-item, #calView .cal-organize .dropdown-menu.open', { deltaX: 100 }]);
     expect(menuSide.prevented && menuSide.moved >= 90, `${L}: a sideways wheel over an open menu still slides the cards`);
+    // The Trial and status menus are appended to <body>, outside the page area: a sideways wheel over them slides the cards too.
+    const bodyMenu = await page.evaluate(() => { const m = document.createElement('div'); m.className = 'cal-fld-status-menu trl-add-pop'; m.setAttribute('role', 'menu'); m.style.cssText = 'position:fixed;left:40px;top:40px;width:120px;height:60px'; m.id = 'bodyMenuUnderTest'; document.body.appendChild(m); return true; });
+    const bodySide = await page.evaluate(wheelAt, ['#bodyMenuUnderTest', { deltaX: 100 }]);
+    expect(bodySide.prevented && bodySide.moved >= 90, `${L}: a sideways wheel over a menu outside the page area slides the cards`);
+    const bodyUp = await page.evaluate(wheelAt, ['#bodyMenuUnderTest', { deltaY: 100 }]);
+    expect(!bodyUp.prevented && bodyUp.moved === 0, `${L}: an up and down wheel over that menu stays with the menu`);
+    await page.evaluate(() => document.getElementById('bodyMenuUnderTest').remove());
     await page.keyboard.press('Escape');
     // A caption that can scroll takes the wheel until its end, then the Sheet moves.
     await page.evaluate(() => {
