@@ -37970,3 +37970,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Known limit:** one pull request now starts about 20 jobs, which is the account's limit, so two pull requests pushed together queue at GitHub. Step 3 of the plan (a core set before merge, everything nightly) is what lowers that.
 - **The one more try softens "a red check is a bug until proven otherwise" on purpose** (owner, same approval). A suite that needs its second try is still a bug to chase: read the warnings.
 - **Tests:** `test/ci-runner-seats.js` now pins the new rule (no seats, no label); `test/ci-lanes.js` covers the second try; `test/ci-shards-wired.js` passes on the five parts.
+
+## 802. [2026-12-16 UTC, OPEN (thread "Make Kasper's review page boot cleanly", PR 12)] Kasper's second layout has no failure matrix of its own
+- **Why:** the review_stage_kasper_* switches are permanent since 15 Dec 2026, so every Kasper page 1360 px and wider is the second layout (list on the left, every part on stage). The suites written for his strip (step buttons, list button) now open his runs below 1360 px, where the strip still is: Gauntlet Three's Kasper side, the instant-answer, editors-row, night-walk and trialcheck review runs, and every review-stage fixture run that does not ask for the second layout.
+- **Gap:** the second layout keeps its own suite (review-stage-kasper-layout2-browser.js, 180 checks), but the slow, refused, dropped, double-click, two-tab and overnight conditions of Gauntlet Three are not driven on it yet.
+- **Next:** teach Gauntlet Three's step() and the action buttons the second layout (a part is a panel in #l2g, no step to switch) and run Kasper at 1440 again.
