@@ -13,7 +13,6 @@ const KEY_VERIFY = read('supabase/functions/key-verify/index.ts');
 const CREDENTIALS = read('supabase/functions/client-credentials/index.ts');
 const ONBOARDING_FULL = read('supabase/functions/onboarding-full/index.ts');
 const FILMING_PLANS = read('supabase/functions/filming-plans/index.ts');
-const DEPLOY_WORKFLOW = read('.github/workflows/deploy-onboarding-edge-functions.yml');
 // Since 2026-10-16 merges deploy through deploy-edge-functions-on-merge.yml: a
 // push to main that touches any function runs it, and the plan deploys every
 // function it does not keep manual (scripts/ef-auto-deploy-plan.js).
@@ -44,10 +43,7 @@ ok(autoDeploys('onboarding-list') && require('../scripts/ef-deploy-manifest').fu
   'changes to the shared role-key helper must trigger the dependent Edge Function deploy workflow');
 ok(autoDeploys('key-verify'),
   'changes to key-verify must trigger its Edge Function deploy on merge');
-// Since 2026-10-16 this lane is the manual fallback: it has no push trigger, so
-// nothing it deploys (above all production-write) can ship on a merge from here.
-ok(!/^  push:/m.test(DEPLOY_WORKFLOW) && /^  workflow_dispatch:/m.test(DEPLOY_WORKFLOW),
-  'the staff-sensitive lane is dispatch-only');
+// (The staff-sensitive group lane, the manual fallback since 2026-10-16, was deleted on 2026-12-16.)
 // Owner request 2026-10-16 (session Conveyor): every function deploys on merge
 // except the Section 4 three (their own lane, with the sealed capture) and the
 // frozen and retired ones. notify and client-review-link therefore deploy on
@@ -63,30 +59,6 @@ ok(!/^  push:/m.test(DEPLOY_WORKFLOW) && /^  workflow_dispatch:/m.test(DEPLOY_WO
     && plan.ORDER.some(([a, b]) => a === 'notify' && b === 'production-write'),
     'notify deploys on merge only after the Linear-exit preflight, and before the write gateway');
 }
-
-const deployLoops = Array.from(DEPLOY_WORKFLOW.matchAll(/for fn in ([^;]+); do/g), match => match[1]);
-ok(deployLoops.length === 2, 'safe and pinned functions must use separate deploy loops');
-const safeLoop = deployLoops[0] || '';
-const pinnedLoop = deployLoops[1] || '';
-ok(safeLoop === 'onboarding-list ai-onboarding-list legacy-onboarding-list onboarding-full client-credentials filming-plans smm-weekly-reports key-verify',
-  'push-safe deploy loop must retain the current main function list exactly');
-ok(/(?:^|\s)key-verify(?:\s|$)/.test(safeLoop),
-  'the shared auth deployment loop must deploy key-verify with its dependents');
-ok(pinnedLoop === 'notify production-write production-comments production-archive',
-  'manual pinned deploy runs the notification sender before the write gateway and comment/archive readers');
-
-const pinnedStepAt = DEPLOY_WORKFLOW.indexOf('- name: Deploy pinned Track-B write/read functions');
-const pinnedStep = pinnedStepAt >= 0 ? DEPLOY_WORKFLOW.slice(pinnedStepAt) : '';
-ok(pinnedStepAt >= 0 && /if: github\.event_name == 'workflow_dispatch'/.test(pinnedStep),
-  'the high-risk write-path deploy step must be workflow_dispatch-only');
-ok(!DEPLOY_WORKFLOW.includes('client-review-link'),
-  'unchanged live-v2 client-review-link must not be redeployed by this workflow');
-ok(/commit_sha:[\s\S]{0,180}required: true/.test(DEPLOY_WORKFLOW)
-  && /ref: \$\{\{ env\.DEPLOY_COMMIT \}\}/.test(DEPLOY_WORKFLOW)
-  && /\^\[0-9a-f\]\{40\}\$/.test(DEPLOY_WORKFLOW)
-  && /git merge-base --is-ancestor "\$DEPLOY_COMMIT" origin\/main/.test(DEPLOY_WORKFLOW)
-  && /github\.event_name == 'workflow_dispatch' && inputs\.commit_sha \|\| github\.sha/.test(DEPLOY_WORKFLOW),
-  'manual deploys require an exact 40-character commit already on main');
 
 ok(/import \{ matchingRoleForKey, type StaffRoleKey \} from "\.\.\/_shared\/staff-role-auth\.ts"/.test(KEY_VERIFY),
   'key-verify must use the same shared secret-to-role resolver as sensitive surfaces');

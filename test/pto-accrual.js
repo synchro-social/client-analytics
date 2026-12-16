@@ -18,7 +18,6 @@ const AUTH = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/staff-r
 const MIGRATION = fs.readFileSync(path.join(ROOT, 'migrations/2026-07-15-pto-tracker.sql'), 'utf8');
 const CANCELLATION_MIGRATION = fs.readFileSync(path.join(ROOT, 'migrations/2026-07-15-pto-cancellation-audit.sql'), 'utf8');
 const FEATURE = fs.readFileSync(path.join(ROOT, 'docs/features/PTO_TRACKER.md'), 'utf8');
-const DEPLOY_WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pto-edge-functions.yml'), 'utf8');
 
 function grabFunc(source, name) {
   const at = source.indexOf('function ' + name + '(');
@@ -313,9 +312,10 @@ ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.t
   && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(CANCELLATION_MIGRATION)
   && !/(?:insert|update|delete)[\s\S]{0,120}syncview_runtime_flags/i.test(CANCELLATION_MIGRATION),
   'cancellation audit delta contains no HR rows or runtime-flag write');
-// Since 2026-10-16 the automatic deploy is deploy-edge-functions-on-merge.yml;
-// it keeps this lane's rules (PTO SQL in the merge holds pto; the schema
-// contract must match the one this lane names).
+// Since 2026-10-16 the automatic deploy is deploy-edge-functions-on-merge.yml.
+// It keeps the old PTO lane's rules (PTO SQL in the merge holds pto; the schema
+// contract variable must match the one the plan names). The by-hand PTO lane
+// was deleted on 2026-12-16; the merge lane run by hand is the fallback.
 {
   const MERGE_LANE = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-edge-functions-on-merge.yml'), 'utf8');
   const PLAN = fs.readFileSync(path.join(ROOT, 'scripts/ef-auto-deploy-plan.js'), 'utf8');
@@ -323,23 +323,10 @@ ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.t
     && MERGE_LANE.includes('PTO_SCHEMA_CONTRACT: ${{ vars.PTO_SCHEMA_CONTRACT }}')
     && PLAN.includes("pto: ['pto-schema-contract']")
     && PLAN.includes("/^migrations\\/.*pto.*\\.sql$/i")
-    && /REQUIRED_SCHEMA_CONTRACT: member-setup-audit-v1/.test(DEPLOY_WORKFLOW),
-  'function-only PTO changes retain automatic main deployment, held while PTO SQL is pending');
+    && require('../scripts/ef-auto-deploy-plan').PTO_REQUIRED_SCHEMA_CONTRACT === 'member-setup-audit-v1'
+    && /process\.env\.PTO_SCHEMA_CONTRACT === PTO_REQUIRED_SCHEMA_CONTRACT \? null :/.test(PLAN),
+  'function-only PTO changes retain automatic main deployment, held while PTO SQL is pending or the read-back member-setup-audit schema contract is not set (OPEN_REPAIRS 399 bumped it)');
 }
-ok(/git diff --name-only[\s\S]*migrations\/\.\*pto\.\*\\\.sql[\s\S]*should_deploy=false/.test(DEPLOY_WORKFLOW),
-  'schema-bearing main pushes hold the dependent PTO function deploy');
-ok(/migration_readback_confirmed:[\s\S]*type: boolean/.test(DEPLOY_WORKFLOW)
-  && /MIGRATION_READBACK_CONFIRMED[\s\S]*!= "true"[\s\S]*exit 1/.test(DEPLOY_WORKFLOW),
-  'manual PTO deploy requires an explicit migration readback confirmation');
-ok(/GITHUB_REF_VALUE[\s\S]*refs\/heads\/main[\s\S]*Manual PTO deploys must run from the main branch/.test(DEPLOY_WORKFLOW),
-  'manual PTO deploy rejects a workflow dispatch from any non-main ref');
-ok(/SCHEMA_CONTRACT: \$\{\{ vars\.PTO_SCHEMA_CONTRACT \}\}[\s\S]*REQUIRED_SCHEMA_CONTRACT: member-setup-audit-v1[\s\S]*SCHEMA_CONTRACT[\s\S]*REQUIRED_SCHEMA_CONTRACT[\s\S]*exit 1/.test(DEPLOY_WORKFLOW)
-  && !/REQUIRED_SCHEMA_CONTRACT: transactional-writes-v1/.test(DEPLOY_WORKFLOW),
-  'every actual deploy requires the read-back member-setup-audit schema contract latch (OPEN_REPAIRS 399 bumped it)');
-ok(/concurrency:[\s\S]*group: deploy-pto-edge-function-production[\s\S]*cancel-in-progress: false/.test(DEPLOY_WORKFLOW),
-  'PTO deploys serialize so an older checkout cannot finish after the newest production deploy');
-ok((DEPLOY_WORKFLOW.match(/if: steps\.deploy_gate\.outputs\.deploy == 'true'/g) || []).length === 2,
-  'CLI setup and deploy both depend on the migration-order gate');
 
 // Edge Function authorization, API, and server-validation contract.
 ok(/authorizeStaffKey\([\s\S]*adminOnly \? \["admin"\] : STAFF_ROLES/.test(FN),

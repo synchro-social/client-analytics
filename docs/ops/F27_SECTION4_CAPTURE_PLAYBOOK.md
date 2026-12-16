@@ -1,3 +1,8 @@
+> **Retired 2026-12-16 (OPEN_REPAIRS 807): there is nothing to capture any more.** The sealed Section 4 lane
+> (`deploy-f27-section4-closures.yml`) was deleted. `production-write`, `deliverable-write` and `batch-write`
+> deploy on merge like every other function, and the undo for a bad release is to revert the merge
+> (`docs/ops/EF_AUTO_DEPLOY.md`). Everything below is history.
+
 > **Superseded 2026-10-16: the capture runs in GitHub. Nobody runs anything on a
 > Windows machine any more, and no session should ask Sidney to.** A merge that
 > changes `production-write`, `deliverable-write` or `batch-write` makes

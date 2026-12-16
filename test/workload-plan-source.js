@@ -16,7 +16,6 @@ const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 const MIGRATION = read('migrations/2026-07-19-workload-plan.sql');
 const EDGE = read('supabase/functions/workload-plan/index.ts');
 const CONFIG = read('supabase/config.toml');
-const THUMBNAIL_DEPLOY = read('.github/workflows/deploy-thumbnail-edge-functions.yml');
 const DEPLOY_MANIFEST = read('docs/ops/EF_DEPLOY_MANIFEST.md');
 const INDEX = read('index.html');
 const clientIssueRead = extractFunction(INDEX, 'loadLinearIssues');
@@ -155,8 +154,6 @@ ok(!/alter table public\.workload_issues/i.test(MIGRATION)
 'migration does not modify the Linear mirror or any runtime flag');
 
 ok(!/\[functions\.workload-plan\]/.test(CONFIG)
-  // The thumbnail lane has no push trigger at all since 2026-10-16.
-  && !/^  push:/m.test(THUMBNAIL_DEPLOY)
   // 2026-10-16: it deploys on merge (deploy-on-merge: --no-verify-jwt and an
   // exact-SHA fingerprint attestation, which is what its release note asks),
   // and the dispatch-only one-function lane stays as the manual fallback.

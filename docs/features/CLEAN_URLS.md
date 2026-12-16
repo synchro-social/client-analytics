@@ -48,7 +48,7 @@ SyncLinear view state (`group`, `order`, `team`, `view`, ...) stays in the query
   `history.pushState/replaceState` is shown at its clean path, and an old
   address opened directly is forwarded.
 - The host answers a clean address with the app page itself (since 16 Dec 2026,
-  OPEN_REPAIRS 808). `_redirects`, the rule file Cloudflare Pages reads, has one
+  OPEN_REPAIRS 809). `_redirects`, the rule file Cloudflare Pages reads, has one
   rule per address the router owns (`/calendar / 200`, `/calendar/* / 200`), so a
   load or a refresh is one request, with no hop and no blank page in between.
   Every publish and every pull request preview checks it on the real host

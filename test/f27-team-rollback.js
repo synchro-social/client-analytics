@@ -27,10 +27,6 @@ const postgresRollbackProof = fs.readFileSync(path.join(
   'scripts',
   'f27-database-rollback-postgres-proof.js',
 ), 'utf8');
-const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'f27-team-rollback-proof.yml'), 'utf8');
-const postContractCaptureWorkflow = fs.readFileSync(path.join(
-  root, '.github', 'workflows', 'f27-post-contract-capture.yml',
-), 'utf8');
 const calendarWorkflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'calendar-unit-tests.yml'), 'utf8');
 const installRunbook = fs.readFileSync(path.join(root, 'docs', 'ops', 'F27_INSTALL_RUNBOOK.md'), 'utf8');
 
@@ -331,142 +327,14 @@ ok(/ALTER TABLE public\.mirror_outbox DISABLE TRIGGER track_b_f27_hold_guard/.te
   && /retain(?:ing)? the\s+additive F27 columns\/tables, disabled trigger\/guard function/.test(installRunbook)
   && !/DROP TRIGGER track_b_f27_hold_guard/.test(installRunbook),
 'operational rollback disables only the new guard while retaining additive schema and audit');
-ok(/pre_f27_entry_state !== 'exact_post_section7'/.test(postgresRollbackProof)
-  && /preserved_fence_generations_sha256/.test(postgresRollbackProof)
-  && /retained_audit_sha256/.test(postgresRollbackProof)
-  && /cloneRetainedState\(localEnv, target\.database, RETAINED_DRIFT_DATABASES\)/.test(postgresRollbackProof)
-  && /const reinstallSnapshot = api\.captureSnapshot/.test(postgresRollbackProof)
-  && /const reinstallMigration = api\.applyMigration/.test(postgresRollbackProof)
-  && /const postContract = api\.fingerprintPost/.test(postgresRollbackProof)
-  && /postContract\.f27_post_contract_sha256 !== expectedPostContractSha256/.test(postgresRollbackProof)
-  && /REINSTALL_FENCES_CHANGED/.test(postgresRollbackProof)
-  && /REINSTALL_AUDIT_CHANGED/.test(postgresRollbackProof)
-  && /ZERO_AUDIT_REINSTALL_DATABASE = 'f27_reinstall_zero_audit'/.test(postgresRollbackProof)
-  && /zeroAudit = runZeroAuditReinstallProof/.test(postgresRollbackProof)
-  && /DROP TRIGGER track_b_f27_hold_guard ON public\.mirror_outbox/.test(postgresRollbackProof)
-  && /DROP FUNCTION public\.track_b_f27_hold_guard\(\)/.test(postgresRollbackProof)
-  && /proacl IS NULL/.test(postgresRollbackProof)
-  && /CRLF_WRITE_AUTHORIZATION_SQL/.test(postgresRollbackProof)
-  && /LF_WRITE_AUTHORIZATION_SQL/.test(postgresRollbackProof)
-  && /replace\(v_function_definition,E'\\r\\n',E'\\n'\)/.test(postgresRollbackProof)
-  && /p\.proowner=v_owner/.test(postgresRollbackProof)
-  && /p\.proacl IS NOT DISTINCT FROM v_acl/.test(postgresRollbackProof)
-  && /p\.proconfig IS NOT DISTINCT FROM v_config/.test(postgresRollbackProof)
-  && /position\(E'\\r' in p\.prosrc\)=0/.test(postgresRollbackProof)
-  && /const pristinePostContract = api\.fingerprintPost/.test(postgresRollbackProof)
-  && /alternate reviewed write-authorization line endings \(not production source\): PASS/.test(workflow)
-  && !/UPDATE pg_catalog\.pg_proc/.test(postgresRollbackProof),
-'the canonical PostgreSQL 17 proof captures exact post-Section-7 state, reinstalls, preserves generations/audit, and converges to the pristine normalized contract');
-ok(/cases=\(retained_object naked_generation open_work fk_metadata function_cost column_catalog stats_target missing_value\)/.test(workflow)
-  && /diagnose_retained\(\)/.test(workflow)
-  && /F27_DIAG_EXPECTED_PREDICATES/.test(workflow)
-  && /failedIds === expected/.test(workflow)
-  && /expected_predicates=retained_no_open_work,retained_rollback_history/.test(workflow)
-  && /expected_predicates=\n\s*case "\$drift_case"/.test(workflow)
-  && /F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT/.test(workflow)
-  && /F27_PREINSTALL_GATE_GENERATION_HISTORY_DRIFT/.test(workflow)
-  && /F27_PREINSTALL_GATE_RETAINED_LEDGER_OPEN/.test(workflow)
-  && /fk_metadata[\s\S]*mirror_outbox_f27_drill_rollback_id_fkey[\s\S]*DEFERRABLE INITIALLY DEFERRED/.test(workflow)
-  && /function_cost[\s\S]*track_b_f27_begin\(text,jsonb,text\) COST 42/.test(workflow)
-  && /column_catalog[\s\S]*track_b_team_rollbacks[\s\S]*actor SET COMPRESSION pglz/.test(workflow)
-  && /stats_target[\s\S]*track_b_team_rollbacks[\s\S]*actor SET STATISTICS 42/.test(workflow)
-  && /missing_value[\s\S]*VACUUM FULL public\.mirror_outbox/.test(workflow)
-  && /CREATE EVENT TRIGGER proof_abort_if_persistent_mutation/.test(workflow)
-  && /PROOF_PERSISTENT_MUTATION_REACHED/.test(workflow)
-  && /spawnSync\('psql', \['--version'\]/.test(workflow)
-  && !/return 'psql \(PostgreSQL\) 17'/.test(workflow)
-  && /F27_DRIFT_CASE/.test(workflow)
-  && /retained_state_inventory_entry_state !== 'exact_post_section7'/.test(workflow)
-  && /retained_state_inventory_byte_length/.test(workflow)
-  && /retained_state_inventory_record_count/.test(workflow)
-  && /categoryKeys\.join\(','\)/.test(workflow)
-  && /categoryReceipt\.sha256 === digest\(bytes\)/.test(workflow)
-  && /evidence\.inventory_sha256 !== digest\(inventoryBytes\)/.test(workflow)
-  && /evidence\.provenance\.reviewed_gate_sha256/.test(workflow)
-  && /snapshot_gate=PASS migration_gate=PASS no_ddl=PASS exact_state_unchanged=PASS/.test(workflow)
-  && /test "\$schema_after" = "\$schema_before"/.test(workflow)
-  && /test "\$state_after" = "\$state_before"/.test(workflow),
-'eight exact retained-state sabotages must fail both gates before DDL and leave their seeded state byte-logically unchanged');
-ok(/\bimage:\s*postgres:17\b/.test(workflow)
-  && !/\bimage:\s*postgres:16\b/.test(workflow)
-  && /f27-proof/.test(workflow)
-  && /F27_POSTGRES_SERVICE_CONTAINER_ID:\s*\$\{\{ job\.services\.postgres\.id \}\}/.test(workflow)
-  && /docker exec "\$F27_POSTGRES_SERVICE_CONTAINER_ID"[\s\S]*?pg_dump --username=postgres/.test(workflow)
-  && !/PGDATABASE="\$database" pg_dump/.test(workflow),
-'the dedicated cloud proof uses the PostgreSQL 17 service and its matching schema-dump client');
 const calendarF27Job = calendarWorkflow.slice(calendarWorkflow.indexOf('  f27-team-rollback-proof:'));
 ok(calendarF27Job.startsWith('  f27-team-rollback-proof:')
   && /\bimage:\s*postgres:17\b/.test(calendarF27Job)
   && !/\bimage:\s*postgres:16\b/.test(calendarF27Job),
 'the calendar workflow F27 job pins PostgreSQL 17 independently of its PostgreSQL 16 F63 job');
-ok(/migrations\/2026-07-23-f202-production-descriptions\.sql/.test(workflow),
-  'F202 migration changes trigger the existing disposable-PostgreSQL proof workflow');
-ok(/migrations\/2026-07-23-f203-production-issue-create\.sql/.test(workflow),
-  'F203 migration changes trigger the existing disposable-PostgreSQL proof workflow');
-ok(/migrations\/2026-07-23-production-comment-thread-lifecycle\.sql/.test(workflow),
-  'F39/F42/F43 migration changes trigger the existing disposable-PostgreSQL proof workflow');
-ok(/createdb f27_contract/.test(workflow)
-  && /PGDATABASE=f27_contract[\s\S]*f27-team-rollback-proof\.sql/.test(workflow)
-  && /createdb f27_operator_toolkit/.test(workflow)
-  && /PGDATABASE=f27_operator_toolkit[\s\S]*f27-drill-runner-fixture\.sql/.test(workflow)
-  && /localhost:5432\/f27_operator_toolkit/.test(workflow)
-  && /database: 'f27_operator_toolkit'/.test(workflow),
-  'full retained-audit proof and pristine post-contract fingerprint use separate explicit f27-prefixed disposable databases');
-ok(/F27_POST_CONTRACT_PRIVATE_DIR: \$\{\{ runner\.temp \}\}\/f27-post-contract-private/.test(workflow)
-  && /outputDir: process\.env\.F27_POST_CONTRACT_PRIVATE_DIR/.test(workflow)
-  && /rm -rf "\$F27_POST_CONTRACT_PRIVATE_DIR"/.test(workflow)
-  && /path: \$\{\{ runner\.temp \}\}\/f27-proof\//.test(workflow)
-  && !/F27_PROOF_DIR[^\n]*post-contract-private/.test(workflow),
-'the private raw post-contract inventory is proven outside and removed before the public-safe artifact upload');
-ok(/workflow_dispatch:[\s\S]*commit_sha:[\s\S]*operation:[\s\S]*capture-reviewed-post-contract[\s\S]*confirm:/.test(postContractCaptureWorkflow)
-  && !/\b(?:push|pull_request|schedule):/.test(postContractCaptureWorkflow)
-  && /test "\$CONFIRM" = "CAPTURE_REVIEWED_F27_POST_CONTRACT"/.test(postContractCaptureWorkflow)
-  && /test "\$DISPATCH_REF" = "refs\/heads\/main"/.test(postContractCaptureWorkflow)
-  && /test "\$\(git rev-parse origin\/main\)" = "\$COMMIT_SHA"/.test(postContractCaptureWorkflow),
-'the durable post-contract capture lane is dispatch-only and exact-main-release bound');
-ok(/image: postgres:17/.test(postContractCaptureWorkflow)
-  && /--mode fingerprint-post/.test(postContractCaptureWorkflow)
-  && /F27_DISPOSABLE_DATABASE_URL=postgresql:\/\/postgres:postgres@localhost:5432\/f27_post_contract_capture/.test(postContractCaptureWorkflow)
-  && /--artifact-kind post-contract-inventory/.test(postContractCaptureWorkflow)
-  && /F27_PRIVATE_SHARED_DRIVE_ROOT_ID/.test(postContractCaptureWorkflow)
-  && !/vars\.TRACK_B_BACKUP_DRIVE_FOLDER_ID/.test(postContractCaptureWorkflow)
-  && /private_round_trip: 'PASS'/.test(postContractCaptureWorkflow)
-  && !/upload-artifact/.test(postContractCaptureWorkflow),
-'the reviewed PostgreSQL 17 lane seals the raw inventory only to the distinct private Shared Drive root');
-const rootHashGateOffset = postContractCaptureWorkflow.indexOf(
-  'test "$actual_root_hash" = "$EXPECTED_F27_PRIVATE_ROOT_ID_SHA256"',
-);
-const privateStoreOffset = postContractCaptureWorkflow.indexOf(
-  'node scripts/f27-private-snapshot-store.js',
-);
-ok(/EXPECTED_F27_PRIVATE_ROOT_ID_SHA256: 9d1480048b17bcd038650c4d3191e12cb94b65938374ab335b955a9cab2df042/.test(postContractCaptureWorkflow)
-  && rootHashGateOffset >= 0
-  && privateStoreOffset > rootHashGateOffset,
-'the verified Shared Drive root hash gates the private inventory upload before any Drive write');
-const fingerprintStep = postContractCaptureWorkflow.slice(
-  postContractCaptureWorkflow.indexOf('- name: Fingerprint the reviewed migration'),
-  postContractCaptureWorkflow.indexOf('- name: Seal the exact inventory'),
-);
-const privateStoreStep = postContractCaptureWorkflow.slice(
-  postContractCaptureWorkflow.indexOf('- name: Seal the exact inventory'),
-  postContractCaptureWorkflow.indexOf('- name: Remove private runner files'),
-);
-ok(!/F27_PRIVATE_SHARED_DRIVE_ROOT_ID|TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON/.test(fingerprintStep)
-  && /F27_PRIVATE_SHARED_DRIVE_ROOT_ID/.test(privateStoreStep)
-  && /TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON/.test(privateStoreStep)
-  && /if: always\(\)[\s\S]*rm -rf "\$PRIVATE_DIR" "\$RECEIPT_DIR"/.test(postContractCaptureWorkflow),
-'Drive credentials are unavailable to PostgreSQL/fingerprinting and private runner files always clean up');
-ok(/node test\/f27-team-rollback\.js/.test(workflow),
-  'cloud proof runs the byte-identity and exact subset ordering source contract');
-ok(/F27_CANDIDATE_RELEASE_SHA: \$\{\{ github\.sha \}\}/.test(workflow)
-  && /'status', '--porcelain=v1', '--untracked-files=all'/.test(workflow)
-  && /releaseInfo:[\s\S]*headSha,[\s\S]*originMainSha: null[\s\S]*dirty,[\s\S]*migrationSha256/.test(workflow)
-  && /release_scope: 'checked_out_candidate'/.test(workflow),
-  'PR proof binds the event SHA, clean checked-out candidate, and migration hash without impersonating origin/main');
 ok(/origin\/main/.test(snapshotTool)
   && /Release SHA must match both checked-out HEAD and independently fetched origin\/main/.test(snapshotTool),
   'live snapshot CLI keeps the independent origin/main release guard');
-ok(/sha256sum/.test(workflow) && /GITHUB_STEP_SUMMARY/.test(workflow), 'outside-n8n observer publishes a content hash and terminal summary');
 
 if (failures) process.exit(1);
 console.log('F27 team rollback source contract passed.');
