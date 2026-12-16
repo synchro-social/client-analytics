@@ -13,7 +13,7 @@ const {jobBlock,decide}=require('../scripts/ci-changes');
 const phoneJob=jobBlock(workflow,'staff-phone-rules');
 assert(phoneJob.includes('needs: changes')&&phoneJob.includes("if: needs.changes.outputs.full == 'true' && needs.changes.outputs.phone == 'true'"),'phone job missing file gate');
 assert(/phone: \$\{\{ steps\.files\.outputs\.phone \}\}/.test(jobBlock(workflow,'changes'))&&/node scripts\/ci-changes\.js/.test(jobBlock(workflow,'changes')),'changes job no longer computes the phone gate');
-for(const file of ['src/index/020-styles-surfaces.css.part','qa/staff-phone-design-browser.js','docs/syncview-design/staff-phone-rules.css','docs/syncview-design/tests/staff-calendar-expanded-browser.js','index.html'])assert(decide([file],{event:'pull_request'}).phone,'phone change skips the phone matrix: '+file);
+for(const file of ['src/index/020-styles-surfaces.css.part','qa/staff-phone-design-browser.js','docs/syncview-design/staff-phone-rules.css','docs/syncview-design/tests/staff-calendar-expanded-browser.js','index.html'])assert(decide([file],{event:'pull_request',fullLane:true}).phone,'phone change skips the phone matrix: '+file);
 for(const file of ['docs/ops/OPEN_REPAIRS.md','docs/audits/report.md','supabase/functions/example/index.ts'])assert(!decide([file],{event:'pull_request'}).phone,'unrelated change runs phone matrix: '+file);
 assert(decide([],{event:'push'}).phone,'a push to main must run the phone matrix');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');

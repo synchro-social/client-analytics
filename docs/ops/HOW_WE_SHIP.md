@@ -10,8 +10,10 @@ If another document disagrees with this page about how a change ships, this page
 | Speed | What it is | Checks before merge | Who merges |
 | --- | --- | --- | --- |
 | **Light** | Words, docs, tests, comments | The fast tests (about 5 minutes) | The thread that made it, when green |
-| **Normal** | A page change: layout, behaviour, a new button | The fast tests and the quick browser walks (about 13 minutes) | The thread that made it, when green |
+| **Normal (quick lane)** | A display change: layout, colours, wording, a page part that holds no write to the backend (the list is `test/fixtures/write-path-inventory.json`, kept complete by its own test), sign-in, permissions, the database, a function, the head or the build | The fast tests and the preview build (about 3 to 5 minutes). The browser walks run in the nightly run | The thread that made it, when green |
 | **Careful** | Saving, sign-in, uploads, the database, Edge Functions, the check workflows, the build scripts | Everything, the slow walks too (about 16 minutes) | The supervisor, after one independent review |
+
+An edited browser walk waits for the night too; adding a walk to the workflow edits the workflow, which is careful. One careful file in a pull request makes the whole pull request careful. A night failure is fixed the next morning (the morning check reads it); that is the price of the quick lane, and the preview you click is the human check.
 
 Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the pull request and decides (`isCarefulFile`), and the run summary says which jobs ran and why.
 
@@ -28,7 +30,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 
 ## What runs when
 
-- **Every pull request:** the fast tests, and the browser walks its files can reach.
+- **Every pull request:** the fast tests and the preview build. A careful change (or one that edits a browser walk) also runs the browser walks its files can reach. `calendar-ci-result` reports on every pull request, quick or not.
 - **Every night (08:23 UTC):** every walk, the slow ones too, and the wider review Gauntlet (two browsers). Nobody is paged; the supervisor's morning check (`docs/ops/MORNING_HEALTH.md`) reads the result and opens a fix the same morning.
 - **Weekday mornings (11:30 UTC):** the morning walk, seven real flows on the live site with the test client.
 

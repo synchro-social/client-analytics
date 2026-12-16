@@ -93,6 +93,10 @@ jobs:
       browser: ${{ steps.files.outputs.browser }}
       phone: ${{ steps.files.outputs.phone }}
       review: ${{ steps.files.outputs.review }}
+      # Quick lane (2026-12-16): a display change with no careful file runs only the fast jobs below
+      # (unit, identity, module check) plus the preview build; every browser job reads false above
+      # and waits for the nightly run. calendar-ci-result still reports on every pull request.
+      quick: ${{ steps.files.outputs.quick }}
       # Free again (2026-12-15 evening): the repository is public, so the label is gone and
       # a pull request runs its browser jobs on every push, without waiting. A push to
       # main still runs only the unit and module jobs; the full run on main moves to a

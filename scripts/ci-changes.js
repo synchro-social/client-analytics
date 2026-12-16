@@ -207,12 +207,23 @@ function closures(workflowText) {
 // A change that needs the deep run before it merges (owner, 2026-12-15, OPEN_REPAIRS 799): saving,
 // permissions, the database, Edge Functions, or the checks themselves. Everything else gets the
 // quick walks before merge and the deep run every night.
+// Page parts that contain a write to the backend. test/write-path-refusal-coverage.js keeps
+// test/fixtures/write-path-inventory.json complete (every write site is listed or that test
+// fails), so it is the positive list the filename keywords below cannot be.
+let writePartsCache = null;
+function writeParts() {
+  if (writePartsCache) return writePartsCache;
+  let sites = {};
+  try { sites = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/write-path-inventory.json'), 'utf8')).sites || {}; } catch (e) { /* unreadable: the keyword rule below still applies */ }
+  return (writePartsCache = new Set(Object.keys(sites).map(k => 'src/index/' + k.split('|')[0])));
+}
 function isCarefulFile(f) {
-  return /^supabase\//.test(f)
+  return writeParts().has(f)
+    || /^supabase\//.test(f)
     || /^migrations\//.test(f)
     || /^src\/index\/[^/]*(write|outbox|storage|upload|gateway|staff-gate|auth)[^/]*$/i.test(f)
     || /^\.github\/(workflows|actions)\//.test(f)
-    || /^scripts\/(ci-[\w-]+|build-index|index-[\w-]+|test-suite-routing)\.js$/.test(f)
+    || /^scripts\/(ci-[\w-]+|build-index|index-[\w-]+|test-suite-routing|pages-[\w-]+)\.js$/.test(f)
     || f === 'test/run-all.js'
     // The build, the shared browser plumbing and the page's non-code parts (manifest, head, shell) can break every screen.
     || (isPageFile(f) && !/^src\/index\/[^/]+\.(js|css)\.part$/.test(f));
@@ -222,7 +233,7 @@ function decide(files, opts) {
   opts = opts || {};
   if (opts.event && opts.event !== 'pull_request') {
     const all = 'not a pull request (' + opts.event + '): every suite runs';
-    return { browser: true, phone: true, review: true, deep: true, why: { browser: all, phone: all, review: all, deep: all } };
+    return { browser: true, phone: true, review: true, deep: true, quick: false, why: { browser: all, phone: all, review: all, deep: all } };
   }
   const c = opts.closures || closures();
   const read = set => [...set].filter(f => /\.(js|mjs|cjs)$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8'));
@@ -247,7 +258,20 @@ function decide(files, opts) {
   // phone's own files or suites, and for a careful change; any other page change gets it in the nightly run.
   const phoneOwnBy = files.find(f => (isStaffPhoneFile(f) && (!/^(src\/index\/|js\/sv-)/.test(f) || /phone/i.test(f) || /\.css\.part$/.test(f))) || c.phone.has(f) || (goneCode(f) && /^(qa|docs\/syncview-design)\//.test(f)));
   const phoneNow = phoneOwnBy || (carefulBy && phoneBy);
+  // The quick lane (owner, 2026-12-16): a change with no careful file (no saving, permissions,
+  // database, function, check or build change) is a display change. It gets the fast tests and
+  // the preview build before merge; every browser walk waits for the nightly run, an edited walk
+  // included. Adding a walk to the workflow edits the workflow, which is careful.
+  const quick = !opts.fullLane && !carefulBy; // fullLane: tests only, to check the routing a careful change gets
+  const quickWhy = 'quick lane: ' + (files.length ? 'a display change, the browser walks run in the nightly run' : 'nothing changed');
+  if (quick) {
+    return {
+      browser: false, phone: false, review: false, deep: false, quick: true,
+      why: { browser: quickWhy, phone: quickWhy, review: quickWhy, deep: 'the slow walks run in the nightly run', quick: 'no careful file changed' },
+    };
+  }
   return {
+    quick: false,
     browser: !!browserBy,
     phone: !!phoneNow,
     deep: !!carefulBy,
@@ -277,7 +301,7 @@ function deletedFiles(base, head) {
   return out.split('\0').filter(Boolean);
 }
 
-module.exports = { REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, sharedReach, decide, changedFiles, deletedFiles, jobBlock };
+module.exports = { writeParts, REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, sharedReach, decide, changedFiles, deletedFiles, jobBlock };
 
 if (require.main === module) {
   const [event, base, head] = process.argv.slice(2);
@@ -289,7 +313,8 @@ if (require.main === module) {
     deleted = deletedFiles(base, head);
   }
   const d = decide(files, { event, deleted });
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'browser=' + d.browser + '\nphone=' + d.phone + '\nreview=' + d.review + '\ndeep=' + d.deep + '\n');
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'quick=' + d.quick + '\nbrowser=' + d.browser + '\nphone=' + d.phone + '\nreview=' + d.review + '\ndeep=' + d.deep + '\n');
+  console.log('QUICK LANE: ' + (d.quick ? 'yes' : 'no'));
   console.log('DEEP RUN: ' + (d.deep ? 'yes' : 'no') + ' (' + d.why.deep + ')');
   console.log('CHANGED FILES: ' + (event === 'pull_request' ? files.length : 'not a pull request'));
   console.log('BROWSER SUITES: ' + (d.browser ? 'run' : 'skip') + ' (' + d.why.browser + ')');
@@ -302,6 +327,7 @@ if (require.main === module) {
       '| Browser (entry links, browser guards, split preview) | ' + (d.browser ? 'run' : 'skip') + ' | ' + d.why.browser + ' |',
       '| Staff phone matrix | ' + (d.phone ? 'run' : 'skip') + ' | ' + d.why.phone + ' |',
       '| Review page (Gauntlet Three on chromium 1440, review phones) | ' + (d.review ? 'run' : 'skip') + ' | ' + d.why.review + ' |',
+      '| Lane | ' + (d.quick ? 'quick (display change)' : 'full') + ' | ' + (d.quick ? 'fast tests and the preview build now; every browser walk tonight' : 'a careful change, or not a pull request') + ' |',
       '| Slow walks (marked [night]) | ' + (d.deep ? 'run' : 'nightly') + ' | ' + d.why.deep + ' |',
       '| Unit, module check, identity check | always run | |', '',
       'Every suite runs in full every night and on a manual run.', '',
