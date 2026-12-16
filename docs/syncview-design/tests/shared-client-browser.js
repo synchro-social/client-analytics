@@ -464,6 +464,11 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
         const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(2500);
+        // Kasper's tab has no header row (15 Dec 2026): the same header is a side panel the rail button opens, with
+        // the tabs in a column. Open it, then check the same things; the moving highlight is not drawn in the panel,
+        // where the lit tab carries its own background, so that is what is checked there instead.
+        const kpage = path === '/kasper';
+        if (kpage) { await page.click('#svKRailBtn'); await page.waitForTimeout(400); }
         const measure = () => page.evaluate(() => {
           const nav = document.getElementById('headerNav');
           const tabs = [...nav.querySelectorAll(':scope > .header-nav-btn')].filter(a => getComputedStyle(a).display !== 'none');
@@ -476,6 +481,8 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
             kasper: tabs.some(a => a.id === 'navKasper'),
             outside: tabs.filter(a => { const r = a.getBoundingClientRect(); return r.left < navBox.left - 1 || r.right > navBox.right + 1 || r.width < 20; }).map(a => a.id),
             pillOff: Math.round(Math.abs(pill.left - act.left) + Math.abs(pill.width - act.width)),
+            panelOpen: document.documentElement.classList.contains('sv-kpanel-open') && getComputedStyle(document.querySelector('body > header.header')).visibility === 'visible',
+            litOwn: !!active && active.id === 'navKasper' && getComputedStyle(active).backgroundColor !== 'rgba(0, 0, 0, 0)',
             noHover: matchMedia('(hover: none)').matches,
             iconOnly: tabs.filter(a => !a.classList.contains('active') && parseFloat(getComputedStyle(a).fontSize) < 1).map(a => a.id),
             unlabelled: tabs.filter(a => !a.classList.contains('active') && parseFloat(getComputedStyle(a).fontSize) < 1 && !String(a.getAttribute('aria-label') || '').trim()).map(a => a.id),
@@ -486,7 +493,10 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
           expect(m.kasper, `${tag}: the Kasper tab should be present for this check`);
           expect(m.over <= 0, `${tag}: overflows by ${m.over}px`);
           expect(!m.outside.length, `${tag}: tabs cut off or hidden: ${m.outside.join(',')}`);
-          expect(m.pillOff <= 2, `${tag}: the active highlight is ${m.pillOff}px off its tab`);
+          if (kpage) {
+            expect(m.panelOpen, `${tag}: the rail button opens the header as a side panel`);
+            expect(m.litOwn, `${tag}: the Kasper tab is lit in the side panel`);
+          } else expect(m.pillOff <= 2, `${tag}: the active highlight is ${m.pillOff}px off its tab`);
           expect(!m.unnamed.length, `${tag}: tabs with no title or accessible name: ${m.unnamed.join(',')}`);
           if (touch) {
             expect(m.noHover, `${tag}: the touch context does not report hover:none`);

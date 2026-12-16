@@ -12,8 +12,8 @@
  *   3. One colour system: the stage draws no background of its own (the page's shows), the stage card and the notes
  *      panel are the app's one surface colour with the app's one border, radius and shadow, and the three surfaces
  *      compute the same colours, in light and in dark.
- * With the switch off for the person (someone else signed in) or unreadable, the Kasper tab keeps today's header,
- * Messages still opens its own page with Close, and the page keeps its bottom padding.
+ * Kasper's tab: permanent for staff since 2026-12-15, so the switch row naming someone else or unreadable changes
+ * nothing. The SMM Review tab with its switch off or unreadable keeps the old page and its bottom padding.
  * ONE_SYSTEM_SHOTS=<dir> also writes the screenshots used in the PR.
  */
 const fs = require('node:fs');
@@ -205,22 +205,17 @@ function scrollOf(page) { return page.evaluate(() => ({ sh: document.scrollingEl
       await t.ctx.close();
     }
 
-    // ---------- the switch off for this person, or unreadable: today's Kasper tab ----------
-    for (const [label, o] of [['someone else signed in', { flags: 'on', staff: OTHER }], ['switch unreadable', { flags: 'unreadable', staff: STAFF }]]) {
+    // ---------- the switch row naming someone else, or unreadable: since 2026-12-15 the Kasper tab's review page is
+    // permanent for staff (the row is no longer read), so both must give the one header, like the switch on ----------
+    for (const [label, o] of [['switch row names someone else', { flags: 'on', staff: OTHER }], ['switch unreadable', { flags: 'unreadable', staff: STAFF }]]) {
       console.log('--- Kasper tab, ' + label + ' ---');
-      const t = await openKasper(browser, origin, Object.assign({ width: 1440, height: 900 }, o));
+      const t = await openKasper(browser, origin, Object.assign({ width: 1440, height: 900, expectNew: true }, o));
       const R = await kHead(t.page);
-      expect(R.sub && R.mainPb === '80px', label + ': today\'s header and page padding on Review Session (subtitle ' + R.sub + ', padding ' + R.mainPb + ')');
-      expect(!(await t.page.evaluate(() => document.documentElement.classList.contains('sv-rs-khead'))), label + ': the one-header switch class is not set');
+      expect(!!R.subtabs && !R.sub, label + ': the one header shows on Review Session (tabs ' + R.subtabs + ', old subtitle ' + R.sub + ')');
+      expect(await t.page.evaluate(() => document.documentElement.classList.contains('sv-rs-khead')), label + ': the one-header class is set');
       await kTab(t, 'replies');
       const M = await kHead(t.page);
-      expect(M.msgPage && M.close && !M.embed, label + ': Messages still opens its own page with Close (page ' + M.msgPage + ', close ' + M.close + ')');
-      await t.page.evaluate(() => { if (document.getElementById('msgPage')) _msgClose(); });
-      await sleep(800);
-      await t.page.evaluate(() => _kasperGotoTab('filming'));
-      await sleep(1500);
-      const F = await kHead(t.page);
-      expect(F.sub, label + ': Filming Plans keeps today\'s header (subtitle ' + F.sub + ')');
+      expect(!M.msgPage && !M.close && M.embed, label + ': Messages opens inside the tab, no Messages page, no Close (page ' + M.msgPage + ', close ' + M.close + ', embedded ' + M.embed + ')');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

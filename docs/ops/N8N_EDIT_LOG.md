@@ -694,3 +694,13 @@ Why: the page calls the lead check several times while the form is filled. The M
 - Sales, Booked Call to Meta CAPI (`s8lsPpKqWYhscLPV`): before `3cb56eb3-b9a4-4429-9779-e951082d0e2e`, after `eadf6395-70b6-4da1-8f28-1d31c28fb22c` (published). Only the "Decide Send" code changed: it picks the guard row with the highest id.
 Tested: two pinned test runs with a test email (latest junk after pass: not sent; latest pass after unsure: sent, Meta step pinned so nothing reached Meta).
 Undo: restore the "before" version in n8n's workflow history and publish.
+
+## 2026-12-16 01:25 UTC, Booking Recovery Dispatch: the safety gate also asks Leads (owner's go, 16 Dec 00:57 UTC, HubSpot exit step 4)
+Why: step 4 of the HubSpot exit moves the gate checks from HubSpot to Leads, booking recovery first. For now the gate asks both and holds a row if EITHER says the person booked or is a customer; HubSpot's half goes in step 5.
+- Sales, Booking Recovery Dispatch (`nQ4vnZ8bmG3E3Lor`): before `c5bf3882-c47b-4ec8-a9c2-48aed6a93811`, after `f25e3e80-423c-419b-8690-e3dad11c1bfe` (published).
+  - New HTTP Request node "Check Leads Booking" between "Expert Link Swap" and "Find HubSpot Contact": calls crm-leads `booking_check` (PR 41) once per row with the row's email and phone, Supabase credential, 10 second timeout, 3 tries, `onError` stopWorkflow (an error stops the run, nothing sends).
+  - "Find HubSpot Contact" reads email and phone from "Expert Link Swap" instead of its input item (its input is now the Leads answer). Search, properties and settings unchanged.
+  - "Safety Gate": pairs the Leads answers to the rows by position (one answer per row; a count mismatch throws and nothing sends), applies the same test to both (deal_id, iclosed_status booked, lifecyclestage customer or opportunity), holds if either says so, and marks `_check_hubspot` and `_check_leads` on every item so a run shows where the two disagree.
+Not changed: Select Due and its booked-rows table (still the first line of defence), every send, mark, mirror and alert node.
+Tested: booking_check probed live with the server key (unknown address: not found; a booked test person by email and by phone only: booked; no key: 401). Gate code run offline against four sample rows and a count mismatch. Not run by hand (it sends real emails and texts); the next hourly run is the end-to-end check.
+Undo: restore `c5bf3882` in n8n's workflow history and publish.

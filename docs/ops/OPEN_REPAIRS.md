@@ -38043,7 +38043,12 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Scripts that are now only run by hand or by nothing: `scripts/assurance-ledger-freshness.js`, `scripts/native-intake-completion/`, `scripts/linear-deliverables-reconcile*.js`, `scripts/linear-reconcile-inbound-pager.js`, `scripts/track-b-backup.js` (still imported by the rehearsal scripts). They are tangled into the finished Linear exit proofs and were left for a separate sweep.
 - `scripts/b4-pager-incremental-refresh.js` and `scripts/b4-pager-outbound.js` still name the suspended GitHub account. They belong to finished projects and their tests pin those values.
 
-## 806. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] Robot clean-up round 2, part B: the old deploy buttons, the sealed Section 4 lane and the time off workflow deleted; nine workflow files left
+## 806. [2026-12-16 UTC, OPEN (thread "Make Kasper's review page boot cleanly", PR 12)] Kasper's second layout has no failure matrix of its own
+- **Why:** the review_stage_kasper_* switches are permanent since 15 Dec 2026, so every Kasper page 1360 px and wider is the second layout (list on the left, every part on stage). The suites written for his strip (step buttons, list button) now open his runs below 1360 px, where the strip still is: Gauntlet Three's Kasper side, the instant-answer, editors-row, night-walk and trialcheck review runs, and every review-stage fixture run that does not ask for the second layout.
+- **Gap:** the second layout keeps its own suite (review-stage-kasper-layout2-browser.js, 180 checks), but the slow, refused, dropped, double-click, two-tab and overnight conditions of Gauntlet Three are not driven on it yet.
+- **Next:** teach Gauntlet Three's step() and the action buttons the second layout (a part is a panel in #l2g, no step to switch) and run Kasper at 1440 again.
+
+## 807. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] Robot clean-up round 2, part B: the old deploy buttons, the sealed Section 4 lane and the time off workflow deleted; nine workflow files left
 
 **Why.** Second half of entry 805. After part A, 20 workflow files were left. Eleven of them were by-hand tools that nothing started any more: since 15 Dec every Edge Function, the Section 4 three included, goes live through the merge lane (entry 802). They had stayed because tests and the deploy plan read their exact wording.
 

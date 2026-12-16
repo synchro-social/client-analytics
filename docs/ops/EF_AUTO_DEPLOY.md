@@ -5,7 +5,7 @@
 > order (after `notify`, after the Linear-exit SQL preflight) and attested against the commit.
 > **Undo for a bad release of the three: revert the merge**, and the merge lane deploys the old source again.
 > The sealed Section 4 lane (`deploy-f27-section4-closures.yml`), its `capture` step, its rollback bundle and
-> its fingerprint pins were deleted on 16 Dec 2026 (OPEN_REPAIRS 806), together with the seven per-group
+> its fingerprint pins were deleted on 16 Dec 2026 (OPEN_REPAIRS 807), together with the seven per-group
 > deploy buttons. Two workflows deploy functions now: this lane, and `deploy-single-function.yml` by hand.
 
 ## GitLab interim lane
@@ -154,7 +154,7 @@ deploys the previous source and attests it.
 
 The sealed lane that used to release them (`deploy-f27-section4-closures.yml` with `scripts/ef-auto-deploy-f27.sh`,
 a live capture stored in a Shared Drive, and `restore-captured-prior-three`) was deleted on 16 Dec 2026
-(OPEN_REPAIRS 806). It could not run on the new GitHub organisation (its two Drive secrets were never added
+(OPEN_REPAIRS 807). It could not run on the new GitHub organisation (its two Drive secrets were never added
 there) and nothing had dispatched it since 15 Dec. If the plan ever lists the old `@f27-section4` unit, the
 deploy step refuses it and the run goes red.
 

@@ -233,7 +233,7 @@ individual server-derived sessions remain post-launch hardening.
 The browser URL contract is the project Edge base plus `functions/v1/pto`. `pto` deploys through
 `.github/workflows/deploy-edge-functions-on-merge.yml` with JWT verification disabled, because the
 function enforces the repository's staff-role-key contract itself (the dedicated workflow
-`deploy-pto-edge-functions.yml` was deleted on 2026-12-16, OPEN_REPAIRS 806). Function-only main
+`deploy-pto-edge-functions.yml` was deleted on 2026-12-16, OPEN_REPAIRS 807). Function-only main
 pushes auto-deploy. A push that also changes PTO SQL is deliberately held: apply and read back
 the migration first, set and read back the Actions repository variable
 `PTO_SCHEMA_CONTRACT` to the plan's current `PTO_REQUIRED_SCHEMA_CONTRACT` in

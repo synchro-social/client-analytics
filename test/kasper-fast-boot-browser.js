@@ -3,14 +3,14 @@
  * KASPER'S TAB BOOTS FAST (owner request 2026-10-20, session Quick).
  * Real browser, fully offline, the shared mocked backend of review-stage-browser.js (fictional client, cards, people).
  *
- * Behind the runtime flag kasper_fast_boot { "staff": [...] } (same listing rule as the review switches, default off):
+ * Once behind the runtime flag kasper_fast_boot; permanent for staff since 2026-12-15 (owner), the row is no longer read:
  *   - no "Refreshing" pill on the tab, on entry or on a later refresh;
  *   - the review page's code and the player's switch are asked for at page start, not when the first card paints after
  *     the list has loaded;
  *   - the first card's video address is asked for while the list is still being drawn (not when the stage mounts);
  *   - on a second visit, while the switch read is on its way, the tab holds its loader instead of drawing the old page
  *     and swapping to the new one.
- * Flag off, naming someone else, the wrong shape: the tab is exactly as it was (pill, late start, old page first).
+ * Flag off, naming someone else, the wrong shape: kept as rows, and each must now give exactly what flag on gives.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -85,7 +85,7 @@ async function again(t, origin, delays) {
   });
   if (delays && delays.chips) await t.page.addInitScript(() => {
     window.__chips = [];
-    setInterval(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; if (!r || h.hidden) return; const n = r.querySelectorAll('#skList .chipp').length; const L = window.__chips; if (!L.length || L[L.length - 1] !== n) L.push(n); }, 15);
+    setInterval(() => { const h = document.getElementById('svReviewStage'); const r = h && h.shadowRoot; if (!r || h.hidden) return; const n = r.querySelectorAll('#qlList [data-id]').length || r.querySelectorAll('#skList .chipp').length; const L = window.__chips; if (!L.length || L[L.length - 1] !== n) L.push(n); }, 15);
   });
   await boot(t, origin, delays && delays.hash, delays && delays.lateRoster);
 }
@@ -98,11 +98,14 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    // ---------- the pill, flag on / off / someone else ----------
+    // Since 2026-12-15 the review page, its layout and fast boot are permanent for staff (owner's call): the three
+    // switch rows are no longer read. Every "flag off" style row below is kept, and now has to give exactly what
+    // "flag on" gives, so a switch row left off in the table can never bring the old page back.
+    // ---------- the pill, whatever the switch row says ----------
     for (const [label, opt, expectPill] of [
-      ['flag off', {}, true],
-      ['flag names someone else', { fast: { staff: [OTHER.id] } }, true],
-      ['flag wrong shape', { fast: { staff: 'everyone' } }, true],
+      ['flag off', {}, false],
+      ['flag names someone else', { fast: { staff: [OTHER.id] } }, false],
+      ['flag wrong shape', { fast: { staff: 'everyone' } }, false],
       ['flag on', { fast: true }, false],
     ]) {
       console.log('--- pill: ' + label + ' ---');
@@ -145,20 +148,15 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       console.log('     ms after the list was asked for: review page code ' + timing[label].code + ', player switch ' + timing[label].frameFlag + ', first video address ' + timing[label].video);
       const askAt = await t.page.evaluate(() => window.__askAt || null);
       console.log('     on screen when the first video address was asked for: ' + JSON.stringify(askAt));
-      if (label === 'on') expect(!!askAt && askAt.stageOnScreen === false && askAt.player === false, 'on: the first card\'s video address is asked for while the list is still being drawn, before the review page and its player are on screen (' + JSON.stringify(askAt) + ')');
-      else expect(!!askAt && askAt.stageOnScreen === true && askAt.player === true, 'off (control): the first card\'s video address is asked for by the player, once the review page is on screen (' + JSON.stringify(askAt) + ')');
-      if (label === 'on') {
-        expect(timing.on.code <= 100, 'on: the review page\'s code is requested at page start, before the list is asked for (' + timing.on.code + ' ms)');
-        expect(timing.on.frameFlag < 1000 && timing.off.frameFlag > 1500, 'on: the player\'s switch is read at page start, not when the first card paints (' + timing.on.frameFlag + ' ms vs ' + timing.off.frameFlag + ' ms)');
-      } else {
-        expect(timing.off.code >= 300, 'off (control): the review page\'s code waits for the switch read to come back, as today (' + timing.off.code + ' ms)');
-      }
+      expect(!!askAt && askAt.stageOnScreen === false && askAt.player === false, label + ': the first card\'s video address is asked for while the list is still being drawn, before the review page and its player are on screen (' + JSON.stringify(askAt) + ')');
+      expect(timing[label].code <= 100, label + ': the review page\'s code is requested at page start, before the list is asked for (' + timing[label].code + ' ms)');
+      expect(timing[label].frameFlag < 1000, label + ': the player\'s switch is read at page start, not when the first card paints (' + timing[label].frameFlag + ' ms)');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
 
     // ---------- a second visit: a loader, not the old page first ----------
-    for (const [label, opt, wantOld] of [['flag off', {}, true], ['flag on', { fast: true }, false], ['flag on, review page switch off for this person', { fast: true, noKasperStage: true }, true]]) {
+    for (const [label, opt, wantOld] of [['flag off', {}, false], ['flag on', { fast: true }, false], ['flag on, review page switch off for this person', { fast: true, noKasperStage: true }, false]]) {
       console.log('--- second visit, ' + label + ' ---');
       const t = await newTab(browser, origin, opt);
       await boot(t, origin);
@@ -185,7 +183,7 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await t.ctx.close();
     }
 
-    // ---------- the live answer takes fast boot away: the pill of a refresh already running comes back ----------
+    // ---------- the live answer says no: fast boot is permanent now, so the pill stays away ----------
     {
       console.log('--- hint says yes, live answer says no ---');
       const t = await newTab(browser, origin, { fast: true });
@@ -195,7 +193,7 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await again(t, origin, { dropFast: 700, posts: 3500 });
       await sleep(2200);
       const pill = await t.page.evaluate(() => { const p = document.getElementById('kasperReviewRefreshPill'); return { hidden: p ? p.hidden : null, loading: _kasperState.loading }; });
-      expect(pill.loading === true && pill.hidden === false, 'the refresh is still running and its pill is back once the live answer says no (' + JSON.stringify(pill) + ')');
+      expect(pill.loading === true && pill.hidden === true, 'the refresh is still running and its pill stays hidden although the live answer says no (' + JSON.stringify(pill) + ')');
       await t.ctx.close();
     }
 
@@ -213,7 +211,7 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await t.ctx.close();
     }
 
-    // ---------- fast boot on but the review page switch off for this person: the page's code is not downloaded early ----------
+    // ---------- fast boot on, review page switch row off for this person: the row is no longer read, the code still starts early ----------
     {
       console.log('--- fast boot yes, review page switch no ---');
       const t = await newTab(browser, origin, { fast: true, noKasperStage: true });
@@ -221,7 +219,8 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await sleep(3000);
       await again(t, origin, { flags: 600, posts: 1500 });
       await sleep(400);
-      expect(!first(t.state, /reviewstage/), 'the review page\'s code is not requested at page start when the review page switch is off for this person');
+      const code = first(t.state, /reviewstage/), posts = first(t.state, /calendar_posts/);
+      expect(code > 0 && code - posts <= 100, 'the review page\'s code is requested at page start even with the review page switch row off for this person (' + (code - posts) + ' ms after the list)');
       await t.ctx.close();
     }
 
@@ -303,7 +302,7 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
 
 
     // ---------- an old saved list is not drawn as if it were current ----------
-    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, true], ['flag on, list 30 minutes old', { fast: true }, 30, false], ['flag on, list 1 minute old', { fast: true }, 1, true]]) {
+    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, false], ['flag on, list 30 minutes old', { fast: true }, 30, false], ['flag on, list 1 minute old', { fast: true }, 1, true]]) {
       console.log('--- saved list age, ' + label + ' ---');
       const t = await newTab(browser, origin, opt);
       await boot(t, origin);
@@ -333,12 +332,11 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await sleep(2500);
       const asked = (t.state.reqLog || []).filter(x => /frameio-view/.test(x.path)).length;
       console.log('     Frame.io reads (address + comments per card) by then: ' + asked);
-      if (label === 'on') expect(asked >= 4, 'on: the next card\'s video address and comments were asked for while the first card was on stage (' + asked + ')');
-      else expect(asked === 2, 'off (control): only the card on stage has its video address and comments asked for (' + asked + ')');
+      expect(asked >= 4, label + ': the next card\'s video address and comments were asked for while the first card was on stage (' + asked + ')');
       // Press the second card in the list and time how long until its video can play.
       const ms = await t.page.evaluate(async () => {
         const r = document.getElementById('svReviewStage').shadowRoot;
-        const chips = r.querySelectorAll('#skList .chipp');
+        const chips = r.querySelectorAll('#qlList [data-id]').length ? r.querySelectorAll('#qlList [data-id]') : r.querySelectorAll('#skList .chipp');
         const before = r.querySelector('.fv-player');
         const t0 = performance.now();
         chips[1].click();
@@ -356,7 +354,8 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
-    expect(switchMs.on > 0 && switchMs.on < switchMs.off - 400, 'next card: the video is ready sooner with the flag on (' + switchMs.on + ' ms vs ' + switchMs.off + ' ms)');
+    // A cold card waits the 900 ms video address read; a warm one does not. Both rows must be warm now.
+    for (const k of ['off', 'on']) expect(switchMs[k] > 0 && switchMs[k] < 900 - 400, 'next card, flag ' + k + ': the video is ready well before a cold 900 ms address read (' + switchMs[k] + ' ms)');
   } finally {
     await browser.close();
     server.close();

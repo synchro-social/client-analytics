@@ -47,7 +47,7 @@ const PROJECT_REF = 'uzltbbrjidmjwwfakwve';
 
 // Since 2026-12-15 (OPEN_REPAIRS 802, owner's decision) production-write, deliverable-write and batch-write
 // deploy like every other function: in ORDER, then attested against the commit. The sealed Section 4 lane
-// (deploy-f27-section4-closures.yml) was deleted on 2026-12-16 (OPEN_REPAIRS 806), so this list stays empty and the
+// (deploy-f27-section4-closures.yml) was deleted on 2026-12-16 (OPEN_REPAIRS 807), so this list stays empty and the
 // 'f27-lane' paths below never run. A pin can only be read from a commit that still has that file.
 // Undo for a bad release of the three: revert the merge, and this lane deploys the old source again.
 const F27_LANE = Object.freeze([]);

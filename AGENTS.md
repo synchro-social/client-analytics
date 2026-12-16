@@ -160,7 +160,7 @@ Since 2026-12-15 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and 
 against the commit. Undo for a bad release: revert the merge.
 
 The sealed lane (`deploy-f27-section4-closures.yml`), its in-run capture and its fingerprint pins were deleted
-on 2026-12-16 (OPEN_REPAIRS 806). There is no capture, no bundle and no re-pin any more, so **never ask Sidney
+on 2026-12-16 (OPEN_REPAIRS 807). There is no capture, no bundle and no re-pin any more, so **never ask Sidney
 to run a capture script, drag a bundle, or paste values, and never ask for or about his Supabase access
 token.** `docs/ops/F27_SECTION4_CAPTURE_PLAYBOOK.md` describes the deleted lane and is history only.
 

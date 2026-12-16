@@ -27,7 +27,7 @@ Since 15 Dec 2026 (OPEN_REPAIRS 802) that includes `production-write`, `delivera
 `batch-write` (the old "Section 4 three"). **Undo for a bad release: revert the merge.**
 
 The sealed Section 4 lane (`deploy-f27-section4-closures.yml`), its capture script, its rollback bundle and
-its fingerprint pins are gone: the lane was deleted on 16 Dec 2026 (OPEN_REPAIRS 806) with the per-group
+its fingerprint pins are gone: the lane was deleted on 16 Dec 2026 (OPEN_REPAIRS 807) with the per-group
 deploy buttons. So there is nothing to capture, re-pin or wait for, and **no session should ask Sidney for a
 capture, a `.sourcebundle`, bundle values or his Supabase access token**; the lane holds the token in the
 `production` Environment.

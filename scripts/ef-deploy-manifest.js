@@ -38,7 +38,7 @@ const WORKFLOWS = Object.freeze([
 // A function with more than one MANUAL deploy workflow must be listed here with
 // its exact owner set; any other duplicate deploy owner is a generator error.
 // Empty since 2026-12-16: the group deploy buttons and the sealed Section 4 lane
-// were deleted (OPEN_REPAIRS 806), so the one-function lane is the only manual one.
+// were deleted (OPEN_REPAIRS 807), so the one-function lane is the only manual one.
 const REVIEWED_MULTI_OWNER = Object.freeze({});
 
 const DELIBERATE_MANUAL = Object.freeze({

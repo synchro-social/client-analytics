@@ -221,9 +221,10 @@ async function shot(t, name) { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursi
         console.log(await t3.page.evaluate(() => ({ id: (typeof _syncviewStaffIdentityForHeaders === 'function') ? JSON.stringify(_syncviewStaffIdentityForHeaders()) : 'nofn', body: !!document.getElementById('kasperReviewBody'), html: document.documentElement.className, items: (typeof _kasperState === 'object') ? (_kasperState.items || []).length : -1, tab: typeof _kasperState === 'object' ? _kasperState.tab : '', txt: (document.getElementById('kasperReviewBody') || {}).innerText })));
       }
       if (!named) {
-        await t3.page.locator('#kasperReviewBody').waitFor({ timeout: 30000 });
-        await sleep(2500);
-        expect(!(await host(t3.page).count()) || await host(t3.page).evaluate(e => e.hidden), 'Kasper, not named: the old Review Session shows');
+        // The switch is no longer read (permanent since 15 Dec 2026): someone it does not name gets the same review page.
+        await waitNew(t3);
+        await sleep(800);
+        expect(await host(t3.page).count() && !(await host(t3.page).evaluate(e => e.hidden)), 'Kasper, not named: the same review page shows (the switch is permanent)');
         await shot(t3, 'before-kasper-1440-light');
       } else {
         await waitNew(t3);

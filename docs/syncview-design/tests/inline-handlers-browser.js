@@ -121,8 +121,13 @@ async function check(page, label, failures, totals) {
       const tabs = await page.evaluate(() => [...document.querySelectorAll('#headerNav > .header-nav-btn')]
         .filter(a => a.getClientRects().length && getComputedStyle(a).display !== 'none').map(a => a.id));
       if (tabs.length < 5) failures.push(`expected the staff tab row, found ${tabs.length} visible tabs`);
-      for (const id of tabs) {
+      // On Kasper's tab the header lives in a side panel (2026-12-15): open it with the rail button first, as a person does.
+      const navClick = async id => {
+        if (await page.evaluate(() => document.documentElement.classList.contains('sv-kpage') && !document.documentElement.classList.contains('sv-kpanel-open'))) await page.click('#svKRailBtn');
         await page.click('#' + id);
+      };
+      for (const id of tabs) {
+        await navClick(id);
         await page.waitForTimeout(SETTLE_MS);
         await check(page, `staff ${id}`, failures, totals);
       }
@@ -130,7 +135,7 @@ async function check(page, label, failures, totals) {
       // Credentials, Clients, ...), including the ones behind "More": each is
       // opened through the same function its button calls, and must mount
       // before its buttons are read.
-      await page.click('#navKasper');
+      await navClick('navKasper');
       await page.waitForTimeout(SETTLE_MS);
       const subtabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.kasper-subtab[data-kasper-tab]')]
         .map(b => b.getAttribute('data-kasper-tab')))]);
@@ -138,13 +143,12 @@ async function check(page, label, failures, totals) {
       for (const key of subtabs) {
         await page.evaluate(k => _kasperGotoTab(k), key);
         await page.waitForTimeout(SETTLE_MS);
-        // The Messages subtab opens the Messages page (route "messages").
+        // The Messages subtab opens inside Kasper's tab (the review page's one header, permanent since 2026-12-15).
         if (key === 'replies') {
           const nav = await page.evaluate(() => currentNav);
-          if (nav !== 'messages') { failures.push(`Kasper replies: did not open the Messages page (on ${nav})`); continue; }
-          await check(page, 'staff Messages page', failures, totals);
-          await page.click('#navKasper');
-          await page.waitForTimeout(SETTLE_MS);
+          const embedded = await page.evaluate(() => !!document.querySelector('#kasperContent [data-msg-embed]'));
+          if (nav !== 'kasper' || !embedded) { failures.push(`Kasper replies: did not open Messages inside the tab (on ${nav}, embedded ${embedded})`); continue; }
+          await check(page, 'staff Kasper Messages', failures, totals);
           continue;
         }
         // The Leads item opens the Leads page (route "leads", 328-crm-leads),

@@ -66,7 +66,7 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
 // The Gauntlet Three (session Pitstop, 2026-10-19): one reduced job on a pull request,
 // the wider pass only off pull requests. Its nine legs once ran one after another on one
 // shared seat for every page pull request (about 2 h 20 min of seat time each). Since
-// 2026-12-16 the wider pass is two legs, chromium and webkit at 1440 (OPEN_REPAIRS 806).
+// 2026-12-16 the wider pass is two legs, chromium and webkit at 1440 (OPEN_REPAIRS 807).
 {
   const pr = jobBlock(WF, 'review-gauntlet-pr');
   const full = jobBlock(WF, 'review-gauntlet-three');

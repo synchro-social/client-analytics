@@ -11,7 +11,7 @@
  *   3. the second line is the muted grey of secondary text, not orange;
  *   4. Ping editor is still on the row;
  *   5. the other sections (Waiting for your review) are NOT changed: title first line, client on the small line.
- * Desktop 1440 and phone 390, light and dark.
+ * Desktop 1280 (the strip) and phone 390, light and dark.
  * WITH_EDITORS_SHOTS=<dir> also writes screenshots (used for the PR, fictional data only).
  */
 const fs = require('node:fs');
@@ -138,8 +138,9 @@ async function variant(browser, origin, width, height, dark) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    await variant(browser, origin, 1440, 900, false);
-    await variant(browser, origin, 1440, 900, true);
+    // 1280: the strip and its list, which this checks (from 1360 up the page is the second layout, permanent since 15 Dec 2026).
+    await variant(browser, origin, 1280, 900, false);
+    await variant(browser, origin, 1280, 900, true);
     await variant(browser, origin, 390, 844, false);
     await variant(browser, origin, 390, 844, true);
   } finally {

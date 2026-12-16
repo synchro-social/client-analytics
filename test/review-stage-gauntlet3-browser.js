@@ -16,6 +16,10 @@ async function until(fn, message, timeout = 15000) {
   throw new Error(message);
 }
 async function setup(browser, origin, role, width, state, more) {
+  // Kasper's side of this gauntlet drives his strip (its step buttons). From 1360 px up his page is the second layout,
+  // permanent since 15 Dec 2026, so his runs open at 1280 where the strip is (OPEN_REPAIRS 806: a failure matrix for the
+  // second layout is a follow-up). The labels keep the width asked for.
+  if (role === 'kasper' && width >= 1360) width = 1280;
   const opt = { ...more, stage: role, flags: 'on', width, state, finished: true, linkedParts: true, mergeComments: true, nativeReceipts: true, clock: true, youtube: !!process.env.G3_TITLE || !!(more && more.youtube), stageSource: cachedStage, errorStacks: !!process.env.G3_DEBUG };
   const t = role === 'client' ? await openClient(browser, origin, opt) : await open(browser, origin, { ...opt, staff: STAFF });
   try {

@@ -121,8 +121,10 @@ async function refuseSound(t) {
   try {
     // ---------- 1 to 5. Kasper's tab, switch on ----------
     {
-      console.log('--- Kasper tab, switch on, 1440x900 dark ---');
-      const t = await openKasper(browser, origin, { flags: 'on', staff: STAFF, dark: true, expectNew: true });
+      // 1280 wide: the strip, its list button and its chips (from 1360 up the page is Kasper's second layout, which is
+      // permanent since 15 Dec 2026 and checked in review-stage-kasper-layout2-browser.js).
+      console.log('--- Kasper tab, switch on, 1280x900 dark ---');
+      const t = await openKasper(browser, origin, { flags: 'on', staff: STAFF, dark: true, expectNew: true, width: 1280 });
       let K = await kHead(t.page);
       expect(!K.title, '1: no "Kasper" title');
       expect(!K.fresh, '1: no "Updated" line');
@@ -210,10 +212,11 @@ async function refuseSound(t) {
       await t.ctx.close();
     }
     {
-      console.log('--- Kasper tab, switch on for someone else (today\'s page) ---');
-      const t = await openKasper(browser, origin, { flags: 'on', staff: OTHER });
+      // The switch is no longer read (permanent since 15 Dec 2026): someone the row does not name gets the same page.
+      console.log('--- Kasper tab, switch on for someone else (the same review page) ---');
+      const t = await openKasper(browser, origin, { flags: 'on', staff: OTHER, expectNew: true });
       const K = await kHead(t.page);
-      expect(K.title && K.primary === 'Review Session|Messages|Filming Plans', 'switch off for this person: today\'s title and three tabs (' + K.title + ', ' + K.primary + ')');
+      expect(!K.title && K.primary === 'Review Session|Messages', 'someone else: the same review page, no title and two tabs (' + K.title + ', ' + K.primary + ')');
       expect(t.errors.length === 0, 'Kasper off: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }
@@ -276,12 +279,15 @@ async function refuseSound(t) {
       await t.ctx.close();
     }
     {
-      console.log('--- 7. Kasper Watch here ---');
-      const t = await openKasper(browser, origin, { staff: STAFF });
-      await t.page.locator('.kcard-watch-here:not([hidden])').first().waitFor({ timeout: 30000 });
-      await t.page.locator('.kcard-watch-here:not([hidden])').first().click();
-      const V = await waitPlaying(t.page, false, 12000);
-      expect(V.playing, '7: Kasper\'s Watch here opens the video playing (' + JSON.stringify(V) + ')');
+      // Kasper's tab is always the review page now (permanent since 15 Dec 2026): the old cards and their "Watch here"
+      // row are gone, and the same player sits on the stage, where its play button plays the video.
+      console.log('--- 7. Kasper\'s video on the review page ---');
+      const t = await openKasper(browser, origin, { staff: STAFF, expectNew: true });
+      await t.page.waitForFunction(() => !!document.getElementById('svReviewStage').shadowRoot.querySelector('#fvHost video'), null, { timeout: 30000 });
+      expect(await t.page.locator('.kcard-watch-here').count() === 0, '7: no old "Watch here" row on Kasper\'s tab');
+      await inS(t.page, '#fvHost .fv-play').first().click();
+      const V = await waitPlaying(t.page, true, 12000);
+      expect(V.playing, '7: Kasper\'s video plays on the review page (' + JSON.stringify(V) + ')');
       expect(t.errors.length === 0, '7 Kasper: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

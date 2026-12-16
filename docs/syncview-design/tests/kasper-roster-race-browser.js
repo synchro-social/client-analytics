@@ -91,17 +91,25 @@ async function open(browser, origin, { withUnlisted }) {
     try { sessionStorage.setItem('syncview_kasper_unlocked', 'ok'); } catch (e) {}
     // Every frame the review body is drawn in, as the person would have seen it.
     window.__raceSeen = [];
-    const look = () => {
+    // Kasper's tab is always his review page now (permanent since 15 Dec 2026): the queue is its list of chips, inside
+    // the page's shadow root (which a MutationObserver on the document does not see), so every frame is sampled.
+    window.__raceCards = () => { const h = document.getElementById('svReviewStage'); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll('.chipp[data-id]').length : 0; };
+    window.__raceWaiting = () => {
       const body = document.getElementById('kasperReviewBody');
-      if (!body) return;
-      window.__raceSeen.push({
+      const cur = document.getElementById('svKCurtain');
+      const curtainUp = !!cur && getComputedStyle(cur).display !== 'none' && getComputedStyle(cur).visibility !== 'hidden' && +getComputedStyle(cur).opacity > 0;
+      return curtainUp || !!(body && body.querySelector('.kasper-skeleton-list'));
+    };
+    const look = () => {
+      if (document.getElementById('kasperReviewBody')) window.__raceSeen.push({
         at: Date.now(),
-        cards: body.querySelectorAll('.kcard[data-kasper-pid]').length,
-        skeleton: !!body.querySelector('.kasper-skeleton-list'),
+        cards: window.__raceCards(),
+        skeleton: window.__raceWaiting(),
         notice: (document.querySelector('[data-kasper-unlisted]') || {}).innerText || '',
       });
+      requestAnimationFrame(look);
     };
-    new MutationObserver(look).observe(document, { childList: true, subtree: true });
+    requestAnimationFrame(look);
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -124,12 +132,11 @@ async function open(browser, origin, { withUnlisted }) {
         .catch(() => failures.push('race: the review body never rendered'));
       await s.page.waitForTimeout(1500);
       const mid = await s.page.evaluate(() => {
-        const body = document.getElementById('kasperReviewBody');
-        return { cards: body.querySelectorAll('.kcard[data-kasper-pid]').length, skeleton: !!body.querySelector('.kasper-skeleton-list') };
+        return { cards: window.__raceCards(), skeleton: window.__raceWaiting() };
       });
       if (!s.rosterAt() && mid.cards) failures.push(`race: ${mid.cards} card(s) drawn before the client list arrived`);
       if (!s.rosterAt() && !mid.skeleton) failures.push('race: no card skeleton while the client list was loading');
-      await s.page.waitForFunction(() => document.querySelectorAll('#kasperReviewBody .kcard[data-kasper-pid]').length >= 4, null, { timeout: 25000 })
+      await s.page.waitForFunction(() => window.__raceCards() >= 4, null, { timeout: 25000 })
         .catch(() => failures.push('race: the four cards never appeared'));
       await s.page.waitForTimeout(800);
       const seen = await s.page.evaluate(() => window.__raceSeen);
@@ -149,7 +156,7 @@ async function open(browser, origin, { withUnlisted }) {
       await s.page.waitForSelector('[data-kasper-unlisted]', { timeout: 25000 })
         .catch(() => failures.push('unlisted: no notice for a client missing from the list'));
       const notice = await s.page.$eval('[data-kasper-unlisted]', e => e.innerText).catch(() => '');
-      const cards = await s.page.$$eval('#kasperReviewBody .kcard[data-kasper-pid]', l => l.length).catch(() => 0);
+      const cards = await s.page.evaluate(() => window.__raceCards()).catch(() => 0);
       if (cards !== 4) failures.push(`unlisted: ${cards} cards drawn, wanted the 4 listed ones`);
       if (!/1 client/.test(notice)) failures.push(`unlisted: the notice does not give a count: "${notice}"`);
       if (/still loading/i.test(notice)) failures.push('unlisted: the notice says the list is loading after it loaded');

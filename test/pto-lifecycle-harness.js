@@ -51,7 +51,7 @@ ok(PACKAGE.scripts['test:pto-lifecycle'] === 'node qa/pto-lifecycle/run.js'
 
 // pto-ui-tests.yml was deleted on 2026-12-16 (off since the move of 14 Dec); the mocked lifecycle runs in the
 // night run of calendar-unit-tests.yml. The committed-evidence check is not wired there: the evidence was already
-// stale on main when that workflow went (OPEN_REPAIRS 806).
+// stale on main when that workflow went (OPEN_REPAIRS 807).
 ok(/\[night\] [^|\n]*\|NODE_OPTIONS=--require=\.\/test\/helpers\/single-file-index\.js node qa\/pto-lifecycle\/run\.js\n/.test(WORKFLOW)
   && !/test:pto-live-drill|pto-lifecycle\/live-drill/.test(WORKFLOW),
 'PTO CI runs the mocked lifecycle in the night run and can never dispatch the live lane');

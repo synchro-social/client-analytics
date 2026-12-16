@@ -55,7 +55,7 @@ const PNG = require('node:fs').readFileSync(require('node:path').join(__dirname,
     if (mode !== 'smm') T.versions.forEach(v => { v.smm_ok_at = '2026-11-03T08:00:00.000Z'; if (mode === 'client') v.kasper_ok_at = '2026-11-03T08:10:00.000Z'; });
     const flagValues = { trial_reels_pages: { clients: [SLUG] }, trial_versions_v2: { clients: v2 ? [SLUG] : ['someotherclient'] } };
     if (x.layout2) flagValues.review_stage_kasper_layout2 = { all: true };
-    const t = await open(browser, origin, Object.assign({ stage: mode, flags: 'on', flagValues, linkedParts: true }, x.polish ? { polish: true } : {}, mode !== 'client' ? { staff: STAFF } : {}, x.width ? { width: x.width, height: 844 } : {}));
+    const t = await open(browser, origin, Object.assign({ stage: mode, flags: 'on', flagValues, linkedParts: true }, x.polish ? { polish: true } : {}, mode !== 'client' ? { staff: STAFF } : {}, x.width ? { width: x.width, height: 844 } : x.layout2 ? { width: 1440, height: 900 } : {}));   // the second layout is 1360 px and wider
     t.T = T;
     const status = mode === 'smm' ? 'For SMM Approval' : mode === 'kasper' ? 'Kasper Approval' : 'Client Approval';
     let CARD = null;

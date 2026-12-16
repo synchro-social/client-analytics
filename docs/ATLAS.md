@@ -455,7 +455,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Edit;
   - notes marked **Team only** or **Client can see** (change requests are always team only);
   - **Change my mind**, which reopens a part as a change.
-- **Kasper's Review Session** (switch `review_stage_kasper_staff`: 3 staff members). Sections: Urgent, Waiting for your review, With the editors. Buttons:
+- **Kasper's Review Session** (permanent since 15 Dec 2026; its old switch `review_stage_kasper_staff` is no longer read). Sections: Urgent, Waiting for your review, With the editors. Buttons:
   - **Approve**, which sends the part to the client;
   - **Approve after tweaks**, which needs a note; after the fix the post goes straight to the client;
   - **Ask for a change**, and **Tweaks are on Frame** (a change with no typing);
@@ -465,7 +465,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Finish reviewing**;
   - **Close card**, which only hides the card;
   - an editor ping for urgent tweaks.
-- **Layout 2** (`review_stage_kasper_layout2`: 3 staff, screens 1360 px and wider):
+- **Layout 2** (permanent since 15 Dec 2026, screens 1360 px and wider; `review_stage_kasper_layout2` is no longer read):
   - a list of waiting cards always shown on the left;
   - every part of the card on stage at once;
   - Finish and Close at the top right;
@@ -786,6 +786,8 @@ Switch values below are the live values read on 2026-10-28.
 
 **Who:** admins only. The **Kasper** button appears in the header only for a verified admin sign-in. The header says "Kasper — Things waiting for your call."
 
+- **Side panel instead of the header** (15 Dec 2026, screens 768 px and wider): on Kasper's tab the SyncView header is tucked away. A thin rail on the left has one button that opens the header as a panel (logo, client picker, every tab stacked, messages and account at the bottom). Escape, a click outside it or picking a tab closes it. Other tabs keep the normal header at the top. Phones keep their own header.
+- **Boot screen:** a hard refresh shows one still screen shaped like the page, then the finished Review Session in one step: no header, no grey skeleton and no old page first. Switching sections inside the tab never shows it.
 - **Main tabs:** Review Session, Messages and Filming Plans.
   - For the people the new review page switch lists, the main tabs are only Review and Messages, and Filming Plans moves into More.
 - **More menu** (the ⋯ button; it takes the name of the open section). It has three groups:
@@ -793,7 +795,7 @@ Switch values below are the live values read on 2026-10-28.
   - **Pipeline & Admin:** Sales Intake, Hiring Process, Onboarding, Leads, Quiz Leads, Client Credentials, Clients, Save problems.
   - **Analytics:** Ad Performance (parked 5 Dec 2026, code kept; the Leads page's Ads tab replaces it).
 - **Counts:** tabs show a count of what is waiting (Time Off and Onboarding show one only when it is above zero). The More button adds up the counts of the tabs inside it.
-- **`kasper_fast_boot`** (on for 3 staff members): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
+- **Fast boot** (permanent since 15 Dec 2026; `kasper_fast_boot` is no longer read): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
 - **`kasper_urgent_ping_enabled`** (on):
   - On a card part waiting at Kasper Approval, staff get an **URGENT** button. It sends Kasper a Slack ping and puts the card in an **Urgent** section at the top of Kasper's Review Session.
   - The card leaves Urgent by itself once Kasper decides.
@@ -824,8 +826,8 @@ Switch values below are the live values read on 2026-10-28.
 - **Scrap clip (since 9 Dec 2026, second layout):** two presses (the second confirms). Sets the card's video, thumbnail and caption to N/A and adds one note, "Kasper scrapped this clip."
 
 **New review page:**
-- `review_stage_kasper_staff` (3 staff) switches the new review page on. It has Next post, Undo for a few seconds after Approve, and a "With the editors" strip.
-- `review_stage_kasper_layout2` (the same 3 staff, screens 1360 px wide or more) adds a second layout: a list of cards on the left, every part on screen at once, and Finish reviewing and Close card at the top right.
+- The new review page (permanent since 15 Dec 2026; `review_stage_kasper_staff` is no longer read). It has Next post, Undo for a few seconds after Approve, and a "With the editors" strip.
+- The second layout (permanent since 15 Dec 2026, screens 1360 px wide or more; `review_stage_kasper_layout2` is no longer read): a list of cards on the left, every part on screen at once, and Finish reviewing and Close card at the top right.
 
 #### Kasper: other subtabs
 
@@ -1030,9 +1032,9 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `review_stage_client_pages` | The guided client Review page and the SMM Review tab | All clients |
 | `review_client_polish` | Client link polish: instant Approve, quiet notes, unread badges | All clients (watched until 2026-10-31) |
 | `review_help_video_url` | The "?" help video on the client link | Set |
-| `review_stage_kasper_staff` | Kasper's new Review Session page | 3 staff members |
-| `review_stage_kasper_layout2` | Kasper's second layout (wide screens) | 3 staff members |
-| `kasper_fast_boot` | Kasper tab opens from a saved list | 3 staff members |
+| `review_stage_kasper_staff` | Kasper's new Review Session page | No longer read: permanent since 15 Dec 2026 |
+| `review_stage_kasper_layout2` | Kasper's second layout (wide screens) | No longer read: permanent since 15 Dec 2026 |
+| `kasper_fast_boot` | Kasper tab opens from a saved list | No longer read: permanent since 15 Dec 2026 |
 | `kasper_urgent_ping_enabled` | URGENT button pings Kasper | On |
 | `post_networks_v1` | Post tab: YouTube and LinkedIn as their own sides of the platform switch; the Instagram side keeps only "Also post to Facebook" (P3; OPEN_REPAIRS 687) | Off until set; the test client first, by its slug in `{"clients": [...]}` |
 | `post_account_pick_v1` | Post tab: each network names the account it posts to and lets staff pick one when several belong to the client (OPEN_REPAIRS 712) | Off until set; staff only, by roster name or id in `{"staff": [...]}` (Sidney's account first) |
@@ -1104,7 +1106,7 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 | Calendar create, intake and media | Staff; separate public intake entry. | [180-calendar-native-post-media.js.part](../src/index/180-calendar-native-post-media.js.part). Native work creation and video, thumbnail or brief material. |
 | Calendar approval, changes and Notes | Staff and scoped client link. | [190-calendar-approval-comments.js.part](../src/index/190-calendar-approval-comments.js.part). Native status, the Notes dialog, canonical threads and client review. |
 | Watch here (Frame.io player in Notes) | Staff, Kasper and client link; live switch `frame_viewer_clients` is on for all. A client link never sees Frame.io comments. | [187-frame-viewer.js.part](../src/index/187-frame-viewer.js.part). A card's Frame.io video beside its notes; read only. |
-| Review page (guided stage) | Client review link and the SMM's Review tab (live: all clients); Kasper's Review Session only for the staff `review_stage_kasper_staff` names (live: 3). | [195-review-stage.js.part](../src/index/195-review-stage.js.part), loaded on demand. One page for client, SMM and Kasper; every button calls the old page's save. |
+| Review page (guided stage) | Client review link and the SMM's Review tab (live: all clients); Kasper's Review Session (permanent for staff since 15 Dec 2026). | [195-review-stage.js.part](../src/index/195-review-stage.js.part), loaded on demand. One page for client, SMM and Kasper; every button calls the old page's save. |
 | Trial reels on the card | Staff Calendar only, behind `trial_reels_pages` (live: every client since 2 Nov 2026). | [189-trial-reels-card.js.part](../src/index/189-trial-reels-card.js.part). Video versions A to G, 24 h trial state and the winner, written through the trial-reels function. |
 | Trial reels on the review page | Client link, SMM Review tab and Kasper, behind the same switch. | [194-review-trial-versions.js.part](../src/index/194-review-trial-versions.js.part). One version at a time with per-version answers; approve and change requests reuse the card's paths. With `trial_versions_v2` (688): the versions are one segmented control, "Version A, B, C", the stage's Thumbnail and Caption parts show the selected version's own, and a trial card has a "Trial" chip on the boards. |
 | Samples and sample card | Staff and scoped client link. | [270-samples-model.js.part](../src/index/270-samples-model.js.part). Sample reviews; old Samples routes redirect here. |

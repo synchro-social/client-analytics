@@ -22,7 +22,9 @@ const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
 async function openMode(browser, origin, mode, width, edit) {
-  const vp = { width, height: width < 500 ? 844 : 900 };
+  // Kasper's desktop run checks the strip (its step buttons): from 1360 up his page is the second layout, permanent since
+  // 15 Dec 2026 and timed in its own suite, so his desktop run opens at 1280.
+  const vp = { width: mode === 'kasper' && width >= 1360 ? 1280 : width, height: width < 500 ? 844 : 900 };
   let t;
   if (mode === 'client') t = await openClient(browser, origin, Object.assign({ flags: 'on' }, vp));
   else {
