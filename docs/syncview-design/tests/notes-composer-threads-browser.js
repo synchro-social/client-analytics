@@ -64,6 +64,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     const bn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture client note') || {};
     check(bn.audience === 'client' && bn.is_tweak === false, 'B: saved with audience client');
     await page.click('#calCommentsModal .cal-cm-aud-icon');
+    check(await page.isDisabled('#calCommentsModal .cal-cm-send-more'), 'B: changing audience does not enable an empty request');
 
     // D + E
     await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'p_t1'); const root = (p.caption_comments || []).find(c => c.body === 'Fixture client note'); _calBeginReply(root.id); });
@@ -83,10 +84,22 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(e2 === 1, 'E: "1 reply" opens it again');
     // C + F
     await page.fill('#calCommentComposer', 'Fixture change request');
+    await page.evaluate(() => {
+      document.getElementById('calCommentComposer').setSelectionRange(3, 9, 'backward');
+      _calRefreshOpenNotesAfterLoad();
+    });
+    const selected = () => page.evaluate(() => {
+      const ta = document.getElementById('calCommentComposer');
+      return ta === document.activeElement && ta.selectionStart === 3 && ta.selectionEnd === 9 && ta.selectionDirection === 'backward';
+    });
+    check(await selected(), 'C: refreshing during an edit keeps the same selection');
     await page.click('#calCommentsModal .cal-cm-send-more');
     check(await page.isVisible('#calCommentsModal .cal-cm-send-menu'), 'C: the arrow opens the menu');
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await page.isVisible('#calCommentsModal .cal-cm-send-menu button:focus'), 'C: a new read leaves the open menu and its focus intact');
     await page.keyboard.press('Escape');
     check(!(await page.isVisible('#calCommentsModal .cal-cm-send-menu')), 'F: Escape closes the menu');
+    check(await page.isVisible('#calCommentsModal .cal-cm-send-more:focus'), 'F: Escape returns to the arrow while Notes stays open');
     // Block the reply rather than assuming the server is slow enough.
     let release;
     const held = new Promise(resolve => { release = resolve; });
@@ -105,10 +118,17 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
       await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
       check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
         'C: redrawing the local thread while saving does not double the request or remove its mark');
+      await page.fill('#calCommentComposer', 'The next one');
+      await page.evaluate(() => document.getElementById('calCommentComposer').setSelectionRange(3, 9, 'backward'));
+      check(await page.isDisabled('#calCommentsModal .cal-cm-send-more') && await page.isEnabled('#calCommentsModal .cal-cm-send'),
+        'C: a second request for this part waits while ordinary notes stay available');
     } finally { release(); }
     check(await until(() => S.card('p_t1').caption_status === 'Tweaks Needed'), 'C: Request change moves the caption to Tweaks Needed');
     check(await until(async () => await changeRows.count() === 1 && !await changeRows.locator('.sv-note-outbox').count()),
       'C: confirmation leaves exactly one saved note');
+    check(await page.inputValue('#calCommentComposer') === 'The next one' && await selected(),
+      'C: the earlier reply leaves the next words and their selection alone');
+    check(await page.isEnabled('#calCommentsModal .cal-cm-send-more'), 'C: the arrow works again after confirmation');
     const cn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture change request') || {};
     check(cn.audience === 'internal' && cn.is_tweak === true, 'C: saved as a team-only change request');
     check(S.card('p_t1').video_status === 'In Progress' && S.card('p_t1').graphic_status === 'In Progress', 'C: other parts keep their status');

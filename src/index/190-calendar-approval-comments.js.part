@@ -1890,11 +1890,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             btn.title = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
             btn.setAttribute('aria-label', btn.title);
         }
-        const more = box.querySelector('.cal-cm-send-more');
-        if (more) {
-            more.disabled = toClient;
-            more.title = toClient ? 'Change requests are team only' : 'More send options';
-        }
+        _calUpdateSendMore(box);
         _calCloseSendMenu();
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
         if (hint) hint.textContent = _calComposeQuietLine();
@@ -1916,6 +1912,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const more = document.querySelector('#calCommentsModal .cal-cm-send-more');
         if (more) more.setAttribute('aria-expanded', 'false');
     }
+    function _calUpdateSendMore(box) {
+        const more = box?.querySelector('.cal-cm-send-more');
+        if (!more) return;
+        const teamOnly = _calComposeAudience === 'client';
+        const waiting = !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
+        more.disabled = teamOnly || waiting || box.querySelector('.cal-cm-send').disabled;
+        more.title = teamOnly ? 'Change requests are team only'
+            : waiting ? 'This part is still saving' : 'More send options';
+        if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
+    }
     function _calToggleSendMenu(ev) {
         if (ev) ev.stopPropagation();
         const menu = document.querySelector('#calCommentsModal .cal-cm-send-menu');
@@ -1925,10 +1931,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         more.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
         if (!menu.hidden) {
             const item = menu.querySelector('button');
-            if (item) item.focus();
+            if (item) item.focus({ preventScroll: true });
             svLayerOpen({
                 key: 'cal-sendmenu',
-            holdRefresh: false,   // lives outside the redrawn card list
+                holdRefresh: false,   // lives outside the redrawn card list
                 region: () => document.querySelector('#calCommentsModal .cal-cm-send-menu'),
                 opener: () => document.querySelector('#calCommentsModal .cal-cm-send-more'),
                 isOpen: () => { const m = document.querySelector('#calCommentsModal .cal-cm-send-menu'); return !!m && !m.hidden; },
@@ -2029,6 +2035,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             b.classList.toggle('is-active', b.dataset.comp === _calComposeComp));
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
         if (hint) hint.textContent = _calComposeQuietLine();
+        _calUpdateSendMore(document.querySelector('#calCommentsModal .cal-cm-composer'));
     }
     /* Resolved (done) change-requests are history — hidden from the live feed
        until the user opens the history toggle (top-right of the modal). */
@@ -2816,13 +2823,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const _calNm = document.getElementById('calCommentsModal');
         if (_calNm) _calNm.removeAttribute('data-feed-pid');   // a fresh opening starts at the newest message
         _calRenderCommentsModal();
-        // Auto-scroll the feed to the latest message and focus the composer.
-        setTimeout(() => {
-            const feed = document.getElementById('calCommentsFeed');
-            if (feed) feed.scrollTop = feed.scrollHeight;
-            const ta = document.getElementById('calCommentComposer');
-            if (ta && !_calNotesPhoneWithVideo()) ta.focus();
-        }, 30);
     }
     /* NOTES AS FAST AS POSSIBLE (Encore, 2026-10-16). Opening the dialog used to start the notes read: the card's
        link check, then the thread itself, one after the other (about 0.2 s and then about 1.8 s on the server). Now
@@ -3338,7 +3338,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            A feed left by ANOTHER card (or by an earlier opening of this one) does not count as a place to keep. */
         const prevFeed = modal.getAttribute('data-feed-pid') === pid ? document.getElementById('calCommentsFeed') : null;
         const keep = !!(opts && opts.keepFocus);
-        const hadFocus = !!(document.activeElement && document.activeElement.id === 'calCommentComposer');
+        const active = document.activeElement;
+        const editing = prevFeed && active?.id === 'calCommentComposer';
+        const selection = editing && [active.selectionStart, active.selectionEnd, active.selectionDirection];
+        const scroll = editing && active.scrollTop;
+        const menuOpen = prevFeed && modal.querySelector('.cal-cm-send-menu:not([hidden])');
         const atBottom = !prevFeed || opts?.followLatest || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
         modal.innerHTML = `
@@ -3370,11 +3374,17 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const ta = document.getElementById('calCommentComposer');
         if (ta) {
             _calAutosizeComposer(ta);
+            _calUpdateSendMore(ta.closest('.cal-cm-composer'));
             // A redraw for the Frame.io comments leaves the focus where it was; on a phone with the video on top the
             // keyboard is not opened by itself.
-            if (keep ? hadFocus : !_calNotesPhoneWithVideo()) {
-                ta.focus();
-                const v = ta.value; ta.value = ''; ta.value = v;
+            if (menuOpen && modal.querySelector('.cal-cm-send-more:enabled')) {
+                _calToggleSendMenu();
+            } else if (editing || (!keep && !_calNotesPhoneWithVideo())) {
+                ta.focus({ preventScroll: true });
+                if (editing && ta.value === active.value) {
+                    ta.setSelectionRange(...selection);
+                    ta.scrollTop = scroll;
+                } else ta.setSelectionRange(ta.value.length, ta.value.length);
             }
         }
         const feed = document.getElementById('calCommentsFeed');
@@ -3582,9 +3592,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (!wrap) return;
         const sendBtn = wrap.querySelector('.cal-cm-send');
         if (sendBtn) sendBtn.disabled = !ta.value.trim() || sendBtn.hasAttribute('data-send-pending');
-        const moreBtn = wrap.querySelector('.cal-cm-send-more');
-        if (moreBtn) moreBtn.disabled = !ta.value.trim() || _calComposeAudience === 'client'
-            || (sendBtn && sendBtn.hasAttribute('data-send-pending'));
+        _calUpdateSendMore(wrap);
     }
     // The split Send menu closes on Escape or a click anywhere else: it is a
     // layer (see _calToggleSendMenu), so the shared handler does both.
