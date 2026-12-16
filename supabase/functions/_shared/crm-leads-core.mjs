@@ -634,7 +634,8 @@ export function bookingVerdict({ email, phone, people, bookedIds }) {
   const list = (Array.isArray(people) ? people : []).filter(Boolean);
   if (!list.length) return { found: false };
   const has = bookedIds instanceof Set ? bookedIds : new Set(bookedIds || []);
-  const booked = list.some((p) => has.has(p.id) || BOOKED_STAGES.includes(p.stage) || !!p.call_at);
+  const booked = list.some((p) => has.has(p.id) || BOOKED_STAGES.includes(p.stage) || !!p.call_at
+    || p.call_showed === true || p.call_showed === false || !!p.call_outcome);
   const customer = list.some((p) => p.stage === 'won' || !!p.client_slug);
   return {
     found: true,

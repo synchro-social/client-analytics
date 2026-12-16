@@ -82,6 +82,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   for (const st of ['call1_booked', 'no_show', 'call1_done', 'call2_done', 'won']) ok(bv([{ id: 'a', stage: st }]).iclosed_status === 'booked', 'booking check: stage ' + st + ' counts as booked');
   ok(bv([{ id: 'a', stage: 'lost' }], ['a']).iclosed_status === 'booked', 'booking check: a booked event counts even after the lead was lost');
   ok(bv([{ id: 'a', stage: 'nurture', call_at: '2026-12-01T10:00:00Z' }]).iclosed_status === 'booked', 'booking check: a call time counts as booked');
+  ok(bv([{ id: 'a', stage: 'lost', call_showed: false }]).iclosed_status === 'booked' && bv([{ id: 'a', stage: 'nurture', call_outcome: 'not a fit' }]).iclosed_status === 'booked', 'booking check: a recorded call result (showed or not, or an outcome) counts as booked');
   ok(bv([{ id: 'a', stage: 'contacted' }, { id: 'b', stage: 'call1_booked' }]).iclosed_status === 'booked', 'booking check: a booking under the phone identity counts when the email identity has none');
   ok(bv([{ id: 'a', stage: 'won' }]).lifecyclestage === 'customer' && bv([{ id: 'a', stage: 'replied', client_slug: 'x' }]).lifecyclestage === 'customer', 'booking check: a won lead or a linked client is a customer');
   const bcSrc = read('supabase/functions/crm-leads/index.ts').split('async function bookingCheck')[1].split('\nasync function ')[0];
