@@ -343,6 +343,10 @@ async function wheelCases(engineName, browser, origin) {
       await page.mouse.wheel(120, 0);
       await page.waitForTimeout(200);
       expect((await stripLeft(page)) - before >= 100, `${L}: a sideways wheel with the pointer resting on ${sel} still slides the cards`);
+      const before2 = await stripLeft(page);
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(200);
+      expect((await stripLeft(page)) - before2 >= 100, `${L}: a plain up and down wheel (a mouse wheel) with the pointer resting on ${sel} slides the cards too`);
     }
     await page.evaluate(() => document.getElementById('trialBtnUnderTest').remove());
     await page.keyboard.press('Escape');

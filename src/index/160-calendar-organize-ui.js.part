@@ -1159,8 +1159,13 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
         if (!view || !main || !t) return;
         // Menus and popups are appended to <body>, outside #mainWrap (the Trial and status menus): they still count as the page.
-        const menuLike = !!t.closest('[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), [role="tooltip"], [class*="-hover"]');
-        if (!main.contains(t) && !menuLike) return;
+        // A real menu or popup (its container, never a button that merely has "menu" in its name, and never a hover tip).
+        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, .trl-mm, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
+        let menuEl = t.closest(menuSel);
+        while (menuEl && (menuEl.tagName === 'BUTTON' || menuEl.matches('[role="tooltip"], .global-tip, .trl-hover'))) menuEl = menuEl.parentElement && menuEl.parentElement.closest(menuSel);
+        const menuLike = !!menuEl;
+        const tipLike = !!t.closest('[role="tooltip"], .global-tip, .trl-hover');
+        if (!main.contains(t) && !menuLike && !tipLike) return;
         // A field the pointer merely rests on must not swallow the wheel (the Sheet sat still for a second or two while
         // one passed under the pointer); only the field being typed in keeps it.
         const fld = t.closest('input, select');
