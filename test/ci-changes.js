@@ -11,7 +11,8 @@ const c = require('../scripts/ci-changes');
 
 const ROOT = path.join(__dirname, '..');
 const closures = c.closures();
-const pr = files => c.decide(files, { event: 'pull_request', closures });
+// The routing below is the FULL lane (what a careful change gets); the quick lane is checked at the end.
+const pr = files => c.decide(files, { event: 'pull_request', closures, fullLane: true });
 let checks = 0;
 function expectRun(files, what, why) {
   const d = pr(files);
@@ -149,5 +150,33 @@ console.log('ci-changes: shared files reached by browser suites: ' + reachedShar
 const named = [...c.closures().browser].filter(f => /^supabase\/functions\/[^/_][^/]*\//.test(f));
 for (const f of named.slice(0, 5)) expectRun([f], ['browser'], 'a function a browser suite reads');
 checks += 1;
+
+// The quick lane (2026-12-16): a display change skips every browser walk before merge.
+const q = files => c.decide(files, { event: 'pull_request', closures });
+function expectQuick(files, why) {
+  const d = q(files);
+  assert.equal(d.quick, true, files.join(', ') + ' must take the quick lane: ' + why);
+  for (const w of ['browser', 'phone', 'review', 'deep']) assert.equal(d[w], false, files.join(', ') + ' quick lane must not run ' + w);
+  checks++;
+}
+function expectFull(files, why) {
+  const d = q(files);
+  assert.equal(d.quick, false, files.join(', ') + ' must NOT take the quick lane: ' + why);
+  checks++;
+}
+// PR 52 (Kasper tabs restyle): styles, page parts, plain tests.
+expectQuick(['docs/ops/OPEN_REPAIRS.md', 'src/index/020-styles-surfaces.css.part', 'src/index/320-core-kasper-subtabs.js.part', 'src/index/321-kasper-dashboard-replies.js.part', 'src/index/323-kasper-dashboard-tail.js.part', 'test/kasper-priority-more-nav.js'], 'layout and colours only');
+// PR 48 (calendar scroll): one page part and its browser walk. Display change: the walk runs tonight.
+expectQuick(['src/index/160-calendar-organize-ui.js.part', 'test/calendar-sheet-fit-window-browser.js'], 'a page part and its walk');
+expectQuick(['src/index/160-calendar-organize-ui.js.part'], 'the same page part alone is a display change');
+expectQuick(['docs/ops/X.md'], 'docs');
+// Anything careful stays on the full lane, and a deleted file never goes quick.
+for (const f of ['src/index/210-production-state-writes.js.part', 'src/index/000-head.html.part', 'supabase/functions/x/index.ts', 'migrations/x.sql', '.github/workflows/calendar-unit-tests.yml', 'scripts/ci-changes.js', 'scripts/build-index.js', 'package.json', 'test/helpers/x.js']) expectFull([f], 'careful');
+assert.equal(c.decide(['qa/staff-phone-collections.js'], { event: 'pull_request', closures, deleted: ['qa/staff-phone-collections.js'] }).quick, false, 'a deleted file is never quick');
+// One careful file in a mixed change makes the whole pull request full.
+expectFull(['src/index/020-styles-surfaces.css.part', 'src/index/210-production-state-writes.js.part'], 'mixed');
+// Not a pull request: never quick.
+for (const event of ['push', 'workflow_dispatch', 'schedule']) assert.equal(c.decide([], { event, closures }).quick, false);
+checks += 4;
 
 console.log(`ci-changes: ${checks} checks passed`);
