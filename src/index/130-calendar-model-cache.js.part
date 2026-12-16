@@ -980,7 +980,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calSyncCollabSwitch() {
         const sw = document.getElementById('calCollabSwitch');
-        if (sw) sw.classList.toggle('is-on', _calIsCollabOn());
+        if (!sw) return;
+        const on = !!_calIsCollabOn();
+        sw.classList.toggle('is-on', on);
+        sw.closest('[role="switch"]')?.setAttribute('aria-checked', String(on));
     }
     async function _calToggleCollabMode() {
         if (_isClientLink) return;   // kebab modes are SMM-only
@@ -1010,7 +1013,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calSyncTitleReviewSwitch() {
         const sw = document.getElementById('calTitleReviewSwitch');
-        if (sw) sw.classList.toggle('is-on', _calIsTitleReviewOn());
+        if (!sw) return;
+        const on = !!_calIsTitleReviewOn();
+        sw.classList.toggle('is-on', on);
+        sw.closest('[role="switch"]')?.setAttribute('aria-checked', String(on));
     }
     /* Per-client toggle for the YouTube title-review feature. Mirrors
        _calToggleCollabMode exactly (synchronous optimistic flip + localStorage

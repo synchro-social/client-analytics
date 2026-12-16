@@ -30,9 +30,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
        - Elements with no title/data-tip content are skipped (so empty
          tooltips never paint a stub).
 
-       Existing custom tooltips (e.g. .cal-kebab-info-tip on the Collab
-       mode icon) keep working as-is — they don't use `title` so this
-       handler never targets them. */
+       Custom tooltips can use data-no-tip on the surrounding area. */
     (function setupGlobalTooltip() {
         'use strict';
         const SHOW_DELAY_MS = 0;   // instant — matches the snappy feel of the old editor tooltip
@@ -88,10 +86,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             if (document.documentElement.classList.contains('sv-staff-phone')
                 && isNoHoverDevice() && !el.hasAttribute('data-sv-explain')) return true;
             if (el.hasAttribute('data-no-tip')) return true;
-            // .closest is the cheap way to check ancestors too. The wrap
-            // around the Collab info icon (and any other custom tooltip
-            // area) sets data-no-tip so the global handler doesn't
-            // double up on its hover.
+            // Check ancestors too so a custom tooltip never doubles up.
             if (el.closest && el.closest('[data-no-tip]')) return true;
             // Production preview owns its artifact-style tooltip layer through
             // data-prod-tip; the global title tooltip would double-paint there.
@@ -194,7 +189,9 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const el = ensureTipEl();
             el.textContent = text;
             el.dataset.labelExplainer = target.hasAttribute('data-sv-explain') ? 'true' : 'false';
-            document.body.appendChild(el);
+            // The body is behind a modal dialog, even with a high z-index.
+            const host = target.hasAttribute('data-sv-explain') && target.closest('dialog[open]');
+            (host || document.body).appendChild(el);
             if (target.hasAttribute('data-sv-explain')) {
                 savedDescribedBy = target.getAttribute('aria-describedby');
                 const ids = String(savedDescribedBy || '').split(/\s+/).filter(Boolean);
@@ -801,7 +798,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
        The browser paints its own plain tooltip from the NEAREST `title` on the hovered element or any parent.
        The shared layer above already takes the title off the one element it paints for, but two cases kept a
        browser tooltip on screen next to a styled one:
-         1. A styled tip from another layer (Production's data-prod-tip, the Collaborative mode "i", the review
+         1. A styled tip from another layer (Production's data-prod-tip, the review
             page's Close card tip) on an element that also carries `title`: the shared layer stays out of those
             areas, so nobody took the title off (the batch page's "Missing" label showed both).
          2. A styled tip on one element inside a parent that has its own `title`: the shared layer painted the

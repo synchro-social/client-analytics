@@ -222,11 +222,11 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Bell** (admins and SMMs only): sends the client one Slack alert that new content is ready for review.
   - **Select** (checkbox icon): pick several cards, then give them a colour tag or **Archive** them. **Write captions** (the second icon): pick several cards, then **Generate captions** for all of them.
   - **⋮ More** menu (staff only, never on the client link): **Share with client** (copies the client link), **Caption prompt**, **Thumbnail title prompt**, **Platform** (choose which platforms this client uses; each card can then mark where it is going), **Client credentials** (admins and SMMs only), **Collaborative mode** (switch), **YouTube title review** (switch), **Import → Import from Excel**, and **Archived cards** (admins and SMMs only).
-  - On a phone, "Collaborative mode" is labelled **Client collaboration**.
+  - In **More**, hover or focus **Collaborative mode** or **YouTube title review** to see what they do. On a phone open **Content tools & setup**, then tap the label to show or hide the explanation. **Collaborative mode** is called **Client collaboration** there. Only the switch on the right changes a setting.
 
 #### Collaborative mode (per client switch in ⋮ More)
 - **Who can flip it:** any staff member on that client's calendar. The client cannot. It is saved for the whole client, so it applies on every device and for every SMM. It is off unless someone turns it on.
-- **Its own tooltip says:** "Lets your client see what you're working on and suggest new posts of their own. With this off, they only see what's finished."
+- **The label explains** “Clients can see work in progress and suggest posts. Turn this off to show only finished work.”
 - **Off (the default), the client sees:**
   - On Sheet, Month and Week, only posts where **every** part (video, thumbnail, caption) is Approved, Scheduled or Posted. Empty view text: "Finished posts will appear here."
   - Only finished status pills. In-progress pills are hidden.

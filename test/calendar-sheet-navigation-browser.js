@@ -121,23 +121,66 @@ async function checkToolbar(page) {
     assert.equal(await choiceRow.getAttribute('aria-checked'), 'false');
     await press('Escape');
   }
+  for (const width of [1280, 910]) {
+    await page.setViewportSize({ width, height: 400 });
+    for (const [opener, menu] of [
+      ['#calOrganizeBtn', '#calOrganizeMenu'], ['#calCardStatusBtn', '#calCardStatusMenu'], ['.cal-kebab', '#calKebabMenu'],
+    ]) {
+      await page.locator(opener).press('Enter');
+      if (menu === '#calKebabMenu') await page.locator('#calImportToggle').click();
+      const list = page.locator(menu);
+      await list.locator('button:enabled:visible').last().focus();
+      assert(await list.evaluate(el => {
+        const m = el.getBoundingClientRect(), last = document.activeElement.getBoundingClientRect();
+        return el.scrollTop > 0 && m.bottom <= innerHeight && m.top <= last.top && last.bottom <= m.bottom;
+      }), 'the last choice in ' + menu + ' stays in view at ' + width);
+      await press('Escape');
+    }
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.cal-kebab').click();
+  const tip = page.locator('#globalTooltip');
+  const modes = page.locator('.cal-kebab-toggle');
+  assert.equal(await modes.count(), 2);
+  for (const row of await modes.all()) {
+    const label = row.locator('[data-sv-explain]');
+    const control = row.getByRole('switch');
+    const state = await control.getAttribute('aria-checked');
+    assert.match(state, /^(true|false)$/);
+    await label.hover();
+    await tip.waitFor();
+    assert.equal(await tip.textContent(), await label.getAttribute('data-tip'));
+    await page.mouse.move(40, 36);
+    await label.focus();
+    assert.equal(await label.getAttribute('aria-describedby'), 'globalTooltip');
+    assert(await tip.isVisible());
+    await press('ArrowDown');
+    assert.equal(await tip.count(), 0);
+    assert(await control.evaluate(el => el === document.activeElement));
+    assert.equal(await control.getAttribute('aria-checked'), state, 'reading a label cannot change the mode');
+  }
+  await press('Escape');
 }
 
 async function checkCardFields(browser, origin) {
   const fixture = cards(8);
   const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
   const { page, ctx, errors } = await openSheet(browser, origin, fixture.length, {
-    width: 1280, height: 800, cards: fixture,
+    width: 1280, height: 800, cards: fixture, hasTouch: true,
     flags: { sheet_fit_v1: { all: true }, calendar_upsert_ef_clients: { clients }, write_ui_reroute_clients: { clients } },
   });
   try {
     const press = key => page.keyboard.press(key);
     const captionText = fixture[0].caption;
     const savedDates = [];
+    const settingsWrites = [];
     await page.route('**/functions/v1/calendar-upsert', async route => {
       if (route.request().method() !== 'POST') return route.fallback();
       const { post } = route.request().postDataJSON();
+      if (post.id === 'p_cal_settings') {
+        settingsWrites.push(JSON.parse(post.caption).collab_mode);
+        return route.fulfill({ json: { ok: true, post }, headers: { 'access-control-allow-origin': '*' } });
+      }
       const row = fixture.find(p => p.id === post.id);
       if ('scheduled_date' in post) savedDates.push(post.scheduled_date);
       Object.assign(row, post, { updated_at: new Date().toISOString() });
@@ -252,6 +295,31 @@ async function checkCardFields(browser, origin) {
           && css.backgroundColor !== css.color && css.backgroundColor === getComputedStyle(el.closest('dialog')).color;
       }, id, { timeout: 2000 });
     }
+    await press('Escape');
+    const settings = page.locator('.thumb-menu-content summary');
+    if (await settings.isVisible()) await settings.tap();
+    const row = page.locator('.cal-kebab-toggle').first();
+    const help = row.locator('[data-sv-explain]'), control = row.getByRole('switch');
+    const original = await control.getAttribute('aria-checked');
+    await help.tap();
+    const tip = page.locator('dialog[open] #globalTooltip');
+    await tip.waitFor({ timeout: 3000 });
+    assert(await tip.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top > 0 && r.bottom < innerHeight && r.left > 0 && r.right < innerWidth;
+    }), 'touch help sits inside the visible dialog');
+    await help.tap();
+    assert.equal(await tip.count(), 0, 'second tap hides help');
+    assert.equal(await control.getAttribute('aria-checked'), original, 'help taps cannot operate the switch');
+    assert.deepEqual(settingsWrites, []);
+    await control.tap();
+    assert.notEqual(await control.getAttribute('aria-checked'), original);
+    const saved = page.waitForResponse(res => res.url().endsWith('/functions/v1/calendar-upsert')
+      && res.request().method() === 'POST' && settingsWrites.length === 2, { timeout: 5000 });
+    await control.tap();
+    assert.equal(await control.getAttribute('aria-checked'), original);
+    await saved;
+    assert.deepEqual(settingsWrites, [true, false]);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 }

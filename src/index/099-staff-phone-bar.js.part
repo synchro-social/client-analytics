@@ -194,7 +194,7 @@
                     const native = document.createElement('div'); native.className = 'sv-phone-more-native';
                     native.append(...nativeTools); tools.append(native);
                     native.querySelectorAll('button').forEach(button => {
-                        if (!button.querySelector('svg') && !button.closest('.cal-zoom')) {
+                        if (!button.querySelector('svg') && !button.closest('.cal-zoom, .cal-mode-switch')) {
                             button.insertAdjacentHTML('afterbegin', artwork('tool'));
                             button.firstElementChild.classList.add('sv-phone-more-icon');
                         }

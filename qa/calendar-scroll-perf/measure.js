@@ -74,7 +74,7 @@ const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floo
 // A signed-in staff page on the Sheet with n fictional cards; `flags` maps a switch name to its value.
 async function openSheet(browser, origin, n, opts) {
   const o = opts || {};
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: o.width || Number(process.env.PERF_VW || 1440), height: o.height || Number(process.env.PERF_VH || 800) }, deviceScaleFactor: Number(process.env.PERF_DPR || 1) });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: !!o.hasTouch, viewport: { width: o.width || Number(process.env.PERF_VW || 1440), height: o.height || Number(process.env.PERF_VH || 800) }, deviceScaleFactor: Number(process.env.PERF_DPR || 1) });
   await ctx.addInitScript(z => { try { localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: z, view: 'organizer' })); } catch (e) {} }, o.zoom || process.env.PERF_ZOOM || 'm');
   const page = await ctx.newPage();
   const errors = [];

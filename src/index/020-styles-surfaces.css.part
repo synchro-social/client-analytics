@@ -410,6 +410,17 @@
             #calView .cal-month-filter .dropdown-menu:not(.open) { display: none; }
             #calView .cal-month-filter .dropdown-menu { overscroll-behavior: contain; }
             #calView .is-picker-shell .cal-status-filter .dropdown-menu { left: auto; right: 0; }
+            /* Reserve the header, the tools row and a gap below the menu.
+               The second tools row on small laptops needs another 44px. */
+            #calView .is-picker-shell .cal-kebab-menu {
+                min-width: 244px; max-height: calc(100dvh - 136px); overflow-y: auto; overscroll-behavior: contain;
+            }
+            #calView .is-picker-shell .cal-month-filter .dropdown-menu {
+                max-height: min(440px, 70vh, 100dvh - 136px);
+            }
+            #calView .is-picker-shell .cal-status-filter .dropdown-menu {
+                max-height: min(460px, 70vh, 100dvh - 136px);
+            }
         }
         @media (min-width: 1120px) {
             #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid { flex-wrap: nowrap; }
@@ -432,6 +443,7 @@
             #calView .is-picker-shell:has(.cal-organize) .cal-status-filter { grid-column: 3; }
             #calView .is-picker-shell:has(.cal-organize) .cal-zoom { grid-column: 4; }
             #calView .is-picker-shell .cal-month-filter .dropdown-trigger { width: 100%; }
+            #calView .is-picker-shell .cal-month-filter .dropdown-menu { max-height: min(440px, 70vh, 100dvh - 180px); }
         }
 
         /* Tabs (one per pinned client). Kept to a SINGLE row: the pills live in
@@ -676,32 +688,27 @@
         .cal-kebab-subitem { padding-left: 33px; color: var(--text-secondary); font-size: 0.76rem; font-weight: 600; }
         .cal-kebab-subitem:hover { color: var(--text-primary); }
         .cal-kebab-subitem svg { width: 13px; height: 13px; opacity: 0.8; }
-        .cal-kebab-item.cal-kebab-toggle { gap: 8px; }
+        .cal-kebab-item.cal-kebab-toggle { gap: 8px; padding-block: 0; cursor: default; }
         .cal-kebab-item .cal-kebab-label { flex: 1 1 auto; }
-        .cal-kebab-info-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-        .cal-kebab-info-i { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
-            border-radius: 50%; background: var(--sv-bg-e5e5e1); color: var(--text-secondary);
-            font-family: Georgia, 'Times New Roman', serif; font-size: 0.66rem; font-weight: 700; font-style: italic;
-            line-height: 1; cursor: help; flex-shrink: 0; user-select: none;
-            transition: background 0.12s, color 0.12s; }
-        .cal-kebab-info-wrap:hover .cal-kebab-info-i { background: var(--sv-bg-2a2a28); color: var(--sv-fg-fff); }
-        .cal-kebab-info-tip { position: absolute; top: calc(100% + 9px); right: -10px; z-index: 1500;
-            width: 230px; padding: 10px 12px;
-            background: var(--sv-bg-2a2a28); color: var(--sv-fg-f5f5f3);
-            font-size: 0.72rem; font-weight: 500; line-height: 1.45; letter-spacing: 0;
-            border-radius: 8px; box-shadow: 0 8px 22px var(--sv-shadow-rgba-0-0-0-0_22);
-            opacity: 0; pointer-events: none; transform: translateY(-4px);
-            transition: opacity 0.14s ease, transform 0.14s ease;
-            white-space: normal; text-align: left; font-style: normal; }
-        .cal-kebab-info-tip::before { content: ''; position: absolute; bottom: 100%; right: 14px;
-            border: 6px solid transparent; border-bottom-color: var(--sv-border-2a2a28); }
-        .cal-kebab-info-wrap:hover .cal-kebab-info-tip { opacity: 1; transform: translateY(0); }
+        .cal-kebab-toggle button { display: inline-flex; align-items: center; min-height: 34px; padding: 0;
+            font: inherit; text-align: left; color: inherit; background: transparent; border: 0; border-radius: 7px; }
+        .cal-kebab-toggle .cal-mode-help { flex: 1; gap: 9px; cursor: help; }
+        .cal-kebab-toggle .cal-mode-switch { justify-content: center; min-width: 36px; cursor: pointer; }
+        .cal-mode-help .cal-kebab-label { text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
+        .cal-mode-help:is(:hover,:focus-visible) .cal-kebab-label { text-decoration-color: currentColor; }
         .cal-kebab-switch { position: relative; display: inline-block; width: 26px; height: 15px; border-radius: 99px;
             background: var(--sv-bg-d4d4d0); flex-shrink: 0; transition: background 0.15s; }
         .cal-kebab-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px;
             border-radius: 50%; background: var(--sv-bg-fff); box-shadow: 0 1px 2px var(--sv-shadow-rgba-0-0-0-0_18); transition: transform 0.15s; }
         .cal-kebab-switch.is-on { background: var(--sv-bg-10b981); }
         .cal-kebab-switch.is-on::after { transform: translateX(11px); }
+        #calView .cal-kebab-switch { background: var(--text-secondary); }
+        #calView .cal-kebab-switch::after { background: var(--white); }
+        #calView .cal-kebab-switch.is-on { background: var(--ok-solid-deep-bg); }
+        #calView .cal-kebab-switch.is-on::after { background: var(--ok-solid-fg); }
+        @media (prefers-reduced-motion: reduce) {
+            .cal-kebab-toggle .cal-kebab-switch, .cal-kebab-toggle .cal-kebab-switch::after { transition: none; }
+        }
         .cal-import-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; background: var(--white); border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; white-space: nowrap; transition: all 0.15s; }
         .cal-import-btn:hover { border-color: var(--sv-border-aaa); color: var(--text-primary); }
         /* Excel import modal */
@@ -7617,7 +7624,10 @@ html.fph-on[data-fph="home"] .card-platform .analytics-state-badge,html.fph-on[d
         }
         @media (max-width: 767px) {
             #calView[data-pocket-staff-phone] .pocket-staff-cal-saving { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
-            #calView[data-pocket-staff-phone] .cal-kebab-info-wrap { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+            #calView[data-pocket-staff-phone] .cal-kebab-toggle button { min-width: 44px; min-height: 44px; }
+            #calView[data-pocket-staff-phone] .cal-kebab-item.cal-kebab-toggle { padding-block: 0; }
+            #calView[data-pocket-staff-phone] .cal-kebab-toggle .cal-kebab-label { white-space: normal; }
+            #calView[data-pocket-staff-phone] .global-tip[data-label-explainer="true"] { display: block; }
         }
         @media (max-width: 767px) {
             #calView[data-pocket-staff-phone] .cal-month-cell:not(.out) { display: flex; flex-direction: column; min-height: 80px; padding: 18px 16px 18px 80px; position: relative; }
