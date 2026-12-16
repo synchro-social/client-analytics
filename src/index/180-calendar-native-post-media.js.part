@@ -2750,6 +2750,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const post = (calState.posts || []).find(p => p.id === pid);
         if (!block || !post) return;
         const p = Object.assign({}, post, { caption: _calCapLiveCaptionOf(pid) });
+        // An unsaved alternate caption can be restored before its
+        // server copy exists. Do not offer a second Add button over it.
+        const alt = block.querySelector('[data-fld="caption_alt"]');
+        if (alt) p.caption_alt = alt.value;
         const wrap = block.querySelector('.cal-cap-wrap[data-capwrap="main"]');
         const oldTools = block.querySelector('.cal-cap-tools');
         const html = wrap && _calCapAiToolsHtml(p);

@@ -15,7 +15,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calNameSyncAfterSave } from './125-title-name-rule.js';
 import {
-  CAL_CONFLICT_WINDOW_MS, CAL_SAVE_DEBOUNCE_MS, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor,
+  CAL_CONFLICT_WINDOW_MS, CAL_PLATFORM_BY_KEY, CAL_SAVE_DEBOUNCE_MS, _calAltCapDraftPlat, _calBumpThumbRev, _calCapBlockHtml, _calColorTagHtml, _calCommentsFor,
   _calCompLinked, _calFailedNewCards, _calIsAutoSortOn, _calIsCollabOn, _calLocalRecentSaves,
   _calMigratePostShape, _calNoLinearPush, _calNormMonthFilter, _calPendingEdits,
   _calPillDisplayStatus, _calPlatformsStripHtml, _calRecentSaveFields, _calSaveInFlight,
@@ -126,6 +126,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 if (!draft) continue;
                 if (text === p) text = Object.assign({}, p);
                 text[field] = draft.text;
+                if (field === 'caption_alt' && draft.meta?.platform) text.caption_alt_platform = draft.meta.platform;
                 if (draft.held) continue;
                 const label = CAL_CONFLICT_LABEL[field].toLowerCase();
                 restored += _svDraftNoteHtml(`data-draft-field="${field}" aria-label="Discard restored ${label}" onpointerdown="this.focus({preventScroll:true})" onclick="_calTextDraftDiscard('${pid}','${field}')"`, 'in ' + label);
@@ -2349,7 +2350,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             }
             _calBaseAfterSave(realId, edits, saved);
             for (const field of CAL_TEXT_FIELDS) {
-                if (field in edits) _svDraftClearIf('cal', _saveSlug, realId, field, edits[field]);
+                if (!(field in edits)) continue;
+                // An earlier save with the same words but a different label
+                // must not retire a newer alternate caption.
+                if (field === 'caption_alt') {
+                    const d = _svDraftRead('cal', _saveSlug, realId, field);
+                    if (d?.meta.platform && d.meta.platform !== edits.caption_alt_platform) continue;
+                }
+                _svDraftClearIf('cal', _saveSlug, realId, field, edits[field]);
             }
             // Record this successful local write so the next background
             // merge can detect a remote overwrite (someone else saved AFTER
@@ -2689,17 +2697,27 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const shown = calState.posts.find(p => p.id === pid);
         if (!shown) return;
         _calNoteEditBase(pid, field, shown[field] ?? '');
+        if (field === 'caption_alt') {
+            const platform = el.dataset.altPlatform;
+            if (platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, platform)) return;
+            _calPendingEdits[pid].caption_alt_platform = shown.caption_alt_platform = platform || '';
+        }
         _calTextDraftWrite(pid, field, value);
     }
     function _calTextDraftWrite(pid, field, val) {
         if (_isClientLink || _calIsBlankId(pid)) return;
         const base = _calEditBase[pid]?.[field];
         const slug = calClientSlug(calState.client);
-        if (base !== undefined && _svDraftNorm(val) === _svDraftNorm(base)) {
+        const meta = { base: base ?? null, owner: _writeUiPrincipalKey() };
+        if (field === 'caption_alt') {
+            meta.basePlatform = _calEditBase[pid]?.caption_alt_platform || '';
+            meta.platform = _calPendingEdits[pid]?.caption_alt_platform || '';
+        }
+        if (base !== undefined && _svDraftNorm(val) === _svDraftNorm(base) && meta.platform === meta.basePlatform) {
             _svDraftClear('cal', slug, pid, field);
             return;
         }
-        _svDraftSave('cal', slug, pid, field, val, { base: base ?? null, owner: _writeUiPrincipalKey() });
+        _svDraftSave('cal', slug, pid, field, val, meta);
     }
     function _calTextDraftView(p, field) {
         if (!p || !p.id) return null;
@@ -2711,20 +2729,24 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!Object.keys(prior.fields).length) delete _calConflicts[p.id];
         }
         const open = _calConflicts[p.id]?.fields[field];
-        if (open && !open.resolved) return { text: open.mine, held: true };
+        if (open && !open.resolved) return { text: open.mine, held: true, meta: { platform: open.platform } };
         const d = _svDraftRead('cal', slug, p.id, field);
         if (!d || (d.meta.owner && d.meta.owner !== _writeUiPrincipalKey())) return null;
         const live = !!((_calEditBase[p.id] && field in _calEditBase[p.id])
             || (_calPendingEdits[p.id] && field in _calPendingEdits[p.id]) || _calSaveInFlight[p.id]);
-        if (_svDraftNorm(d.text) === _svDraftNorm(p[field])) {
+        const alt = field === 'caption_alt';
+        const platform = p.caption_alt_platform || '';
+        if (alt && d.meta.platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, d.meta.platform)) return null;
+        if (_svDraftNorm(d.text) === _svDraftNorm(p[field]) && (!alt || platform === d.meta.platform)) {
             if (!live) _svDraftClear('cal', slug, p.id, field);
             return null;
         }
         if (live) return null;
-        if (d.meta.aside || d.meta.conflict || (d.meta.base != null && _svDraftNorm(d.meta.base) !== _svDraftNorm(p[field]))) {
+        if (d.meta.aside || d.meta.conflict || (alt && platform !== d.meta.basePlatform)
+            || (d.meta.base != null && _svDraftNorm(d.meta.base) !== _svDraftNorm(p[field]))) {
             const rec = _calConflicts[p.id] || (_calConflicts[p.id] = { fields: {} });
             if (!rec.fields[field]) rec.fields[field] = {
-                mine: d.text, theirs: p[field], resolved: d.meta.aside ? 'theirs' : '', derived: true,
+                mine: d.text, theirs: p[field], platform: d.meta.platform, otherPlatform: platform, resolved: d.meta.aside ? 'theirs' : '', derived: true,
             };
             return null;
         }
@@ -2737,6 +2759,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (_calEditBase[pid]) delete _calEditBase[pid][field];
         if (_calPendingEdits[pid]) delete _calPendingEdits[pid][field];
         _calDropUnsent(pid, field);
+        if (field === 'caption_alt') {
+            _calAltCapDraftPlat.delete(pid);
+            _calDropUnsent(pid, 'caption_alt_platform');
+            if (_calPendingEdits[pid]) delete _calPendingEdits[pid].caption_alt_platform;
+        }
         if (post) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
     }
     /* ── Two people on one card: notice instead of a silent overwrite ───────
@@ -2761,10 +2788,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        could go either way the page does not block. Not covered: two writes
        landing inside the same read-to-write gap (milliseconds), and a server
        that rewrites a value into something other than a trimmed copy of it. */
-    const CAL_TEXT_FIELDS = ['caption', 'name', 'cta'];
+    const CAL_TEXT_FIELDS = ['caption', 'name', 'cta', 'caption_alt'];
     const CAL_CONFLICT_FIELDS = [...CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'];
     const CAL_CONFLICT_READ_TIMEOUT_MS = 2500;
-    const CAL_CONFLICT_LABEL = { caption: 'Caption', name: 'Title', cta: 'Call to action', video_status: 'Video status', graphic_status: 'Thumbnail status', caption_status: 'Caption status', title_status: 'Title status' };
+    const CAL_CONFLICT_LABEL = { caption: 'Caption', name: 'Title', cta: 'Call to action', caption_alt: 'Alternate caption', video_status: 'Video status', graphic_status: 'Thumbnail status', caption_status: 'Caption status', title_status: 'Title status' };
     const _calEditBase = Object.create(null);      // pid -> { field: value the person was looking at }
     const _calConflicts = Object.create(null);     // pid -> { fields: { field: { mine, theirs, resolved? } } }
     const _calKeepMineNext = Object.create(null);  // pid -> { field: true }  (skip the check once)
@@ -2784,10 +2811,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             return false;
         }
         choice.mine = value;
+        if (field === 'caption_alt') choice.platform = el.dataset.altPlatform;
         choice.derived = false;
         const preview = messages?.querySelector('[data-conflict-text="' + field + '"]');
         if (preview) preview.textContent = _calConflictShort(value);
-        _svDraftSave('cal', calClientSlug(calState.client), pid, field, value, { conflict: true, owner: _writeUiPrincipalKey() });
+        _svDraftSave('cal', calClientSlug(calState.client), pid, field, value, { conflict: true, owner: _writeUiPrincipalKey(), platform: choice.platform });
         return true;
     }
     function _calNormForCompare(v) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
@@ -2803,6 +2831,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (pending || _calSaveInFlight[pid] || (post && post._saveError)) return;
         }
         m[field] = shown;
+        if (field === 'caption_alt') m.caption_alt_platform = calState.posts.find(p => p.id === pid)?.caption_alt_platform || '';
     }
     function _calBaseAfterSave(pid, edits, saved) {
         const m = _calEditBase[pid];
@@ -2810,8 +2839,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         CAL_CONFLICT_FIELDS.forEach(f => {
             if (!(f in edits) || !(f in m)) return;
             // Typing or picking went on while this saved: the next save starts from what is on the server now.
-            if (_calPendingEdits[pid] && f in _calPendingEdits[pid]) m[f] = (saved && f in saved) ? saved[f] : edits[f];
-            else delete m[f];
+            if (_calPendingEdits[pid] && f in _calPendingEdits[pid]) {
+                m[f] = (saved && f in saved) ? saved[f] : edits[f];
+                if (f === 'caption_alt') m.caption_alt_platform = saved?.caption_alt_platform ?? edits.caption_alt_platform;
+            } else {
+                delete m[f];
+                if (f === 'caption_alt') delete m.caption_alt_platform;
+            }
         });
         if (!Object.keys(m).length) delete _calEditBase[pid];
     }
@@ -2843,31 +2877,43 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!Object.keys(keepAll).length) delete _calKeepMineNext[pid];
         }
         if (!bases) return;
-        forced.forEach(f => { delete bases[f]; });
+        const forget = f => {
+            delete bases[f];
+            if (f === 'caption_alt') delete bases.caption_alt_platform;
+        };
+        forced.forEach(forget);
         const checked = CAL_CONFLICT_FIELDS.filter(f => f in edits && f in bases);
         // An edit that ends up where it started changes nothing: do not send it,
         // so it cannot put a stale copy over someone else's newer value.
-        const same = checked.filter(f => _calNormForCompare(edits[f]) === _calNormForCompare(bases[f]));
+        const same = checked.filter(f => _calNormForCompare(edits[f]) === _calNormForCompare(bases[f])
+            && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
-        const fresh = real.length ? await _calFreshFields(slug, pid, real) : null;
+        // Text and the platform label are one choice, including on removal.
+        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real;
+        const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
         const held = [];
         if (fresh) {
             real.forEach(f => {
                 if (!(f in fresh)) return;
                 const theirs = fresh[f], mine = edits[f], base = bases[f];
-                if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)) return;
+                if (f === 'caption_alt') {
+                    const matches = row => _calNormForCompare(row[f]) === _calNormForCompare(theirs)
+                        && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
+                    if (matches(edits) || matches(bases)) return;
+                } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)) return;
                 held.push({ field: f, mine, theirs });
             });
         }
         same.forEach(f => {
-            delete edits[f]; delete bases[f];
+            delete edits[f]; forget(f);
+            if (f === 'caption_alt') delete edits.caption_alt_platform;
             if (CAL_TEXT_FIELDS.includes(f)) _svDraftClear('cal', slug, pid, f);
         });
         if (held.length) {
             const rec = _calConflicts[pid] || (_calConflicts[pid] = { fields: {} });
             held.forEach(h => {
                 delete edits[h.field];
-                delete bases[h.field];
+                forget(h.field);
                 // The fresh read can take longer than the next keystroke. Keep
                 // the latest text in the choice, never in a follow-up write.
                 const next = _calPendingEdits[pid];
@@ -2876,7 +2922,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     delete next[h.field];
                     if (!Object.keys(next).length) delete _calPendingEdits[pid];
                 }
-                rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
+                const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
+                if (h.field === 'caption_alt') {
+                    choice.platform = next?.caption_alt_platform ?? edits.caption_alt_platform;
+                    choice.otherPlatform = post.caption_alt_platform = fresh.caption_alt_platform || '';
+                    delete edits.caption_alt_platform;
+                    if (next) {
+                        delete next.caption_alt_platform;
+                        if (!Object.keys(next).length) delete _calPendingEdits[pid];
+                    }
+                }
                 // Other edits must never carry the held text in a whole-card
                 // save. Only its input and the notice show the person's copy.
                 post[h.field] = h.theirs;
@@ -2902,13 +2957,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const fields = Object.keys(rec.fields);
         if (!fields.length) return '';
         const q = v => '&ldquo;' + _calEsc(_calConflictShort(v)) + '&rdquo;';
-        const mine = f => '&ldquo;<span data-conflict-text="' + f + '">' + _calEsc(_calConflictShort(rec.fields[f].mine)) + '</span>&rdquo;';
+        const platform = (f, key) => f === 'caption_alt' && CAL_PLATFORM_BY_KEY[key]?.label ? _calEsc(CAL_PLATFORM_BY_KEY[key].label) + ' ' : '';
+        const mine = f => platform(f, rec.fields[f].platform) + '&ldquo;<span data-conflict-text="' + f + '">' + _calEsc(_calConflictShort(rec.fields[f].mine)) + '</span>&rdquo;';
         const open = fields.filter(f => !rec.fields[f].resolved);
         const aside = fields.filter(f => rec.fields[f].resolved === 'theirs');
         let html = '';
         if (open.length) {
             html += `<div class="cal-conflict" role="alert" data-cal-conflict="${pid}">
-                <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
+                <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
                     <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs')">Use theirs</button>
@@ -2932,38 +2988,37 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 _calDropUnsent(pid, f);
                 post[f] = rec.fields[f].theirs;
                 // Set aside, not thrown away: the text survives a reload as a draft marked "set aside".
-                if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey() });
+                if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey(), platform: rec.fields[f].platform });
             });
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
             return;
         }
-        const mine = {};
-        open.forEach(f => { mine[f] = rec.fields[f].mine; delete rec.fields[f]; });
-        if (!Object.keys(rec.fields).length) delete _calConflicts[pid];
-        _calSendMine(pid, post, mine);
+        _calSendMine(pid, post, rec, open);
     }
     function _calConflictRestore(pid) {
         const rec = _calConflicts[pid];
         const post = calState.posts.find(p => p.id === pid);
         if (!rec || !post) return;
-        const mine = {};
-        Object.keys(rec.fields).forEach(f => { if (rec.fields[f].resolved === 'theirs') { mine[f] = rec.fields[f].mine; delete rec.fields[f]; } });
-        if (!Object.keys(rec.fields).length) delete _calConflicts[pid];
-        _calSendMine(pid, post, mine);
+        _calSendMine(pid, post, rec, Object.keys(rec.fields).filter(f => rec.fields[f].resolved === 'theirs'));
     }
-    /* The person has now seen the other value and chose theirs over it: send
-       it through the normal save, once, without the check. */
-    function _calSendMine(pid, post, values) {
+    // Send the selected version through the normal save, skipping the check once.
+    function _calSendMine(pid, post, rec, selected) {
         const keep = _calKeepMineNext[pid] || (_calKeepMineNext[pid] = {});
-        Object.keys(values).forEach(f => { keep[f] = Date.now(); });
-        const fields = CAL_TEXT_FIELDS.filter(f => f in values);
-        for (const f of fields) {
+        const values = {};
+        const fields = selected.filter(f => CAL_TEXT_FIELDS.includes(f));
+        for (const f of selected) {
+            const choice = rec.fields[f];
+            keep[f] = Date.now();
+            values[f] = choice.mine;
+            delete rec.fields[f];
+            if (!fields.includes(f)) continue;
             _calNoteEditBase(pid, f, post[f]);
-            _svDraftSave('cal', calClientSlug(calState.client), pid, f, values[f], { base: post[f], owner: _writeUiPrincipalKey() });
-            post[f] = values[f];
-            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-            _calPendingEdits[pid][f] = values[f];
+            const pending = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+            if (f === 'caption_alt') pending.caption_alt_platform = post.caption_alt_platform = choice.platform || '';
+            _calTextDraftWrite(pid, f, choice.mine);
+            pending[f] = post[f] = choice.mine;
         }
+        if (!Object.keys(rec.fields).length) delete _calConflicts[pid];
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
         if (fields.length) _calFlushCardSave(pid);
         Object.keys(values).filter(f => /_status$/.test(f)).forEach(f => _calStatusPick(pid, values[f], f.replace(/_status$/, '')));

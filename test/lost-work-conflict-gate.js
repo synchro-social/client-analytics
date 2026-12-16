@@ -21,9 +21,9 @@ const src = stripComments(raw);
 let failures = 0;
 const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) failures++; };
 
-ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta'\];/.test(src)
+ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt'\];/.test(src)
   && /const CAL_CONFLICT_FIELDS = \[\.\.\.CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'\];/.test(src),
-  'covers the caption, title, call to action and four component statuses, nothing else');
+  'covers both captions, title, call to action and four component statuses, nothing else');
 const gate = (src.match(/async function _calConflictGate\([\s\S]*?\n    \}\n/) || [''])[0];
 ok(gate.length > 500, 'gate found');
 ok(/_calNormForCompare\(theirs\) === _calNormForCompare\(mine\) \|\| _calNormForCompare\(theirs\) === _calNormForCompare\(base\)\) return;/.test(gate), 'no notice when the server value equals mine or equals what the person was looking at');

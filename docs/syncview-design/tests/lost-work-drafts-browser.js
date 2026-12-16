@@ -81,6 +81,31 @@ async function openProd(S, page) {
       }
     } finally { await S.close(); }
   });
+  await section('Alternate caption', async () => {
+    const S = await createEnv();
+    try {
+      const A = await S.newPage(); await S.openCalendar(A);
+      const box = CARD + ' [data-fld="caption_alt"]';
+      const tab = CARD + ' [data-captab="alt"]';
+      await A.click(CARD + ' .cal-altcap-add');
+      await A.click('.cal-cap-tab-menu-item:has-text("Instagram")');
+      await A.fill(box, 'Still writing');
+      await leave(A);
+      const B = await S.newPage(); await S.openCalendar(B);
+      check(await B.innerText(tab) === 'Instagram' && await B.inputValue(box) === 'Still writing',
+        'the unsaved platform and text return together');
+      check(!S.card('p_t1').caption_alt && !S.card('p_t1').caption_alt_platform,
+        'opening the restored tab never writes either part');
+      await B.click(CARD + ' .cal-cap-tab-x');
+      await B.click('#confirmYes');
+      await sleep(300);
+      check(!(await noteText(B, CARD)) && !(await draftKeys(B)).length && !await B.locator(tab).count(),
+        'removing a restored alternate caption clears its text, tab and message');
+      await leave(B);
+      const C = await S.newPage(); await S.openCalendar(C);
+      check(!await C.locator(tab).count() && !S.card('p_t1').caption_alt, 'a removed draft stays gone');
+    } finally { await S.close(); }
+  });
   await section('block 2', async () => {
     const S = await createEnv(); const A = await S.newPage(); await S.openCalendar(A);
     S.offline = true;

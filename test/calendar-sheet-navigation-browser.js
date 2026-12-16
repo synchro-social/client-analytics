@@ -252,6 +252,55 @@ async function checkTextSaves(page, row, writes) {
   assert.equal(await notice.count(), 0, 'a superseded draft cannot replace a later edit');
 }
 
+async function checkAltCaption(page, row, writes) {
+  const card = page.locator('#calStrip .cal-card').nth(2);
+  const settled = () => page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  const tab = card.locator('[data-captab="alt"]');
+  const box = card.locator('[data-fld="caption_alt"]');
+  const count = writes.length;
+  await card.locator('.cal-altcap-add').click();
+  const platform = name => page.locator('.cal-cap-tab-menu-item').filter({ hasText: name }).click();
+  await platform('YouTube');
+  assert(await box.evaluate(el => document.activeElement === el));
+  await box.fill('Second caption\n\nA second paragraph');
+  await box.blur();
+  await settled();
+  assert.equal(row.caption_alt, 'Second caption\n\nA second paragraph');
+  assert.equal(row.caption_alt_platform, 'youtube');
+  assert.equal(writes.length, count + 1);
+  row.caption_alt_platform = 'instagram';
+  await box.fill('My next thought');
+  await box.blur();
+  await settled();
+  const notice = card.locator('[data-cal-conflict]');
+  assert.match(await notice.innerText(), /Instagram.*YouTube/);
+  assert.equal(writes.length, count + 1, 'a platform-only change still protects the text');
+  await notice.locator('[data-conflict-theirs]').click();
+  assert.equal(await tab.innerText(), 'Instagram');
+  await notice.locator('[data-conflict-restore]').click();
+  await settled();
+  assert.equal(row.caption_alt, 'My next thought');
+  assert.equal(row.caption_alt_platform, 'youtube');
+  await tab.click();
+  await platform('TikTok');
+  await settled();
+  assert.equal(row.caption_alt_platform, 'tiktok');
+  assert.equal(row.caption_alt, 'My next thought');
+  assert.equal(writes.length, count + 3, 'both halves travel together once');
+  row.caption_alt = 'Changed while this tab was open';
+  await card.locator('.cal-cap-tab-x').click();
+  await page.locator('#confirmYes').click();
+  await settled();
+  assert.equal(row.caption_alt, 'Changed while this tab was open', 'removal also checks for newer text');
+  assert.equal(writes.length, count + 3);
+  await notice.locator('[data-conflict-mine]').click();
+  await settled();
+  assert.equal(row.caption_alt, '');
+  assert.equal(row.caption_alt_platform, '');
+  assert.equal(await tab.count(), 0);
+  assert.equal(writes.length, count + 4);
+}
+
 async function checkCardFields(browser, origin) {
   const fixture = cards(8);
   const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
@@ -357,6 +406,7 @@ async function checkCardFields(browser, origin) {
     assert.deepEqual(savedDates, [picked, ''], 'the visible date and clear action are both saved exactly once');
     assert.equal(fixture[0].caption, captionText);
     await checkTextSaves(page, fixture[1], writes);
+    await checkAltCaption(page, fixture[2], writes);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('button[aria-label="More options"]:visible').first().click();
