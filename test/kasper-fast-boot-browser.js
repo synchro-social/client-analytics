@@ -14,7 +14,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, sleep, inS } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -323,6 +323,42 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       const chips = await t.page.evaluate(() => window.__chips);
       expect(early === wantEarly, label + ': the saved list ' + (wantEarly ? 'is drawn while the fresh read runs' : 'is not drawn while the fresh read runs (loader instead)'));
       expect(chips[chips.length - 1] > 0, label + ': the fresh list ends on screen');
+      expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    // ---------- a decision pressed on an old saved list waits for the fresh one (review of PR 61) ----------
+    // moved: meanwhile the SMM took the first card's video back off Kasper Approval. Pressed on the old list, the approval
+    // must not reach the server; once the fresh list is in, that card leaves his list and its status is untouched.
+    // Not moved: the same press is kept and saved once, after the fresh list is in.
+    for (const [label, moved] of [['the part moved on meanwhile', true], ['the part still waits', false]]) {
+      console.log('--- approve pressed on a 30 minute old list, ' + label + ' ---');
+      const t = await newTab(browser, origin, { fast: true });
+      await boot(t, origin);
+      await stageUp(t.page);
+      await sleep(1500);
+      const ids = await t.page.evaluate(() => Array.from(document.getElementById('svReviewStage').shadowRoot.querySelectorAll('#qlList [data-id]')).map(x => x.dataset.id));
+      const target = ids[0] || 'rs1';
+      if (moved) t.state.cards.find(c => c.id === target).video_status = 'In Progress';
+      await again(t, origin, { posts: 3000, ageCache: 30 });
+      await stageUp(t.page);
+      const onStage = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const a = r.querySelector('#qlList [aria-current="true"], #qlList .on, #qlList [data-id].cur'); return a ? a.dataset.id : ''; });
+      const writes0 = t.state.writeAttempts;
+      await inS(t.page, '[data-ok="video"]').first().click();
+      await sleep(900);
+      const told = await t.page.evaluate(() => /checking what changed/i.test(document.body.innerText));
+      expect(t.state.writeAttempts === writes0, label + ': nothing is saved while the old list is on screen (' + (t.state.writeAttempts - writes0) + ' writes)');
+      expect(told, label + ': he is told the tab is checking what changed');
+      await sleep(6000);
+      const after = await t.page.evaluate(() => Array.from(document.getElementById('svReviewStage').shadowRoot.querySelectorAll('#qlList [data-id]')).map(x => x.dataset.id));
+      const card = t.state.cards.find(c => c.id === (onStage || target));
+      if (moved && (onStage || target) === target) {
+        expect(card.video_status === 'In Progress', label + ': the part the SMM moved is not approved over (' + card.video_status + ')');
+        expect(after.indexOf(target) < 0, label + ': the moved card leaves his list once the fresh list is in (' + after.join(',') + ')');
+      } else if (!moved) {
+        expect(card.video_status === 'Client Approval', label + ': the kept approval is saved after the fresh list is in (' + card.video_status + ')');
+        expect(t.state.writeAttempts > writes0, label + ': it was saved once the fresh list was in');
+      } else expect(false, label + ': the pressed card was the moved one (' + onStage + ' vs ' + target + ')');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

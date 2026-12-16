@@ -4194,7 +4194,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             .catch(err => { try { showNotify('Not approved', svTrialErrorText(err)); } catch (e) {} })
             .finally(() => { delete R.S.pressed[m.id + '|' + comp]; _rsRender({ force: true }); });
     }
+    /* Kasper's tab can open on a saved list from the last day (16 Dec 2026). A decision pressed before the fresh read is in
+       waits for it (321 _kasperOldListHold) and is then asked again with the fresh card, so the checks below see where
+       the part really is. True when the press was kept. */
+    function _rsHeldForFreshList(m, again) {
+        if (R.mode !== 'kasper' || !m || m.sample || typeof window._kasperOldListHold !== 'function') return false;
+        return !!window._kasperOldListHold(again ? () => { const cur = _rsModelById(m.id); if (cur && !cur.gone) again(cur); _rsRender({ force: true }); } : null);
+    }
     function _rsApprove(m, comp, how, trialDone) {
+        if (_rsHeldForFreshList(m, cur => _rsApprove(cur, comp, how, trialDone))) return;
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.
         if (comp === 'video' && m.trial && !m.trial.winner && !trialDone && !svTrialReviewBehind(m, R.mode)) {
             // This page answered it: when the part stops waiting, it never reads "Approved in another window" (Trialtest,
@@ -4257,6 +4265,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsSendChange(m, comp, text, o) {
         const opts = o || {};
+        if (!opts.trial && !opts.quiet && _rsHeldForFreshList(m, cur => _rsSendChange(cur, comp, text, opts))) return '';
         // Version tabs (688): a change on the selected version's thumbnail or caption goes on that version, with its part,
         // the way V4's part picker sends it (the request still reaches the card's thumbnail or caption part).
         const vw = (comp === 'graphic' || comp === 'caption') && !opts.trial && m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
@@ -4621,6 +4630,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             _rsFlash('That post left your list. Your words are still in the box.', '');
             return;
         }
+        // A change typed on the saved list waits for the fresh one: the words stay in the box and he sends them again.
+        if (!asNote && S.note.part && _rsHeldForFreshList(m, null)) return;
         const picked = S.note.part, k = asNote ? null : S.note.part, where = S.note.where, aat = S.note.aat, vis = S.note.vis, was = S.note.was;
         const trialLetter = k === 'video' ? (S.note.trialLetter || svTrialReviewLetter(m, R.mode)) : (k === 'graphic' || k === 'caption') ? String(S.note.trialLetter || '') : '';
         const trialPart = k === 'video' ? String(S.note.trialPart || '') : '';
@@ -5213,6 +5224,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.l2 = _rsL2Wanted();
         _rsMount(body, 'kasper', 'kasper');
         _rsRender();
+        // The fresh list is on the page now: a decision kept while the old one was up is asked again (321).
+        if (parts && parts.fresh && typeof window._kasperRunFreshWaiters === 'function') window._kasperRunFreshWaiters();
     }
     function _rsKasperHide() {
         if (R.host && R.mode === 'kasper') { R.host.hidden = true; _rsStageOff(); }
