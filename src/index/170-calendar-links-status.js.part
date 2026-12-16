@@ -154,12 +154,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                         </div>
                     </div>`
             : `<div class="cal-fld-date-wrap">
-                        <div class="cal-date-chip${dateFmt ? '' : ' is-empty'}" data-date-display="${pid}"${_isClientLink ? '' : ' tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false"'}>
+                        <div class="cal-date-chip${dateFmt ? '' : ' is-empty'}" data-date-display="${pid}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false">
                             <svg class="cal-cal-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
                             <span class="cal-date-txt">${dateFmt ? _calEsc(dateFmt) : 'Add date'}</span>
                             <svg class="cal-chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>
                         </div>
-                        <input class="cal-fld-date-input" type="date" data-pid="${pid}" data-fld="scheduled_date" value="${_calEscAttr(dateIso)}" onchange="_calOnDateChange(this)">
+                        <input class="cal-fld-date-input" type="date" hidden data-pid="${pid}" data-fld="scheduled_date" value="${_calEscAttr(dateIso)}" onchange="_calOnDateChange(this)">
                     </div>`;
         // Per the SMM, the only surface where a client should approve is the
         // Review tab — the Sheet tab is now read-only for them. Approval

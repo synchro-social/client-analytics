@@ -694,10 +694,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             }
         }
 
-        // Staff side: a date chip can be reached and opened from the keyboard
-        // (Enter or Space), so Escape can hand focus back to it.
+        // Editable chips own the keyboard stop. Keep the native date field
+        // out of the tab order so an arrow cannot change it invisibly.
         document.addEventListener('keydown', function (e) {
-            if (_isClientLink || (e.key !== 'Enter' && e.key !== ' ')) return;
+            if (e.key !== 'Enter' && e.key !== ' ') return;
             const chip = e.target && e.target.matches && e.target.matches('.cal-date-chip[role="button"]') ? e.target : null;
             if (!chip) return;
             e.preventDefault();

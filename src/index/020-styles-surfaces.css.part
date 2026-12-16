@@ -1357,6 +1357,7 @@
             display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0;
             transition: opacity 0.15s, color 0.15s, background 0.15s; border: 0; padding: 0; }
         .cal-card:hover .cal-card-link { opacity: 1; }
+        .cal-card :is(.cal-card-link, .cal-card-del):focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 2px; transition: none; }
         .cal-card-link:hover { color: var(--text-primary); }
         .cal-card-link.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); opacity: 1; }
         .cal-card-link svg { width: 13px; height: 13px; display: block; }
@@ -1827,12 +1828,11 @@
         .cal-chev { width: 9px; height: 9px; flex-shrink: 0; color: var(--text-muted); }
         /* The native <input type="date"> is kept ONLY as the storage / change
            event sink — clicks go through to the chip, which opens the
-           custom modern picker (.dp-popup) below. pointer-events: none
-           on the input lets the chip absorb every click; the picker
-           writes input.value and dispatches a change event so the existing
+           date picker (.dp-popup) below. The hidden input never takes
+           keyboard focus. The picker writes input.value and dispatches
+           a change event so the existing
            _calOnDateChange / save plumbing keeps working unchanged. */
-        .cal-fld-date-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-        .cal-fld-date-input::-webkit-calendar-picker-indicator { display: none; }
+        .cal-fld-date-input[hidden] { display: none; }
         .cal-fld-date-wrap .cal-date-chip { cursor: pointer; }
         .cal-fld-date-wrap.is-readonly .cal-date-chip { cursor: default; }
         /* Modern custom date picker — replaces the OS-rendered native popup
@@ -3588,6 +3588,11 @@
            spinner remains visible mid-generation. */
         .cal-cap-wrap textarea.cal-fld-cap:focus ~ .cal-cap-gen:not(.is-busy),
         .cal-cap-wrap textarea.cal-fld-cap:not(:placeholder-shown) ~ .cal-cap-gen:not(.is-busy) { opacity: 0; pointer-events: none; }
+        /* A hidden Generate button must not accept Tab or Enter. Phone
+           actions have their own row and stay visible. An empty field can
+           still Tab to Generate as soon as focus leaves the textarea. */
+        html:not(.sv-staff-phone) .cal-cap-wrap textarea.cal-fld-cap:not(:placeholder-shown) ~ .cal-cap-gen:not(.is-busy),
+        html:not(.sv-staff-phone) .trl-cap-view .trl-cap-in:not(:placeholder-shown) ~ .trl-cap-gen-slot .cal-cap-gen:not(.is-busy) { visibility: hidden; }
         .cal-cap-gen:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-primary); background: var(--bg); }
         .cal-cap-gen:disabled { opacity: 0.55; cursor: not-allowed; }
         .cal-cap-gen svg { width: 12px; height: 12px; }

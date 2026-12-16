@@ -112,6 +112,35 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
       await settle();
     }
 
+    // Walking a card must never put a date edit or a paid action behind
+    // an invisible focus stop. The visible calendar still owns the date.
+    const card = page.locator('#calStrip .cal-card').first();
+    const field = s => card.locator(s).first();
+    const focusedOn = s => page.evaluate(sel => document.activeElement.matches(sel), s);
+    await page.mouse.move(10, 10);
+    await field('.cal-fld-name').focus();
+    await press('Tab');
+    assert(await focusedOn('.cal-date-chip'));
+    await press('Enter');
+    await page.waitForSelector('.dp-popup');
+    assert(await focusedOn('[data-dp-day]'));
+    await press('ArrowRight');
+    await press('Escape');
+    assert(await focusedOn('.cal-date-chip'));
+    await press('Tab');
+    assert(await focusedOn('.cal-link-pill-open'), 'skip the storage input and its invisible date segments');
+    assert.equal(await field('.cal-fld-date-input').inputValue(), '');
+    await field('textarea.cal-fld-cap').focus();
+    await press('Tab');
+    assert(!await focusedOn('.cal-cap-gen'), 'a filled caption has no invisible Generate stop');
+    for (const action of ['.cal-card-link', '.cal-card-del']) {
+      await field(action).focus();
+      await page.waitForFunction(sel => {
+        const el = document.activeElement;
+        return el.matches(sel) && getComputedStyle(el).opacity === '1' && getComputedStyle(el).outlineStyle !== 'none';
+      }, action, { timeout: 2000 });
+    }
+
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
       await opener.focus();
       await press('Tab');
