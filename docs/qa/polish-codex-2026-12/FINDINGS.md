@@ -13,6 +13,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Zoom out and back in on a 164 card desktop Sheet. | At normal speed the next picture took 328 and 296 ms. Chromium laid out the contents of distant cards and measured captions twice. | Only lay out nearby cards and size the others before they come into view. | High | Fixed. After the change, 80 and 72 ms. All sizes checked through to the last card. |
 | Calendar | Leave for Review or Week, then return to Sheet. Go to another page and use Back. | Returning took 608 and 632 ms from the two views, then 827 ms with Back. | Get the same cards back promptly, with current data. | High | Investigating |
 | Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Investigating |
+| Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
+| Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Reproduced |
 
 ## Timing notes
 

@@ -2431,10 +2431,11 @@
         .cal-cap-wrap.is-clamped .cal-cap-fade { opacity: 1; }
         /* The whole clamped, read-only caption is a tap-to-read-more target. */
         .cal-cap-wrap.is-clamped textarea.cal-fld-cap[readonly] { cursor: pointer; }
-        .cal-cap-toggle { position: absolute; right: 7px; bottom: 7px; width: 21px; height: 21px; padding: 0; justify-content: center; border-radius: 99px;
+        .cal-cap-toggle { position: absolute; right: 7px; bottom: 7px; width: 21px; height: 21px; padding: 0; justify-content: center; border-radius: 7px;
             display: inline-flex; align-items: center; gap: 4px;
             background: var(--sv-bg-rgba-255-255-255-0_96); border: 1px solid var(--border); box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_12);
             cursor: pointer; color: var(--text-secondary); font-family: inherit; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.01em; }
+        .cal-cap-toggle[hidden] { display: none !important; }
         .cal-cap-toggle:hover { color: var(--text-primary); border-color: var(--sv-border-999); }
         /* Arrow only: the words stay for screen readers (the label still flips to Show less) but take no room. */
         .cal-cap-toggle-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }

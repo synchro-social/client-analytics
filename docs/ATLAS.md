@@ -265,6 +265,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A **Compare** icon shows the previous and current thumbnail after a thumbnail has been replaced (switch `thumbnail_revision_v2`, on).
   - Changing a thumbnail refreshes it for every viewer without a hard refresh.
 - **Caption box:**
+  - The arrow appears when the text runs past the last line. Click to expand it and again to collapse it. Typing in an editable caption also opens it.
   - **Generate** opens "Generate caption" with Platform, Call to action, "Note for the AI", and a transcript box. The transcript is required if no Frame.io video is linked.
   - While it runs, the pill shows progress and an x to stop it.
   - **Regenerate with a note** (circular arrow, shown once a caption exists) opens "Redo with a note".

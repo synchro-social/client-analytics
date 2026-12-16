@@ -1040,9 +1040,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             const btn = wrap.querySelector('.cal-cap-toggle');
             if (btn) {
                 btn.hidden = !overflowing;
-                // Collapsed → "Show more" pill; expanded → just the up-chevron
-                // (CSS hides the label) so it doesn't cover the caption's end.
                 btn.classList.toggle('is-expanded', open);
+                if (overflowing) {
+                    const text = btn.querySelector('.cal-cap-toggle-txt');
+                    const label = open ? 'Show less' : 'Show more';
+                    if (text && text.textContent !== label) text.textContent = label;
+                    btn.setAttribute('aria-expanded', String(open));
+                }
             }
         }
     }
