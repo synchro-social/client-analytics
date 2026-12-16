@@ -1767,12 +1767,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (around) {
             near = new Set();
             around.forEach(item => {
-                for (let a = item; a && a !== body; a = a.parentElement) { if (near.has(a)) break; near.add(a); }
+                // Restore outer scrollers before their children, in the same
+                // order as a full walk, without visiting the unaffected cards.
+                const parents = [];
+                for (let a = item; a && a !== body && !near.has(a); a = a.parentElement) parents.push(a);
+                parents.reverse().forEach(el => near.add(el));
                 item.querySelectorAll('*').forEach(d => near.add(d));
             });
         }
-        body.querySelectorAll('*').forEach(el => {
-            if (near && !near.has(el)) return;
+        (near || body.querySelectorAll('*')).forEach(el => {
             if (!el.scrollLeft && !el.scrollTop) return;
             const path = _calScrollerPath(el, body);
             if (path) boxes.push({ path, x: el.scrollLeft, y: el.scrollTop, anchors: _calScrollAnchors(el, el) });
@@ -3620,7 +3623,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const prior = statusPost && layout && _calSheetShown?.layout === layout && posts.includes(statusPost)
             ? _calSheetShown.items.filter(it => it.key !== '#strip') : null;
         const same = prior && prior.length === posts.length && posts.every((p, i) => prior[i].key === 'data-pid=' + p.id);
-        const cardHtml = posts.map((p, i) => same && p !== statusPost ? prior[i].html : _calRenderInlineCard(p, false, i === currentIdx));
+        // Generate reads the live video link even while it is being edited.
+        // Index the mounted cards once for this draw. A single-card edit
+        // still uses its direct lookup. No reference survives the draw.
+        const mounted = plain && !same ? new Map() : null;
+        if (mounted) document.querySelectorAll('.cal-card[data-pid]').forEach(card => {
+            if (!mounted.has(card.dataset.pid)) mounted.set(card.dataset.pid, card);
+        });
+        const cardHtml = posts.map((p, i) => same && p !== statusPost ? prior[i].html
+            : _calRenderInlineCard(p, false, i === currentIdx, mounted ? mounted.get(String(p.id)) || null : undefined));
         const before = `<div class="cal-organizer-wrap">
             <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode ? ' cal-selecting' : ''}" id="calStrip">
                 `;

@@ -17,7 +17,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
 | Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Fixed. Fresh data on the next draw and no extra reads of other styles. |
 | Calendar | Double click the selected Sheet button after scrolling. | Both clicks destroyed all the cards, with a pause on each. The current view was conveyed only by color. | Leave the selected Sheet where it is and announce the selected view. | Medium | Fixed. The view button now leaves the Sheet alone. Direct jumps to a card still work. |
-| Calendar | Receive one changed title on a large Sheet, or refresh a tab in the background. | The page kept searching the whole board for each video link and Notes button. It scanned every field to remember the scroll of one card. | Find the mounted controls once per refresh and visit only the changing areas. | Medium | Reproduced |
+| Calendar | Receive one changed title on a large Sheet, or refresh a tab in the background. | The page kept searching the whole board for each video link and Notes button. It scanned every field to remember the scroll of one card. | Find the mounted controls once per refresh and visit only the changing areas. | Medium | Improved. The browser check covers pasted links and changed and unchanged Notes buttons. |
 
 ## Timing notes
 
@@ -42,6 +42,8 @@ The original status pick, the distant card change alone, and the targeted repain
 | Frozen after the save reply | 0 → 0 → 0 | 0 → 0 → 0 |
 
 With a note on every post and every third video waiting for review, opening staff Review fell from 264 to 192 ms, or 1088 to 704 ms at 4×. Reopening it in the same tab fell from 88 to 64 ms and 408 to 208 ms. Clicking another post took 48 ms both times at normal speed, 96 and 104 ms at 4×.
+
+Halfway along the Sheet, repeating the selected tab took 416 ms before and less than 16 ms after, or 2104 to 48 ms at 4×. Browser work comparing the strip fell from 159 to 123 ms (655 to 430 ms at 4×), a background reload from 73 to 47 ms (325 to 140 ms at 4×), and a single title update from 149 to 110 ms (762 to 531 ms at 4×). The return from Month was still slow and variable.
 
 ## Where to repeat the checks
 

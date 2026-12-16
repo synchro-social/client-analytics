@@ -46,7 +46,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import { _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
-import { _calMergePostComments, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
+import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryDataRun, _syncviewClientEntryRunCurrent } from './260-production-refresh-boot.js';
 import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     function _calHydrateLinearMeta() {
@@ -2023,7 +2023,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // Review surface doesn't badge the SMM" bug). Refresh the
                         // Notes dots from the already-merged calState so the badge
                         // can't miss it — a cheap footer swap, never a focused field.
-                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                        if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
                     } else if (opts.background && _calIsCalBusy()) {
                         // Only a PASSIVE refresh (focus/visibility return, the
                         // sole caller that passes {background:true}) may defer
@@ -2054,7 +2054,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // Refresh just the Notes dots now: a cheap footer-button
                         // swap that never touches a focused field. v2 only (the
                         // realtime path); v1 has no live push to surface.
-                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                        if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
                     } else {
                         _calRenderBody({ preserveScroll: true });
                     }

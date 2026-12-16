@@ -115,7 +115,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calRenderBody({ preserveScroll: true });
     }
 
-    function _calRenderInlineCard(p, isBlank, isCurrent) {
+    function _calRenderInlineCard(p, isBlank, isCurrent, mountedCard) {
         const pid = _calEscAttr(p.id);
         // Unsaved caption text left behind by a closed tab, a reload or a failed save.
         const capDraft = (!_isClientLink && !isBlank) ? _calCaptionDraftView(p) : null;
@@ -264,7 +264,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 <div class="cal-meta-row">${dateHtml}</div>
                 ${_calLinkFieldHtml(pid, 'thumbnail_url', p.thumbnail_url, 'Thumbnail URL (Google Drive image)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, _isClientLink && !isBlank, p)}
-                ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', capDraft ? 'Saved copy · not sent' : '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, capDraft ? Object.assign({}, p, { caption: capDraft.text }) : p, editableCaption, isBlank)}</div>
+                ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', capDraft ? 'Saved copy · not sent' : '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, capDraft ? Object.assign({}, p, { caption: capDraft.text }) : p, editableCaption, isBlank, mountedCard)}</div>
                 ${capDraft ? _svDraftNoteHtml(`onclick="_calCaptionDraftDiscard('${pid}')"`) : ''}`, true)}
                 ${_calClientPartLocked(p, 'caption') ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(p.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}

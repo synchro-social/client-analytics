@@ -161,6 +161,37 @@ const N = 40;
     expect(r.current === 'c8', 'posting also updates the next card marker');
     expect(r.filtered, 'a status filter still removes a matching card');
 
+    // Collect the live inputs and Notes buttons once for each refresh.
+    // A just-pasted video URL should count before its save finishes.
+    r = await page.evaluate(() => {
+      const card = document.querySelector('#calStrip .cal-card');
+      const pid = card.dataset.pid, post = calState.posts.find(p => p.id === pid);
+      const input = card.querySelector('[data-fld="asset_url"]');
+      const before = input.value;
+      input.value = 'https://f.io/fixture';
+      const notes = card.querySelector('[data-comments-btn]');
+      const old = document.querySelector;
+      let reads = 0;
+      document.querySelector = function (sel) {
+        if (/^\.(cal-card\[data-pid|cal-foot-tweaks\[data-comments-wrap)/.test(sel)) reads++;
+        return old.call(this, sel);
+      };
+      try {
+        const t = document.createElement('template');
+        t.innerHTML = renderCalOrganizer();
+        const btn = t.content.querySelector('.cal-card .cal-cap-gen');
+        _calRefreshAllCommentsBtns();
+        const held = notes.isConnected;
+        notes.textContent = 'An outdated label';
+        _calRefreshAllCommentsBtns();
+        return { reads, held, restored: !notes.isConnected && !!card.querySelector('[data-comments-btn]'),
+          canGenerate: !btn.disabled && !btn.title && !/f\.io|frame\.io/i.test(post.asset_url) };
+      } finally { document.querySelector = old; input.value = before; }
+    });
+    expect(r.reads === 0, 'no separate page search for each card, URL or Notes button');
+    expect(r.canGenerate, 'a video link that is still in the field counts for Generate');
+    expect(r.held && r.restored, 'unchanged Notes buttons keep their place and changed ones refresh');
+
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

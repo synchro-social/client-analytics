@@ -2737,12 +2737,24 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // space-between, which would otherwise fling the badge to the far right).
         return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" title="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
     }
+    function _calRefreshAllCommentsBtns() {
+        const buttons = document.querySelectorAll('.cal-foot-tweaks[data-comments-wrap]');
+        if (!buttons.length) return;
+        const posts = new Map(calState.posts.map(p => [String(p.id), p]));
+        buttons.forEach(wrap => {
+            const post = posts.get(wrap.dataset.commentsWrap);
+            if (post) _calPaintCommentsBtn(post, wrap);
+        });
+    }
     function _calRefreshCommentsBtn(pid) {
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-foot-tweaks[data-comments-wrap="${sel}"]`);
         if (!wrap) return;
         const post = calState.posts.find(p => p.id === pid);
-        if (!post) return;
+        if (post) _calPaintCommentsBtn(post, wrap);
+    }
+    function _calPaintCommentsBtn(post, wrap) {
+        const pid = post.id;
         _calV2Log('BADGE refresh →', pid, '| unread:', _calHasUnreadNotes(post), '| open:', _calOpenCommentCount(post));
         const tmp = document.createElement('div');
         tmp.innerHTML = _calCommentsBtnHtml(post, pid);
@@ -4529,7 +4541,7 @@ export {
   _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
   _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
   _calMintCommentId, _calOpenCommentsPid, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
-  _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
+  _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
   _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWatchNoteSave, _calWireReviewExpand,

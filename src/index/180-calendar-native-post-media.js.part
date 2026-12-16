@@ -1640,17 +1640,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return m ? { pid: m[1], letter: m[2] } : { pid: String(key || ''), letter: '' };
     }
     const _calCapCardOf = job => (job && job.cardPid) || (job && job.pid) || '';
-    function _calCapLiveAssetUrl(pid, post) {
+    function _calCapLiveAssetUrl(pid, post, mountedCard) {
         const t = _calCapTarget(pid);
         if (t.letter) return svTrialCapUrl(t.pid, t.letter);
-        const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
+        const card = mountedCard === undefined ? document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]') : mountedCard;
         const input = card ? card.querySelector('[data-fld="asset_url"]') : null;
         if (input && String(input.value || '').trim()) return String(input.value).trim();
         const pe = _calPendingEdits[pid];
         if (pe && pe.asset_url != null && String(pe.asset_url).trim()) return String(pe.asset_url).trim();
         return String((post && post.asset_url) || '').trim();
     }
-    function _calCapGenBtnHtml(p, letter) {
+    function _calCapGenBtnHtml(p, letter, mountedCard) {
         // `letter`: the same pill for one version of a trial card (drawn in that version's caption box by 189).
         const pid = letter ? p.id + '~' + letter : p.id;
         const job = _calCaptionJobs.get(pid);
@@ -1662,7 +1662,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 '<button type="button" class="cal-cap-gen-x" onclick="_calCancelCaptionJob(\'' + pid + '\')" title="Stop writing captions"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
             return '<button type="button" class="cal-cap-gen is-busy" disabled title="' + _calEscAttr(CAL_CAPGEN_BUSY_TIP) + '"><span class="cal-cap-gen-spin"></span><span>' + label + elapsed + '</span></button>' + xBtn;
         }
-        const url = _calCapLiveAssetUrl(pid, p);
+        const url = _calCapLiveAssetUrl(pid, p, mountedCard);
         const hasVideo = !!url && /f\.io|frame\.io/i.test(url);
         const blank = _calIsBlankId(p.id);
         // Function path only: Generate opens the box (platform, call to action, note and a transcript, optional with a video).
