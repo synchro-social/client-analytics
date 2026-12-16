@@ -2742,7 +2742,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(true), fallback);
         else fallback();
     }
-    /* Repaint one card's regenerate button in place. */
+    /* Blur runs between pointer-down and click, and between Tab and the
+       next focus. Keep every action that still applies in the document. */
     function _calCapAiRefresh(pid) {
         const card = _calCapAiCardEl(pid);
         const block = card ? card.querySelector('[data-capblock]') : null;
@@ -2751,8 +2752,26 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const p = Object.assign({}, post, { caption: _calCapLiveCaptionOf(pid) });
         const wrap = block.querySelector('.cal-cap-wrap[data-capwrap="main"]');
         const oldTools = block.querySelector('.cal-cap-tools');
-        if (oldTools) oldTools.remove();
-        if (wrap) wrap.insertAdjacentHTML('beforeend', _calCapAiToolsHtml(p));
+        const html = wrap && _calCapAiToolsHtml(p);
+        if (html && oldTools && oldTools.parentElement === wrap && oldTools.dataset.captools === String(pid)) {
+            // The actions have a fixed order. History can arrive while the
+            // person is pressing Copy, and an empty caption can lose Copy
+            // while the person is reaching for Add alternate caption.
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            const wanted = Array.from(template.content.firstElementChild.children);
+            const same = (a, b) => a && a.className === b.className && a.getAttribute('onclick') === b.getAttribute('onclick');
+            for (const button of Array.from(oldTools.children)) {
+                if (!wanted.some(next => same(button, next))) button.remove();
+            }
+            wanted.forEach((button, i) => {
+                const current = oldTools.children[i];
+                if (!same(current, button)) oldTools.insertBefore(button, current || null);
+            });
+        } else {
+            if (oldTools) oldTools.remove();
+            if (html) wrap.insertAdjacentHTML('beforeend', html);
+        }
         // A panel an older version drew on this card is not shown any more.
         const old = block.querySelector('.cal-cap-ai');
         if (old) old.remove();

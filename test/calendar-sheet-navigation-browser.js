@@ -133,6 +133,27 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
     await field('textarea.cal-fld-cap').focus();
     await press('Tab');
     assert(!await focusedOn('.cal-cap-gen'), 'a filled caption has no invisible Generate stop');
+    assert(await focusedOn('.cal-cap-tools button'), 'Tab reaches the first visible caption action');
+    await page.evaluate(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async content => { window.__copied.push(content); },
+      } });
+    });
+    await field('textarea.cal-fld-cap').click();
+    await field('.cal-cap-copy-open').click();
+    assert.deepEqual(await page.evaluate(() => window.__copied), [await field('textarea.cal-fld-cap').inputValue()],
+      'a single click directly from the editor copies the caption');
+    const alt = await field('.cal-altcap-add').elementHandle();
+    await field('textarea.cal-fld-cap').fill('');
+    await field('textarea.cal-fld-cap').blur();
+    assert.equal(await field('.cal-cap-copy-open').count(), 0, 'the empty caption drops its Copy action');
+    assert(await alt.evaluate(button => button.isConnected), 'an action that is still available stays in place');
+    await field('textarea.cal-fld-cap').fill(fixture[0].caption);
+    await field('textarea.cal-fld-cap').blur();
+    await field('.cal-cap-copy-open').waitFor();
+    assert.equal(await card.locator('.cal-cap-tools').count(), 1, 'one action bar when the caption has text again');
+    await alt.dispose();
     for (const action of ['.cal-card-link', '.cal-card-del']) {
       await field(action).focus();
       await page.waitForFunction(sel => {
