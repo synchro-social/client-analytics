@@ -647,3 +647,25 @@ export function bookingVerdict({ email, phone, people, bookedIds }) {
     person_ids: list.map((p) => p.id),
   };
 }
+
+/* Contract Signed, Invoice Paid (Stripe) and Payment Received (Commas) ask Leads,
+   as well as HubSpot, what is already true for the signer or payer before they
+   decide on the onboarding email (HubSpot exit step 4). Booleans, read from the
+   person the email (else the phone) points at. onboarding_sent is true if ANY
+   matched person has it, so a shared phone can only hold an email back, never
+   send one twice. is_ai_client: a booking on the AI intro calendar. */
+export function onboardingVerdict({ people, aiIds }) {
+  const list = (Array.isArray(people) ? people : []).filter(Boolean);
+  if (!list.length) return { found: false, contract_signed: false, first_invoice_paid: false, onboarding_sent: false, is_ai_client: false };
+  const main = list[0];
+  const ai = aiIds instanceof Set ? aiIds : new Set(aiIds || []);
+  return {
+    found: true,
+    person_id: main.id,
+    contract_signed: !!main.contract_signed_at,
+    first_invoice_paid: !!main.first_paid_at,
+    onboarding_sent: list.some((p) => !!p.onboarding_sent_at),
+    is_ai_client: ai.has(main.id),
+  };
+}
+

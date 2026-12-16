@@ -90,6 +90,18 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/alt_emails: \[emailNorm\]/.test(bcSrc) && !/alt_emails[^\n]*limit\(1\)/.test(bcSrc), 'booking check: every person who used the email before is checked, not just the first');
   ok(/\.eq\("kind", "booked"\)\)/.test(bcSrc), 'booking check: booked events are read without a row cap that could hide one');
 
+  // ── onboarding check (contract and payment workflows: what is already true?) ──
+  const ov = (people, ai) => c.onboardingVerdict({ people, aiIds: ai });
+  ok(ov([]).found === false && ov([]).onboarding_sent === false && ov(null).contract_signed === false, 'onboarding check: nobody matched means nothing is known (HubSpot decides alone)');
+  let o = ov([{ id: 'a', contract_signed_at: '2026-12-01T00:00:00Z' }]);
+  ok(o.found && o.contract_signed && !o.first_invoice_paid && !o.onboarding_sent && !o.is_ai_client, 'onboarding check: a signed contract alone is signed, not paid, not sent');
+  o = ov([{ id: 'a', first_paid_at: '2026-12-01T00:00:00Z' }, { id: 'b', contract_signed_at: '2026-12-01T00:00:00Z' }]);
+  ok(o.first_invoice_paid && !o.contract_signed && o.person_id === 'a', 'onboarding check: contract and payment come from the first (email) person only, never a phone match');
+  ok(ov([{ id: 'a' }, { id: 'b', onboarding_sent_at: '2026-12-01T00:00:00Z' }]).onboarding_sent === true, 'onboarding check: onboarding sent to ANY matched person holds the email back');
+  ok(ov([{ id: 'a' }], ['a']).is_ai_client === true && ov([{ id: 'a' }], ['b']).is_ai_client === false, 'onboarding check: an AI intro booking marks the person an AI client');
+  const ocSrc = read('supabase/functions/crm-leads/index.ts').split('async function onboardingCheck')[1].split('\nasync function ')[0];
+  ok(/found\.owners\.email_norm \|\| found\.owners\.phone_norm/.test(ocSrc), 'onboarding check: the email decides who it is, the phone only when the email finds nobody');
+
   // ── the Clients split ──
   const NOW = Date.parse('2026-12-07T00:00:00Z');
   const clients = [

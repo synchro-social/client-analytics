@@ -258,7 +258,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
     ok(!plan.stopEnrolments && !('stage' in plan.patch), 'a send changes no stage');
   }
   const fnSrc = read('supabase/functions/crm-leads/index.ts');
-  ok(/SERVER_ACTIONS = \["due", "log_send", "ingest", "booking_check"\]/.test(fnSrc), 'ingest and booking_check take only the server key');
+  ok(/SERVER_ACTIONS = \["due", "log_send", "ingest", "booking_check", "onboarding_check"\]/.test(fnSrc), 'ingest, booking_check and onboarding_check take only the server key');
   ok(/detail->>idempotency_key/.test(fnSrc), 'ingest dedupes on the idempotency key');
   ok(!/console\.(log|error|warn)\([^)]*v\.person/.test(fnSrc), 'ingest never logs contact details');
   ok(/if \(v\.matchOnly\) \{[\s\S]{0,200}matched: false/.test(fnSrc), 'match_only never creates a person');
