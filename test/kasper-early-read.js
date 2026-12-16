@@ -12,8 +12,8 @@
  *      (_kasperFetchAllRelevantPosts + _calSupabaseFetchAllRows), against the same project and key;
  *   2. the head waits for the early key-verify, and only for a landing on Kasper's Review Session;
  *   3. the SHIPPED taker hands a page over only for the same URL, member and key, inside 15 s, a fresh copy to every
- *      load that asks within 2 s of the first (opening the tab starts two overlapping loads and the later one is
- *      drawn), never to a later load;
+ *      load that asks before the first read using them has finished (opening the tab starts two overlapping loads
+ *      and the later one is drawn), never to a later load; an abort still ends the wait;
  *   4. the SHIPPED reader takes an early page for any page, and re-asks anything that failed;
  *   5. run in a sandbox, the head's chain asks for page 2 with the URL the reader will ask for.
  */
@@ -81,7 +81,6 @@ ok(take(null, id) === null, 'and no early record at all is a miss');
 {
   const e = seed();
   ok(take(e, id, 1000) && take(e, id, 1500), 'two loads asking together both get the page');
-  ok(take(e, id, 3100) === null && e.pages[U] === null, 'a load asking more than 2 s after the first reads the server itself, and the page is let go');
   const e2 = seed();
   ok(take(e2, id, 16000) === null && Object.keys(e2.pages).length === 0, 'after 15 s every kept page is let go');
 }
@@ -115,17 +114,38 @@ async function headThenRead(failPage, verifyOk) {
   vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\n' + readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
   // Two overlapping loads, as every open of the tab starts (330 _kasperReviewRunsOpen): both must get the pages.
   const [rows, rows2] = await Promise.all([ctx.read(appUrl + appBase, null), ctx.read(appUrl + appBase, null)]);
-  return { rows, rows2, headUrls, appUrls };
+  // A later load (after one of Kasper's actions, a refresh) reads the server, never the page-open snapshot.
+  const before = appUrls.length;
+  const rows3 = await ctx.read(appUrl + appBase, null);
+  return { rows, rows2, rows3, later: appUrls.slice(before), headUrls, appUrls: appUrls.slice(0, before) };
 }
 (async () => {
   let x = await headThenRead(0);
   ok(x.rows.length === 1001 && x.rows2.length === 1001 && x.appUrls.length === 0, 'both pages come from the head\'s early reads, for both overlapping loads: no request of their own');
   ok(x.rows[0] !== x.rows2[0], 'each load gets its own copy of the rows (a load changes them)');
+  ok(x.rows3.length === 1001 && x.later.length === 2, 'once those reads are done, a later load asks the server for every page itself');
   ok(x.headUrls.length === 2 && x.headUrls[1].includes('id.gt.a0999') && x.headUrls[1].includes(encodeURIComponent('zed & co')),
     'the head asks for page 2 after the last row of page 1, with its client encoded like the reader does');
   x = await headThenRead(2);
   ok(x.rows.length === 1001 && x.appUrls.length === 2 && x.appUrls.every(u => u.includes('id.gt.a0999')), 'a failed early page is re-asked through the normal read');
   x = await headThenRead(0, false);
   ok(x.headUrls.length === 0 && x.rows.length === 1001 && x.appUrls.length === 4, 'a staff check that says no sends no early read at all; the app reads for itself');
+  {
+    // A page that never answers: the caller's abort still ends the wait, and no request follows.
+    const fetched = [];
+    const ctx = {
+      CAL_SUPABASE_ANON_KEY: appKey, CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException, Promise,
+      window: { __svEarlyAllPosts: { memberId: 'm1', key: 'k1', at: Date.now(), pages: { [appUrl + appBase + '&order=id.asc,client.asc&limit=1000']: new Promise(() => {}) } } },
+      Date, String, JSON, _syncviewStaffIdentityForHeaders: () => id, _calTakeEarlyPostsPage: () => null,
+      fetch: async (url, o) => { fetched.push(url); if (o && o.signal && o.signal.aborted) throw new DOMException('Aborted', 'AbortError'); return resp([]); },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\n' + readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 50);
+    let err = null;
+    try { await ctx.read(appUrl + appBase, ctrl.signal); } catch (e) { err = e; }
+    ok(err && err.name === 'AbortError' && fetched.length === 0, 'an abort ends the wait on an early page that never answers, and nothing more is sent');
+  }
   console.log('\nkasper-early-read: ' + passed + ' checks passed ✅');
 })().catch(e => { console.error(e); process.exit(1); });

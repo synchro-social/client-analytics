@@ -1064,21 +1064,17 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     /* One page of every live card, read by the <head> boot script when the page opened on Kasper's Review Session
        (005 window.__svEarlyAllPosts). Answers a promise of the page's rows, by exact URL, only for this same member and
        key and inside 15 s; null otherwise, and the caller reads the page itself. Every load inside the window gets it, each
-       its own freshly parsed copy, for 2 s after the first one asked: opening the tab starts two overlapping queue loads and the later one is drawn (330
+       its own freshly parsed copy, until the first read that used them has finished (_calSupabaseFetchAllRows lets
+       them go then: a later load, after one of Kasper's actions or a refresh, reads the server). Opening the tab starts two overlapping queue loads and the later one is drawn (330
        _kasperReviewRunsOpen), and each load changes its rows. A failed early read rejects into the caller's catch, so it
        can only move when a page is asked for, never what it holds. */
     function _calTakeEarlyAllPage(url) {
         let early = null;
         try { early = window.__svEarlyAllPosts; } catch (e) {}
         if (!early || !early.pages || !early.pages[url]) return null;
-        // Only the loads that start together: a page is served for 2 s after it is first taken. A later load (after one
-        // of Kasper's actions, a focus refresh) must read the server again, never this snapshot from page open.
-        const now = Date.now(), taken = early.taken || (early.taken = {}), firstAt = taken[url];
-        if (!(now - early.at < 15000)) { early.pages = {}; return null; }
-        if (firstAt && now - firstAt > 2000) { early.pages[url] = null; return null; }
+        if (!(Date.now() - early.at < 15000)) { early.pages = {}; return null; }
         const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
-        taken[url] = firstAt || now;
         return early.pages[url].then(text => JSON.parse(text));
     }
     async function _calSupabaseFetchAllRows(baseUrl, signal) {
@@ -1086,7 +1082,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
         const enc = encodeURIComponent;
         const all = [];
-        let curId = null, curClient = null;
+        let curId = null, curClient = null, usedEarlyAll = false;
         for (let page = 0; page < 100000; page++) {     // hard ceiling: 100,000,000 rows
             let pageUrl = baseUrl + sep + 'order=id.asc,client.asc&limit=' + CAL_SUPABASE_PAGE;
             if (curId != null) {
@@ -1110,7 +1106,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                     signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
                     earlyAll.then(resolve, reject);
                 });
-                try { const j = await abortable; if (Array.isArray(j)) rows = j; } catch (e) { /* the normal read below */ }
+                try { const j = await abortable; if (Array.isArray(j)) { rows = j; usedEarlyAll = true; } } catch (e) { /* the normal read below */ }
                 if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
             }
             if (!rows) {
@@ -1125,6 +1121,8 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             curId = last.id;
             curClient = last.client;
         }
+        // The page-open read has served its loads: anything that reads after this asks the server.
+        if (usedEarlyAll) { try { if (window.__svEarlyAllPosts) window.__svEarlyAllPosts.pages = {}; } catch (e) {} }
         return all;
     }
     /* Read one client's posts from Supabase REST, shaped like the old
