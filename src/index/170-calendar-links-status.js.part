@@ -2878,6 +2878,24 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         } catch (e) { return null; }
         finally { clearTimeout(timer); }
     }
+    // The fresh read can take longer than the next keystroke. Take only
+    // this text and its label out of the queue. Statuses and unrelated
+    // edits always stay on their own save paths.
+    function _calHoldQueuedText(pid, field, choice, edits, fresh, post) {
+        if (!CAL_TEXT_FIELDS.includes(field)) return;
+        const next = _calPendingEdits[pid];
+        if (next && field in next) {
+            choice.mine = next[field];
+            delete next[field];
+        }
+        if (field === 'caption_alt') {
+            choice.platform = next?.caption_alt_platform ?? edits.caption_alt_platform;
+            choice.otherPlatform = post.caption_alt_platform = fresh.caption_alt_platform || '';
+            delete edits.caption_alt_platform;
+            if (next) delete next.caption_alt_platform;
+        }
+        if (next && !Object.keys(next).length) delete _calPendingEdits[pid];
+    }
     async function _calConflictGate(pid, slug, edits) {
         const bases = _calEditBase[pid];
         const keepAll = _calKeepMineNext[pid];
@@ -2920,33 +2938,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             });
         }
         same.forEach(f => {
+            if (CAL_TEXT_FIELDS.includes(f)) _svDraftClearIf('cal', slug, pid, f, edits[f]);
             delete edits[f]; forget(f);
             if (f === 'caption_alt') delete edits.caption_alt_platform;
-            if (CAL_TEXT_FIELDS.includes(f)) _svDraftClear('cal', slug, pid, f);
         });
         if (held.length) {
             const rec = _calConflicts[pid] || (_calConflicts[pid] = { fields: {} });
             held.forEach(h => {
                 delete edits[h.field];
                 forget(h.field);
-                // The fresh read can take longer than the next keystroke. Keep
-                // the latest text in the choice, never in a follow-up write.
-                const next = _calPendingEdits[pid];
-                if (CAL_TEXT_FIELDS.includes(h.field) && next && h.field in next) {
-                    h.mine = next[h.field];
-                    delete next[h.field];
-                    if (!Object.keys(next).length) delete _calPendingEdits[pid];
-                }
                 const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
-                if (h.field === 'caption_alt') {
-                    choice.platform = next?.caption_alt_platform ?? edits.caption_alt_platform;
-                    choice.otherPlatform = post.caption_alt_platform = fresh.caption_alt_platform || '';
-                    delete edits.caption_alt_platform;
-                    if (next) {
-                        delete next.caption_alt_platform;
-                        if (!Object.keys(next).length) delete _calPendingEdits[pid];
-                    }
-                }
+                _calHoldQueuedText(pid, h.field, choice, edits, fresh, post);
                 // Other edits must never carry the held text in a whole-card
                 // save. Only its input and the notice show the person's copy.
                 post[h.field] = h.theirs;
