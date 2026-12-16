@@ -1,5 +1,15 @@
 # Edge Functions on merge
 
+> **15 Dec 2026 (OPEN_REPAIRS 802, owner's decision): the Section 4 three deploy like every other function.**
+> `production-write`, `deliverable-write` and `batch-write` are ordinary units of the merge lane now: deployed in
+> order (after `notify`, after the Linear-exit SQL preflight) and attested against the commit. Nothing dispatches
+> `deploy-f27-section4-closures.yml` any more; it stays as a by-hand tool and still needs its two Drive secrets,
+> which the new GitHub organisation does not have. **Undo for a bad release of the three: revert the merge**, and
+> the merge lane deploys the old source again. Everything below about the Section 4 lane, `capture` and the
+> sealed rollback bundle describes that by-hand tool, not what a merge does. The pin test still asks for a re-pin
+> in the same PR (`node scripts/ef-fingerprint.js <sha> --slugs=<slug> --expected-only`), but a stale pin no
+> longer holds a deploy.
+
 ## GitLab interim lane
 
 Since 10 Nov 2026 GitHub Actions cannot run (account suspended), so the GitHub

@@ -22,7 +22,10 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { MANUAL_ONLY, F27_LANE, PRECONDITIONS } = require('./ef-auto-deploy-plan');
+const { MANUAL_ONLY, PRECONDITIONS } = require('./ef-auto-deploy-plan');
+// This GitLab lane is switched off (GitHub is the home since 14 Dec 2026) and keeps its own rule for the three:
+// the GitHub merge lane deploys them like any function since OPEN_REPAIRS 802, this lane still does not.
+const F27_LANE = Object.freeze(['production-write', 'deliverable-write', 'batch-write']);
 const { functionDependencies } = require('./ef-deploy-manifest');
 
 const ROOT = path.resolve(__dirname, '..');

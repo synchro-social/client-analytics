@@ -812,11 +812,11 @@ ok(reviewedOwnerBlock
     === 'production-write'
   && manifestGenerator.includes('has an unreviewed multiple-workflow deploy owner set')
   && manifestGenerator.includes('is missing its exact reviewed multiple-workflow deploy owner set')
-  && manifest.includes('| `batch-write` | [deploy-f27-section4]')
-  && manifest.includes('| `deliverable-write` | [deploy-f27-section4]')
+  && /\| `batch-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest)
+  && /\| `deliverable-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest)
   && !manifest.includes('| `linear-outbound` | [deploy-f27-section4]')
   && manifest.includes('[deploy-onboarding]')
-  && manifest.includes('| `production-write` | [deploy-f27-section4]'),
+  && /\| `production-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest),
 'the generated ownership manifest permits only the two exact reviewed onboarding overlaps and rejects every other duplicate owner set');
 
 ok(runbook.includes('This Node-only Section 1 operation, not the Section 4 deploy workflow, produces')

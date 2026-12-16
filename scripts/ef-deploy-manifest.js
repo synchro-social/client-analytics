@@ -344,7 +344,7 @@ function generateManifest() {
     let deployPath;
     if (ownerRows.length) {
       deployPath = ownerRows.map(owner => owner.deployPath).join('<br>');
-      if (f27.includes(slug)) deployPath += '<br>dispatched on merge by deploy-on-merge (the lane captures the rollback bundle itself)';
+      if (f27.includes(slug)) deployPath += '<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 (OPEN_REPAIRS 802)';
       // A deliberate-manual note still binds a lane that can deploy the slug.
       if (DELIBERATE_MANUAL[slug]) deployPath += `<br>**Manual release note:** ${DELIBERATE_MANUAL[slug]}`;
     } else if (DELIBERATE_MANUAL[slug]) {

@@ -212,10 +212,10 @@ ok(/\| `notify` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-onboarding\]\([^)]*\
 ok(/\| `linear-inbound` \| NONE \| \*\*NO CI DEPLOY PATH - DELIBERATE-MANUAL\.\*\* RETIRED 2026-09-24 \(B2 Slice 7\)/.test(manifest),
 'linear-inbound is recorded as retired, with no deploy path (B2 Slice 7)');
 ok(/\| `linear-outbound` \| NONE \| \*\*NO CI DEPLOY PATH - DELIBERATE-MANUAL\.\*\* RETIRED \(B2 Slice 8/.test(manifest)
-  && /\| `production-write` \| \[deploy-f27-section4\]\([^)]*\)<br>\[deploy-onboarding\]\([^)]*\) \| workflow_dispatch only \(pinned SHA guard\)<br>workflow_dispatch only \(pinned SHA guard\)<br>dispatched on merge by deploy-on-merge \(the lane captures the rollback bundle itself\) \|/.test(manifest)
-  && /\| `deliverable-write` \| \[deploy-f27-section4\]\([^)]*\) \| workflow_dispatch only \(pinned SHA guard\)<br>dispatched on merge by deploy-on-merge \(the lane captures the rollback bundle itself\) \|/.test(manifest)
-  && /\| `batch-write` \| \[deploy-f27-section4\]\([^)]*\) \| workflow_dispatch only \(pinned SHA guard\)<br>dispatched on merge by deploy-on-merge \(the lane captures the rollback bundle itself\) \|/.test(manifest),
-'the manifest records the exact reviewed Section 4 ownership, with production-write as the one deliberate onboarding overlap and linear-outbound retired (B2 Slice 8)');
+  && /\| `production-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]\([^)]*\)<br>\[deploy-onboarding\]\([^)]*\) \| main push \(auto, in order\)<br>workflow_dispatch only \(pinned SHA guard\)<br>workflow_dispatch only \(pinned SHA guard\)<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 \(OPEN_REPAIRS 802\) \|/.test(manifest)
+  && /\| `deliverable-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]\([^)]*\) \| main push \(auto, in order\)<br>workflow_dispatch only \(pinned SHA guard\)<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 \(OPEN_REPAIRS 802\) \|/.test(manifest)
+  && /\| `batch-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]\([^)]*\) \| main push \(auto, in order\)<br>workflow_dispatch only \(pinned SHA guard\)<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 \(OPEN_REPAIRS 802\) \|/.test(manifest),
+'the manifest records that the Section 4 three deploy on merge, with the sealed lane as a by-hand tool (OPEN_REPAIRS 802), and linear-outbound retired (B2 Slice 8)');
 ok(/for fn in notify production-write production-comments production-archive/.test(workflow)
   && !/for fn in[^\n]*linear-outbound/.test(workflow),
 'the Track-B deploy set deploys the notification sender before the write gateway, then its readers, from one pinned commit, and no longer deploys linear-outbound (B2 Slice 8)');
