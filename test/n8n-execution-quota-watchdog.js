@@ -2,16 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const {
-  alertPayload,
-  confirmAlertDelivery,
-  evaluateThresholds,
-  findRelayExecution,
-  isRetryableStatus,
-  monthWindow,
-  parseThresholds,
-  readMonthlyExecutionCount,
-} = require('../scripts/n8n-execution-quota-watchdog');
+const { pathToFileURL } = require('url');
+// The watchdog moved off GitHub Actions on 2026-12-14: its logic is now the shared module the Edge
+// Function robot-n8n-quota runs (it was scripts/n8n-execution-quota-watchdog.js). Same functions, same checks.
+const MODULE = pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'n8n-quota-watchdog.mjs')).href;
 
 let failures = 0;
 function ok(condition, message) {
@@ -31,6 +25,17 @@ function response(body, status = 200) {
 }
 
 async function run() {
+  const {
+    alertPayload,
+    confirmAlertDelivery,
+    evaluateThresholds,
+    findRelayExecution,
+    isRetryableStatus,
+    monthWindow,
+    parseThresholds,
+    readMonthlyExecutionCount,
+    runQuotaCheck,
+  } = await import(MODULE);
   const guatemala = monthWindow(new Date('2026-07-13T12:00:00.000Z'), 'America/Guatemala');
   ok(guatemala.key === '2026-07', 'month key follows the configured staff time zone');
   ok(guatemala.start.toISOString() === '2026-07-01T06:00:00.000Z', 'month starts at local midnight');
@@ -302,10 +307,60 @@ async function run() {
   ok(parseThresholds('90,80,80').join(',') === '80,90', 'threshold parsing sorts and deduplicates');
   ok(isRetryableStatus(429) && isRetryableStatus(500) && !isRetryableStatus(401), 'only throttling and server failures retry');
 
-  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'n8n-execution-quota-watchdog.yml'), 'utf8');
-  ok(workflow.includes('N8N_QUOTA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}')
-    && workflow.includes('Live quota runs are allowed only on the default branch'),
-  'production alerts and monthly markers are restricted to the default branch');
+  // The old workflow restricted production alerts and the monthly markers to the default branch. The
+  // function has no branch: it is deployed from main only, and only Supabase's own timer (signed with a
+  // key held in Vault) can make a run. Pin both halves of that.
+  const fnSource = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'robot-n8n-quota', 'index.ts'), 'utf8');
+  ok(/secret\.length >= 32/.test(fnSource) && fnSource.includes('timingSafeEqual(given, secret)'),
+    'a run needs the signed timer key (32+ characters), compared in constant time');
+
+  // ---- one whole run, with the outside world faked: alert at 80, remembered, not repeated ----
+  const insights = (count) => ({ total: { value: count, unit: 'count' }, failed: { value: 0, unit: 'count' } });
+  const alertsPosted = [];
+  const store = new Map();
+  let nowCount = 45; // today so far; 40 complete days before it = 85 of the 100 cap
+  const fakeFetch = async (url, options = {}) => {
+    const u = String(url);
+    if (u.includes('/api/v1/insights/summary')) {
+      // Two calls on a first run: the complete days (ends at local midnight today, 40) and today so far.
+      const end = new URL(u).searchParams.get('endDate');
+      return response(insights(end === '2026-07-13T06:00:00.000Z' ? 40 : nowCount));
+    }
+    if (u.includes('/api/v1/executions')) {
+      const posted = alertsPosted[alertsPosted.length - 1];
+      return response({ data: [{ id: 'e1', status: 'success', data: { resultData: { runData: { 'Receive Edge Alert': [{ data: { main: [[{ json: { body: posted } }]] } }] } } } }] });
+    }
+    if (u === 'https://relay.example/hook') { alertsPosted.push(JSON.parse(options.body)); return response({ ok: true }); }
+    throw new Error('unexpected fetch ' + u);
+  };
+  const io = (extra = {}) => ({
+    env: { N8N_API_KEY: 'k', N8N_BASE_URL: 'https://n8n.example', N8N_MONTHLY_EXECUTION_CAP: '100', N8N_QUOTA_ALERT_WEBHOOK: 'https://relay.example/hook' },
+    now: new Date('2026-07-13T12:00:00.000Z'),
+    runId: 'pgcron-test',
+    fetchImpl: fakeFetch,
+    sleepImpl: async () => {},
+    loadState: async (m) => store.get(m) || null,
+    saveState: async (m, v) => { store.set(m, JSON.parse(JSON.stringify(v))); },
+    ...extra,
+  });
+  const first = await runQuotaCheck(io());
+  ok(first.month === '2026-07' && first.sent_thresholds.join() === '80' && alertsPosted.length === 1
+    && alertsPosted[0].type === 'n8n_quota_80', 'a run at 85 percent pages once, at the 80 percent threshold');
+  ok(store.get('2026-07').alerted.join() === '80' && store.get('2026-07').checkpoint && store.get('2026-07').checkpoint.month === '2026-07',
+    'the 80 percent marker and the month checkpoint are remembered between runs');
+  const second = await runQuotaCheck(io());
+  ok(second.sent_thresholds.length === 0 && alertsPosted.length === 1, 'the next run does not page the same threshold again');
+  nowCount = 55; // 95 of 100
+  const third = await runQuotaCheck(io());
+  ok(third.sent_thresholds.join() === '90' && store.get('2026-07').alerted.sort().join() === '80,90',
+    'crossing 90 percent pages once more and remembers both markers');
+  const before = alertsPosted.length;
+  const dry = await runQuotaCheck(io({ options: { dryRun: true, capOverride: '1', thresholdsOverride: '0.01,0.02' }, loadState: async () => null, saveState: async () => { throw new Error('a dry run must not save'); } }));
+  ok(dry.dry_run === true && dry.sent_thresholds.length === 0 && alertsPosted.length === before,
+    'a dry run computes alerts but saves nothing and sends nothing unless asked');
+  let refused = '';
+  try { await runQuotaCheck(io({ env: { N8N_API_KEY: 'k', N8N_QUOTA_ALERT_WEBHOOK: 'x' } })); } catch (e) { refused = e.message; }
+  ok(/N8N_MONTHLY_EXECUTION_CAP is not set/.test(refused), 'a live run without the monthly cap refuses instead of guessing');
 
   if (failures) {
     console.error(`\n${failures} n8n quota watchdog check(s) failed`);

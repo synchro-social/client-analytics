@@ -23,6 +23,9 @@
 --   monitoring-deadman.yml, monitoring-crosscheck.yml  the dead-man's switch already runs every 15
 --     minutes on the database timer (monitoring-watchdog-tick); these two stay on GitHub's own
 --     schedule as the independent second observer, so they must not depend on this timer.
+--   calendar-unit-tests.yml  its nightly deep run (the slow browser walks a pull request no longer
+--     waits for, OPEN_REPAIRS 799) is the same check a pull request runs, on GitHub's own schedule;
+--     it writes nothing live, so a late or missed night only delays a report.
 --
 -- The token is read from Vault (github_dispatch_token) each time a job runs; it is never written
 -- into a job or a file. See the ping file for the exact token to create.
@@ -39,7 +42,7 @@ begin
     raise exception 'github_dispatch_token is missing from Vault; create it first, see 2026-10-09-github-workflow-dispatch-ping.sql';
   end if;
   if not exists (select 1 from net._http_response
-                  where status_code = 200 and content::text like '%".github/workflows/card-calendar-status-drift.yml"%'
+                  where status_code = 200 and content::text like '%".github/workflows/assurance-ledger-freshness.yml"%'
                     and created > now() - interval '1 hour') then
     raise exception 'no successful token READ in the last hour; run 2026-10-09-github-workflow-dispatch-ping.sql, wait a minute, then run this file';
   end if;
@@ -68,10 +71,7 @@ begin
       ('alert-digest.yml',                     '47 * * * *',          '{"source":"db-timer"}'),
       ('assurance-ledger-freshness.yml',       '37 7 * * *',          '{}'),
       ('calendar-e2e-nightly.yml',             '0 8 * * *',           '{"source":"db-timer"}'),
-      ('card-calendar-status-drift.yml',       '27 * * * *',          '{}'),
-      ('clients-roster-sync.yml',              '41 6 * * *',          '{"source":"db-timer"}'),
       ('dawn-check.yml',                       '30 11 * * 1-5',       '{"source":"db-timer"}'),
-      ('n8n-execution-quota-watchdog.yml',     '17 13 * * *',         '{"source":"db-timer"}'),
       ('native-intake-completion-monitor.yml', '12,27,42,57 * * * *', '{}'),
       ('native-intake-completion.yml',         '5,20,35,50 * * * *',  '{}'),
       ('native-notification-monitor.yml',      '2-59/5 * * * *',      '{}'),

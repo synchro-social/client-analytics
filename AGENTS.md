@@ -1,5 +1,7 @@
 # Agent Guide
 
+**How a change ships (checks, who merges, previews, undo) is one page: `docs/ops/HOW_WE_SHIP.md`. Where an older section of this guide disagrees with it about shipping, that page wins.**
+
 > **Owner clarification, 2026-09-19: WHAT THE PUBLIC REPOSITORY MUST PROTECT.** This
 > repository is public. Protect **credentials, client names, client slugs, and
 > share tokens**: none of these may be written into a tracked file, a commit
@@ -55,9 +57,9 @@
 > be re-gated: STOP and ASK THE OWNER FIRST — do not proceed until they say yes.** Full incident
 > in `EXECUTION_LOG.md` (2026-07-15) and the F35 row of `ROLLBACK.md`.
 
-This repo is a single-file SyncView app served from Netlify (`syncview.synchrosocial.com`) from `index.html`,
-which the GitLab job `site-deploy` (`.gitlab-ci.yml`) builds from `src/index/` on every push to `main` that touches
-the site (since 15 Nov 2026; `.github/workflows/pages-site.yml` is paused with the rest of GitHub Actions).
+This repo is a single-file SyncView app served from Cloudflare Pages (`syncview.synchrosocial.com`) from `index.html`,
+which the GitHub workflow `.github/workflows/syncview-cloudflare-deploy.yml` builds from `src/index/` on every push to
+`main` that touches the site (since 14 Dec 2026; GitLab is a backup copy only and `pages-site.yml` is switched off).
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly.
 It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md (they are in
@@ -71,7 +73,7 @@ functions until the migration is applied.
 
 **When telling the owner to run a GitHub Actions workflow, always give the
 direct link to it** (owner directive, 2026-09-01, after being asked twice in
-one session): `https://github.com/sidney-afk/client-analytics/actions/workflows/<file>.yml`
+one session): `https://github.com/synchro-social/client-analytics/actions/workflows/<file>.yml`
 — never just the workflow's display name in prose. He runs these by hand from
 the Actions "Run workflow" UI, not `gh`; naming a workflow without the link
 means he has to go find it himself every time.
@@ -156,7 +158,7 @@ For the visible **SyncLinear** mirror (internal key/module `production`) polish:
 Since 2026-10-16 nobody runs a capture by hand. A merge that changes
 `production-write`, `deliverable-write` or `batch-write` makes
 `.github/workflows/deploy-edge-functions-on-merge.yml` dispatch
-`https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-f27-section4-closures.yml`
+`https://github.com/synchro-social/client-analytics/actions/workflows/deploy-f27-section4-closures.yml`
 with `capture` as both `rollback_bundle_*` inputs. That lane then seals the live
 three itself (`scripts/f27-edge-source-rollback.js capture`, the same script and
 format as before, cross-checked against an independent live fingerprint read),
@@ -166,7 +168,7 @@ and inspects it with the unchanged steps, and only then deploys and attests. The
 sealed SHA-256 and byte length are in that run's summary: they are what
 `restore-captured-prior-three` needs.
 
-Manual fallback, for Lighthouse (never Sidney): Run workflow on that link with
+Manual fallback, for the SyncView supervisor (never Sidney): Run workflow on that link with
 `commit_sha` = current `main`, `operation` = `deploy-reviewed-release`,
 `confirm` = `DEPLOY_REVIEWED_F27_SECTION4_CLOSURES`, both bundle inputs
 `capture`. `operation` = `capture-only` (confirm `CAPTURE_F27_SECTION4_PRIOR_THREE`)

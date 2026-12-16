@@ -45,7 +45,11 @@ const PROJECT_REF = 'uzltbbrjidmjwwfakwve';
 
 // ---- policy (the one place it is written down) ------------------------------
 
-const F27_LANE = Object.freeze(['production-write', 'deliverable-write', 'batch-write']);
+// Since 2026-12-15 (OPEN_REPAIRS 802, owner's decision) production-write, deliverable-write and batch-write
+// deploy like every other function: in ORDER, then attested against the commit. The sealed Section 4 lane
+// (deploy-f27-section4-closures.yml) is a by-hand tool only; nothing here dispatches it, so this list is empty.
+// Undo for a bad release of the three: revert the merge, and this lane deploys the old source again.
+const F27_LANE = Object.freeze([]);
 const F27_PIN_ENV = Object.freeze({
   'production-write': 'PRODUCTION_WRITE_SOURCE_SHA256',
   'deliverable-write': 'DELIVERABLE_WRITE_SOURCE_SHA256',
@@ -54,7 +58,7 @@ const F27_PIN_ENV = Object.freeze({
 const F27_LANE_FILE = '.github/workflows/deploy-f27-section4-closures.yml';
 
 const MANUAL_ONLY = Object.freeze({
-  'calendar-upsert': 'FROZEN: its repository source is never deployed (it re-gates client links); only calendar-upsert-live-delta.yml changes it.',
+  'calendar-upsert': 'FROZEN: its repository source is never deployed (it re-gates client links); its former manual lane (calendar-upsert-live-delta.yml) was deleted on 2026-12-14, so a change is by hand only (see scripts/calendar-upsert-live-delta.js).',
   'sample-review-upsert': 'FROZEN by owner directive (AGENTS.md): its repository source re-applies the client write gate.',
   'linear-inbound': 'RETIRED 2026-09-24: deleted live, no deploy path.',
   'linear-outbound': 'RETIRED 2026-09-24: deleted live, no deploy path.',
@@ -84,6 +88,10 @@ const PRECONDITIONS = Object.freeze({
   notify: ['linear-exit-sql-preflight'],
   'production-comments': ['linear-exit-sql-preflight'],
   'production-archive': ['linear-exit-sql-preflight'],
+  // The safeguard the Section 4 lane ran before its first deploy; notify-before-production-write is in ORDER.
+  'production-write': ['linear-exit-sql-preflight'],
+  'deliverable-write': ['linear-exit-sql-preflight'],
+  'batch-write': ['linear-exit-sql-preflight'],
 });
 
 const MIGRATION_DIRS = Object.freeze(['migrations/', 'supabase/migrations/']);

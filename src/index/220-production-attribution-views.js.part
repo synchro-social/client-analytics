@@ -2326,6 +2326,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
                and assigned to them. Mirrors staffOperationAllowed, where
                `title` sits in CREATIVE_ASSIGNEE_BOUND_OPERATIONS beside status. */
             if (operation === 'title') return _prodCreativeOwnsTarget(issue);
+            /* Hand a sub-issue on your own team to someone else on it (owner
+               request 2026-12-15). Mirrors staffOperationAllowed. */
+            if (operation === 'assignee') return true;
             if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation)
                 && !_prodCreativeOwnsTarget(issue)) return false;
             if (operation === 'comment') return true;

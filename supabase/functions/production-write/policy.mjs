@@ -375,6 +375,12 @@ export function staffOperationAllowed(
       && !creativeOwnsTarget(scope.actorMemberId, scope.targetAssigneeId)) return false;
   if (op === "comment") return true;
   if (op === "title") return true;
+  /* `assignee` (owner request 2026-12-15): a creative may hand any sub-issue
+     on their own team to another eligible member of that team, e.g. the
+     designer passes a thumbnail to the graphics bot. Team-bound by the match
+     above; not assignee-bound, so it also works on a row assigned to someone
+     else. The target is still checked by assertEligibleAssignee. */
+  if (op === "assignee") return true;
   /* `attachment` used to be decided here, under the team match, admitting a
      creative only on their own team. It moved above that match on 2026-09-01
      by the owner ruling quoted there. Nothing is left for it to do here, and

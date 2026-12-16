@@ -2758,7 +2758,8 @@ import {
         function _prodDescriptionHTML(value, loaded, emptyText, rich) {
             // The one caller that opts into images: a description is
             // staff-authored. Comments are not, and keep link-only behaviour.
-            if (value) return rich ? _prodLinkify(value, { images: true }) : _calEsc(value);
+            // 'links' (the batch page): web addresses become links, no images.
+            if (value) return rich === 'links' ? _prodLinkify(value) : rich ? _prodLinkify(value, { images: true }) : _calEsc(value);
             if (!loaded) return '<span class="prod-skeleton prod-desc-loading" data-prod-desc-loading="1" role="status" aria-label="Loading description"></span>';
             return '<span class="prod-desc-empty">' + _calEsc(emptyText) + '</span>';
         }

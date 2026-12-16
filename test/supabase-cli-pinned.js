@@ -4,8 +4,7 @@
 // release on every run, and that unauthenticated read is rate-limited: on
 // 2026-11-02 the merge lane run 41440814518 failed "Failed to resolve latest
 // Supabase CLI release: rate limit exceeded" before deploying trial-reels.
-// The other lanes were already pinned to 2.109.0 (calendar-upsert-live-delta,
-// the Section 4 lane), which supports --use-api.
+// The other lanes were already pinned to 2.109.0 (the Section 4 lane), which supports --use-api.
 const fs = require('fs');
 const path = require('path');
 const dir = path.join(__dirname, '..', '.github', 'workflows');

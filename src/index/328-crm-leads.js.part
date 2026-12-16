@@ -271,6 +271,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         /* Everything loads at once, so moving between sections never waits. */
         if (_crmState.tab !== 'seq' && _crmState.tab !== 'sequences' && _crmState.tab !== 'step') _crmLoadSequences(!!_crmState.seqs);
         if (_crmState.tab !== 'today') _crmLoadToday(!!_crmState.today);
+        /* Ads asks iClosed for new bookings first, so it is the slowest read: start it now, with the rest. */
+        _crmLoadAds(true);
     }
     function _crmSignIn() { _syncviewOfferStaffSignIn('leads'); }
     /* Our drafted sequences, split by whether they can send yet. */
@@ -483,13 +485,40 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (key === 'sequences') { if (!_crmState.seqs) return null; const n = _crmSeqGroups().reduce((a, g) => a + g.items.filter(x => x.live).length, 0); return [n, 'sending']; }
         return null;
     }
+    /* The home tiles' numbers (counts and words only, no names), kept for the
+       signed-in member in this browser, so a reload or a new tab draws every
+       tile with its number at once instead of a shimmer that fills in one by
+       one (Ads waits on iClosed). Each number is replaced as soon as its own
+       read answers. */
+    const CRM_FACTS_KEY = 'sv_crm_home_facts_v1';
+    function _crmMemberId() {
+        try { const id = _syncviewStaffIdentityForHeaders(); return String(id && id.member && id.member.id || ''); } catch (e) { return ''; }
+    }
+    function _crmStoredFacts() {
+        const mid = _crmMemberId();
+        if (!mid) return {};
+        try { const c = JSON.parse(localStorage.getItem(CRM_FACTS_KEY) || 'null'); return c && c.member === mid && c.facts && typeof c.facts === 'object' ? c.facts : {}; } catch (e) { return {}; }
+    }
+    function _crmHomeFacts() {
+        const stored = _crmStoredFacts(), fresh = {}, out = {};
+        _crmTiles().forEach(x => {
+            const f = _crmHomeFact(x[0]);
+            if (f && f[0] !== '?') fresh[x[0]] = f;
+            const s = stored[x[0]];
+            out[x[0]] = f || (Array.isArray(s) && s.length === 2 ? s : null);
+        });
+        const mid = _crmMemberId();
+        if (mid && Object.keys(fresh).length) { try { localStorage.setItem(CRM_FACTS_KEY, JSON.stringify({ member: mid, facts: Object.assign({}, stored, fresh) })); } catch (e) {} }
+        return out;
+    }
     function _crmPaintHome() {
         const el = document.getElementById('crmHome');
         if (!el) return;
+        const facts = _crmHomeFacts();
         const keep = document.activeElement && document.activeElement.id === 'crmSearch';
         const h = new Date().getHours();
         el.innerHTML = '<header class="crm-home-head"><h1>Leads</h1><p>' + (h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.') + ' Here is where things stand.</p></header>' + _crmSearchHtml()
-            + '<div class="crm-home-tiles">' + _crmTiles().map(x => { const f = _crmHomeFact(x[0]); return '<button type="button" class="crm-home-tile crm-c-' + x[0] + '" data-crm-nav="' + x[0] + '" onclick="_crmGo(' + _jsAttrArg(x[0]) + ')"><span class="crm-tile-name">' + _calEsc(x[1]) + '</span><span class="crm-tile-desc">' + _calEsc(x[2]) + '</span><span class="crm-tile-fact">' + (f ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>') + '</span></button>'; }).join('') + '</div>';
+            + '<div class="crm-home-tiles">' + _crmTiles().map(x => { const f = facts[x[0]]; return '<button type="button" class="crm-home-tile crm-c-' + x[0] + '" data-crm-nav="' + x[0] + '" onclick="_crmGo(' + _jsAttrArg(x[0]) + ')"><span class="crm-tile-name">' + _calEsc(x[1]) + '</span><span class="crm-tile-desc">' + _calEsc(x[2]) + '</span><span class="crm-tile-fact">' + (f ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>') + '</span></button>'; }).join('') + '</div>';
         if (keep) { const n = document.getElementById('crmSearch'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } }
         _crmPaintResults();
     }
@@ -1648,14 +1677,14 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
        and make every read still in flight land nowhere. */
     function _crmPurgeSensitiveState() {
         _crmState.gen++;
-        try { sessionStorage.removeItem(CRM_CACHE_KEY); } catch (e) {}
+        try { sessionStorage.removeItem(CRM_CACHE_KEY); localStorage.removeItem(CRM_FACTS_KEY); } catch (e) {}
         if (_crmState.openId) { _crmState.openId = ''; _crmState.person = null; _crmPaintPanel(); if (_crmPanelLayer) { try { svLayerRelease(_crmPanelLayer, { focus: false }); } catch (e) {} _crmPanelLayer = null; } }
         if (_crmStepLayer) { try { svLayerRelease(_crmStepLayer, { focus: false }); } catch (e) {} _crmStepLayer = null; }
         Object.assign(_crmState, {
             loading: false, loaded: false, error: '', people: [], sources: [], truncated: false, events: [], source: null,
             personLoading: false, personError: '', saving: false, dragId: '', drafts: {}, enrolments: [], editing: false,
             today: null, todayLoading: false, todayError: '', seqs: null, seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
-            n8n: [], marking: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false
+            n8n: [], marking: '', ads: null, adsLoading: false, adsError: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false
         });
         _crmState.filters = { lead_type: '', niche: '', owner: '', source_id: '', due_this_week: false };
         const host = document.getElementById('crmPage');

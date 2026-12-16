@@ -1,7 +1,7 @@
 'use strict';
 /*
- * The calendar-upsert live-delta lane (.github/workflows/calendar-upsert-live-delta.yml,
- * OPEN_REPAIRS 402). calendar-upsert is frozen: its repo source re-applies the client-link gate and
+ * The calendar-upsert live-delta script (OPEN_REPAIRS 402; its GitHub lane was deleted 2026-12-14).
+ * calendar-upsert is frozen: its repo source re-applies the client-link gate and
  * 401s every client review link, so the only allowed deploy is a downloaded LIVE copy plus the one
  * auto-posted line. This suite pins the lane's rules as text (it cannot run Actions) and runs the
  * script's directory modes on invented files:
@@ -33,70 +33,27 @@ const ok = (name, value) => {
 
 const BEFORE = '67511f6763a2e3b7edd951ce473e5b3fa878c53cbf4d25e2efd564d3f2e91185';
 const AFTER = '7312f7fc5fbbd3cbcc805800f56a447bef6cd1ac009164b6d3d701f7b6dff843';
-const wf = read('.github/workflows/calendar-upsert-live-delta.yml');
 const script = read('scripts/calendar-upsert-live-delta.js');
-const wfCode = wf.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
 
-/* ---- the workflow, as text ---- */
-const onBlock = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
-ok('dispatch only: no push, schedule, pull_request or workflow_run trigger',
-  /^\s{2}workflow_dispatch:/m.test(onBlock) && !/^\s{2}(push|schedule|pull_request|pull_request_target|workflow_run):/m.test(onBlock));
-ok('runs in the production environment', /^\s{4}environment: production$/m.test(wf));
-ok('typed confirmation is required', wf.includes('if [ "$CONFIRM" != "DEPLOY LIVE CALENDAR-UPSERT DELTA" ]'));
-ok('the Supabase CLI is pinned to 2.109.0, never latest', /uses: supabase\/setup-cli@v1\n\s+with:\n\s+version: 2\.109\.0\n/.test(wf)
-  && !/version:\s*latest/.test(wf));
-ok('input descriptions say v83 code, reported as version 84', (wf.match(/v83 code, reported as version 84/g) || []).length === 2
-  && !/live v83/.test(wf));
-ok('input defaults are the measured v83 hashes', wf.includes(`default: ${BEFORE}`) && wf.includes(`default: ${AFTER}`)
-  && script.includes(BEFORE) && script.includes(AFTER));
-const steps = wf.split(/\n      - /).slice(1);
-const firstSecret = steps.findIndex(s => s.includes('secrets.SUPABASE_ACCESS_TOKEN'));
-const validate = steps.findIndex(s => s.startsWith('name: Validate the inputs'));
-ok('inputs are validated before any step that holds the access token', validate === 0 && firstSecret > validate
-  && !steps[validate].includes('secrets.'));
-
-const deployLines = wf.split('\n').filter(l => /\bsupabase\s+functions\s+deploy\b/.test(l));
-ok('two deploy commands exist: the patched copy and the rollback', deployLines.length === 2);
-ok('every deploy is calendar-upsert with --no-verify-jwt and --use-api', deployLines.every(l =>
-  /supabase functions deploy calendar-upsert --project-ref "\$PROJECT_REF"/.test(l) && l.includes('--no-verify-jwt') && l.includes('--use-api')));
-ok('every deploy runs from a temp folder, never the checkout', deployLines.every(l => /--workdir "\$(PATCHED_DIR|LIVE_DIR)"/.test(l))
-  && !/GITHUB_WORKSPACE[^\n]*functions deploy|functions deploy[^\n]*GITHUB_WORKSPACE/.test(wf));
-ok('no repo-source deploy path: the workflow never names supabase/functions/calendar-upsert',
-  !wfCode.includes('supabase/functions/calendar-upsert') && !/--workdir\s+"?\.\/?"?\s/.test(wfCode));
-ok('the temp folders are refused if they resolve inside the checkout',
-  wf.includes('is inside the checkout') && wf.includes('$RUNNER_TEMP/$d'));
-ok('downloads go to temp folders only', (wf.match(/supabase functions download calendar-upsert --project-ref "\$PROJECT_REF" --workdir "\$(LIVE_DIR|AFTER_DIR|ROLLBACK_DIR)" --use-api/g) || []).length === 3
-  && (wf.match(/supabase functions download/g) || []).length === 3);
-ok('verify_jwt must be false before the deploy and after it',
-  wf.includes('Refused: live calendar-upsert verify_jwt is $jwt, it must be false') && wf.includes('live verify_jwt is $jwt after the deploy'));
-ok('step 2 applies the delta with both hashes', wf.includes('--dir-apply "$LIVE_DIR" "$PATCHED_DIR" --expect-sha="$EXPECT_BEFORE" --expect-after="$EXPECT_AFTER"'));
-ok('step 4 verifies against the step-1 snapshot', wf.includes('--dir-verify "$AFTER_DIR" --snapshot="$SNAPSHOT" --expect-after="$EXPECT_AFTER"'));
-const gated = (name) => { const s = steps.find(x => x.startsWith('name: ' + name)); return s && s.includes("if: steps.state.outputs.state == 'before'"); };
-ok('idempotent: apply, deploy and verify run only when live is the before-hash',
-  gated('2. Apply') && gated('3. Deploy') && gated('4. Download again') && wf.includes('already applied: live index.ts is $EXPECT_AFTER; nothing deployed'));
-const rollback = steps.find(s => s.startsWith('name: 5. ROLLBACK'));
-ok('rollback: runs on failure or cancel of step 3 or 4 (always() plus outcomes), then fails the run',
-  !!rollback && rollback.includes("if: always() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure' || steps.deploy.outcome == 'cancelled') && steps.verify.outcome != 'success'")
-  && rollback.includes('--workdir "$LIVE_DIR" --no-verify-jwt') && /exit 1\s*$/.test(rollback.trim()));
-const rollbackRun = rollback ? rollback.slice(rollback.indexOf('run: |')) : '';
-ok('rollback: no set -e, so the verdict always prints even when its deploy fails',
-  !!rollback && !/^\s*set -[a-z]*e/m.test(rollbackRun) && /if ! \( cd "\$LIVE_DIR" && supabase functions deploy calendar-upsert[^\n]*\); then\n\s+ok=0;/.test(rollbackRun)
-  && rollbackRun.indexOf('ROLLBACK DID NOT VERIFY') > rollbackRun.indexOf('functions deploy') && /if \[ "\$ok" != "1" \]; then\n\s+echo "::error::ROLLBACK DID NOT VERIFY/.test(rollbackRun));
-ok('rollback: the deploy runs in a subshell, so the step itself never leaves the checkout (scripts/ must still resolve)',
-  !!rollback && !/^\s*cd "\$LIVE_DIR"/m.test(rollbackRun) && /\( cd "\$LIVE_DIR" && supabase functions deploy/.test(rollbackRun)
-  && rollbackRun.indexOf('( cd "$LIVE_DIR"') < rollbackRun.indexOf('node scripts/calendar-upsert-live-delta.js --dir-match'));
-ok('rollback proves every file against the step-1 snapshot by re-downloading', !!rollback
-  && rollback.includes('--dir-match "$ROLLBACK_DIR" --snapshot="$SNAPSHOT"') && !rollback.includes('--dir-state'));
-ok('rollback re-checks verify_jwt is false after the redeploy', !!rollback
-  && rollback.includes("/functions/calendar-upsert") && rollback.includes('live verify_jwt is $jwt after the rollback'));
-ok('the deploy manifest knows the lane and keeps the frozen note',
-  read('scripts/ef-deploy-manifest.js').includes("file: '.github/workflows/calendar-upsert-live-delta.yml'")
-  && /\| `calendar-upsert` \| \[calendar-upsert-live-delta\]/.test(read('docs/ops/EF_DEPLOY_MANIFEST.md'))
-  && read('docs/ops/EF_DEPLOY_MANIFEST.md').includes('FROZEN: the repo source is never deployed'));
+/* ---- the lane's workflow is gone (2026-12-14); what must still hold without it ----
+ * GitHub allows Actions only to build, test or deploy this repository's code, and the owner removed the
+ * manual workflows that left GitHub. calendar-upsert therefore has NO CI deploy route, and the rules the
+ * lane enforced (repo source is never deployed, the live copy plus one line only, hashes, rollback) are
+ * now followed by hand with this script's directory modes, which are still tested below. */
+ok('the lane workflow is deleted, and the scripts, manifest and docs say so rather than pointing at it',
+  !fs.existsSync(path.join(ROOT, '.github/workflows/calendar-upsert-live-delta.yml'))
+  && !read('scripts/ef-deploy-manifest.js').includes("file: '.github/workflows/calendar-upsert-live-delta.yml'")
+  && /NO CI route/.test(script) && script.includes('4e523b87'));
+ok('input defaults are the measured v83 hashes, kept in the script', script.includes(BEFORE) && script.includes(AFTER));
+ok('the deploy manifest keeps calendar-upsert as DELIBERATE-MANUAL with the frozen note and no CI deploy path',
+  read('docs/ops/EF_DEPLOY_MANIFEST.md').includes('| `calendar-upsert` | NONE | **NO CI DEPLOY PATH - DELIBERATE-MANUAL.** FROZEN: the repo source is never deployed')
+  && !/\| `calendar-upsert` \| \[/.test(read('docs/ops/EF_DEPLOY_MANIFEST.md')));
 ok('the one-function lane still refuses calendar-upsert', !/calendar-upsert\b(?!-)/.test(
   read('.github/workflows/deploy-single-function.yml').replace(/^#.*$/gm, '')));
-ok('script header names the lane as the deploy route', script.includes('.github/workflows/calendar-upsert-live-delta.yml')
-  && /the deploy route/i.test(script));
+ok('the auto deploy plan keeps calendar-upsert manual-only and frozen',
+  /calendar-upsert': 'FROZEN: its repository source is never deployed/.test(read('scripts/ef-auto-deploy-plan.js')));
+ok('script: states verify_jwt false and has no runnable deploy command of its own',
+  script.includes('verify_jwt') && script.includes('--no-verify-jwt') && !/supabase functions deploy calendar-upsert/.test(script.replace(/^ \*.*$/gm, '')));
 
 /* ---- the directory modes, on invented files ---- */
 const D = require(path.join(ROOT, 'scripts/calendar-upsert-live-delta.js'));

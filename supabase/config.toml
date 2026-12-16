@@ -326,3 +326,8 @@ verify_jwt = false
 
 [functions.team-media]
 verify_jwt = false
+
+# Weekly off-site backup, called by the Cloudflare Worker with WEEKLY_BACKUP_KEY
+# (docs/ops/WEEKLY_BACKUP.md). Not a browser endpoint.
+[functions.weekly-backup]
+verify_jwt = false
