@@ -234,7 +234,30 @@ async function checkCardFields(browser, origin) {
       assert.equal(await menu.count(), 0, 'Tab closes the floating menu');
       assert(await opener.evaluate((el, target) => target !== el && target === document.activeElement, next), 'Tab continues in the normal Sheet order');
       await next.dispose();
+
+      await opener.press('Enter');
+      await menu.waitFor();
+      assert(await opener.evaluate(el => {
+        const id = el.closest('.cal-card').dataset.pid;
+        calState.posts.find(p => p.id === id).name += ' updated';
+        _calRenderBody({ preserveScroll: true });
+        return !el.isConnected;
+      }), 'a changed title replaces the card under the menu');
+      assert.equal(await opener.getAttribute('aria-expanded'), 'true', 'the new trigger still owns the open menu');
+      await press('Escape');
+      assert(await opener.evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'false'),
+        'the new trigger takes focus and announces the closed menu');
     }
+
+    await trigger.first().press('Enter');
+    await menu.waitFor();
+    await trigger.first().evaluate(el => {
+      const id = el.closest('.cal-card').dataset.pid;
+      calState.posts.find(p => p.id === id).caption_status = 'In Progress';
+      _calRenderBody({ preserveScroll: true });
+    });
+    assert.equal(await menu.count(), 0, 'a changed status cannot leave the old selection open');
+    assert(await trigger.first().evaluate(el => el.classList.contains('cal-fld-status-in-progress')));
 
     const edge = trigger.nth(4);
     await edge.evaluate(el => { document.getElementById('calStrip').scrollLeft += el.getBoundingClientRect().left - innerWidth + 123; });

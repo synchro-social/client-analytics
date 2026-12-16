@@ -1814,6 +1814,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return (open.length || focus) ? { open, focus } : null;
     }
     function _calRestoreLiveUi(body, snap) {
+        if (_calOpenStatusMenu?.restore) _calOpenStatusMenu.restore();
         if (!snap) return;
         snap.open.forEach(path => {
             const ta = _calFindScroller(path, body);

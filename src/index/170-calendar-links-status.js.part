@@ -1,6 +1,6 @@
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
-import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { showConfirm, showNotify } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import {
@@ -296,10 +296,24 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!value) return;
         // The pill says its menu is open: assistive tech hears it, and the shared tooltip (345) shows nothing over it.
         try { if (value.triggerEl && value.triggerEl.setAttribute) value.triggerEl.setAttribute('aria-expanded', 'true'); } catch (e) {}
+        const locate = svLayerLocate(value.triggerEl);
+        if (value.triggerEl?.matches?.('.cal-fld-substatus-trigger, .cal-fld-setall')) {
+            const client = calState.client;
+            value.restore = () => {
+                if (value.triggerEl.isConnected) return;
+                // The locator checks the card, the button and its status class.
+                // Never leave a menu showing a selection that has changed.
+                const next = client === calState.client && locate && locate();
+                if (!next || next.disabled) { _calCloseStatusMenu(); return; }
+                value.triggerEl = next;
+                next.setAttribute('aria-expanded', 'true');
+            };
+        }
         svLayerOpen({
             key: 'cal-status',
             region: () => (_calOpenStatusMenu ? _calOpenStatusMenu.el : null),
             opener: value.triggerEl,
+            locate,
             isOpen: () => !!_calOpenStatusMenu,
             close: () => _calCloseStatusMenu(),
         });

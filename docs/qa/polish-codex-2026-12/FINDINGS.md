@@ -26,6 +26,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Open a date, receive a title change on that card, then select a different day. | The new day saved but the card still showed its old day. Picking again used that old value. | Keep the picker and its input attached to the same visible card. | High | Fixed. After replacement, the picker checks the new field, updates the day on the card and still saves each date once. |
 | Calendar | Open Organize and choose Custom on desktop. | An invisible native month control took focus. | Pick the month in the app with the keyboard or pointer. | Medium | Reproduced in Chromium. |
 | Calendar | Open Organize, Status or More by keyboard and try the arrow keys and Home or End. | Focus stayed on the trigger. | Navigate and choose within each open menu. | Medium | Reproduced with all three menus. |
+| Calendar | Leave a card status list open while a title or status changes. | A title update disconnected the button from the menu. A different status left the old one selected in the list. | Keep the controls together when the title changes and close stale choices. | High | Fixed. Escape returns to the replacement button and the open menu closes when its status has changed. |
 
 ## Timing notes
 
