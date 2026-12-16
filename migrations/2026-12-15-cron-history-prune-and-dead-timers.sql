@@ -1,4 +1,4 @@
--- STATE: APPLIED 2026-12-16 UTC by hand (robot clean-up review, OPEN_REPAIRS 801).
+-- STATE: BUILT, NOT APPLIED (robot clean-up review, OPEN_REPAIRS 803). Apply by hand in the Supabase SQL editor.
 --
 -- Two small repairs to Supabase's own timer (pg_cron), found by the review of the 15 Dec robot clean-up.
 --
