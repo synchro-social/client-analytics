@@ -1109,6 +1109,12 @@
             html:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-strip {
                 --cal-strip-bleed: 48px;
                 margin-inline: calc(-1 * var(--cal-strip-bleed)); padding-left: var(--cal-strip-bleed); scroll-padding-left: var(--cal-strip-bleed); }
+            /* A desktop card has a fixed width. Let the browser skip the
+               inside of distant cards until they approach the window. Keep
+               their normal width, order, search and keyboard targets. The
+               fallback height must not retain the previous zoom's height. */
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card {
+                content-visibility: auto; contain-intrinsic-block-size: 1px; }
             /* Smallest card size: tighter side padding and gaps, same rows. */
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-organizer-strip { gap: 10px; }
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) :is(.cal-card-body, .cal-sk-body) { padding-left: 11px; padding-right: 11px; }

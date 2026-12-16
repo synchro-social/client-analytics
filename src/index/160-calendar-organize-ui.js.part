@@ -1041,7 +1041,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         _calSheetFitWire();
         // The collapsed caption height follows the size (020 --cal-cap-rows), so size the captions again.
-        if (view && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), false, true);
+        if (view && calState.view === 'organizer' && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), true, true);
         _calSheetFitLayout();
     }
 

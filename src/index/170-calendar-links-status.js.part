@@ -1200,7 +1200,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const active = focusAware ? document.activeElement : null;
         const own = t => { if (t === active) return true; const w = t.closest('.cal-cap-wrap'); return !!(w && w.classList.contains('expanded')); };
         const open = all.filter(own);
-        const boxes = all.filter(t => !own(t) && t.getClientRects().length);
+        // Reading rects through content-visibility forces a layout even for
+        // cards many screens away. ResizeObserver measures their captions as
+        // soon as the browser brings them into the render area.
+        const boxes = all.filter(t => {
+            if (own(t)) return false;
+            if (!t.checkVisibility || !_calCapRO || !t.classList.contains('cal-fld-cap')) return t.getClientRects().length;
+            if (t.checkVisibility({ contentVisibilityAuto: true })) return true;
+            t._capLastW = null;
+            return false;
+        });
         boxes.forEach(t => { t.style.height = 'auto'; });
         const sizes = boxes.map(t => ({ full: t.scrollHeight + 2, collapsedH: _calCapCollapsedH(t), width: t.clientWidth }));
         boxes.forEach((t, i) => {

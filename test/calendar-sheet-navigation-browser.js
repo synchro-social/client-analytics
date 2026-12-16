@@ -4,14 +4,16 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { openSheet } = require('../qa/calendar-scroll-perf/measure.js');
+const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
 
 (async () => {
   const server = await serveStatic();
   const browser = await chromium.launch();
   try {
+    const fixture = cards(36);
+    fixture.at(-1).caption = 'A longer caption that needs to open fully. '.repeat(44);
     const { page, errors } = await openSheet(browser, 'http://127.0.0.1:' + server.address().port, 36, {
-      width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } },
+      width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } }, cards: fixture,
     });
     const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const trigger = page.locator('#calStrip .cal-comp-caption .cal-fld-substatus-trigger');
@@ -50,6 +52,29 @@ const { openSheet } = require('../qa/calendar-scroll-perf/measure.js');
     await page.locator('#calZoomOut').click();
     assert.equal(await scroll(), 0, 'the first card stays on the left edge');
     await page.locator('#calZoomIn').click();
+
+    // The browser can skip the insides of distant cards, even during a
+    // resize. The last card must be ready to read and edit on arrival.
+    const last = page.locator('#calStrip .cal-card').last();
+    const caption = last.locator('textarea.cal-fld-cap').first();
+    const jump = side => page.locator('#calStrip').evaluate((strip, end) => { strip.scrollLeft = end ? strip.scrollWidth : 0; }, side);
+    for (const id of ['Out', 'Out', 'In', 'In']) {
+      await page.locator('#calZoom' + id).click();
+      await settle();
+      await jump(true);
+      await last.locator('.cal-cap-toggle:visible').first().waitFor({ timeout: 3000 });
+      await settle();
+      const m = await caption.evaluate(el => ({
+        height: el.offsetHeight, expected: _calCapCollapsedH(el), width: el.clientWidth, last: el._capLastW,
+        clamped: el.closest('.cal-cap-wrap').classList.contains('is-clamped'),
+      }));
+      assert(m.clamped && m.height > 0 && m.height === m.expected && m.last === m.width, 'caption at the far end is sized before editing');
+      await caption.focus();
+      assert(await caption.evaluate(el => el.clientHeight < el.scrollHeight && getComputedStyle(el).overflowY === 'auto'), 'long caption opens for reading');
+      await caption.blur();
+      await jump(false);
+      await settle();
+    }
 
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
       await opener.focus();
