@@ -2024,6 +2024,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 
     // The posts on the strip, in the order the old page lists them.
     function _rsCalPosts() {
+        // During one staff draw the strip, badge and decision buttons ask
+        // about the same posts. Selecting a different current post can
+        // change which of them stay on the strip.
+        const draw = R.mode === 'smm' && R.smmDraw;
+        if (!draw) return _rsCollectCalPosts();
+        // The first selection comes from the list itself.
+        if (!draw.list || (draw.current && draw.current !== R.S.curId)) draw.list = _rsCollectCalPosts();
+        draw.current = R.S.curId;
+        return draw.list;
+    }
+    function _rsCollectCalPosts() {
         const mode = R.mode, S = R.S;
         const list = (calState.posts || []).filter(p => {
             if (!p || !p.id) return false;
@@ -2236,13 +2247,17 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const fix = t => t.replace(/(^|[,{}]\s*)html\s+(?=\.fv-)/g, '$1').replace(/html\[data-theme="dark"\]\s+/g, ':host([data-theme="dark"]) ');
         const walk = (rules) => {
             for (const r of rules) {
-                const t = r.cssText || '';
-                if (r.type === 1) { if (/\.fv-/.test(r.selectorText || '') && !/cal-notes|cal-comments|cal-cm-|cal-review|cal-card|kcard/.test(r.selectorText || '')) out.push(fix(t)); }
-                else if (r.type === 7) { if (/^fv/i.test(r.name || '')) out.push(t); }
-                else if (r.cssRules && /\.fv-/.test(t)) {
+                // Converting thousands of unrelated page rules to text
+                // blocks the first click on Review. Check selectors first.
+                if (r.type === 1) { if (/\.fv-/.test(r.selectorText || '') && !/cal-notes|cal-comments|cal-cm-|cal-review|cal-card|kcard/.test(r.selectorText || '')) out.push(fix(r.cssText)); }
+                else if (r.type === 7) { if (/^fv/i.test(r.name || '')) out.push(r.cssText); }
+                else if (r.cssRules) {
                     const inner = [];
                     for (const x of r.cssRules) if (x.type === 1 && /\.fv-/.test(x.selectorText || '') && !/cal-notes|cal-comments|cal-cm-/.test(x.selectorText || '')) inner.push(fix(x.cssText));
-                    if (inner.length) out.push(t.slice(0, t.indexOf('{') + 1) + inner.join('') + '}');
+                    if (inner.length) {
+                        const t = r.cssText;
+                        out.push(t.slice(0, t.indexOf('{') + 1) + inner.join('') + '}');
+                    }
                 }
             }
         };
@@ -2525,6 +2540,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsRender(opts) {
         if (!R.root || !R.S) return;
+        if (R.mode !== 'smm') return _rsRenderStage(opts);
+        // Synchronous only. A second draw, even in this same frame,
+        // reads the latest posts, versions and conversations again.
+        const previous = R.smmDraw;
+        R.smmDraw = {};
+        try { return _rsRenderStage(opts); }
+        finally { R.smmDraw = previous; }
+    }
+    function _rsRenderStage(opts) {
         _rsReportIssuesSoon();
         if (R.skel) { _rsHeader(); _rsSkeleton(); return; }   // the client page's Review while its cards load
         _rsSkeletonOff();

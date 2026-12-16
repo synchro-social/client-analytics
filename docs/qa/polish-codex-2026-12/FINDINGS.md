@@ -15,7 +15,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Improved. The desktop Sheet checks the order, filters and next card marker before reusing unchanged cards. A separate update still refreshes all data. |
 | Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
 | Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
-| Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Reproduced |
+| Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Fixed. Fresh data on the next draw and no extra reads of other styles. |
 
 ## Timing notes
 
@@ -38,6 +38,8 @@ The original status pick, the distant card change alone, and the targeted repain
 | Frozen before the held save reply | 260 → 170 → 74 | 1857 → 1329 → 594 |
 | Browser work through the save request | 466 → 367 → 254 | 2378 → 2018 → 1037 |
 | Frozen after the save reply | 0 → 0 → 0 | 0 → 0 → 0 |
+
+With a note on every post and every third video waiting for review, opening staff Review fell from 264 to 192 ms, or 1088 to 704 ms at 4×. Reopening it in the same tab fell from 88 to 64 ms and 408 to 208 ms. Clicking another post took 48 ms both times at normal speed, 96 and 104 ms at 4×.
 
 ## Where to repeat the checks
 

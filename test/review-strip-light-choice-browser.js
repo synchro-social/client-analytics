@@ -51,6 +51,52 @@ const N = 60;
     expect(r.sorted, 'in date order');
     expect(r.threads === r.strip, `a conversation is built only for the cards on the strip (${r.threads} built for ${r.strip} cards)`);
     expect(r.hasThread, 'and each card on the strip carries its conversation');
+    const once = await page.evaluate(() => {
+      const draw = window._rsThread;
+      let count = 0;
+      window._rsThread = function () { count++; return draw.apply(this, arguments); };
+      try {
+        R.S.curId = null;
+        _rsRender({ force: true });
+        const first = count;
+        const current = calState.posts.find(p => p.id === R.S.curId);
+        current.name = 'Changed while reviewing';
+        count = 0;
+        _rsRender({ force: true });
+        return { first, second: count, title: R.root.querySelector('.chipp.cur .cn')?.textContent };
+      } finally { window._rsThread = draw; }
+    });
+    expect(once.first === r.strip && once.second === r.strip,
+      'one conversation per card on each draw (' + once.first + ', ' + once.second + ' for ' + r.strip + ')');
+    expect(once.title === 'Changed while reviewing', 'the next draw reads fresh data');
+
+    const style = await page.evaluate(() => {
+      const el = document.createElement('style');
+      el.textContent = [
+        '.unrelated { color: red }',
+        '.cal-notes .fv-private { color: red }',
+        'html .fv-player-sample { color: green }',
+        '@media (max-width: 999px) { html[data-theme="dark"] .fv-small { color: blue } .other { color: red } }',
+        '@keyframes fvExample { from { opacity: 0 } to { opacity: 1 } }',
+      ].join('\n');
+      document.head.append(el);
+      try {
+        const rule = el.sheet.cssRules[0], original = rule.cssText;
+        let read = 0;
+        Object.defineProperty(rule, 'cssText', { get() { read++; return original; } });
+        const text = _rsPlayerCss();
+        return {
+          read, used: R.root.getElementById('rsFvCss').textContent.includes('.fv-'),
+          player: text.includes('.fv-player-sample') && !text.includes('html .fv-player-sample'),
+          small: text.includes('@media (max-width: 999px)') && text.includes(':host([data-theme="dark"]) .fv-small'),
+          motion: text.includes('@keyframes fvExample'),
+          unrelated: /fv-private|\.unrelated|\.other \{/.test(text),
+        };
+      } finally { el.remove(); }
+    });
+    expect(style.used && style.player && style.small && style.motion && !style.unrelated,
+      'the player still gets its own page rules, small screen and dark variants, and animations');
+    expect(!style.read, 'unrelated rules are skipped before reading their full text');
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
