@@ -321,6 +321,34 @@ async function wheelCases(engineName, browser, origin) {
     await page.waitForSelector('#calView .cal-organize .dropdown-menu.open', { timeout: 5000 }).catch(() => {});
     const menu = await page.evaluate(wheelAt, ['#calView .cal-organize .dropdown-menu.open .dropdown-item, #calView .cal-organize .dropdown-menu.open', { deltaY: 100 }]);
     expect(!menu.prevented && menu.moved === 0, `${L}: never inside an open menu`);
+    // A sideways move over the same open menu still slides the cards (owner, 2026-12-16).
+    const menuSide = await page.evaluate(wheelAt, ['#calView .cal-organize .dropdown-menu.open .dropdown-item, #calView .cal-organize .dropdown-menu.open', { deltaX: 100 }]);
+    expect(menuSide.prevented && menuSide.moved >= 90, `${L}: a sideways wheel over an open menu still slides the cards`);
+    // The Trial and status menus are appended to <body>, outside the page area: a sideways wheel over them slides the cards too.
+    const bodyMenu = await page.evaluate(() => { const m = document.createElement('div'); m.className = 'cal-fld-status-menu trl-add-pop'; m.setAttribute('role', 'menu'); m.style.cssText = 'position:fixed;left:40px;top:40px;width:120px;height:60px'; m.id = 'bodyMenuUnderTest'; document.body.appendChild(m); return true; });
+    const bodySide = await page.evaluate(wheelAt, ['#bodyMenuUnderTest', { deltaX: 100 }]);
+    expect(bodySide.prevented && bodySide.moved >= 90, `${L}: a sideways wheel over a menu outside the page area slides the cards`);
+    const bodyUp = await page.evaluate(wheelAt, ['#bodyMenuUnderTest', { deltaY: 100 }]);
+    expect(!bodyUp.prevented && bodyUp.moved === 0, `${L}: an up and down wheel over that menu stays with the menu`);
+    await page.evaluate(() => document.getElementById('bodyMenuUnderTest').remove());
+    // A real mouse resting on any button in a card (with its hover tip showing) must not stop a sideways wheel.
+    await page.evaluate(() => { const c = document.querySelector('#calStrip .cal-card'); const b = document.createElement('button'); b.type = 'button'; b.id = 'trialBtnUnderTest'; b.className = 'trl-menu-btn'; b.setAttribute('aria-label', 'Trial menu'); b.title = 'Trial menu (trial reels: off)'; b.textContent = 'T'; c.querySelector('.cal-card-body').prepend(b); });
+    const btnBtns = await page.evaluate(() => [...new Set([...document.querySelectorAll('#calStrip .cal-card button, #calStrip .cal-card [onclick]')].filter(e => e.getClientRects().length).map(e => e.tagName + '.' + String(e.className).split(' ')[0]))]);
+    for (const sel of ['#trialBtnUnderTest', ...btnBtns.map(k => '#calStrip .cal-card ' + k.replace(/\.$/, '')).slice(0, 12)]) {
+      const box = await page.evaluate(q => { const e = [...document.querySelectorAll(q)].find(x => x.getClientRects().length); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
+      if (!box) continue;
+      await page.mouse.move(box.x, box.y);
+      await page.waitForTimeout(450);
+      const before = await stripLeft(page);
+      await page.mouse.wheel(120, 0);
+      await page.waitForTimeout(200);
+      expect((await stripLeft(page)) - before >= 100, `${L}: a sideways wheel with the pointer resting on ${sel} still slides the cards`);
+      const before2 = await stripLeft(page);
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(200);
+      expect((await stripLeft(page)) - before2 >= 100, `${L}: a plain up and down wheel (a mouse wheel) with the pointer resting on ${sel} slides the cards too`);
+    }
+    await page.evaluate(() => document.getElementById('trialBtnUnderTest').remove());
     await page.keyboard.press('Escape');
     // A caption that can scroll takes the wheel until its end, then the Sheet moves.
     await page.evaluate(() => {

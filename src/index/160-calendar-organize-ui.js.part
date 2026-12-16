@@ -1157,12 +1157,24 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const view = document.getElementById('calView');
         const main = document.getElementById('mainWrap');
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-        if (!view || !main || !t || !main.contains(t)) return;
+        if (!view || !main || !t) return;
+        // Menus and popups are appended to <body>, outside #mainWrap (the Trial and status menus): they still count as the page.
+        // A real menu or popup (its container, never a button that merely has "menu" in its name, and never a hover tip).
+        const menuSel = '[role="menu"], [role="listbox"], .dropdown-menu, .trl-mm, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)';
+        let menuEl = t.closest(menuSel);
+        while (menuEl && (menuEl.tagName === 'BUTTON' || menuEl.matches('[role="tooltip"], .global-tip, .trl-hover'))) menuEl = menuEl.parentElement && menuEl.parentElement.closest(menuSel);
+        const menuLike = !!menuEl;
+        const tipLike = !!t.closest('[role="tooltip"], .global-tip, .trl-hover');
+        if (!main.contains(t) && !menuLike && !tipLike) return;
         // A field the pointer merely rests on must not swallow the wheel (the Sheet sat still for a second or two while
         // one passed under the pointer); only the field being typed in keeps it.
         const fld = t.closest('input, select');
         if (fld && fld === document.activeElement) return;
-        if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), .cal-preview-overlay, .cal-prompt-overlay')) return;
+        // Real dialogs and the one being typed in keep every wheel. Menus and popovers (the Trial menu, the status menu, a
+        // picker) keep only the UP AND DOWN wheel, because they may scroll that way themselves; a sideways move over them
+        // still slides the cards (owner, 2026-12-16: "scrolling left or right must always work"), unless the menu itself
+        // can still scroll sideways (checked below).
+        if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [aria-modal="true"], .cal-preview-overlay, .cal-prompt-overlay')) return;
         const strip = view.querySelector('#calStrip');
         if (!strip) return;
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1;
@@ -1170,6 +1182,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (e.shiftKey && !dx) { dx = dy; dy = 0; }   // Shift+wheel where the browser reports it as up and down
         if (!dx && !dy) return;
         const sideways = Math.abs(dx) > Math.abs(dy);
+        if (menuLike && !sideways) return;
         if (_calFitInnerRoom(t, main, strip, sideways ? dx : dy, sideways)) return;
         if (sideways) {
             if (_calFitMoveStrip(strip, dx)) e.preventDefault();
