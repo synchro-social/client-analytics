@@ -104,8 +104,9 @@ async function staffLanes(view) {
     const send = async (text, how = 'click') => {
       await page.fill('#calCommentComposer', text);
       const t0 = Date.now();
-      if (how === 'double') await page.evaluate(() => { const b = document.querySelector('#calCommentsModal .cal-cm-send'); b.click(); b.click(); });
-      else await page.click('#calCommentsModal .cal-cm-send');
+      // Since 2026-12-16 the staff main button is Request change; a plain note is "Comment" in the arrow menu.
+      if (how === 'double') await page.evaluate(() => { const b = document.querySelector('#calCommentsModal .cal-cm-send-menu button'); b.click(); b.click(); });
+      else await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
       return t0;
     };
     await open();
@@ -188,7 +189,7 @@ async function staffLanes(view) {
     await page.fill('#calCommentComposer', 'Outbox caption note L');
     const overL = await page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return o && o.classList.contains('active') ? o.innerText.replace(/\s+/g, ' ').trim() : ''; });
     check(!overL, tag('L: no notice is open over Send before the caption note is sent (' + overL + ')'));
-    await page.click('#calCommentsModal .cal-cm-send');
+    await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
     check(await until(async () => (await rowState(page, 'Outbox caption note L')).some(r => r.failed && r.retry), 15000), tag('L: a refused caption note says "Not sent"'));
     await page.evaluate(() => closeCalComments());
     await page.evaluate(() => openCalComments('p_t1'));

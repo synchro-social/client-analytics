@@ -9762,6 +9762,10 @@ html.sv-unread2 .cal-cm-composer textarea { border-radius: 10px !important; }
 html.sv-unread2 .cal-cm-send { background: var(--svu-send) !important; color: var(--svu-send-on) !important; border-radius: 6px !important; }
 html.sv-unread2 .cal-cm-send:disabled { background: var(--svu-staff-soft) !important; color: var(--text-muted) !important; }
 html.sv-unread2 .cal-cm-send-more { border-radius: 6px !important; }
+/* Request change is the default send for staff (owner, 2026-12-16): same orange as the Tweaks Needed status. */
+.cal-cm-send.is-tweak:not(:disabled), html.sv-unread2 .cal-cm-send.is-tweak:not(:disabled) { background: var(--cal-status-tweaks-needed-bg) !important; color: var(--cal-status-tweaks-needed-fg) !important; }
+/* The arrow holds a plain Comment, so it takes no colour: the page's own surface. */
+.cal-cm-send-more.is-tweak:not(:disabled), html.sv-unread2 .cal-cm-send-more.is-tweak:not(:disabled) { background: var(--field-bg-hover, var(--bg)) !important; color: var(--text-primary) !important; border: 1px solid var(--border) !important; border-left: 0 !important; }
 
 /* ---- Messages, Slack-like ---- */
 html.sv-unread2 #msgPage .msg-filters { display: flex; gap: 4px; background: transparent; border: 0; padding: 8px 10px; margin: 0; box-shadow: none; }

@@ -1890,8 +1890,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             btn.title = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
             btn.setAttribute('aria-label', btn.title);
         }
+        const send = box.querySelector('.cal-cm-send');
+        if (send) {
+            send.classList.toggle('is-tweak', !toClient);
+            if (!send.hasAttribute('data-send-pending')) send.title = (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        }
         const more = box.querySelector('.cal-cm-send-more');
         if (more) {
+            more.classList.toggle('is-tweak', !toClient);
             more.disabled = toClient;
             more.title = toClient ? 'Change requests are team only' : 'More send options';
         }
@@ -1935,6 +1941,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 close: () => _calCloseSendMenu(),
             });
         } else svLayerRelease('cal-sendmenu');
+    }
+    /* The main Send button (and Enter). For staff starting a team-only note
+       it is "Request change" (orange); "Comment" sits behind the arrow
+       (owner, 2026-12-16). A reply, an edit, a note to the client or the
+       client's own box sends a plain note as before. */
+    function _calComposerPrimarySend() {
+        const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
+        if (box && !_calReplyTarget && !_calEditTarget && _calComposeAudience !== 'client') {
+            const send = box.querySelector('.cal-cm-send');
+            if (send && (send.disabled || send.hasAttribute('data-send-pending'))) return;
+            return _calSubmitComposerAsTweak();
+        }
+        return _calSubmitComposer();
     }
     /* "Request change" from the split Send button. Reuses the review panel's
        request lane as is (status to Tweaks Needed, editor told, round number,
@@ -3507,9 +3526,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 ${audienceIcon || `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
                 <div class="cal-cm-composer-actions${staffRoot ? ' is-split' : ''}">
-                    <button class="cal-cm-send" type="button" onclick="_calSubmitComposer()" title="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : 'Send') + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
-                    ${staffRoot ? `<button class="cal-cm-send-more" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" title="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
-                    <div class="cal-cm-send-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_calSubmitComposerAsTweak()"><strong>Request change</strong><span>Moves this part to Tweaks Needed. Team only.</span></button></div>` : ''}
+                    <button class="cal-cm-send${staffRoot && !toClient ? ' is-tweak' : ''}" type="button" onclick="_calComposerPrimarySend()" title="${sendPending ? 'You can send once the notes finish loading' : (isEdit ? 'Save edit' : (staffRoot && !toClient ? 'Request change' : 'Send')) + ' (Enter)'}" ${sendPending ? 'data-send-pending="1" ' : ''}${draft.trim() && !sendPending ? '' : 'disabled'}>${sendIco}</button>
+                    ${staffRoot ? `<button class="cal-cm-send-more${toClient ? '' : ' is-tweak'}" type="button" onclick="_calToggleSendMenu(event)" aria-haspopup="menu" aria-expanded="false" title="${toClient ? 'Change requests are team only' : 'More send options'}"${toClient || sendPending || !draft.trim() ? ' disabled' : ''}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg></button>
+                    <div class="cal-cm-send-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_calCloseSendMenu();_calSubmitComposer()"><strong>Comment</strong><span>Adds a note. The status stays the same.</span></button></div>` : ''}
                 </div>
             </div>
             ${staffRoot ? `<div class="cal-cm-quiet" data-cm-quiet>${_calEsc(_calComposeQuietLine())}</div>` : ''}
@@ -3562,7 +3581,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 _calEnterWhenReady = _calOpenCommentsPid || '';
                 return;
             }
-            _calSubmitComposer();
+            _calComposerPrimarySend();
         } else if (e.key === 'Escape' && (_calReplyTarget || _calEditTarget)) {
             e.preventDefault();
             if (_calEditTarget) _calBeginCommentEdit(null);
@@ -4513,13 +4532,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _calBeginCommentEdit, _calBeginReply, _calDeleteComment, _calDismissResolveDest, _calNoteDraftDiscard,
-        _calOnComposerInput, _calOnComposerKey, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput,
-        _calReviewOpenInSheet, _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp,
-        _calSetComposeIsTweak, _calSubmitComposer, _calSubmitComposerAsTweak, _calToggleCommentDone,
-        _calToggleComposeAudience, _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse,
-        _noteOutboxDiscard, _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview,
-        editInOrganizerFromPreview, openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
+        _calBeginCommentEdit, _calBeginReply, _calCloseSendMenu, _calComposerPrimarySend, _calDeleteComment,
+        _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput, _calOnComposerKey,
+        _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
+        _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp, _calSetComposeIsTweak,
+        _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
+        _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,
+        _noteOutboxRetryRequest, closeCalComments, closeCalPreview, editInOrganizerFromPreview,
+        openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
   openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
