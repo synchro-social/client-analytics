@@ -47,6 +47,7 @@ same morning (`docs/ops/HOW_WE_SHIP.md`). The morning walk runs on weekdays at 1
 
 ## What this replaced
 
-The watchdog (`monitoring-watchdog-tick`, every 15 minutes) paged the owner when a lane went quiet. After the
-robot clean-up it watched two things, itself and the status compare, and its pages were not acted on. The
-line above carries the same facts to the one reader who acts on them.
+The watchdog (the Edge Function monitoring-watchdog-tick, called by a database timer every 15 minutes) paged the
+owner when a robot went quiet. After the robot clean-up it watched two things, itself and the status compare,
+and its pages were not acted on. It was deleted on 2026-12-16 (OPEN_REPAIRS 811); the line above carries the
+same facts to the one reader who acts on them.

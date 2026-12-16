@@ -67,9 +67,8 @@ const SUPA_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
  *
  * That null is correct, not an oversight: FRESHNESS IS THE WRONG QUESTION for a
  * native source. It cannot go stale the way a mirror can, because it IS the
- * data. So at handover this lane is RETIRED — `retired: {at, reason}` in
- * scripts/monitoring-watchdog.js plus unscheduling its workflow, in one commit,
- * with test/monitoring-watchdog.js enforcing the pairing in both directions.
+ * data. So at handover this lane was RETIRED and its workflow unscheduled (the
+ * watchdog registry that recorded it was deleted on 2026-12-16, OPEN_REPAIRS 811).
  *
  * The variables below stay configurable only so a DIFFERENT mirror, if one is
  * ever introduced, can be watched without a code change.

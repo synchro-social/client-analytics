@@ -60,9 +60,12 @@ const P3 = 'migrations/2026-12-14-robots-on-supabase-3-function-timers.sql';
   ok(p1.includes('s.slot_status is not distinct from m.target'), 'agreement is an exact comparison against the raw column, like the trigger\'s own guard');
   ok(/'ok', v_ok/.test(p1) && /exception when others then[\s\S]{0,200}v_ok := false/.test(p1),
     'the timer writes ok=false when the check fails or cannot run, like the old always() heartbeat step');
-  const lane = (await mod('supabase/functions/_shared/monitoring-watchdog-core.mjs')).LANES.find(l => l.key === 'card_calendar_drift');
-  ok(lane && !lane.retired && lane.timer_hosts.includes('robot-card-calendar-drift') && p1.includes(`'max_age_minutes', ${lane.max_age_minutes}`),
-    'the heartbeat carries the dead-man\'s-switch lane\'s own max age, so a stopped timer still pages');
+  // The watchdog that paged on a stale beat was deleted on 2026-12-16 (OPEN_REPAIRS 811). The beat itself stays:
+  // the supervisor's morning read (scripts/morning-health.sql) reports a compare that has not run for 3 hours.
+  ok(p1.includes("'lane', 'card_calendar_drift'") && p1.includes("'max_age_minutes', 240")
+    && read('scripts/morning-health.sql').includes("payload->>'lane' = 'card_calendar_drift'")
+    && read('scripts/morning-health.sql').includes("drift_at < now() - interval '3 hours'"),
+    'the hourly compare still writes its beat, and the morning health read says so when the beat is missing or old');
   ok(/revoke all on table public\.robot_state from public, anon, authenticated;/.test(p1) && /alter table public\.robot_state enable row level security/.test(p1),
     'robot_state is closed to every browser role (all roles named) and row-level security is on');
   ok(/revoke all on function public\.card_calendar_drift_report_v1\(int\) from public, anon, authenticated, service_role;/.test(p1)

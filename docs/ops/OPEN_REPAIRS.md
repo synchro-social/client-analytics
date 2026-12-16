@@ -38103,3 +38103,35 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 **Measured on the live database when written (16 Dec 02:40 UTC).** The line read: 1 card disagrees with its work item; no stuck notifications today; no timer failed; 3 timer calls got an error answer; n8n usage not checked yet. The three error answers were the old hourly call to the suspended GitHub account, last at 22:27 UTC on 15 Dec, before its timer was replaced. The usage robot had not run yet since its timer was created (it runs at 13:17 UTC).
 
 **Not done here.** Removing the watchdog itself (its timer, its Edge Function and their tests) is the next change; the timer removal is a live step.
+
+## 811. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] The watchdog is deleted: its Edge Function, its lane registry, its tests and its 15-minute timer
+
+**Why.** Entry 803's review measured that the watchdog latched for two days in November and nobody acted, and that after the clean-up it watched two things: itself and the hourly card and work item compare. The owner approved (15 Dec, round 2 plan) replacing its pages with one line the supervisor reads each morning; entry 810 built that line and it reads the same beat.
+
+**What changed.**
+1. Deleted: the Edge Function `monitoring-watchdog-tick`, its two shared modules (`monitoring-watchdog-core.mjs`, `monitoring-watchdog-tick.mjs`), the by-hand script `scripts/monitoring-watchdog.js`, and five tests that only held the lane registry in place (`monitoring-watchdog.js`, `monitoring-watchdog-tick.js`, `monitoring-confirmed-failure.js`, `monitoring-lane-coverage.js`, `monitoring-lane-failing.js`).
+2. `migrations/2026-12-16-monitoring-watchdog-timer-removed.sql` removes the timer. Applied on the live database on 2026-12-16 at 02:41 UTC, after entry 810 merged; read back: no timer of that name, 25 timers left, all active. The file carries its own "applied when" line.
+3. The function left the by-hand deploy list (`deploy-single-function.yml`), the deploy manifest (86 functions) and the type-check baseline.
+4. Five tests that asserted a lane was registered now assert what is still true: `test/robots-on-supabase.js` checks that the hourly compare still writes its beat and that `scripts/morning-health.sql` reads it with the three-hour rule; `native-intake-completion-health.js`, `outbox-debt-census.js`, `workload-source-freshness.js` and `monitoring-alert-relay.js` drop the registry assertions only.
+5. Docs: REPO_MAP, ATLAS, `EF_AUTO_DEPLOY.md`, `MORNING_HEALTH.md`, and a dated note at the top of `MONITORING.md`, which is now mostly history.
+
+**What stays.** The hourly compare (`robot-card-calendar-drift`) and the n8n usage robot (`robot-n8n-quota`) keep their timers. The Vault secret `monitoring_watchdog_key` stays, because the usage robot's timer signs its call with it. The alert relay script and its shared module stay; the deploy lane's notice pages through them.
+
+**What is lost.** Nothing pages within 15 minutes when the hourly compare stops. The supervisor sees it at the next morning read (a beat older than three hours). That is the owner's choice: a page nobody acts on was worth less than a line somebody reads.
+
+**Left behind on purpose.** The deployed copy of the function stays in Supabase until someone deletes it there; it answers only a call signed with the key, and nothing calls it once the timer is gone. Undo: restore the function from git history, deploy it, and re-run `migrations/2026-10-09-monitoring-watchdog-tick-schedule.sql`.
+
+## 812. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] Sweep of scripts nothing runs: four deleted, the rest measured and left on purpose
+
+**Measured.** Of 273 entries in `scripts/`, 106 are reached from a workflow, a package script, an Edge Function, the page source or another reached script. The other 167 are reached only by their own tests or by nothing: one-off repairs, proofs and rehearsals from the Linear exit and the Section 4 work. 47 of them were run by a workflow before the December clean-up and by none now.
+
+**Deleted (4 scripts, 3 tests).** Each had no user left except its own test:
+1. `scripts/b4-pager-incremental-refresh.js` and `scripts/b4-pager-outbound.js` with their tests. By hand they added Linear watcher steps to the live n8n pager, pointing at workflows that no longer exist. A tool that edits a live n8n workflow toward a dead target is worth removing.
+2. `scripts/ef-deploy-public-reason.js`: only the sealed Section 4 lane called it (deleted in entry 807).
+3. `scripts/f27-inbound-freshness.js` with its test: a post-deploy read of the Linear inbound mirror, which was switched off in September.
+
+`scripts/post-source-live-check.js` stays (a by-hand check of a live feature); its header no longer names a deleted workflow.
+
+**Left on purpose.** The other scripts stay. They are tied to each other and to tests that still pass (one backup library is named by 24 tests, one snapshot library by 8), and the rollback tool builds on the deploy lane's fingerprint script. Untangling that is days of work and removes nothing that runs, costs or pages. The rule is the one the owner set for the wording tests on 15 Dec: delete one only when it blocks a real change.
+
+**Still open, unchanged.** The time off lifecycle's published evidence is stale (entry 807); nothing runs that check, so nothing is red.

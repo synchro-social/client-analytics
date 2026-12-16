@@ -134,20 +134,10 @@ const assess = (over = {}) => assessSource({
 // ---------------------------------------------------------------------------
 {
   // The host workflow was deleted on 2026-12-14 (GitHub allows Actions only to build, test or deploy the
-  // code; this lane had been retired since 2026-09-26 and its cron was already commented out). The only
-  // legal state for a deleted host is a RETIRED lane that still names it, so nothing can quietly watch
-  // a workflow that does not exist (test/monitoring-watchdog.js asserts the same for every lane).
+  // code; this lane had been retired since 2026-09-26). The watchdog's lane registry, where the retirement
+  // was recorded, was deleted on 2026-12-16 (OPEN_REPAIRS 811).
   const hostPath = path.join(__dirname, '..', '.github', 'workflows', 'workload-source-freshness.yml');
-  const { LANES } = require('../scripts/monitoring-watchdog');
-  const lane = LANES.find(entry => entry.key === 'workload_source_freshness');
-  ok(Boolean(lane), 'the watcher is still a registered dead-man lane, so its retirement stays on record');
-  ok(lane && lane.retired && lane.retired.at && lane.retired.reason,
-    'the lane is retired, dated and with a reason: the watcher is no longer scheduled anywhere');
-  ok(!fs.existsSync(hostPath), 'the host workflow is deleted, which is only allowed for a retired lane');
-  ok(lane && !lane.retires_with,
-    'this lane outlives Linear: it is the one that reported the board freezing BECAUSE Linear died');
-  ok(lane && Array.isArray(lane.hosts) && lane.hosts.includes('workload-source-freshness.yml'),
-    'the lane still names its old host so the suite can check the registry against reality');
+  ok(!fs.existsSync(hostPath), 'the host workflow is deleted: the watcher is no longer scheduled anywhere');
   ok(fs.existsSync(path.join(__dirname, '..', 'scripts', 'workload-source-freshness.js')),
     'the watcher script stays as a frozen reference and for a manual look');
 }

@@ -1,7 +1,7 @@
 'use strict';
 /*
- * The live check for post-source (plan row F4, OPEN_REPAIRS 649), run by hand from
- * .github/workflows/post-source-live-check.yml. One call copies one test-client card's video from Frame.io into
+ * The live check for post-source (plan row F4, OPEN_REPAIRS 649), run by hand from a terminal (its workflow
+ * was deleted in the December 2026 robot clean-up). One call copies one test-client card's video from Frame.io into
  * Post for Me storage: storage only, no post is ever created (D6). It then opens the returned storage address once
  * (a one-byte range read) and prints only the measured numbers: which Frame file went, its size, shape and length,
  * how long the copy took, and whether the address answers. Never an address, a file name or a key: the repository

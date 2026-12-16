@@ -3,7 +3,6 @@ const assert=require('assert/strict'),fs=require('fs'),path=require('path');
 const canonical=require('../scripts/native-intake-reconcile/reconcile-lib');
 const completion=require('../scripts/native-intake-completion/completion-lib');
 const { limits }=require('../scripts/native-intake-completion/monitor');
-const { LANES }=require('../scripts/monitoring-watchdog');
 const good={manifests:2,requests_complete:1,requests_owed:1,owed:{children_native:0,children_provider:0,cards:1,identity_conflicts:0,missing_terminal_receipts:0},backlog_age_seconds:60,latest_outcomes:{'cards:unresolved':1},observed_at:new Date().toISOString()};
 async function run(){
   assert.equal(completion,canonical,'completion uses canonical reconciliation protocol');
@@ -29,7 +28,7 @@ async function run(){
   assert.match(lane,/native-intake-reconcile\/lane\.mjs/);
   assert.equal(fs.readdirSync(path.dirname(lanePath)).includes('load-writers.mjs'),false,
     'completion must reuse the canonical reconcile lane instead of carrying a second writer loader');
-  assert.ok(LANES.some(row=>row.key==='native_intake_completion')&&LANES.some(row=>row.key==='native_intake_completion_monitor'));
+  // The watchdog and its lane registry were deleted on 2026-12-16 (OPEN_REPAIRS 811); nothing registers these lanes any more.
   console.log('native intake completion health checks passed');
 }
 run().catch(error=>{console.error(error.stack||error);process.exit(1);});

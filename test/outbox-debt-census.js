@@ -195,14 +195,8 @@ const assess = (over = {}) => assessDebt({
   ok(!/outbox-debt-census|syncview-retirement-census/.test(timer),
     'the dispatch timer does not dispatch a retired census (a leftover dispatch would beat old heartbeats and hide nothing)');
 
-  const { LANES, activeLanes } = require('../scripts/monitoring-watchdog');
-  for (const key of ['outbox_debt_census', 'syncview_retirement_census']) {
-    const lane = LANES.find(entry => entry.key === key);
-    ok(Boolean(lane), key + ' stays in the registry: retirement is stated on every check, never silent');
-    ok(lane && lane.retired && lane.retired.at === '2026-09-29' && lane.retired.reason === 'dormant-census-retired-by-owner',
-      key + ' records when and why it was retired');
-    ok(!activeLanes().some(entry => entry.key === key), key + ' is no longer watched, so its silence cannot page');
-  }
+  // The watchdog and its lane registry, where both retirements were recorded, were deleted on 2026-12-16
+  // (OPEN_REPAIRS 811). The checks above still prove neither census has a workflow or a timer.
 }
 
 console.log(failures

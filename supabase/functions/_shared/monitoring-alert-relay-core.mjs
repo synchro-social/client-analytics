@@ -1,7 +1,7 @@
 // The pure half of the owner alert relay client: the payload contract, the
-// public-safety screen, and the POST. Shared by scripts/monitoring-alert-relay.js
-// (Node, every repository-hosted monitor) and the monitoring-watchdog-tick Edge
-// Function (Deno), so a page from either host has exactly the same shape.
+// public-safety screen, and the POST. Used by scripts/monitoring-alert-relay.js
+// (Node, every repository-hosted monitor). The monitoring-watchdog-tick Edge
+// Function that shared it was deleted on 2026-12-16 (OPEN_REPAIRS 811).
 // The relay contract itself -- why acceptance is 2xx, what the relay renders --
 // is explained at the top of scripts/monitoring-alert-relay.js.
 //
