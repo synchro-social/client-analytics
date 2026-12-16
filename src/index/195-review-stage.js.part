@@ -2537,6 +2537,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         R.pending = false;
+        // Kasper's tab: a full draw of the fresh list lets decisions through again (321 _kasperFreshDrawn).
+        if (R.mode === 'kasper' && R.kparts && R.kparts.fresh && typeof window._kasperFreshDrawn === 'function') window._kasperFreshDrawn();
         const m = _rsCur();
         _rsEmptyMemory(!m);
         _rsHeader();

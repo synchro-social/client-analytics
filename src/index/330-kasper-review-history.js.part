@@ -47,7 +47,7 @@ import {
 } from './305-core-kasper-shared.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
-  KASPER_HISTORY_KEY, _kasperFreshLanded, _kasperInvalidateInFlightLoad, _kasperIsReviewMounted, _kasperLoadGen,
+  KASPER_HISTORY_KEY, _kasperFreshDrawn, _kasperFreshLanded, _kasperInvalidateInFlightLoad, _kasperIsReviewMounted, _kasperLoadGen,
   _kasperOldListHold,
   _kasperPointerHeld, _kasperSetLoadGen, _kasperUpdateReplyCount
 } from './321-kasper-dashboard-replies.js';
@@ -906,7 +906,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (svRsKasperFast()) _kasperWarmFirstVideo(urgent.concat(waiting));
         // Trial reels (189): each client's versions are asked for now, with the queue, so a trial card's tiles draw with it.
         svTrialPrime(urgent.concat(waiting, tweaks).map(i => i && i.client));
-        if (svRsKasperPaint({ urgent, waiting, tweaks })) {
+        // fresh: drawn from the fresh read; the Review Session's first full draw of it releases held presses (321).
+        if (svRsKasperPaint({ urgent, waiting, tweaks, fresh: !_kasperState.oldList })) {
             if (_kasperState.lastLoaded && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
             // The notices above the page are drawn again on every refresh, and the freshness note fades in each time it is
             // written, which read as a flicker. The notices are written only when they changed; a new "Updated" time only
@@ -953,6 +954,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         body.innerHTML = _kasperRenderFreshnessNote() + _kasperRenderSaveAlerts() + _kasperRenderUnloadedNotice() + _kasperRenderStrandedNotice() + _kasperRenderUnlistedNotice() + _kasperRenderQueueErrorNotice() + _kasperRenderSampleNotice() + _kasperRenderUrgentSection(urgent) + waitingHtml + _kasperRenderTweaksSection(tweaks) + _kasperRenderHistorySection() + _kasperRenderSampleHistory();
         _kcardRestoreThumbs(body, _thumbs, 'data-kasper-pid');
         try { window.svKasperReady?.(); } catch (e) {}   // the old list is real content too (030)
+        if (!_kasperState.oldList) _kasperFreshDrawn();
     }
 
     /* Clients whose calendar could not be read on this load. Without this the

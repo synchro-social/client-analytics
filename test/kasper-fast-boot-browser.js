@@ -345,6 +345,9 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       const writes0 = t.state.writeAttempts;
       await inS(t.page, '[data-ok="video"]').first().click();
       await sleep(900);
+      // Not moved: he then types in the box while the fresh read lands, so the page keeps the old cards drawn.
+      const typing = !moved && await inS(t.page, '#ta').count() > 0;
+      if (typing) await inS(t.page, '#ta').first().focus();
       const told = await t.page.evaluate(() => /checking what changed/i.test(document.body.innerText));
       expect(t.state.writeAttempts === writes0, label + ': nothing is saved while the old list is on screen (' + (t.state.writeAttempts - writes0) + ' writes)');
       expect(told, label + ': he is told the tab is checking what changed');
@@ -353,6 +356,14 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       expect(t.state.writeAttempts === writes0, label + ': the press is not sent later either (' + (t.state.writeAttempts - writes0) + ' writes)');
       if (moved) expect(card.video_status === 'In Progress', label + ': the part the SMM moved is untouched (' + card.video_status + ')');
       else {
+        if (typing) {
+          // The fresh list is read but not drawn yet (the box has the caret): a press is still refused.
+          await t.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('[data-ok="video"]'); if (b) b.click(); });
+          await sleep(1500);
+          expect(t.state.writeAttempts === writes0, label + ': while he types, the old cards stay drawn and a press on them is still refused');
+          await t.page.evaluate(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; if (a) a.blur(); });
+          await sleep(800);
+        }
         const first = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const b = r.querySelector('[data-ok="video"]'); return !!b; });
         if (first) await inS(t.page, '[data-ok="video"]').first().click();
         await sleep(3000);
