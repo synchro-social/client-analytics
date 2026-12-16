@@ -1457,10 +1457,23 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calClientRenameBlocked(el) {
         return _isClientLink && el && el.dataset.fld === 'name' && !_calIsBlankId(el.dataset.pid);
     }
+    // Tab through a card without writing its old text over a newer edit in
+    // another tab. Remember the field itself, since the model can change
+    // under it. Media links still refresh their previews on an unchanged URL.
+    const _calSeenText = new WeakMap();
+    document.addEventListener('focus', e => {
+        const el = e.target;
+        if (!el.matches?.('input.cal-fld-name, input.cal-fld-cta, textarea.cal-fld-cap') || !el.closest('#calView')) return;
+        // A restored caption intentionally commits when the person leaves it.
+        if (el.dataset.fld === 'caption' && el.closest('.cal-capblock')?.nextElementSibling?.matches('[data-sv-draft-note]')) {
+            _calSeenText.delete(el);
+        } else _calSeenText.set(el, el.value);
+    }, true);
     function _calOnFieldInput(el) {
         if (_calClientFieldEditBlocked(el)) return;
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
+        if (_calSeenText.has(el)) _calSeenText.set(el, val);
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         if (fld === 'caption') { const shown = calState.posts.find(p => p.id === pid); if (shown) _calNoteEditBase(pid, fld, shown[fld]); _calCaptionDraftWrite(pid, val); }
         _calPendingEdits[pid][fld] = val;
@@ -1482,6 +1495,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (_calClientFieldEditBlocked(el)) return;
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
+        // A real pending edit still flushes immediately. After autosave
+        // there is no second write. Explicit edits from Review, and fields
+        // changed without an input event, still take the normal path.
+        if (_calSeenText.get(el) === val && _calPendingEdits[pid]?.[fld] !== val) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         if (fld === 'caption') { const shown = calState.posts.find(p => p.id === pid); if (shown) _calNoteEditBase(pid, fld, shown[fld]); _calCaptionDraftWrite(pid, val); }
         _calPendingEdits[pid][fld] = val;

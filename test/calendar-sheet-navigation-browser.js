@@ -162,6 +162,36 @@ async function checkToolbar(page) {
   await press('Escape');
 }
 
+async function checkTextSaves(page, row, writes) {
+  const card = page.locator('#calStrip .cal-card').nth(1);
+  const settled = () => page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  for (const field of ['name', 'cta', 'caption']) {
+    const control = card.locator('[data-fld="' + field + '"]').first();
+    await control.click();
+    const count = writes.length;
+    // The other tab has saved. This one has not had a fresh read yet.
+    const prior = row[field];
+    row[field] = 'From the other tab';
+    await page.keyboard.press('Tab');
+    await settled();
+    assert.equal(row[field], 'From the other tab', 'just leaving ' + field + ' never restores stale text');
+    assert.equal(writes.length, count);
+    row[field] = prior;
+    const text = 'An intentional change to ' + field;
+    await control.fill(text);
+    await settled();
+    assert.equal(row[field], text);
+    await page.keyboard.press('Tab');
+    await settled();
+    assert.equal(writes.length, count + 1, 'leaving ' + field + ' after autosave does not send it twice');
+    await control.fill('');
+    await page.keyboard.press('Tab');
+    await settled();
+    assert.equal(row[field], '', 'clearing ' + field + ' still saves immediately');
+    assert.equal(writes.length, count + 2);
+  }
+}
+
 async function checkCardFields(browser, origin) {
   const fixture = cards(8);
   const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
@@ -173,6 +203,7 @@ async function checkCardFields(browser, origin) {
     const press = key => page.keyboard.press(key);
     const captionText = fixture[0].caption;
     const savedDates = [];
+    const writes = [];
     const settingsWrites = [];
     await page.route('**/functions/v1/calendar-upsert', async route => {
       if (route.request().method() !== 'POST') return route.fallback();
@@ -182,6 +213,7 @@ async function checkCardFields(browser, origin) {
         return route.fulfill({ json: { ok: true, post }, headers: { 'access-control-allow-origin': '*' } });
       }
       const row = fixture.find(p => p.id === post.id);
+      writes.push(post);
       if ('scheduled_date' in post) savedDates.push(post.scheduled_date);
       Object.assign(row, post, { updated_at: new Date().toISOString() });
       await route.fulfill({ json: { ok: true, post: row }, headers: { 'access-control-allow-origin': '*' } });
@@ -264,6 +296,7 @@ async function checkCardFields(browser, origin) {
     await page.waitForFunction(() => !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
     assert.deepEqual(savedDates, [picked, ''], 'the visible date and clear action are both saved exactly once');
     assert.equal(fixture[0].caption, captionText);
+    await checkTextSaves(page, fixture[1], writes);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('button[aria-label="More options"]:visible').first().click();
