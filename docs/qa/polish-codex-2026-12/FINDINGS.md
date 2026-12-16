@@ -24,7 +24,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Tab from More onto a card, then through a filled caption. | The focused Copy link and Archive buttons remained transparent. The hidden Generate button also accepted Tab. | Visible focus on every available action and no hidden stops. | High | Fixed for keyboard users. The phone keeps its visible action row. |
 | Calendar | Focus the caption and immediately click Copy or press Tab to reach the next button. | Clicking once copied nothing. Tab lost focus. Leaving the field removed the very button being pressed. | Keep the same actions attached when leaving the caption. | High | Fixed. A single click now copies once and Tab keeps focus on the first available action. The buttons still track an empty caption and new history. |
 | Calendar | Open a date, receive a title change on that card, then select a different day. | The new day saved but the card still showed its old day. Picking again used that old value. | Keep the picker and its input attached to the same visible card. | High | Fixed. After replacement, the picker checks the new field, updates the day on the card and still saves each date once. |
-| Calendar | Open Organize and choose Custom on desktop. | An invisible native month control took focus. | Pick the month in the app with the keyboard or pointer. | Medium | Reproduced in Chromium. |
+| Calendar | Open Organize and choose Custom on desktop. | An invisible native month control took focus. | Pick the month in the app with the keyboard or pointer. | Medium | Fixed. Custom uses the in-app picker with 12 months. On phones it opens inside the More dialog so it can receive taps. Changing years, choosing a month and clearing the filter leave card dates alone. |
 | Calendar | Open Organize, Status or More by keyboard and try the arrow keys and Home or End. | Focus stayed on the trigger. Picking a content filter or switching from Show only to Hide then lost focus completely. | Navigate and choose within each open menu. | Medium | Fixed for all three menus. Tab leaves a menu immediately. Mode and filter changes keep their place. |
 | Calendar | Leave a card status list open while a title or status changes. | A title update disconnected the button from the menu. A different status left the old one selected in the list. | Keep the controls together when the title changes and close stale choices. | High | Fixed. Escape returns to the replacement button and the open menu closes when its status has changed. |
 
@@ -67,12 +67,14 @@ On a warm reload with an 800 ms wait for the staff check, the first post positio
 
 With the viewer settings released first and the review settings 110 ms later, all 164 cards were replaced in every run. The new version keeps all of them and updates the two buttons in place. From release to the next picture with both buttons took 677 → 270 ms (2975 → 893 ms at 4×). Frozen time fell from 540 to 98 ms and from 2847 to 750 ms at 4×. Browser work fell from 613 to 225 ms and from 3088 to 1036 ms at 4×. The slower processor applied from the reply onward. A changed title arriving at the same time still updates.
 
+The day picker builds one date formatter per grid. In five walks on the 164-card Sheet, opening the picker took 56 → 24 ms, moving one day took 32 → 16 ms and changing month took 56 → 32 ms. At 4× the same actions took 224 → 112 ms, 136 → 56 ms and 240 → 120 ms. No requests. These compare the original Sheet with the combined changes including offscreen cards.
+
 ## Where to repeat the checks
 
 Run `npm run build:index` first. The browser walks use Playwright and local test data.
 
 `node test/calendar-boot-switches-browser.js` checks a direct reload, including a held and a rejected staff check, the phone grid and late replies.
 
-`node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, keyboard use and scrolling in status menus, including short windows.
+`node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, the toolbar menus, the month picker on desktop and phone, date and caption edits, keyboard use and scrolling in status menus, including short windows.
 
 `node qa/calendar-scroll-perf/actions.js` times real keyboard and pointer input, status replies and history navigation on a fictional 164-card Sheet. It reports medians for five runs at normal and four times slower processor speed. The network is mocked by `qa/calendar-scroll-perf/measure.js`.

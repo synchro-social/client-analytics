@@ -495,9 +495,6 @@
         .cal-month-filter .dropdown-item { padding: 8px 12px; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; transition-property: color, background-color; }
         .cal-month-filter .dropdown-item .cal-month-filter-tag { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
         .cal-month-filter .dropdown-item.active .cal-month-filter-tag { color: var(--text-primary); }
-        .cal-month-filter-custom { position: relative; cursor: pointer; }
-        .cal-month-filter-custom-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; opacity: 0; cursor: pointer; color: transparent; font-family: inherit; }
-        .cal-month-filter-custom-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; opacity: 0; }
         /* Organize menu — one pill holding the Sheet's ordering mode plus the
            month and content filters (it replaced the standalone "All months"
            and "All content" pills). Reuses .cal-month-filter chrome so the
@@ -1858,6 +1855,8 @@
         .dp-nav-btn:hover { background: var(--bg); color: var(--text-primary); }
         .dp-nav-btn svg { width: 12px; height: 12px; }
         .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+        .dp-popup .dp-grid.dp-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+        .dp-months .dp-day { aspect-ratio: auto; min-height: 36px; border-radius: 7px; font-weight: 600; }
         .dp-dow { text-align: center; font-size: 0.62rem; font-weight: 700; color: var(--text-secondary);
             text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 0 6px; }
         .dp-day { aspect-ratio: 1; border: 0; background: transparent; border-radius: 8px;

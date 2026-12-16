@@ -62,6 +62,45 @@ async function checkToolbar(page) {
   await on('#calCardStatusBtn');
   assert.deepEqual(await page.evaluate(() => calState.cardStatusFilter.picks), []);
   await press('Escape');
+
+  // A custom month is a filter. Walking it must never change a card date.
+  const dates = () => page.evaluate(() => calState.posts.map(p => p.scheduled_date));
+  const before = await dates();
+  const custom = page.locator('#calOrgCustom');
+  await page.locator('#calOrganizeBtn').click();
+  assert.equal(await page.locator('#calOrganizeMenu input:visible').count(), 0);
+  await custom.press('Enter');
+  const popup = page.getByRole('dialog', { name: 'Pick a month' });
+  const focused = () => popup.locator(':focus').getAttribute('data-dp-day');
+  assert.equal(await popup.locator('[data-dp-day]').count(), 12);
+  const start = await focused();
+  await press('PageDown');
+  assert.equal(Number((await focused()).slice(0, 4)), Number(start.slice(0, 4)) + 1);
+  await press('Home');
+  const col = Number((await focused()).slice(5, 7));
+  assert.equal(col % 3, 1);
+  await press('End');
+  assert.equal(Number((await focused()).slice(5, 7)), col + 2);
+  await press('ArrowDown');
+  await press('ArrowRight');
+  const choice = await focused();
+  assert.equal((Number(choice.slice(5, 7)) - col + 12) % 12, 6);
+  await press('Enter');
+  assert.equal(await page.evaluate(() => calState.monthFilter), choice.slice(0, 7));
+  await on('#calOrgCustom[aria-expanded="false"]');
+  await custom.click();
+  assert.equal(await focused(), choice);
+  await popup.getByRole('button', { name: 'Previous year' }).click();
+  assert.equal(Number((await focused()).slice(0, 4)), Number(choice.slice(0, 4)) - 1);
+  await press('Escape');
+  assert.equal(await page.evaluate(() => calState.monthFilter), choice.slice(0, 7));
+  await on('#calOrgCustom[aria-expanded="false"]');
+  await custom.click();
+  await popup.getByRole('button', { name: 'All months' }).click();
+  assert.equal(await page.evaluate(() => calState.monthFilter), 'all');
+  assert.deepEqual(await dates(), before);
+  await press('Escape');
+  await on('#calOrganizeBtn');
 }
 
 async function checkCardFields(browser, origin) {
@@ -156,6 +195,24 @@ async function checkCardFields(browser, origin) {
     await page.waitForFunction(() => !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
     assert.deepEqual(savedDates, [picked, ''], 'the visible date and clear action are both saved exactly once');
     assert.equal(fixture[0].caption, captionText);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('button[aria-label="More options"]:visible').first().click();
+    await page.locator('#calOrganizeBtn').click();
+    await page.locator('#calOrgCustom').click();
+    const months = page.getByRole('dialog', { name: 'Pick a month' });
+    assert(await months.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.activeElement) && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    }), 'the picker is on top of the phone dialog and has focus');
+    await months.getByRole('button', { name: 'Next year' }).click();
+    await press('Escape');
+    assert(await focusedOn('#calOrgCustom'));
+    await page.locator('#calOrgCustom').click();
+    await months.getByRole('button', { name: 'This month' }).click();
+    assert(await page.evaluate(() => calState.monthFilter === _calCurrentMonthIso()));
+    assert(await focusedOn('#calOrgCustom'));
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 }

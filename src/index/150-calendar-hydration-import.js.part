@@ -2349,10 +2349,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         const isPreset = cur === 'all' || cur === prev || cur === today || cur === next;
         const mkItem = (val, label, tag) => `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalMonthFilterChange('${val}')"><span>${_calEsc(label)}</span>${tag || ''}</button>`;
         const customLabel = !isPreset ? `Custom · ${_calMonthLabel(cur)}` : 'Custom…';
-        const customVal = !isPreset ? cur : '';
-        const customItem = `<div class="dropdown-item cal-month-filter-custom${!isPreset ? ' active' : ''}">
-            <span>${_calEsc(customLabel)}</span>
-            <input type="month" class="cal-month-filter-custom-input" value="${_calEscAttr(customVal)}" onchange="onCalMonthFilterChange(this.value)" onclick="event.stopPropagation()" aria-label="Pick a month">
+        const customVal = cur === 'all' ? '' : cur + '-01';
+        const customItem = `<div data-sv-date-picker>
+            <button type="button" id="calOrgCustom" class="dropdown-item cal-month-filter-custom${!isPreset ? ' active' : ''}" role="menuitem" data-sv-date-trigger aria-haspopup="dialog" aria-expanded="false">${_calEsc(customLabel)}</button>
+            <input type="date" hidden data-sv-month value="${_calEscAttr(customVal)}" onchange="onCalMonthFilterChange(this.value.slice(0, 7) || 'all')">
         </div>`;
         return [
             mkItem('all', 'All months'),
@@ -2441,12 +2441,14 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             if (t && t.nodeType === 1 && !t.isConnected) return;   // node this click just re-rendered
             const wrap = document.getElementById('calOrganizeWrap');
             if (wrap && wrap.contains(t)) return;
+            if (t.closest?.('#svDatePickerPopup') && menu.querySelector('#calOrgCustom[aria-expanded="true"]')) return;
             _calSetOrganizeOpen(false);
         }, true);
         document.addEventListener('keydown', (ev) => {
             if (ev.key !== 'Escape') return;
             const menu = document.getElementById('calOrganizeMenu');
             if (!menu || !menu.classList.contains('open')) return;
+            if (menu.querySelector('#calOrgCustom[aria-expanded="true"]')) return;
             _calSetOrganizeOpen(false, { focusTrigger: true });
         });
     }

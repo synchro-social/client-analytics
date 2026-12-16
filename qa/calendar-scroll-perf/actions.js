@@ -141,6 +141,11 @@ async function run(browser, origin, rate) {
     await measure('Back to Sheet', () => page.goBack(), sheet);
     await measure('Forward to Today', () => page.goForward());
     await measure('Return to Sheet', () => click('#navCalendar'), sheet);
+    await measure('Open date', () => click('#calStrip .cal-date-chip'));
+    await measure('Next day', () => page.keyboard.press('ArrowRight'));
+    await measure('Next month', () => click('.dp-popup [data-dp-nav="1"]'));
+    await measure('Close date', () => page.keyboard.press('Escape'));
+    assert.equal(saves, 2, 'leaving the date picker did not change the date');
     assert.deepEqual(errors, []);
     return results;
   } finally { await ctx.close(); }
