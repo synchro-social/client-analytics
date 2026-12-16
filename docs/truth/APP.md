@@ -117,16 +117,10 @@ mixed-version behavior and proof limits: `docs/features/COMPONENT_FEEDBACK.md`.
 > leads" rather than merged in — the two carry different columns. This scoped note does not refresh
 > unrelated App-logic facts retained from earlier dated evidence.
 
-> **Scoped Kasper Quiz Leads addition (2026-08-24):** adds a `quiz-leads` subtab to
-> `KASPER_SUBTABS`, a `quiz-leads` key in the existing `Pipeline & Admin` group in
-> `KASPER_MORE_GROUPS`, and the read-only `_kasperRenderQuizLeads()` panel
-> (`_kqlLoad()`/`_kqlPaint()`/`_kqlFilter()`/`_kqlToggle()`), calling the new admin-gated
-> `quiz-leads-list` Edge Function. Admin-only via a new `quiz-leads` staff capability
-> (`_syncviewStaffCan`), same posture as `pto-admin` — not open to every unlocked Kasper session
-> like Ad Performance. It reads only; it never writes `quiz_responses`. Source table and capture
-> path (`quiz-capture` Edge Function) are **source-only, not yet applied** — see
-> `migrations/2026-08-24-quiz-responses.sql`. This scoped note does not refresh unrelated
-> App-logic facts retained from earlier dated evidence.
+> **Kasper Quiz Leads (added 2026-08-24, removed 2026-12-16):** the read-only Quiz Leads panel under
+> More > Pipeline & Admin was removed on Sidney's word (never used), together with the Save problems panel.
+> Editors and Filming Plans were switched off the same day (their `KASPER_SUBTABS` entries are commented out;
+> the code is kept). The `quiz-leads` staff capability remains in the staff rules but nothing in the tab uses it.
 
 > **Scoped Hiring Process operating baseline (2026-08-25; capture/review live, invitation delivery
 > default-off):** adds the admin-only `hiring-process` destination to `KASPER_SUBTABS` /

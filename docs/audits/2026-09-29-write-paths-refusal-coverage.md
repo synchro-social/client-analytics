@@ -176,7 +176,6 @@ and SMM weekly reports.
 | `300-tiktok-upload.js` | `_tkSubmitPhotoCarousel` | `mint.upload_url` PUT | reports | `_tkSubmitPhotoCarousel` | TikTok photo upload to storage. Recorded as tiktok_photo_upload. |
 | `300-tiktok-upload.js` | `idempotencyKey` | `TIKTOK_UPLOAD_WEBHOOK` POST | reports | `_tkSubmit` | TikTok upload, multipart. Recorded as tiktok_upload. |
 | `310-sales-intake-hiring.js` | `send` | `HIRING_APPLICATIONS_EF_URL` POST | reports | `_hpCall` | Hiring. list and detail are reads; every other action is recorded as hiring_<action>. |
-| `321-kasper-dashboard-replies.js` | `_spLoad` | `SP_EF_URL` POST | read |  | The save-problems page reading the log itself. |
 | `321-kasper-dashboard-replies.js` | `send` | `CC_EDGE_URL` POST | reports | `_ccApi` | Client credentials. list and history are reads; every other action is recorded as credentials_<action>. |
 | `323-kasper-dashboard-tail.js` | `send` | `CA_WRITE_URL` POST | reports | `_caEditPost` | Client profile edit, manager change (assign_manager), status and refresh, recorded as client_profile_<action>. list_managers and history are reads sent as POST and are not recorded. |
 | `323-kasper-dashboard-tail.js` | `stale` | `CA_READ_URL` POST | read |  | Client profile read. |

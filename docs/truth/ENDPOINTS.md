@@ -244,11 +244,8 @@ Other:
   none shipped). Every change runs `crm_apply_change`, which writes the person and its `crm_events`
   rows in one transaction. The tables have no browser grants. Added 2026-10-26; held by the merge lane
   until `supabase/migrations/20261026120000_crm_leads.sql` is applied. `docs/features/CRM_LEADS.md`.
-- `functions/v1/quiz-leads-list` — admin-only read for the Kasper tab's Quiz Leads panel (More >
-  Pipeline & Admin). Reads `quiz_responses` (service role; no anon/authenticated grant) and returns
-  every submission from the synchrosocial.com Growth Bottleneck Quiz, newest first. Read-only — it
-  never writes the table. `migrations/2026-08-24-quiz-responses.sql` was run by hand 2026-08-24; the
-  function was deployed the same day (`--no-verify-jwt`, deliberate-manual, no CI path).
+- The Quiz Leads panel on the Kasper tab was removed on 2026-12-16 (Sidney: never used), so the app no longer
+  calls the admin-only `quiz-leads-list` Edge Function. The function and `quiz_responses` are untouched.
 - The public, unauthenticated capture endpoint for the same quiz (Edge Function directory
   `supabase/functions/quiz-capture`) is deliberately **not** listed with a `functions/v1/` path
   here — it is not called by this app (`index.html`) at all; it's called from the separate

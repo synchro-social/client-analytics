@@ -128,7 +128,7 @@ function scrollOf(page) { return page.evaluate(() => ({ sh: document.scrollingEl
       console.log('--- Kasper tab, switch on for the signed-in staff member, ' + w + 'x' + h + ' ---');
       const t = await openKasper(browser, origin, { flags: 'on', staff: STAFF, width: w, height: h, expectNew: true });
       const seen = {};
-      for (const key of ['review', 'replies', 'filming']) {
+      for (const key of ['review', 'replies', 'sales-intake']) {
         if (key !== 'review') await kTab(t, key);
         const K = await kHead(t.page);
         seen[key] = K;
@@ -137,7 +137,7 @@ function scrollOf(page) { return page.evaluate(() => ({ sh: document.scrollingEl
         await shot(t, 'after-kasper-' + key + '-' + w + '-light');
       }
       const R = seen.review;
-      for (const key of ['replies', 'filming']) {
+      for (const key of ['replies', 'sales-intake']) {
         const K = seen[key];
         expect(K.head === R.head && K.title === R.title, key + ' ' + w + ': the title sits where it does on Review Session (' + K.head + ' vs ' + R.head + ')');
         expect(K.subtabs === R.subtabs, key + ' ' + w + ': the section tabs sit where they do on Review Session (' + K.subtabs + ' vs ' + R.subtabs + ')');
@@ -183,7 +183,7 @@ function scrollOf(page) { return page.evaluate(() => ({ sh: document.scrollingEl
           expect(c.cardLine === c.app.border && c.chatLine === c.app.border, s + ' ' + w + ' ' + theme + ': both use the app\'s border (' + c.cardLine + ', ' + c.chatLine + ' vs ' + c.app.border + ')');
           expect(c.card === c.chat, s + ' ' + w + ' ' + theme + ': the card and the notes panel share surface, border, radius and shadow (' + c.card + ' | ' + c.chat + ')');
           if (s !== 'kasper') await shot(t, 'after-' + s + '-' + w + '-' + theme);
-          else if (dark) { await shot(t, 'after-kasper-review-' + w + '-dark'); for (const k of ['replies', 'filming']) { await kTab(t, k); await shot(t, 'after-kasper-' + k + '-' + w + '-dark'); } }
+          else if (dark) { await shot(t, 'after-kasper-review-' + w + '-dark'); for (const k of ['replies', 'sales-intake']) { await kTab(t, k); await shot(t, 'after-kasper-' + k + '-' + w + '-dark'); } }
           expect(t.errors.length === 0, s + ' ' + w + ' ' + theme + ': no page errors (' + t.errors.join(' | ') + ')');
           await t.ctx.close();
         }

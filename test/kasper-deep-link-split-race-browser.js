@@ -58,7 +58,7 @@ async function openAll(browser, hold, staffDelayMs) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const results = [];
   try {
-    for (const addr of ['/kasper/hiring-process', '/#kasper/hiring-process', '/kasper/editors']) {
+    for (const addr of ['/kasper/hiring-process', '/#kasper/hiring-process', '/kasper/sales-intake']) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
         const req = route.request(); const url = req.url();

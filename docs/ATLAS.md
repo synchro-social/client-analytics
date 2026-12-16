@@ -184,7 +184,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Filming Plans
 
 - **Filming tab**: one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
-- **Kasper › Filming Plans** (Admin): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
+- **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
 
@@ -687,7 +687,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Quiz intake
 
 - **What it is:** the Growth Bottleneck Quiz on the marketing website (synchrosocial.com/quiz) sends answers to SyncView, at most 120 per hour.
-- **Where answers appear:** admins read them in Kasper > More > Pipeline & Admin > **Quiz Leads**. Answers are also passed to the sales automation.
+- **Where answers appear:** answers are passed to the sales automation. The Kasper **Quiz Leads** panel was removed on 16 Dec 2026 (never used).
 - **Switch:** `quiz_intake_enabled`, on.
 - It is a marketing lead form, unrelated to footage or Production.
 
@@ -921,7 +921,7 @@ Switch values below are the live values read on 2026-10-28.
 
 **What it's for:** everyone we might sell to, where each person stands, and what happens next.
 
-**Where and who:** the page is `/leads` (Kasper > More > Pipeline & Admin > Leads). It is admin only. **Nothing in Leads sends a message.**
+**Where and who:** the page is `/leads` (Kasper > More > Pipeline & Admin > Leads, which opens it in a new browser tab and shows a new-tab arrow). It is admin only. **Nothing in Leads sends a message.**
 
 **Home page:** a search bar and four colour tiles, each with its key number: **Today**, **Leads**, **Report**, **Automations**. Every other page has a fixed menu row with these sections and search. Browser Back, Forward and reload keep your place.
 

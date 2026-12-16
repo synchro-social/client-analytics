@@ -5,7 +5,7 @@
  *
  * The new review page (switches on), Kasper's tab:
  *   1. no "Kasper" title and no "Updated 5:03 PM" line;
- *   2. his tabs are Review Session and Messages; Filming Plans is in More and still opens from there;
+ *   2. his tabs are Review Session and Messages; Filming Plans is switched off (16 Dec 2026), Sales Intake is in More and opens from there;
  *   3. the strip opens with a small list button (the count as a badge), no "9 to review" or section labels; it opens
  *      a list of his sections (Urgent, Waiting for your review, With the editors with Ping editor); a row opens that
  *      post on the stage; Escape closes the list;
@@ -129,7 +129,7 @@ async function refuseSound(t) {
       expect(!K.title, '1: no "Kasper" title');
       expect(!K.fresh, '1: no "Updated" line');
       expect(K.primary === 'Review Session|Messages', '2: his tabs are Review Session and Messages (' + K.primary + ')');
-      expect(/(^|,)filming(,|$)/.test(K.moreItems), '2: Filming Plans is in More (' + K.moreItems + ')');
+      expect(/(^|,)sales-intake(,|$)/.test(K.moreItems) && !/(^|,)filming(,|$)/.test(K.moreItems), '2: Sales Intake is in More and Filming Plans is switched off (' + K.moreItems + ')');
       let S = await stage(t.page);
       expect(!/to review|Oldest first/i.test(S.skHead) && !/Waiting for your review/.test(S.labs), '3: no "to review" or section texts on the strip (' + S.skHead + ' | ' + S.labs + ')');
       expect(S.qBtn && S.badge === '7', '3: the list button shows, with the count as a badge (' + S.badge + ')');
@@ -201,12 +201,12 @@ async function refuseSound(t) {
       } catch (e) { expect(false, '5: full screen: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
 
       try {
-        // 2. Filming Plans from More
-        await t.page.evaluate(() => _kasperGotoTab('filming'));
+        // 2. A section from More (Filming Plans was switched off on 16 Dec 2026; Sales Intake stands in)
+        await t.page.evaluate(() => _kasperGotoTab('sales-intake'));
         await sleep(1200);
         K = await kHead(t.page);
-        expect(K.tab === 'filming' && K.moreLabel.trim() === 'Filming Plans' && K.primary === 'Review Session|Messages', '2: Filming Plans opens from More, which names it (' + K.tab + ', ' + K.moreLabel + ')');
-      } catch (e) { expect(false, '2: Filming Plans from More: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
+        expect(K.tab === 'sales-intake' && K.moreLabel.trim() === 'Sales Intake' && K.primary === 'Review Session|Messages', '2: Sales Intake opens from More, which names it (' + K.tab + ', ' + K.moreLabel + ')');
+      } catch (e) { expect(false, '2: Sales Intake from More: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
 
       expect(t.errors.length === 0, 'Kasper on: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();

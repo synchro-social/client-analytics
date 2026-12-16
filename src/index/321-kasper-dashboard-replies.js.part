@@ -46,11 +46,13 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
-    const KASPER_PRIMARY_SUBTAB_KEYS = ['review', 'replies', 'filming'];
+    const KASPER_PRIMARY_SUBTAB_KEYS = ['review', 'replies'];
     const KASPER_PRIMARY_SHORT_LABELS = { review: 'Review', replies: 'Messages', filming: 'Filming' };
     const KASPER_MORE_GROUPS = [
+        // Editors and Filming Plans are switched off (Sidney, 16 Dec 2026): their entries in KASPER_SUBTABS are commented out,
+        // so they drop out of this menu; their code stays for when he wants them back. Quiz Leads and Save problems are gone.
         { label: 'Team', keys: ['editors', 'time-off'] },
-        { label: 'Pipeline & Admin', keys: ['sales-intake', 'hiring-process', 'onboarding', 'leads', 'quiz-leads', 'client-credentials', 'clients', 'save-problems'] },
+        { label: 'Pipeline & Admin', keys: ['sales-intake', 'hiring-process', 'onboarding', 'leads', 'client-credentials', 'clients'] },
         { label: 'Analytics', keys: ['ad-performance'] },
     ];
     /* With the new review page on for this person (188, owner feedback 2026-10-17 23:20, session Curtain Seven) his
@@ -62,6 +64,8 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     function _kasperPrimaryKeys() { return _kasperRsNav() ? KASPER_RS_PRIMARY_SUBTAB_KEYS : KASPER_PRIMARY_SUBTAB_KEYS; }
     function _kasperMoreGroups() { return _kasperRsNav() ? KASPER_RS_MORE_GROUPS : KASPER_MORE_GROUPS; }
     const KASPER_MORE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="3" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r=".8" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="6.5"/></svg>';
+    // Marks a More item that opens in a new browser tab (Leads).
+    const KASPER_NEW_TAB_ICON = '<svg class="kasper-newtab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-label="Opens in a new tab" role="img"><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/><path d="M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>';
     const KASPER_MORE_CHEVRON = '<svg class="kasper-more-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
     // Optional override — if your workspace's primary domain is known, set it here.
     // Without it the Slack button falls back to opening Slack and searching the SMM's name.
@@ -158,14 +162,14 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         const tabButtonHtml = (t, inMore) => {
             const capability = t.key === 'client-credentials' ? 'credentials' : (t.key === 'onboarding' ? 'onboarding' : (t.key === 'time-off' ? 'pto-admin' : ''));
             const gatedCapability = t.key === 'hiring-process' ? 'hiring'
-                : (t.key === 'quiz-leads' || t.key === 'leads' ? t.key : ((t.key === 'clients' || t.key === 'save-problems') ? 'clients-admin' : capability));
+                : (t.key === 'leads' ? t.key : (t.key === 'clients' ? 'clients-admin' : capability));
             const gated = gatedCapability ? ` data-staff-capability="${gatedCapability}"${_syncviewStaffCan(gatedCapability) ? '' : ' hidden'}` : '';
             const active = _kasperState.tab === t.key;
             const count = t.showCount === false ? '' : `<span class="kasper-tab-count" data-kasper-count="${t.key}"${t.hideZero ? ' data-kasper-hide-zero' : ''}>·</span>`;
             const shortLabel = KASPER_PRIMARY_SHORT_LABELS[t.key] || t.label;
             return `
             <button type="button" class="kasper-subtab ${inMore ? 'kasper-more-item' : 'kasper-primary-tab'}${active ? ' active' : ''}" data-kasper-tab="${t.key}"${gated}${inMore ? ' role="menuitem" tabindex="-1"' : ''}${active ? ' aria-current="page"' : ''} title="${_calEsc(t.label)}" onclick="_kasperGotoTab('${t.key}')">
-                ${t.icon}<span class="kasper-tab-label-full">${_calEsc(t.label)}</span><span class="kasper-tab-label-short">${_calEsc(shortLabel)}</span>${count}
+                ${t.icon}<span class="kasper-tab-label-full">${_calEsc(t.label)}</span><span class="kasper-tab-label-short">${_calEsc(shortLabel)}</span>${count}${t.key === 'leads' ? KASPER_NEW_TAB_ICON : ''}
             </button>`;
         };
         const primaryTabs = _kasperPrimaryKeys()
@@ -683,16 +687,15 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         if (tab === 'client-credentials' && !_syncviewStaffCan('credentials')) { _syncviewOfferStaffSignIn('credentials'); return; }
         if (tab === 'onboarding' && !_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
         if (tab === 'hiring-process' && !_syncviewStaffCan('hiring')) { _syncviewOfferStaffSignIn('hiring'); return; }
-        if (tab === 'quiz-leads' && !_syncviewStaffCan('quiz-leads')) { _syncviewOfferStaffSignIn('quiz-leads'); return; }
-        // Leads is its own page (/leads), so its More item leaves Kasper instead of rendering a subtab.
+        // Leads is its own page (/leads): its More item opens it in a new browser tab (Sidney, 16 Dec 2026), so
+        // Kasper's tab stays where it was. The item shows a new-tab arrow so this is expected.
         if (tab === 'leads') {
             if (!_syncviewStaffCan('leads')) { _syncviewOfferStaffSignIn('leads'); return; }
             _kasperSetMoreOpen(false, false, false);
-            navTo('leads');
+            window.open('/leads', '_blank', 'noopener');
             return;
         }
         if (tab === 'clients' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
-        if (tab === 'save-problems' && !_syncviewStaffCan('clients-admin')) { _syncviewOfferStaffSignIn('clients-admin'); return; }
         if (tab === 'time-off') {
             _ptoInvalidateOverviewCaches();
         }
@@ -721,16 +724,12 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         if (_kasperState.tab === 'hiring-process' && !_syncviewStaffCan('hiring')) {
             _kasperDenySubtab('hiring');
         }
-        if (_kasperState.tab === 'quiz-leads' && !_syncviewStaffCan('quiz-leads')) {
-            _kasperDenySubtab('quiz-leads');
-        }
         if (_kasperState.tab === 'clients' && !_syncviewStaffCan('clients-admin')) {
             _kasperDenySubtab('clients-admin');
         }
-        if (_kasperState.tab === 'save-problems' && !_syncviewStaffCan('clients-admin')) {
-            _kasperDenySubtab('clients-admin');
-        }
         _kasperSyncTabNav();
+        // Names the section on its container, so the admin sections can share one centred page style (16 Dec 2026).
+        { const kc = document.getElementById('kasperContent'); if (kc) kc.setAttribute('data-kasper-page', _kasperState.tab); }
         // One header on every section while the new review page is on for this person (188).
         svRsKasperHeadSync();
         _kasperRsNavRefresh();
@@ -747,11 +746,9 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         if (_kasperState.tab === 'onboarding') return _kasperRenderOnboarding();
         if (_kasperState.tab === 'client-credentials') return _ccKasperRender();
         if (_kasperState.tab === 'ad-performance') return _kasperRenderAdPerformance();
-        if (_kasperState.tab === 'quiz-leads') return _kasperRenderQuizLeads();
         // An old #kasper/leads address: Leads is its own page now.
         if (_kasperState.tab === 'leads') { _kasperState.tab = 'review'; navTo('leads'); return; }
         if (_kasperState.tab === 'clients') return _caRender();
-        if (_kasperState.tab === 'save-problems') return _spRender();
     }
 
     // Kasper Ad Performance: read-only summary of Meta spend + iClosed
@@ -1077,262 +1074,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         });
     }
 
-    // Kasper Quiz Leads: read-only inbox for synchrosocial.com/quiz submissions
-    // (Growth Bottleneck Quiz). Staff-authenticated GET against quiz_responses
-    // via quiz-leads-list, admin-only (decision log, 2026-08-24) — quiz answers
-    // carry less sensitivity than onboarding's stored credentials, but access
-    // is scoped the same way the leave-management admin capability is, not
-    // opened to every role like the Onboarding inbox. This panel never writes anything.
-    // Question labels are a short display-only mirror of the quiz copy in the
-    // synchrosocial repo (src/data/growthQuizQuestions.js) — separate repos,
-    // so there is no shared source; keep the two in sync by hand if questions
-    // change.
-    const KASPER_QUIZ_LEADS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/quiz-leads-list';
-    const KQL_CATEGORY_LABELS = { reach: 'Reach', positioning: 'Positioning', profile: 'Profile', consistency: 'Consistency' };
-    const KQL_QUESTION_LABELS = {
-        q1: '% of views from non-followers', q2: 'Hook strength',
-        q3: 'Content targets one audience', q4: 'Distinctive point of view',
-        q5: 'Profile visits per 1,000 views', q6: 'Profile explains who you help',
-        q7: 'Publishing consistency', q8: 'Repurposing per idea',
-    };
-    const _kqlState = { loading: false, loaded: false, error: null, leads: [], search: '' };
-
-    function _kasperRenderQuizLeads() {
-        const root = document.getElementById('kasperContent');
-        if (!root) return;
-        root.innerHTML = '<div class="kql-wrap"><div class="kql-card-head"><div><div class="kql-card-title">Quiz Leads</div><div class="kql-card-sub">Growth Bottleneck Quiz submissions from synchrosocial.com/quiz, newest first.</div></div><button class="kql-refresh" type="button" onclick="_kqlLoad(false)">Refresh</button></div><input type="search" class="kql-search" placeholder="Search name or email" value="' + _calEsc(_kqlState.search) + '" oninput="_kqlFilter(this.value)"><div id="kqlBody"></div></div>';
-        _kqlPaint();
-        if (!_kqlState.loaded && !_kqlState.loading) _kqlLoad(false);
-        else if (_kqlState.loaded && !_kqlState.loading) _kqlLoad(true);
-    }
-
-    async function _kqlLoad(background) {
-        if (_kqlState.loading) return;
-        _kqlState.loading = true;
-        if (!background) { _kqlState.error = null; _kqlPaint(); }
-        try {
-            const resp = await fetch(KASPER_QUIZ_LEADS_EF_URL, { headers: _syncviewEfHeaders({}, KASPER_QUIZ_LEADS_EF_URL) });
-            const data = await resp.json().catch(() => null);
-            if (!resp.ok || !data || data.ok !== true) throw new Error((data && data.error) || ('HTTP ' + resp.status));
-            _kqlState.leads = Array.isArray(data.leads) ? data.leads : [];
-            _kqlState.loaded = true;
-        } catch (e) {
-            _kqlState.error = e && e.message ? e.message : String(e);
-        } finally {
-            _kqlState.loading = false;
-            _kqlPaint();
-        }
-    }
-
-    function _kqlFilter(value) {
-        _kqlState.search = value || '';
-        const needle = _kqlState.search.trim().toLowerCase();
-        document.querySelectorAll('[data-kql-row]').forEach((row) => {
-            const hay = row.getAttribute('data-kql-search') || '';
-            row.style.display = !needle || hay.indexOf(needle) !== -1 ? '' : 'none';
-        });
-    }
-
-    function _kqlToggle(id) {
-        const detail = document.getElementById('kql-detail-' + id);
-        if (detail) detail.hidden = !detail.hidden;
-    }
-
-    function _kqlInjectStyles() {
-        if (document.getElementById('kqlStyles')) return;
-        const style = document.createElement('style');
-        style.id = 'kqlStyles';
-        style.textContent = '.kql-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}' +
-            '.kql-card-title{color:var(--text-primary);font-size:0.9rem;font-weight:800;letter-spacing:-0.015em}' +
-            '.kql-card-sub{margin-top:4px;color:var(--text-muted);font-size:0.68rem;line-height:1.45}' +
-            '.kql-refresh{min-height:36px;border:1px solid var(--border);border-radius:10px;padding:8px 13px;background:var(--white);color:var(--text-secondary);font:inherit;font-size:0.72rem;font-weight:750;cursor:pointer}' +
-            '.kql-refresh:hover{border-color:var(--text-muted);color:var(--text-primary)}' +
-            '.kql-refresh:disabled{opacity:0.55;cursor:wait}' +
-            '.kql-search{width:100%;max-width:360px;height:34px;margin:12px 0;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}' +
-            '.kql-stats{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}' +
-            '.kql-stat{padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)}' +
-            '.kql-stat b{font-size:16px}' +
-            '.kql-row{border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden}' +
-            '.kql-row-head{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer;color:inherit;font:inherit}' +
-            '.kql-row-head:hover{background:var(--surface-2)}' +
-            '.kql-row-name{font-weight:600}' +
-            '.kql-row-sub{font-size:12px;color:var(--text-2)}' +
-            '.kql-badge{padding:2px 8px;border-radius:100px;font-size:11px;font-weight:600;background:var(--surface-2);color:var(--accent)}' +
-            '.kql-detail{padding:10px 12px 14px;border-top:1px solid var(--border)}' +
-            '.kql-qa{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:13px;margin-bottom:10px}' +
-            '.kql-qa div:nth-child(odd){color:var(--text-2)}' +
-            '.kql-attr{font-size:12px;color:var(--text-2)}';
-        document.head.appendChild(style);
-    }
-
-    function _kqlSummaryHtml(leads) {
-        const counts = { reach: 0, positioning: 0, profile: 0, consistency: 0 };
-        leads.forEach((l) => { if (counts[l.result_category] !== undefined) counts[l.result_category]++; });
-        const stats = ['<div class="kql-stat">Total<br><b>' + leads.length + '</b></div>']
-            .concat(Object.keys(KQL_CATEGORY_LABELS).map((k) =>
-                '<div class="kql-stat">' + _calEsc(KQL_CATEGORY_LABELS[k]) + '<br><b>' + counts[k] + '</b></div>'));
-        return '<div class="kql-stats">' + stats.join('') + '</div>';
-    }
-
-    function _kqlRowHtml(lead) {
-        const id = _calEsc(lead.response_id);
-        const search = ((lead.contact_name || '') + ' ' + (lead.contact_email || '')).toLowerCase();
-        const category = KQL_CATEGORY_LABELS[lead.result_category] || lead.result_category || '—';
-        const when = lead.created_at ? new Date(lead.created_at).toLocaleString() : '';
-        const qa = Object.keys(KQL_QUESTION_LABELS).map((q) => {
-            const val = lead.answers && lead.answers[q];
-            if (val == null) return '';
-            return '<div>' + _calEsc(KQL_QUESTION_LABELS[q]) + '</div><div>' + _calEsc(String(val)) + '/5</div>';
-        }).join('');
-        const attrFields = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid', 'referrer'];
-        const attr = attrFields.filter((f) => lead[f]).map((f) => f + '=' + lead[f]).join(' · ');
-        return '<div class="kql-row" data-kql-row data-kql-search="' + _calEsc(search) + '">' +
-            '<button type="button" class="kql-row-head" onclick="_kqlToggle(\'' + id + '\')">' +
-            '<span><span class="kql-row-name">' + _calEsc(lead.contact_name || '(no name)') + '</span> · ' + _calEsc(lead.contact_email || '') +
-            '<div class="kql-row-sub">' + _calEsc(when) + (lead.headline_variant && lead.headline_variant !== 'control' ? ' · headline: ' + _calEsc(lead.headline_variant) : '') + '</div></span>' +
-            '<span class="kql-badge">' + _calEsc(category) + '</span></button>' +
-            '<div class="kql-detail" id="kql-detail-' + id + '" hidden>' +
-            (qa ? '<div class="kql-qa">' + qa + '</div>' : '') +
-            (attr ? '<div class="kql-attr">' + _calEsc(attr) + '</div>' : '<div class="kql-attr">No ad attribution on this session (direct/organic).</div>') +
-            '</div></div>';
-    }
-
-    function _kqlPaint() {
-        _kqlInjectStyles();
-        const body = document.getElementById('kqlBody');
-        if (!body) return;
-        if (_kqlState.loading && !_kqlState.loaded) { body.innerHTML = _calLoaderHtml('Loading quiz leads'); return; }
-        if (_kqlState.error && !_kqlState.loaded) {
-            body.innerHTML = '<div class="kasper-empty"><div class="kasper-empty-title">Could not load quiz leads</div><div class="kasper-empty-sub">' + _calEsc(_kqlState.error) + '</div><button class="kql-refresh" type="button" onclick="_kqlLoad(false)">Try again</button></div>';
-            return;
-        }
-        if (!_kqlState.leads.length) {
-            body.innerHTML = '<div class="kasper-empty"><div class="kasper-empty-title">No quiz leads yet</div><div class="kasper-empty-sub">Submissions from /quiz will show up here once the funnel is live.</div></div>';
-            return;
-        }
-        body.innerHTML = _kqlSummaryHtml(_kqlState.leads) + _kqlState.leads.map(_kqlRowHtml).join('');
-        _kqlFilter(_kqlState.search);
-    }
-
-    /* SAVE PROBLEMS (OPEN_REPAIRS 101 release A, session Sentinel, 2026-09-27).
-     *
-     * Admin-only, read-only list of refused or failed saves from the server
-     * refusal log: when, which screen and action, client link or staff page
-     * (with the VERIFIED staff role when there is one), which card, the error
-     * code and its cleaned message, browser and app version. Our own automated
-     * tests are hidden unless asked for. A client link shows only as the start
-     * of its one-way hash, so rows from one client group together without
-     * naming anyone. Nothing here writes. */
-    const SP_EF_URL = CAL_SUPABASE_URL + '/functions/v1/write-diagnostics';
-    const SP_SCREENS = { calendar: 'Calendar', sxr: 'Samples', production: 'Production', unknown: 'Unknown' };
-    const SP_PAGES = { client_link: 'Client link', staff_page: 'Staff', unknown: 'Unknown' };
-    const _spState = { days: 7, automation: false, screen: '', page: '', loading: false, loaded: false, error: null, data: null, gen: 0 };
-    function _spInjectStyles() {
-        if (document.getElementById('spStyles')) return;
-        const style = document.createElement('style');
-        style.id = 'spStyles';
-        style.textContent = '.sp-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;font-size:0.74rem;color:var(--text-secondary)}' +
-            '.sp-control{display:inline-flex;align-items:center;gap:6px}.sp-control .sv-select{min-width:150px}' +
-            '.sp-summary{margin-bottom:10px;font-size:0.74rem;color:var(--text-muted)}' +
-            '.sp-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:10px}' +
-            '.sp-table{width:100%;border-collapse:collapse;font-size:0.72rem}' +
-            '.sp-table th{position:sticky;top:0;text-align:left;font-weight:750;color:var(--text-secondary);background:var(--surface-2);padding:8px 10px;white-space:nowrap}' +
-            '.sp-table td{padding:8px 10px;border-top:1px solid var(--border);vertical-align:top;color:var(--text-primary)}' +
-            '.sp-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.68rem}' +
-            '.sp-muted{color:var(--text-muted)}' +
-            '.sp-detail{max-width:360px;overflow-wrap:anywhere}' +
-            '.sp-check{display:inline-flex;align-items:center;gap:6px}' +
-            '@media (max-width:767px){.sp-control .sv-select-trigger,.sp-check,.sp-refresh{min-height:44px}.sp-controls input[type=checkbox]{width:22px;height:22px}}';
-        document.head.appendChild(style);
-    }
-    function _spRender() {
-        const root = document.getElementById('kasperContent');
-        if (!root) return;
-        if (!_syncviewStaffCan('clients-admin')) { _kasperDenySubtab('clients-admin'); return; }
-        _kqlInjectStyles();   // the shared card head and Refresh button
-        _spInjectStyles();
-        // SyncView dropdowns (UI_DESIGN_STANDARDS: no browser-native selects).
-        const items = (pairs) => pairs.map(([value, label]) => ({ value: String(value), label }));
-        root.innerHTML = '<div class="kql-wrap"><div class="kql-card-head"><div><div class="kql-card-title">Save problems</div>' +
-            '<div class="kql-card-sub">Every refused or failed save that reached the server log, newest first. Kept for 30 days.</div></div>' +
-            '<button class="kql-refresh sp-refresh" type="button" data-sp-refresh>Refresh</button></div>' +
-            '<div class="sp-controls">' +
-            '<span class="sp-control"><span class="sp-control-label">Period</span>' + _svSelectHtml('spDays', items([[1, 'Last 24 hours'], [7, 'Last 7 days'], [30, 'Last 30 days']]), String(_spState.days)) + '</span>' +
-            '<span class="sp-control"><span class="sp-control-label">Screen</span>' + _svSelectHtml('spScreen', items([['', 'All screens']].concat(Object.keys(SP_SCREENS).map(k => [k, SP_SCREENS[k]]))), _spState.screen) + '</span>' +
-            '<span class="sp-control"><span class="sp-control-label">Who</span>' + _svSelectHtml('spPage', items([['', 'Everyone'], ['client_link', 'Client links'], ['staff_page', 'Staff']]), _spState.page) + '</span>' +
-            '<label class="sp-check"><input type="checkbox" data-sp-automation' + (_spState.automation ? ' checked' : '') + '> Show automated tests</label>' +
-            '</div><div id="spBody"></div></div>';
-        root.querySelector('[data-sp-refresh]').addEventListener('click', () => _spLoad());
-        // Every filter asks the server again: filtering a capped page here
-        // would hide older rows that match.
-        document.getElementById('spDays').addEventListener('change', e => { _spState.days = Number(e.target.value) || 7; _spLoad(); });
-        document.getElementById('spScreen').addEventListener('change', e => { _spState.screen = e.target.value; _spLoad(); });
-        document.getElementById('spPage').addEventListener('change', e => { _spState.page = e.target.value; _spLoad(); });
-        root.querySelector('[data-sp-automation]').addEventListener('change', e => { _spState.automation = !!e.target.checked; _spLoad(); });
-        _spPaint();
-        _spLoad();
-    }
-    async function _spLoad() {
-        const gen = ++_spState.gen;
-        _spState.loading = true; _spState.error = null;
-        _spPaint();
-        try {
-            const ident = _syncviewStaffIdentityForHeaders();
-            if (!ident || !ident.key) throw new Error('Sign in as an admin to see save problems.');
-            const resp = await fetch(SP_EF_URL, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', 'X-Syncview-Key': ident.key },
-                body: JSON.stringify({ action: 'staff_list', days: _spState.days, include_automation: _spState.automation, surface: _spState.screen || null, page: _spState.page || null })
-            });
-            const data = await resp.json().catch(() => null);
-            if (resp.status === 403) throw new Error('Save problems need an Admin account.');
-            if (resp.status === 503 && data && data.error === 'dormant') throw new Error('The save-problem log is switched off on the server.');
-            if (!resp.ok || !data || data.ok !== true) throw new Error('Could not read the save-problem log (HTTP ' + resp.status + ').');
-            if (gen !== _spState.gen) return;
-            _spState.data = data.result || { rows: [] };
-            _spState.loaded = true;
-        } catch (e) {
-            if (gen !== _spState.gen) return;
-            _spState.error = e && e.message ? e.message : String(e);
-        } finally {
-            if (gen === _spState.gen) { _spState.loading = false; _spPaint(); }
-        }
-    }
-    function _spWhen(iso) {
-        const d = new Date(iso);
-        return isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    }
-    function _spPaint() {
-        const body = document.getElementById('spBody');
-        if (!body) return;
-        if (_spState.loading && !_spState.loaded) { body.innerHTML = _calLoaderHtml('Loading save problems'); return; }
-        if (_spState.error) {
-            body.innerHTML = '<div class="kasper-empty"><div class="kasper-empty-title">Could not load save problems</div><div class="kasper-empty-sub">' + _calEsc(_spState.error) + '</div></div>';
-            return;
-        }
-        const data = _spState.data || { rows: [] };
-        const rows = Array.isArray(data.rows) ? data.rows : [];
-        const hidden = Number(data.hidden_automation) || 0;
-        const summary = '<div class="sp-summary">' + _calEsc(String(rows.length)) + ' shown' +
-            (Number(data.total) > rows.length ? ' (newest ' + _calEsc(String(rows.length)) + ' of ' + _calEsc(String(data.total)) + ')' : '') +
-            (!data.include_automation && hidden ? ' · ' + _calEsc(String(hidden)) + ' automated test rows hidden' : '') + '</div>';
-        if (!rows.length) {
-            body.innerHTML = summary + '<div class="kasper-empty"><div class="kasper-empty-title">No save problems</div><div class="kasper-empty-sub">Nothing was refused or failed in this period.</div></div>';
-            return;
-        }
-        const who = r => {
-            const page = SP_PAGES[r.page] || 'Unknown';
-            if (r.page === 'staff_page' && r.staff_role) return page + ' (' + ({ admin: 'Admin', smm: 'SMM', creative: 'Creative' }[r.staff_role] || r.staff_role) + ')';
-            if (r.page === 'client_link' && r.client_ref) return page + ' · ' + r.client_ref;
-            return page;
-        };
-        const cell = (v, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (v ? _calEsc(String(v)) : '<span class="sp-muted">-</span>') + '</td>';
-        body.innerHTML = summary + '<div class="sp-scroll"><table class="sp-table"><thead><tr><th>When</th><th>Screen</th><th>Action</th><th>Who</th><th>Card</th><th>Error</th><th>Message</th><th>Browser</th><th>App version</th></tr></thead><tbody>' +
-            rows.map(r => '<tr>' + cell(_spWhen(r.recorded_at)) + cell(SP_SCREENS[r.surface] || r.surface) + cell(r.ui_action || r.operation) + cell(who(r)) +
-                cell(r.card_ref, 'sp-code') + cell((r.code === 'network_failure' ? 'network failure, no status' : (r.code || '') + (r.status ? ' (' + r.status + ')' : '')) + (Number(r.attempts) > 1 ? ' · ' + r.attempts + ' tries' : ''), 'sp-code') + cell(r.detail, 'sp-detail') +
-                cell([r.browser, r.os].filter(Boolean).join(' / ')) + cell(r.app_version ? r.app_version.replace('T', ' ') + ' UTC' : '') + '</tr>').join('') +
-            '</tbody></table></div>';
-    }
+    // Quiz Leads and Save problems were removed on 16 Dec 2026 (Sidney: never used). Their server functions are untouched.
 
     // Sales Intake lives as a Kasper subtab (it's Kasper's post-close paperwork
     // trigger, so it belongs with everything else waiting on him). The form
@@ -3162,8 +2904,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         _ccArchive, _ccCloseModal, _ccCopyPassword, _ccCopyText, _ccLoadKasper, _ccMarkReviewed, _ccObReveal,
         _ccOpenEdit, _ccOpenHistory, _ccOpenOnboardingImport, _ccReassign, _ccReveal, _ccSetKasperSearch,
         _ccToggleCard, _filmsToggleClient, _filmsToggleInfo, _kadLoad, _kadSetCampaign, _kadSetRange,
-        _kasperCloseLightbox, _kasperLoadFilming, _kasperOnMoreKeydown, _kasperToggleMore, _kqlFilter,
-        _kqlLoad, _kqlToggle
+        _kasperCloseLightbox, _kasperLoadFilming, _kasperOnMoreKeydown, _kasperToggleMore
     });
 export {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
