@@ -204,6 +204,52 @@ async function checkTextSaves(page, row, writes) {
     assert.equal(writes.length, count + 3);
     assert.equal(await conflict.count(), 0, 'the choice is retired');
   }
+  const caption = card.locator('[data-fld="caption"]').first();
+  const notice = card.locator('[data-cal-conflict]');
+  const writesBefore = writes.length;
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const read = url => url.pathname === '/rest/v1/calendar_posts'
+    && url.searchParams.get('id') === 'eq.' + row.id && url.searchParams.get('select') === 'id,caption';
+  await page.route(read, async route => { await hold; await route.fallback(); }, { times: 1 });
+  await caption.fill('Opening words');
+  row.caption = 'Other version';
+  const started = page.waitForRequest(req => read(new URL(req.url())));
+  await caption.blur();
+  await started;
+  try { await caption.fill('Opening words and a second line'); }
+  finally { release(); }
+  await settled();
+  assert.match(await notice.innerText(), /Opening words and a second line/);
+  assert.equal(await caption.inputValue(), 'Opening words and a second line');
+  assert(await caption.evaluate(el => document.activeElement === el));
+  await caption.fill('One more thought <strong>☀️</strong>');
+  await caption.blur();
+  await settled();
+  assert.match(await notice.innerText(), /One more thought <strong>☀️<\/strong>/);
+  assert.equal(row.caption, 'Other version');
+  assert.equal(writes.length, writesBefore);
+  const otherField = card.locator('[data-fld="cta"]');
+  await otherField.fill('An independent change');
+  await otherField.blur();
+  await settled();
+  assert.equal(row.caption, 'Other version', 'another field cannot carry the held text');
+  assert.equal(writes.length, writesBefore + 1);
+  await notice.locator('[data-conflict-mine]').click();
+  await settled();
+  assert.equal(row.caption, 'One more thought <strong>☀️</strong>', 'the last keystroke wins');
+  assert.equal(writes.length, writesBefore + 2);
+  await caption.fill('Set this one aside');
+  row.caption = 'Edited elsewhere again';
+  await caption.blur();
+  await settled();
+  await notice.locator('[data-conflict-theirs]').click();
+  assert(await notice.locator('[data-conflict-restore]').isVisible());
+  await caption.fill('My next edit');
+  await caption.blur();
+  await settled();
+  assert.equal(row.caption, 'My next edit');
+  assert.equal(await notice.count(), 0, 'a superseded draft cannot replace a later edit');
 }
 
 async function checkCardFields(browser, origin) {

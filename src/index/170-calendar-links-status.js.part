@@ -126,6 +126,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 if (!draft) continue;
                 if (text === p) text = Object.assign({}, p);
                 text[field] = draft.text;
+                if (draft.held) continue;
                 const label = CAL_CONFLICT_LABEL[field].toLowerCase();
                 restored += _svDraftNoteHtml(`data-draft-field="${field}" aria-label="Discard restored ${label}" onpointerdown="this.focus({preventScroll:true})" onclick="_calTextDraftDiscard('${pid}','${field}')"`, 'in ' + label);
             }
@@ -1497,6 +1498,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (_calSeenText.has(el)) _calSeenText.set(el, val);
+        if (_calContinueHeldText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -1522,6 +1524,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // there is no second write. Explicit edits from Review, and fields
         // changed without an input event, still take the normal path.
         if (_calSeenText.get(el) === val && _calPendingEdits[pid]?.[fld] !== val) return;
+        if (_calContinueHeldText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -2698,10 +2701,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             delete prior.fields[field];
             if (!Object.keys(prior.fields).length) delete _calConflicts[p.id];
         }
+        const open = _calConflicts[p.id]?.fields[field];
+        if (open && !open.resolved) return { text: open.mine, held: true };
         const d = _svDraftRead('cal', slug, p.id, field);
         if (!d || (d.meta.owner && d.meta.owner !== _writeUiPrincipalKey())) return null;
-        const open = _calConflicts[p.id]?.fields[field];
-        if (open && !open.resolved) return null;
         const live = !!((_calEditBase[p.id] && field in _calEditBase[p.id])
             || (_calPendingEdits[p.id] && field in _calPendingEdits[p.id]) || _calSaveInFlight[p.id]);
         if (_svDraftNorm(d.text) === _svDraftNorm(p[field])) {
@@ -2709,7 +2712,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             return null;
         }
         if (live) return null;
-        if (d.meta.aside || (d.meta.base != null && _svDraftNorm(d.meta.base) !== _svDraftNorm(p[field]))) {
+        if (d.meta.aside || d.meta.conflict || (d.meta.base != null && _svDraftNorm(d.meta.base) !== _svDraftNorm(p[field]))) {
             const rec = _calConflicts[p.id] || (_calConflicts[p.id] = { fields: {} });
             if (!rec.fields[field]) rec.fields[field] = {
                 mine: d.text, theirs: p[field], resolved: d.meta.aside ? 'theirs' : '', derived: true,
@@ -2756,6 +2759,28 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     const _calEditBase = Object.create(null);      // pid -> { field: value the person was looking at }
     const _calConflicts = Object.create(null);     // pid -> { fields: { field: { mine, theirs, resolved? } } }
     const _calKeepMineNext = Object.create(null);  // pid -> { field: true }  (skip the check once)
+    // A choice waiting on the card owns this field until the person answers.
+    // Keep typing in that choice without starting another competing autosave.
+    function _calContinueHeldText(el, pid, field, value) {
+        const rec = _calConflicts[pid];
+        const choice = rec?.fields[field];
+        if (!choice || _isClientLink || !CAL_TEXT_FIELDS.includes(field)) return false;
+        const messages = el.closest?.('.cal-card')?.querySelector('.cal-recovery');
+        if (choice.resolved) {
+            // A new edit replaces the old set-aside copy in the draft store.
+            delete rec.fields[field];
+            if (!Object.keys(rec.fields).length) delete _calConflicts[pid];
+            messages?.querySelectorAll('[data-cal-conflict]').forEach(n => n.remove());
+            messages?.insertAdjacentHTML('beforeend', _calConflictHtml(pid));
+            return false;
+        }
+        choice.mine = value;
+        choice.derived = false;
+        const preview = messages?.querySelector('[data-conflict-text="' + field + '"]');
+        if (preview) preview.textContent = _calConflictShort(value);
+        _svDraftSave('cal', calClientSlug(calState.client), pid, field, value, { conflict: true, owner: _writeUiPrincipalKey() });
+        return true;
+    }
     function _calNormForCompare(v) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
     function _calNoteEditBase(pid, field, shown) {
         if (_isClientLink || CAL_CONFLICT_FIELDS.indexOf(field) < 0) return;
@@ -2834,9 +2859,18 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             held.forEach(h => {
                 delete edits[h.field];
                 delete bases[h.field];
+                // The fresh read can take longer than the next keystroke. Keep
+                // the latest text in the choice, never in a follow-up write.
+                const next = _calPendingEdits[pid];
+                if (CAL_TEXT_FIELDS.includes(h.field) && next && h.field in next) {
+                    h.mine = next[h.field];
+                    delete next[h.field];
+                    if (!Object.keys(next).length) delete _calPendingEdits[pid];
+                }
                 rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
-                // Show the stored status while waiting. Keep typed text in the field.
-                if (!CAL_TEXT_FIELDS.includes(h.field)) post[h.field] = h.theirs;
+                // Other edits must never carry the held text in a whole-card
+                // save. Only its input and the notice show the person's copy.
+                post[h.field] = h.theirs;
             });
             if (held.some(h => /_status$/.test(h.field))) {
                 if (CAL_COMPONENTS.some(c => (c + '_status') in edits)) { post.status = computeOverallStatus(post); edits.status = post.status; }
@@ -2849,19 +2883,23 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         if (!Object.keys(bases).length) delete _calEditBase[pid];
     }
+    function _calConflictShort(value) {
+        const t = String(value ?? '').replace(/\s+/g, ' ').trim();
+        return t.length > 90 ? t.slice(0, 90) + '...' : (t || '(empty)');
+    }
     function _calConflictHtml(pid) {
         const rec = _calConflicts[pid];
         if (!rec) return '';
         const fields = Object.keys(rec.fields);
         if (!fields.length) return '';
-        const short = v => { const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 90) + '...' : (t || '(empty)'); };
-        const q = v => '&ldquo;' + _calEsc(short(v)) + '&rdquo;';
+        const q = v => '&ldquo;' + _calEsc(_calConflictShort(v)) + '&rdquo;';
+        const mine = f => '&ldquo;<span data-conflict-text="' + f + '">' + _calEsc(_calConflictShort(rec.fields[f].mine)) + '</span>&rdquo;';
         const open = fields.filter(f => !rec.fields[f].resolved);
         const aside = fields.filter(f => rec.fields[f].resolved === 'theirs');
         let html = '';
         if (open.length) {
             html += `<div class="cal-conflict" role="alert" data-cal-conflict="${pid}">
-                <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${q(rec.fields[f].theirs)}, yours is ${q(rec.fields[f].mine)}.`).join(' ')}</div>
+                <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
                     <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs')">Use theirs</button>
