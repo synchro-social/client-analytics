@@ -17,7 +17,7 @@ import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
 import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
@@ -1743,7 +1743,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     // The cards must come from a read that finished AFTER the 12 s mark: the browser's own saved copy of
                     // the board (painted first after a reload) still shows the part waiting, and so would a stale read.
                     if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    // ...and that list drawn: until then a decision is refused (321 _kasperOldListHold), so it would not be sent.
+                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
                     if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
                     for (let i = todo.length - 1; i >= 0; i--) {
                         const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
@@ -1778,7 +1778,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     if (R.S !== S0 || !_rsBoardOn() || R.mode !== 'kasper' || !todo.length || Date.now() - t0 > 60000) return;
                     if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
                     if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    // ...and that list drawn: until then a decision is refused (321 _kasperOldListHold), so it would not be sent.
+                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
                     if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
                     for (let i = todo.length - 1; i >= 0; i--) {
                         const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
@@ -2539,8 +2539,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         R.pending = false;
-        // Kasper's tab: a full draw of the fresh list lets decisions through again (321 _kasperFreshDrawn).
-        if (R.mode === 'kasper' && R.kparts && R.kparts.fresh && typeof window._kasperFreshDrawn === 'function') window._kasperFreshDrawn();
+        // Kasper's tab: a full draw of the fresh list lets decisions through again (305 _kasperFreshDrawn).
+        if (R.mode === 'kasper' && R.kparts && R.kparts.fresh) _kasperFreshDrawn();
         const m = _rsCur();
         _rsEmptyMemory(!m);
         _rsHeader();
@@ -4203,10 +4203,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             .finally(() => { delete R.S.pressed[m.id + '|' + comp]; _rsRender({ force: true }); });
     }
     /* Kasper's tab can open on a saved list from the last day (16 Dec 2026). A decision pressed before the fresh read is in
-       is not sent: he is told the tab is checking and presses again on the fresh list (321 _kasperOldListHold). */
+       is not sent: he is told the tab is checking and presses again on the fresh list (305 _kasperOldListHold). */
     function _rsHeldForFreshList(m) {
-        if (R.mode !== 'kasper' || !m || m.sample || typeof window._kasperOldListHold !== 'function') return false;
-        if (!window._kasperOldListHold()) return false;
+        if (R.mode !== 'kasper' || !m || m.sample) return false;
+        if (!_kasperOldListHold()) return false;
         // The fresh list is read but not drawn because he is typing (a draw waits for the box to lose the caret): draw it
         // now, so the next press acts on what he sees. The typed words live in R.S.note and survive the draw.
         if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }

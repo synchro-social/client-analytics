@@ -107,6 +107,24 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         if (d && (d.video || d.graphic || d.caption)) return true;
         return !!(_kasperState.saveAlerts && _kasperState.saveAlerts[String(p.id)]);
     }
+    /* Kasper's tab draws a saved list from the last day at once (321 _kasperHydrateCache sets _kasperState.oldList for one
+       over three minutes old). Such a list can be out of date and status writes carry no expected-status check, so a
+       decision pressed on it is not sent: he is told the tab is checking and presses again on the fresh list. Running
+       the press later instead could approve a part the SMM had since moved, or a version he never saw (reviews of
+       PR 61). The hold lasts until the fresh list is DRAWN: while he types, the page keeps the old cards on screen. */
+    function _kasperOldListHold() {
+        if (!_kasperState.oldList && !_kasperState.freshUnpainted) return false;
+        showToast(_kasperState.error ? 'This list could not be updated yet, so decisions wait. It tries again by itself.'
+            : 'One moment: checking what changed since you last opened this tab. Press again once it updates.');
+        return true;
+    }
+    // The fresh read is in (330 _kasperLoadReviewRun, before it is drawn).
+    function _kasperFreshLanded() {
+        if (_kasperState.oldList) _kasperState.freshUnpainted = true;
+        _kasperState.oldList = false;
+    }
+    // A full draw of the fresh list is on screen (330 old board, 195 Review Session).
+    function _kasperFreshDrawn() { _kasperState.freshUnpainted = false; }
     function _kasperPersistCache() {
         try {
             const build = (slim, noHistory) => JSON.stringify({
@@ -913,6 +931,7 @@ export {
   _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperOnboardingStamp, _kasperOnboardingSubs, _kasperOnboardingUnreadCount,
   _kasperOpenLightbox, _kasperPaintReview, _kasperReloadReview, _kasperPartitionItems, _kasperPatchSnapshot,
   KASPER_FRESH_COLUMNS, _kasperAdoptServerFields, _kasperLocalFlagLive, _kasperUrgentSupersedes,
+  _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
   _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount

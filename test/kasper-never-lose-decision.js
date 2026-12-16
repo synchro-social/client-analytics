@@ -569,7 +569,7 @@ async function refusedCloseIsNotRemovedByItsOwnAnimation() {
     _kasperState: { items: [item], closed: {} },
     _kasperInvalidateInFlightLoad: () => {}, _kasperPersistCache: () => true, _kasperPaintReview: () => {},
     _kasperPersistPost: () => Promise.reject(new Error('refused locally')),
-    _kasperNoteSaveFailure: () => {} };
+    _kasperNoteSaveFailure: () => {}, _kasperOldListHold: () => false };
   vm.createContext(s);
   vm.runInContext('var _kasperRemovalTimers = {};\n' + must('_kasperRemoveItem') + '\n' + must('_kasperClose'), s);
   s._kasperClose('p30');

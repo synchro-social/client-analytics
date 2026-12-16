@@ -84,23 +84,7 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     // SMM had since moved, or a newer version he never saw (reviews of PR 61). A list from the last three minutes is
     // pressable at once, as before.
     const KASPER_PRESS_SAFE_MS = 3 * 60 * 1000;
-    /* True while the list on screen is an old saved copy: the press is not sent and Kasper is told why. */
-    function _kasperOldListHold() {
-        if (!_kasperState.oldList && !_kasperState.freshUnpainted) return false;
-        showToast(_kasperState.error ? 'This list could not be updated yet, so decisions wait. It tries again by itself.'
-            : 'One moment: checking what changed since you last opened this tab. Press again once it updates.');
-        return true;
-    }
-    window._kasperOldListHold = _kasperOldListHold;   // the Review Session (195) asks it before every decision
-    /* The fresh read is in: the list is no longer the old copy. Presses stay held until that list is DRAWN: while he
-       types, the page keeps the old cards on screen, and a press on them would act on cards he has not seen (review of
-       PR 61). _kasperFreshDrawn is called by a full draw of the fresh list (330 old board, 195 Review Session). */
-    function _kasperFreshLanded() {
-        if (_kasperState.oldList) _kasperState.freshUnpainted = true;
-        _kasperState.oldList = false;
-    }
-    function _kasperFreshDrawn() { _kasperState.freshUnpainted = false; }
-    window._kasperFreshDrawn = _kasperFreshDrawn;
+    // The hold itself (_kasperOldListHold, _kasperFreshLanded, _kasperFreshDrawn) lives in 305, beside _kasperState.
     // "Last week's editor labour" never changes once a week has passed, so
     // cache the workflow response in localStorage. The cache survives across
     // page reloads (until the user clicks Refresh or the calendar crosses
@@ -2941,7 +2925,7 @@ export {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
   KASPER_HISTORY_KEY, _ccCloseModal, _ccEnsureIdentity, _ccExpanded, _ccOpenModalNow,
   _ccRevTeardown, _ccRevealed, _ccState, _kasperCloseLightbox, _kasperFallbackToReviewNow,
-  _kasperFreshDrawn, _kasperFreshLanded, _kasperGotoTabNow, _kasperInvalidateInFlightLoad, _kasperOldListHold, _kasperIsReviewMounted, _kasperLoadFilming,
+  _kasperGotoTabNow, _kasperInvalidateInFlightLoad, _kasperIsReviewMounted, _kasperLoadFilming,
   _kasperLoadGen, _kasperOpenLightboxNow, _kasperPointerHeld, _kasperRenderOnboarding,
   _kasperRenderSalesIntake, _kasperRenderTab, _kasperRestorePendingSubtab, _kasperSetLoadGen,
   _kasperTeardown, _kasperUpdateReplyCount, _svStaffPageRender, _svStaffPageShell, mountKasperView,
