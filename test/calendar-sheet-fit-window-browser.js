@@ -321,6 +321,9 @@ async function wheelCases(engineName, browser, origin) {
     await page.waitForSelector('#calView .cal-organize .dropdown-menu.open', { timeout: 5000 }).catch(() => {});
     const menu = await page.evaluate(wheelAt, ['#calView .cal-organize .dropdown-menu.open .dropdown-item, #calView .cal-organize .dropdown-menu.open', { deltaY: 100 }]);
     expect(!menu.prevented && menu.moved === 0, `${L}: never inside an open menu`);
+    // A sideways move over the same open menu still slides the cards (owner, 2026-12-16).
+    const menuSide = await page.evaluate(wheelAt, ['#calView .cal-organize .dropdown-menu.open .dropdown-item, #calView .cal-organize .dropdown-menu.open', { deltaX: 100 }]);
+    expect(menuSide.prevented && menuSide.moved >= 90, `${L}: a sideways wheel over an open menu still slides the cards`);
     await page.keyboard.press('Escape');
     // A caption that can scroll takes the wheel until its end, then the Sheet moves.
     await page.evaluate(() => {

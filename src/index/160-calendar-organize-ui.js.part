@@ -1162,7 +1162,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // one passed under the pointer); only the field being typed in keeps it.
         const fld = t.closest('input, select');
         if (fld && fld === document.activeElement) return;
-        if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar), .cal-preview-overlay, .cal-prompt-overlay')) return;
+        // Real dialogs and the one being typed in keep every wheel. Menus and popovers (the Trial menu, the status menu, a
+        // picker) keep only the UP AND DOWN wheel, because they may scroll that way themselves; a sideways move over them
+        // still slides the cards (owner, 2026-12-16: "scrolling left or right must always work"), unless the menu itself
+        // can still scroll sideways (checked below).
+        if (t.closest('[contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [aria-modal="true"], .cal-preview-overlay, .cal-prompt-overlay')) return;
+        const menuLike = !!t.closest('[role="menu"], [role="listbox"], .dropdown-menu, [class*="popover"], [class*="-menu"], [class*="-pop"], [class*="-picker"]:not(.cal-toolbar)');
         const strip = view.querySelector('#calStrip');
         if (!strip) return;
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1;
@@ -1170,6 +1175,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (e.shiftKey && !dx) { dx = dy; dy = 0; }   // Shift+wheel where the browser reports it as up and down
         if (!dx && !dy) return;
         const sideways = Math.abs(dx) > Math.abs(dy);
+        if (menuLike && !sideways) return;
         if (_calFitInnerRoom(t, main, strip, sideways ? dx : dy, sideways)) return;
         if (sideways) {
             if (_calFitMoveStrip(strip, dx)) e.preventDefault();
