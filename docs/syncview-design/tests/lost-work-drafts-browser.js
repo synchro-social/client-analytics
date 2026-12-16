@@ -48,9 +48,13 @@ async function openProd(S, page) {
     check((await capBox(B)) === 'Caption typed just before closing', 'C1: reopened in a new tab, the typed caption is back in the box');
     const n = await noteText(B, CARD);
     check(!!n && /Restored your unsaved text/.test(n), 'C1: a small "Restored your unsaved text" line shows with Discard (' + n + ')');
+    const height = await B.locator(CARD).evaluate(el => el.offsetHeight);
+    await B.click(CAP);
     await B.click(CARD + ' [data-sv-draft-discard]'); await sleep(400);
     check((await capBox(B)) === 'A fictional caption.' && (await draftKeys(B)).length === 0 && (await noteText(B, CARD)) === null, 'C1: Discard brings back the saved caption and forgets the draft');
     check(S.card('p_t1').caption === 'A fictional caption.', 'C1: Discard sent nothing');
+    check(!(await banner(B)) && await B.locator(CARD).evaluate(el => el.offsetHeight) === height,
+      'C1: pressing Discard from the focused box leaves no false conflict and never grows a card');
     check(B.errors.length === 0, 'C1: no page errors ' + JSON.stringify(B.errors));
     await S.close();
   });
@@ -67,6 +71,7 @@ async function openProd(S, page) {
     await B.evaluate(() => { const t = document.querySelector('.cal-card[data-pid="p_t1"] textarea.cal-fld-cap'); t.focus(); t.blur(); }); await sleep(3000);
     check(S.card('p_t1').caption === 'Caption that could not be saved', 'C2: leaving the box saves the restored caption');
     check((await draftKeys(B)).length === 0, 'C2: the confirmed save clears the draft');
+    check(!(await noteText(B, CARD)), 'C2: the restored message is gone in this tab too');
     await leave(B);
     const C = await S.newPage(); await S.openCalendar(C);
     check((await capBox(C)) === 'Caption that could not be saved' && (await noteText(C, CARD)) === null, 'C2: reload after the save restores nothing');

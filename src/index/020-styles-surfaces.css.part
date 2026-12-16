@@ -1536,6 +1536,23 @@
         /* Restored unsaved text: one quiet line, never a dialog (shared draft helper, 131). */
         .sv-draft-note { font-size: 0.7rem; color: var(--text-muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0; }
         .sv-draft-discard { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
+        /* Fit recovery messages over the preview. Inserting a line between
+           the fields pushes every status and the bottom of the Sheet down. */
+        #calView .cal-recovery { position: absolute; top: 36px; left: 8px; right: 8px; z-index: 11;
+            display: flex; flex-direction: column; gap: 4px; overflow: auto; overscroll-behavior: contain;
+            max-height: max(96px, calc(var(--cal-thumb-h, 184px) - 44px)); border-radius: 7px; }
+        #calView .cal-recovery:empty { display: none; }
+        #calView .cal-recovery > * { flex: none; }
+        #calView .cal-recovery .sv-draft-note { margin: 0; padding: 5px 8px; justify-content: space-between;
+            background: var(--white); border: 1px solid var(--border); border-radius: 7px;
+            color: var(--text-primary); font-size: .72rem; font-weight: 600; }
+        #calView .cal-recovery button { border-radius: 7px; }
+        #calView .cal-recovery .sv-draft-discard { min-height: 24px; text-underline-offset: 3px; }
+        #calView .cal-recovery .cal-conflict-text { overflow-wrap: anywhere; }
+        @media (max-width: 767px) {
+            #calView[data-pocket-staff-phone] .cal-recovery { max-height: 136px; }
+            #calView[data-pocket-staff-phone] .cal-recovery button { min-height: 44px; }
+        }
 
         /* Title — reads as a heading, not a form field */
         .cal-fld-name { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: transparent;

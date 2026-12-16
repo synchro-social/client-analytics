@@ -119,6 +119,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const pid = _calEscAttr(p.id);
         // Unsaved caption text left behind by a closed tab, a reload or a failed save.
         const capDraft = (!_isClientLink && !isBlank) ? _calCaptionDraftView(p) : null;
+        const conflict = _calConflictHtml(pid);
+        const restored = capDraft ? _svDraftNoteHtml(`data-draft-field="caption" onpointerdown="this.focus({preventScroll:true})" onclick="_calCaptionDraftDiscard('${pid}')"`) : '';
         // Client-link view locks existing posts, but blank cards the client
         // just added stay editable so they can fill them in. `ro` still
         // governs the MEDIA surface (video / thumbnail / Linear / status /
@@ -264,11 +266,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 <div class="cal-meta-row">${dateHtml}</div>
                 ${_calLinkFieldHtml(pid, 'thumbnail_url', p.thumbnail_url, 'Thumbnail URL (Google Drive image)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, _isClientLink && !isBlank, p)}
-                ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', capDraft ? 'Saved copy · not sent' : '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, capDraft ? Object.assign({}, p, { caption: capDraft.text }) : p, editableCaption, isBlank, mountedCard)}</div>
-                ${capDraft ? _svDraftNoteHtml(`onclick="_calCaptionDraftDiscard('${pid}')"`) : ''}`, true)}
+                ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', capDraft ? 'Saved copy · not sent' : '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, capDraft ? Object.assign({}, p, { caption: capDraft.text }) : p, editableCaption, isBlank, mountedCard)}</div>`, true)}
                 ${_calClientPartLocked(p, 'caption') ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(p.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}
-                ${_calConflictHtml(pid)}
+                ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
                     ${_calCommentsBtnHtml(p, pid)}
                     ${p._saveError && p._writeUiRetrySourceAt
@@ -1464,10 +1465,22 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     document.addEventListener('focus', e => {
         const el = e.target;
         if (!el.matches?.('input.cal-fld-name, input.cal-fld-cta, textarea.cal-fld-cap') || !el.closest('#calView')) return;
-        // A restored caption intentionally commits when the person leaves it.
-        if (el.dataset.fld === 'caption' && el.closest('.cal-capblock')?.nextElementSibling?.matches('[data-sv-draft-note]')) {
-            _calSeenText.delete(el);
-        } else _calSeenText.set(el, el.value);
+        const discard = el.closest('.cal-card')?.querySelector(`.cal-recovery [data-draft-field="${el.dataset.fld}"]`);
+        if (!discard) { _calSeenText.set(el, el.value); return; }
+        // A restore commits on leaving the box, except when the person
+        // is moving to Discard. Blur fires before the click, including on
+        // a keyboard move. Give the button focus on press in WebKit too.
+        _calSeenText.delete(el);
+        const editing = () => {
+            discard.closest('[data-sv-draft-note]')?.remove();
+            _calSeenText.set(el, el.value);
+        };
+        el.addEventListener('input', editing, { capture: true, once: true });
+        el.addEventListener('blur', event => {
+            el.removeEventListener('input', editing, true);
+            if (event.relatedTarget === discard) _calSeenText.set(el, el.value);
+            else discard.closest('[data-sv-draft-note]')?.remove();
+        }, { capture: true, once: true });
     }, true);
     function _calOnFieldInput(el) {
         if (_calClientFieldEditBlocked(el)) return;
