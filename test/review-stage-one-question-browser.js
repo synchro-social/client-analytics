@@ -239,6 +239,22 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < m
     await sleep(1500);
     f = await feedAt();
     expect(f && f.gap < 40, '7: opening it again starts at the newest message, not where it was left (' + JSON.stringify(f) + ')');
+    // A toolbar or a picture can add much more than the near-bottom margin
+    // after the thread has been drawn.
+    const growLast = () => t.page.evaluate(() => {
+      const inner = document.querySelector('#calCommentsFeed .cal-comments-feed-inner');
+      const extra = document.createElement('div');
+      extra.style.flex = '0 0 128px';
+      inner.append(extra);
+    });
+    await growLast();
+    await sleep(200);
+    const grown = await feedAt();
+    expect(grown.gap < 4 && grown.top > f.top + 100, '7: a late resize keeps the newest message in view');
+    await t.page.evaluate(() => { document.getElementById('calCommentsFeed').scrollTop = 300; });
+    await growLast();
+    await sleep(200);
+    expect(Math.abs((await feedAt()).top - 300) < 4, '7: a late resize never takes a reader back down');
     expect(t.errors.length === 0, '7: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
   } finally {

@@ -46,6 +46,10 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Add an alternate caption, then switch back and forth between the tabs. | The main tab added 23 px to the block on desktop and 53 px on a phone. Tab skipped Remove. | Keep the captions within the existing space and make each action reachable. | Medium | Fixed. All 18 cases kept the initial block height, including long and empty text. Arrow keys switch tabs and Tab reaches the separate Remove button. |
 | Calendar | Zoom out fully and read a short caption or open a new alternate caption. | Buttons covered the first few words. Even an empty box showed the expand arrow because the browser counted five blank lines. | Keep the compact size and show the real words. | High | Fixed. The tools have space above the text and expansion follows the actual text height. |
 | Calendar | Add a second caption on an unchanged card, then close its empty tab. | The tab could stay visible because the saved card had never changed. | Dismiss it locally. | Medium | Fixed during verification. Repeated empty tab changes now close without any write. |
+| Calendar, video Notes | Type a change request while watching a clip. Open the arrow beside Send and choose Request change. Hold each server reply for 600 ms. | The box cleared but the words disappeared for over two seconds. On a long thread the new message then landed below the visible area. | Show the request at the click, keep it in view and make the wait for confirmation clear. | High | Fixed. Notes shows the existing pending request, then the saved row takes its place. No new send. A reader who scrolls up stays there. |
+| Calendar, video Notes | Pick some text, or open the send menu. Allow new notes to come in. | The selection moved to the end or the menu disappeared. Escape then closed Notes. | Keep the selection, the menu and keyboard focus. | High | Reproduced twice. The same selection loss occurred when the previous request finished. |
+| Calendar, video Notes | Switch to client and back without typing. Also try sending a second request for the same part while the first is saving. | The arrow could offer a change request that did nothing. | Keep it disabled until a request can actually be made. | Medium | Reproduced twice with an empty box. |
+| Calendar, video Notes | Reload as a change request leaves the browser and fail the simulated save. | The draft and the message were both missing. | Keep the text until confirmation. Never send automatically. | High | Reproduced twice with failed writes. |
 
 ## Browser notes
 
@@ -101,5 +105,7 @@ Run `npm run build:index` first. The browser walks use Playwright and local test
 `node test/calendar-boot-switches-browser.js` checks a direct reload, including a held and a rejected staff check, the phone grid and late replies.
 
 `node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, the toolbar menus, the month picker on desktop and phone, date and caption edits, keyboard use and scrolling in status menus, including short windows.
+
+`node docs/syncview-design/tests/notes-composer-threads-browser.js` holds a change request in flight and checks for one team-only row through a refresh and confirmation. `node test/review-stage-one-question-browser.js` checks late changes to row height while reading a long conversation.
 
 `node qa/calendar-scroll-perf/actions.js` times real keyboard and pointer input, status replies and history navigation on a fictional 164-card Sheet. It reports medians for five runs at normal and four times slower processor speed. The network is mocked by `qa/calendar-scroll-perf/measure.js`.

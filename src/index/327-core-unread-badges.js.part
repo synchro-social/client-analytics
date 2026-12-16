@@ -389,7 +389,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const feed = modal.querySelector('.cal-comments-feed');
         if (!post || !feed) return;
         const live = _svuStateOf(post, _svuNotesSnap.seen);
-        const notes = live.notes;
+        const byId = new Map(live.notes.map(n => [n.m.id, n]));
         const slug = _svuPostSlug(post);
         const l = _svuLocalGet();
         // Round 6: no "Needs you" box (the tags on each note carry it). Round 8: no "Mark unread" in the head either.
@@ -397,7 +397,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (oldBar) oldBar.remove();
         modal.querySelectorAll('.cal-cm-row[data-cm-row]').forEach(row => {
             const id = row.getAttribute('data-cm-row');
-            const n = notes.find(x => x.m.id === id);
+            const n = byId.get(id) || feed.__svuWaiting?.get(id);
             if (!n) return;
             const k = _svuIsAuto(n.m) ? 'auto' : _svuKindOf(n);
             if (row.getAttribute('data-svu-kind') !== k) row.setAttribute('data-svu-kind', k);

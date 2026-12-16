@@ -1957,7 +1957,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calRootDraftRestored = '';
         _calNoteDraftSet(pid, '');
         _calReviewRequestTweak(pid, comp);
-        if (_calOpenCommentsPid === pid) _calRenderCommentsModal();
+        if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ followLatest: true });
         // The lane reports on the review card; mirror its answer here.
         for (let i = 0; i < 600 && _calReviewState.saving[key]; i++) {
             await new Promise(resolve => setTimeout(resolve, 100));
@@ -1970,7 +1970,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             }
             showNotify('Change request not sent', error);
         }
-        if (_calOpenCommentsPid === pid) _calRenderCommentsModal();
+        if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
     }
     function _calSetComposeIsTweak(val) {
         _calComposeIsTweak = !!val;
@@ -3055,6 +3055,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     function closeCalComments() {
         _calEnterWhenReady = '';
+        _calFeedSize?.disconnect();
+        _calFeedSize = null;
         svLayerRelease('cal-notes');
         const ovlOpen = document.getElementById('calCommentsOverlay');
         if (!ovlOpen || !ovlOpen.classList.contains('open')) return;
@@ -3096,6 +3098,30 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         }
     }
 
+    // Names, pictures and the toolbar change the height of a row after it
+    // first appears. Keep the end in view until the reader scrolls up.
+    let _calFeedSize = null;
+    function _calPlaceNotesFeed(feed, follow, top) {
+        _calFeedSize?.disconnect();
+        _calFeedSize = null;
+        if (!feed) return;
+        if (!follow) { feed.scrollTop = top; return; }
+        feed.scrollTop = feed.scrollHeight;
+        if (typeof ResizeObserver !== 'function') return;
+        let last = feed.scrollTop;
+        const size = _calFeedSize = new ResizeObserver(() => {
+            if (!feed.isConnected || size !== _calFeedSize) { size.disconnect(); return; }
+            if (feed.scrollTop < last - 1 && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 1) {
+                size.disconnect();
+                return;
+            }
+            feed.scrollTop = feed.scrollHeight;
+            last = feed.scrollTop;
+        });
+        size.observe(feed);
+        if (feed.firstElementChild) size.observe(feed.firstElementChild);
+    }
+
     function _calRenderCommentsModal(opts) {
         const pid = _calOpenCommentsPid;
         const modal = document.getElementById('calCommentsModal');
@@ -3130,6 +3156,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             if (!e.parent_id) { compThreads.push({ comp: e.comp || 'video', list: [c], root: c }); return; }
             if (!outboxReplies.has(e.parent_id)) outboxReplies.set(e.parent_id, []);
             outboxReplies.get(e.parent_id).push(c);
+        });
+        // Request change uses the review send, not the comment outbox. Show
+        // its existing pending note here too, without writing to the thread.
+        // Once it has a real id, mark that row instead of showing two copies.
+        if (!_isClientLink) _calComponentsFor(post).forEach(comp => {
+            const waiting = _calReviewSendingNote(pid, comp);
+            if (!waiting) return;
+            if (waiting.id && compThreads.some(t => t.comp === comp && t.root.id === waiting.id)) {
+                outboxMarks.set(waiting.id, { _outbox: 'sending' });
+                return;
+            }
+            const root = _noteOutboxAsComment({ ...waiting, id: waiting.id || 'sending-' + comp, audience: 'internal' });
+            compThreads.push({ comp, list: [root], root });
         });
         // The Frame.io comments on the card's video (staff, with the player open): one conversation with the notes,
         // in time order, each row marked "Frame.io". Read only: they are answered in Frame.io.
@@ -3177,12 +3216,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 </div>
             </div>`;
         };
+        const waitingRows = new Map();
         const renderRow = (c, isReply, comp) => {
             if (c._fio) return renderFioRow(c, isReply);
             if (!c._outbox && outboxMarks.has(c.id)) {
                 const mark = outboxMarks.get(c.id);
                 c = Object.assign({}, c, { _outbox: mark._outbox, _outboxError: mark._outboxError });
             }
+            if (c._outbox && !_isClientLink) waitingRows.set(String(c.id), { m: c, root: c, comp });
             const roleCls = c.role === 'client' ? 'is-client' : 'is-smm';
             const author  = _calNoteAuthorName(c, c.role === 'client' ? 'Client' : 'SMM');
             const initial = _calAvatarInitial(author, c.role);
@@ -3298,7 +3339,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const prevFeed = modal.getAttribute('data-feed-pid') === pid ? document.getElementById('calCommentsFeed') : null;
         const keep = !!(opts && opts.keepFocus);
         const hadFocus = !!(document.activeElement && document.activeElement.id === 'calCommentComposer');
-        const atBottom = !prevFeed || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
+        const atBottom = !prevFeed || opts?.followLatest || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
         modal.innerHTML = `
             <div class="cal-comments-head">
@@ -3318,18 +3359,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             ${_calComposerHtml(post, comments)}`;
         _svPhoneNotesPresentation();
         modal.setAttribute('data-feed-pid', pid);
-        {
-            const feed = document.getElementById('calCommentsFeed');
-            if (feed) {
-                feed.scrollTop = atBottom ? feed.scrollHeight : prevTop;
-                // Fonts and images settle a frame later and make the thread taller: follow it down, but only if the
-                // reader has not moved the feed in the meantime.
-                if (atBottom) requestAnimationFrame(() => {
-                    const f = document.getElementById('calCommentsFeed');
-                    if (f && f === feed && f.scrollHeight - f.scrollTop - f.clientHeight < 40) f.scrollTop = f.scrollHeight;
-                });
-            }
-        }
         if (_calEnterWhenReady) {
             const queuedBtn = modal.querySelector('.cal-cm-send');
             if (_calEnterWhenReady !== pid) _calEnterWhenReady = '';
@@ -3348,6 +3377,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 const v = ta.value; ta.value = ''; ta.value = v;
             }
         }
+        const feed = document.getElementById('calCommentsFeed');
+        // 327 can dress a waiting row like its saved counterpart. These rows
+        // belong to this rendering only, never to the post or unread counts.
+        if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
+        _calPlaceNotesFeed(feed, atBottom, prevTop);
     }
     function _calFioSkeletonHtml() {
         const row = (long) => '<div class="cal-cm-skel-row"><span class="cal-cm-skel cal-cm-skel-avatar"></span><span class="cal-cm-skel-col"><span class="cal-cm-skel cal-cm-skel-line is-short"></span><span class="cal-cm-skel cal-cm-skel-line' + (long ? ' is-long' : '') + '"></span></span></div>';

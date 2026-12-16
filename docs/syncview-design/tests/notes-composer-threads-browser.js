@@ -87,9 +87,28 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(await page.isVisible('#calCommentsModal .cal-cm-send-menu'), 'C: the arrow opens the menu');
     await page.keyboard.press('Escape');
     check(!(await page.isVisible('#calCommentsModal .cal-cm-send-menu')), 'F: Escape closes the menu');
+    // Block the reply rather than assuming the server is slow enough.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/functions/v1/calendar-upsert', async route => {
+      if (route.request().method() === 'POST') await held;
+      return route.fallback();
+    });
+    const changeRows = page.locator('#calCommentsFeed .cal-cm-row', { hasText: 'Fixture change request' });
     await page.click('#calCommentsModal .cal-cm-send-more');
     await page.click('#calCommentsModal .cal-cm-send-menu button');
+    try {
+      check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
+        'C: one pending request is visible before the server can answer');
+      check(await changeRows.locator('.is-team, .svu-lock').count() === 1 && !await changeRows.locator('.cal-cm-action').count(),
+        'C: the pending row is team only with no actions on the unsaved note');
+      await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+      check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
+        'C: redrawing the local thread while saving does not double the request or remove its mark');
+    } finally { release(); }
     check(await until(() => S.card('p_t1').caption_status === 'Tweaks Needed'), 'C: Request change moves the caption to Tweaks Needed');
+    check(await until(async () => await changeRows.count() === 1 && !await changeRows.locator('.sv-note-outbox').count()),
+      'C: confirmation leaves exactly one saved note');
     const cn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture change request') || {};
     check(cn.audience === 'internal' && cn.is_tweak === true, 'C: saved as a team-only change request');
     check(S.card('p_t1').video_status === 'In Progress' && S.card('p_t1').graphic_status === 'In Progress', 'C: other parts keep their status');
