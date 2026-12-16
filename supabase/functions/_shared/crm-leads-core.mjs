@@ -619,3 +619,31 @@ export function buildClients({ clients, smmRows, people, sources, now }) {
     .sort(byName);
   return { current, past, unlinked_won };
 }
+
+// ── Booking check (crm-leads `booking_check`, server key) ──────────────
+// n8n Booking Recovery Dispatch asks "did this person already book?" before
+// every recovery email or text. It used to ask HubSpot; Leads answers now.
+// The answer keeps the shape the dispatcher's Safety Gate already reads
+// (email, phone, deal_id, iclosed_status, lifecyclestage), and echoes the
+// email and phone that were asked, so the gate pairs it with the right lead.
+// people: every person matched by the email or the phone (both are checked,
+// so a booking under either identity counts). bookedIds: those with a
+// `booked` event on their timeline.
+const BOOKED_STAGES = ['call1_booked', 'no_show', 'call1_done', 'call2_done', 'won'];
+export function bookingVerdict({ email, phone, people, bookedIds }) {
+  const list = (Array.isArray(people) ? people : []).filter(Boolean);
+  if (!list.length) return { found: false };
+  const has = bookedIds instanceof Set ? bookedIds : new Set(bookedIds || []);
+  const booked = list.some((p) => has.has(p.id) || BOOKED_STAGES.includes(p.stage) || !!p.call_at
+    || p.call_showed === true || p.call_showed === false || !!p.call_outcome);
+  const customer = list.some((p) => p.stage === 'won' || !!p.client_slug);
+  return {
+    found: true,
+    email: typeof email === 'string' ? email : '',
+    phone: typeof phone === 'string' ? phone : '',
+    deal_id: '',
+    iclosed_status: booked ? 'booked' : '',
+    lifecyclestage: customer ? 'customer' : 'lead',
+    person_ids: list.map((p) => p.id),
+  };
+}

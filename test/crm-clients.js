@@ -73,6 +73,23 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(!('stage' in fw.patch) && fw.events.length === 1, 'onboarding_form on a Won lead changes nothing but its own timeline row');
   ok(!DEAL_DATES_TOUCHED(c.ingestPlan({ stage: 'call2_done', tags: [] }, fv).patch), 'onboarding_form sets no money date');
 
+  // ── booking check (Booking Recovery Dispatch's "did they book?") ──
+  const bv = (people, booked) => c.bookingVerdict({ email: 'Asked@Example.invalid', phone: '+15550001111', people, bookedIds: booked || [] });
+  ok(bv([]).found === false && bv(null).found === false, 'booking check: nobody matched means not found (safe to chase)');
+  let r = bv([{ id: 'a', stage: 'contacted' }]);
+  ok(r.found && r.iclosed_status === '' && r.lifecyclestage === 'lead' && r.deal_id === '', 'booking check: a lead who never booked is not booked');
+  ok(r.email === 'Asked@Example.invalid' && r.phone === '+15550001111', 'booking check: echoes the asked email and phone so the gate pairs it with the right lead');
+  for (const st of ['call1_booked', 'no_show', 'call1_done', 'call2_done', 'won']) ok(bv([{ id: 'a', stage: st }]).iclosed_status === 'booked', 'booking check: stage ' + st + ' counts as booked');
+  ok(bv([{ id: 'a', stage: 'lost' }], ['a']).iclosed_status === 'booked', 'booking check: a booked event counts even after the lead was lost');
+  ok(bv([{ id: 'a', stage: 'nurture', call_at: '2026-12-01T10:00:00Z' }]).iclosed_status === 'booked', 'booking check: a call time counts as booked');
+  ok(bv([{ id: 'a', stage: 'lost', call_showed: false }]).iclosed_status === 'booked' && bv([{ id: 'a', stage: 'nurture', call_outcome: 'not a fit' }]).iclosed_status === 'booked', 'booking check: a recorded call result (showed or not, or an outcome) counts as booked');
+  ok(bv([{ id: 'a', stage: 'contacted' }, { id: 'b', stage: 'call1_booked' }]).iclosed_status === 'booked', 'booking check: a booking under the phone identity counts when the email identity has none');
+  ok(bv([{ id: 'a', stage: 'won' }]).lifecyclestage === 'customer' && bv([{ id: 'a', stage: 'replied', client_slug: 'x' }]).lifecyclestage === 'customer', 'booking check: a won lead or a linked client is a customer');
+  const bcSrc = read('supabase/functions/crm-leads/index.ts').split('async function bookingCheck')[1].split('\nasync function ')[0];
+  ok(/\.like\("phone_norm", "%" \+ phoneNorm\.slice\(-9\)\)/.test(bcSrc), 'booking check: a phone also matches on its last 9 digits, like the dispatcher pairs it');
+  ok(/alt_emails: \[emailNorm\]/.test(bcSrc) && !/alt_emails[^\n]*limit\(1\)/.test(bcSrc), 'booking check: every person who used the email before is checked, not just the first');
+  ok(/\.eq\("kind", "booked"\)\)/.test(bcSrc), 'booking check: booked events are read without a row cap that could hide one');
+
   // ── the Clients split ──
   const NOW = Date.parse('2026-12-07T00:00:00Z');
   const clients = [

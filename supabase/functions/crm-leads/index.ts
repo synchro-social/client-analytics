@@ -39,7 +39,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, bookingVerdict, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
@@ -63,7 +63,7 @@ const STEP_COLUMNS =
 const SEQ_COLUMNS = "id,key,name,description,lead_type,stay_stages,active,toggled_by,updated_at";
 const ENROL_COLUMNS =
   "id,person_id,sequence_id,status,paused,trigger_stage,sent_step_keys,skipped_step_keys,stop_reason,enrolled_by,enrolled_at,updated_at";
-const SERVER_ACTIONS = ["due", "log_send", "ingest"];
+const SERVER_ACTIONS = ["due", "log_send", "ingest", "booking_check"];
 const STOP_KINDS = ["reply", "booked", "opted_out"];
 
 function json(obj: unknown, status = 200): Response {
@@ -232,6 +232,35 @@ async function findPerson(db: SupabaseClient, p: Record<string, any>) {
     if (row && !first) first = row;
   }
   return { person: first, owners: found };
+}
+
+/* Booking Recovery Dispatch's "did they already book?" (see bookingVerdict). Read
+   only. A read error throws, so the dispatcher's request fails and it sends
+   nothing (its node stops the run): never "not found" on an error. */
+async function bookingCheck(db: SupabaseClient, body: Record<string, unknown>) {
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  if (!normalizeEmail(email) && !normalizePhone(phone)) return json({ ok: true, found: false });
+  // Wider than findPerson on purpose: a miss here means a message goes out to
+  // someone who booked. Every alt-email owner, and phones matched on their last
+  // 9 digits (the dispatcher pairs on the same), so "+1 ..." finds "555...".
+  const found = await findPerson(db, { email, phone });
+  const ids = new Set(Object.values(found.owners).filter(Boolean) as string[]);
+  const emailNorm = normalizeEmail(email);
+  if (emailNorm) {
+    const alts = must(await db.from("crm_people").select("id").contains("external_ids", { alt_emails: [emailNorm] }).limit(50)) || [];
+    for (const r of alts as any[]) ids.add(r.id);
+  }
+  const phoneNorm = normalizePhone(phone);
+  if (phoneNorm && phoneNorm.length >= 9) {
+    const tail = must(await db.from("crm_people").select("id").like("phone_norm", "%" + phoneNorm.slice(-9)).limit(50)) || [];
+    for (const r of tail as any[]) ids.add(r.id);
+  }
+  const idList = Array.from(ids);
+  const people = idList.length ? (must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", idList)) || []) as any[] : [];
+  const booked = idList.length ? (must(await db.from("crm_events").select("person_id").in("person_id", idList).eq("kind", "booked")) || []) as any[] : [];
+  const verdict = bookingVerdict({ email, phone, people, bookedIds: booked.map((e) => e.person_id) });
+  return json(Object.assign({ ok: true }, verdict));
 }
 
 async function readExternalIds(db: SupabaseClient, id: string): Promise<Record<string, unknown>> {
@@ -689,6 +718,7 @@ Deno.serve(async (req: Request) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     try {
       if (action === "ingest") return await ingest(db, body);
+      if (action === "booking_check") return await bookingCheck(db, body);
       return action === "due" ? await due(db, body) : await logSend(db, body);
     } catch (e) {
       return json({ ok: false, error: errCode(e) }, 500);
