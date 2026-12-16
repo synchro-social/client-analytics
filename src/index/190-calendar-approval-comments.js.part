@@ -1971,7 +1971,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const comp = _calComposeCompOf(post, _calComposeComp);
         const key = pid + '|' + comp;
         if (_calReviewState.saving[key]) return;
-        _calReviewState.drafts[key] = body;
+        // A trial card's change request names the version on screen, as a plain note does ("Version C: ...").
+        _calReviewState.drafts[key] = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
         _calRootDraft = '';
         _calRootDraftRestored = '';
         _calNoteDraftSet(pid, '');
@@ -1984,7 +1985,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const error = _calReviewState.errors[key];
         if (error) {
             if (_calOpenCommentsPid === pid && !_calRootDraft) {
-                _calRootDraft = String(_calReviewState.drafts[key] || body);
+                _calRootDraft = body;
                 _calNoteDraftSet(pid, _calRootDraft);
             }
             showNotify('Change request not sent', error);
