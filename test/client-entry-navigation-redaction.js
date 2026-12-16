@@ -115,17 +115,6 @@ function read(relative) {
     assert.ok(read(relative).includes('gotoTestClientEntry'), `${relative} must use the redacted navigation boundary`);
   }
 
-  const samplesWorkflow = read('.github/workflows/samples-e2e-nightly.yml');
-  assert.match(
-    samplesWorkflow,
-    /Samples probes[\s\S]*?SYNCVIEW_NIGHTLY_PROBES:[\s\S]*?run: node qa\/run-probes\.js/,
-    'samples nightly probes must use the owned silent-server runner',
-  );
-  assert.equal(
-    samplesWorkflow.includes('python3 -m http.server'),
-    false,
-    'samples workflow must not launch an unverified static server directly',
-  );
   console.log('Client-entry navigation redaction checks: ok');
 })().catch(error => {
   console.error(error);

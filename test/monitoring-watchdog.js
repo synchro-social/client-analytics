@@ -254,6 +254,9 @@ const LINEAR_SECRET = /\bLINEAR_[A-Z0-9_]+\b/;
           .map(f => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
           .find(text => text.includes(`cron.schedule('${job}'`)) || '';
         ok(sql !== '', `${lane.key}: the pg_cron job '${job}' is scheduled in a migration`);
+        // The watchdog's own pass writes its beat at the end of a completed check (heartbeat_flag '--check'),
+        // inside the Edge Function the timer calls, so there is no heartbeat in the timer's SQL to look for.
+        if (lane.heartbeat_flag === '--check') continue;
         ok(sql.includes(`'lane', '${lane.key}'`) && sql.includes("'monitoring_heartbeat'") && sql.includes(`'max_age_minutes', ${lane.max_age_minutes}`),
           `${lane.key}: the job '${job}' writes this lane's heartbeat with the lane's own max age`);
         ok(sql.includes("'ok', v_ok") && /exception when others then[\s\S]{0,200}v_ok := false/.test(sql),
@@ -311,29 +314,10 @@ const LINEAR_SECRET = /\bLINEAR_[A-Z0-9_]+\b/;
 }
 
 /*
- * THE PROPERTY THE CROSSCHECK HOST EXISTS FOR.
- *
- * "A checker cannot report its own death" is only true while TWO independent
- * workflows run `--check` and read each other's beat. Before 2026-09-07 the
- * second host was `linear-deliverables-reconcile.yml`, which the Linear exit
- * disables — so the cutoff would have quietly reduced the switch to one host,
- * and a single dead workflow would have become undetectable on the exact day
- * the estate needed it most. Nothing asserted the count, so nothing would have
- * said a word.
- *
- * Both halves are asserted: at least two live hosts, and at least one of them
- * free of any Linear credential so the count survives the cutoff.
+ * The two GitHub workflows that ran `--check` beside the database timer (monitoring-deadman.yml and
+ * monitoring-crosscheck.yml) were deleted on 2026-12-16 with the other robots that watch robots
+ * (OPEN_REPAIRS 804). The watchdog now has one host, the database timer, proved above.
  */
-{
-  const watchdog = LANES.find(lane => lane.key === 'monitoring_watchdog');
-  const live = (watchdog.hosts || []).filter(isActivelyScheduled);
-  ok(live.length >= 2,
-    `the watchdog needs at least two independent scheduled hosts; found ${live.length} (${live.join(', ') || 'none'})`);
-  const linearFree = live.filter(host => !LINEAR_SECRET.test(readWorkflow(host)));
-  ok(linearFree.length >= 2,
-    'at least two of the watchdog\'s hosts must hold no Linear credential, or the cutoff silently halves the switch. '
-    + `Linear-free live hosts: ${linearFree.join(', ') || 'none'}`);
-}
 
 /*
  * THE CUTOFF LOCK, in both directions.

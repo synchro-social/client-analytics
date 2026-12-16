@@ -20,7 +20,6 @@
  */
 const core = require('../scripts/monitoring-watchdog.js');
 const coreModule = require('../supabase/functions/_shared/monitoring-watchdog-core.mjs');
-const digest = require('../scripts/alert-digest.js');
 const { relayPayload } = require('../supabase/functions/_shared/monitoring-alert-relay-core.mjs');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -46,7 +45,7 @@ function ok(condition, message) {
 
 const MIN = 60000;
 const NOW = Date.parse('2026-10-11T12:00:00.000Z');
-const LANE = 'samples_e2e_nightly';
+const LANE = 'card_calendar_drift'; // was samples_e2e_nightly until that lane was retired with its workflow on 2026-12-16
 const WATCHED = activeLanes();
 const lanesOf = rows => rows.map(row => row.lane);
 
@@ -335,20 +334,6 @@ function fakeEstate() {
   ok(page.issue_identifier.includes('samples_e2e_nightly') && page.issue_identifier.includes('calendar_e2e_nightly') && !/plus\d+more/.test(page.issue_identifier),
     `both failing nightlies are named in the relay summary (${page.issue_identifier})`);
   ok(/on their last 2 runs in a row/.test(page.text), 'and the full text says the failure is confirmed');
-
-  // --- 6. The combined message judges the same way ----------------------------
-  const nowIso = new Date(NOW).toISOString();
-  const others = WATCHED.filter(lane => !['alert_digest', LANE].includes(lane.key)).map(lane => beat(lane.key));
-  const one = digest.laneProblems({ heartbeatRows: [...others, ...nights('PF')], nowMs: NOW });
-  ok(!one.some(problem => problem.key === `lane_failing:${LANE}`), 'the combined message ignores one unconfirmed failure');
-  const two = digest.laneProblems({ heartbeatRows: [...others, ...nights('FF')], nowMs: NOW });
-  const problem = two.find(item => item.key === `lane_failing:${LANE}`);
-  ok(problem && /the last two scheduled tests failed/.test(problem.text), `and reports a confirmed one (${nowIso})`);
-  const digestSource = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'alert-digest.js'), 'utf8');
-  ok(/&order=id\.desc&limit=1`/.test(digestSource)
-      && /&or=\(payload->>ref\.is\.null,payload->>ref\.eq\.\$\{watchdog\.PRODUCTION_REF\}\)`/.test(digestSource)
-      && /&order=id\.desc&limit=\$\{watchdog\.HEARTBEAT_HISTORY_PER_LANE\}`/.test(digestSource),
-    'and reads the same two per-lane windows as the dead-man\'s switch');
 
   console.log(failures ? `\n${failures} confirmed-failure check(s) failed` : '\nMonitoring confirmed-failure checks passed');
   process.exit(failures ? 1 : 0);

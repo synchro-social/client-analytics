@@ -403,7 +403,9 @@ const allFresh = Object.fromEntries(WATCHED.map(lane => [lane.key, 1]));
       ok(fs.existsSync(path.join(ROOT, 'supabase', 'functions', slug, 'index.ts')),
         `the timer host ${slug} exists as an Edge Function`);
     }
-    ok((lane.hosts || []).length >= 2, 'the GitHub hosts are kept as the second observer');
+    // The two GitHub hosts that were the second observer were deleted on 2026-12-16 (OPEN_REPAIRS 804):
+    // the database timer is the only host.
+    ok((lane.hosts || []).length === 0, 'the watchdog has no GitHub host any more; the database timer is its only host');
   }
 
   // -------------------------------------------------------------------------

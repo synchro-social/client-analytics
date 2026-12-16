@@ -123,12 +123,12 @@ for (const f of fs.readdirSync(WF).filter(f => /\.ya?ml$/.test(f)).sort()) {
   checked++;
 }
 // The scanner must actually see the robots' SMM steps, or it proves nothing.
-assert.ok(smmSteps >= 3, 'the scanner finds the SMM-key steps (Calendar, Samples, dawn check)');
+assert.ok(smmSteps >= 1, 'the scanner finds the SMM-key steps (the dawn check; the Calendar and Samples nightlies were deleted on 2026-12-16)');
 
 // The robots never read SYNCVIEW_STAFF_KEY: it is not a role key (p96 got
 // 401 invalid_staff_key with it, 2026-10-10). Admin steps read
 // ROBOT_ROLE_KEY_ADMIN, every other robot step ROBOT_ROLE_KEY_SMM.
-const ROBOTS = ['calendar-e2e-nightly.yml', 'samples-e2e-nightly.yml', 'dawn-check.yml'];
+const ROBOTS = ['dawn-check.yml'];
 const LEGACY = /secrets\.SYNCVIEW_STAFF_KEY\b/;
 const ADMIN = /secrets\.ROBOT_ROLE_KEY_ADMIN\b/;
 assert.ok(LEGACY.test('K: ${{ secrets.SYNCVIEW_STAFF_KEY }}') && !LEGACY.test('K: ${{ secrets.SYNCVIEW_STAFF_KEY_X }}'), 'the legacy-key pattern matches that secret and only it');
@@ -142,9 +142,8 @@ for (const f of ROBOTS) {
   }
 }
 
-// The two exceptions keep their admin key and actor, in steps of their own.
-for (const [f, stepName] of [['calendar-e2e-nightly.yml', 'Run p96 description image upload (admin key)'],
-  ['dawn-check.yml', 'Samples approve (admin key, scoped to sidneylaruel)']]) {
+// The one exception keeps its admin key and actor, in a step of its own.
+for (const [f, stepName] of [['dawn-check.yml', 'Samples approve (admin key, scoped to sidneylaruel)']]) {
   const s = stepEnvs(fs.readFileSync(path.join(WF, f), 'utf8')).find(x => x.step === stepName);
   assert.ok(s, `${f} has its admin-key step`);
   assert.ok(s.env.some(l => /SYNCVIEW_STAFF_KEY:\s*\$\{\{\s*secrets\.ROBOT_ROLE_KEY_ADMIN\s*\}\}/.test(l)) && s.env.some(l => ACTOR.test(l)), `${f}: that step pairs the admin role key with the admin actor`);

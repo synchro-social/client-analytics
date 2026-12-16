@@ -9,7 +9,7 @@ built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages) by the Git
 `.github/workflows/syncview-cloudflare-deploy.yml` on every push to `main` that touches the site
 (since 14 Dec 2026, when GitHub `synchro-social/client-analytics` became the main home again).
 Edge Functions deploy from GitHub too (`deploy-edge-functions-on-merge.yml`, below).
-GitLab is a backup copy only: `.gitlab-ci.yml` runs nothing, and `pages-site.yml` (GitHub Pages) is switched off.
+GitLab is a backup copy only: `.gitlab-ci.yml` runs nothing, and the GitHub Pages workflow `pages-site.yml` was deleted on 16 Dec 2026.
 `AGENTS.md` is the house standard and outranks this file; `REPO_MAP.md` is the
 directory map. This file exists for the things a session needs in the first
 minute and would otherwise ask the owner for — again.

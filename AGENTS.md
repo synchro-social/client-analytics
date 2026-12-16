@@ -57,7 +57,7 @@
 
 This repo is a single-file SyncView app served from Cloudflare Pages (`syncview.synchrosocial.com`) from `index.html`,
 which the GitHub workflow `.github/workflows/syncview-cloudflare-deploy.yml` builds from `src/index/` on every push to
-`main` that touches the site (since 14 Dec 2026; GitLab is a backup copy only and `pages-site.yml` is switched off).
+`main` that touches the site (since 14 Dec 2026; GitLab is a backup copy only and the GitHub Pages workflow `pages-site.yml` was deleted on 16 Dec 2026).
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly.
 It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md (they are in
