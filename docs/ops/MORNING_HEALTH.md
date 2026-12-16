@@ -1,0 +1,52 @@
+# Morning health: the supervisor's one read
+
+Since 16 Dec 2026 (OPEN_REPAIRS 810) nothing pages anyone for a slow or red background job. The SyncView
+supervisor reads the state once each morning and says it in the morning report. This page is the whole
+procedure. Everything on it is read-only.
+
+## 1. The database line
+
+Run `scripts/morning-health.sql` as it is, through the Supabase connector (`execute_sql`) or the SQL editor.
+It is one `select` and returns one row:
+
+- `line`: one sentence for the report, for example
+  `Cards and work items agree. No stuck notifications today. No timer failed. n8n usage: under 80 percent.`
+- `ok`: `false` when something in the line needs a look.
+- `detail`: the numbers behind it.
+
+| The line says | What it means | What to do |
+|---|---|---|
+| `N card(s) disagree with their work item` | The hourly compare (`robot-card-calendar-drift`) found a calendar card whose status differs from its Production work item. | Read the newest `monitoring_heartbeat` event of lane `card_calendar_drift` (`payload->'drift'` lists the cards), then move the work item or the card. Never fix a linked card with raw SQL (OPEN_REPAIRS 373). |
+| `Status compare: NO RUN in 3 hours` or `FAILED to run` | The hourly timer did not beat, or its SQL raised. | Check `cron.job` for `robot-card-calendar-drift` and its last rows in `cron.job_run_details`. |
+| `N notification(s) stuck since yesterday` | A Slack notification from the last 24 hours is neither sent nor skipped. | Read `production_notification_monitor_v1`; its `operator_action` column says what each needs. |
+| `N timer run(s) failed (names)` | A database timer raised in the last 24 hours. | Read that job's rows in `cron.job_run_details`. |
+| `N timer(s) switched off (names)` | A timer exists but is inactive. | Switch it back on, or delete it if it is meant to be gone. |
+| `N timer call(s) got an error answer in the last six hours` | An Edge Function called by a timer answered 400 or more. A timer run counts as succeeded whatever the function answers, so this is the only place it shows. | `select id, status_code, created, left(content, 200) from net._http_response where status_code >= 400 order by created;` and match the minute to the timer's schedule. |
+| `n8n usage: past N percent of the month` | The daily usage robot (`robot-n8n-quota`, 13:17 UTC) crossed a warning line. | Tell the owner; n8n stops running workflows at the cap. |
+| `n8n usage: not checked yet` or `NOT CHECKED since ...` | The usage robot has not written its state. | Check its timer and that its secrets are set (the function's header lists them). |
+
+## 2. The night run and the morning walk (GitHub)
+
+```
+gh api "repos/synchro-social/client-analytics/actions/workflows/calendar-unit-tests.yml/runs?event=schedule&per_page=1" \
+  --jq '.workflow_runs[0] | {conclusion, created_at, html_url}'
+gh api "repos/synchro-social/client-analytics/actions/workflows/dawn-check.yml/runs?per_page=1" \
+  --jq '.workflow_runs[0] | {conclusion, created_at, html_url}'
+```
+
+The night run starts at 08:23 UTC and runs every walk, the slow ones too. A red night run is a bug to fix the
+same morning (`docs/ops/HOW_WE_SHIP.md`). The morning walk runs on weekdays at 11:30 UTC.
+
+## 3. The backups
+
+| Backup | Where | Healthy when |
+|---|---|---|
+| Code copy to GitLab | `backup-to-gitlab.yml`, on every push to main | its last run is green: `gh api "repos/synchro-social/client-analytics/actions/workflows/backup-to-gitlab.yml/runs?per_page=1" --jq '.workflow_runs[0].conclusion'` |
+| Database, off-site | GitLab project `synchro-social/supabase-offsite-backup`, scheduled pipelines at 08:10 and 14:10 UTC | the newest scheduled pipeline is `success` and less than a day old |
+| Database and files to Drive, weekly | Cloudflare Worker `syncview-weekly-backup`, Sundays 07:17 UTC | Monday's check finds Sunday's run in the Worker's logs |
+
+## What this replaced
+
+The watchdog (`monitoring-watchdog-tick`, every 15 minutes) paged the owner when a lane went quiet. After the
+robot clean-up it watched two things, itself and the status compare, and its pages were not acted on. The
+line above carries the same facts to the one reader who acts on them.
