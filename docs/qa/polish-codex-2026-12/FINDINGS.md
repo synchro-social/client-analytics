@@ -12,9 +12,10 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Scroll down the status list on a short desktop window. | The list closed on its own scroll. | Scroll to the last choice without closing. | High, choices unreachable | Fixed |
 | Calendar | Zoom out and back in on a 164 card desktop Sheet. | At normal speed the next picture took 328 and 296 ms. Chromium laid out the contents of distant cards and measured captions twice. | Only lay out nearby cards and size the others before they come into view. | High | Fixed. After the change, 80 and 72 ms. All sizes checked through to the last card. |
 | Calendar | Leave for Review or Week, then return to Sheet. Go to another page and use Back. | Returning took 608 and 632 ms from the two views, then 827 ms with Back. | Get the same cards back promptly, with current data. | High | Investigating |
-| Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Investigating |
+| Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Improved. The desktop Sheet checks the order, filters and next card marker before reusing unchanged cards. A separate update still refreshes all data. |
 | Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
 | Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
+| Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Reproduced |
 
 ## Timing notes
 
@@ -28,6 +29,15 @@ Measured on 164 fictional cards, 1920 × 1080, Chromium. Each number is the midd
 | Return to Sheet from Review | 608 | 272 | 3232 | 1648 |
 
 On top of that change, the first empty trial list now replaces zero video fields. With the list held until the cards settle and then released, frozen time fell from 280 to 0 ms at normal speed and from 1408 to 484 ms at 4×. These windows include background activity. Browser work fell from 346 to 52 ms and from 1644 to 957 ms.
+
+The original status pick, the distant card change alone, and the targeted repaint gave the following results, in that order.
+
+| Step | Normal | 4× slower |
+| --- | ---: | ---: |
+| Show chosen status | 80 → 56 → 48 | 480 → 256 → 208 |
+| Frozen before the held save reply | 260 → 170 → 74 | 1857 → 1329 → 594 |
+| Browser work through the save request | 466 → 367 → 254 | 2378 → 2018 → 1037 |
+| Frozen after the save reply | 0 → 0 → 0 | 0 → 0 → 0 |
 
 ## Where to repeat the checks
 

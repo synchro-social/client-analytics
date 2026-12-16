@@ -1970,6 +1970,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const built = _calSheetBuilt;
         if (calState.view !== 'organizer' || !built || built.out !== viewHtmlRaw || viewHtml == null) return null;
         const items = (strip ? [{ key: '#strip', html: strip }] : []).concat(built.cards);
+        // The ordinary strip joins the cards with nothing between them. It
+        // already knows its frame, so do not search the whole string again.
+        if (built.frame) return { html: viewHtml, items, frame: strip ? ['', ...built.frame] : built.frame, layout: built.layout };
         const frame = [];
         let pos = 0;
         for (const it of items) {
@@ -1982,7 +1985,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return { html: viewHtml, items, frame };
     }
     function _calSheetNoteShown(body, parts) {
-        _calSheetShown = parts ? { html: parts.html, items: parts.items, frame: parts.frame, keys: _calPatchItems(body).map(_calPatchKey) } : null;
+        _calSheetShown = parts ? { ...parts, keys: _calPatchItems(body).map(_calPatchKey) } : null;
     }
     // Decides without touching the page: null, or what to swap and what the board will then show.
     function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
@@ -2022,7 +2025,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             for (let i = 0; i < items.length; i++) html += parts.frame[i] + items[i].html;
             html += parts.frame[items.length];
         }
-        return { swaps, held, html, shown: { html, items, frame: parts.frame, keys: shown.keys } };
+        return { swaps, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys: shown.keys } };
     }
     /* A press that lands before a body repaint and releases after it is dropped
        by the browser (the pressed element was replaced), so the first click on
@@ -2079,7 +2082,6 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             && lastPaint.view === 'organizer' && lastPaint.html != null && _calSheetShown.html === lastPaint.html && body.isConnected;
         let scrollSnap = (preserveScroll && !quickSheet) ? _calCaptureScroll(body) : null;
         const liveSnap = preserveScroll ? _calCaptureLiveUi(body) : null;
-        const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
         if (patchOnly && (!calState.client || calState.loading || calState.error)) { _calLastBodyPaint = lastPaint; return false; }
         if (!calState.client) {
             body.innerHTML = document.body.classList.contains('sv-shared-client')
@@ -2106,7 +2108,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
            authority read usually turns out to be ~100 ms after first paint. */
         const skipIfUnchanged = !!(opts && opts.skipIfUnchanged);
         const viewHtmlRaw = (calState.view === 'review' || calState.view === 'smmreview') ? renderCalReview()
-            : calState.view === 'organizer' ? renderCalOrganizer()
+            : calState.view === 'organizer' ? renderCalOrganizer(quickSheet && opts.statusPost)
             : calState.view === 'month' ? renderCalMonth()
             : calState.view === 'week' ? renderCalWeek()
             : null;
@@ -2173,6 +2175,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _kcardRestoreThumbs(body, reviewThumbs, 'data-cal-review-pid');
             _calWireReviewExpand(body);
         } else if (calState.view === 'organizer') {
+            // A quick swap keeps its own pictures. Only a full repaint needs
+            // the decoded pictures from the rest of the board.
+            const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
             body.innerHTML = viewHtml;
             // Re-insert previously-loaded <img> elements into the new cards
             // (same pid + same src) so the browser doesn't have to repaint
@@ -3529,7 +3534,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return first + (/s$/i.test(first) ? "'" : "'s");
     }
 
-    function renderCalOrganizer() {
+    function renderCalOrganizer(statusPost) {
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
         const posts = calState.posts.slice()
@@ -3598,17 +3603,29 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                     <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
                 </div>`
             : '';
-        const cardHtml = posts.map((p,i) => _calRenderInlineCard(p, false, i === currentIdx));
-        const nativeHtml = `<div class="cal-organizer-wrap">
+        // A local status pick changes one post. Re-evaluate filters, order
+        // and the next-post marker first. Only reuse the other cards if this
+        // is still that exact post on the same plain desktop Sheet. Every
+        // independent refresh (including the save reply) draws from scratch.
+        const plain = posts.length && !_isClientLink && !calState.embedded && !_calStaffPhoneActive() && !calState.selectMode;
+        const layout = plain ? JSON.stringify([calState.client, currentIdx, _calIsAutoSortOn()]) : '';
+        const prior = statusPost && layout && _calSheetShown?.layout === layout && posts.includes(statusPost)
+            ? _calSheetShown.items.filter(it => it.key !== '#strip') : null;
+        const same = prior && prior.length === posts.length && posts.every((p, i) => prior[i].key === 'data-pid=' + p.id);
+        const cardHtml = posts.map((p, i) => same && p !== statusPost ? prior[i].html : _calRenderInlineCard(p, false, i === currentIdx));
+        const before = `<div class="cal-organizer-wrap">
             <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode ? ' cal-selecting' : ''}" id="calStrip">
-                ${cardHtml.join('')}
+                `;
+        const after = `
                 ${addBtn}
             </div>
             ${selectBar}
         </div>`;
+        const nativeHtml = before + cardHtml.join('') + after;
         const out = window.svThumbCollections?.render('calendar', calState, posts, nativeHtml, p => _calRenderInlineCard(p, false, false)) ?? nativeHtml;
         // For the Sheet's quick repaint (_calSheetSplit): each card's own markup, in the order drawn.
-        _calSheetBuilt = { out, cards: posts.map((p, i) => ({ key: 'data-pid=' + p.id, html: cardHtml[i] })) };
+        const frame = out === nativeHtml && plain ? [before, ...Array(posts.length - 1).fill(''), after] : null;
+        _calSheetBuilt = { out, frame, layout, cards: posts.map((p, i) => ({ key: 'data-pid=' + p.id, html: cardHtml[i] })) };
         return out;
     }
 

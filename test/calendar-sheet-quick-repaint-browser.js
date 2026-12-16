@@ -131,6 +131,36 @@ const N = 40;
     const sizedBySwap = await sizes();
     expect(/\d+px\/hidden/.test(sizedBySwap) && sizedBySwap === sizedByFull, 'every caption box has the size a full repaint gives it');
 
+    // Local status updates may use the previous card strings. A separate
+    // incoming change and a shift of the next-post marker must still show.
+    r = await page.evaluate(() => {
+      const pick = calState.posts.find(p => p.id === 'c7');
+      const other = calState.posts.find(p => p.id === 'c8');
+      const draw = window._calRenderInlineCard, calls = [];
+      window._calRenderInlineCard = function (p) { calls.push(p.id); return draw.apply(this, arguments); };
+      try {
+        pick.caption_status = 'Approved';
+        pick.status = computeOverallStatus(pick);
+        _calRenderBody({ preserveScroll: true, statusPost: pick });
+        const drawn = calls.splice(0);
+        const first = window.__live() === window.__full();
+        other.caption_status = 'In Progress';
+        _calRenderBody({ preserveScroll: true });
+        const incoming = window.__live() === window.__full();
+        pick.status = 'Posted';
+        _calRenderBody({ preserveScroll: true, statusPost: pick });
+        const current = document.querySelector('#calStrip .cal-card-current')?.dataset.pid;
+        calState.cardStatusFilter = { mode: 'hide', picks: ['Posted'] };
+        _calRenderBody({ preserveScroll: true, statusPost: pick });
+        const filtered = !document.querySelector('#calStrip [data-pid="c7"]') && window.__live() === window.__full();
+        return { drawn, first, incoming, current, filtered };
+      } finally { window._calRenderInlineCard = draw; }
+    });
+    expect(r.drawn.join() === 'c7' && r.first, 'a local pick builds just its own card and matches a full repaint');
+    expect(r.incoming, 'another card still updates on an independent refresh');
+    expect(r.current === 'c8', 'posting also updates the next card marker');
+    expect(r.filtered, 'a status filter still removes a matching card');
+
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

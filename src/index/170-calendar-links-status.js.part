@@ -511,12 +511,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // truthful (no "approved at <date>" on a card now in Tweaks Needed).
         _calClearStaleApprovals(post, _calPendingEdits[pid]);
         post.updated_at = new Date().toISOString();
-        /* Show the pick at once (owner, 4 Dec 2026): the pills change in place now, and the full repaint (about a quarter
-           of a second on a big client) and the save start right after the browser has painted that. Order between the
-           repaint and the save is unchanged. */
+        /* Show the pick at once. The repaint and save still run in order
+           after that first picture. Only this post was changed here. */
         _calPaintStatusNow(pid);
         requestAnimationFrame(() => setTimeout(() => {
-            _calRenderBody({ preserveScroll: true });
+            _calRenderBody({ preserveScroll: true, statusPost: post });
             _calFlushCardSave(pid);
         }, 0));
     }
@@ -807,7 +806,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (!_calSetAllStage(post, pid, settable, status)) return;   // nothing to do: every settable component is already there
             _calPaintStatusNow(pid);
             requestAnimationFrame(() => setTimeout(() => {
-                _calRenderBody({ preserveScroll: true });
+                _calRenderBody({ preserveScroll: true, statusPost: post });
                 _calFlushCardSave(pid);
             }, 0));
             /* heldEmpty was computed to keep the confirm honest; it has to be
