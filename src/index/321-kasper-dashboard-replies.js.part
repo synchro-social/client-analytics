@@ -87,7 +87,8 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     /* True while the list on screen is an old saved copy: the press is not sent and Kasper is told why. */
     function _kasperOldListHold() {
         if (!_kasperState.oldList && !_kasperState.freshUnpainted) return false;
-        showToast('One moment: checking what changed since you last opened this tab. Press again once it updates.');
+        showToast(_kasperState.error ? 'This list could not be updated yet, so decisions wait. It tries again by itself.'
+            : 'One moment: checking what changed since you last opened this tab. Press again once it updates.');
         return true;
     }
     window._kasperOldListHold = _kasperOldListHold;   // the Review Session (195) asks it before every decision

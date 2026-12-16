@@ -361,8 +361,9 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
           await t.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('[data-ok="video"]'); if (b) b.click(); });
           await sleep(1500);
           expect(t.state.writeAttempts === writes0, label + ': while he types, the old cards stay drawn and a press on them is still refused');
-          await t.page.evaluate(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; if (a) a.blur(); });
-          await sleep(800);
+          // The refused press drew the fresh list at once, with the caret still in the box: the next press goes through.
+          const still = await t.page.evaluate(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; return !!a && a.tagName === 'TEXTAREA'; });
+          expect(still, label + ': the caret stays in the box after the refused press');
         }
         const first = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const b = r.querySelector('[data-ok="video"]'); return !!b; });
         if (first) await inS(t.page, '[data-ok="video"]').first().click();
