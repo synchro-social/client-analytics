@@ -12,7 +12,8 @@
  *      (_kasperFetchAllRelevantPosts + _calSupabaseFetchAllRows), against the same project and key;
  *   2. the head waits for the early key-verify, and only for a landing on Kasper's Review Session;
  *   3. the SHIPPED taker hands a page over only for the same URL, member and key, inside 15 s, a fresh copy to every
- *      load (opening the tab starts two overlapping loads and the later one is drawn);
+ *      load that asks within 2 s of the first (opening the tab starts two overlapping loads and the later one is
+ *      drawn), never to a later load;
  *   4. the SHIPPED reader takes an early page for any page, and re-asks anything that failed;
  *   5. run in a sandbox, the head's chain asks for page 2 with the URL the reader will ask for.
  */
@@ -77,6 +78,13 @@ ok(take(seed({ key: 'other' }), id) === null, 'a different key is refused');
 ok(take(seed(), id, 16000) === null, 'an answer older than 15 s is refused');
 ok(take(seed(), null) === null, 'a page with no verified identity is refused');
 ok(take(null, id) === null, 'and no early record at all is a miss');
+{
+  const e = seed();
+  ok(take(e, id, 1000) && take(e, id, 1500), 'two loads asking together both get the page');
+  ok(take(e, id, 3100) === null && e.pages[U] === null, 'a load asking more than 2 s after the first reads the server itself, and the page is let go');
+  const e2 = seed();
+  ok(take(e2, id, 16000) === null && Object.keys(e2.pages).length === 0, 'after 15 s every kept page is let go');
+}
 
 // 4 + 5. The shipped reader, fed by the head's own chain run in a sandbox.
 const readerFn = grabFn('_calSupabaseFetchAllRows');
@@ -84,10 +92,10 @@ const resp = (rows, okFlag = true) => ({ ok: okFlag, status: okFlag ? 200 : 500,
 const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: 'a' + String(i).padStart(4, '0'), client: i === 999 ? 'zed & co' : 'c' }));
 const page2 = [{ id: 'b0001', client: 'c' }];
 
-async function headThenRead(failPage) {
+async function headThenRead(failPage, verifyOk) {
   const headUrls = [];
   const headCtx = {
-    window: { __svEarlyKeyVerify: { response: Promise.resolve({ ok: true, clone: () => ({ json: async () => ({ ok: true }) }) }) }, fetch: true },
+    window: { __svEarlyKeyVerify: { response: Promise.resolve({ ok: true, clone: () => ({ json: async () => ({ ok: verifyOk !== false }) }) }) }, fetch: true },
     localStorage: { getItem: () => JSON.stringify(id) },
     de: { classList: { contains: () => true } },
     target: 'kasper', JSON, Date, String, Array, encodeURIComponent, Error, Promise,
@@ -100,11 +108,11 @@ async function headThenRead(failPage) {
   const ctx = {
     CAL_SUPABASE_ANON_KEY: appKey, CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException,
     _calTakeEarlyPostsPage: () => null,
-    _calTakeEarlyAllPage: (url) => { const p = early.pages[url]; return p ? p.then(t => JSON.parse(t)) : null; },
+    window: headCtx.window, Date, String, JSON, _syncviewStaffIdentityForHeaders: () => id,
     fetch: async (url) => { appUrls.push(url); return resp(url.includes('id.gt.') ? page2 : page1); },
   };
   vm.createContext(ctx);
-  vm.runInContext(readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
+  vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\n' + readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
   // Two overlapping loads, as every open of the tab starts (330 _kasperReviewRunsOpen): both must get the pages.
   const [rows, rows2] = await Promise.all([ctx.read(appUrl + appBase, null), ctx.read(appUrl + appBase, null)]);
   return { rows, rows2, headUrls, appUrls };
@@ -117,5 +125,7 @@ async function headThenRead(failPage) {
     'the head asks for page 2 after the last row of page 1, with its client encoded like the reader does');
   x = await headThenRead(2);
   ok(x.rows.length === 1001 && x.appUrls.length === 2 && x.appUrls.every(u => u.includes('id.gt.a0999')), 'a failed early page is re-asked through the normal read');
+  x = await headThenRead(0, false);
+  ok(x.headUrls.length === 0 && x.rows.length === 1001 && x.appUrls.length === 4, 'a staff check that says no sends no early read at all; the app reads for itself');
   console.log('\nkasper-early-read: ' + passed + ' checks passed ✅');
 })().catch(e => { console.error(e); process.exit(1); });
