@@ -108,7 +108,7 @@ expectSkip([], ['browser', 'phone'], 'no files');
 for (const f of ['src/index/195-review-stage.js.part', 'src/index/188-review-stage-switch.js.part', 'src/index/190-calendar-approval-comments.js.part',
   'src/index/280-samples-cards-notes.js.part', 'src/index/330-kasper-review-history.js.part', 'test/review-stage-gauntlet3-browser.js',
   'test/review-stage-phone-browser.js', 'test/fixtures/review-stage-fixture.js', 'supabase/functions/production-comments/index.ts',
-  'scripts/build-index.js', 'package.json', '.github/workflows/calendar-unit-tests.yml', 'test/helpers/single-file-index.js']) {
+  'scripts/build-index.js', 'scripts/pages-site.js', 'scripts/pages-retained-bundles.js', 'package.json', '.github/workflows/calendar-unit-tests.yml', 'test/helpers/single-file-index.js']) {
   expectRun([f], ['browser', 'review'], 'the review page, its suites, or the build every suite shares');
 }
 // Shared page code fails safe (Codex on #2242): styles, head, boot and any part a
@@ -171,7 +171,7 @@ expectQuick(['src/index/160-calendar-organize-ui.js.part', 'test/calendar-sheet-
 expectQuick(['src/index/160-calendar-organize-ui.js.part'], 'the same page part alone is a display change');
 expectQuick(['docs/ops/X.md'], 'docs');
 // Anything careful stays on the full lane, and a deleted file never goes quick.
-for (const f of ['src/index/210-production-state-writes.js.part', 'src/index/000-head.html.part', 'supabase/functions/x/index.ts', 'migrations/x.sql', '.github/workflows/calendar-unit-tests.yml', 'scripts/ci-changes.js', 'scripts/build-index.js', 'package.json', 'test/helpers/x.js']) expectFull([f], 'careful');
+for (const f of ['src/index/210-production-state-writes.js.part', 'src/index/000-head.html.part', 'supabase/functions/x/index.ts', 'migrations/x.sql', '.github/workflows/calendar-unit-tests.yml', 'scripts/ci-changes.js', 'scripts/build-index.js', 'scripts/pages-site.js', 'scripts/pages-retained-bundles.js', 'package.json', 'test/helpers/x.js']) expectFull([f], 'careful');
 assert.equal(c.decide(['qa/staff-phone-collections.js'], { event: 'pull_request', closures, deleted: ['qa/staff-phone-collections.js'] }).quick, false, 'a deleted file is never quick');
 // One careful file in a mixed change makes the whole pull request full.
 expectFull(['src/index/020-styles-surfaces.css.part', 'src/index/210-production-state-writes.js.part'], 'mixed');

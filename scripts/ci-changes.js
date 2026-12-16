@@ -212,7 +212,7 @@ function isCarefulFile(f) {
     || /^migrations\//.test(f)
     || /^src\/index\/[^/]*(write|outbox|storage|upload|gateway|staff-gate|auth)[^/]*$/i.test(f)
     || /^\.github\/(workflows|actions)\//.test(f)
-    || /^scripts\/(ci-[\w-]+|build-index|index-[\w-]+|test-suite-routing)\.js$/.test(f)
+    || /^scripts\/(ci-[\w-]+|build-index|index-[\w-]+|test-suite-routing|pages-[\w-]+)\.js$/.test(f)
     || f === 'test/run-all.js'
     // The build, the shared browser plumbing and the page's non-code parts (manifest, head, shell) can break every screen.
     || (isPageFile(f) && !/^src\/index\/[^/]+\.(js|css)\.part$/.test(f));
@@ -256,7 +256,7 @@ function decide(files, opts) {
   if (quick) {
     return {
       browser: false, phone: false, review: false, deep: false, quick: true,
-      why: { browser: quickWhy, phone: quickWhy, review: quickWhy, deep: 'the slow walks run in the nightly run', quick: 'no careful file and no browser walk changed' },
+      why: { browser: quickWhy, phone: quickWhy, review: quickWhy, deep: 'the slow walks run in the nightly run', quick: 'no careful file changed' },
     };
   }
   return {
@@ -316,7 +316,7 @@ if (require.main === module) {
       '| Browser (entry links, browser guards, split preview) | ' + (d.browser ? 'run' : 'skip') + ' | ' + d.why.browser + ' |',
       '| Staff phone matrix | ' + (d.phone ? 'run' : 'skip') + ' | ' + d.why.phone + ' |',
       '| Review page (Gauntlet Three on chromium 1440, review phones) | ' + (d.review ? 'run' : 'skip') + ' | ' + d.why.review + ' |',
-      '| Lane | ' + (d.quick ? 'quick (display change)' : 'full') + ' | ' + (d.quick ? 'fast tests and the preview build now; every browser walk tonight' : 'a careful change or a browser walk changed') + ' |',
+      '| Lane | ' + (d.quick ? 'quick (display change)' : 'full') + ' | ' + (d.quick ? 'fast tests and the preview build now; every browser walk tonight' : 'a careful change, or not a pull request') + ' |',
       '| Slow walks (marked [night]) | ' + (d.deep ? 'run' : 'nightly') + ' | ' + d.why.deep + ' |',
       '| Unit, module check, identity check | always run | |', '',
       'Every suite runs in full every night and on a manual run.', '',
