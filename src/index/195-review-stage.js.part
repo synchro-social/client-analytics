@@ -2974,6 +2974,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     // "Approve all (4 waiting)": every version this reviewer has not answered, then today's approve (Probe E4).
     function _rsTrialAll(m) {
+        if (_rsHeldForFreshList(m)) return;
         const cur = _rsModelById(m.id) || m;
         R.S.acted.add(m.id + '|video');
         svTrialReviewApprove(cur, R.mode, () => _rsApprove(_rsModelById(m.id) || cur, 'video', R.mode === 'smm' ? 'kasper' : '', true), true, () => _rsTrialToTweaks(_rsModelById(m.id) || cur),
@@ -3469,6 +3470,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         });
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
+            if (_rsHeldForFreshList(m)) return;   // closed only on the fresh list: the card may have come back with a new ask
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
             S.keepK = null; S.curId = null; S.note = _rsBlankNote();
@@ -3512,7 +3514,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         svTrialReviewBindTabs(el, cur());
-        el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
+        el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => _rsHeldForFreshList(cur()) || svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
         el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.again, 'stage')));
         el.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', () => { const f = S.retry[m.id + '|' + b.dataset.retry]; if (f) f(); }));
     }
@@ -4168,6 +4170,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        version has a change open, the card goes to Tweaks Needed as today, status only (each change's note already went
        to the editor when it was asked). The client link, the SMM's tab and Kasper each move it on their own path. */
     function _rsTrialToTweaks(m) {
+        if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'kasper') {
             const it = _rsItem(m);
             if (!it || !it.post || it.post.video_status === 'Tweaks Needed') return;
@@ -4186,6 +4189,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        with its part. When that finishes this reviewer's stage, the card moves on exactly as after "Approve Version B". */
     function _rsApprovePart(m, comp) {
         if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption')) return;
+        if (_rsHeldForFreshList(m)) return;
         const part = comp === 'graphic' ? 'thumbnail' : 'caption';
         R.S.pressed[m.id + '|' + comp] = 'okp';
         _rsRender({ force: true });
@@ -4195,14 +4199,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             .finally(() => { delete R.S.pressed[m.id + '|' + comp]; _rsRender({ force: true }); });
     }
     /* Kasper's tab can open on a saved list from the last day (16 Dec 2026). A decision pressed before the fresh read is in
-       waits for it (321 _kasperOldListHold) and is then asked again with the fresh card, so the checks below see where
-       the part really is. True when the press was kept. */
-    function _rsHeldForFreshList(m, again) {
+       is not sent: he is told the tab is checking and presses again on the fresh list (321 _kasperOldListHold). */
+    function _rsHeldForFreshList(m) {
         if (R.mode !== 'kasper' || !m || m.sample || typeof window._kasperOldListHold !== 'function') return false;
-        return !!window._kasperOldListHold(again ? () => { const cur = _rsModelById(m.id); if (cur && !cur.gone) again(cur); _rsRender({ force: true }); } : null);
+        return !!window._kasperOldListHold();
     }
     function _rsApprove(m, comp, how, trialDone) {
-        if (_rsHeldForFreshList(m, cur => _rsApprove(cur, comp, how, trialDone))) return;
+        if (_rsHeldForFreshList(m)) return;
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.
         if (comp === 'video' && m.trial && !m.trial.winner && !trialDone && !svTrialReviewBehind(m, R.mode)) {
             // This page answered it: when the part stops waiting, it never reads "Approved in another window" (Trialtest,
@@ -4265,7 +4268,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsSendChange(m, comp, text, o) {
         const opts = o || {};
-        if (!opts.trial && !opts.quiet && _rsHeldForFreshList(m, cur => _rsSendChange(cur, comp, text, opts))) return '';
+        if (!opts.trial && !opts.quiet && _rsHeldForFreshList(m)) return '';
         // Version tabs (688): a change on the selected version's thumbnail or caption goes on that version, with its part,
         // the way V4's part picker sends it (the request still reaches the card's thumbnail or caption part).
         const vw = (comp === 'graphic' || comp === 'caption') && !opts.trial && m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
@@ -4631,7 +4634,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         // A change typed on the saved list waits for the fresh one: the words stay in the box and he sends them again.
-        if (!asNote && S.note.part && _rsHeldForFreshList(m, null)) return;
+        if (!asNote && S.note.part && _rsHeldForFreshList(m)) return;
         const picked = S.note.part, k = asNote ? null : S.note.part, where = S.note.where, aat = S.note.aat, vis = S.note.vis, was = S.note.was;
         const trialLetter = k === 'video' ? (S.note.trialLetter || svTrialReviewLetter(m, R.mode)) : (k === 'graphic' || k === 'caption') ? String(S.note.trialLetter || '') : '';
         const trialPart = k === 'video' ? String(S.note.trialPart || '') : '';
@@ -4812,6 +4815,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const m = _rsCur();
         if (!m || _rsWaiting(m).length) return;
         if (R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k))) return;
+        if (_rsHeldForFreshList(m)) return;
         const q = _rsQueue(), i = q.findIndex(x => x.id === m.id);
         let msg;
         if (R.mode === 'kasper') {
@@ -5183,7 +5187,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         svTrialReviewBindTiles(el, m, R.mode, {
             approve: () => _rsApprove(cur(), 'video', ''),
             change: () => _rsStartChange('video', 'stage'),
-            all: () => { R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },
+            all: () => { if (_rsHeldForFreshList(cur())) return; R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },
             // A drop that finishes this reviewer's stage moves the card on, as the last approve would (194).
             proceed: () => { R.S.acted.add(m.id + '|video'); _rsApprove(cur(), 'video', '', true); },
             toTweaks: () => _rsTrialToTweaks(cur()),
@@ -5224,8 +5228,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.l2 = _rsL2Wanted();
         _rsMount(body, 'kasper', 'kasper');
         _rsRender();
-        // The fresh list is on the page now: a decision kept while the old one was up is asked again (321).
-        if (parts && parts.fresh && typeof window._kasperRunFreshWaiters === 'function') window._kasperRunFreshWaiters();
     }
     function _rsKasperHide() {
         if (R.host && R.mode === 'kasper') { R.host.hidden = true; _rsStageOff(); }

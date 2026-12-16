@@ -327,10 +327,10 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       await t.ctx.close();
     }
 
-    // ---------- a decision pressed on an old saved list waits for the fresh one (review of PR 61) ----------
+    // ---------- a decision pressed on an old saved list is not sent (reviews of PR 61) ----------
     // moved: meanwhile the SMM took the first card's video back off Kasper Approval. Pressed on the old list, the approval
-    // must not reach the server; once the fresh list is in, that card leaves his list and its status is untouched.
-    // Not moved: the same press is kept and saved once, after the fresh list is in.
+    // never reaches the server, not even once the fresh list is in, and the card's status is untouched.
+    // Not moved: the press is not sent either; pressed again on the fresh list, it is saved.
     for (const [label, moved] of [['the part moved on meanwhile', true], ['the part still waits', false]]) {
       console.log('--- approve pressed on a 30 minute old list, ' + label + ' ---');
       const t = await newTab(browser, origin, { fast: true });
@@ -342,7 +342,6 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       if (moved) t.state.cards.find(c => c.id === target).video_status = 'In Progress';
       await again(t, origin, { posts: 3000, ageCache: 30 });
       await stageUp(t.page);
-      const onStage = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const a = r.querySelector('#qlList [aria-current="true"], #qlList .on, #qlList [data-id].cur'); return a ? a.dataset.id : ''; });
       const writes0 = t.state.writeAttempts;
       await inS(t.page, '[data-ok="video"]').first().click();
       await sleep(900);
@@ -350,15 +349,15 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       expect(t.state.writeAttempts === writes0, label + ': nothing is saved while the old list is on screen (' + (t.state.writeAttempts - writes0) + ' writes)');
       expect(told, label + ': he is told the tab is checking what changed');
       await sleep(6000);
-      const after = await t.page.evaluate(() => Array.from(document.getElementById('svReviewStage').shadowRoot.querySelectorAll('#qlList [data-id]')).map(x => x.dataset.id));
-      const card = t.state.cards.find(c => c.id === (onStage || target));
-      if (moved && (onStage || target) === target) {
-        expect(card.video_status === 'In Progress', label + ': the part the SMM moved is not approved over (' + card.video_status + ')');
-        expect(after.indexOf(target) < 0, label + ': the moved card leaves his list once the fresh list is in (' + after.join(',') + ')');
-      } else if (!moved) {
-        expect(card.video_status === 'Client Approval', label + ': the kept approval is saved after the fresh list is in (' + card.video_status + ')');
-        expect(t.state.writeAttempts > writes0, label + ': it was saved once the fresh list was in');
-      } else expect(false, label + ': the pressed card was the moved one (' + onStage + ' vs ' + target + ')');
+      const card = t.state.cards.find(c => c.id === target);
+      expect(t.state.writeAttempts === writes0, label + ': the press is not sent later either (' + (t.state.writeAttempts - writes0) + ' writes)');
+      if (moved) expect(card.video_status === 'In Progress', label + ': the part the SMM moved is untouched (' + card.video_status + ')');
+      else {
+        const first = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const b = r.querySelector('[data-ok="video"]'); return !!b; });
+        if (first) await inS(t.page, '[data-ok="video"]').first().click();
+        await sleep(3000);
+        expect(t.state.writeAttempts > writes0, label + ': pressed again on the fresh list, the approval is saved');
+      }
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

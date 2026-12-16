@@ -47,7 +47,7 @@ import {
 } from './305-core-kasper-shared.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
-  KASPER_HISTORY_KEY, _kasperFreshLanded, _kasperInvalidateInFlightLoad, _kasperRunFreshWaiters, _kasperIsReviewMounted, _kasperLoadGen,
+  KASPER_HISTORY_KEY, _kasperFreshLanded, _kasperInvalidateInFlightLoad, _kasperIsReviewMounted, _kasperLoadGen,
   _kasperOldListHold,
   _kasperPointerHeld, _kasperSetLoadGen, _kasperUpdateReplyCount
 } from './321-kasper-dashboard-replies.js';
@@ -279,10 +279,12 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 if (pill) pill.hidden = true;
                 // The old saved list is still on screen: a press during the read threw that read away (it may predate
                 // the press). Read again at once rather than leave hours-old cards up until he stops pressing for
-                // 30 s (review of PR 61). A failed read stops here, with its error on screen.
-                if (_kasperState.oldList && !_kasperState.error && _kasperOldListRereads < 5) {
-                    _kasperOldListRereads++;
-                    setTimeout(() => { if (_kasperState.oldList && !_kasperState.loading) _kasperLoadReview(true); }, 0);
+                // 30 s (review of PR 61).
+                if (_kasperState.oldList) {
+                    // At once the first few times; after that (or after a failed read) every 20 s while the old list is up.
+                    const soon = !_kasperState.error && _kasperOldListRereads < 5;
+                    if (soon) _kasperOldListRereads++;
+                    setTimeout(() => { if (_kasperState.oldList && !_kasperState.loading) _kasperLoadReview(true); }, soon ? 0 : 20000);
                 }
             }
         }
@@ -902,8 +904,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (svRsKasperFast()) _kasperWarmFirstVideo(urgent.concat(waiting));
         // Trial reels (189): each client's versions are asked for now, with the queue, so a trial card's tiles draw with it.
         svTrialPrime(urgent.concat(waiting, tweaks).map(i => i && i.client));
-        // fresh: drawn from the fresh read, so the Review Session may run the presses kept on the old list (195).
-        if (svRsKasperPaint({ urgent, waiting, tweaks, fresh: !_kasperState.oldList })) {
+        if (svRsKasperPaint({ urgent, waiting, tweaks })) {
             if (_kasperState.lastLoaded && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
             // The notices above the page are drawn again on every refresh, and the freshness note fades in each time it is
             // written, which read as a flicker. The notices are written only when they changed; a new "Updated" time only
@@ -950,7 +951,6 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         body.innerHTML = _kasperRenderFreshnessNote() + _kasperRenderSaveAlerts() + _kasperRenderUnloadedNotice() + _kasperRenderStrandedNotice() + _kasperRenderUnlistedNotice() + _kasperRenderQueueErrorNotice() + _kasperRenderSampleNotice() + _kasperRenderUrgentSection(urgent) + waitingHtml + _kasperRenderTweaksSection(tweaks) + _kasperRenderHistorySection() + _kasperRenderSampleHistory();
         _kcardRestoreThumbs(body, _thumbs, 'data-kasper-pid');
         try { window.svKasperReady?.(); } catch (e) {}   // the old list is real content too (030)
-        _kasperRunFreshWaiters();
     }
 
     /* Clients whose calendar could not be read on this load. Without this the
@@ -1911,27 +1911,10 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const it = _kasperState.items.find(x => x.post && x.post.id === pid);
         _writeUiReviewEvent('calendar', 'review_double_click', code, { card: String(pid || ''), component: String(comp || ''), client_slug: it ? String(it.slug || '') : '', board: 'kasper' }, action);
     }
-    /* A decision pressed while an old saved list was on screen (321 _kasperOldListHold) runs once the fresh read is in,
-       and only if the fresh read still has the part waiting for him; otherwise it is reported and the fresh list shows
-       where the part went. Without this, an approval pressed on an hours-old card could move a part the SMM had since
-       moved back (review of PR 61). */
-    function _kasperAfterFresh(action, pid, comp, stillHis, run) {
-        const it = _kasperState.items.find(x => x.post && x.post.id === pid);
-        if (!it || !stillHis(it.post)) {
-            _kasperDropped(action, it ? 'already_answered' : 'card_not_in_list', pid, comp);
-            _kasperPaintReview();
-            return;
-        }
-        run();
-    }
-    function _kasperPartAtStage(post, comp) {
-        const at = (typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardAt() : 'Kasper Approval';
-        return _calNormStatus(post[comp + '_status'] || '') === at;
-    }
     async function _kasperApproveComp(pid, comp, dest) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) { _kasperDropped('approve', 'card_not_in_list', pid, comp); return; }
-        if (_kasperOldListHold(() => _kasperAfterFresh('approve', pid, comp, post => _kasperPartAtStage(post, comp), () => _kasperApproveComp(pid, comp, dest)))) return;
+        if (_kasperOldListHold()) return;   // an old saved list is on screen: he presses again on the fresh one (321)
         if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
         if (!item._errors) item._errors = { video: null, graphic: null, caption: null };
         if (!item._touchedComps) item._touchedComps = new Set();
@@ -2142,7 +2125,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const keepStatus = !!(opts && opts.keepStatus);
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) { _kasperDropped('tweak', 'card_not_in_list', pid, comp); return; }
-        if (_kasperOldListHold(() => _kasperAfterFresh('tweak', pid, comp, post => _calCompKasperVisible(post, comp), () => _kasperRequestTweakComp(pid, comp, approveAfterTweaks, opts)))) return;
+        if (_kasperOldListHold()) return;   // the words stay in the box (321)
         if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
         if (!item._errors) item._errors = { video: null, graphic: null, caption: null };
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
@@ -2401,7 +2384,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
         if (!item._touchedComps) item._touchedComps = new Set();
         if (comps.some(c => item._saving[c])) { _kasperDropped('scrap', 'save_in_flight', pid, 'all'); return false; }
-        if (_kasperOldListHold()) return false;   // scrapped only on the fresh list: he presses it again once that is in
+        if (_kasperOldListHold()) return false;   // scrapped only on the fresh list (321)
         _kasperInvalidateInFlightLoad();
         const noteComp = comps.includes('video') ? 'video' : comps[0];
         const prev = Object.assign({
@@ -2477,6 +2460,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     async function _kasperDismiss(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        if (_kasperOldListHold()) return;   // only on the fresh list (321)
         // The Alfred board writes no finish marks (they are Kasper's): it only takes the card off Alfred's list.
         if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { if (!_kasperUndecidedComps(item.post).length) _kasperRemoveItem(pid); return; }
         const post = item.post;
@@ -2546,6 +2530,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     function _kasperClose(pid) {
         const item = _kasperState.items.find(x => x.post.id === pid);
         if (!item) return;
+        if (_kasperOldListHold()) return;   // only on the fresh list (321)
         if ((typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperRemoveItem(pid); return; }   // Alfred board: hide on this screen only, no write to Kasper's close mark
         _kasperInvalidateInFlightLoad();
         // Durable, cross-device close marker (kasper_closed_at), persisted like
