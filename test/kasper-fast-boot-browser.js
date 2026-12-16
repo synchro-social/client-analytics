@@ -14,7 +14,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, OTHER, open, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, OTHER, open, sleep, inS } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -309,8 +309,8 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
     }
 
 
-    // ---------- an old saved list is not drawn as if it were current ----------
-    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, false], ['flag on, list 30 minutes old', { fast: true }, 30, false], ['flag on, list 1 minute old', { fast: true }, 1, true]]) {
+    // ---------- a saved list from the last day is drawn at once, then updated (Sidney, 16 Dec 2026) ----------
+    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, true], ['flag on, list 5 hours old', { fast: true }, 300, true], ['flag on, list 1 minute old', { fast: true }, 1, true], ['flag on, list 25 hours old', { fast: true }, 25 * 60, false]]) {
       console.log('--- saved list age, ' + label + ' ---');
       const t = await newTab(browser, origin, opt);
       await boot(t, origin);
@@ -323,6 +323,53 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       const chips = await t.page.evaluate(() => window.__chips);
       expect(early === wantEarly, label + ': the saved list ' + (wantEarly ? 'is drawn while the fresh read runs' : 'is not drawn while the fresh read runs (loader instead)'));
       expect(chips[chips.length - 1] > 0, label + ': the fresh list ends on screen');
+      expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    // ---------- a decision pressed on an old saved list is not sent (reviews of PR 61) ----------
+    // moved: meanwhile the SMM took the first card's video back off Kasper Approval. Pressed on the old list, the approval
+    // never reaches the server, not even once the fresh list is in, and the card's status is untouched.
+    // Not moved: the press is not sent either; pressed again on the fresh list, it is saved.
+    for (const [label, moved] of [['the part moved on meanwhile', true], ['the part still waits', false]]) {
+      console.log('--- approve pressed on a 30 minute old list, ' + label + ' ---');
+      const t = await newTab(browser, origin, { fast: true });
+      await boot(t, origin);
+      await stageUp(t.page);
+      await sleep(1500);
+      const ids = await t.page.evaluate(() => Array.from(document.getElementById('svReviewStage').shadowRoot.querySelectorAll('#qlList [data-id]')).map(x => x.dataset.id));
+      const target = ids[0] || 'rs1';
+      if (moved) t.state.cards.find(c => c.id === target).video_status = 'In Progress';
+      await again(t, origin, { posts: 3000, ageCache: 30 });
+      await stageUp(t.page);
+      const writes0 = t.state.writeAttempts;
+      await inS(t.page, '[data-ok="video"]').first().click();
+      await sleep(900);
+      // Not moved: he then types in the box while the fresh read lands, so the page keeps the old cards drawn.
+      const typing = !moved && await inS(t.page, '#ta').count() > 0;
+      if (typing) await inS(t.page, '#ta').first().focus();
+      const told = await t.page.evaluate(() => /checking what changed/i.test(document.body.innerText));
+      expect(t.state.writeAttempts === writes0, label + ': nothing is saved while the old list is on screen (' + (t.state.writeAttempts - writes0) + ' writes)');
+      expect(told, label + ': he is told the tab is checking what changed');
+      await sleep(6000);
+      const card = t.state.cards.find(c => c.id === target);
+      expect(t.state.writeAttempts === writes0, label + ': the press is not sent later either (' + (t.state.writeAttempts - writes0) + ' writes)');
+      if (moved) expect(card.video_status === 'In Progress', label + ': the part the SMM moved is untouched (' + card.video_status + ')');
+      else {
+        if (typing) {
+          // The fresh list is read but not drawn yet (the box has the caret): a press is still refused.
+          await t.page.evaluate(() => { const b = document.getElementById('svReviewStage').shadowRoot.querySelector('[data-ok="video"]'); if (b) b.click(); });
+          await sleep(1500);
+          expect(t.state.writeAttempts === writes0, label + ': while he types, the old cards stay drawn and a press on them is still refused');
+          // The refused press drew the fresh list at once, with the caret still in the box: the next press goes through.
+          const still = await t.page.evaluate(() => { const a = document.getElementById('svReviewStage').shadowRoot.activeElement; return !!a && a.tagName === 'TEXTAREA'; });
+          expect(still, label + ': the caret stays in the box after the refused press');
+        }
+        const first = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; const b = r.querySelector('[data-ok="video"]'); return !!b; });
+        if (first) await inS(t.page, '[data-ok="video"]').first().click();
+        await sleep(3000);
+        expect(t.state.writeAttempts > writes0, label + ': pressed again on the fresh list, the approval is saved');
+      }
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     }

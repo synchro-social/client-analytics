@@ -17,7 +17,7 @@ import { _calCrqClientWords } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
 import { svTrialReviewShow, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewSkeletonHtml, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperFreshDrawn, _kasperOldListHold, _kasperPersistPost, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
 import { svTrialErrorText, svTrialReviewWanted, svTrialRouted, svTrialV2Waits } from './189-trial-reels-card.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
@@ -1743,7 +1743,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     // The cards must come from a read that finished AFTER the 12 s mark: the browser's own saved copy of
                     // the board (painted first after a reload) still shows the part waiting, and so would a stale read.
                     if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt)) { setTimeout(go, 500); return; }
+                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
+                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
                     for (let i = todo.length - 1; i >= 0; i--) {
                         const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
                         if (found === undefined) continue;   // the board has not read the cards yet: try again
@@ -1777,7 +1778,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     if (R.S !== S0 || !_rsBoardOn() || R.mode !== 'kasper' || !todo.length || Date.now() - t0 > 60000) return;
                     if (Date.now() - t0 < 12000 || (_kasperState.items || []).some(it => it && it._saving && Object.keys(it._saving).some(k => it._saving[k]))) { setTimeout(go, 1000); return; }
                     if (!askedAt) { askedAt = Date.now(); try { _kasperReloadReview(true); } catch (e) {} }
-                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt)) { setTimeout(go, 500); return; }
+                    // ...and that list drawn: until then a decision is refused (305 _kasperOldListHold), so it would not be sent.
+                    if (_kasperState.loading || !(Number(_kasperState.lastLoaded) >= askedAt) || _kasperState.oldList || _kasperState.freshUnpainted) { setTimeout(go, 500); return; }
                     for (let i = todo.length - 1; i >= 0; i--) {
                         const x = todo[i], key = String(x.card) + '|' + String(x.component), found = _rsReloadPost(String(x.card));
                         if (found === undefined) continue;
@@ -2561,6 +2563,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         R.pending = false;
+        // Kasper's tab: a full draw of the fresh list lets decisions through again (305 _kasperFreshDrawn).
+        if (R.mode === 'kasper' && R.kparts && R.kparts.fresh) _kasperFreshDrawn();
         const m = _rsCur();
         _rsEmptyMemory(!m);
         _rsHeader();
@@ -2998,6 +3002,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     // "Approve all (4 waiting)": every version this reviewer has not answered, then today's approve (Probe E4).
     function _rsTrialAll(m) {
+        if (_rsHeldForFreshList(m)) return;
         const cur = _rsModelById(m.id) || m;
         R.S.acted.add(m.id + '|video');
         svTrialReviewApprove(cur, R.mode, () => _rsApprove(_rsModelById(m.id) || cur, 'video', R.mode === 'smm' ? 'kasper' : '', true), true, () => _rsTrialToTweaks(_rsModelById(m.id) || cur),
@@ -3493,6 +3498,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         });
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
+            if (_rsHeldForFreshList(m)) return;   // closed only on the fresh list: the card may have come back with a new ask
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
             S.keepK = null; S.curId = null; S.note = _rsBlankNote();
@@ -3536,7 +3542,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const c = cur(), k = b.dataset.edit; if (c && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); }));
         el.querySelectorAll('[data-okp]').forEach(b => b.addEventListener('click', () => _rsApprovePart(cur(), b.dataset.okp)));
         svTrialReviewBindTabs(el, cur());
-        el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
+        el.querySelectorAll('[data-pass]').forEach(b => b.addEventListener('click', () => _rsHeldForFreshList(cur()) || svTrialReviewPass(cur(), R.mode, () => { const c = cur(); _rsApprove(c, 'video', '', true); }, () => _rsTrialToTweaks(cur()))));
         el.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => _rsStartChange(b.dataset.again, 'stage')));
         el.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', () => { const f = S.retry[m.id + '|' + b.dataset.retry]; if (f) f(); }));
     }
@@ -4192,6 +4198,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        version has a change open, the card goes to Tweaks Needed as today, status only (each change's note already went
        to the editor when it was asked). The client link, the SMM's tab and Kasper each move it on their own path. */
     function _rsTrialToTweaks(m) {
+        if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'kasper') {
             const it = _rsItem(m);
             if (!it || !it.post || it.post.video_status === 'Tweaks Needed') return;
@@ -4210,6 +4217,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        with its part. When that finishes this reviewer's stage, the card moves on exactly as after "Approve Version B". */
     function _rsApprovePart(m, comp) {
         if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption')) return;
+        if (_rsHeldForFreshList(m)) return;
         const part = comp === 'graphic' ? 'thumbnail' : 'caption';
         R.S.pressed[m.id + '|' + comp] = 'okp';
         _rsRender({ force: true });
@@ -4218,7 +4226,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             .catch(err => { try { showNotify('Not approved', svTrialErrorText(err)); } catch (e) {} })
             .finally(() => { delete R.S.pressed[m.id + '|' + comp]; _rsRender({ force: true }); });
     }
+    /* Kasper's tab can open on a saved list from the last day (16 Dec 2026). A decision pressed before the fresh read is in
+       is not sent: he is told the tab is checking and presses again on the fresh list (305 _kasperOldListHold). */
+    function _rsHeldForFreshList(m) {
+        if (R.mode !== 'kasper' || !m || m.sample) return false;
+        if (!_kasperOldListHold()) return false;
+        // The fresh list is read but not drawn because he is typing (a draw waits for the box to lose the caret): draw it
+        // now, so the next press acts on what he sees. The typed words live in R.S.note and survive the draw.
+        if (R.pending && R.kparts && R.kparts.fresh) { _rsRender({ force: true }); _rsFocusTa(); }
+        return true;
+    }
     function _rsApprove(m, comp, how, trialDone) {
+        if (_rsHeldForFreshList(m)) return;
         // Trial reels (194): the version on screen is answered first; today's approve runs once the stage is done.
         if (comp === 'video' && m.trial && !m.trial.winner && !trialDone && !svTrialReviewBehind(m, R.mode)) {
             // This page answered it: when the part stops waiting, it never reads "Approved in another window" (Trialtest,
@@ -4281,6 +4300,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsSendChange(m, comp, text, o) {
         const opts = o || {};
+        if (!opts.trial && !opts.quiet && _rsHeldForFreshList(m)) return '';
         // Version tabs (688): a change on the selected version's thumbnail or caption goes on that version, with its part,
         // the way V4's part picker sends it (the request still reaches the card's thumbnail or caption part).
         const vw = (comp === 'graphic' || comp === 'caption') && !opts.trial && m && m.trial ? svTrialReviewPartView(m, R.mode) : null;
@@ -4645,6 +4665,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             _rsFlash('That post left your list. Your words are still in the box.', '');
             return;
         }
+        // A change typed on the saved list waits for the fresh one: the words stay in the box and he sends them again.
+        if (!asNote && S.note.part && _rsHeldForFreshList(m)) return;
         const picked = S.note.part, k = asNote ? null : S.note.part, where = S.note.where, aat = S.note.aat, vis = S.note.vis, was = S.note.was;
         const trialLetter = k === 'video' ? (S.note.trialLetter || svTrialReviewLetter(m, R.mode)) : (k === 'graphic' || k === 'caption') ? String(S.note.trialLetter || '') : '';
         const trialPart = k === 'video' ? String(S.note.trialPart || '') : '';
@@ -4825,6 +4847,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const m = _rsCur();
         if (!m || _rsWaiting(m).length) return;
         if (R.mode !== 'smm' && Object.keys(RS_PART).some(k => _rsSaving(m, k))) return;
+        if (_rsHeldForFreshList(m)) return;
         const q = _rsQueue(), i = q.findIndex(x => x.id === m.id);
         let msg;
         if (R.mode === 'kasper') {
@@ -5194,9 +5217,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!html || !m.trial) return;
         const cur = () => _rsModelById(m.id) || m;
         svTrialReviewBindTiles(el, m, R.mode, {
+            held: () => _rsHeldForFreshList(cur()),
             approve: () => _rsApprove(cur(), 'video', ''),
             change: () => _rsStartChange('video', 'stage'),
-            all: () => { R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },
+            all: () => { if (_rsHeldForFreshList(cur())) return; R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },
             // A drop that finishes this reviewer's stage moves the card on, as the last approve would (194).
             proceed: () => { R.S.acted.add(m.id + '|video'); _rsApprove(cur(), 'video', '', true); },
             toTweaks: () => _rsTrialToTweaks(cur()),
