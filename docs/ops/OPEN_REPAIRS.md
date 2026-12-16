@@ -38103,3 +38103,18 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 **What is lost.** Nothing pages within 15 minutes when the hourly compare stops. The supervisor sees it at the next morning read (a beat older than three hours). That is the owner's choice: a page nobody acts on was worth less than a line somebody reads.
 
 **Left behind on purpose.** The deployed copy of the function stays in Supabase until someone deletes it there; it answers only a call signed with the key, and nothing calls it once the timer is gone. Undo: restore the function from git history, deploy it, and re-run `migrations/2026-10-09-monitoring-watchdog-tick-schedule.sql`.
+
+## 812. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] Sweep of scripts nothing runs: four deleted, the rest measured and left on purpose
+
+**Measured.** Of 273 entries in `scripts/`, 106 are reached from a workflow, a package script, an Edge Function, the page source or another reached script. The other 167 are reached only by their own tests or by nothing: one-off repairs, proofs and rehearsals from the Linear exit and the Section 4 work. 47 of them were run by a workflow before the December clean-up and by none now.
+
+**Deleted (4 scripts, 3 tests).** Each had no user left except its own test:
+1. `scripts/b4-pager-incremental-refresh.js` and `scripts/b4-pager-outbound.js` with their tests. By hand they added Linear watcher steps to the live n8n pager, pointing at workflows that no longer exist. A tool that edits a live n8n workflow toward a dead target is worth removing.
+2. `scripts/ef-deploy-public-reason.js`: only the sealed Section 4 lane called it (deleted in entry 807).
+3. `scripts/f27-inbound-freshness.js` with its test: a post-deploy read of the Linear inbound mirror, which was switched off in September.
+
+`scripts/post-source-live-check.js` stays (a by-hand check of a live feature); its header no longer names a deleted workflow.
+
+**Left on purpose.** The other scripts stay. They are tied to each other and to tests that still pass (one backup library is named by 24 tests, one snapshot library by 8), and the rollback tool builds on the deploy lane's fingerprint script. Untangling that is days of work and removes nothing that runs, costs or pages. The rule is the one the owner set for the wording tests on 15 Dec: delete one only when it blocks a real change.
+
+**Still open, unchanged.** The time off lifecycle's published evidence is stale (entry 807); nothing runs that check, so nothing is red.
