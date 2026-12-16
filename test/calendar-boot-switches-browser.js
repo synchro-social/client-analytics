@@ -163,6 +163,40 @@ async function open(browser, origin, o) {
       expect(t.errors.length === 0, 'lost early request: no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
+    // A delayed trial list can change one card without replacing the other
+    // video fields. Keyboard focus on a regular card must survive the reply.
+    {
+      const t = await open(browser, origin, { keyVerifyMs: 250, flagsMs: 10 });
+      let release, reads = 0;
+      const hold = new Promise(resolve => { release = resolve; });
+      await t.page.route('**/functions/v1/trial-reels', async route => {
+        const req = route.request();
+        if (req.method() !== 'POST' || req.postDataJSON().action !== 'list') return route.fallback();
+        reads++;
+        await hold;
+        await route.fulfill({ headers: CORS, json: { ok: true, cards: {
+          c3: { enabled: true, versions: [{ letter: 'A', status: 'approved', on_card: true }] },
+        } } });
+      });
+      await t.visit(false);
+      expect(reads === 1, 'the first trial list is waiting');
+      await t.page.evaluate(() => {
+        window.__originalLinks = [...document.querySelectorAll('#calStrip [data-fld-wrap="asset_url"]')];
+        window.__focused = document.querySelector('#calStrip .trl-menu-btn');
+        window.__focused.focus();
+      });
+      release();
+      await t.page.waitForSelector('#calStrip [data-pid="c3"] .trl-main', { timeout: 6000 });
+      const after = await t.page.evaluate(() => ({
+        held: window.__focused === document.activeElement,
+        count: window.__originalLinks.length,
+        replaced: window.__originalLinks.filter(el => !el.isConnected).map(el => el.dataset.pidWrap),
+      }));
+      expect(after.count === N && after.replaced.join() === 'c3', 'only the trial card receives a new video field');
+      expect(after.held, 'the focused button on another card stays in place');
+      expect(!t.errors.length, 'late trial reply raised no errors');
+      await t.ctx.close();
+    }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
   console.log(`calendar-boot-switches-browser: ${checks} checks passed`);

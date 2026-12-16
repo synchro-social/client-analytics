@@ -349,7 +349,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const onTrial = c => !!(c && (c.versions || []).some(v => v.status === 'on trial'));
                 const all = [...new Set(Object.keys(cards).concat(Object.keys(e.cards)))];
                 moved = all.filter(pid => JSON.stringify(cards[pid] || null) !== JSON.stringify(e.cards[pid] || null));
-                changed = all.filter(pid => onTrial(cards[pid]) || moved.includes(pid));
+                // Before the first reply every ordinary card already has its
+                // video field and menu. Only cards in either list can differ.
+                changed = first ? all : all.filter(pid => onTrial(cards[pid]) || moved.includes(pid));
                 e.cards = cards; e.at = Date.now(); e.failedAt = 0; return e;
             })
             .catch(err => {
@@ -361,8 +363,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 _trlListen();
                 // Month and Week draw their version marks from this read (688 part 2): the first one draws them again.
                 if (first && ['month', 'week'].includes(calState.view) && svTrialVersionsV2On(slug)) { try { _calRenderBody({ preserveScroll: true }); } catch (err) {} }
-                if (first || !changed) { _trlRepaintAll(slug); _trlNotesChanged(''); return; }
-                changed.forEach(pid => _trlRepaintField(pid));
+                if (changed && changed.length) {
+                    // The person may have switched clients during the read.
+                    // Do not replace a focused control on an unrelated card.
+                    const affected = new Set(changed);
+                    (calState.posts || []).forEach(p => {
+                        if (affected.has(p.id) && _trlSlug(p.client || calState.client) === slug) _trlRepaintField(p.id);
+                    });
+                }
+                if (first || !changed) { _trlNotesChanged(''); return; }
                 // The Notes view follows only a card whose versions moved (it is drawn again, keeping what is typed).
                 moved.forEach(pid => _trlNotesChanged(pid));
             });
@@ -732,9 +741,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // (on a phone their row stayed above the Video field).
         const sh = _trlShape(post);
         if ((!sh || !sh.enabled) && document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .trl-tabs')) _trlDress(pid);
-    }
-    function _trlRepaintAll(slug) {
-        (calState.posts || []).forEach(p => { if (_trlSlug(p.client || calState.client) === slug) _trlRepaintField(p.id); });
     }
 
     // ---- what the row says -------------------------------------------------------------------------------------

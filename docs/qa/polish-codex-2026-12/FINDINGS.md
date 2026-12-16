@@ -14,7 +14,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Leave for Review or Week, then return to Sheet. Go to another page and use Back. | Returning took 608 and 632 ms from the two views, then 827 ms with Back. | Get the same cards back promptly, with current data. | High | Investigating |
 | Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Investigating |
 | Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
-| Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Reproduced |
+| Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
 
 ## Timing notes
 
@@ -26,6 +26,8 @@ Measured on 164 fictional cards, 1920 × 1080, Chromium. Each number is the midd
 | Zoom in | 296 | 72 | 1672 | 304 |
 | Return to Sheet from Week | 632 | 256 | 3928 | 1232 |
 | Return to Sheet from Review | 608 | 272 | 3232 | 1648 |
+
+On top of that change, the first empty trial list now replaces zero video fields. With the list held until the cards settle and then released, frozen time fell from 280 to 0 ms at normal speed and from 1408 to 484 ms at 4×. These windows include background activity. Browser work fell from 346 to 52 ms and from 1644 to 957 ms.
 
 ## Where to repeat the checks
 
