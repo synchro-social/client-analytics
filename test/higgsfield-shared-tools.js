@@ -43,7 +43,10 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   // Same member replaces; another member is refused.
   assert.ok(/^Updated/.test(await run('Ana', 'tool_save', { ...good, bundle: 'print("v2")' })));
   assert.ok((await run('Bo', 'tool_get', { name: 'kit-example' })).includes('v2'));
-  assert.ok(/^Refused: the name .* already used by Ana/.test(await run('Bo', 'tool_save', good)));
+  // A client kit (kit-...) belongs to the team: anyone may update it. Any other name stays with its maker.
+  assert.ok(/^Updated/.test(await run('Bo', 'tool_save', good)), 'a teammate can update a kit');
+  await run('Ana', 'tool_save', { ...good, name: 'helper-one' });
+  assert.ok(/^Refused: the name .* already used by Ana/.test(await run('Bo', 'tool_save', { ...good, name: 'helper-one' })));
 
   // Limits and key screening.
   assert.ok(/^Give a name/.test(await run('Ana', 'tool_save', { ...good, name: '!!' })));
@@ -89,7 +92,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
     await run('Ana', 'tool_save', { ...good, use: 'u'.repeat(601) }),
     await run('Ana', 'tool_save', { ...good, client: 'c'.repeat(81) }),
     await run('Ana', 'tool_save', { ...good, bundle: 'x'.repeat(20001) }),
-    await run('Bo', 'tool_save', good),
+    await run('Bo', 'tool_save', { ...good, name: 'helper-one' }),
     await run('Bo', 'tool_get', { name: 'nope' }),
     await run('Ana', 'tool_save', { ...good, name: '!!' }),
   ]) assert.strictEqual(who.outcomeOf('studio_action', bad).ok, false, bad.slice(0, 40));

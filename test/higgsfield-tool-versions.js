@@ -76,7 +76,6 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     await w.run('Ana', 'tool_undo', { name: 'kit-example', to_version: 99 }),
     await w.run('Ana', 'tool_undo', { name: 'kit-example' }),
     await w.run('Ana', 'tool_undo', { name: 'nope', to_version: 1 }),
-    await w.run('Bo', 'tool_undo', { name: 'kit-example', to_version: 1 }),
     await w.run('Ana', 'tool_undo', {}),
   ]) assert.strictEqual(who.outcomeOf('studio_action', bad).ok, false, bad.slice(0, 50));
   assert.strictEqual(w.vers.length, n);

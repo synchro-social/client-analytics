@@ -29,6 +29,41 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
 
   // Source wiring: the note is added in callTool and can be switched off.
   const src = require('fs').readFileSync(path.join(dir, 'index.ts'), 'utf8');
-  assert.ok(/withNudge\(text, saveCheckNote\(name, rawArgs, text\)\)/.test(src) && /HF_SAVE_NUDGE/.test(src));
+  assert.ok(/withNudge\(text, await saveCheckNote\(name, rawArgs, text, member\)\)/.test(src) && /HF_SAVE_NUDGE/.test(src));
+  // Piece 2: after a save, the END OF JOB CHECK names the places not yet saved today.
+  const saved = n.savedPlaces([
+    { tool: 'brain_change', ok: true, client: 'fixture-co', summary: 'x' },
+    { tool: 'studio_action', ok: true, client: 'Fixture Co', summary: '[graphic_kit_save] s' },
+    { tool: 'studio_profile_save', ok: false, client: 'Fixture Co', summary: 'failed' },
+    { tool: 'brain_change', ok: true, client: 'Other Co', summary: 'x' },
+  ], 'Fixture Co');
+  assert.deepStrictEqual([...saved].sort(), ['brain', 'graphic']);
+  const e = n.nudgeFor('studio_action', { action: 'tool_save', args: { client: 'Fixture Co', name: 'kit-x' } }, saved, true);
+  assert.ok(/END OF JOB CHECK for Fixture Co/.test(e) && /Saved to video kit/.test(e) && /video profile \(studio_profile_save\)/.test(e) && /recap/.test(e) && !/graphic kit \(/.test(e) && !/brain \(/.test(e));
+  assert.strictEqual(n.nudgeFor('studio_action', { action: 'tool_save', args: { client: 'Fixture Co' } }, saved, false), null, 'a refused save gets none');
+  assert.ok(/everything has been saved/.test(n.endNudge('F', 'recap', new Set(['brain', 'profile', 'kit', 'graphic']))));
+  assert.ok(/END OF JOB CHECK/.test(n.nudgeFor('studio_action', { action: 'frame_finish', args: { client: 'Fixture Co' } }, new Set(), true)), 'a finished job');
+  assert.ok(/SAVE CHECK/.test(n.nudgeFor('client_brain', { client: 'Fixture Co' }, new Set(), true)));
+  assert.ok(n.replyOk('Saved the shared tool') && !n.replyOk('Refused: x') && !n.replyOk('{"ok":false}') && n.replyOk('{"ok":true}'));
+
+  // The Vault copy.
+  const cp = await import(path.join(dir, 'savecopy.mjs'));
+  const T = Date.UTC(2026, 11, 16, 9, 30);
+  const kit = cp.copyPlan('studio_action', { action: 'tool_save', args: { client: 'Fixture Co', name: 'kit-x', what: 'w', use: 'u', bundle: 'KITTEXT' } }, 'Saved the shared tool "kit-x"', T);
+  assert.strictEqual(kit.file, 'saves/video-kit-2026-12-16.md'); assert.ok(kit.body.includes('KITTEXT') && kit.body.includes('09:30 UTC'));
+  const gk = cp.copyPlan('studio_action', { action: 'graphic_kit_save', args: { client_slug: 'fixture-co', kit: { fonts: ['A'] } } }, '{"ok":true,"client_slug":"fixture-co","version":3}', T);
+  assert.ok(gk.slug && gk.file === 'saves/graphic-kit-2026-12-16.md' && gk.body.includes('Version: 3') && gk.body.includes('"fonts"'));
+  const pf = cp.copyPlan('studio_profile_save', { client: 'Fixture Co' }, 'Saved and read back: it matches.\n\nThis is what was sent:\n\n{"a":1}', T);
+  assert.ok(pf.file === 'saves/video-profile-2026-12-16.md' && pf.body.includes('{"a":1}'));
+  assert.strictEqual(cp.copyPlan('studio_profile_save', { client: 'F' }, 'Could not save', T), null);
+  assert.strictEqual(cp.copyPlan('studio_action', { action: 'tool_save', args: { client: 'F', bundle: 'api_key = "abcdefghijklmnop1234"' } }, 'Saved the shared tool', T), null, 'keys are never copied');
+  assert.strictEqual(cp.copyPlan('studio_action', { action: 'tool_save', args: { name: 'kit-x', bundle: 'b' } }, 'Saved the shared tool', T), null, 'no client, no copy');
+  const calls = [];
+  const deps = { vault: async (a, x) => { calls.push([a, x]); return '{"saved":true}'; }, resolve: async () => 'fixture-co' };
+  assert.strictEqual(await cp.saveCopy(deps, pf), 'copied');
+  assert.deepStrictEqual([calls[0][0], calls[0][1].client, calls[0][1].area, calls[0][1].name], ['vault_save', 'fixture-co', 'context', 'saves/video-profile-2026-12-16.md']);
+  assert.strictEqual(await cp.saveCopy({ ...deps, enabled: false }, pf), 'off');
+  assert.strictEqual(await cp.saveCopy({ ...deps, vault: async () => { throw new Error('x'); } }, pf), 'failed');
+  assert.ok(/copyToVault\(name, rawArgs, member, passOf, text\)/.test(src) && /HF_VAULT_SAVE_COPY/.test(src));
   console.log('higgsfield-save-nudge: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

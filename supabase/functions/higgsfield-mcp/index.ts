@@ -48,7 +48,8 @@ import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
-import { alreadyReminded, placeOfCall, readNudge, withNudge } from "./savenudge.mjs";
+import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
+import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
@@ -1284,24 +1285,53 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   // A reply that is JSON text (the kit, board and tool actions) is never prefixed, so a bot can still read it; the note waits for the next reply.
   const recap = /^\s*[\[{]/.test(text) ? "" : await recapReminder(name, rawArgs, member);
   // Automatic saving, piece 1: an answer about one client ends with a SAVE CHECK (savenudge.mjs). HF_SAVE_NUDGE=off turns it off.
-  const body = withNudge(text, saveCheckNote(name, rawArgs, text));
+  // Piece 2: a save also files a dated copy in the client's Vault (savecopy.mjs), and ends with an END OF JOB CHECK.
+  try { background(copyToVault(name, rawArgs, member, passOf, text)); } catch { /* the copy must never break a call */ }
+  const body = withNudge(text, await saveCheckNote(name, rawArgs, text, member));
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + body;
   return recap + body + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
 }
 
-// The SAVE CHECK for an answer about one client, or "". Saves and answers that already carry their own reminder are left alone.
-function saveCheckNote(name: string, rawArgs: JsonMap, text: string): string {
+// The note for an answer about one client, or "": a SAVE CHECK on reads and other work, an END OF JOB CHECK after a save or
+// when a job is finished (naming the places not yet saved today). Answers that already carry their own reminder are left alone.
+async function saveCheckNote(name: string, rawArgs: JsonMap, text: string, member: string): Promise<string> {
   try {
     if (String(Deno.env.get("HF_SAVE_NUDGE") || "").toLowerCase() === "off") return "";
     const t = activityTarget(name, rawArgs);
-    if (!t || placeOfCall(name, t.action) || alreadyReminded(text)) return "";
+    if (!t || alreadyReminded(text)) return "";
     // Plain text always; JSON objects only for the kit, board and tool actions (a field is added, so bots still parse them).
     if (/^\s*[\[{]/.test(text) && !/^(graphic_kit|pizarra_|tool_)/.test(t.action)) return "";
     if (/^(Could not|Refused)/i.test(text.trim())) return "";
-    return readNudge(t.client);
+    let saved = new Set<string>();
+    try {
+      const person = isTeamLink(member) ? cleanWho(rawArgs?.who) : member;
+      if (person) {
+        const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+        let q = db().from("hf_activity").select("tool,summary,ok,client").eq("member_name", member).gte("created_at", since.toISOString());
+        if (isTeamLink(member)) q = q.ilike("who", person);
+        const { data } = await q.limit(1000);
+        saved = savedPlaces(data || [], t.client);
+      }
+    } catch (_e) { /* no history: the check then lists every place */ }
+    return nudgeFor(name, rawArgs, saved, replyOk(text)) || "";
   } catch (_e) {
     return "";
   }
+}
+
+// A finished profile, video kit or graphic kit save: a dated copy goes into the client's Vault in the background (savecopy.mjs).
+async function copyToVault(name: string, rawArgs: JsonMap, member: string, passOf: () => Promise<string | null>, text: string): Promise<void> {
+  try {
+    const plan = copyPlan(name, rawArgs, text);
+    if (!plan) return;
+    const who = callerName(member, rawArgs?.who);
+    const deps = { ...vaultDeps(passOf, who), timeout: (ms: number) => AbortSignal.timeout(Math.min(ms, 8000)) };
+    await saveCopy({
+      enabled: String(Deno.env.get("HF_VAULT_SAVE_COPY") || "").toLowerCase() !== "off",
+      vault: (action: string, a: JsonMap) => vault(deps, action, a),
+      resolve: async (c: string) => { const f = await findClient(db(), c); return f.plan?.client_slug || null; },
+    }, plan);
+  } catch { /* quiet */ }
 }
 
 // The person's own activity rows from today (UTC): client work with no recap saved after it makes the next reply about that

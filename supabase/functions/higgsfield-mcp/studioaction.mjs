@@ -229,7 +229,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => guideHistory(deps.guides(), args),
   },
   tool_save: {
-    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version, and the old one is kept (see tool_history). Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
+    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces the live version and the old one is kept (see tool_history); a client kit named kit-<client> can be updated by anyone on the team, any other name only by its maker. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
     args: {
       name: "short lowercase name, e.g. kit-<client> (required)",
       what: "one line saying what it is (required)",
@@ -245,7 +245,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => toolHistory(deps.tools(), args),
   },
   tool_undo: {
-    does: "Bring an old version of your shared tool or client kit back: it is saved again as the newest version and nothing is deleted. On the shared team link, pass who (first name) or nothing is changed.",
+    does: "Bring an old version of a shared tool or client kit back (a kit-<client> by anyone, any other tool only its maker): it is saved again as the newest version and nothing is deleted. On the shared team link, pass who (first name) or nothing is changed.",
     args: { name: "the tool's name (required)", to_version: "the version number to bring back, from tool_history (required)" },
     run: (deps, args) => toolUndo(deps.tools(), args),
   },
