@@ -331,6 +331,20 @@ async function wheelCases(engineName, browser, origin) {
     const bodyUp = await page.evaluate(wheelAt, ['#bodyMenuUnderTest', { deltaY: 100 }]);
     expect(!bodyUp.prevented && bodyUp.moved === 0, `${L}: an up and down wheel over that menu stays with the menu`);
     await page.evaluate(() => document.getElementById('bodyMenuUnderTest').remove());
+    // A real mouse resting on any button in a card (with its hover tip showing) must not stop a sideways wheel.
+    await page.evaluate(() => { const c = document.querySelector('#calStrip .cal-card'); const b = document.createElement('button'); b.type = 'button'; b.id = 'trialBtnUnderTest'; b.className = 'trl-menu-btn'; b.setAttribute('aria-label', 'Trial menu'); b.title = 'Trial menu (trial reels: off)'; b.textContent = 'T'; c.querySelector('.cal-card-body').prepend(b); });
+    const btnBtns = await page.evaluate(() => [...new Set([...document.querySelectorAll('#calStrip .cal-card button, #calStrip .cal-card [onclick]')].filter(e => e.getClientRects().length).map(e => e.tagName + '.' + String(e.className).split(' ')[0]))]);
+    for (const sel of ['#trialBtnUnderTest', ...btnBtns.map(k => '#calStrip .cal-card ' + k.replace(/\.$/, '')).slice(0, 12)]) {
+      const box = await page.evaluate(q => { const e = [...document.querySelectorAll(q)].find(x => x.getClientRects().length); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
+      if (!box) continue;
+      await page.mouse.move(box.x, box.y);
+      await page.waitForTimeout(450);
+      const before = await stripLeft(page);
+      await page.mouse.wheel(120, 0);
+      await page.waitForTimeout(200);
+      expect((await stripLeft(page)) - before >= 100, `${L}: a sideways wheel with the pointer resting on ${sel} still slides the cards`);
+    }
+    await page.evaluate(() => document.getElementById('trialBtnUnderTest').remove());
     await page.keyboard.press('Escape');
     // A caption that can scroll takes the wheel until its end, then the Sheet moves.
     await page.evaluate(() => {
