@@ -147,10 +147,19 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         } catch (e) {}
         if (typeof _kasperSyncTabNav === 'function') _kasperSyncTabNav();
     }
+    // The last section used comes back on a plain open of Kasper's tab. An address that names a section
+    // (/kasper/time-off, #kasper/clients) wins: this file can load after boot has already opened that section,
+    // and restoring the saved one here used to send every such address to the Review Session (16 Dec 2026).
     try {
-        const _kSavedSub = localStorage.getItem(KASPER_SUBTAB_KEY);
+        let _kAddrSub = '';
+        try {
+            const h = decodeURIComponent(svRoute.hash().replace('#', ''));
+            if (h.startsWith('kasper/')) _kAddrSub = _kasperResolveSubtab(h.slice('kasper/'.length));
+        } catch (e) {}
+        const _kSavedSub = _kAddrSub ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
         const _kSavedKey = _kSavedSub ? _kasperResolveSubtab(_kSavedSub) : '';
-        if (_kSavedKey) _kasperState.tab = _kSavedKey;
+        if (_kAddrSub) _kasperState.tab = _kAddrSub;
+        else if (_kSavedKey) _kasperState.tab = _kSavedKey;
     } catch (e) {}
 
     function renderKasperView() {

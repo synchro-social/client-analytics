@@ -71,10 +71,15 @@ async function openAll(browser, hold, staffDelayMs) {
         return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) ? '[]' : '{}' });
       });
       await seedStaffIdentity(context, ADMIN);
+      // A returning visitor: the last section used was the Review Session. The address must still win
+      // (16 Dec 2026: the Kasper file, loading after boot, put the saved section back over every address).
+      await context.addInitScript(() => { try { if (!sessionStorage.getItem('kdl_seeded')) { localStorage.setItem('syncview_kasper_subtab_v1', 'review'); sessionStorage.setItem('kdl_seeded', '1'); } } catch (e) {} });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', e => errors.push(String(e.message || e)));
       await page.goto(base + addr, { waitUntil: 'load' });
+      // Let the later files land: the saved section used to be put back when Kasper's own file ran.
+      await page.waitForFunction(() => typeof window._kasperGotoTab === 'function', null, { timeout: 30000 }).catch(() => {});
       await page.waitForFunction(() => typeof currentNav !== 'undefined' && (currentNav === 'kasper' || /Could not load data/.test((document.getElementById('content') || {}).textContent || '')), null, { timeout: 30000 }).catch(() => {});
       const seen = await page.evaluate(() => ({
         nav: typeof currentNav === 'undefined' ? null : currentNav,
