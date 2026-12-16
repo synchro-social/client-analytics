@@ -198,6 +198,55 @@ async function open(browser, origin, o) {
       await t.ctx.close();
     }
 
+    // Hold the replies until the person is already in a caption. The play
+    // icons switch on first, and then the Trial buttons arrive. The old
+    // comparison replaced every card, including the focused caption.
+    {
+      const t = await open(browser, origin, { keyVerifyMs: 0, flagsMs: 0 });
+      let viewer, review;
+      const holdViewer = new Promise(resolve => { viewer = resolve; });
+      const holdReview = new Promise(resolve => { review = resolve; });
+      await t.page.route('**/rest/v1/syncview_runtime_flags*', async r => {
+        const key = new URL(r.request().url()).searchParams.get('key') || '';
+        if (key.includes(FV)) await holdViewer;
+        if (key.includes(RS)) await holdReview;
+        return r.fallback();
+      });
+      await t.page.goto(origin + '/index.html#calendar', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForSelector('#calStrip textarea.cal-fld-cap');
+      const before = await t.page.evaluate(() => {
+        window.__captions = [...document.querySelectorAll('#calStrip textarea.cal-fld-cap')];
+        const cap = window.__captions[0];
+        cap.focus();
+        cap.setSelectionRange(2, 6);
+        return window.__captions.length === window.__draws[0].cards && !document.querySelector('#calStrip .trl-menu-btn');
+      });
+      expect(before, 'the first picture has captions but no Trial buttons yet');
+      viewer();
+      await t.page.waitForSelector('#calStrip .cal-thumb-play:not([hidden])', { state: 'attached' });
+      // A real edit on one other card in the same draw must still get through.
+      await t.page.evaluate(() => { calState.posts.find(p => p.id === 'c3').name = 'Changed title'; });
+      review();
+      await t.page.waitForSelector('#calStrip .trl-menu-btn');
+      await t.page.evaluate(() => _calRenderBody({ preserveScroll: true }));
+      const after = await t.page.evaluate(() => ({
+        focus: document.activeElement === window.__captions[0],
+        range: [document.activeElement.selectionStart, document.activeElement.selectionEnd].join(),
+        replaced: window.__captions.filter(el => !el.isConnected).map(el => el.dataset.pid),
+        title: document.querySelector('#calStrip [data-pid="c3"] .cal-fld-name')?.value,
+        trial: document.querySelectorAll('#calStrip .trl-menu-btn').length,
+        play: document.querySelectorAll('#calStrip .cal-thumb-play:not([hidden])').length,
+      }));
+      expect(after.focus && after.range === '2,6', 'the same caption and selection survive the two late replies');
+      expect(after.replaced.join() === 'c3' && after.title === 'Changed title', 'a genuinely changed card still updates on the same draw');
+      expect(after.play === N && after.trial === N, 'exactly one play icon and Trial button per card');
+      await t.page.locator('#calStrip .trl-menu-btn').first().click();
+      expect(await t.page.locator('.trl-mm .trl-mm-sw').isVisible(), 'the button that arrived late opens the menu');
+      await t.page.keyboard.press('Escape');
+      expect(!t.errors.length, 'the delayed buttons raised no errors');
+      await t.ctx.close();
+    }
+
     // 3. The first try fails: the reader retries once by its own rule, exactly as it did when the first try was its own.
     {
       const t = await open(browser, origin, { keyVerifyMs: 500, flagsMs: 40, failFirst: true });

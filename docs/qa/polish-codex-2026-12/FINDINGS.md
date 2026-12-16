@@ -19,7 +19,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Double click the selected Sheet button after scrolling. | Both clicks destroyed all the cards, with a pause on each. The current view was conveyed only by color. | Leave the selected Sheet where it is and announce the selected view. | Medium | Fixed. The view button now leaves the Sheet alone. Direct jumps to a card still work. |
 | Calendar | Receive one changed title on a large Sheet, or refresh a tab in the background. | The page kept searching the whole board for each video link and Notes button. It scanned every field to remember the scroll of one card. | Find the mounted controls once per refresh and visit only the changing areas. | Medium | Improved. The browser check covers pasted links and changed and unchanged Notes buttons. |
 | Calendar | Refresh with the access check held for a moment. | A desktop placeholder appeared even on a phone, and the Sheet's position and colors disappeared. | Keep the visible cards in place without opening the app or loading private text before verification. | High | Improved. A single-use drawing keeps post numbers, status colors and layout in the same tab. It expires, clears on denial, and never includes client content or opens the Sheet. |
-| Calendar | Return both viewer and review settings after cards have already appeared, then repeat with the viewer first. | All 24 cards were replaced in three reloads. All 164 were also replaced in the large test, interrupting a selected caption. | Update the controls that became available and keep the card in place. | High | Reproduced with delayed replies. This explains one way a second draw can happen. The frequency in production is still unknown. |
+| Calendar | Return both viewer and review settings after cards have already appeared, then repeat with the viewer first. | All 24 cards were replaced in three reloads. All 164 were also replaced in the large test, including the focused caption. | Update the controls that became available and keep the card in place. | High | Fixed for delayed viewer and Trial switches. This explains one way a second draw can happen. The frequency in production is still unknown. |
 
 ## Timing notes
 
@@ -57,6 +57,8 @@ A separate run isolated a quick return with no edits. All ten runs kept the same
 | Calendar button after Forward | 256 | 224 | 1640 | 936 |
 
 On a warm reload with an 800 ms wait for the staff check, the first post positions and status colors returned in 361 ms, or 785 ms at 4×. Previously these appeared only with the interactive Sheet, at 1713 and 4677 ms. The full Sheet now appeared at 1683 and 3911 ms in this run. The check and the requests for card data are unchanged. A new tab, a different identity, an older visit or a different address still gets a generic placeholder.
+
+With the viewer settings released first and the review settings 110 ms later, all 164 cards were replaced in every run. The new version keeps all of them and updates the two buttons in place. From release to the next picture with both buttons took 677 → 270 ms (2975 → 893 ms at 4×). Frozen time fell from 540 to 98 ms and from 2847 to 750 ms at 4×. Browser work fell from 613 to 225 ms and from 3088 to 1036 ms at 4×. The slower processor applied from the reply onward. A changed title arriving at the same time still updates.
 
 ## Where to repeat the checks
 

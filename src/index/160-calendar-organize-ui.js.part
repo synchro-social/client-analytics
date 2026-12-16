@@ -2034,6 +2034,28 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         wrap.appendChild(last.strip);
         return wrap;
     }
+    // The viewer already toggled its own play icons (187). If that and a
+    // late Trial button are the entire difference, keep the real card,
+    // including its focused field. Any other markup change gets the normal
+    // swap. As with swaps, defer the insertion until the whole plan checks out.
+    function _calSheetButtons(old, before, after) {
+        if (!old.matches('.cal-card')) return null;
+        const play = old.querySelector('.cal-thumb-play.fv-gated');
+        if (play) {
+            const icon = /(<button type="button" class="cal-thumb-play fv-gated" [^>]* data-fv-card="[^"]*")(?: hidden)?(?= aria-label=)/;
+            before = before.replace(icon, play.hidden ? '$1 hidden' : '$1');
+            if (before === after) return { synced: true };
+        }
+        const start = after.indexOf('<button type="button" class="trl-menu-btn"');
+        if (start < 0 || before.includes('class="trl-menu-btn')) return null;
+        const end = after.indexOf('</button>', start) + '</button>'.length;
+        if (end <= start || after.slice(0, start) + after.slice(end) !== before) return null;
+        const field = old.querySelector('.cal-link-field[data-fld-wrap="asset_url"]');
+        if (!field || field.querySelector('.trl-menu-btn')) return null;
+        const anchor = field.querySelector('.cal-link-pill-open') || field.querySelector('.cal-link-input');
+        if (!anchor || anchor.parentNode !== field) return null;
+        return { anchor, html: after.slice(start, end) };
+    }
     // Decides without touching the page: null, or what to swap and what the board will then show.
     function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
         const shown = _calSheetShown;
@@ -2053,12 +2075,17 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (key !== shown.keys[i]) return null;
             where.set(key, where.has(key) ? null : live[i]);
         }
-        const swaps = [], items = parts.items.slice();
+        const swaps = [], buttons = [], items = parts.items.slice();
         let held = 0;
         for (const i of changed) {
             const key = parts.items[i].key, old = where.get(key);
             if (!old) return null;   // not on the board as one item of its own
             if (leaveInUse && _calPatchItemInUse(old)) { items[i] = shown.items[i]; held++; continue; }
+            const button = parts.layout && _calSheetButtons(old, shown.items[i].html, parts.items[i].html);
+            if (button) {
+                if (button.anchor) buttons.push(button);
+                continue;
+            }
             const t = document.createElement('template');
             t.innerHTML = parts.items[i].html;
             const fresh = t.content.firstElementChild;
@@ -2072,7 +2099,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             for (let i = 0; i < items.length; i++) html += parts.frame[i] + items[i].html;
             html += parts.frame[items.length];
         }
-        return { swaps, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys: shown.keys } };
+        return { swaps, buttons, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys: shown.keys } };
     }
     /* A press that lands before a body repaint and releases after it is dropped
        by the browser (the pressed element was replaced), so the first click on
@@ -2187,6 +2214,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (plan) {
                 scrollSnap = _calCaptureScroll(body, plan.swaps.map(sw => sw.old));
                 const sized = [];
+                plan.buttons.forEach(b => b.anchor.insertAdjacentHTML('afterend', b.html));
                 plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer', sized));
                 if (sized.length) _calAutosizeTextareas(sized);
                 _calSheetShown = plan.shown;
