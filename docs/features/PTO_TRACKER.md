@@ -230,16 +230,18 @@ individual server-derived sessions remain post-launch hardening.
 | `log` | POST | Admin | Kasper's **Log time off**. Same checks as `log_quote`, then creates the row through `pto_create_request_v1` with `source = 'admin_log'` and approves it through the `decide` path (`pto_finalize_decision_v1`, `decided_by` = the admin). If the approval refuses, the new row is withdrawn (cancelled by the admin), never left pending. Before `migrations/2026-11-01-pto-admin-log-source.sql` it answers `503 admin_log_not_ready` and writes nothing. A member cannot cancel a logged entry (members cancel only pending); an admin can, before its start date. (OPEN_REPAIRS 628) |
 | `set_start_date` | POST | Admin | Transactionally upserts private start date and enabled state for one active roster member; rejects deactivation, history, and concurrent-state conflicts under lock. Candidate source (OPEN_REPAIRS 399) records the verified actor and the before/after values in `pto_member_events` in the same transaction. |
 
-The browser URL contract is the project Edge base plus `functions/v1/pto`. The dedicated workflow
-`.github/workflows/deploy-pto-edge-functions.yml` deploys only `pto` with JWT verification disabled
-because the function enforces the repository's staff-role-key contract itself. Function-only main
-pushes still auto-deploy. A push that also changes PTO SQL is deliberately held: apply and read back
+The browser URL contract is the project Edge base plus `functions/v1/pto`. `pto` deploys through
+`.github/workflows/deploy-edge-functions-on-merge.yml` with JWT verification disabled, because the
+function enforces the repository's staff-role-key contract itself (the dedicated workflow
+`deploy-pto-edge-functions.yml` was deleted on 2026-12-16, OPEN_REPAIRS 806). Function-only main
+pushes auto-deploy. A push that also changes PTO SQL is deliberately held: apply and read back
 the migration first, set and read back the Actions repository variable
-`PTO_SCHEMA_CONTRACT` to the lane's current `REQUIRED_SCHEMA_CONTRACT` (`member-setup-audit-v1`
-since OPEN_REPAIRS 399; it was `transactional-writes-v1`), then manually dispatch from `main` with
-`migration_readback_confirmed=true`. Every deploy also requires that exact contract latch, preventing
+`PTO_SCHEMA_CONTRACT` to the plan's current `PTO_REQUIRED_SCHEMA_CONTRACT` in
+`scripts/ef-auto-deploy-plan.js` (`member-setup-audit-v1`
+since OPEN_REPAIRS 399; it was `transactional-writes-v1`), then run the merge lane by hand from `main` with
+`migrations_applied=true`. Every deploy also requires that exact contract latch, preventing
 this Edge version from preceding its database contract. A later schema-dependent Edge revision must
-bump `REQUIRED_SCHEMA_CONTRACT` and the operator-read-back variable together; reusing the old value
+bump `PTO_REQUIRED_SCHEMA_CONTRACT` and the operator-read-back variable together; reusing the old value
 would not prove a newer contract.
 
 The function also reads `pto_v1` server-side. The evidenced live state is on. Off, missing,

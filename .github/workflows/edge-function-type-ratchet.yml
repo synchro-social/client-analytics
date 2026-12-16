@@ -62,8 +62,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      # Pinned to the same version pto-ui-tests.yml uses, so the two lanes
-      # cannot disagree about what "typechecks" means.
+      # Pinned, so a deno upgrade cannot silently change what "typechecks" means.
       - uses: denoland/setup-deno@v2
         with:
           deno-version: 'v2.5.2'

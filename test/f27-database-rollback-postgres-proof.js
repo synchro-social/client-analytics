@@ -803,42 +803,7 @@ async function main() {
       && !LF_WRITE_AUTHORIZATION_SQL.includes('UPDATE pg_catalog'),
   'zero-audit PG17 leg proves an LF-only alternate reviewed representation preserves all non-source function metadata and converges to the CRLF-derived contract');
 
-  const workflow = fs.readFileSync(path.join(
-    __dirname,
-    '..',
-    '.github',
-    'workflows',
-    'f27-team-rollback-proof.yml',
-  ), 'utf8');
-  ok(workflow.includes('"scripts/f27-database-rollback-postgres-proof.js"')
-      && workflow.includes('"test/f27-database-rollback-postgres-proof.js"')
-      && workflow.includes('node test/f27-database-rollback-postgres-proof.js')
-      && workflow.includes('createdb f27_rollback_execution')
-      && /PGDATABASE=f27_rollback_execution[\s\S]{0,180}f27_preinstall_only=1/.test(workflow)
-      && /PGDATABASE: f27_rollback_execution[\s\S]{0,600}node scripts\/f27-database-rollback-postgres-proof\.js/.test(workflow),
-  'workflow triggers, unit tests, and hosted proof all bind the dedicated preinstall-only disposable database');
-  ok(/--expected-post-contract-sha256="\$expected_post_contract_sha256"/.test(workflow)
-      && /--prepare-retained-drift-clones=F27_DISPOSABLE_RETAINED_DRIFT_ONLY/.test(workflow)
-      && RETAINED_DRIFT_DATABASES.every(database => workflow.includes(database))
-      && /retained_object[\s\S]*F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT/.test(workflow)
-      && /naked_generation[\s\S]*F27_PREINSTALL_GATE_GENERATION_HISTORY_DRIFT/.test(workflow)
-      && /open_work[\s\S]*F27_PREINSTALL_GATE_RETAINED_LEDGER_OPEN/.test(workflow)
-      && /fk_metadata[\s\S]*mirror_outbox_f27_drill_rollback_id_fkey[\s\S]*DEFERRABLE INITIALLY DEFERRED/.test(workflow)
-      && /function_cost[\s\S]*track_b_f27_begin\(text,jsonb,text\) COST 42/.test(workflow)
-      && /column_catalog[\s\S]*track_b_team_rollbacks[\s\S]*actor SET COMPRESSION pglz/.test(workflow)
-      && /stats_target[\s\S]*track_b_team_rollbacks[\s\S]*actor SET STATISTICS 42/.test(workflow)
-      && /missing_value[\s\S]*VACUUM FULL public\.mirror_outbox/.test(workflow)
-      && /CREATE EVENT TRIGGER proof_abort_if_persistent_mutation[\s\S]*ON ddl_command_start/.test(workflow)
-      && /PROOF_PERSISTENT_MUTATION_REACHED/.test(workflow)
-      && /schema_after[\s\S]*schema_before/.test(workflow)
-      && /state_after[\s\S]*state_before/.test(workflow),
-  'hosted PostgreSQL 17 proof clones exact post-Section-7 state and proves eight separate snapshot/migration aborts before DDL');
-  ok(workflow.includes('F27_PRIVATE_ROOT: ${{ runner.temp }}/f27-database-rollback-private')
-      && workflow.includes('test ! -e "$F27_PRIVATE_ROOT"')
-      && !workflow.includes('F27_PRIVATE_ROOT: ${{ runner.temp }}/f27-proof')
-      && !workflow.includes('SUPABASE_ACCESS_TOKEN')
-      && !workflow.includes('F27_DATABASE_URL'),
-  'hosted proof receives no production credential and cannot persist its private files in the artifact path');
+  // (The hosted proof workflow, f27-team-rollback-proof.yml, was deleted on 2026-12-16; the proof script is still tested above.)
 
   if (failures) {
     console.error(`\n${failures} F27 PostgreSQL rollback proof test(s) failed.`);

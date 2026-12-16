@@ -166,24 +166,7 @@ function withFetch(queue, run) {
       `a detail containing "${hostile.slice(0, 24)}…" is refused by the shape gate`);
   }
 
-  // --- 4. The workflow must actually echo it ---------------------------------
-  const workflow = fs.readFileSync(
-    path.join(ROOT, '.github', 'workflows', 'deploy-f27-section4-closures.yml'), 'utf8');
-  const swallowed = workflow.match(/2> "\$F27_PRIVATE_DIR\/[A-Za-z0-9._-]+\.error"; then/g) || [];
-  const echoed = workflow.match(/public_failure "\$F27_PRIVATE_DIR\/[A-Za-z0-9._-]+\.error"/g) || [];
-  ok(swallowed.length >= 11 && echoed.length === swallowed.length,
-    `every step that redirects stderr to a private file echoes it back (${echoed.length}/${swallowed.length})`);
-  const helperCount = (workflow.match(/^\s*public_failure\(\) \{$/gm) || []).length;
-  ok(helperCount >= 1,
-    'the helper is defined in every step that uses it (each run: block is its own shell)');
-  ok(/grep -aoE '\^\(f27-edge-source-rollback\|ef-fingerprint\): \.\{0,200\}'/.test(workflow),
-    'the echo is an allowlist of the two formatters own lines, not a cat of the whole file');
-
-  // Each `public_failure` call must name the SAME file the redirect just wrote.
-  const pairs = [...workflow.matchAll(
-    /2> "\$F27_PRIVATE_DIR\/([A-Za-z0-9._-]+)\.error"; then\n\s*public_failure "\$F27_PRIVATE_DIR\/([A-Za-z0-9._-]+)\.error"/g)];
-  ok(pairs.length === swallowed.length && pairs.every(match => match[1] === match[2]),
-    'each echo reads the error file its own command just wrote, not another step s');
+  // (4. The Section 4 workflow that echoed these lines was deleted on 2026-12-16.)
 
   if (failures) {
     console.error(`\n${failures} provider-read diagnostics check(s) failed`);

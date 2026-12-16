@@ -1,21 +1,18 @@
 # Edge Functions on merge
 
 > **15 Dec 2026 (OPEN_REPAIRS 802, owner's decision): the Section 4 three deploy like every other function.**
-> `production-write`, `deliverable-write` and `batch-write` are ordinary units of the merge lane now: deployed in
-> order (after `notify`, after the Linear-exit SQL preflight) and attested against the commit. Nothing dispatches
-> `deploy-f27-section4-closures.yml` any more; it stays as a by-hand tool and still needs its two Drive secrets,
-> which the new GitHub organisation does not have. **Undo for a bad release of the three: revert the merge**, and
-> the merge lane deploys the old source again. Everything below about the Section 4 lane, `capture` and the
-> sealed rollback bundle describes that by-hand tool, not what a merge does. The pin test still asks for a re-pin
-> in the same PR (`node scripts/ef-fingerprint.js <sha> --slugs=<slug> --expected-only`), but a stale pin no
-> longer holds a deploy.
+> `production-write`, `deliverable-write` and `batch-write` are ordinary units of the merge lane: deployed in
+> order (after `notify`, after the Linear-exit SQL preflight) and attested against the commit.
+> **Undo for a bad release of the three: revert the merge**, and the merge lane deploys the old source again.
+> The sealed Section 4 lane (`deploy-f27-section4-closures.yml`), its `capture` step, its rollback bundle and
+> its fingerprint pins were deleted on 16 Dec 2026 (OPEN_REPAIRS 806), together with the seven per-group
+> deploy buttons. Two workflows deploy functions now: this lane, and `deploy-single-function.yml` by hand.
 
 ## GitLab interim lane
 
-Since 10 Nov 2026 GitHub Actions cannot run (account suspended), so the GitHub
-lanes below are **paused**; their safety rules still stand. Until a full port,
-`.gitlab-ci.yml` with `scripts/gitlab-ef-deploy.js` deploys Edge Functions from
-the GitLab project's `main`.
+**Off since 14 Dec 2026.** GitHub (`synchro-social/client-analytics`) is the home again and the merge lane
+below deploys every function; `.gitlab-ci.yml` runs nothing. This section is kept as the record of how
+functions were deployed from GitLab between 10 Nov and 14 Dec 2026 (`scripts/gitlab-ef-deploy.js`).
 
 **What it does**
 
@@ -79,9 +76,8 @@ Since 2026-10-16 (session Conveyor) a change to an Edge Function goes live when 
 merges to `main`. Nobody presses Run workflow for an ordinary change, and Sidney
 runs nothing on his own machine.
 
-- Lane: [`deploy-edge-functions-on-merge.yml`](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
+- Lane: [`deploy-edge-functions-on-merge.yml`](https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
 - Policy (what is held, what stays manual, the order): `scripts/ef-auto-deploy-plan.js`
-- Section 4 step: `scripts/ef-auto-deploy-f27.sh`
 - Notice: `scripts/ef-auto-deploy-notice.js`
 - Proof: `test/ef-auto-deploy.js` (unit lane)
 
@@ -102,7 +98,6 @@ runs nothing on his own machine.
    | Decision | Meaning |
    |---|---|
    | `deploy` | deployed by this run, in order, then attested |
-   | `f27-lane` | `production-write`, `deliverable-write`, `batch-write`: released by dispatching the Section 4 lane with `capture` (below) |
    | `manual` | never automatic: `calendar-upsert` and `sample-review-upsert` (frozen), `linear-inbound`/`linear-outbound` (retired), `client-token-verify` (deliberate-manual). A warning in the run, not red |
    | `held` | not deployed this time; the summary says why and how to release it. The run is red and the owner relay is paged |
    | `already-live` | live already runs this commit's source; nothing to do |
@@ -124,20 +119,19 @@ runs nothing on his own machine.
      this commit's, it is `already-live` and nothing is done. (Not a function whose
      `supabase/config.toml` block says `verify_jwt = true`: that hold is never
      checked against live, because this lane only deploys JWT-off functions.)
-   - **The manual lanes' own safeguards**, the same reads: the onboarding,
-     HubSpot sync and Frame.io keeper schema readbacks
-     (`deploy-single-function.yml`), `PTO_SCHEMA_CONTRACT`
-     (`deploy-pto-edge-functions.yml`), the hiring source checks and contract
-     test (the hiring lanes), the Linear-exit native SQL preflight before
-     `notify`, `production-comments`, `production-archive`
-     (`deploy-onboarding-edge-functions.yml`).
+   - **The safeguards the old per-group buttons ran**, the same reads, kept in
+     the plan (`PRECONDITIONS` in `scripts/ef-auto-deploy-plan.js`): the onboarding,
+     HubSpot sync and Frame.io keeper schema readbacks, `PTO_SCHEMA_CONTRACT`,
+     the hiring source checks and contract test, and the Linear-exit native SQL
+     preflight before `notify`, `production-write`, `production-comments` and
+     `production-archive`.
    - **`verify_jwt`.** Every attested function is JWT-off and authenticates
      itself; a function whose `supabase/config.toml` block says
      `verify_jwt = true` is held.
 5. **Deploys in order**, one function at a time, `--no-verify-jwt`, and stops at
    the first failure (nothing after it is deployed). The order where it matters
    is the Track-B one: `notify` before `production-write` (its wake calls the
-   sender; the Section 4 lane also refuses unless `notify` is live), and
+   sender), and
    `production-write` before `production-comments` and `production-archive` (a
    new reader against the old gateway would mis-handle an edit as a create). If
    a function that must go first is held, the ones after it are held too.
@@ -151,60 +145,18 @@ runs nothing on his own machine.
 
 ## The Section 4 three
 
-A merge that changes `production-write`, `deliverable-write` or `batch-write` must
-re-pin that function's `*_SOURCE_SHA256` in `deploy-f27-section4-closures.yml` in
-the same PR (`node scripts/ef-fingerprint.js <sha> --slugs=<slug> --expected-only`).
-Without the pin the plan holds it, because that lane would refuse.
+`production-write`, `deliverable-write` and `batch-write` are plain units of this lane since 15 Dec 2026
+(OPEN_REPAIRS 802): each is planned, gated, deployed in order and attested like any other function, and a
+hold on one no longer holds the other two. There is no pin to refresh and nothing to capture.
 
-With the pin, this lane deploys `notify` first if it changed, then dispatches
-[`deploy-f27-section4-closures.yml`](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-f27-section4-closures.yml)
-with `operation=deploy-reviewed-release`, `confirm=DEPLOY_REVIEWED_F27_SECTION4_CLOSURES`,
-`commit_sha` = main's tip and `capture` as both bundle inputs, and waits for it.
-That lane, in one run: validates (`commit_sha` must be main's tip), **captures
-the live three itself** (`scripts/f27-edge-source-rollback.js capture`, the same
-script and format the owner's Windows capture used, cross-checked against an
-independent live fingerprint read), stores the sealed bundle content-addressed
-in the F27 Shared Drive root with an independent readback, fetches it back and
-inspects it with the unchanged steps, and only then deploys and attests. The
-sealed SHA-256 and byte length are in its summary; they are what a
-`restore-captured-prior-three` needs. A failed forward is never retried forward.
-The lane only accepts main's tip, and it does not look at the merges between
-the planned commit and the tip. So this lane dispatches only at the planned
-commit, or at a tip where nothing it plans from (functions, config, migrations,
-the planner, the two lanes) changed since. If any of those changed, it dispatches
-nothing and hands Section 4 to the run of the newer tip, which plans it with the
-migrations and pins of every merge in between. That hand-over shows as a red run
-that says so and pages nobody; the tip's run pages if it fails. If a merge slips
-in during the dispatch, the lane refuses at validation, before any secret, and
-the rule is applied again at the new tip.
+**Undo a bad release: revert the merge.** The revert is a merge that changes the function, so this lane
+deploys the previous source and attests it.
 
-The three are one group: if any one of them is held (its own migration, the
-drift guard, a stale pin, a failed safeguard), all three are held, because the
-Section 4 lane would deploy the held one too. Release the held one first.
-
-**A manual Section 4 release uses `commit_sha` = main's tip** (Run workflow on
-[the merge lane](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml),
-`functions` = the held ones, or the Section 4 lane itself with `capture`). A manual
-run of an older commit, with function, migration or lane changes since, ends in
-the hand-over above and nothing follows it: the summary says so and names the tip
-to use. Nobody's push run takes over a manual one.
-
-**When a Section 4 deploy fails, the run log says why.** Each deploy step prints
-up to four `ef-deploy-reason:` lines: how far the CLI got (`stage:`) and its own
-failure lines, allowlisted, redacted (never the project ref or a token) and capped
-by `scripts/ef-deploy-public-reason.js`. Before any deploy, the lane pulls the
-Edge Runtime bundler image itself, by a pinned digest, with retries, from
-public.ecr.aws and then the same-digest copy on ghcr.io (the first real release,
-run 38933979961 on 2026-10-16, failed in 1.6 s with no reason printed, the shape
-of a throttled image pull; public.ecr.aws refused 13 of 15 anonymous reads of
-that image the same day). A Supabase CLI bump must re-derive
-`EXPECTED_EDGE_RUNTIME_TAG` and its digest in the lane; the pre-pull step fails
-closed until it does.
-
-Dry run of the capture: Run workflow on the Section 4 lane with
-`operation=capture-only`, `confirm=CAPTURE_F27_SECTION4_PRIOR_THREE`, both bundle
-inputs `capture`. It captures, seals, stores, fetches back and inspects, and
-deploys nothing.
+The sealed lane that used to release them (`deploy-f27-section4-closures.yml` with `scripts/ef-auto-deploy-f27.sh`,
+a live capture stored in a Shared Drive, and `restore-captured-prior-three`) was deleted on 16 Dec 2026
+(OPEN_REPAIRS 806). It could not run on the new GitHub organisation (its two Drive secrets were never added
+there) and nothing had dispatched it since 15 Dec. If the plan ever lists the old `@f27-section4` unit, the
+deploy step refuses it and the run goes red.
 
 ## Migrations: how a held function is released
 
@@ -227,10 +179,14 @@ top of a migration file change that:
   runs it read-only (the same screen `scripts/repo-vs-live.js` uses); if every
   such migration answers `true`, the functions deploy.
 
-Otherwise, **Lighthouse**:
+A marker only counts when it is in the commit that ADDED the migration: the plan reads each migration as it
+was in that commit, so a marker added in a later commit releases nothing (found 16 Dec 2026, when three
+14 Dec migrations held two functions after their markers were added later). Put the line in the same PR.
+
+Otherwise, **the SyncView supervisor**:
 
 1. applies the migration in the Supabase SQL editor, as today, and reads it back;
-2. opens [the lane](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml),
+2. opens [the lane](https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml),
    Run workflow, branch `main`: `commit_sha` = the merge commit the summary
    names, `migrations_applied` = ticked, `functions` empty (or the held ones);
 3. checks that the run is green and its table says `deployed` for each.
@@ -252,23 +208,17 @@ earlier merge added a migration.
 | drift guard: live is not a recent `main` version | look at what is live, then run the lane by hand with `functions=<name>` |
 | a safeguard failed (schema missing, `PTO_SCHEMA_CONTRACT`, hiring checks, Linear-exit preflight) | fix that, then run by hand with `commit_sha` |
 | waits for a predecessor (in this plan, or live at an older source) | release the predecessor first (run this lane by hand with `functions=<predecessor>`), then run by hand |
-| stale Section 4 pin | re-pin in a PR; its merge releases it |
 | `verify_jwt = true` in config | deploy by hand after review |
 
 ## What Sidney does
 
 Nothing for an ordinary merge. The `production` Environment already holds the
 secrets this lane uses (`SUPABASE_ACCESS_TOKEN`, `SLACK_ALERT_WEBHOOK`,
-`N8N_API_KEY`, and for the Section 4 lane `F27_PRIVATE_SHARED_DRIVE_ROOT_ID` and
-`TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON`). If a run says one is missing, the run
-names it.
+`N8N_API_KEY`). If a run says one is missing, the run names it.
 
 ## Ways back
 
 - **Stop automatic deploys at once:** disable the workflow (Actions, this lane,
-  "..." menu, Disable workflow). Every manual lane still works.
-- **Undo the change:** revert the PR that added this lane. That brings back the
-  `push:` triggers of the onboarding, PTO, thumbnail and description-image lanes
-  and removes this one.
-- **A Section 4 release to undo:** `restore-captured-prior-three` with the two
-  values from that run's summary.
+  "..." menu, Disable workflow). `deploy-single-function.yml` still works by hand.
+- **Undo a release:** revert the merge that changed the function. This lane
+  deploys the previous source and attests it.

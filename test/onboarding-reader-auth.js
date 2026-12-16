@@ -10,7 +10,6 @@ const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SHARED_PATH = path.join(ROOT, 'supabase/functions/_shared/staff-role-auth.ts');
 const INDEX = read('index.html');
 const CAPTURE = read('supabase/functions/onboarding-capture/index.ts');
-const DEPLOY = read('.github/workflows/deploy-onboarding-edge-functions.yml');
 // Since 2026-10-16 merges deploy through deploy-edge-functions-on-merge.yml: a
 // push to main that touches any function runs it, and the plan deploys every
 // function it does not keep manual (scripts/ef-auto-deploy-plan.js).
@@ -54,11 +53,6 @@ for (const { name, source } of READERS) {
   ok(source.indexOf('authorizeStaffKey(given') < source.indexOf('createClient(Deno.env.get("SUPABASE_URL")'),
     `${name} must authenticate before constructing the service-role client`);
   ok(autoDeploys(name), `${name} must remain covered by the deploy on merge`);
-}
-
-const deployLoop = (DEPLOY.match(/for fn in ([^;]+); do/) || [])[1] || '';
-for (const { name } of READERS) {
-  ok(new RegExp(`(?:^|\\s)${name}(?:\\s|$)`).test(deployLoop), `${name} must remain in the deploy loop`);
 }
 
 const listFetch = grabFunc('_obvFetchLists');

@@ -20,28 +20,16 @@ minute and would otherwise ask the owner for — again.
 
 ## ⛔ SIDNEY RUNS NOTHING FOR A DEPLOY. DO NOT SEND HIM A CAPTURE SCRIPT OR A DEPLOY BUTTON.
 
-**Since 15 Dec 2026 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and `batch-write` deploy on merge like
-every other function; the sealed Section 4 lane described below is a by-hand tool only and nothing dispatches it.
-Undo for a bad release of the three: revert the merge. See the note at the top of `docs/ops/EF_AUTO_DEPLOY.md`.**
-
-Since 2026-10-16 (session Conveyor) every Edge Function goes live by itself when
-its change merges to `main`, through
+Every Edge Function goes live by itself when its change merges to `main`, through
 [`deploy-edge-functions-on-merge.yml`](.github/workflows/deploy-edge-functions-on-merge.yml)
-(runbook: `docs/ops/EF_AUTO_DEPLOY.md`). That includes the three F27 Section 4
-functions (`production-write`, `deliverable-write`, `batch-write`): the merge
-lane dispatches `deploy-f27-section4-closures.yml` with `capture`, and **that
-lane seals the live three into the rollback bundle itself**, stores it
-content-addressed in the `SyncView Backups/` Shared Drive root, fetches it back
-and verifies it, and only then deploys and attests. The sealed SHA-256 and byte
-length are printed in that run's summary; they are the two values a
-`restore-captured-prior-three` needs.
+(runbook: `docs/ops/EF_AUTO_DEPLOY.md`), in order, and each is attested against the commit.
+Since 15 Dec 2026 (OPEN_REPAIRS 802) that includes `production-write`, `deliverable-write` and
+`batch-write` (the old "Section 4 three"). **Undo for a bad release: revert the merge.**
 
-**Do NOT** tell Sidney to run `%USERPROFILE%\.syncview\f27-capture.ps1` (or the
-`f27capture` alias), drag a `.sourcebundle` into Drive, or paste bundle values.
-That was the old way, and it failed on his laptop and made him the bottleneck.
-The script still works, and a bundle captured that way is still accepted (pass
-its two values instead of `capture`), but no session should ever ask for it. Do
-NOT ask for or about his Supabase access token; the lanes hold it in the
+The sealed Section 4 lane (`deploy-f27-section4-closures.yml`), its capture script, its rollback bundle and
+its fingerprint pins are gone: the lane was deleted on 16 Dec 2026 (OPEN_REPAIRS 806) with the per-group
+deploy buttons. So there is nothing to capture, re-pin or wait for, and **no session should ask Sidney for a
+capture, a `.sourcebundle`, bundle values or his Supabase access token**; the lane holds the token in the
 `production` Environment.
 
 **What still needs a person, and it is the SyncView supervisor, not Sidney:**
@@ -50,19 +38,12 @@ NOT ask for or about his Supabase access token; the lanes hold it in the
   applied (unless the file says the functions cope without it, or says how to
   tell it is applied; see the runbook). The supervisor applies it, then runs
   [the merge lane](https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
-  by hand: `commit_sha` = that merge, `migrations_applied` = true.
-- Anything else the lane holds (a drift guard, a stale Section 4 pin, a failed
-  safeguard) is listed in the run summary with how to release it, and the owner
-  relay is paged.
-- A change to a Section 4 function still has to re-pin its fingerprint in
-  `deploy-f27-section4-closures.yml` in the same PR, or that lane refuses:
-  `node scripts/ef-fingerprint.js <sha> --slugs=<slug> --expected-only`, never by hand.
-
-**DO NOT MERGE ANYTHING while a Section 4 release is running.** That lane
-requires `commit_sha` to equal main's tip at dispatch time (refused on
-2026-09-02 and 2026-08-08 because PRs merged in that window). The merge lane
-re-reads the tip just before it dispatches and retries once if a merge slipped
-in during the dispatch, but it is still cheaper not to race it.
+  by hand: `commit_sha` = that merge (it must be on main), `migrations_applied` = true,
+  and optionally `functions` = the held ones.
+- A marker added to a migration in a LATER commit does not release it: the lane reads each migration as it
+  was in the commit that added it. Put the `ef-auto-deploy` line in the same PR as the migration.
+- Anything else the lane holds (a drift guard, a failed safeguard) is listed in the run summary
+  with how to release it, and the owner relay is paged.
 
 ---
 
@@ -70,9 +51,8 @@ in during the dispatch, but it is still cheaper not to race it.
 
 | Lane | Runs | Needs a person? |
 |---|---|---|
-| `deploy-edge-functions-on-merge.yml` | Every merge that changes a function, in order (notify, then the Section 4 three, then the comment and archive readers) | Only for a held function (see above) |
-| `deploy-f27-section4-closures.yml` (`production-write`, `deliverable-write`, `batch-write`) | Dispatched by the merge lane with `capture`; seals, stores and verifies the rollback bundle in the run | No. Manual fallback: Run workflow with `capture` as both bundle inputs. `capture-only` is a dry run that deploys nothing |
-| `deploy-single-function.yml`, `deploy-onboarding-edge-functions.yml`, `deploy-pto-edge-functions.yml`, the thumbnail, hiring, review-link and image-upload lanes | Manual fallback only | Only when a held function needs it |
+| `deploy-edge-functions-on-merge.yml` | Every merge that changes a function, in order (notify, then production-write, then the comment and archive readers, then the rest) | Only for a held function (see above) |
+| `deploy-single-function.yml` | By hand only: one allowlisted function at an exact commit | Only when a held function needs it |
 
 The two Linear sync functions (`linear-inbound`, `linear-outbound`) were deleted
 on 2026-09-24. Their source stays in the repo only as a frozen reference; there
@@ -81,9 +61,8 @@ is no deploy path for them.
 Always give a person the **direct Actions URL**, never just the workflow name,
 and state which commit SHA to paste.
 
-The lanes refuse on a fingerprint mismatch, which means they **fail closed**: a
-wrong digest cannot deploy the wrong code, it can only decline to deploy. Digests
-are **per function**, so two PRs re-pinning different functions do not conflict.
+After each deploy the merge lane compares the live function with the commit (source
+fingerprint and JWT setting). A mismatch turns the run red and pages the owner relay.
 
 ---
 

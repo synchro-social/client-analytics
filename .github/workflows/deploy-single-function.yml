@@ -1,14 +1,14 @@
 name: Deploy one allowlisted Edge Function
 
 # Manual-only lane: ONE function per run, chosen from a fixed allowlist, at an
-# exact commit already on main, then that one function is attested. It exists so
-# these functions can ship without the onboarding lane, whose dispatch also
-# redeploys linear-outbound, production-write, production-comments and
-# production-archive outside the Section 4 ceremony.
+# exact commit already on main, then that one function is attested. It is the
+# by-hand way to ship one function; everything else goes live through
+# deploy-edge-functions-on-merge.yml (the per-group deploy workflows and the
+# sealed Section 4 lane were deleted on 2026-12-16, OPEN_REPAIRS 806).
 #
-# GATED functions are refused here and stay on their own lanes:
-# production-write, deliverable-write, batch-write, linear-outbound (Section 4)
-# and linear-inbound (its pinned-bundle lane). calendar-upsert and
+# GATED functions are refused here: production-write, deliverable-write and
+# batch-write deploy only through the merge lane (in order, after notify),
+# and linear-outbound and linear-inbound are retired. calendar-upsert and
 # sample-review-upsert are FROZEN by owner directive (AGENTS.md): their repo
 # source re-applies the client write gate and would 401 every client link, so
 # they must never be deployable from here. test/deploy-single-function.js

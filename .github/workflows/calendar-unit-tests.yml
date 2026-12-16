@@ -51,9 +51,11 @@ name: Calendar unit tests
 # waited over four hours. On a pull request it now runs only when the review page
 # can change (`review` from scripts/ci-changes.js), as one job on chromium at 1440
 # with its three halves side by side (review-gauntlet-pr); the review phones are
-# gated the same way. Every push to main runs all nine legs (review-gauntlet-three)
-# and the review phones, whatever changed. Whether a red main run should page
-# anyone is an open owner decision. docs/ops/CI_CHECKS.md has the whole audit.
+# gated the same way. The night run and a manual run do the wider pass
+# (review-gauntlet-three): two legs since 2026-12-16, chromium and webkit at 1440
+# (OPEN_REPAIRS 806; it was nine, three engines by three widths, about 50 minutes
+# a night). Firefox still runs in the browser guards.
+# docs/ops/CI_CHECKS.md has the whole audit.
 #
 # Browser installs (2026-10-25, session Apt, OPEN_REPAIRS 502). Every browser job
 # installs through .github/actions/playwright-browsers, never `playwright install
@@ -69,7 +71,7 @@ on:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   # The nightly deep run (OPEN_REPAIRS 799): every suite, the slow walks marked [night], the
-  # staff phone matrix and all nine Gauntlet legs, on main. 08:23 UTC is 2:23 AM in Guatemala.
+  # staff phone matrix and the two Gauntlet legs, on main. 08:23 UTC is 2:23 AM in Guatemala.
   schedule:
     - cron: '23 8 * * *'
 
@@ -413,6 +415,9 @@ jobs:
           Client review link works on phones (approve + request change)|node docs/syncview-design/tests/client-phone-review-browser.js
           [night] Kasper Clients profile shows onboarding checklist, resources and HubSpot state to admins only|node docs/syncview-design/tests/clients-onboarding-browser.js
           [night] The boot flags read, the review switch read and the roster Sheets read retry once (mocked)|node test/boot-reads-retry-browser.js
+          [night] Time off page walk (requests, balances and the admin views; mocked backend)|node docs/syncview-design/tests/pto-ui-polish.js
+          [night] Kasper's Log time off card (mocked backend)|node docs/syncview-design/tests/pto-admin-log-browser.js
+          [night] Time off lifecycle from request to return, 35 coverage gates (mocked backend)|NODE_OPTIONS=--require=./test/helpers/single-file-index.js node qa/pto-lifecycle/run.js
           A cold link to a batch parent asks production-comments for no thread and shows no scope refusal (mocked)|node test/prod-batch-parent-comments-cold-browser.js
           A note shows the moment it is sent and is never lost (slow server, error then retry, double click, refresh mid-send; desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-outbox-browser.js
           Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
@@ -1045,18 +1050,17 @@ jobs:
           LANES
 
   review-gauntlet-three:
-    # The full Gauntlet Three: three engines by three widths. After merge only, on
-    # every push to main (and manual runs); a pull request runs review-gauntlet-pr.
-    # Main has no seats, so three legs run at a time (about 50 min, not 2 h 20).
+    # The wider Gauntlet Three: chromium and webkit at 1440, side by side. Night run
+    # and manual runs only; a pull request runs review-gauntlet-pr. It was three
+    # engines by three widths (nine legs, about 50 min) until 2026-12-16, OPEN_REPAIRS 806.
     needs: changes
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        engine: [chromium, firefox, webkit]
-        width: [1024, 1440, 1920]
+        engine: [chromium, webkit]
+        width: [1440]
     # Never runs on a pull request.
     timeout-minutes: 35
     env:

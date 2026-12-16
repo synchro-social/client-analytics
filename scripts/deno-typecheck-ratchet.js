@@ -6,9 +6,9 @@
  * OPEN_REPAIRS 94: `production-write` does not typecheck and nothing in CI
  * looks. It is *"the estate's most safety-critical write path, it is
  * hand-deployed, and the only thing standing between a type error and
- * production is review."* `pto-ui-tests.yml` already runs `deno check` on
- * `supabase/functions/pto/index.ts`, so the pattern exists and this function
- * simply is not in it.
+ * production is review."* (`pto` had a passing `deno check` step of its own in
+ * `pto-ui-tests.yml` until that workflow was deleted on 2026-12-16; it is an
+ * ordinary target of this ratchet now, recorded clean.)
  *
  * WHY A RATCHET AND NOT A GATE. The errors are already there — 14 measured on
  * 2026-08-31, and item 94 establishes that all of them are TypeScript's
@@ -68,13 +68,11 @@ const BASELINE = path.join(ROOT, 'docs', 'ops', 'DENO_TYPECHECK_BASELINE.json');
  * added would have been missed the same way.
  *
  * So the roster is read off the filesystem. A new Edge Function is covered the
- * day it appears, with no list to remember. `pto` is the one exclusion and it
- * is a real gate, not an omission: `pto-ui-tests.yml` runs `deno check` on it
- * and it PASSES, so a ratchet there would replace a stronger check with a
- * weaker one. */
-const EXCLUDED_TARGETS = {
-    pto: 'has a passing `deno check` gate of its own in pto-ui-tests.yml',
-};
+ * day it appears, with no list to remember. Nothing is excluded: `pto` was,
+ * while `pto-ui-tests.yml` ran a passing `deno check` on it; that workflow was
+ * deleted on 2026-12-16, and pto is recorded here with a baseline of zero, so
+ * any type error in it is new and fails. */
+const EXCLUDED_TARGETS = {};
 
 function discoverTargets() {
     const dir = path.join(ROOT, 'supabase', 'functions');
@@ -322,7 +320,7 @@ function main() {
             if (requireDeno) {
                 console.log('deno is not on PATH and --require-deno was given, so nothing was checked.');
                 console.log('A lane that checks nothing must not report a pass. Install deno (v2.5.2,');
-                console.log('the version pto-ui-tests.yml pins) or pass --deno=<path>.');
+                console.log('the version edge-function-type-ratchet.yml pins) or pass --deno=<path>.');
                 process.exit(1);
             }
             console.log('deno is not installed — nothing was checked, and that is a SKIP, not a pass.');

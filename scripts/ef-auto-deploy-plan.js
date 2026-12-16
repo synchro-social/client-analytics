@@ -47,7 +47,8 @@ const PROJECT_REF = 'uzltbbrjidmjwwfakwve';
 
 // Since 2026-12-15 (OPEN_REPAIRS 802, owner's decision) production-write, deliverable-write and batch-write
 // deploy like every other function: in ORDER, then attested against the commit. The sealed Section 4 lane
-// (deploy-f27-section4-closures.yml) is a by-hand tool only; nothing here dispatches it, so this list is empty.
+// (deploy-f27-section4-closures.yml) was deleted on 2026-12-16 (OPEN_REPAIRS 806), so this list stays empty and the
+// 'f27-lane' paths below never run. A pin can only be read from a commit that still has that file.
 // Undo for a bad release of the three: revert the merge, and this lane deploys the old source again.
 const F27_LANE = Object.freeze([]);
 const F27_PIN_ENV = Object.freeze({
@@ -56,6 +57,11 @@ const F27_PIN_ENV = Object.freeze({
   'batch-write': 'BATCH_WRITE_SOURCE_SHA256',
 });
 const F27_LANE_FILE = '.github/workflows/deploy-f27-section4-closures.yml';
+
+// The schema contract the pto function needs. The repository variable PTO_SCHEMA_CONTRACT is set to this by hand after the
+// PTO migration is read back, and the 'pto-schema-contract' gate below holds the function until the two agree.
+// (Until 2026-12-16 this lived in deploy-pto-edge-functions.yml as REQUIRED_SCHEMA_CONTRACT.)
+const PTO_REQUIRED_SCHEMA_CONTRACT = 'member-setup-audit-v1';
 
 const MANUAL_ONLY = Object.freeze({
   'calendar-upsert': 'FROZEN: its repository source is never deployed (it re-gates client links); its former manual lane (calendar-upsert-live-delta.yml) was deleted on 2026-12-14, so a change is by hand only (see scripts/calendar-upsert-live-delta.js).',
@@ -66,7 +72,7 @@ const MANUAL_ONLY = Object.freeze({
 });
 
 // [before, after]: `before` must be live before `after` deploys. From the
-// Track-B write/read set (deploy-onboarding-edge-functions.yml): the sender
+// Track-B write/read set: the sender
 // before the gateway whose wake calls it, the gateway before the comment and
 // archive readers (a new reader against the old gateway mis-handles an edit as
 // a create). The Section 4 lane itself refuses unless notify is live first.
@@ -378,27 +384,24 @@ const GATE_CHECKS = {
     const r = await sqlRead("select (to_regclass('public.frameio_token_keeper') is not null) as ready");
     return r[0].ready === true ? null : 'the frameio_token_keeper table is missing; apply migrations/2026-10-13-frameio-token-keeper.sql first';
   },
-  // deploy-pto-edge-functions.yml: the repository variable must name the contract the function needs.
-  'pto-schema-contract': async ({ root }) => {
-    const lane = fs.readFileSync(path.join(root, '.github/workflows/deploy-pto-edge-functions.yml'), 'utf8');
-    const m = lane.match(/REQUIRED_SCHEMA_CONTRACT:\s*([A-Za-z0-9_.-]+)/);
-    if (!m) return 'could not read the required PTO schema contract from the PTO lane';
-    return process.env.PTO_SCHEMA_CONTRACT === m[1] ? null : `PTO_SCHEMA_CONTRACT must equal ${m[1]} after the migration readback`;
+  // The repository variable PTO_SCHEMA_CONTRACT must name the contract the function needs (PTO_REQUIRED_SCHEMA_CONTRACT above).
+  'pto-schema-contract': async () => {
+    return process.env.PTO_SCHEMA_CONTRACT === PTO_REQUIRED_SCHEMA_CONTRACT ? null : `PTO_SCHEMA_CONTRACT must equal ${PTO_REQUIRED_SCHEMA_CONTRACT} after the migration readback`;
   },
-  // deploy-hiring-applications.yml: the source must still start delivery-disabled.
+  // The hiring source must still start delivery-disabled.
   'hiring-delivery-disabled': async ({ root }) => {
     const sql = fs.readFileSync(path.join(root, 'migrations/2026-08-24-hiring-applications.sql'), 'utf8');
     const src = fs.readFileSync(path.join(root, 'supabase/functions/hiring-applications/index.ts'), 'utf8');
     return sql.includes("'hiring_invites_enabled', '{\"enabled\": false}'") && src.includes('HIRING_INTERVIEW_EVENT_URL') ? null : 'the hiring source no longer starts delivery-disabled';
   },
-  // deploy-hiring-automation.yml: the contract test and the server-to-server markers.
+  // hiring-automation: the contract test and the server-to-server markers.
   'hiring-automation-contract': async ({ root }) => {
     const t = spawnSync(process.execPath, [path.join(root, 'test/hiring-automation-contract.js')], { cwd: root, encoding: 'utf8' });
     if (t.status !== 0) return 'test/hiring-automation-contract.js failed';
     const src = fs.readFileSync(path.join(root, 'supabase/functions/hiring-automation/index.ts'), 'utf8');
     return ['HIRING_AUTOMATION_KEY', 'hiring_capture_application_v1', 'hiring_record_invite_result_v1'].every(s => src.includes(s)) ? null : 'hiring-automation is no longer server-to-server only';
   },
-  // deploy-onboarding-edge-functions.yml runs this before the Track-B set.
+  // Runs before the Track-B write/read set (notify, production-write and its readers).
   'linear-exit-sql-preflight': async ({ root }) => {
     const r = spawnSync(process.execPath, [path.join(root, 'scripts/linear-exit-deploy-preflight.js')], { cwd: root, encoding: 'utf8', env: { ...process.env, PROJECT_REF } });
     try { const j = JSON.parse(r.stdout); if (r.status === 0 && j.status === 'PASS' && j.read_only === true) return null; } catch (e) { /* fall through */ }
@@ -587,4 +590,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).catch(e => { console.error('ef-auto-deploy-plan: ' + e.message); process.exit(2); });
 }
 
-module.exports = { F27_LANE, MANUAL_ONLY, ORDER, PRECONDITIONS, plan, units, gate, summary, needsAction, ordered, cascadeHolds };
+module.exports = { F27_LANE, PTO_REQUIRED_SCHEMA_CONTRACT, MANUAL_ONLY, ORDER, PRECONDITIONS, plan, units, gate, summary, needsAction, ordered, cascadeHolds };

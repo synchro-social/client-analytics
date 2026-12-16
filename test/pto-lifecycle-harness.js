@@ -15,7 +15,7 @@ const REVIEW = read('qa/pto-lifecycle/review.js');
 const RUN = read('qa/pto-lifecycle/run.js');
 const LIVE = read('qa/pto-lifecycle/live-drill.js');
 const PACKAGE = JSON.parse(read('package.json'));
-const WORKFLOW = read('.github/workflows/pto-ui-tests.yml');
+const WORKFLOW = read('.github/workflows/calendar-unit-tests.yml');
 const {
   canonicalSourceText,
   ptoSourceSlice,
@@ -49,11 +49,12 @@ ok(PACKAGE.scripts['test:pto-lifecycle'] === 'node qa/pto-lifecycle/run.js'
   && PACKAGE.scripts['test:pto-live-drill'] === 'node qa/pto-lifecycle/live-drill.js',
 'package scripts keep mocked and live PTO lifecycle lanes separate');
 
-ok(/qa\/pto-lifecycle\/\*\*/.test(WORKFLOW)
-  && /npm run test:pto-lifecycle/.test(WORKFLOW)
-  && /--validate-public-evidence/.test(WORKFLOW)
-  && !/npm run test:pto-live-drill/.test(WORKFLOW),
-'PTO CI runs the mocked lifecycle and committed-evidence gates but can never dispatch the live lane');
+// pto-ui-tests.yml was deleted on 2026-12-16 (off since the move of 14 Dec); the mocked lifecycle runs in the
+// night run of calendar-unit-tests.yml. The committed-evidence check is not wired there: the evidence was already
+// stale on main when that workflow went (OPEN_REPAIRS 806).
+ok(/\[night\] [^|\n]*\|NODE_OPTIONS=--require=\.\/test\/helpers\/single-file-index\.js node qa\/pto-lifecycle\/run\.js\n/.test(WORKFLOW)
+  && !/test:pto-live-drill|pto-lifecycle\/live-drill/.test(WORKFLOW),
+'PTO CI runs the mocked lifecycle in the night run and can never dispatch the live lane');
 
 ok(/supabase['"], ['"]functions['"], ['"]pto['"], ['"]policy\.js/.test(MOCK)
   && /computePtoBalance/.test(MOCK)

@@ -27,7 +27,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 ## What runs when
 
 - **Every pull request:** the fast tests, and the browser walks its files can reach.
-- **Every night (08:23 UTC):** every walk, the slow ones too, and the full review Gauntlet. Nobody is paged; the supervisor's morning check reads the result and opens a fix the same morning.
+- **Every night (08:23 UTC):** every walk, the slow ones too, and the wider review Gauntlet (two browsers). Nobody is paged; the supervisor's morning check reads the result and opens a fix the same morning.
 - **Weekday mornings (11:30 UTC):** the morning walk, seven real flows on the live site with the test client.
 
 ## Undo

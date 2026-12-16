@@ -31,7 +31,7 @@ ok(BUILD_INPUTS.includes('src/index'), 'src/index is a build input');
 
 const filters = ['src/index/**', 'scripts/build-index.js', 'scripts/index-modules.js', 'scripts/index-split.js', 'scripts/index-minify.js', '.github/actions/build-index/**'];
 for (const rel of seen) ok(filters.includes(rel) || rel.startsWith('src/index/'), `${rel} is in the shared path filter list`);
-for (const wf of ['pto-ui-tests', 'client-entry-visible-boot']) {
+for (const wf of ['client-entry-visible-boot']) {
   const text = fs.readFileSync(path.join(ROOT, '.github/workflows', wf + '.yml'), 'utf8');
   const missing = filters.filter(f => !text.includes(`- '${f}'`));
   ok(!missing.length, `${wf}.yml triggers on every build input${missing.length ? ' (missing ' + missing.join(', ') + ')' : ''}`);

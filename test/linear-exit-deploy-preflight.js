@@ -158,21 +158,13 @@ async function rejectsCode(run, code) {
     await rejectsCode(() => readContract({ token, projectRef: 'a'.repeat(20),
       fetchImpl: async () => response(403, { message: token }) }), 'READ_FAILED_HTTP_403'));
 
-  const onboarding = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-onboarding-edge-functions.yml'), 'utf8');
-  const f27 = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-f27-section4-closures.yml'), 'utf8');
-  const onboardingGate = onboarding.indexOf('node scripts/linear-exit-deploy-preflight.js');
-  const onboardingFirstDeploy = onboarding.indexOf('supabase functions deploy');
-  ok('manual onboarding gates SQL before the first of its 12 function deployments',
-    onboardingGate > 0 && onboardingGate < onboardingFirstDeploy
-      && onboarding.includes('Fingerprint scope: 12 functions deployed by this workflow')
-      && onboarding.includes('for fn in notify production-write production-comments production-archive'));
-  const f27Gate = f27.indexOf('node scripts/linear-exit-deploy-preflight.js');
-  const f27FirstDeploy = f27.indexOf('supabase functions deploy production-write');
-  ok('F27 Section 4 gates SQL before its first forward deployment', f27Gate > 0 && f27Gate < f27FirstDeploy);
-  const f27GateStep = f27.slice(f27.lastIndexOf('- name:', f27Gate), f27.indexOf('\n      - name:', f27Gate));
-  ok('the F27 SQL gate is forward-only, leaving captured old-source restore independent',
-    /inputs\.operation == 'deploy-reviewed-release'/.test(f27GateStep)
-      && !/restore-captured-prior-three/.test(f27GateStep));
+  // The two by-hand lanes that ran this gate before their first deploy were deleted on 2026-12-16.
+  // The merge lane is the only deploy path left, and its plan gates the same functions on it.
+  const deployPlan = require(path.join(ROOT, 'scripts/ef-auto-deploy-plan.js'));
+  ok('the merge lane gates notify and production-write on the SQL preflight, notify first',
+    (deployPlan.PRECONDITIONS.notify || []).includes('linear-exit-sql-preflight')
+      && (deployPlan.PRECONDITIONS['production-write'] || []).includes('linear-exit-sql-preflight')
+      && deployPlan.ORDER.some(([before, after]) => before === 'notify' && after === 'production-write'));
 
   console.log(JSON.stringify({ status: 'PASS', checks: checks.length, contract: CONTRACT }));
 })().catch(error => { console.error(error); process.exit(1); });

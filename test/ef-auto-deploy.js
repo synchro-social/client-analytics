@@ -219,69 +219,21 @@ ok(lane.includes('status=success&per_page=1') && !/status=completed/.test(lane) 
   'a run starts from the last FULLY successful run, and a failed runs lookup fails the run instead of falling back to the push before');
 ok(at('- name: Gate on live state') < at('- name: Deploy in order') && at('- name: Deploy in order') < at('- name: Attest every function'), 'gate, then deploy, then attest');
 ok(lane.includes('scripts/ef-auto-deploy-notice.js') && lane.includes('SLACK_ALERT_WEBHOOK: ${{ secrets.SLACK_ALERT_WEBHOOK }}'), 'failure or hold pages the owner relay');
-for (const old of ['deploy-onboarding-edge-functions', 'deploy-pto-edge-functions', 'deploy-thumbnail-edge-functions', 'deploy-description-image-upload']) {
-  const text = read(`.github/workflows/${old}.yml`);
-  ok(!/^  push:/m.test(text) && /^  workflow_dispatch:/m.test(text), `${old}.yml is the manual fallback now (no push trigger, dispatch kept)`);
-}
+ok(['deploy-onboarding-edge-functions', 'deploy-pto-edge-functions', 'deploy-thumbnail-edge-functions', 'deploy-description-image-upload', 'deploy-f27-section4-closures']
+  .every(old => !fs.existsSync(path.join(ROOT, `.github/workflows/${old}.yml`))),
+  'the old group lanes and the sealed Section 4 lane are gone (deleted 2026-12-16); this lane, also run by hand, is the only deploy path besides the one-function lane');
 for (const file of fs.readdirSync(path.join(ROOT, '.github/workflows'))) {
   const text = read(`.github/workflows/${file}`);
-  if (file === 'deploy-f27-section4-closures.yml' || !/^  push:/m.test(text)) continue;
+  if (!/^  push:/m.test(text)) continue;
   ok(!/supabase functions deploy[^\n]*\b(production-write|deliverable-write|batch-write)\b/.test(text)
     && !/for fn in [^\n]*\b(production-write|deliverable-write|batch-write)\b/.test(text),
   `${file}: a workflow that runs on a push never deploys a Section 4 function itself`);
 }
 
-// ---- 3. the Section 4 lane's in-run capture ----------------------------------
-const f27 = read('.github/workflows/deploy-f27-section4-closures.yml');
-const step = name => { const i = f27.indexOf(`- name: ${name}`); return i < 0 ? '' : f27.slice(i, f27.indexOf('\n      - name:', i + 1)); };
-const validate = step('Validate the reviewed Section 4 release and operation');
-const capture = step('Capture and seal the live prior three (read only)');
-const store = step('Store the sealed bundle in the F27 Shared Drive root (independent readback)');
-const fetchStep = step('Fetch and independently verify the sealed prior-three source');
-ok(/^on:\n  workflow_dispatch:/m.test(f27) && !/^  push:/m.test(f27), 'the Section 4 lane stays dispatch-only');
-ok(validate.includes('A restore needs the recorded sealed bundle values, never a new capture')
-  && validate.includes('Pass capture as BOTH bundle inputs'), 'a restore never captures, and capture is all or nothing');
-ok(f27.indexOf('- name: Validate the reviewed') < f27.indexOf('- name: Capture and seal')
-  && f27.indexOf('- name: Capture and seal') < f27.indexOf('- name: Store the sealed bundle')
-  && f27.indexOf('- name: Store the sealed bundle') < f27.indexOf('- name: Fetch and independently verify'),
-'validate, capture, store, then the unchanged fetch and inspect');
-ok(capture.includes("if: env.F27_CAPTURE_IN_RUN == 'true'") && store.includes("if: env.F27_CAPTURE_IN_RUN == 'true'"), 'capture and store run only in capture mode');
-ok(capture.includes('node scripts/f27-edge-source-rollback.js capture \\\n            --slugs=production-write,deliverable-write,batch-write')
-  && capture.includes("receipt.provider_contract !== 'PASS'") && capture.includes("receipt.provider_source_exactness !== 'PASS'")
-  && capture.includes('independent.live_fingerprint !== row.source_closure_sha256'),
-'the capture is the owner script itself, exact slugs, and must agree with an independent live fingerprint read');
-ok(store.includes('--artifact-kind edge-source') && store.includes("receipt.independent_private_readback !== 'PASS'")
-  && store.includes('rm -f -- "$F27_CAPTURED_BUNDLE"'),
-'stored content-addressed with an independent readback, and the local copy removed so the fetch reads Drive');
-ok(fetchStep.includes('--expected-sha256 "$ROLLBACK_BUNDLE_SHA256"') && fetchStep.includes('--expected-byte-length "$ROLLBACK_BUNDLE_BYTE_LENGTH"')
-  && fetchStep.includes('receipt.folder_id_sha256 !== process.env.EXPECTED_F27_SHARED_DRIVE_ROOT_ID_SHA256'),
-'the fetch still verifies the exact hash, length and pinned Drive root');
-const f27sh = read('scripts/ef-auto-deploy-f27.sh');
-ok(f27sh.includes('-f operation=deploy-reviewed-release') && f27sh.includes('-f rollback_bundle_sha256=capture')
-  && f27sh.includes('"Validate the reviewed Section 4 release and operation"'),
-'the merge lane dispatches the reviewed operation in capture mode, and retries only a refusal at validation');
-
-// Section 4 is dispatched only at the planned commit, or at a tip with nothing the lane plans from changed since.
-ok(f27sh.includes('tip_is_safe "$tip" || exit $?') && f27sh.includes('return 3') && lane.includes('"$rc" = 3') && lane.includes('handed-over'),
-  'Section 4 hands over to the tip\'s own run instead of dispatching a commit that was not planned');
-{
-  const fn = f27sh.slice(f27sh.indexOf('tip_is_safe() {'), f27sh.indexOf('\n}\n', f27sh.indexOf('tip_is_safe() {')) + 3);
-  const w = f27sh.slice(f27sh.indexOf('watched=('), f27sh.indexOf('\n\npins_match'));
-  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ef-auto-tip-'));
-  try {
-    const g2 = (...a) => execFileSync('git', ['-C', tmp2, ...a], { encoding: 'utf8' }).trim();
-    g2('init', '-q', '-b', 'main'); g2('config', 'user.email', 't@example.invalid'); g2('config', 'user.name', 't');
-    fs.mkdirSync(path.join(tmp2, 'supabase/functions/a'), { recursive: true });
-    fs.writeFileSync(path.join(tmp2, 'supabase/functions/a/index.ts'), '1');
-    g2('add', '.'); g2('commit', '-q', '-m', 'planned'); const planned = g2('rev-parse', 'HEAD');
-    fs.writeFileSync(path.join(tmp2, 'README.md'), 'docs'); g2('add', '.'); g2('commit', '-q', '-m', 'docs'); const docs = g2('rev-parse', 'HEAD');
-    fs.writeFileSync(path.join(tmp2, 'supabase/functions/a/index.ts'), '2'); g2('add', '.'); g2('commit', '-q', '-m', 'function'); const fnTip = g2('rev-parse', 'HEAD');
-    const rc = tip => spawnSync('bash', ['-c', `${w}\npins_match() { return 0; }\n${fn}\ntip_is_safe ${tip}`], { cwd: tmp2, encoding: 'utf8', env: { ...process.env, DEPLOY_COMMIT: planned, GITHUB_STEP_SUMMARY: '/dev/null' } }).status;
-    ok(rc(planned) === 0, 'the planned commit is dispatched');
-    ok(rc(docs) === 0, 'a tip that only added docs is dispatched (its three functions and migrations are the planned ones)');
-    ok(rc(fnTip) === 3, 'a tip with a function change since the plan is handed over (exit 3), never dispatched');
-  } finally { fs.rmSync(tmp2, { recursive: true, force: true }); }
-}
+// ---- 3. (the Section 4 lane's in-run capture: that lane and its dispatch script were deleted on 2026-12-16) ----
+ok(!fs.existsSync(path.join(ROOT, 'scripts/ef-auto-deploy-f27.sh')) && !lane.includes('ef-auto-deploy-f27.sh')
+  && /@f27-section4\)\n[^\n]*\n\s+echo "::error::Refused: the Section 4 lane no longer exists[^\n]*\n\s+record "\$unit" refused; exit 1 ;;/.test(lane),
+  'nothing dispatches the deleted Section 4 lane, and a Section 4 unit, which the plan no longer produces, is refused');
 
 // ---- 4. the notice is public-safe -------------------------------------------
 const { noticeSpec } = require(path.join(ROOT, 'scripts', 'ef-auto-deploy-notice.js'));

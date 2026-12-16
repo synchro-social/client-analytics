@@ -37,7 +37,7 @@ Minutes are the job's own run time from Actions (main run 39262592453 and the pu
 | repair-checkpoint (seat guards-1) | Checkpoint ownership on three engines | Page or browser plumbing changed | 2.4 | Keep, area-gated |
 | **review-stage-phones** (now seat guards-2) | Client and staff review on iPhone and Android | **Review page changed** (was: any page change) | 12 to 14 | **Reduced to review PRs; always on main.** Moved to the lighter guards seat |
 | **review-gauntlet-pr** (new, seat guards-1) | Gauntlet Three on chromium at 1440: both roles and the YouTube title, every condition | **Review page changed** | about 6 to 7 (estimate) | **New reduced PR form.** Its three halves run side by side |
-| **review-gauntlet-three** (9 legs) | Same checks on chromium, firefox and webkit at 1024, 1440, 1920 | **Never on a PR; every push to main** (3 legs at a time) | 11 to 23 per leg | **Moved after merge.** It fails main's run (see the open decision below) |
+| **review-gauntlet-three** (2 legs since 2026-12-16; it was 9) | Same checks on chromium and webkit at 1440 | **Never on a PR; the night run and manual runs** | 11 to 23 per leg | **Moved after merge.** It fails main's run (see the open decision below) |
 | calendar-ci-result | Sums the run up; the one required check | Always | 0 | Keep, unchanged |
 | Production polish gate, fast lane | Production tab against the live backend | `src/index/**`, build, `docs/syncview-design/**` | 10 | Keep, already path-gated. Its heavy lanes already run only after merge |
 | Pages site | The published site builds and its allowlist holds | Page files and site assets | 3 to 4.5 | Keep, path-gated, runs in parallel |

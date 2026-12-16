@@ -22,6 +22,9 @@ for (const name of fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort())
     if (!/^\d+\.\d+\.\d+$/.test(v[1])) { console.error(`FAIL ${name}: setup-cli version "${v[1]}" is not an exact x.y.z`); failures += 1; }
   }
 }
-if (installs < 10) { console.error(`FAIL: expected at least 10 setup-cli installs, found ${installs}`); failures += 1; }
+// Two workflows install the CLI since 2026-12-16 (the merge lane and the single-function lane); the per-group
+// deploy workflows and the Section 4 lane that made it ten were deleted (OPEN_REPAIRS 806). The floor only
+// proves the pattern above still finds them.
+if (installs < 2) { console.error(`FAIL: expected at least 2 setup-cli installs, found ${installs}`); failures += 1; }
 if (failures) { console.error(`supabase-cli-pinned: ${failures} failure(s)`); process.exit(1); }
 console.log(`supabase-cli-pinned: ${installs} setup-cli installs, every one names an exact version`);
