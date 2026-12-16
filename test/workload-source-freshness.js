@@ -133,31 +133,23 @@ const assess = (over = {}) => assessSource({
 // Wiring. A watcher nothing runs is a comment.
 // ---------------------------------------------------------------------------
 {
-  const workflow = fs.readFileSync(
-    path.join(__dirname, '..', '.github', 'workflows', 'workload-source-freshness.yml'), 'utf8');
-  // Only uncommented lines count as triggers: a commented-out cron is no schedule.
-  const active = workflow.split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
-  const scheduled = /^\s*schedule:/m.test(active) && /^\s*- cron:/m.test(active);
-  const { LANES: wiringLanes } = require('../scripts/monitoring-watchdog');
-  const wiringLane = wiringLanes.find(entry => entry.key === 'workload_source_freshness');
-  ok(wiringLane && (wiringLane.retired ? !scheduled : scheduled),
-    'the watcher is scheduled while its lane is watched, and unscheduled once the lane is retired');
-  ok(/node scripts\/workload-source-freshness\.js/.test(workflow),
-    'the workflow must actually run the watcher');
-  ok(/--heartbeat=workload_source_freshness/.test(workflow),
-    'the watcher must beat, or the dead-man\'s switch cannot report that it stopped');
-  ok(/if: always\(\)[\s\S]{0,300}?--heartbeat=workload_source_freshness/.test(workflow),
-    'the heartbeat must be written even when the run failed — it proves the lane ran, not that it passed');
-  ok(!/LINEAR_/.test(workflow),
-    'the watcher must hold no Linear credential — it has to outlive the thing it watches');
-
+  // The host workflow was deleted on 2026-12-14 (GitHub allows Actions only to build, test or deploy the
+  // code; this lane had been retired since 2026-09-26 and its cron was already commented out). The only
+  // legal state for a deleted host is a RETIRED lane that still names it, so nothing can quietly watch
+  // a workflow that does not exist (test/monitoring-watchdog.js asserts the same for every lane).
+  const hostPath = path.join(__dirname, '..', '.github', 'workflows', 'workload-source-freshness.yml');
   const { LANES } = require('../scripts/monitoring-watchdog');
   const lane = LANES.find(entry => entry.key === 'workload_source_freshness');
-  ok(Boolean(lane), 'the watcher must be a registered dead-man lane');
+  ok(Boolean(lane), 'the watcher is still a registered dead-man lane, so its retirement stays on record');
+  ok(lane && lane.retired && lane.retired.at && lane.retired.reason,
+    'the lane is retired, dated and with a reason: the watcher is no longer scheduled anywhere');
+  ok(!fs.existsSync(hostPath), 'the host workflow is deleted, which is only allowed for a retired lane');
   ok(lane && !lane.retires_with,
-    'this lane outlives Linear — it is the one that reports the board freezing BECAUSE Linear died');
+    'this lane outlives Linear: it is the one that reported the board freezing BECAUSE Linear died');
   ok(lane && Array.isArray(lane.hosts) && lane.hosts.includes('workload-source-freshness.yml'),
-    'the lane must name its host so the suite can check the registry against reality');
+    'the lane still names its old host so the suite can check the registry against reality');
+  ok(fs.existsSync(path.join(__dirname, '..', 'scripts', 'workload-source-freshness.js')),
+    'the watcher script stays as a frozen reference and for a manual look');
 }
 
 /*

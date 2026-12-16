@@ -27,17 +27,34 @@ function expectSkip(files, what, why) {
 // Not a pull request: everything, always (every suite runs in full on main).
 for (const event of ['push', 'workflow_dispatch', 'schedule']) {
   const d = c.decide([], { event, closures });
-  assert(d.browser && d.phone && d.review, event + ' must run every suite, the full Gauntlet Three included');
+  assert(d.browser && d.phone && d.review && d.deep, event + ' must run every suite, the full Gauntlet Three included');
   checks++;
 }
 
 // Page code, its build and the shared browser plumbing run everything.
-for (const f of ['src/index/160-calendar-organize-ui.js.part', 'src/index/020-styles-surfaces.css.part', 'src/index/manifest.txt',
+for (const f of ['src/index/manifest.txt',
   'scripts/build-index.js', 'scripts/index-split.js', 'scripts/ensure-built.js', 'scripts/ci-changes.js', 'scripts/staff-phone-changed.js',
   '.github/actions/build-index/action.yml', '.github/workflows/calendar-unit-tests.yml', 'package.json', '.gitattributes',
   'test/helpers/single-file-index.js', 'qa/staff-gate-seed.js', 'qa/client-phone/native-captures.js', 'qa/finch-phone/harness.js']) {
-  expectRun([f], ['browser', 'phone'], 'page code, the build or a shared browser helper');
+  expectRun([f], ['browser', 'phone', 'deep'], 'the build or a shared browser helper');
 }
+// Ordinary page code (OPEN_REPAIRS 799): the browser suites now, the slow walks and the staff phone matrix in the nightly run.
+for (const f of ['src/index/160-calendar-organize-ui.js.part', 'src/index/097-today.js.part']) {
+  expectRun([f], ['browser'], 'page code');
+  expectSkip([f], ['phone', 'deep'], 'ordinary page code waits for the nightly run for the slow walks and the phone matrix');
+}
+// A styles file is what breaks a phone layout, so it still starts the phone matrix before merge.
+expectRun(['src/index/020-styles-surfaces.css.part'], ['browser', 'phone'], 'a styles file');
+expectSkip(['src/index/020-styles-surfaces.css.part'], ['deep'], 'a styles file is not a careful change');
+// Saving, permissions, the database, a function or the checks: the deep run before merge.
+for (const f of ['supabase/functions/production-write/index.ts', 'supabase/migrations/20261120180000_trial_kasper_ping.sql', 'migrations/x.sql',
+  'src/index/210-production-state-writes.js.part', 'src/index/120-calendar-flags-write-repair.js.part', 'src/index/140-calendar-legacy-outbox.js.part',
+  'src/index/006-storage-steward.html.part', 'src/index/300-tiktok-upload.js.part', 'scripts/ci-lanes.js', '.github/workflows/calendar-unit-tests.yml']) {
+  expectRun([f], ['deep'], 'a careful change');
+}
+expectSkip(['docs/ops/OPEN_REPAIRS.md'], ['deep', 'browser', 'phone'], 'a doc');
+// A careful change to page code brings the phone matrix back before merge.
+expectRun(['src/index/210-production-state-writes.js.part'], ['browser', 'phone', 'deep'], 'careful page code');
 // Anything the rule does not know runs the browser suites (fail safe).
 for (const f of ['nav-icons/new.svg', 'calendar.html', 'some-new-dir/file.js', 'docs/syncview-design/tests/clients-admin-browser.js',
   'docs/syncview-design/staff-phone-rules.css', 'supabase/functions/_shared/anything.ts', 'supabase/config.toml']) {
@@ -63,7 +80,7 @@ for (const f of ['qa/staff-phone-collections.js', 'qa/staff-phone-final-pass.js'
   expectRun([f], ['browser', 'phone'], 'staff phone file');
 }
 // A mix is as strong as its strongest file.
-expectRun(['docs/ops/OPEN_REPAIRS.md', 'src/index/160-calendar-organize-ui.js.part'], ['browser', 'phone'], 'one page file is enough');
+expectRun(['docs/ops/OPEN_REPAIRS.md', 'src/index/160-calendar-organize-ui.js.part'], ['browser'], 'one page file is enough');
 
 // A deleted suite, or any deleted code, still runs the browser suites; a deleted doc does not.
 for (const f of ['test/caption-helper-browser.js', 'test/some-unit-test.js', 'qa/staff-phone-collections.js']) {

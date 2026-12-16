@@ -50,7 +50,14 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
 // runs only the unit and module jobs.
 {
   const ch = jobBlock(WF, 'changes');
-  ok(/full: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'pull_request' \}\}/.test(ch), 'browser jobs run on every pull request and on a manual run, not on a push to main');
+  ok(/full: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'schedule' \|\| github\.event_name == 'pull_request' \}\}/.test(ch), 'browser jobs run on every pull request, on a manual run and on the night run, not on a push to main');
+  ok(/\n {4}- cron: '23 8 \* \* \*'\n/.test(WF.split('\njobs:')[0]), 'the night run starts once a day');
+  ok(/deep: \$\{\{ steps\.files\.outputs\.deep \}\}/.test(ch), 'the changes job says whether this run is a deep one');
+  for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr']) {
+    ok((jobBlock(WF, j).match(/^ {4}env:$/gm) || []).length === 1, j + ' has one env block (GitHub refuses a workflow with two)');
+    ok(/\n {4}env:\n(?: {6}.*\n)*? {6}CI_DEEP: \$\{\{ needs\.changes\.outputs\.deep \}\}\n/.test(jobBlock(WF, j)), j + ' hands the deep answer to its lanes');
+  }
+  ok((WF.match(/^ {10}\[night\] /gm) || []).length >= 40, 'the slow walks are marked for the night run, not deleted');
   ok(!/'ready-to-merge'/.test(WF) && /types: \[opened, synchronize, reopened\]/.test(WF), 'no label is needed and adding one starts nothing');
   for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'review-stage-phones', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr'])
     ok(/\n {4}if: needs\.changes\.outputs\.full == 'true' && /.test(jobBlock(WF, j)), j + ' is gated on the full run and on what changed');
@@ -66,7 +73,7 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
   ok(!/\n {4}strategy:/.test(pr) && /G3_ENGINES: chromium\n/.test(pr) && /G3_WIDTHS: '1440'\n/.test(pr), 'the reduced Gauntlet is one job: chromium at 1440');
   ok(/G3_ROLES=client node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_ROLES=kasper node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_TITLE=1 G3_MODE=matrix node test\/review-stage-gauntlet3-browser\.js/.test(pr),
     'the reduced Gauntlet still runs both roles and the YouTube title matrix');
-  ok(/\n {4}if: github\.event_name == 'workflow_dispatch'\n/.test(full), 'the full Gauntlet runs only when started by hand');
+  ok(/\n {4}if: github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'schedule'\n/.test(full), 'the full Gauntlet runs when started by hand and on the night run');
   ok(/engine: \[chromium, firefox, webkit\]/.test(full) && /width: \[1024, 1440, 1920\]/.test(full), 'the full Gauntlet keeps all nine legs');
   ok(/review-gauntlet-three\]/.test(jobBlock(WF, 'calendar-ci-result')), 'the full Gauntlet feeds the one summing check');
 }

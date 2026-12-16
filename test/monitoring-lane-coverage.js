@@ -66,6 +66,15 @@ ok(watchedLanes.has('production_write_drill'),
  * fails here.
  */
 const NON_WORKFLOW_LANES = new Set(['reconciler_pager', 'monitoring_watchdog']);
+// A lane hosted by Supabase's own timer instead of a workflow (card_calendar_drift since 2026-12-14) is
+// exempt only while it names its pg_cron job in timer_hosts; test/monitoring-watchdog.js then proves the
+// job exists in a migration and writes that lane's heartbeat (ok=false on failure).
+{
+  const { LANES: timerLanes } = require(path.join(ROOT, 'scripts', 'monitoring-watchdog.js'));
+  for (const lane of timerLanes) {
+    if (!lane.retired && (lane.hosts || []).length === 0 && (lane.timer_hosts || []).length > 0) NON_WORKFLOW_LANES.add(lane.key);
+  }
+}
 for (const [lane, files] of writtenLanes) {
   ok(watchedLanes.has(lane),
     `the heartbeat written by ${files.join(', ')} names a lane the watchdog watches (${lane})`);

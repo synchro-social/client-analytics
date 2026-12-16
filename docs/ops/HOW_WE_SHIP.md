@@ -1,0 +1,49 @@
+# How we ship a SyncView change
+
+One page. Approved by the owner on 15 Dec 2026 (the plan: OPEN_REPAIRS 798, 799, 801, 802).
+If another document disagrees with this page about how a change ships, this page wins and the other one is out of date: fix it in the same pull request.
+
+## The three speeds
+
+| Speed | What it is | Checks before merge | Who merges |
+| --- | --- | --- | --- |
+| **Light** | Words, docs, tests, comments | The fast tests (about 5 minutes) | The thread that made it, when green |
+| **Normal** | A page change: layout, behaviour, a new button | The fast tests and the quick browser walks (about 13 minutes) | The thread that made it, when green |
+| **Careful** | Saving, sign-in, uploads, the database, Edge Functions, the check workflows, the build scripts | Everything, the slow walks too (about 16 minutes) | The supervisor, after one independent review |
+
+Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the pull request and decides (`isCarefulFile`), and the run summary says which jobs ran and why.
+
+## The life of one change
+
+1. **Branch and build.** Edit `src/index/` fragments, never `index.html`. Run the fast checks for what you touched before pushing.
+2. **Open the pull request.** The checks start at once; there is no queue and no label.
+3. **Look at it.** A pull request that changes the page gets a preview at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so use the test client for anything you save. For a visible change, show the owner the preview or screenshots before merge.
+4. **Green means every check passed** on the exact commit you merge. A walk that fails gets one automatic second try; a walk that needed it is still a bug to chase (the run prints a warning).
+5. **Merge** (squash). Light and Normal: the thread merges its own change. Careful: the supervisor merges after one independent review. Never merge on red, never skip or weaken a test to get green.
+6. **Live.** The site publishes by itself on merge. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
+7. **Check it on the real site, then say it is live.** "Live" means merged, published, and seen working.
+8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line.
+
+## What runs when
+
+- **Every pull request:** the fast tests, and the browser walks its files can reach.
+- **Every night (08:23 UTC):** every walk, the slow ones too, and the full review Gauntlet. Nobody is paged; the supervisor's morning check reads the result and opens a fix the same morning.
+- **Weekday mornings (11:30 UTC):** the morning walk, seven real flows on the live site with the test client.
+
+## Undo
+
+- A page change: revert the merge; the site publishes the old page.
+- An Edge Function: revert the merge; the merge lane deploys the old source.
+- A migration: its `*.ROLLBACK.sql`, applied by hand.
+
+## Rules that stay
+
+- The repository is public: no secrets, client names, client slugs, staff full names or share links anywhere in it.
+- Change only the test client unless the owner names another.
+- A red check is a bug until proven otherwise.
+- A really big feature ships behind a runtime flag, on for the owner first. Normal fixes and polish ship to everyone.
+- n8n workflows are never edited without the owner's go in that same request.
+
+## Follow-ups
+
+`docs/ops/OPEN_REPAIRS.md` stays append-only for anything that changes how the system behaves. A small leftover from a review goes in a GitHub issue, not the ledger.

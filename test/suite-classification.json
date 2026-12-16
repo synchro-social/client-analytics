@@ -517,6 +517,7 @@
     "github-dispatch-timer.js",
     "schedule-fallback-guard.js",
     "n8n-execution-quota-watchdog.js",
+    "robots-on-supabase.js",
     "n8n-native-urgent-draft.js",
     "native-assignee-catalog-dryrun.js",
     "native-assignee-eligibility.js",
@@ -2096,7 +2097,7 @@
       "file": "calendar-sheet-quick-repaint-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. On the staff Calendar Sheet: a background repaint after one card changes swaps only that card without reading the whole board's markup in again; the board then reads as a full repaint would draw it; a card in use is left alone by a patch-only repaint and drawn later; the strip keeps its scroll place; a card added still brings the full repaint.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. On the staff Calendar Sheet: a background repaint after one card changes swaps only that card without reading the whole board's markup in again; the board then reads as a full repaint would draw it; a card in use is left alone by a patch-only repaint and drawn later; the strip keeps its scroll place; a card added still brings the full repaint; when every card changes at once the page is laid out a few times, not once per card, and every caption box gets the size a full repaint gives it.",
       "reproduce": "node test/calendar-sheet-quick-repaint-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
@@ -2906,6 +2907,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. OPEN_REPAIRS 686: a trial version's status pill has no native title; a hover shows who approved it in the shared tooltip; a click opens its menu with no tooltip over it; a click outside closes it and no tooltip comes back; and a press on any titled control keeps the native title away until the pointer leaves.",
       "reproduce": "node test/trial-hover-tooltip-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "no-double-tooltip-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. One tip per hover: whenever a styled tip shows (Production's own or the shared one), no title is left on the hovered element or its parents, on the Production list, a batch page and the Calendar, and every title is back once the pointer leaves.",
+      "reproduce": "node test/no-double-tooltip-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

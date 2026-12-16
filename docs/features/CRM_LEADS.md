@@ -469,3 +469,9 @@ block in the person panel.
   unique email or name match. HubSpot holds the contract, payment and onboarding
   gates as plain yes flags without dates, so those are counted, not guessed. The
   dry run works before the migration is applied; `--apply` refuses until it is.
+
+## Opening without a flash (15 Dec 2026)
+
+- A reload or a link straight to `/leads` is tagged by the boot script (`data-boot-nav="leads"`), so the SyncView bar is hidden from the first paint and no stand-in skeleton shows: the page is blank until Leads draws.
+- The home tiles keep their numbers (counts and words only, no names) in `localStorage` key `sv_crm_home_facts_v1`, per signed-in member, so a reload or a new tab draws every tile with its number at once. Each number is replaced when its own read answers. Sign-out or a change of member clears it.
+- The Ads read (which asks iClosed for new bookings first) starts when the page mounts, with the other reads.

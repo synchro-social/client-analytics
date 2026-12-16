@@ -55,8 +55,10 @@ ok(!/^  push:/m.test(DEPLOY_WORKFLOW) && /^  workflow_dispatch:/m.test(DEPLOY_WO
 // SQL preflight and before production-write.
 {
   const plan = require('../scripts/ef-auto-deploy-plan');
-  ok(plan.F27_LANE.includes('production-write') && plan.MANUAL_ONLY['linear-outbound'],
-    'production-write and linear-outbound are never deployed by the merge lane');
+  ok(plan.MANUAL_ONLY['linear-outbound'] && !plan.MANUAL_ONLY['production-write']
+    && plan.ORDER.some(([before, after]) => before === 'notify' && after === 'production-write')
+    && plan.PRECONDITIONS['production-write'].includes('linear-exit-sql-preflight'),
+    'linear-outbound is never deployed by the merge lane; production-write is (OPEN_REPAIRS 802), after notify and the SQL preflight');
   ok((plan.PRECONDITIONS.notify || []).includes('linear-exit-sql-preflight')
     && plan.ORDER.some(([a, b]) => a === 'notify' && b === 'production-write'),
     'notify deploys on merge only after the Linear-exit preflight, and before the write gateway');

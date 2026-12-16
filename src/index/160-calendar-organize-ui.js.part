@@ -1907,11 +1907,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const held = new Set(leaveInUse ? changed.filter(i => _calPatchItemInUse(live[i])) : []);
         held.forEach(i => now[i].replaceWith(was[i]));
         const shown = held.size ? newT.innerHTML : html;
-        const view = calState.view;
-        changed.filter(i => !held.has(i)).forEach(i => _calPatchSwap(live[i], now[i], view));
+        const view = calState.view, sized = [];
+        changed.filter(i => !held.has(i)).forEach(i => _calPatchSwap(live[i], now[i], view, sized));
+        if (sized.length) _calAutosizeTextareas(sized);
         return { held: held.size, html: shown };
     }
-    function _calPatchSwap(old, fresh, view) {
+    /* sized: the caller's list of swapped Sheet cards. Their caption and notes boxes are then sized once, all
+       together, after the last swap. Sizing inside each swap made the browser lay the whole page out again for
+       every card (a 164-card Sheet froze for about 1.7 seconds whenever a late answer changed every card). */
+    function _calPatchSwap(old, fresh, view, sized) {
         // Already-decoded pictures move into the new item, so it paints at
         // once with no blank and no height change.
         const pics = new Map();
@@ -1925,7 +1929,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         });
         if (view === 'organizer') {
             if (fresh.matches('.cal-card[draggable="true"]')) _calWireDragOnCard(fresh);
-            _calAutosizeTextareas(fresh);
+            if (sized) sized.push(fresh); else _calAutosizeTextareas(fresh);
         } else if (view === 'month' || view === 'week') {
             _calWireDayDrag(fresh, true);
         }
@@ -2111,7 +2115,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             let patched = null;
             if (plan) {
                 scrollSnap = _calCaptureScroll(body, plan.swaps.map(sw => sw.old));
-                plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer'));
+                const sized = [];
+                plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer', sized));
+                if (sized.length) _calAutosizeTextareas(sized);
                 _calSheetShown = plan.shown;
                 patched = { held: plan.held, html: plan.html };
             } else {

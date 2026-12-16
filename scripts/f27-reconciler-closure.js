@@ -397,8 +397,10 @@ const REVIEWED_BLOB_SHA256 = Object.freeze({
   // host's branch when given. Still read/alert only; closure membership unchanged. Hash from
   // `git show HEAD:<path> | sha256sum` on the committed file, never typed by
   // hand. (Previous pin: 093d4848...)
+  // Re-pinned 2026-12-14: lane card_calendar_drift moved to a pg_cron host (hosts [] plus timer_hosts, no
+  // workflow); nothing else in the file changed. (Previous pin: cf3663a2...)
   'supabase/functions/_shared/monitoring-watchdog-core.mjs':
-    'cf3663a2bb6d2ad33c079288d74c8eaabc4450c4ea58ab3d91c8b56281c2f754',
+    '1ad3f4068a98a78af4e1fff6005deef7007a2092a76b121acdcdae7b74c1d5b9',
 });
 const HASH_ALGORITHM =
   'sha256(path-byte-length:path\\ncontent-byte-length:raw-git-blob-bytes\\n) over sorted paths';

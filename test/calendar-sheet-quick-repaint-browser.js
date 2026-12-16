@@ -9,6 +9,10 @@
  * and every other card keeps its own node; the board then reads exactly as a full repaint would draw it; a card in
  * use is left alone by a patch-only repaint and drawn later; and a change in the board's shape (a card added) still
  * falls back to the full repaint.
+ *
+ * When many cards change at once (a late answer after a refresh changes every card), their caption boxes are sized
+ * together after the last swap, not card by card: sizing inside each swap made the browser lay the whole page out
+ * again for every card, and a Sheet of 164 cards froze for about 1.7 seconds (owner, 2026-12-15).
  * Fully offline, fictional client and cards.
  */
 const { chromium } = require('playwright');
@@ -25,7 +29,7 @@ const N = 40;
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const { page, errors } = await openSheet(browser, origin, N, { flags: {} });
+    const { ctx, page, errors } = await openSheet(browser, origin, N, { flags: {} });
     // Count the slow comparison, and tag every card node so a replaced one shows.
     await page.evaluate(() => {
       window.__slow = 0;
@@ -104,6 +108,28 @@ const N = 40;
     });
     expect(r.cards === N + 1 && r.kept === 0, `a new card brings a full repaint (${r.cards} cards, ${r.kept} old nodes kept)`);
     expect(r.quickAfter && r.replaced.join(',') === 'c3' && r.same, 'and the quick way works again from that paint');
+
+    // 6. Every card changes at once: all are swapped, and their caption boxes are sized in one go.
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find(m => m.name === 'LayoutCount').value;
+    const sizes = () => page.evaluate(() => [...document.querySelectorAll('#calStrip textarea.cal-fld-cap')].map(t => t.style.height + '/' + t.style.overflowY).join(','));
+    await page.evaluate(() => { _calRenderBody(); window.__tag(); });
+    await page.waitForTimeout(200);
+    const sizedByFull = await sizes();
+    const laidOutBefore = await layouts();
+    r = await page.evaluate(() => {
+      calState.posts.forEach(p => { p.video_status = 'Tweaks Needed'; p.status = computeOverallStatus(p); });
+      const answer = _calRenderBody({ preserveScroll: true });
+      void document.body.offsetHeight;
+      return { answer, slow: window.__slow, replaced: window.__replaced().length, cards: document.querySelectorAll('#calStrip .cal-card').length, same: window.__live() === window.__full() };
+    });
+    const laidOut = (await layouts()) - laidOutBefore;
+    expect(r.answer === true && r.replaced === r.cards && r.cards === N + 1, `every card is swapped the quick way (${r.replaced} of ${r.cards})`);
+    expect(r.same, 'and the board reads as a full repaint would draw it');
+    expect(laidOut <= 12, `the page is laid out a few times for the whole repaint, not once per card (${laidOut} layouts for ${r.cards} cards)`);
+    const sizedBySwap = await sizes();
+    expect(/\d+px\/hidden/.test(sizedBySwap) && sizedBySwap === sizedByFull, 'every caption box has the size a full repaint gives it');
 
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
   } finally { await browser.close(); server.close(); }

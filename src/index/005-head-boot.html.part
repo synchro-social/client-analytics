@@ -330,6 +330,9 @@
             else if (seg === 'kasper' && kasperOk()) target = 'kasper'; // kasper + kasper/<subtab>
             else if (seg === 'sample-reviews' && sxrOn()) target = 'sample-reviews';
             else if (seg === 'staff-onboarding' || seg === 'client-credentials') target = seg;
+            // Leads stands on its own, with no SyncView bar and no stand-in skeleton:
+            // the page stays blank until it draws itself (Sidney, 15 Dec).
+            else if (seg === 'leads') target = 'leads';
             // Any other page the address names (a Kasper link before the admin
             // check, Samples switched off, a sub-path the fast path does not
             // predict): never guess Analytics, paint the neutral skeleton.

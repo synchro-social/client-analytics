@@ -1,15 +1,17 @@
 # SyncView — session context
 
+**How a change ships (checks, who merges, previews, undo) is one page: `docs/ops/HOW_WE_SHIP.md`.**
+
 **Every session: read `docs/STATE_OF_THINGS.md` first.** It is the live-verified list of what is open, dormant and done, outranks older plans, and opens with the owner's priority order.
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
 
 Single-file SPA (`index.html`, built from `src/index/`) + Supabase Edge Functions + Postgres migrations,
-built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages since 9 Dec 2026, every push to main that touches the site) by the GitLab job `site-deploy` in
-`.gitlab-ci.yml` on every push to `main` that touches the site (since 15 Nov 2026; GitHub
-Actions and `pages-site.yml` cannot run since the GitHub account was suspended on 10 Nov;
-runbook `docs/ops/PAGES_SITE_ALLOWLIST.md`, "GitLab and Netlify").
-Edge Functions deploy from GitLab too (`docs/ops/EF_AUTO_DEPLOY.md`, "GitLab interim lane").
+built and deployed to `syncview.synchrosocial.com` (Cloudflare Pages) by the GitHub workflow
+`.github/workflows/syncview-cloudflare-deploy.yml` on every push to `main` that touches the site
+(since 14 Dec 2026, when GitHub `synchro-social/client-analytics` became the main home again).
+Edge Functions deploy from GitHub too (`deploy-edge-functions-on-merge.yml`, below).
+GitLab is a backup copy only: `.gitlab-ci.yml` runs nothing, and `pages-site.yml` (GitHub Pages) is switched off.
 `AGENTS.md` is the house standard and outranks this file; `REPO_MAP.md` is the
 directory map. This file exists for the things a session needs in the first
 minute and would otherwise ask the owner for — again.
@@ -17,6 +19,10 @@ minute and would otherwise ask the owner for — again.
 ---
 
 ## ⛔ SIDNEY RUNS NOTHING FOR A DEPLOY. DO NOT SEND HIM A CAPTURE SCRIPT OR A DEPLOY BUTTON.
+
+**Since 15 Dec 2026 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and `batch-write` deploy on merge like
+every other function; the sealed Section 4 lane described below is a by-hand tool only and nothing dispatches it.
+Undo for a bad release of the three: revert the merge. See the note at the top of `docs/ops/EF_AUTO_DEPLOY.md`.**
 
 Since 2026-10-16 (session Conveyor) every Edge Function goes live by itself when
 its change merges to `main`, through
@@ -38,12 +44,12 @@ its two values instead of `capture`), but no session should ever ask for it. Do
 NOT ask for or about his Supabase access token; the lanes hold it in the
 `production` Environment.
 
-**What still needs a person, and it is Lighthouse, not Sidney:**
+**What still needs a person, and it is the SyncView supervisor, not Sidney:**
 
 - A merge that ADDS a migration file holds its functions until the migration is
   applied (unless the file says the functions cope without it, or says how to
-  tell it is applied; see the runbook). Lighthouse applies it, then runs
-  [the merge lane](https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
+  tell it is applied; see the runbook). The supervisor applies it, then runs
+  [the merge lane](https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml)
   by hand: `commit_sha` = that merge, `migrations_applied` = true.
 - Anything else the lane holds (a drift guard, a stale Section 4 pin, a failed
   safeguard) is listed in the run summary with how to release it, and the owner
@@ -67,7 +73,6 @@ in during the dispatch, but it is still cheaper not to race it.
 | `deploy-edge-functions-on-merge.yml` | Every merge that changes a function, in order (notify, then the Section 4 three, then the comment and archive readers) | Only for a held function (see above) |
 | `deploy-f27-section4-closures.yml` (`production-write`, `deliverable-write`, `batch-write`) | Dispatched by the merge lane with `capture`; seals, stores and verifies the rollback bundle in the run | No. Manual fallback: Run workflow with `capture` as both bundle inputs. `capture-only` is a dry run that deploys nothing |
 | `deploy-single-function.yml`, `deploy-onboarding-edge-functions.yml`, `deploy-pto-edge-functions.yml`, the thumbnail, hiring, review-link and image-upload lanes | Manual fallback only | Only when a held function needs it |
-| `calendar-upsert-live-delta.yml` | Manual; `calendar-upsert` is frozen and never auto-deployed | Yes, as before |
 
 The two Linear sync functions (`linear-inbound`, `linear-outbound`) were deleted
 on 2026-09-24. Their source stays in the repo only as a frozen reference; there

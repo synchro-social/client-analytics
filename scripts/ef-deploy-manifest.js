@@ -43,10 +43,6 @@ const WORKFLOWS = Object.freeze([
     file: '.github/workflows/deploy-single-function.yml',
   }),
   Object.freeze({
-    id: 'calendar-upsert-live-delta',
-    file: '.github/workflows/calendar-upsert-live-delta.yml',
-  }),
-  Object.freeze({
     id: 'deploy-pto',
     file: '.github/workflows/deploy-pto-edge-functions.yml',
   }),
@@ -84,7 +80,7 @@ const REVIEWED_MULTI_OWNER = Object.freeze({
 });
 
 const DELIBERATE_MANUAL = Object.freeze({
-  'calendar-upsert': 'FROZEN: the repo source is never deployed (it re-gates client links). The only lane downloads the LIVE function, adds the one auto-posted line, deploys that copy with --no-verify-jwt, verifies by hash and rolls back on failure (OPEN_REPAIRS 402).',
+  'calendar-upsert': 'FROZEN: the repo source is never deployed (it re-gates client links). The lane that did this (download the LIVE function, add the one auto-posted line, deploy that copy with --no-verify-jwt, verify by hash, roll back on failure; OPEN_REPAIRS 402) was deleted on 2026-12-14, so there is no CI route: do it by hand with scripts/calendar-upsert-live-delta.js directory modes, following the lane in git history (commit 4e523b87).',
   'client-token-verify': 'Strict client-entry v1 is deliberate-manual: deploy and read back the exact reviewed function source before serving its matching browser caller; no runtime-flag change is part of this release.',
   'linear-outbound': 'RETIRED (B2 Slice 8, 2026-09-24): deleted live after the three-function Section 4 release (run 36023623936) was green; no deploy path. Source kept frozen as a contract-test reference until Slice 10.',
   'linear-inbound': 'RETIRED 2026-09-24 (B2 Slice 7): deleted from production and its dispatch lane removed. The source stays only as the frozen reference its contract tests read, until B2 Slice 10. Do not redeploy it except as the rollback in ROLLBACK.md.',
@@ -348,7 +344,7 @@ function generateManifest() {
     let deployPath;
     if (ownerRows.length) {
       deployPath = ownerRows.map(owner => owner.deployPath).join('<br>');
-      if (f27.includes(slug)) deployPath += '<br>dispatched on merge by deploy-on-merge (the lane captures the rollback bundle itself)';
+      if (f27.includes(slug)) deployPath += '<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 (OPEN_REPAIRS 802)';
       // A deliberate-manual note still binds a lane that can deploy the slug.
       if (DELIBERATE_MANUAL[slug]) deployPath += `<br>**Manual release note:** ${DELIBERATE_MANUAL[slug]}`;
     } else if (DELIBERATE_MANUAL[slug]) {

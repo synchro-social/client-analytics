@@ -6,6 +6,8 @@ seated), `docs/ops/CI_GATE_AUDIT.md` (why main and pull requests trigger the way
 
 > **15 Dec 2026 (OPEN_REPAIRS 798): the seats and the `ready-to-merge` label are gone.** Every job starts at once, a pull request runs its browser jobs on every push, `entry-links-boot` has five parts, the review phones run as two legs, and a failed lane command gets one more try. The text below is the October audit and still describes what each check protects.
 
+> **15 Dec 2026 (OPEN_REPAIRS 799): slow walks run at night.** A lane line whose name starts with `[night] ` is left out of an ordinary pull request and runs in every deep run: the nightly run (08:23 UTC), a run started by hand, and a pull request that touches saving, sign-in, uploads, the database, Edge Functions, the workflows or the build scripts. To move a walk, add or remove the mark; never delete the line.
+
 ## What was slow
 
 Two small pull requests (#2238, #2241) waited over four hours for the Calendar unit tests. The cause was one job

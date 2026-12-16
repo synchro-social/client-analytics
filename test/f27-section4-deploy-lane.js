@@ -525,7 +525,8 @@ const CANDIDATES = new Map([
     // Client front-door delete (2026-11-03, OPEN_REPAIRS 690): a client's own
     // note delete may take its version from the row; re-pinned with ef-fingerprint.
     // Rocio Approval status and author-only comment edits (2026-12-08): re-pinned with ef-fingerprint.
-    source: 'fa28993ff89fa3558347a2ee0ca8adc79be3b96c1d249e1ec0e72ea8babffcb5',
+    // Creatives reassign own-team sub-issues (2026-12-15): re-pinned with ef-fingerprint.
+    source: 'dc9ba3684699ea406fb2b5457dad58551e97b57fe4b0288b1fc05b1f6f08ca2f',
     entrypoint: '7a3136a65709c21c4b07d9b18873f8eb6732766fdd9b5c5c0677a4f69f849de5',
     files: 10,
   }],
@@ -811,11 +812,11 @@ ok(reviewedOwnerBlock
     === 'production-write'
   && manifestGenerator.includes('has an unreviewed multiple-workflow deploy owner set')
   && manifestGenerator.includes('is missing its exact reviewed multiple-workflow deploy owner set')
-  && manifest.includes('| `batch-write` | [deploy-f27-section4]')
-  && manifest.includes('| `deliverable-write` | [deploy-f27-section4]')
+  && /\| `batch-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest)
+  && /\| `deliverable-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest)
   && !manifest.includes('| `linear-outbound` | [deploy-f27-section4]')
   && manifest.includes('[deploy-onboarding]')
-  && manifest.includes('| `production-write` | [deploy-f27-section4]'),
+  && /\| `production-write` \| \[deploy-on-merge\]\([^)]*\)<br>\[deploy-f27-section4\]/.test(manifest),
 'the generated ownership manifest permits only the two exact reviewed onboarding overlaps and rejects every other duplicate owner set');
 
 ok(runbook.includes('This Node-only Section 1 operation, not the Section 4 deploy workflow, produces')
