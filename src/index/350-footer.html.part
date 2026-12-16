@@ -24,7 +24,9 @@
      rendering change that shipped after they last loaded looks "broken" to them
      while everyone on a fresh load sees it work. This polls the deployed file's
      version token (the GitHub Pages ETag / Last-Modified, which changes on every
-     deploy) and, when it changes, acts on the reader's behalf.
+     deploy) and, when it changes, acts on the reader's behalf. On a host that
+     sends neither (Cloudflare Pages, the host since 9 Dec 2026) it compares the
+     build's own name with the one the site publishes: see OWN_BUILD below.
 
      WHAT IT DOES DEPENDS ON WHERE THE READER IS (owner ruling, 2026-08-24):
      *"a tab should reload itself when a new version is shipped, if it's in the
@@ -165,6 +167,35 @@
         } catch (e) {}
     }
     function tokenOf(resp){ return resp.headers.get('etag') || resp.headers.get('last-modified') || ''; }
+    /*
+     * THE BUILD'S OWN NAME (OPEN_REPAIRS 813). Since 9 Dec 2026 the site is on
+     * Cloudflare Pages, which sends neither an ETag nor a Last-Modified on the
+     * page. tokenOf() then has nothing to compare, and for a week this whole
+     * script was silent: no self-reload, no bar, no wall, and the floor flag did
+     * nothing. So the build now writes the page's own name into the next line
+     * and publishes the newest build's name in /version.json, beside the page
+     * (scripts/index-split.js, stampBuild). When the host gives no token, the
+     * two names are compared instead. A host that does send a token is judged
+     * exactly as before and is never asked for the file.
+     */
+    var OWN_BUILD = '%SV_BUILD%';
+    function buildName(v){ return (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) ? v : ''; }
+    function publishedBuild(){
+        var own = buildName(OWN_BUILD);
+        if (!own) return null;                                // a page no build has named: nothing to compare
+        return fetch('/version.json', { cache: 'no-store' })
+            .then(function(resp){ return resp.ok ? resp.json() : null; })
+            .then(function(v){
+                var name = buildName(v && v.build);
+                if (!name) return null;
+                /* This page knows which build it is, so even its first poll
+                 * compares: a tab the browser restored from its cache after a
+                 * publish is found stale at once (the case document.lastModified
+                 * covers on a host that sends dates). */
+                if (baseline === null) { baseline = own; firstBaseline = own; }
+                return { t: name, lmMs: 0 };
+            });
+    }
     function visibleEl(el){
         if (!el) return false;
         var r = el.getBoundingClientRect();
@@ -300,9 +331,14 @@
         // with no-store so we read the live deployed headers, not a cached copy.
         fetch('/', { method: 'HEAD', cache: 'no-store' })
             .then(function(resp){
-                if (!resp.ok) return;
+                if (!resp.ok) return null;
                 var t = tokenOf(resp);
-                if (!t) return;                                   // host gave us nothing to compare
+                if (t) return { t: t, lmMs: Date.parse(resp.headers.get('last-modified') || '') || 0 };
+                return publishedBuild();                          // host gave us nothing to compare: the build's name
+            })
+            .then(function(seen){
+                if (!seen) return;
+                var t = seen.t;
                 if (baseline === null) { baseline = t; firstBaseline = t; return; } // first poll = the running version
                 /* Staleness is judged against the LOADED DOCUMENT, not the
                  * first poll (Codex review, 2026-08-27): a tab restored from
@@ -316,7 +352,7 @@
                  * dismiss still cannot touch either clock. One minute of slack
                  * absorbs serving jitter.
                  */
-                var lmMs = Date.parse(resp.headers.get('last-modified') || '') || 0;
+                var lmMs = seen.lmMs;
                 var stale = (docBornMs > 0 && lmMs > 0)
                     ? (lmMs - docBornMs > 60 * 1000)
                     : (t !== firstBaseline);

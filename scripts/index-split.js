@@ -228,4 +228,33 @@ function loaderSource({ full, parts, lazy, clients, force }) {
 `;
 }
 
-module.exports = { CONFIG_FILE, JS_DIR, readSplitConfig, buildOutputs };
+/*
+ * THE BUILD'S OWN NAME (OPEN_REPAIRS 813).
+ *
+ * The page's update check (350-footer.html.part) holds one slot. The build (scripts/build-index.js) writes the
+ * page's own name into it and writes the same name to version.json, published beside the page. A tab left open
+ * compares the two, so it can tell that a newer build is out on a host that sends neither an ETag nor a
+ * Last-Modified on the page (Cloudflare Pages, the host since 9 Dec 2026; until this the "new version" reminder
+ * had nothing to compare there and was silent).
+ *
+ * The name is the first 16 hex digits of the SHA-256 of the page as built, before the name is written in. The
+ * page names every script file it loads by that file's own hash, so any change to the page or to a script
+ * changes the name, and two builds of the same source get the same name. A page that does not hold the slot
+ * exactly once is refused: a build that quietly named nothing is how the reminder would go silent again.
+ */
+const BUILD_SLOT = '%SV_BUILD%';
+const VERSION_FILE = 'version.json';
+function stampBuild(page) {
+  const slot = Buffer.from(BUILD_SLOT);
+  const at = page.indexOf(slot);
+  if (at < 0) throw new Error(`index-split: the page has no ${BUILD_SLOT} slot (the update check in 350-footer.html.part holds it)`);
+  if (page.indexOf(slot, at + 1) >= 0) throw new Error(`index-split: the page holds the ${BUILD_SLOT} slot more than once`);
+  const name = crypto.createHash('sha256').update(page).digest('hex').slice(0, 16);
+  return {
+    name,
+    page: Buffer.concat([page.subarray(0, at), Buffer.from(name), page.subarray(at + slot.length)]),
+    json: Buffer.from(JSON.stringify({ build: name }) + '\n'),
+  };
+}
+
+module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, stampBuild };

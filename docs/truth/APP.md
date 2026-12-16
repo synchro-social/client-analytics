@@ -178,6 +178,10 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
   and servers do not return `upgrade_required` before mutation. Build-population telemetry is absent.
   Go-live therefore requires a fixed same-origin manifest plus server minimum-build/epoch enforcement,
   with owner-defined optional versus mandatory release behavior and draft/queue-safe reauthentication.
+- Since 2026-12-16 (OPEN_REPAIRS 813) the page carries its build's name and the site publishes the newest one in
+  `version.json`; on a host that sends no ETag or Last-Modified with the page (the host today) the banner compares
+  the two, so a cached old document is found stale on its first check. It is still advisory: requests carry no
+  build name and no server refuses an old page.
 - F172 is a **source-only** staff Analytics lifetime gap: current-main `fetchAll()` has no
   document/BFCache run or abort lease. Draft #891 `02105e9` passes its new run only for client links and its
   suspension owner exits for staff, so the unmerged candidate does not close the staff path. No

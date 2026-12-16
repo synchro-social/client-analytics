@@ -1658,6 +1658,14 @@
       "ci": "representative"
     },
     {
+      "file": "app-update-build-stamp-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; the page's update check runs on a locally answered host that sends no ETag and no Last-Modified on the page (like Cloudflare Pages), with a fake clock, no hosted credentials and no live data. Checks that the build's own name is compared with the published one: a hidden clean tab reloads itself, a working tab gets one bar after an hour, the wall still arrives, and a host that sends a token is never asked for the stamp.",
+      "reproduce": "node test/app-update-build-stamp-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "tiktok-poll-backoff-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

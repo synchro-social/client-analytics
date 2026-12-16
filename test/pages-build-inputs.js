@@ -45,6 +45,6 @@ for (const f of fs.readdirSync(WF_DIR).filter(n => n.endsWith('.yml'))) {
   if (READS_PAGE.test(text)) ok(text.includes('uses: ./.github/actions/build-index'), `${f} serves or tests the page, so it builds it first`);
 }
 const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
-for (const line of ['/index.html', '/js/sv-*.js', '/src/index/INDEX.md']) ok(ignore.split('\n').includes(line), `.gitignore lists ${line}`);
+for (const line of ['/index.html', '/js/sv-*.js', '/src/index/INDEX.md', '/version.json']) ok(ignore.split('\n').includes(line), `.gitignore lists ${line}`);
 if (failures) { console.error(`\n${failures} build-input check(s) failed`); process.exit(1); }
 console.log('\npages build input checks passed');

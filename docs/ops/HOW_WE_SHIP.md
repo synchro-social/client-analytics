@@ -1,5 +1,7 @@
 # How we ship a SyncView change
 
+For the owner, the same in plain words: [How SyncView changes are checked and shipped now](https://claude.ai/artifact/6Q5wsGYveVGG7RZMS1EaqY) (the page opens for the owner only).
+
 One page. Approved by the owner on 15 Dec 2026 (the plan: OPEN_REPAIRS 798, 799, 801, 802).
 If another document disagrees with this page about how a change ships, this page wins and the other one is out of date: fix it in the same pull request.
 

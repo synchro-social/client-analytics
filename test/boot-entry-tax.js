@@ -93,8 +93,8 @@ check('early switch reads only start for a saved identity, after the gate check'
   HEAD.indexOf("if (!authed) { de.classList.add('boot-gate'); return; }") < HEAD.indexOf('__svEarlyFlagReads'));
 check('the review switch reader takes the early request over: its answer when in, else it as the first try',
   /const early = _svEarlyFlagRead\('rs'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*const resp = await svFetchRetryOnce\(url, \{[^\n]+\}, undefined, early && early\.response\);/.test(APP));
-check('the video viewer switch reader takes the early request over: its answer when in, else the request itself',
-  /const early = _svEarlyFlagRead\('fv'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*const resp = await \(early \? early\.response : fetch\(url, /.test(APP));
+check('the video viewer switch reader takes the early request over: its answer when in, else the request itself, and it asks once itself when that request fails',
+  /const early = _svEarlyFlagRead\('fv'\);\s*let rows = early && early\.rows;\s*if \(!rows\) \{\s*let resp = null;\s*if \(early\) \{ try \{ resp = await early\.response; \} catch \(e\) \{ resp = null; \} \}\s*if \(!resp\) resp = await fetch\(url, /.test(APP));
 check('the retry helper counts a request already sent as its first try',
   /function svFetchRetryOnce\(url, opts, pauseMs, first\) \{[\s\S]{0,400}?return \(first \|\| fetch\(url, opts\)\)\.then\(/.test(APP));
 

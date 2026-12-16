@@ -15,8 +15,9 @@ public or private.
 
 ## What is published, and what is not
 
-Published (137 files at the time of writing; the count moves with each build of `js/`): `index.html`, `404.html` (the deep-link and onboarding-form
-router), one stub page per top-level address (the list is the router's own `TOP`
+Published (138 files at the time of writing; the count moves with each build of `js/`): `index.html`, `404.html` (the deep-link and onboarding-form
+router), `version.json` (the build's own name, written by the page build; the page carries the same name, and an
+open tab compares the two to learn that a newer build is out: OPEN_REPAIRS 813), one stub page per top-level address (the list is the router's own `TOP`
 list, `scripts/build-route-stubs.js`), `_redirects` (the host's rule file, written from that
 same list: it serves the app page itself at every clean address), `CNAME`, the three logo/favicon images, and
 the folders the app loads at run time: `js/` (the split parts), `nav-icons/`,
@@ -168,8 +169,9 @@ branch main; also https://syncview.pages.dev/). The domain's DNS is on Cloudflar
 - **When:** `site-deploy` on every push to main that touches the site; `site-deploy-manual` by hand.
 - **How:** `scripts/cloudflare-site-deploy.js` creates the project if missing, uploads
   `.pages-site` with wrangler (pinned in `WRANGLER_VERSION`), then checks the live
-  `index.html` equals the built one, and that a clean address (`/calendar/deploy-check`) answers
-  with those same bytes, which is the host reading `_redirects`. A failure fails the job.
+  `index.html` equals the built one, that a clean address (`/calendar/deploy-check`) answers
+  with those same bytes, which is the host reading `_redirects`, and that `version.json` is served as built,
+  which is what the "new version" reminder in open tabs reads. A failure fails the job.
 - **Previews (15 Dec 2026, OPEN_REPAIRS 801):** `syncview-preview.yml` uploads a pull request's page as branch
   `pr-<number>`, served at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so a save
   there is real: use the test client. The live address only changes on a deploy of branch main.

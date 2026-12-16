@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('vm');
 const { readModuleList, servedBytes } = require('../scripts/index-modules');
-const { buildOutputs, readSplitConfig } = require('../scripts/index-split');
+const { buildOutputs, readSplitConfig, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
 
 const SRC = path.join(__dirname, '..', 'src', 'index');
 let failed = 0;
@@ -178,6 +178,33 @@ for (const force of ['split', 'parts']) {
   const fl = forced.slice(forced.indexOf('    /* SyncView loader.'));
   t(run(fl.slice(0, fl.indexOf('\n    })();\n') + '\n    })();\n'.length), { url: CLIENT }).client === true, 'loader: forced-parts preview still flags a client link, so it skips the quiet download');
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// The build's own name (OPEN_REPAIRS 813): the page carries it and version.json publishes it, so an open tab can
+// tell a newer build is out on a host that sends no ETag and no Last-Modified on the page.
+{
+  const crypto = require('crypto');
+  const { spawnSync } = require('child_process');
+  const page = Buffer.from('<html>\n<script>var OWN_BUILD = \'' + BUILD_SLOT + '\';</script>\n\xc3\x28 odd bytes stay as they are\n</html>\n', 'latin1');
+  const s1 = stampBuild(page);
+  t(/^[0-9a-f]{16}$/.test(s1.name) && s1.name === crypto.createHash('sha256').update(page).digest('hex').slice(0, 16), 'build name: the first 16 hex digits of the hash of the page as built');
+  const want = Buffer.from(page.toString('latin1').replace(BUILD_SLOT, s1.name), 'latin1');
+  t(s1.page.equals(want), 'build name: written into the one slot, and no other byte of the page changes');
+  t(s1.json.toString('utf8') === JSON.stringify({ build: s1.name }) + '\n', 'build name: version.json holds that same name');
+  t(stampBuild(Buffer.concat([page, Buffer.from('<!-- one more line -->')])).name !== s1.name, 'build name: a different page gets a different name');
+  const refuses = buf => { try { stampBuild(buf); return false; } catch (e) { return /slot/.test(e.message); } };
+  t(refuses(Buffer.from('<html></html>')), 'build name: a page without the slot is refused (a silent update check is what this exists to prevent)');
+  t(refuses(Buffer.concat([page, page])), 'build name: a page holding the slot twice is refused');
+  const slots = entries.filter(e => fs.readFileSync(path.join(SRC, e)).includes(BUILD_SLOT));
+  t(slots.length === 1 && slots[0] === '350-footer.html.part' && fs.readFileSync(path.join(SRC, slots[0]), 'utf8').split(BUILD_SLOT).length === 2, 'build name: the page source holds the slot exactly once, in the update check');
+  // The real build, into a fresh folder: the page and version.json name the same build.
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'index-stamp-'));
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'build-index.js'), '--out=' + out], { encoding: 'utf8' });
+  let built = null;
+  try { built = { page: fs.readFileSync(path.join(out, 'index.html'), 'utf8'), version: JSON.parse(fs.readFileSync(path.join(out, 'version.json'), 'utf8')) }; } catch (e) {}
+  t(r.status === 0 && !!built && /^[0-9a-f]{16}$/.test(built.version.build) && built.page.includes("var OWN_BUILD = '" + built.version.build + "';") && !built.page.includes(BUILD_SLOT),
+    'build name: the real build writes version.json, and the page it writes carries that name in place of the slot');
+  fs.rmSync(out, { recursive: true, force: true });
 }
 
 if (failed) { console.error(`index-split: ${failed} check(s) failed`); process.exit(1); }

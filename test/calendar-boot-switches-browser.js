@@ -77,6 +77,7 @@ async function open(browser, origin, o) {
       state.reads.push({ at: Date.now(), keys, search: u.search });
       if (keys.includes(RS) || keys.includes(FV)) await sleep(o.flagsMs);
       if (o.failFirst && keys.includes(RS) && !state.failed) { state.failed = true; return json({ message: 'fixture failure' }, 500); }
+      if (o.dropFirstViewer && keys.includes(FV) && !state.dropped) { state.dropped = true; return route.abort(); }
       return json(keys.flatMap(k => (k in FLAGS ? [{ key: k, value: FLAGS[k] }] : [])));
     }
     if (r.method() === 'POST') return json({ ok: true });
@@ -93,7 +94,7 @@ async function open(browser, origin, o) {
   page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
   // One visit: the page opens (or reloads), the cards arrive, and everything late has had time to land.
   const visit = async reload => {
-    state.reads = []; state.verifiedAt = 0; state.failed = false;
+    state.reads = []; state.verifiedAt = 0; state.failed = false; state.dropped = false;
     if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
     else await page.goto(origin + '/index.html#calendar', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(k => document.querySelectorAll('#calStrip .cal-card').length >= k, N, { timeout: 30000 });
@@ -149,6 +150,17 @@ async function open(browser, origin, o) {
       expect(v.rs.length === 2, `a failed first try gets the reader's one retry, no more (${v.rs.length} reads)`);
       expect(v.trial === N, `and the cards end with the Trial button (${v.trial} of ${N})`);
       expect(t.errors.length === 0, 'failed first try: no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+
+    // 4. The viewer's early request is lost on the way (or given up by the head's own clock): its reader has no retry
+    //    of its own, so it asks once itself instead of leaving the play icon hidden until a much later draw.
+    {
+      const t = await open(browser, origin, { keyVerifyMs: 500, flagsMs: 40, dropFirstViewer: true });
+      const v = await t.visit(false);
+      expect(v.fv.length === 2, `a lost early request for the viewer's switch is asked once more by its reader (${v.fv.length} reads)`);
+      expect(v.play === N, `and the cards end with the play icon (${v.play} of ${N})`);
+      expect(t.errors.length === 0, 'lost early request: no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
   } finally { await browser.close(); server.close(); }
