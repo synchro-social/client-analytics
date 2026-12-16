@@ -231,7 +231,7 @@ for (const file of fs.readdirSync(path.join(ROOT, '.github/workflows'))) {
 }
 
 // ---- 3. (the Section 4 lane's in-run capture: that lane and its dispatch script were deleted on 2026-12-16) ----
-ok(!fs.existsSync(path.join(ROOT, 'scripts/ef-auto-deploy-f27.sh')) && !lane.includes('ef-auto-deploy-f27.sh')
+ok(!fs.existsSync(path.join(ROOT, 'scripts', 'ef-auto-deploy-f27.sh')) && !lane.includes('ef-auto-deploy-f27.sh')
   && /@f27-section4\)\n[^\n]*\n\s+echo "::error::Refused: the Section 4 lane no longer exists[^\n]*\n\s+record "\$unit" refused; exit 1 ;;/.test(lane),
   'nothing dispatches the deleted Section 4 lane, and a Section 4 unit, which the plan no longer produces, is refused');
 
