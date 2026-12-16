@@ -502,7 +502,8 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         }
 
         function commit(iso) {
-            if (!dpInput) return;
+            if (!triggerAlive() || !dpInput || dpInput.disabled) return;
+            readBounds(dpInput);
             if (iso && !inBounds(iso)) return;
             dpInput.value = iso || '';
             dpInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -516,13 +517,26 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
            the chip is found again in the new card). The client link keeps the
            original behaviour. */
         let dpLocate = null;
+        function readBounds(input) {
+            minISO = /^\d{4}-\d{2}-\d{2}$/.test(input.min || '') ? input.min : null;
+            maxISO = /^\d{4}-\d{2}-\d{2}$/.test(input.max || '') ? input.max : null;
+        }
         function triggerAlive() {
             if (!dpTriggerEl) return false;
             if (!document.contains(dpTriggerEl)) {
                 if (!dpLocate) return false;
-            } else return true;
-            const again = dpLocate();
+            } else if (dpInput && dpInput.isConnected) return true;
+            const again = document.contains(dpTriggerEl) ? dpTriggerEl : dpLocate();
             if (!again || !document.contains(again)) return false;
+            // A background refresh can replace both the visible chip and
+            // its hidden input. A change on the detached input would save
+            // the new date while the card still showed its previous day.
+            const wrap = again.closest('.cal-fld-date-wrap, [data-sv-date-picker]');
+            const input = wrap && wrap.querySelector('input[type="date"]');
+            if (!input || input.disabled || again.disabled || wrap.matches('.is-readonly, .is-disabled')
+                || input.id !== dpInput.id || input.dataset.pid !== dpInput.dataset.pid) return false;
+            dpInput = input;
+            readBounds(input);
             if (dpTriggerEl.hasAttribute('aria-expanded') && again.hasAttribute('aria-expanded')) again.setAttribute('aria-expanded', 'true');
             dpTriggerEl = again;
             return true;
@@ -576,8 +590,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             close(false);   // any previous one
             dpInput = input;
             dpTriggerEl = chip;
-            minISO = /^\d{4}-\d{2}-\d{2}$/.test(input.min || '') ? input.min : null;
-            maxISO = /^\d{4}-\d{2}-\d{2}$/.test(input.max || '') ? input.max : null;
+            readBounds(input);
             const startIso = clampISO((input.value || '').slice(0, 10) || todayISO());
             selectedISO = (input.value || '').slice(0, 10) || null;
             focusedISO = startIso;

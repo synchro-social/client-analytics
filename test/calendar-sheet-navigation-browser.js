@@ -4,7 +4,103 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
+const { openSheet, cards, NAME } = require('../qa/calendar-scroll-perf/measure.js');
+
+async function checkCardFields(browser, origin) {
+  const fixture = cards(8);
+  const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
+  const { page, ctx, errors } = await openSheet(browser, origin, fixture.length, {
+    width: 1280, height: 800, cards: fixture,
+    flags: { sheet_fit_v1: { all: true }, calendar_upsert_ef_clients: { clients }, write_ui_reroute_clients: { clients } },
+  });
+  try {
+    const press = key => page.keyboard.press(key);
+    const captionText = fixture[0].caption;
+    const savedDates = [];
+    await page.route('**/functions/v1/calendar-upsert', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const { post } = route.request().postDataJSON();
+      const row = fixture.find(p => p.id === post.id);
+      if ('scheduled_date' in post) savedDates.push(post.scheduled_date);
+      Object.assign(row, post, { updated_at: new Date().toISOString() });
+      await route.fulfill({ json: { ok: true, post: row }, headers: { 'access-control-allow-origin': '*' } });
+    });
+    // Walking a card must never put a date edit or a paid action behind
+    // an invisible focus stop. The visible calendar still owns the date.
+    const card = page.locator('#calStrip .cal-card').first();
+    const field = s => card.locator(s).first();
+    const focusedOn = s => page.evaluate(sel => document.activeElement.matches(sel), s);
+    await page.mouse.move(10, 10);
+    await field('.cal-fld-name').focus();
+    await press('Tab');
+    assert(await focusedOn('.cal-date-chip'));
+    await press('Enter');
+    await page.waitForSelector('.dp-popup');
+    assert(await focusedOn('[data-dp-day]'));
+    await press('ArrowRight');
+    await press('Escape');
+    assert(await focusedOn('.cal-date-chip'));
+    await press('Tab');
+    assert(await focusedOn('.cal-link-pill-open'), 'skip the storage input and its invisible date segments');
+    assert.equal(await field('.cal-fld-date-input').inputValue(), '');
+    // The open picker survives a background card update. Its chosen date
+    // must go to the replacement input as well as the saved post.
+    await field('.cal-date-chip').click();
+    await page.waitForSelector('.dp-popup');
+    const swapped = await card.evaluate(old => {
+      calState.posts.find(p => p.id === old.dataset.pid).name += ' edited';
+      _calRenderBody({ preserveScroll: true });
+      return !old.isConnected;
+    });
+    assert(swapped);
+    await press('ArrowRight');
+    const picked = await page.locator('.dp-popup :focus').getAttribute('data-dp-day');
+    assert(picked);
+    await press('Enter');
+    assert.equal(await field('.cal-fld-date-input').inputValue(), picked, 'the live card shows the date picked after a repaint');
+    assert(await focusedOn('.cal-date-chip'));
+    await field('.cal-date-chip').click();
+    assert.equal(await page.locator('.dp-popup :focus').getAttribute('data-dp-day'), picked, 'opening again starts from the new date');
+    await page.locator('.dp-popup [data-dp-act="clear"]').click();
+    assert.equal(await field('.cal-fld-date-input').inputValue(), '');
+    await field('textarea.cal-fld-cap').focus();
+    await press('Tab');
+    assert(!await focusedOn('.cal-cap-gen'), 'a filled caption has no invisible Generate stop');
+    assert(await focusedOn('.cal-cap-tools button'), 'Tab reaches the first visible caption action');
+    await page.evaluate(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async content => { window.__copied.push(content); },
+      } });
+    });
+    await field('textarea.cal-fld-cap').click();
+    await field('.cal-cap-copy-open').click();
+    assert.deepEqual(await page.evaluate(() => window.__copied), [await field('textarea.cal-fld-cap').inputValue()],
+      'a single click directly from the editor copies the caption');
+    const alt = await field('.cal-altcap-add').elementHandle();
+    await field('textarea.cal-fld-cap').fill('');
+    await field('textarea.cal-fld-cap').blur();
+    assert.equal(await field('.cal-cap-copy-open').count(), 0, 'the empty caption drops its Copy action');
+    assert(await alt.evaluate(button => button.isConnected), 'an action that is still available stays in place');
+    await field('textarea.cal-fld-cap').fill(captionText);
+    await field('textarea.cal-fld-cap').blur();
+    await field('.cal-cap-copy-open').waitFor();
+    assert.equal(await card.locator('.cal-cap-tools').count(), 1, 'one action bar when the caption has text again');
+    await alt.dispose();
+    for (const action of ['.cal-card-link', '.cal-card-del']) {
+      await field(action).focus();
+      await page.waitForFunction(sel => {
+        const el = document.activeElement;
+        return el.matches(sel) && getComputedStyle(el).opacity === '1' && getComputedStyle(el).outlineStyle !== 'none';
+      }, action, { timeout: 2000 });
+    }
+
+    await page.waitForFunction(() => !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
+    assert.deepEqual(savedDates, [picked, ''], 'the visible date and clear action are both saved exactly once');
+    assert.equal(fixture[0].caption, captionText);
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+}
 
 (async () => {
   const server = await serveStatic();
@@ -112,56 +208,6 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
       await settle();
     }
 
-    // Walking a card must never put a date edit or a paid action behind
-    // an invisible focus stop. The visible calendar still owns the date.
-    const card = page.locator('#calStrip .cal-card').first();
-    const field = s => card.locator(s).first();
-    const focusedOn = s => page.evaluate(sel => document.activeElement.matches(sel), s);
-    await page.mouse.move(10, 10);
-    await field('.cal-fld-name').focus();
-    await press('Tab');
-    assert(await focusedOn('.cal-date-chip'));
-    await press('Enter');
-    await page.waitForSelector('.dp-popup');
-    assert(await focusedOn('[data-dp-day]'));
-    await press('ArrowRight');
-    await press('Escape');
-    assert(await focusedOn('.cal-date-chip'));
-    await press('Tab');
-    assert(await focusedOn('.cal-link-pill-open'), 'skip the storage input and its invisible date segments');
-    assert.equal(await field('.cal-fld-date-input').inputValue(), '');
-    await field('textarea.cal-fld-cap').focus();
-    await press('Tab');
-    assert(!await focusedOn('.cal-cap-gen'), 'a filled caption has no invisible Generate stop');
-    assert(await focusedOn('.cal-cap-tools button'), 'Tab reaches the first visible caption action');
-    await page.evaluate(() => {
-      window.__copied = [];
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-        writeText: async content => { window.__copied.push(content); },
-      } });
-    });
-    await field('textarea.cal-fld-cap').click();
-    await field('.cal-cap-copy-open').click();
-    assert.deepEqual(await page.evaluate(() => window.__copied), [await field('textarea.cal-fld-cap').inputValue()],
-      'a single click directly from the editor copies the caption');
-    const alt = await field('.cal-altcap-add').elementHandle();
-    await field('textarea.cal-fld-cap').fill('');
-    await field('textarea.cal-fld-cap').blur();
-    assert.equal(await field('.cal-cap-copy-open').count(), 0, 'the empty caption drops its Copy action');
-    assert(await alt.evaluate(button => button.isConnected), 'an action that is still available stays in place');
-    await field('textarea.cal-fld-cap').fill(fixture[0].caption);
-    await field('textarea.cal-fld-cap').blur();
-    await field('.cal-cap-copy-open').waitFor();
-    assert.equal(await card.locator('.cal-cap-tools').count(), 1, 'one action bar when the caption has text again');
-    await alt.dispose();
-    for (const action of ['.cal-card-link', '.cal-card-del']) {
-      await field(action).focus();
-      await page.waitForFunction(sel => {
-        const el = document.activeElement;
-        return el.matches(sel) && getComputedStyle(el).opacity === '1' && getComputedStyle(el).outlineStyle !== 'none';
-      }, action, { timeout: 2000 });
-    }
-
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
       await opener.focus();
       await press('Tab');
@@ -233,6 +279,8 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
     });
     assert.deepEqual(pos, [[2345, 143], [2345, 143], 143], 'a delayed scroll belongs to the original client');
     assert.deepEqual(errors, []);
+    await page.context().close();
+    await checkCardFields(browser, 'http://127.0.0.1:' + server.address().port);
     console.log('Calendar Sheet navigation passed');
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
