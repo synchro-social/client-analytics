@@ -37,9 +37,10 @@ const cards = n => Array.from({ length: n }, (_, i) => ({
 }));
 
 async function routeBackend(page, origin, CARDS, flags) {
+  await page.routeWebSocket('**/*', socket => socket.close());
   await page.route('**/*', async route => {
     const r = route.request(); const u = new URL(r.url());
-    if (r.url().startsWith(origin)) return route.continue();
+    if (u.origin === origin) return route.continue();
     const json = body => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     const p = u.pathname; const sp = u.searchParams;
