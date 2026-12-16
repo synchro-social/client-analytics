@@ -308,6 +308,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!value) return;
         // The pill says its menu is open: assistive tech hears it, and the shared tooltip (345) shows nothing over it.
         try { if (value.triggerEl && value.triggerEl.setAttribute) value.triggerEl.setAttribute('aria-expanded', 'true'); } catch (e) {}
+        value.anchor ||= value.triggerEl?.getBoundingClientRect();
         const locate = svLayerLocate(value.triggerEl);
         if (value.triggerEl?.matches?.('.cal-fld-substatus-trigger, .cal-fld-setall')) {
             const client = calState.client;
@@ -451,7 +452,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         menu.style.top = top + 'px';
         requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, keyboard: event.detail === 0 });
+        _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     function _calStatusPick(pid, status, comp) {
         if (_isClientLink) return;   // status control is SMM-only (client review uses _calReviewApprove)
@@ -940,7 +941,15 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // The phone picker stays at the bottom of the screen. Scrolling its
         // choices or finishing the page scroll that brought the trigger into
         // view must not dismiss it before the person can choose.
-        if (!_calStaffPhoneActive()) _calCloseStatusMenu();
+        if (_calStaffPhoneActive()) return;
+        // A scroll that brought the button into view can be delivered just
+        // after the click. Close only when the button has actually moved.
+        const { triggerEl, anchor } = _calOpenStatusMenu;
+        if (anchor && triggerEl?.isConnected) {
+            const now = triggerEl.getBoundingClientRect();
+            if (now.left === anchor.left && now.top === anchor.top) return;
+        }
+        _calCloseStatusMenu();
     }, true);
     // Escape is handled by the shared layer (see _calSetOpenStatusMenu).
     /* Client-link view — the only status action a client can take is to

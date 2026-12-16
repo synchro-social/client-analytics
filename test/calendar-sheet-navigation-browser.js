@@ -622,6 +622,8 @@ async function checkCardFields(browser, origin) {
     await page.waitForTimeout(220);
     assert.equal(await menu.count(), 1, 'scrolling the choices keeps the menu open');
     assert(await menu.evaluate(el => el.scrollTop > 0));
+    await page.locator('#calStrip').evaluate(strip => strip.dispatchEvent(new Event('scroll')));
+    assert.equal(await menu.count(), 1, 'a delayed scroll event cannot close a list at the same position');
     await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft += 300; });
     await settle();
     assert.equal(await menu.count(), 0, 'moving the underlying strip still closes the desktop menu');

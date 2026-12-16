@@ -41,10 +41,11 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Keep typing a caption while a competing edit is being checked, then press Keep mine. | The box had the last words, but the notice still had the first version. Pressing Keep mine dropped the last words. | Keep the latest typing. | High, lost edit | Fixed. The decision includes the last keystroke even when it arrives during a slow check. Saving a different field cannot carry the held text. |
 | Calendar | Choose Use theirs, then write and save a new caption. | The earlier notice still offered Put mine back over the new text. | Retire a stale choice. | Medium | Fixed. The next edit replaces that field’s set-aside copy. |
 | Calendar | After a reload, click inside a restored caption and immediately press Discard. Repeat and let the restored text save. | Leaving the box started a save before Discard ran. The old draft stayed in place and falsely reported a competing edit. After a successful save the restoration message still showed. | Discard should drop the draft without a write. A saved box should have no Discard button. | High | Fixed. A move to Discard skips saving the restored text. New typing or resuming the save retires the old message. Recovery messages fit over the preview, with no change to card height. |
+| Calendar | Bring a partly hidden card into view and open Add alternate caption immediately. | A late scroll event closed the list within 10 ms. The button had stayed in place. | Wait for a choice unless the button moves. | High | Fixed for the shared card menus. Moving the strip still closes a menu. |
 
 ## Browser notes
 
-With the pinned Linux WebKit browser, the second reload of a phone card closed the page. It also did this on unchanged main and on a plain local page with one browser history entry and no app code. Opening the same address again worked four times. Keep the real Back entry. Removing it to work around a test browser would break returning to the grid.
+With the pinned Linux WebKit browser, the second reload of a phone card closed the page. It also did this on unchanged main and on a plain local page with one browser history entry and no app code. Opening the same address again worked four times. Each reload also worked four times on WebKit 27.2, including during typing. Keep the real Back entry. Removing it to work around a test browser would break returning to the grid.
 
 ## Timing notes
 

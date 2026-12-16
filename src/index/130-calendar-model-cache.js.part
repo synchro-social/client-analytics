@@ -453,7 +453,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         menu.style.top = top + 'px';
         menu.style.minWidth = '200px';
         requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ pid, key: menuKey, comp: 'altcap', el: menu, triggerEl, keyboard: event.detail === 0 });
+        _calSetOpenStatusMenu({ pid, key: menuKey, comp: 'altcap', el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     function _calCapPlatPick(pid, key, mode) {
         _calCloseStatusMenu();
