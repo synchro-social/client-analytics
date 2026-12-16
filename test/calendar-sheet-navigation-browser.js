@@ -339,6 +339,11 @@ async function checkAltCaption(page, row, writes) {
     const tools = el.closest('.cal-cap-wrap').querySelector('.cal-cap-tools');
     return tools.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop);
   }), 'on the smallest cards, the first line starts below the tools');
+  const placeholder = () => compact.evaluate(el => getComputedStyle(el, '::placeholder').color);
+  assert.equal(await placeholder(), 'rgba(0, 0, 0, 0)', 'Generate has the resting placeholder space to itself');
+  await compact.focus();
+  assert.notEqual(await placeholder(), 'rgba(0, 0, 0, 0)', 'the compact hint is readable when typing');
+  await compact.blur();
   await card.locator('.cal-altcap-add').click();
   await platform('Pinterest');
   await box.blur();

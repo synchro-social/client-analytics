@@ -2569,7 +2569,9 @@
         html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-redo-open svg { width: 12px; height: 12px; }
         html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-fade { height: 6px; }
         html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-toggle { bottom: 1px; right: 3px; }
-        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-wrap:has(.cal-cap-gen) .cal-fld-cap:not(:focus)::placeholder { color: transparent; }
+        /* Change the inherited color on the input. Combining :has() and a
+           pseudo-element here made a Notes row restyle the whole Sheet. */
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-wrap:has(.cal-cap-gen) .cal-fld-cap:not(:focus) { --field-placeholder: transparent; }
         /* Platform picker — same portal menu chrome as the status dropdowns
            (cal-fld-status-menu), but rows carry the platform icon dot instead
            of the coloured status fill. */
