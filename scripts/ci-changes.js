@@ -19,8 +19,8 @@
  *   review   the review page's own suites on a pull request (the Gauntlet Three in
  *            its reduced form, and the review phones): a file whose name says review,
  *            notes or comment, a file those suites read, or the build and shared
- *            browser plumbing (session Pitstop, 2026-10-19). Every push to main runs
- *            them in full, all nine engine and width legs, whatever changed.
+ *            browser plumbing (session Pitstop, 2026-10-19). The night run does
+ *            the wider pass (chromium and webkit at 1440), whatever changed.
  *
  * Usage: node scripts/ci-changes.js <event> <base> <head>
  *   event is github.event_name; anything but pull_request runs everything.

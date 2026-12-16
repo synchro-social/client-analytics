@@ -16,7 +16,7 @@
 |---|---|
 | Bucket `syncview-description-images` (public, 4 MiB, png/jpeg/webp/gif) + `description_images` ledger (service-role only) | `migrations/2026-09-05-description-images.sql` |
 | Edge Function `description-image-upload` — verified admin/SMM actor, three-condition byte check, ceilings, hourly per-actor rate limit, UUID naming, ledger row (object removed if the row is refused) | `supabase/functions/description-image-upload/index.ts` + `policy.mjs` |
-| Deploy lane, path-triggered on main, dispatchable by hand | `.github/workflows/deploy-description-image-upload.yml` |
+| Deploy lane | `.github/workflows/deploy-edge-functions-on-merge.yml` (every merge that changes the function; its own workflow was deleted on 2026-12-16) |
 | Paste + drop handler on the description editor, browser-side downscale to 1600px long edge, placeholder swap, save guard, 360px display cap with click-to-open | `index.html` (`_prodDescriptionPaste` and siblings) |
 | Proof | `test/description-image-upload.js` (policy bytes + handler shape), `test/prod-description-image-paste.js` (editor behaviour, executed) |
 
@@ -29,13 +29,13 @@
    after Codex review on #1310, so if the earlier version was the one run,
    the `insert into public.syncview_runtime_flags …` statement at its end is
    the one line still owed.
-2. **Deploy the function.** Merging to `main` triggers
-   `.github/workflows/deploy-description-image-upload.yml` automatically. If
+2. **Deploy the function.** Merging to `main` deploys it through
+   `.github/workflows/deploy-edge-functions-on-merge.yml` automatically. If
    the merge landed before the migration was applied, nothing breaks: the
    function answers `503` (`rate_limit_unavailable`, because the ledger it
    counts does not exist yet) and the browser removes its placeholder and
    says the image could not be uploaded. Re-run the lane by hand if needed:
-   https://github.com/sidney-afk/client-analytics/actions/workflows/deploy-description-image-upload.yml
+   https://github.com/synchro-social/client-analytics/actions/workflows/deploy-edge-functions-on-merge.yml
 3. Open any SyncLinear issue, Edit the description, Ctrl+V a screenshot.
 
 **Until step 2 runs**, a paste gets the toast *"Image upload is not available

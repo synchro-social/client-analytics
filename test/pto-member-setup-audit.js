@@ -43,7 +43,7 @@ const MIGRATION_FILE = 'migrations/2026-10-10-pto-member-setup-audit.sql';
 const STEP2_FILE = 'migrations/2026-10-10-pto-member-setup-audit-step2-revoke-v1.sql';
 const MIGRATION = read(MIGRATION_FILE);
 const STEP2 = read(STEP2_FILE);
-const DEPLOY = read('.github/workflows/deploy-pto-edge-functions.yml');
+const DEPLOY_PLAN = read('scripts/ef-auto-deploy-plan.js');
 
 let passed = 0;
 let failed = 0;
@@ -165,10 +165,10 @@ ok('step 2 revokes v1 from all four roles and grants nothing',
   /revoke all on function public\.pto_set_member_start_v1\(uuid, date, boolean, bigint\) from public, anon, authenticated, service_role/.test(step2Flat)
   && !/\bgrant\b/i.test(step2Flat));
 ok('the deploy lane latch moved to member-setup-audit-v1 so the new function cannot deploy before its migration',
-  /REQUIRED_SCHEMA_CONTRACT: member-setup-audit-v1/.test(DEPLOY)
-  && !/REQUIRED_SCHEMA_CONTRACT: transactional-writes-v1/.test(DEPLOY));
+  /const PTO_REQUIRED_SCHEMA_CONTRACT = 'member-setup-audit-v1';/.test(DEPLOY_PLAN)
+  && !/transactional-writes-v1/.test(DEPLOY_PLAN));
 ok('a push carrying this SQL holds the automatic deploy (the file name matches the lane\'s pto SQL filter)',
-  /migrations\/\.\*pto\.\*\\\.sql/.test(DEPLOY) && /^migrations\/.*pto.*\.sql$/.test(MIGRATION_FILE) && /^migrations\/.*pto.*\.sql$/.test(STEP2_FILE));
+  DEPLOY_PLAN.includes("/^migrations\\/.*pto.*\\.sql$/i") && /^migrations\/.*pto.*\.sql$/.test(MIGRATION_FILE) && /^migrations\/.*pto.*\.sql$/.test(STEP2_FILE));
 
 /* ---- 2. the PostgreSQL proof ----------------------------------------------- */
 const PG_BIN = '/usr/lib/postgresql/16/bin';

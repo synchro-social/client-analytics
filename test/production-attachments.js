@@ -15,7 +15,6 @@ const archiveEdge = read('supabase/functions/production-archive/index.ts');
 const migration = read('migrations/2026-07-23-f34-f53-production-attachments.sql');
 const f27Migration = read('migrations/2026-07-20-f27-team-rollback.sql');
 const proof = read('scripts/f27-team-rollback-proof.sql');
-const workflow = read('.github/workflows/f27-team-rollback-proof.yml');
 const supabaseConfig = read('supabase/config.toml');
 const ui = read('index.html');
 const rescueSource = read('scripts/f34-linear-asset-rescue.js');
@@ -1214,8 +1213,7 @@ this.normalizeAssets = _prodAssetDefaultEvidence;`,
       && /f53_mislinked_projection_not_atomic/.test(proof)
       && /f34_uncertified_rescue_unexpectedly_succeeded/.test(proof)
       && /f34_certified_rescue_not_exact/.test(proof)
-      && /f34_f53_attachment_and_rescue_exact/.test(proof)
-      && /migrations\/2026-07-23-f34-f53-production-attachments\.sql/.test(workflow),
+      && /f34_f53_attachment_and_rescue_exact/.test(proof),
   'the PostgreSQL 17 proof covers the superset, same-URL revision/replay, projection rollback, safe browser boundary, and private rescue certification');
   ok(!/public[.](?:calendar_upsert|sample_review_upsert)|rpc\/(?:calendar-upsert|sample-review-upsert)/i.test(migration)
       && !/calendar-upsert|sample-review-upsert/i.test(rescueSource)

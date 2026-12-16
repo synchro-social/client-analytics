@@ -200,8 +200,8 @@ for (const n of onDisk) {
         n + ' is either covered by the ratchet or excluded with a stated reason');
 }
 for (const t of COVERED) ok(!!(raw.targets && raw.targets[t]), 'the baseline covers ' + t);
-ok(!raw.targets.pto && !!EXCLUDED_TARGETS.pto,
-    'and NOT pto — it has a real gate in pto-ui-tests.yml, and a ratchet there would replace a stronger check with a weaker one');
+ok(!!raw.targets.pto && raw.targets.pto.total === 0 && Object.keys(EXCLUDED_TARGETS).length === 0,
+    'pto is covered too, recorded clean: its own deno check lane (pto-ui-tests.yml) was deleted on 2026-12-16, so any type error in it is new and fails here');
 for (const t of ['calendar-upsert', 'sample-review-upsert']) {
     ok(COVERED.indexOf(t) >= 0,
         t + ' is covered — a live, hand-deployed, client-facing writer the first hand-kept list missed');

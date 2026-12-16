@@ -34,10 +34,6 @@ const abortProof = fs.readFileSync(
   path.join(root, 'scripts', 'f27-migration-preinstall-abort-proof.sql'),
   'utf8',
 );
-const proofWorkflow = fs.readFileSync(
-  path.join(root, '.github', 'workflows', 'f27-team-rollback-proof.yml'),
-  'utf8',
-);
 const operatorFixture = fs.readFileSync(
   path.join(root, 'scripts', 'f27-drill-runner-fixture.sql'),
   'utf8',
@@ -347,14 +343,6 @@ ok(
   'the retained tables, additive outbox boundary, indexes, checks, and disabled trigger are exact before adoption',
 );
 
-ok(
-  /cases=\(retained_object naked_generation open_work fk_metadata function_cost column_catalog stats_target missing_value\)/.test(proofWorkflow)
-    && /column_catalog\)[\s\S]*f27_reinstall_column_catalog[\s\S]*F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT[\s\S]*ALTER TABLE public\.track_b_team_rollbacks[\s\S]*ALTER COLUMN actor SET COMPRESSION pglz/.test(proofWorkflow)
-    && /stats_target\)[\s\S]*f27_reinstall_stats_target[\s\S]*ALTER COLUMN actor SET STATISTICS 42/.test(proofWorkflow)
-    && /missing_value\)[\s\S]*f27_reinstall_missing_value[\s\S]*VACUUM FULL public\.mirror_outbox/.test(proofWorkflow),
-  'the retained-state proof seeds nondefault PG17 compression, statistics, and fast-default catalog posture and requires both pre-DDL gates to fail closed',
-);
-
 const retainedTriggerMatch = gate.match(
   /if \(select count\(\*\) from pg_trigger t[\s\S]*?raise exception 'F27_PREINSTALL_GATE_RETAINED_OBJECT_DRIFT';\s+end if;/,
 );
@@ -609,21 +597,6 @@ ok(
     && !/drop\s|delete\s|truncate\s/i.test(abortProof),
   'hosted post-error proof is read-only and rejects any first-DDL or self-probe residue',
 );
-ok(
-  /scripts\/f27-migration-preinstall-drift\.sql/.test(proofWorkflow)
-    && /scripts\/f27-migration-preinstall-abort-proof\.sql/.test(proofWorkflow)
-    && /test\/f27-migration-preinstall-gate\.js/.test(proofWorkflow)
-    && /node test\/f27-migration-preinstall-gate\.js/.test(proofWorkflow)
-    && /Prove every preinstall drift aborts before DDL/.test(proofWorkflow)
-    && hostedDriftCases.every(name => proofWorkflow.includes(name))
-    && /F27_SNAPSHOT_DRIFT_ABORT_OK/.test(proofWorkflow)
-    && /snapshot_gate=PASS/.test(proofWorkflow)
-    && /candidate migration unexpectedly accepted/.test(proofWorkflow)
-    && /F27_PREINSTALL_DRIFT_ABORT_OK/.test(proofWorkflow)
-    && /persistent DDL residue: zero/.test(proofWorkflow),
-  'the hosted PostgreSQL 17 workflow triggers and executes every fresh-database drift-abort proof',
-);
-
 if (failures) {
   console.error(`\n${failures} F27 migration preinstall-gate assertion(s) failed.`);
   process.exit(1);

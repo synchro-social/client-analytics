@@ -64,8 +64,9 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
 }
 
 // The Gauntlet Three (session Pitstop, 2026-10-19): one reduced job on a pull request,
-// the nine legs only off pull requests. Its nine legs once ran one after another on one
-// shared seat for every page pull request (about 2 h 20 min of seat time each).
+// the wider pass only off pull requests. Its nine legs once ran one after another on one
+// shared seat for every page pull request (about 2 h 20 min of seat time each). Since
+// 2026-12-16 the wider pass is two legs, chromium and webkit at 1440 (OPEN_REPAIRS 807).
 {
   const pr = jobBlock(WF, 'review-gauntlet-pr');
   const full = jobBlock(WF, 'review-gauntlet-three');
@@ -74,7 +75,7 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
   ok(/G3_ROLES=client node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_ROLES=kasper node test\/review-stage-gauntlet3-browser\.js/.test(pr) && /G3_TITLE=1 G3_MODE=matrix node test\/review-stage-gauntlet3-browser\.js/.test(pr),
     'the reduced Gauntlet still runs both roles and the YouTube title matrix');
   ok(/\n {4}if: github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'schedule'\n/.test(full), 'the full Gauntlet runs when started by hand and on the night run');
-  ok(/engine: \[chromium, firefox, webkit\]/.test(full) && /width: \[1024, 1440, 1920\]/.test(full), 'the full Gauntlet keeps all nine legs');
+  ok(/engine: \[chromium, webkit\]/.test(full) && /width: \[1440\]/.test(full), 'the wider Gauntlet runs two legs: chromium and webkit at 1440');
   ok(/review-gauntlet-three\]/.test(jobBlock(WF, 'calendar-ci-result')), 'the full Gauntlet feeds the one summing check');
 }
 

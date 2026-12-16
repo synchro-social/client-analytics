@@ -3,20 +3,20 @@ run-name: ${{ github.workflow }} (${{ github.event_name == 'workflow_dispatch' &
 
 # Every Edge Function whose folder, or anything it imports, changed in a merge
 # to main goes live automatically, in the required order, with the same safety
-# the manual lanes use. Runbook: docs/ops/EF_AUTO_DEPLOY.md. Policy (what is
+# the manual lanes used. Runbook: docs/ops/EF_AUTO_DEPLOY.md. Policy (what is
 # held, what stays manual, the order): scripts/ef-auto-deploy-plan.js.
 #
-# RELEASE ORDER IS LOAD-BEARING, exactly as in deploy-onboarding-edge-functions.yml:
+# RELEASE ORDER IS LOAD-BEARING:
 #   1. Validate FIRST from the trusted default branch, with no secret in scope
 #      and no script of the requested commit run: the commit must be on main.
 #   2. Only then check that commit out. The plan runs with no secret.
 #   3. The gate reads live state (read only): drift guard, the database
-#      readbacks the manual lanes run, migration probes. Token in that step only.
+#      readbacks the manual lanes ran, migration probes. Token in that step only.
 #   4. Deploy in order, verify_jwt off (every attested function is JWT-off and
 #      authenticates itself), one function at a time; stop at the first failure.
 #      production-write, deliverable-write and batch-write deploy here like
 #      every other function since 2026-12-15 (OPEN_REPAIRS 802). The sealed
-#      Section 4 lane is a by-hand tool only. Undo: revert the merge.
+#      Section 4 lane was deleted on 2026-12-16. Undo: revert the merge.
 #   A follower (production-comments, production-archive after production-write;
 #   production-write after notify) is deployed only when its predecessor is live
 #   at this commit's source, in this plan or read live, whatever run planned it.
@@ -43,7 +43,6 @@ on:
       - 'scripts/ef-auto-deploy-plan.js'
       - 'scripts/ef-fingerprint.js'
       - '.github/workflows/deploy-edge-functions-on-merge.yml'
-      - '.github/workflows/deploy-f27-section4-closures.yml'
   workflow_dispatch:
     inputs:
       commit_sha:
@@ -63,7 +62,7 @@ on:
 
 permissions:
   contents: read
-  actions: write # dispatch and watch the Section 4 lane; read earlier runs of this lane
+  actions: read # read earlier runs of this lane
 
 # One at a time, never cancelled midway. GitHub keeps only the newest pending
 # run, so the plan starts from the last FULLY SUCCESSFUL run (see "Validate"),
@@ -209,7 +208,7 @@ jobs:
           node scripts/ef-auto-deploy-plan.js units "--plan=$DIR/final.json" > "$DIR/units.txt"
           echo "Deploy order: $(tr '\n' ' ' < "$DIR/units.txt")"
 
-      - name: Deploy in order (functions one by one; the Section 4 three through their own lane)
+      - name: Deploy in order (functions one by one)
         id: deploy_units
         if: steps.plan.outputs.any == 'true'
         shell: bash
@@ -230,12 +229,9 @@ jobs:
                 echo "::error::Refused: $unit is never deployed by this job"
                 record "$unit" refused; exit 1 ;;
               @f27-section4)
-                bash scripts/ef-auto-deploy-f27.sh; rc=$?
-                if [ "$rc" = 3 ]; then
-                  # Main moved to a tip whose merges changed functions or migrations: the tip's own run plans Section 4.
-                  record "$unit" handed-over; break
-                elif [ "$rc" != 0 ]; then record "$unit" failed; exit 1; fi
-                record "$unit" released ;;
+                # The sealed Section 4 lane was deleted on 2026-12-16; the plan never lists this unit any more.
+                echo "::error::Refused: the Section 4 lane no longer exists; the three deploy as plain functions"
+                record "$unit" refused; exit 1 ;;
               *)
                 echo "Deploying $unit..."
                 # --use-api: bundled on Supabase's side (no image pull from

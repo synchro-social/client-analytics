@@ -153,32 +153,16 @@ For the visible **SyncLinear** mirror (internal key/module `production`) polish:
 - Preserve URL/deep-link behavior for `?prod=1`, `team`, `view`, `client`, and `d` query params.
 - Keep docs current: `docs/syncview-design/WIRED-PARITY.md`, `docs/audits/2026-07-09-production-foundation-audit.md`, `EXECUTION_LOG.md`, and `ROLLBACK.md`.
 
-## F27 Section 4 sealed capture — runs in GitHub, not on Sidney's machine
+## The Section 4 three deploy on merge; the sealed lane is gone
 
-Since 2026-10-16 nobody runs a capture by hand. A merge that changes
-`production-write`, `deliverable-write` or `batch-write` makes
-`.github/workflows/deploy-edge-functions-on-merge.yml` dispatch
-`https://github.com/synchro-social/client-analytics/actions/workflows/deploy-f27-section4-closures.yml`
-with `capture` as both `rollback_bundle_*` inputs. That lane then seals the live
-three itself (`scripts/f27-edge-source-rollback.js capture`, the same script and
-format as before, cross-checked against an independent live fingerprint read),
-stores the bundle content-addressed in the `SyncView Backups/` Shared Drive root
-with an independent readback (`scripts/f27-private-snapshot-store.js`), fetches
-and inspects it with the unchanged steps, and only then deploys and attests. The
-sealed SHA-256 and byte length are in that run's summary: they are what
-`restore-captured-prior-three` needs.
+Since 2026-12-15 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and `batch-write` deploy through
+`.github/workflows/deploy-edge-functions-on-merge.yml` like every other function, in order, and are attested
+against the commit. Undo for a bad release: revert the merge.
 
-Manual fallback, for the SyncView supervisor (never Sidney): Run workflow on that link with
-`commit_sha` = current `main`, `operation` = `deploy-reviewed-release`,
-`confirm` = `DEPLOY_REVIEWED_F27_SECTION4_CLOSURES`, both bundle inputs
-`capture`. `operation` = `capture-only` (confirm `CAPTURE_F27_SECTION4_PRIOR_THREE`)
-is the dry run: capture, seal, store, fetch back, inspect, deploy nothing.
-
-The old Windows script (`$env:USERPROFILE\.syncview\f27-capture.ps1`) still
-works and a bundle it produced is still accepted (pass its two values instead of
-`capture`), but **never ask Sidney to run it, drag a bundle, or paste values, and
-never ask for or about his Supabase access token.** Playbook:
-`docs/ops/F27_SECTION4_CAPTURE_PLAYBOOK.md`.
+The sealed lane (`deploy-f27-section4-closures.yml`), its in-run capture and its fingerprint pins were deleted
+on 2026-12-16 (OPEN_REPAIRS 807). There is no capture, no bundle and no re-pin any more, so **never ask Sidney
+to run a capture script, drag a bundle, or paste values, and never ask for or about his Supabase access
+token.** `docs/ops/F27_SECTION4_CAPTURE_PLAYBOOK.md` describes the deleted lane and is history only.
 
 ## NEVER WRITE A HASH YOU DID NOT JUST READ IN FULL FROM A COMMAND'S OUTPUT
 

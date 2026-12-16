@@ -10,7 +10,6 @@ const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SHARED_PATH = path.join(ROOT, 'supabase/functions/_shared/staff-role-auth.ts');
 const WEEKLY = read('supabase/functions/smm-weekly-reports/index.ts');
 const INDEX = read('index.html');
-const DEPLOY = read('.github/workflows/deploy-onboarding-edge-functions.yml');
 // Since 2026-10-16 merges deploy through deploy-edge-functions-on-merge.yml: a
 // push to main that touches any function runs it, and the plan deploys every
 // function it does not keep manual (scripts/ef-auto-deploy-plan.js).
@@ -73,9 +72,6 @@ ok(!eligible.includes('_isSmmWeeklyEntry') && !eligible.includes('_isOnboardingV
 
 ok(autoDeploys('smm-weekly-reports'),
   'weekly gateway changes must trigger the Edge Function deploy workflow');
-const deployLoop = (DEPLOY.match(/for fn in ([^;]+); do/) || [])[1] || '';
-ok(/(?:^|\s)smm-weekly-reports(?:\s|$)/.test(deployLoop),
-  'weekly gateway must remain in the deploy loop when shared auth changes');
 
 const helperUrl = pathToFileURL(SHARED_PATH).href + '?smm-weekly-auth';
 const runner = `

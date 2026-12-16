@@ -19,7 +19,6 @@ const policy = require('../supabase/functions/description-image-upload/policy.mj
 const ROOT = path.resolve(__dirname, '..');
 const HANDLER = fs.readFileSync(path.join(ROOT, 'supabase/functions/description-image-upload/index.ts'), 'utf8');
 const MIGRATION = fs.readFileSync(path.join(ROOT, 'migrations/2026-09-05-description-images.sql'), 'utf8');
-const WORKFLOW = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-description-image-upload.yml'), 'utf8');
 const CONFIG = fs.readFileSync(path.join(ROOT, 'supabase/config.toml'), 'utf8');
 
 let failures = 0;
@@ -384,14 +383,11 @@ ok(!/create policy/i.test(MIGRATION), 'no storage policy is created: only the se
 ok(/\[functions\.description-image-upload\]\nverify_jwt = false/.test(CONFIG),
   'config.toml declares the function with JWT verification off, like every other browser-callable staff function');
 // Since 2026-10-16 a merge deploys it through deploy-edge-functions-on-merge.yml
-// (push on supabase/functions/**); this lane is its manual fallback.
+// (push on supabase/functions/**). Its own by-hand lane was deleted on 2026-12-16;
+// the merge lane run by hand is the fallback.
 ok(fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-edge-functions-on-merge.yml'), 'utf8').includes("      - 'supabase/functions/**'")
-  && !require('../scripts/ef-auto-deploy-plan').MANUAL_ONLY['description-image-upload']
-  && WORKFLOW.includes('supabase functions deploy description-image-upload'),
-  'a merge deploys the function, and the fallback lane deploys exactly this function');
-ok(!/linear-outbound|production-write|deliverable-write|batch-write/.test(WORKFLOW),
-  'and touches none of the four Section 4 closures, so no sealed capture is owed');
-ok(WORKFLOW.includes('workflow_dispatch'), 'and can be dispatched by hand for the first deploy');
+  && !require('../scripts/ef-auto-deploy-plan').MANUAL_ONLY['description-image-upload'],
+  'a merge deploys the function');
 
 console.log(failures === 0
   ? '\ndescription image upload checks passed'

@@ -22,8 +22,7 @@ const WORKFLOWS_ROOT = path.join(ROOT, '.github', 'workflows');
 const OUTPUT_FILE = path.join(ROOT, 'docs', 'ops', 'EF_DEPLOY_MANIFEST.md');
 
 // The merge lane deploys from a planned list, not a literal one: its slugs are
-// every function scripts/ef-auto-deploy-plan.js does not keep manual or route
-// through the Section 4 lane.
+// every function scripts/ef-auto-deploy-plan.js does not keep manual.
 const AUTO_WORKFLOW = Object.freeze({
   id: 'deploy-on-merge',
   file: '.github/workflows/deploy-edge-functions-on-merge.yml',
@@ -31,53 +30,16 @@ const AUTO_WORKFLOW = Object.freeze({
 
 const WORKFLOWS = Object.freeze([
   Object.freeze({
-    id: 'deploy-f27-section4',
-    file: '.github/workflows/deploy-f27-section4-closures.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-onboarding',
-    file: '.github/workflows/deploy-onboarding-edge-functions.yml',
-  }),
-  Object.freeze({
     id: 'deploy-single-function',
     file: '.github/workflows/deploy-single-function.yml',
   }),
-  Object.freeze({
-    id: 'deploy-pto',
-    file: '.github/workflows/deploy-pto-edge-functions.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-thumbnail',
-    file: '.github/workflows/deploy-thumbnail-edge-functions.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-client-review-link',
-    file: '.github/workflows/deploy-client-review-link.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-hiring-applications',
-    file: '.github/workflows/deploy-hiring-applications.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-hiring-automation',
-    file: '.github/workflows/deploy-hiring-automation.yml',
-  }),
-  Object.freeze({
-    id: 'deploy-description-image-upload',
-    file: '.github/workflows/deploy-description-image-upload.yml',
-  }),
 ]);
 
-// These two functions retain the existing pinned onboarding release path
-// because production-write must precede its comment/archive readers. F27
-// Section 4 has a separately confirmed exact-four path. Every other duplicate
-// deploy owner remains a generator error.
-const REVIEWED_MULTI_OWNER = Object.freeze({
-  'production-write': Object.freeze(['deploy-f27-section4', 'deploy-onboarding']),
-  // notify also has the one-function exact-SHA lane, so it can ship without
-  // redeploying the Track-B write/read set.
-  notify: Object.freeze(['deploy-single-function', 'deploy-onboarding']),
-});
+// A function with more than one MANUAL deploy workflow must be listed here with
+// its exact owner set; any other duplicate deploy owner is a generator error.
+// Empty since 2026-12-16: the group deploy buttons and the sealed Section 4 lane
+// were deleted (OPEN_REPAIRS 807), so the one-function lane is the only manual one.
+const REVIEWED_MULTI_OWNER = Object.freeze({});
 
 const DELIBERATE_MANUAL = Object.freeze({
   'calendar-upsert': 'FROZEN: the repo source is never deployed (it re-gates client links). The lane that did this (download the LIVE function, add the one auto-posted line, deploy that copy with --no-verify-jwt, verify by hash, roll back on failure; OPEN_REPAIRS 402) was deleted on 2026-12-14, so there is no CI route: do it by hand with scripts/calendar-upsert-live-delta.js directory modes, following the lane in git history (commit 4e523b87).',
@@ -344,7 +306,6 @@ function generateManifest() {
     let deployPath;
     if (ownerRows.length) {
       deployPath = ownerRows.map(owner => owner.deployPath).join('<br>');
-      if (f27.includes(slug)) deployPath += '<br>the sealed Section 4 lane is a by-hand tool only since 2026-12-15 (OPEN_REPAIRS 802)';
       // A deliberate-manual note still binds a lane that can deploy the slug.
       if (DELIBERATE_MANUAL[slug]) deployPath += `<br>**Manual release note:** ${DELIBERATE_MANUAL[slug]}`;
     } else if (DELIBERATE_MANUAL[slug]) {

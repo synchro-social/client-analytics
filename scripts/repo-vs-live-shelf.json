@@ -3,7 +3,7 @@
   "about": "What the repo says is built and should be live, with one read-only check each. scripts/repo-vs-live.js reads this file. When you build something that waits on a deploy, a database paste or a switch, add a row here in the same PR; when it is live, leave the row (it then prints LIVE) until the next tidy-up. Probes must be one SELECT that returns one yes/no or one count, never a name. Ledger numbers are docs/ops/OPEN_REPAIRS.md entries.",
   "functions": {
     "analytics-read": { "entries": [374, 326], "lane": "deploy-single-function.yml" },
-    "production-comments": { "entries": [326], "lane": "deploy-onboarding-edge-functions.yml (manual dispatch)" },
+    "production-comments": { "entries": [326], "lane": "deploy-edge-functions-on-merge.yml (manual dispatch)" },
     "calendar-upsert": { "entries": [334], "hold": "frozen writer: the gated source needs the n8n login to carry the writer key first (OPEN_REPAIRS 334)" },
     "sample-review-upsert": { "entries": [289, 292], "hold": "frozen writer, kept as it is on purpose" },
     "analytics-market-research-collect": { "entries": [335], "hold": "analytics jobs paused by owner decision 2026-10-06" },

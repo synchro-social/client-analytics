@@ -1072,39 +1072,12 @@ const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
     && /test_only: testOverride/.test(sharedWrite),
   'write wrappers expose only a service-authenticated active-TEST override');
 
-  const deployWorkflow = read('.github/workflows/deploy-onboarding-edge-functions.yml');
-  const pushBlock = (deployWorkflow.match(/  push:\r?\n([\s\S]*?)  workflow_dispatch:/) || [])[1] || '';
-  const forbiddenPushPaths = [
-    'supabase/functions/linear-outbound/**',
-    'supabase/functions/notify/**',
-    'supabase/functions/production-write/**',
-    'supabase/functions/client-review-link/**',
-    'supabase/functions/_shared/**',
-  ];
-  // Since 2026-10-16 that lane has no push trigger at all (merges deploy through
-  // deploy-edge-functions-on-merge.yml), so it can never push-deploy any of these;
-  // the merge lane refuses linear-outbound by name (production-write deploys there since OPEN_REPAIRS 802).
+  // The staff-sensitive group lane was deleted on 2026-12-16; merges deploy through
+  // deploy-edge-functions-on-merge.yml, which refuses linear-outbound by name
+  // (production-write deploys there since OPEN_REPAIRS 802).
   const mergeLane = read('.github/workflows/deploy-edge-functions-on-merge.yml');
-  ok(!pushBlock && !/^  push:/m.test(deployWorkflow) && forbiddenPushPaths.length === 5
-    && /\n {14}calendar-upsert\|sample-review-upsert\|linear-inbound\|linear-outbound\|client-token-verify\)/.test(mergeLane),
-    'high-risk functions and broad shared changes never trigger a push deploy');
-
-  const pinnedStepAt = deployWorkflow.indexOf('- name: Deploy pinned Track-B write/read functions');
-  const pinnedStep = pinnedStepAt >= 0 ? deployWorkflow.slice(pinnedStepAt) : '';
-  const pinnedLoop = (pinnedStep.match(/for fn in ([^;]+); do/) || [])[1] || '';
-  ok(/if: github\.event_name == 'workflow_dispatch'/.test(pinnedStep)
-    && pinnedLoop === 'notify production-write production-comments production-archive'
-    && pinnedLoop.indexOf('notify') < pinnedLoop.indexOf('production-write')
-    && pinnedLoop.indexOf('production-write') < pinnedLoop.indexOf('production-comments'),
-  'manual deploy step is dispatch-only and deploys the provider and write gateway before the comment/archive readers');
-
-  const ancestorGuard = 'git merge-base --is-ancestor "$DEPLOY_COMMIT" origin/main';
-  const ancestorGuardAt = deployWorkflow.indexOf(ancestorGuard);
-  ok(/commit_sha:[\s\S]{0,180}required: true/.test(deployWorkflow)
-    && /\^\[0-9a-f\]\{40\}\$/.test(deployWorkflow)
-    && ancestorGuardAt >= 0
-    && ancestorGuardAt < pinnedStepAt,
-  'manual write-path deploy runs only after the exact-SHA main-ancestry guard');
+  ok(/\n {14}calendar-upsert\|sample-review-upsert\|linear-inbound\|linear-outbound\|client-token-verify\)/.test(mergeLane),
+    'the merge lane never deploys linear-outbound or the other frozen functions');
   ok(/allowMissing && \/\\b\(entity\|issue\|resource\) not found/.test(ef)
     && !/if \(allowMissing\) return null/.test(ef),
   'native create treats only an explicit Linear not-found as absence');

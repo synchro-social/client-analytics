@@ -936,9 +936,9 @@ async function runMain() {
       && adminNative.rogueNumbers === 0 && adminNative.badSteppers === 0 && adminNative.spinnerRule,
     'Kasper forms expose no browser-native select, calendar, or spinner chrome');
     await assertExplainerContract(page, '.pto-admin', KASPER_EXPLAIN_KEYS, 'Kasper Time Off');
-    await assertDesktopExplainer(page, '[data-pto-explain="member-balances"]', '.kasper-head',
+    await assertDesktopExplainer(page, '[data-pto-explain="member-balances"]', '.kasper-subtabs',
       'Kasper section label');
-    await assertDesktopExplainer(page, '[data-pto-explain="adjustment-days"]', '.kasper-head',
+    await assertDesktopExplainer(page, '[data-pto-explain="adjustment-days"]', '.kasper-subtabs',
       'Kasper adjustment field label');
     const hybridTouch = await page.locator('[data-pto-explain="pto-enabled"]').evaluate(element => {
       const checkbox = document.getElementById('ptoAdminEnabled');
