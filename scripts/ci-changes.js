@@ -94,6 +94,8 @@ function isOutsideBrowser(f) {
   return (/^docs\//.test(f) && !/^docs\/syncview-design\//.test(f))
     || (/\.md$/i.test(f) && !/^(src|docs\/syncview-design)\//.test(f))
     || /^supabase\/functions\/(?!_shared\/)[^/]+\/./.test(f)
+    // Shared Edge Function code: outside the browser unless a suite reaches it (sharedReach in decide).
+    || /^supabase\/functions\/_shared\/./.test(f)
     || /^supabase\/migrations\//.test(f)
     || /^migrations\//.test(f)
     || /^test\//.test(f)
@@ -153,6 +155,36 @@ function namesFunction(sources, fn) {
   const re = new RegExp('functions/' + esc + '/|[\'"]functions[\'"]\\s*,\\s*[\'"]' + esc + '[\'"]');
   return sources.some(s => re.test(s));
 }
+// Every Edge Function file a browser suite can reach: each function folder a suite names
+// (namesFunction), plus everything those files import, followed through relative imports
+// (.ts, .mjs, .js). A `_shared` file is skipped by the browser suites only when it is not in here.
+function sharedReach(sources) {
+  const fnRoot = path.join(ROOT, 'supabase/functions');
+  const seen = new Set();
+  const stack = [];
+  if (fs.existsSync(fnRoot)) {
+    for (const d of fs.readdirSync(fnRoot, { withFileTypes: true })) {
+      if (d.isDirectory() && d.name !== '_shared' && namesFunction(sources, d.name)) stack.push('supabase/functions/' + d.name);
+    }
+  }
+  while (stack.length) {
+    const rel = stack.pop();
+    if (seen.has(rel)) continue;
+    const abs = path.join(ROOT, rel);
+    if (!fs.existsSync(abs)) continue;
+    if (fs.statSync(abs).isDirectory()) { for (const n of fs.readdirSync(abs)) stack.push(path.posix.join(rel, n)); continue; }
+    seen.add(rel);
+    if (!/\.(ts|js|mjs|cjs)$/.test(rel)) continue;
+    const src = fs.readFileSync(abs, 'utf8');
+    for (const m of src.matchAll(/(?:from\s|import\s*\(|require\()\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const base = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]));
+      for (const cand of [base, base + '.ts', base + '.mjs', base + '.js', base + '/index.ts']) {
+        if (fs.existsSync(path.join(ROOT, cand)) && fs.statSync(path.join(ROOT, cand)).isFile()) { stack.push(cand); break; }
+      }
+    }
+  }
+  return seen;
+}
 // One job's block of the workflow: from "  <name>:" to the next job.
 function jobBlock(text, name) {
   text = text.slice(text.indexOf('\njobs:\n'));
@@ -196,8 +228,12 @@ function decide(files, opts) {
   const read = set => [...set].filter(f => /\.(js|mjs|cjs)$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8'));
   const fnOf = f => (f.match(/^supabase\/functions\/([^/]+)\//) || [])[1];
   let browserSrc = null, phoneSrc = null;
-  const browserReadsFn = f => fnOf(f) && namesFunction(browserSrc || (browserSrc = read(new Set([...c.browser, ...c.phone]))), fnOf(f));
-  const phoneReadsFn = f => fnOf(f) && namesFunction(phoneSrc || (phoneSrc = read(c.phone)), fnOf(f));
+  const browserSources = () => browserSrc || (browserSrc = read(new Set([...c.browser, ...c.phone])));
+  let reach = null;
+  const isShared = f => /^supabase\/functions\/_shared\//.test(f);
+  const browserReadsFn = f => (fnOf(f) && !isShared(f) && namesFunction(browserSources(), fnOf(f)))
+    || (isShared(f) && (reach || (reach = sharedReach(browserSources()))).has(f));
+  const phoneReadsFn = f => isShared(f) ? browserReadsFn(f) : fnOf(f) && namesFunction(phoneSrc || (phoneSrc = read(c.phone)), fnOf(f));
   // A deleted or renamed-away file is checked against nothing that still names
   // it, so only docs may go without the browser suites.
   const deleted = new Set(opts.deleted || []);
@@ -241,7 +277,7 @@ function deletedFiles(base, head) {
   return out.split('\0').filter(Boolean);
 }
 
-module.exports = { REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, decide, changedFiles, deletedFiles, jobBlock };
+module.exports = { REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, sharedReach, decide, changedFiles, deletedFiles, jobBlock };
 
 if (require.main === module) {
   const [event, base, head] = process.argv.slice(2);
