@@ -18,6 +18,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Fixed. Fresh data on the next draw and no extra reads of other styles. |
 | Calendar | Double click the selected Sheet button after scrolling. | Both clicks destroyed all the cards, with a pause on each. The current view was conveyed only by color. | Leave the selected Sheet where it is and announce the selected view. | Medium | Fixed. The view button now leaves the Sheet alone. Direct jumps to a card still work. |
 | Calendar | Receive one changed title on a large Sheet, or refresh a tab in the background. | The page kept searching the whole board for each video link and Notes button. It scanned every field to remember the scroll of one card. | Find the mounted controls once per refresh and visit only the changing areas. | Medium | Improved. The browser check covers pasted links and changed and unchanged Notes buttons. |
+| Calendar | Refresh with the access check held for a moment. | A desktop placeholder appeared even on a phone, and the Sheet's position and colors disappeared. | Keep the visible cards in place without opening the app or loading private text before verification. | High | Improved. A single-use drawing keeps post numbers, status colors and layout in the same tab. It expires, clears on denial, and never includes client content or opens the Sheet. |
+| Calendar | Return both viewer and review settings after cards have already appeared, then repeat with the viewer first. | All 24 cards were replaced in three reloads. All 164 were also replaced in the large test, interrupting a selected caption. | Update the controls that became available and keep the card in place. | High | Reproduced with delayed replies. This explains one way a second draw can happen. The frequency in production is still unknown. |
 
 ## Timing notes
 
@@ -54,9 +56,13 @@ A separate run isolated a quick return with no edits. All ten runs kept the same
 | Back from Today | 413 | 179 | 2567 | 894 |
 | Calendar button after Forward | 256 | 224 | 1640 | 936 |
 
+On a warm reload with an 800 ms wait for the staff check, the first post positions and status colors returned in 361 ms, or 785 ms at 4×. Previously these appeared only with the interactive Sheet, at 1713 and 4677 ms. The full Sheet now appeared at 1683 and 3911 ms in this run. The check and the requests for card data are unchanged. A new tab, a different identity, an older visit or a different address still gets a generic placeholder.
+
 ## Where to repeat the checks
 
 Run `npm run build:index` first. The browser walks use Playwright and local test data.
+
+`node test/calendar-boot-switches-browser.js` checks a direct reload, including a held and a rejected staff check, the phone grid and late replies.
 
 `node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, keyboard use and scrolling in status menus, including short windows.
 

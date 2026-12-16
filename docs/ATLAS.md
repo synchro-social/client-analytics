@@ -204,6 +204,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 ### Content Calendar and the post card
 
 #### The Calendar page: client picker, views and toolbar
+- When you refresh a staff Sheet, the post positions and status colors can stay on screen while SyncView checks access. Titles, pictures, notes and editing return after the check. This short preview works only in the tab you were using.
 - **Who uses it:** SMMs and admins every day; editors and Kasper open cards from it. The client has their own read-mostly copy through their client link (see "What the client sees").
 - **Client picker (tabs along the top):** each client you open becomes a coloured tab. "+" / **Add client** opens a search box ("Search clients…"). The small x on a tab closes it (it does not touch the client's data). The tabs you keep open are remembered in your own browser only.
 - **Four views (staff):** **Review** (your SMM approval queue: cards with a part waiting at For SMM Approval; the badge counts them), **Sheet** (the full card list), **Month** and **Week** (calendar grids). Clicking the selected Sheet tab again keeps your cards in place.

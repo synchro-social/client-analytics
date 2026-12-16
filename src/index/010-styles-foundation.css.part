@@ -2057,6 +2057,28 @@
         .cal-sk-phone-display { width: 102px; height: 52px; border-radius: 13px; }
         .cal-sk-phone-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
         .cal-sk-phone-tile { aspect-ratio: 3 / 4; border-radius: 4px; }
+        /* Same-tab reload only. The measured boxes never change the height
+           of a real card and cannot take focus or receive a click. */
+        [data-cal-remembered] { position: fixed; inset: 0; overflow: hidden; pointer-events: none; color: var(--text-primary); }
+        [data-cal-remembered] .cal-sk-toolbar { position: absolute; top: 66px; left: 48px; right: 48px; height: 48px; justify-content: center; font-size: 13px; font-weight: 600; }
+        [data-cal-remembered] .cal-sk-card { position: absolute; }
+        [data-cal-remembered] .cal-sk-body { flex: 1; min-height: 0; gap: 5px; padding-block: 8px 10px; }
+        [data-cal-remembered] .cal-sk-title { font-size: 15px; font-weight: 650; }
+        [data-cal-remembered] .cal-sk-cap { min-height: 0; flex: 1; }
+        [data-cal-remembered] .cal-sk-copy { height: auto; flex: 1; }
+        [data-cal-remembered] .cal-sk-chip { display: none; }
+        [data-cal-remembered] .cal-sk-status-row { flex-shrink: 0; margin-top: 4px; padding-top: 3px; }
+        [data-cal-remembered] .cal-sk-status { display: flex; align-items: center; justify-content: space-between; border-radius: 7px; padding: 0 9px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+        @media (max-width: 767px) {
+            [data-cal-remembered="grid"] .cal-sk-toolbar { top: 126px; left: 16px; right: 16px; }
+            [data-cal-remembered="grid"] .cal-sk-card { border-radius: 6px; }
+            [data-cal-remembered="grid"] .cal-skeleton-thumb { height: auto !important; flex: 1; }
+            [data-cal-remembered="grid"] .cal-sk-body { flex: 0 0 auto; padding: 6px; gap: 3px; }
+            [data-cal-remembered="grid"] :is(.cal-sk-field, .cal-sk-cap, .cal-sk-foot, .cal-sk-setall) { display: none; }
+            [data-cal-remembered="grid"] .cal-sk-title { font-size: 12px; height: 17px; }
+            [data-cal-remembered="grid"] .cal-sk-status-row { margin: 0; padding: 0; }
+            [data-cal-remembered="grid"] .cal-sk-status { justify-content: center; text-transform: none; padding: 0; }
+        }
         /* Month and Week loading (160 _calLoadingGridHtml): the real grid with no posts;
            each day of the shown period shimmers until the posts arrive. */
         .cal-grid-skeleton :is(.cal-month-cell:not(.out), .cal-week-col) { position: relative; overflow: hidden; }

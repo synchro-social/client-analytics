@@ -585,6 +585,76 @@
                 </div></div>
             </div>
         </div>
+        <script>
+        // On a same-tab Sheet reload, keep the visible cards' positions and
+        // status bars during verification. This drawing never opens the app,
+        // reads the post cache or shows any user-supplied text. Only the real
+        // staff gate can start the interactive Calendar and its normal reads.
+        (function () {
+            try {
+                const raw = sessionStorage.getItem('sv_sheet_reload');
+                if (!raw) return;
+                sessionStorage.removeItem('sv_sheet_reload');
+                const nav = performance.getEntriesByType('navigation')[0];
+                const de = document.documentElement;
+                if (!nav || nav.type !== 'reload' || de.dataset.bootNav !== 'calendar' || de.classList.contains('boot-client')
+                    || location.search || location.hash || !/^\/calendar\/[\w-]+$/.test(location.pathname)) return;
+                const s = JSON.parse(raw), age = Date.now() - s.at;
+                if (!(age >= 0 && age < 15000) || s.path !== location.pathname || s.width !== innerWidth || s.height !== innerHeight
+                    || !Array.isArray(s.cards) || !s.cards.length || s.cards.length > 30) return;
+                const id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
+                const kv = window.__svEarlyKeyVerify;
+                if (!kv || !kv.response || !id || !id.member || !id.verified_at || kv.key !== id.key
+                    || kv.memberId !== String(id.member.id) || s.member !== id.member.id
+                    || s.role !== id.role || s.verified !== id.verified_at) return;
+                const host = document.currentScript.previousElementSibling;
+                const layout = host.querySelector('.cal-sheet-skeleton');
+                const template = layout.querySelector('.cal-sk-card');
+                const labels = { 'n-a': 'N/A', 'in-progress': 'In progress', 'for-smm-approval': 'SMM approval',
+                    'client-approval': 'Client approval', 'tweaks-needed': 'Tweaks needed', approved: 'Approved',
+                    scheduled: 'Scheduled', posted: 'Posted', review: 'Team review' };
+                const preview = document.createElement('div');
+                preview.dataset.calRemembered = s.grid ? 'grid' : 'sheet';
+                preview.setAttribute('role', 'status');
+                preview.setAttribute('aria-label', 'Updating posts');
+                const heading = document.createElement('div');
+                heading.className = 'cal-sk-toolbar';
+                heading.textContent = 'Updating posts…';
+                preview.append(heading);
+                for (const c of s.cards) {
+                    if (![c.n, c.x, c.y, c.w, c.h].every(Number.isFinite) || !Array.isArray(c.bars)) return;
+                    const card = template.cloneNode(true);
+                    card.setAttribute('aria-hidden', 'true');
+                    Object.assign(card.style, { left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
+                    if (Number.isFinite(s.thumb)) card.querySelector('.cal-skeleton-thumb').style.height = s.thumb + 'px';
+                    card.querySelector('.cal-sk-title').textContent = 'Post ' + c.n;
+                    card.querySelectorAll('.cal-sk-status').forEach((bar, i) => {
+                        const slug = c.bars[i];
+                        if (typeof slug !== 'string' || !Object.hasOwn(labels, slug)) return bar.remove();
+                        bar.classList.remove('sv-skeleton');
+                        const color = slug === 'review' ? 'for-smm-approval' : slug;
+                        bar.style.backgroundColor = 'var(--cal-status-' + color + '-bg)';
+                        bar.style.color = 'var(--cal-status-' + color + '-fg)';
+                        const label = document.createElement('span');
+                        label.textContent = labels[slug];
+                        bar.append(s.grid ? '' : ['Video', 'Thumbnail', 'Caption'][i], label);
+                    });
+                    preview.append(card);
+                }
+                const drop = () => {
+                    window.removeEventListener('storage', changed);
+                    window.removeEventListener('resize', drop);
+                    if (preview.isConnected) preview.replaceWith(layout);
+                };
+                const changed = e => { if (!e.key || e.key === 'syncview_staff_identity_v1') drop(); };
+                window.addEventListener('storage', changed);
+                window.addEventListener('resize', drop);
+                setTimeout(drop, 5000);
+                kv.response.then(r => r.ok ? r.clone().json() : null).then(j => { if (!j || j.ok !== true) drop(); }, drop);
+                layout.replaceWith(preview);
+            } catch (e) {}
+        })();
+        </script>
         <div class="boot-skeleton-variant boot-skeleton-samples">
             <div class="boot-page-skeleton sm-loader" role="status" aria-label="Loading">
                 <div class="sm-skeleton-strip">

@@ -3,6 +3,7 @@ import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
+import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import {
   CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PREFS_KEY, _calFocusRequest, _calHideOwnToast,
@@ -20,7 +21,7 @@ import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
   _calRenderShell, _calRenderTabs, _calResetSelection
 } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave, _calOpenStatusMenu } from './170-calendar-links-status.js';
+import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
     function _calLoadPrefs() { try { return JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}'); } catch { return {}; } }
@@ -740,6 +741,46 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (document.visibilityState === 'hidden') _calFlushAllPending();
     });
     window.addEventListener('pagehide', _calFlushScroll);
+    // A one-use drawing for an immediate reload of this same Sheet (030).
+    // Save only geometry, position and a small palette of workflow states.
+    // No post IDs, titles, text, dates, images, links, HTML or credentials.
+    function _calRememberSheet(event) {
+        try {
+            sessionStorage.removeItem('sv_sheet_reload');
+            if (event.persisted || _isClientLink || currentNav !== 'calendar' || calState.embedded
+                || calState.view !== 'organizer' || !calState.client || calState.postsClient !== calState.client
+                || calState.loading || calState.fromCache || calState.error || location.search || location.hash
+                || location.pathname !== '/calendar/' + calClientSlug(calState.client)) return;
+            const id = _syncviewStaffIdentityForHeaders();
+            const strip = document.getElementById('calStrip');
+            if (!id || !id.verified_at || !strip) return;
+            const grid = !!strip.querySelector('.thumb-grid-card');
+            if (grid !== (innerWidth < 768)) return;
+            const states = ['n-a', 'in-progress', 'for-smm-approval', 'client-approval', 'tweaks-needed', 'approved', 'scheduled', 'posted'];
+            const code = slug => states.includes(slug) ? slug : 'review';
+            const cards = [];
+            const bounds = (strip.closest('.cal-body') || strip).getBoundingClientRect();
+            const nodes = strip.querySelectorAll('.cal-card');
+            let thumb;
+            for (let i = 0; i < nodes.length && cards.length < 30; i++) {
+                const node = nodes[i], r = node.getBoundingClientRect();
+                if (grid ? r.y >= Math.min(innerHeight, bounds.bottom) : r.x >= innerWidth) break;
+                if (!r.width || !r.height || r.right <= 0 || r.y < Math.max(0, bounds.y)) continue;
+                const bars = grid
+                    ? [code(_calStatusSlug(calState.posts.find(p => String(p.id) === node.dataset.pid)?.status))]
+                    : Array.from(node.querySelectorAll('.cal-fld-substatus-trigger'), b =>
+                        code((b.className.match(/\bcal-fld-status-([\w-]+)/) || [])[1]));
+                if (!bars.length) continue;
+                if (!grid && !cards.length) thumb = node.querySelector('.cal-card-thumb')?.offsetHeight;
+                cards.push({ n: i + 1, x: r.x, y: r.y, w: r.width, h: r.height, bars });
+            }
+            if (cards.length) sessionStorage.setItem('sv_sheet_reload', JSON.stringify({
+                at: Date.now(), path: location.pathname, member: id.member.id, role: id.role, verified: id.verified_at,
+                width: innerWidth, height: innerHeight, grid, cards, thumb
+            }));
+        } catch (e) {}
+    }
+    window.addEventListener('pagehide', _calRememberSheet);
     window.addEventListener('pagehide', _calSuspendOnPagehide);
     window.addEventListener('pageshow', _calResumeOnPageshow);
     document.addEventListener('visibilitychange', _calRefreshOnReturn);

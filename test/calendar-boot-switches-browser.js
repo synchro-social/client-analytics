@@ -48,7 +48,7 @@ async function open(browser, origin, o) {
   const state = { reads: [], t0: Date.now(), verifiedAt: 0, failed: false };
   await ctx.addInitScript(([identity, name]) => {
     try {
-      localStorage.setItem('syncview_staff_identity_v1', identity);
+      if (!localStorage.getItem('syncview_staff_identity_v1')) localStorage.setItem('syncview_staff_identity_v1', identity);
       localStorage.setItem('syncview_calendar_pins', JSON.stringify([name]));
       if (!localStorage.getItem('syncview_calendar_prefs')) localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: 'm', view: 'organizer', client: name }));
     } catch (e) {}
@@ -114,6 +114,61 @@ async function open(browser, origin, o) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
+    // A warm reload can keep the shape and status colors that were already
+    // on screen. No other tab, post contents, markup or early calendar reads.
+    for (const phone of [false, true]) {
+      const t = await open(browser, origin, { keyVerifyMs: 50, flagsMs: 5 });
+      // Match the clean URL rewrite on the host. The static server's fallback
+      // goes through a second navigation instead of a direct reload.
+      await t.page.route(origin + '/calendar/**', r => r.fulfill({ path: require.resolve('../index.html'), contentType: 'text/html' }));
+      if (phone) await t.page.setViewportSize({ width: 390, height: 844 });
+      await t.visit(false);
+      if (!phone) await t.page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 1600; });
+      const first = await t.page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#calStrip .cal-card')];
+        const n = cards.findIndex(c => c.getBoundingClientRect().right > 0);
+        const { x, y, width } = cards[n].getBoundingClientRect();
+        return { x, y, width, n: n + 1 };
+      });
+      let release, reads = 0;
+      const hold = new Promise(resolve => { release = resolve; });
+      await t.page.route('**/rest/v1/calendar_posts*', r => { reads++; return r.fallback(); });
+      await t.page.route('**/functions/v1/key-verify', async r => {
+        if (r.request().method() === 'POST') {
+          await hold;
+          if (phone) return r.fulfill({ headers: CORS, json: { ok: false }, status: 403 });
+        }
+        return r.fallback();
+      });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      const saved = await t.page.evaluate(() => {
+        const root = document.querySelector('[data-cal-remembered]');
+        const box = root?.querySelector('.cal-sk-card')?.getBoundingClientRect();
+        return {
+          grid: root?.dataset.calRemembered, title: root?.querySelector('.cal-sk-title')?.textContent,
+          x: box?.x, y: box?.y, width: box?.width, bars: root?.querySelectorAll('.cal-sk-status').length,
+          private: /Test card|test caption|https:/.test(root?.innerHTML || ''),
+          live: !!document.getElementById('calStrip') || !!root?.querySelector('button, input, textarea, a, img, video'),
+          consumed: !sessionStorage.getItem('sv_sheet_reload'),
+        };
+      });
+      expect(saved.grid === (phone ? 'grid' : 'sheet'), 'a reload keeps the previous layout in this tab');
+      expect(saved.title === 'Post ' + first.n && saved.bars, 'the visible positions and status colors are already present');
+      expect(saved.x === first.x && saved.y === first.y && saved.width === first.width, 'first visible card stays in place');
+      expect(!saved.private && !saved.live && saved.consumed && !reads, 'no private text, controls, shared state or reads before verification');
+      release();
+      await t.page.waitForSelector('[data-cal-remembered]', { state: 'detached' });
+      if (phone) {
+        await t.page.waitForTimeout(300);
+        expect(!reads && !(await t.page.locator('#calStrip').count()), 'denial clears the drawing and never opens the Sheet');
+      } else {
+        await t.page.waitForSelector('#calStrip .cal-card');
+        expect((await t.page.locator('#calStrip .cal-card').count()) === N, 'verification replaces the drawing with the real Sheet');
+      }
+      expect(!t.errors.length, 'no reload errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+
     // 1. The usual case: a switch read answers well before the staff check does.
     {
       const t = await open(browser, origin, { keyVerifyMs: 700, flagsMs: 60 });
