@@ -140,6 +140,9 @@ async function check(page, label, failures, totals) {
       const subtabs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.kasper-subtab[data-kasper-tab]')]
         .map(b => b.getAttribute('data-kasper-tab')))]);
       if (subtabs.length < 3) failures.push(`expected Kasper's subtabs, found ${subtabs.length}`);
+      // The Leads item opens /leads in a NEW browser tab (Sidney, 16 Dec 2026):
+      // record window.open instead of letting it open a real tab.
+      await page.evaluate(() => { window.__svOpened = []; window.open = (u, t) => { window.__svOpened.push([String(u), String(t)]); return null; }; });
       for (const key of subtabs) {
         await page.evaluate(k => _kasperGotoTab(k), key);
         await page.waitForTimeout(SETTLE_MS);
@@ -151,11 +154,19 @@ async function check(page, label, failures, totals) {
           await check(page, 'staff Kasper Messages', failures, totals);
           continue;
         }
-        // The Leads item opens the Leads page (route "leads", 328-crm-leads),
-        // the same way: it must land there and the page's own buttons are checked.
+        // The Leads item opens the Leads page (route "leads", 328-crm-leads) in a
+        // new browser tab: it must ask for /leads in "_blank" and stay on Kasper's tab;
+        // then the Leads page itself is opened here and its own buttons are checked.
         if (key === 'leads') {
+          const opened = await page.evaluate(() => window.__svOpened.splice(0));
           const nav = await page.evaluate(() => currentNav);
-          if (nav !== 'leads') { failures.push(`Kasper leads: did not open the Leads page (on ${nav})`); continue; }
+          if (!opened.some(([u, t]) => /\/leads$/.test(u) && t === '_blank') || nav !== 'kasper') {
+            failures.push(`Kasper leads: did not open the Leads page in a new tab (opened ${JSON.stringify(opened)}, on ${nav})`); continue;
+          }
+          await page.evaluate(() => navTo('leads'));
+          await page.waitForTimeout(SETTLE_MS);
+          const at = await page.evaluate(() => currentNav);
+          if (at !== 'leads') { failures.push(`Leads page did not open (on ${at})`); continue; }
           await check(page, 'staff Leads page', failures, totals);
           // The Leads page hides the SyncView bar on purpose (Sidney, 5 Dec), so go back the way its own links do.
           await page.evaluate(() => navTo('kasper'));
