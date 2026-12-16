@@ -313,7 +313,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     document.addEventListener('keydown', e => {
         const menu = _calOpenStatusMenu;
         if (!menu || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
-        if (e.target !== menu.triggerEl && !menu.el.contains(e.target)) return;
+        if (!menu.triggerEl?.contains(e.target) && !menu.el.contains(e.target)) return;
         if (!['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
         // A trial dialog can share the same layer but contain editable fields.
         if (menu.el.querySelector('input, textarea, [contenteditable]')) return;
