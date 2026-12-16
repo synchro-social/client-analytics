@@ -12,12 +12,7 @@ node qa/calendar-organize/run.js --quick     # interaction pass + 1 seed
 node qa/calendar-organize/run.js --seeds=12  # widen the fuzz
 ```
 
-There is intentionally **no `npm` script** for this lane. `package.json` is
-content-pinned by the F27 reviewed closure (`REVIEWED_BLOB_SHA256` in
-`scripts/f27-reconciler-closure.js`), so adding one changes its sha256 and fails
-`test/f27-reconciler-closure.js` with `REVIEWED_CLOSURE_BLOB_DRIFT` until an
-owner re-attests the pin. Not worth spending a security attestation on a
-convenience alias.
+There is no `npm` script for this lane; run it directly as above.
 
 ## What it guards
 
