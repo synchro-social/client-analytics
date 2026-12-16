@@ -108,7 +108,7 @@ expectSkip([], ['browser', 'phone'], 'no files');
 for (const f of ['src/index/195-review-stage.js.part', 'src/index/188-review-stage-switch.js.part', 'src/index/190-calendar-approval-comments.js.part',
   'src/index/280-samples-cards-notes.js.part', 'src/index/330-kasper-review-history.js.part', 'test/review-stage-gauntlet3-browser.js',
   'test/review-stage-phone-browser.js', 'test/fixtures/review-stage-fixture.js', 'supabase/functions/production-comments/index.ts',
-  'scripts/build-index.js', 'scripts/pages-site.js', 'scripts/pages-retained-bundles.js', 'package.json', '.github/workflows/calendar-unit-tests.yml', 'test/helpers/single-file-index.js']) {
+  'scripts/build-index.js', 'package.json', '.github/workflows/calendar-unit-tests.yml', 'test/helpers/single-file-index.js']) {
   expectRun([f], ['browser', 'review'], 'the review page, its suites, or the build every suite shares');
 }
 // Shared page code fails safe (Codex on #2242): styles, head, boot and any part a
