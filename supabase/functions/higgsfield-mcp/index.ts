@@ -48,6 +48,7 @@ import type { Asker } from "./clientinfo.ts";
 import { vault } from "./vault.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
+import { alreadyReminded, placeOfCall, readNudge, withNudge } from "./savenudge.mjs";
 import { savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { postTrialMessage } from "./trialslack.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
@@ -1282,8 +1283,25 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   // A recap still missing opens the reply (recap.mjs); quiet on any trouble.
   // A reply that is JSON text (the kit, board and tool actions) is never prefixed, so a bot can still read it; the note waits for the next reply.
   const recap = /^\s*[\[{]/.test(text) ? "" : await recapReminder(name, rawArgs, member);
-  if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + text;
-  return recap + text + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
+  // Automatic saving, piece 1: an answer about one client ends with a SAVE CHECK (savenudge.mjs). HF_SAVE_NUDGE=off turns it off.
+  const body = withNudge(text, saveCheckNote(name, rawArgs, text));
+  if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + body;
+  return recap + body + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
+}
+
+// The SAVE CHECK for an answer about one client, or "". Saves and answers that already carry their own reminder are left alone.
+function saveCheckNote(name: string, rawArgs: JsonMap, text: string): string {
+  try {
+    if (String(Deno.env.get("HF_SAVE_NUDGE") || "").toLowerCase() === "off") return "";
+    const t = activityTarget(name, rawArgs);
+    if (!t || placeOfCall(name, t.action) || alreadyReminded(text)) return "";
+    // Plain text always; JSON objects only for the kit, board and tool actions (a field is added, so bots still parse them).
+    if (/^\s*[\[{]/.test(text) && !/^(graphic_kit|pizarra_|tool_)/.test(t.action)) return "";
+    if (/^(Could not|Refused)/i.test(text.trim())) return "";
+    return readNudge(t.client);
+  } catch (_e) {
+    return "";
+  }
 }
 
 // The person's own activity rows from today (UTC): client work with no recap saved after it makes the next reply about that

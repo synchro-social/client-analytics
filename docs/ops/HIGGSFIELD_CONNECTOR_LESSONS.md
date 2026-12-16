@@ -181,3 +181,6 @@ Identity: the bot writes at both stages exactly as it does today (role key SMM, 
 Not built: the page's "Approve after tweaks" (a note plus a flag that lets the editor's fix go straight to the client). Ask first if the bot needs it.
 
 After the merge deploys: put the bot's member name in `review_bot_kasper_members`, then one real check on the test client (rule 1). `test/higgsfield-review-decide.js` covers it offline.
+
+## Automatic saving, piece 1: SAVE CHECK on every client answer (16 Dec 2026)
+Saving depended on Claude remembering the written guide. Now every answer about one client (plain text, and the kit, board and tool JSON objects as a `save_reminder` field) ends with a short SAVE CHECK telling Claude to look back over the chat and save anything new and lasting to the right place (`savenudge.mjs`, wired in `callTool`). Skipped for saves, refusals, JSON lists and answers that carry their own reminder. `HF_SAVE_NUDGE=off` turns it off. After deploy: one live read on the test client, and check the reply ends with the SAVE CHECK. `test/higgsfield-save-nudge.js` covers it offline.
