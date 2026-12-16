@@ -20,6 +20,34 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
     const menu = page.locator('.cal-fld-status-menu');
     const press = key => page.keyboard.press(key);
 
+    // Rapid view changes can use the last clean Sheet. A change in the
+    // meantime, even one made without an input event, must prevent reuse.
+    const reuse = await page.evaluate(() => {
+      const current = () => document.getElementById('calStrip');
+      const move = (away, whileAway) => {
+        const old = current();
+        onCalViewChange(away);
+        const detached = !old.isConnected && !current();
+        if (whileAway) whileAway(old);
+        onCalViewChange('organizer');
+        return detached && old === current();
+      };
+      const same = move('week');
+      const field = () => current().querySelector('textarea.cal-fld-cap');
+      const changed = move('month', old => { old.querySelector('textarea.cal-fld-cap').value = 'Old browser value'; });
+      const value = field().value;
+      const marked = move('week', old => { old.querySelector('.cal-card').classList.add('dragging'); });
+      const dragging = !!current().querySelector('.dragging');
+      const post = calState.posts.find(p => p.id === field().dataset.pid);
+      const incoming = move('month', () => { post.caption = 'New caption received while away'; });
+      const fresh = field().value;
+      return { same, changed, value, marked, dragging, incoming, fresh };
+    });
+    assert(reuse.same, 'keep the clean desktop strip through a quick view change');
+    assert(!reuse.changed && reuse.value !== 'Old browser value', 'an altered field cannot come back from a discarded view');
+    assert(!reuse.marked && !reuse.dragging, 'an altered card cannot bring back a drag or a menu');
+    assert(!reuse.incoming && reuse.fresh === 'New caption received while away', 'incoming work wins over the old Sheet');
+
     // Leave and return before the old 200 ms scroll timer could fire.
     const offset = await page.evaluate(async () => {
       const strip = document.getElementById('calStrip');

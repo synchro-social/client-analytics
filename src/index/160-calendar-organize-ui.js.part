@@ -1990,6 +1990,50 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calSheetNoteShown(body, parts) {
         _calSheetShown = parts ? { ...parts, keys: _calPatchItems(body).map(_calPatchKey) } : null;
     }
+    // A round trip to another view otherwise parses thousands of controls
+    // again. Keep just the last plain desktop strip for a quick return. It
+    // stays out of the document. All data is still read and rendered afresh.
+    let _calRecentSheet = null;
+    function _calSheetOwner(parts) {
+        if (!parts?.layout || !window.MutationObserver) return '';
+        const who = _syncviewStaffIdentityForHeaders();
+        return who ? JSON.stringify([who.member.id, who.role, parts.layout]) : '';
+    }
+    function _calDropRecentSheet() {
+        if (!_calRecentSheet) return;
+        _calRecentSheet.watch.disconnect();
+        clearTimeout(_calRecentSheet.expire);
+        _calRecentSheet = null;
+    }
+    function _calWatchSheet(body, parts) {
+        const owner = _calSheetOwner(parts), wrap = body.firstElementChild, strip = wrap?.firstElementChild;
+        if (!owner || body.childElementCount !== 1 || wrap?.childElementCount !== 1 ||
+            wrap.className !== 'cal-organizer-wrap' || strip?.id !== 'calStrip') return;
+        // Even an open menu or a change made outside the renderer invalidates
+        // the strip. The two caption sizing writes are repeated on return.
+        const changed = records => records.some(r => r.type !== 'attributes' ||
+            !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap')) &&
+            !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle')));
+        const watch = new MutationObserver(records => {
+            if (_calRecentSheet?.watch === watch && changed(records)) _calDropRecentSheet();
+        });
+        watch.observe(strip, { subtree: true, attributes: true, childList: true, characterData: true });
+        _calRecentSheet = { watch, changed, owner, strip, html: parts.html, expire: setTimeout(_calDropRecentSheet, 90000) };
+    }
+    function _calTakeRecentSheet(parts) {
+        const last = _calRecentSheet;
+        if (!last) return null;
+        const changed = last.changed(last.watch.takeRecords());
+        _calDropRecentSheet();
+        if (changed || last.strip.isConnected || last.owner !== _calSheetOwner(parts) || last.html !== parts.html) return null;
+        // A field's value can change without a mutation (e.g. autofill).
+        for (const el of last.strip.querySelectorAll('textarea, input')) if (el.value !== el.defaultValue) return null;
+        // The old loading animation belongs to the previous wrapper.
+        const wrap = document.createElement('div');
+        wrap.className = 'cal-organizer-wrap';
+        wrap.appendChild(last.strip);
+        return wrap;
+    }
     // Decides without touching the page: null, or what to swap and what the board will then show.
     function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
         const shown = _calSheetShown;
@@ -2181,7 +2225,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // A quick swap keeps its own pictures. Only a full repaint needs
             // the decoded pictures from the rest of the board.
             const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
-            body.innerHTML = viewHtml;
+            const recent = _calTakeRecentSheet(sheetParts);
+            if (recent) body.replaceChildren(recent);
+            else body.innerHTML = viewHtml;
             // Re-insert previously-loaded <img> elements into the new cards
             // (same pid + same src) so the browser doesn't have to repaint
             // thumbnails from the cache — no card-height shift on refresh.
@@ -2191,6 +2237,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             wireCalOrganizerDrag(preserveScroll);
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
+            _calWatchSheet(body, sheetParts);
         } else if (calState.view === 'month') {
             body.innerHTML = viewHtml;
             _calWireWheelNav(body.querySelector('.cal-month-wrap'), calMonthShift);

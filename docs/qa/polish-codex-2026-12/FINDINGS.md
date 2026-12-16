@@ -11,7 +11,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Open a status from a card partly off the right edge. | The list extended 75 px past a 1280 px window. | Fit the final width of the menu. | Medium | Fixed |
 | Calendar | Scroll down the status list on a short desktop window. | The list closed on its own scroll. | Scroll to the last choice without closing. | High, choices unreachable | Fixed |
 | Calendar | Zoom out and back in on a 164 card desktop Sheet. | At normal speed the next picture took 328 and 296 ms. Chromium laid out the contents of distant cards and measured captions twice. | Only lay out nearby cards and size the others before they come into view. | High | Fixed. After the change, 80 and 72 ms. All sizes checked through to the last card. |
-| Calendar | Leave for Review or Week, then return to Sheet. Go to another page and use Back. | Returning took 608 and 632 ms from the two views, then 827 ms with Back. | Get the same cards back promptly, with current data. | High | Investigating |
+| Calendar | Leave for Review or Week, then return to Sheet. Go to another page and use Back. | Returning took 608 and 632 ms from the two views, then 827 ms with Back. | Get the same cards back promptly, with current data. | High | Improved. A quick return can reuse the last untouched desktop strip for the same person and client. Changed fields, layout or markup force a fresh strip. |
 | Calendar | Pick a status and hold the server reply. | The label changed quickly but long tasks took 260 ms before the reply, including work to rebuild the other cards. | Refresh the affected card without blocking the next action. | High | Improved. The desktop Sheet checks the order, filters and next card marker before reusing unchanged cards. A separate update still refreshes all data. |
 | Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
 | Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
@@ -44,6 +44,15 @@ The original status pick, the distant card change alone, and the targeted repain
 With a note on every post and every third video waiting for review, opening staff Review fell from 264 to 192 ms, or 1088 to 704 ms at 4×. Reopening it in the same tab fell from 88 to 64 ms and 408 to 208 ms. Clicking another post took 48 ms both times at normal speed, 96 and 104 ms at 4×.
 
 Halfway along the Sheet, repeating the selected tab took 416 ms before and less than 16 ms after, or 2104 to 48 ms at 4×. Browser work comparing the strip fell from 159 to 123 ms (655 to 430 ms at 4×), a background reload from 73 to 47 ms (325 to 140 ms at 4×), and a single title update from 149 to 110 ms (762 to 531 ms at 4×). The return from Month was still slow and variable.
+
+A separate run isolated a quick return with no edits. All ten runs kept the same strip through all four returns. The app still produces current markup and only reuses a strip if that matches exactly. It holds at most one for 90 seconds.
+
+| Return to Sheet | Before reuse | After | Before at 4× | After at 4× |
+| --- | ---: | ---: | ---: | ---: |
+| From Review | 288 | 216 | 1616 | 872 |
+| From Week | 336 | 216 | 1880 | 1048 |
+| Back from Today | 413 | 179 | 2567 | 894 |
+| Calendar button after Forward | 256 | 224 | 1640 | 936 |
 
 ## Where to repeat the checks
 
