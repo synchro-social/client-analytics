@@ -58,6 +58,29 @@ async function openProd(S, page) {
     check(B.errors.length === 0, 'C1: no page errors ' + JSON.stringify(B.errors));
     await S.close();
   });
+  await section('Sheet title and call to action', async () => {
+    const S = await createEnv();
+    try {
+      for (const field of ['name', 'cta']) {
+        const input = CARD + ' [data-fld="' + field + '"]';
+        const initial = S.card('p_t1')[field];
+        const text = 'A new ' + field + ' ☀️';
+        const A = await S.newPage(); await S.openCalendar(A);
+        await A.fill(input, text);
+        await leave(A);
+        const B = await S.newPage(); await S.openCalendar(B);
+        check(await B.inputValue(input) === text && S.card('p_t1')[field] === initial,
+          field + ' returns only in its own input before a save');
+        const discard = B.locator(CARD + ' [data-draft-field="' + field + '"]');
+        check(await discard.isVisible(), 'the restored ' + field + ' has its own Discard button');
+        await B.click(input);
+        await discard.click();
+        check(await B.inputValue(input) === (initial || '') && !(await banner(B)) && !(await draftKeys(B)).length
+          && S.card('p_t1')[field] === initial, 'discard leaves the stored ' + field + ' alone');
+        await leave(B);
+      }
+    } finally { await S.close(); }
+  });
   await section('block 2', async () => {
     const S = await createEnv(); const A = await S.newPage(); await S.openCalendar(A);
     S.offline = true;

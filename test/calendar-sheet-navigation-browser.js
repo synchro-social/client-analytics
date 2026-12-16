@@ -189,6 +189,20 @@ async function checkTextSaves(page, row, writes) {
     await settled();
     assert.equal(row[field], '', 'clearing ' + field + ' still saves immediately');
     assert.equal(writes.length, count + 2);
+    await control.fill('My new text');
+    row[field] = 'New text in another tab';
+    await control.blur();
+    await settled();
+    const conflict = card.locator('[data-cal-conflict]');
+    assert.match(await conflict.innerText(), /New text in another tab.*My new text/);
+    assert.equal(writes.length, count + 2, field + ' waits for a decision');
+    await conflict.locator('[data-conflict-theirs]').click();
+    assert.equal(await control.inputValue(), row[field]);
+    await conflict.locator('[data-conflict-restore]').click();
+    await settled();
+    assert.equal(row[field], 'My new text');
+    assert.equal(writes.length, count + 3);
+    assert.equal(await conflict.count(), 0, 'the choice is retired');
   }
 }
 
