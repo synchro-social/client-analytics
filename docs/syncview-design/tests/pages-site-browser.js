@@ -5,10 +5,13 @@
  * The published site is now built from an allowlist (scripts/pages-site.js)
  * instead of being the whole repository. test/pages-site-allowlist.js proves
  * the bytes and statuses; this proves the pages actually BOOT from that folder:
- * the router stubs, the 404.html deep-link router, the onboarding forms, the
- * weekly report, client share links, and every js/ part and image the page asks
- * for. It serves the folder the way GitHub Pages does (clean paths resolve to
- * .html, anything else is 404.html with status 404).
+ * every clean address, the 404.html router, the onboarding forms, the weekly
+ * report, client share links, and every js/ part and image the page asks for.
+ * It serves the folder the way the host does (scripts/pages-site.js): the rule
+ * file _redirects answers every address the app owns with the app page itself,
+ * so those must boot with no hop; anything else is 404.html with status 404.
+ * Two addresses are then loaded again the way a host without the rule file
+ * answers them (a stub, then 404.html), so the way back is known to boot too.
  *
  *   node docs/syncview-design/tests/pages-site-browser.js [--site=<dir>] [--compare]
  *
@@ -22,16 +25,18 @@
  *
  * A case passes when: the page boots past its skeleton; the address the visitor
  * sees is the one they asked for; every same-origin script, style, image, media
- * and data request answers below 400 (the one allowed 404 is the deep-link
- * document itself, which is how 404.html gets to route it); no mount or
- * "before initialisation" error is logged; and, where the case names one, its
- * screen's own element is on the page.
+ * and data request answers below 400 (the one allowed 404 is the document of
+ * an address the app does not own, which is how 404.html gets to route it); an
+ * address the app owns is answered by the app page at once, never through the
+ * hop address (/?sv_path=...); no mount or "before initialisation" error is
+ * logged; and, where the case names one, its screen's own element is on the page.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { seedStaffGate } = require('../../../qa/staff-gate-seed.js');
 const site = require('../../../scripts/pages-site.js');
+const svRoute = require('../../../scripts/build-route-stubs.js').routeTable();
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 
@@ -47,6 +52,8 @@ const CAP_MS = 25000;
 //   wantPath: the path the app is known to settle on instead (see the case)
 //   parts:    minimum number of js/ parts that must have loaded
 //   deepLink: the first document answers 404 by design (404.html routes it)
+//   viaHop:   the fallback run (a host without the rule file): the address must
+//             arrive through its stub or 404.html and the hop address
 const CASES = [
   // A signed-in staff member opening the root is sent to Today by the app.
   ['staff home', '/', { staff: true, wantPath: '/today', parts: 5 }],
@@ -70,10 +77,10 @@ const CASES = [
   ['staff onboarding admin', '/onboarding', { staff: true, keepPath: true, parts: 5 }],
   // The weekly report pages get the whole script as one file, by design.
   ['staff weekly reports', '/smm-weekly-reports', { staff: true, keepPath: true, parts: 1 }],
-  ['deep link calendar card', '/calendar/' + SLUG + '/' + CARD, { staff: true, keepPath: true, deepLink: true, parts: 5 }],
-  ['deep link synclinear card', '/synclinear/synthetic-id', { staff: true, keepPath: true, deepLink: true, parts: 5 }],
-  ['deep link synclinear batch', '/synclinear/batch/synthetic-batch', { staff: true, keepPath: true, deepLink: true, parts: 5 }],
-  ['deep link sample reviews', '/sample-reviews/' + SLUG, { staff: true, deepLink: true, parts: 5 }],
+  ['deep link calendar card', '/calendar/' + SLUG + '/' + CARD, { staff: true, keepPath: true, parts: 5 }],
+  ['deep link synclinear card', '/synclinear/synthetic-id', { staff: true, keepPath: true, parts: 5 }],
+  ['deep link synclinear batch', '/synclinear/batch/synthetic-batch', { staff: true, keepPath: true, parts: 5 }],
+  ['deep link sample reviews', '/sample-reviews/' + SLUG, { staff: true, parts: 5 }],
   ['unknown path goes home', '/unknown/path', { staff: true, deepLink: true, parts: 5 }],
   ['form intake', '/intake', { screen: '#linearClientSearch', keepPath: true }],
   ['form weekly report', '/smm-weekly-report', { screen: '#smmWeeklyReportMount', keepPath: true }],
@@ -87,6 +94,12 @@ const CASES = [
   ['legacy weekly report link', '/index.html#smm-weekly-report', { screen: '#smmWeeklyReportMount' }],
   ['client link calendar', '/?c=' + SLUG + '&v=calendar&t=synthetic-token', { parts: 1 }],
   ['client link brief', '/?c=' + SLUG + '&v=brief&t=synthetic-token', { parts: 1 }],
+];
+
+// The way back: the same addresses behind a host that does not read the rule file.
+const FALLBACK_CASES = [
+  ['staff calendar, via its stub', '/calendar', { staff: true, keepPath: true, parts: 5, viaHop: true }],
+  ['deep link calendar card, via 404.html', '/calendar/' + SLUG + '/' + CARD, { staff: true, keepPath: true, deepLink: true, parts: 5, viaHop: true }],
 ];
 
 // Addresses that must no longer answer with their repository file.
@@ -108,6 +121,8 @@ async function runCase(browser, origin, [name, url, opt]) {
   const problems = [];
   const parts = new Set();
   let firstDocument = true;
+  let firstStatus = 0;
+  let hops = 0;
   page.on('response', res => {
     const u = res.url();
     if (!u.startsWith(origin)) return;
@@ -115,8 +130,10 @@ async function runCase(browser, origin, [name, url, opt]) {
     const type = res.request().resourceType();
     const p = new URL(u).pathname;
     if (/^\/js\/sv-/.test(p) && status < 400) parts.add(p);
+    if (type === 'document' && /[?&]sv_path=/.test(u)) hops++;
     if (type === 'document' && firstDocument) {
       firstDocument = false;
+      firstStatus = status;
       if (status === 404 && opt.deepLink) return; // 404.html is the deep-link router
     }
     if (status >= 400) problems.push(status + ' ' + type + ' ' + p);
@@ -155,6 +172,12 @@ async function runCase(browser, origin, [name, url, opt]) {
   const wantPath = new URL(origin + url).pathname;
   if (opt.wantPath && finalPath !== opt.wantPath) problems.push('address bar ended on ' + finalPath + ', wanted ' + opt.wantPath);
   if (opt.keepPath && finalPath !== wantPath) problems.push('address bar ended on ' + finalPath + ', wanted ' + wantPath);
+  if (opt.viaHop) {
+    if (!hops) problems.push('the fallback run never went through the hop address');
+  } else if (svRoute.toLegacy(wantPath, '')) {
+    if (firstStatus !== 200) problems.push('the address answered ' + firstStatus + ', wanted the app page itself');
+    if (hops) problems.push('the address went through the hop address instead of being answered by the app page');
+  }
   if (!booted) problems.push('page never left its skeleton');
   if (!screenDrew) problems.push('screen ' + opt.screen + ' never drew');
   if ((opt.parts || 0) > parts.size) problems.push('only ' + parts.size + ' js/ parts loaded, wanted at least ' + opt.parts);
@@ -191,6 +214,18 @@ async function runAll(browser, dir, label) {
   }
 }
 
+async function runFallback(browser, dir) {
+  const server = await site.pagesServer(dir, { rewrites: false });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const results = [];
+  try {
+    for (const c of FALLBACK_CASES) results.push(await runCase(browser, origin, c));
+    return results;
+  } finally {
+    server.close();
+  }
+}
+
 (async () => {
   const arg = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=').slice(1).join('=');
   const compare = process.argv.includes('--compare');
@@ -217,6 +252,11 @@ async function runAll(browser, dir, label) {
       if (bad) failed++;
       console.log(`${bad ? 'FAIL' : 'PASS'} gone ${g.path} -> ${g.status}${g.isRouter ? ' (answered by the 404.html router)' : ''}`);
     }
+    console.log('pages-site-browser: the same folder behind a host without the rule file');
+    for (const r of await runFallback(browser, path.resolve(siteDir))) {
+      if (!r.ok) failed++;
+      console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name.padEnd(38)} ${String(r.parts).padStart(2)} js parts  ends on ${r.finalPath}${r.ok ? '' : '  <- ' + r.problems.join(' | ')}`);
+    }
     if (control) {
       console.log('pages-site-browser: control run against ' + control.label);
       let differs = 0;
@@ -236,6 +276,6 @@ async function runAll(browser, dir, label) {
   }
   console.log(failed
     ? 'pages-site-browser: ' + failed + ' failures'
-    : 'pages-site-browser: all ' + CASES.length + ' addresses load from the site folder and ' + GONE.length + ' source addresses answer 404');
+    : 'pages-site-browser: all ' + CASES.length + ' addresses load from the site folder (clean addresses with no hop), ' + FALLBACK_CASES.length + ' also load through the stub and 404.html, and ' + GONE.length + ' source addresses answer 404');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('pages-site-browser: harness error', e && e.stack || e); process.exit(2); });

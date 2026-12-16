@@ -4,7 +4,8 @@
  * and everything the app loads is still on it.
  *
  * Builds the site folder exactly as CI does (scripts/pages-site.js), then
- * serves TWO folders the way GitHub Pages does:
+ * serves TWO folders the way the host does (the rule file _redirects first,
+ * then files, then 404.html):
  *   - the repository root (what is live today: the whole repository), and
  *   - the built site folder (what goes live after the Pages source switch).
  * Every address the app answers must give the same status and the same bytes
@@ -42,7 +43,8 @@ function addresses() {
   const list = ['/', '/index.html'];
   for (const n of names) list.push('/' + n, '/' + n + '.html');
   list.push(
-    // deep links land on 404.html, the router that hands them to the app
+    // deep links are answered by the app page itself (the rule file); a path
+    // the app does not own lands on 404.html, the router that sends it home
     '/calendar/' + SLUG + '/' + CARD, '/synclinear/synthetic-id', '/synclinear/batch/synthetic-batch',
     '/onboarding/synthetic-view', '/sample-reviews/' + SLUG, '/unknown/path',
     // the onboarding forms (standard and AI, both spellings)
@@ -106,6 +108,7 @@ async function main() {
   const siteDir = path.join(tmp, 'site');
   let repoServer;
   let siteServer;
+  let plainServer;
   try {
     const built = site.build(siteDir);
     assert.deepEqual(site.listFiles(siteDir), built.files, 'the folder holds exactly the planned files');
@@ -136,11 +139,36 @@ async function main() {
     }
     ok(addrs.length + ' app addresses (staff pages, deep links, forms, client links, weekly reports) answer the same status and bytes');
 
-    // deep links and unknown paths reach the router (404.html with status 404)
-    const router = await site.fetchStatus(siteOrigin, '/calendar/' + SLUG + '/' + CARD);
-    assert.equal(router.status, 404, 'deep links are answered by the 404.html router, as on GitHub Pages');
-    assert.equal(router.sha256, (await site.fetchStatus(siteOrigin, '/404.html')).sha256, 'the router page is 404.html');
-    ok('deep links still reach the 404.html router');
+    // Clean addresses, top-level and deep, are answered by the app page itself: status 200, the
+    // bytes of index.html, no hop through a stub or 404.html (the rule file, _redirects).
+    const appPage = await site.fetchStatus(siteOrigin, '/');
+    const routerPage = await site.fetchStatus(siteOrigin, '/404.html');
+    const { names } = site.routeStubNames();
+    const cleanAddrs = names.map(n => '/' + n).concat('/calendar/' + SLUG + '/' + CARD, '/calendar/' + SLUG, '/synclinear/synthetic-id',
+      '/synclinear/batch/synthetic-batch', '/onboarding/synthetic-view', '/sample-reviews/' + SLUG, '/kasper/hiring-process');
+    for (const a of cleanAddrs) assert.deepEqual(await site.fetchStatus(siteOrigin, a), appPage, a + ' is answered by the app page itself');
+    ok(cleanAddrs.length + ' clean addresses are answered by the app page itself (status 200, no hop)');
+
+    // A path the app does not own, and the onboarding forms, still reach the router (404.html with status 404).
+    for (const a of ['/unknown/path', '/intake/unknown', '/onboarding_form', '/ai_onboarding_form']) {
+      const r = await site.fetchStatus(siteOrigin, a);
+      assert.equal(r.status, 404, a + ' is answered with status 404');
+      assert.equal(r.sha256, routerPage.sha256, a + ' is answered by 404.html');
+    }
+    ok('unknown paths and the onboarding forms still reach the 404.html router');
+
+    // The way back stays whole: a host that does not read the rule file (GitHub Pages) answers
+    // top-level pages from their stubs and deep links from the 404.html router, as before.
+    plainServer = await site.pagesServer(siteDir, { rewrites: false });
+    const plainOrigin = 'http://127.0.0.1:' + plainServer.address().port;
+    const plainDeep = await site.fetchStatus(plainOrigin, '/calendar/' + SLUG + '/' + CARD);
+    assert.equal(plainDeep.status, 404, 'without the rule file, deep links are answered with status 404');
+    assert.equal(plainDeep.sha256, routerPage.sha256, 'without the rule file, deep links are answered by 404.html');
+    for (const n of names) {
+      const stub = await site.fetchStatus(plainOrigin, '/' + n);
+      assert.deepEqual(stub, await site.fetchStatus(siteOrigin, '/' + n + '.html'), 'without the rule file, /' + n + ' is answered by its stub');
+    }
+    ok('without the rule file, the stubs and the 404.html router still answer (' + names.length + ' stubs)');
 
     // 2. Every runtime file answers 200 with the same bytes.
     const assets = assetAddresses(built.files);
@@ -148,6 +176,7 @@ async function main() {
       const before = await site.fetchStatus(repoOrigin, a);
       const after = await site.fetchStatus(siteOrigin, a);
       assert.equal(after.status, 200, 'published file does not load: ' + a);
+      assert.equal(site.resolvePagesPath(siteDir, a).file, path.join(siteDir, a), 'a rule in _redirects takes the address of a published file: ' + a);
       if (site.STAMPED_PAGES.includes(a.replace(/^\//, ''))) continue;   // checked above, beyond its version stamps
       assert.deepEqual(after, before, 'published file changed: ' + a);
     }
@@ -217,6 +246,7 @@ async function main() {
   } finally {
     if (repoServer) repoServer.close();
     if (siteServer) siteServer.close();
+    if (plainServer) plainServer.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   console.log('pages-site-allowlist: ' + passed + ' groups passed');
