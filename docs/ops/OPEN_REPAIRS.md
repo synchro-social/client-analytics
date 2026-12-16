@@ -38070,3 +38070,19 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Dated plans, audits and journals that name the deleted files were not rewritten.
 
 **Caught by the new wiring, same day.** The time off page walk moved its pointer onto Kasper's old title block (`.kasper-head`) to close a tooltip. A change merged the same evening hides that block for good, so the walk timed out on this PR's second run (`locator.hover: element is not visible`, both tries). It moves onto the section tabs (`.kasper-subtabs`) now, the same replacement that change made in its own tests. The walk had not run anywhere since 14 Dec, so nothing had noticed.
+
+## 810. [2026-12-16 UTC, BUILT, PR OPEN (thread "Review the robot clean-up")] One morning health read for the supervisor, in place of paging
+
+(Numbered 810 because an open pull request already uses 808 and 809.)
+
+**Why.** The review of the robot clean-up (entry 803) found that the watchdog's pages were not acted on, and the owner approved replacing them with one daily line the supervisor reads. Until now that line did not exist, so once the watchdog goes nothing would read the hourly card and work item compare or the n8n usage warning.
+
+**What changed.**
+1. `scripts/morning-health.sql`: one read-only `select`. It returns one sentence (`line`), a yes or no (`ok`) and the numbers behind it (`detail`). It reads the last beat of the hourly status compare, notifications from the last 24 hours that are neither sent nor skipped, timer runs that failed in the last 24 hours, timers that are switched off, timer calls to Edge Functions that answered 400 or more (pg_net keeps about six hours), and the n8n usage robot's last state.
+2. `docs/ops/MORNING_HEALTH.md`: the whole morning procedure on one page: that line, what each sentence means and what to do, plus the reads that are not in the database (the night run, the morning walk, the three backups).
+3. `test/morning-health-sql.js` keeps the file one statement with no word that writes.
+4. `docs/ops/HOW_WE_SHIP.md` points its "morning check" at the page.
+
+**Measured on the live database when written (16 Dec 02:40 UTC).** The line read: 1 card disagrees with its work item; no stuck notifications today; no timer failed; 3 timer calls got an error answer; n8n usage not checked yet. The three error answers were the old hourly call to the suspended GitHub account, last at 22:27 UTC on 15 Dec, before its timer was replaced. The usage robot had not run yet since its timer was created (it runs at 13:17 UTC).
+
+**Not done here.** Removing the watchdog itself (its timer, its Edge Function and their tests) is the next change; the timer removal is a live step.
