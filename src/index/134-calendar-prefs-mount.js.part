@@ -69,13 +69,28 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
     }
-    /* Per-client strip scroll, persisted across browser refreshes. */
+    /* The strip can disappear (or another client can open) during a scroll.
+       Keep the last measurements available to an immediate remount and only
+       debounce the storage writes. A reload must not lose the last swipe. */
+    const _calPendingScroll = new Map();
+    let _calScrollTimer = 0;
+    function _calFlushScroll() {
+        clearTimeout(_calScrollTimer);
+        _calScrollTimer = 0;
+        _calPendingScroll.forEach((x, slug) => {
+            try { localStorage.setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+        });
+        _calPendingScroll.clear();
+    }
     function _calSaveScroll(slug, x) {
         if (!slug) return;
-        try { localStorage.setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+        _calPendingScroll.set(slug, x);
+        clearTimeout(_calScrollTimer);
+        _calScrollTimer = setTimeout(_calFlushScroll, 200);
     }
     function _calGetSavedScroll(slug) {
         if (!slug) return null;
+        if (_calPendingScroll.has(slug)) return _calPendingScroll.get(slug);
         try {
             const v = localStorage.getItem('syncview_cal_scroll_' + slug);
             if (v == null) return null;
@@ -724,6 +739,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') _calFlushAllPending();
     });
+    window.addEventListener('pagehide', _calFlushScroll);
     window.addEventListener('pagehide', _calSuspendOnPagehide);
     window.addEventListener('pageshow', _calResumeOnPageshow);
     document.addEventListener('visibilitychange', _calRefreshOnReturn);

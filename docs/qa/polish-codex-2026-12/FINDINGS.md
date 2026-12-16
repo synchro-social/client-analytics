@@ -5,3 +5,6 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Page | What I tried | What happened | Expected | Impact | Status |
 | --- | --- | --- | --- | --- | --- |
 | All pages | Leave a clean tab hidden on the current build. Start without a version header and let the host send one on the next check. | The tab reloaded even though the app had not changed. | Compare version tags, dates and build names with their own kind. | High, unexpected reload | Fixed. Chromium switches between all three sources and still detects a real update. |
+| Calendar | Scroll several screens and immediately switch to Month and back, or pick another client. | The previous saved position won. A delayed write read from the discarded Sheet. | Remember the last position for that client even on a quick switch. | Medium | Fixed. Covered by the Sheet navigation walk. |
+| Calendar | Change card sizes repeatedly halfway along the Sheet. | The middle of the window moved several cards, especially on zoom in. | Keep the same card in view and stay at the start if already there. | Medium | Fixed. Covered by the Sheet navigation walk. |
+| Calendar | Open a status with Enter, use arrows and then Tab. | The arrows left focus on the opener and Tab went behind the open menu. | Navigate available choices and return to the card. | Medium | Reproduced |

@@ -3250,11 +3250,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         if (strip.dataset.scrollWired !== '1') {
             strip.dataset.scrollWired = '1';
-            let saveTimer = null;
+            const owner = calClientSlug(calState.client);
             strip.addEventListener('scroll', () => {
-                if (saveTimer) clearTimeout(saveTimer);
-                saveTimer = setTimeout(() => { _calSaveScroll(calClientSlug(calState.client), strip.scrollLeft); }, 200);
-            });
+                if (strip.isConnected && strip.clientWidth) _calSaveScroll(owner, strip.scrollLeft);
+            }, { passive: true });
         }
         if (strip.dataset.dropWired === '1') return;
         strip.dataset.dropWired = '1';

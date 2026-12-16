@@ -1196,9 +1196,18 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const levels = _calZoomLevels();
         let i = levels.indexOf(_calZoomShown());
         i = Math.max(0, Math.min(levels.length - 1, i + delta));
+        if (levels[i] === _calZoomShown()) return;
+        // Measure the middle in card widths, including the gap (it changes
+        // at the smallest size). The leading edge stays put at the start.
+        const strip = document.getElementById('calStrip');
+        const first = strip && strip.scrollLeft > 0 && strip.querySelector('.cal-card');
+        const mid = first && strip.getBoundingClientRect().left + strip.clientWidth / 2;
+        const step = () => first.offsetWidth + (parseFloat(getComputedStyle(strip).columnGap) || 0);
+        const center = first && (mid - first.getBoundingClientRect().left) / step();
         calState.zoom = levels[i];
         _calSavePrefs();
         _calApplyZoom();
+        if (first && Number.isFinite(center)) strip.scrollLeft += first.getBoundingClientRect().left + center * step() - mid;
     }
 
     function _calToggleKebab(e) {
