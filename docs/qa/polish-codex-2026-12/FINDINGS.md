@@ -10,3 +10,11 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Open a status with Enter, use arrows and then Tab. | The arrows left focus on the opener and Tab went behind the open menu. | Navigate available choices and return to the card. | Medium | Fixed. Covered by the Sheet navigation walk. |
 | Calendar | Open a status from a card partly off the right edge. | The list extended 75 px past a 1280 px window. | Fit the final width of the menu. | Medium | Fixed |
 | Calendar | Scroll down the status list on a short desktop window. | The list closed on its own scroll. | Scroll to the last choice without closing. | High, choices unreachable | Fixed |
+
+## Where to repeat the checks
+
+Run `npm run build:index` first. The browser walks use Playwright and local test data.
+
+`node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, keyboard use and scrolling in status menus, including short windows.
+
+`node qa/calendar-scroll-perf/actions.js` times real keyboard and pointer input, status replies and history navigation on a fictional 164-card Sheet. It reports medians for five runs at normal and four times slower processor speed. The network is mocked by `qa/calendar-scroll-perf/measure.js`.
