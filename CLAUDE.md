@@ -1,5 +1,7 @@
 # SyncView — session context
 
+**How a change ships (checks, who merges, previews, undo) is one page: `docs/ops/HOW_WE_SHIP.md`.**
+
 **Every session: read `docs/STATE_OF_THINGS.md` first.** It is the live-verified list of what is open, dormant and done, outranks older plans, and opens with the owner's priority order.
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
