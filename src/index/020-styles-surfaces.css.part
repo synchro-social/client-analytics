@@ -2528,20 +2528,48 @@
            so a second caption never makes the card taller. */
         .cal-capblock { display: flex; flex-direction: column; }
         .cal-capblock .cal-cap-wrap.captab-off { display: none; }
-        .cal-cap-tabs { display: flex; align-items: center; gap: 2px; padding: 0 4px; }
-        .cal-cap-tab { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 5px;
-            border: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--text-muted);
-            font-family: inherit; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em; cursor: pointer;
+        .cal-cap-tabs { display: flex; align-items: center; gap: 2px; padding: 0 2px; }
+        .cal-cap-tab { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px;
+            border: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--text-secondary);
+            font-family: inherit; font-size: 0.69rem; font-weight: 700; cursor: pointer;
             transition: background 0.1s, color 0.1s; }
         .cal-cap-tab:hover { color: var(--text-primary); }
         .cal-cap-tab.is-active { background: var(--field-bg); color: var(--text-primary); }
         .cal-capblock:focus-within .cal-cap-tab.is-active { background: var(--field-bg-focus); }
         .cal-cap-tab-chev { display: inline-flex; }
-        .cal-cap-tab-chev svg { width: 8px; height: 8px; opacity: 0.6; }
-        .cal-cap-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
-            margin-right: -4px; border-radius: 4px; opacity: 0.5; transition: opacity 0.1s, background 0.1s; }
-        .cal-cap-tab-x:hover { opacity: 1; background: var(--sv-bg-rgba-0-0-0-0_08); }
-        .cal-cap-tab-x svg { width: 7px; height: 7px; }
+        .cal-cap-tab-chev svg { width: 8px; height: 8px; }
+        .cal-cap-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+            padding: 0; border: 0; border-radius: 7px; color: var(--text-secondary); background: transparent; cursor: pointer; }
+        .cal-cap-tab-x:hover { background: var(--field-bg); color: var(--text-primary); }
+        .cal-cap-tab-x svg { width: 10px; height: 10px; }
+        /* Both tabs share the space of one resting caption. Include the
+           padding for the usual toolbar even on the tab without buttons. */
+        #calView .cal-cap-tabs ~ .cal-cap-wrap { --cal-caption-tabs: 24px; }
+        #calView .cal-cap-tabs:has(.cal-cap-tab-x) ~ .cal-cap-wrap { --cal-caption-pad: 46px; }
+        @media (pointer: coarse) {
+            #calView .cal-cap-tabs:has(.cal-cap-tab-x) ~ .cal-cap-wrap { --cal-caption-pad: 66px; }
+        }
+        @media (max-width: 767px) {
+            html.boot-client #calView .cal-cap-tabs ~ .cal-cap-wrap { --cal-caption-tabs: 44px; }
+        }
+        html.sv-staff-phone #calView .cal-cap-tabs ~ .cal-cap-wrap { --cal-caption-tabs: 44px; --cal-caption-pad: 18px; }
+        /* The phone places tools above the box and Generate below it.
+           Reuse the empty rows when the second tab has no actions. */
+        html.sv-staff-phone #calView .cal-cap-tabs ~ .cal-cap-wrap:not(:has(.cal-cap-tools)) { --cal-caption-credit: 58px; }
+        html.sv-staff-phone #calView .cal-cap-tabs ~ .cal-cap-wrap[data-capwrap="alt"] { --cal-caption-spare: 52px; }
+        /* Compact cards have 67px for the caption, actions included. */
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-cap-wrap {
+            --cal-caption-pad: 14px;
+        }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-cap-wrap:has(.cal-cap-tools) .cal-fld-cap {
+            padding-top: 23px; padding-bottom: 0; padding-right: 31px;
+        }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-tools { top: 2px; }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-redo-open { width: 22px; height: 20px; }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-redo-open svg { width: 12px; height: 12px; }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-fade { height: 6px; }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-toggle { bottom: 1px; right: 3px; }
+        html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="xs"] .cal-cap-wrap:has(.cal-cap-gen) .cal-fld-cap:not(:focus)::placeholder { color: transparent; }
         /* Platform picker — same portal menu chrome as the status dropdowns
            (cal-fld-status-menu), but rows carry the platform icon dot instead
            of the coloured status fill. */

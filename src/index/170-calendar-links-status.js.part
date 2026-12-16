@@ -1013,7 +1013,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     }
     /* Caption field — collapsed (≈5 lines) by default, expands on focus or
        via the toggle, collapses again on blur unless the user pinned it. */
-    function _calCapCollapsedH(ta) {
+    function _calCapCollapsedH(ta, full) {
         const cs = getComputedStyle(ta);
         const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.5);
         const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
@@ -1021,7 +1021,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // The Sheet-fit switch's smallest card shows fewer collapsed lines (020 sets --cal-cap-rows); the caption
         // still opens in full on focus or Show more.
         const rows = parseInt(cs.getPropertyValue('--cal-cap-rows'), 10) || ta.rows || 3;
-        return Math.round(lh * rows + pad);
+        const tabs = parseFloat(cs.getPropertyValue('--cal-caption-tabs')) || 0;
+        const reserve = parseFloat(cs.getPropertyValue('--cal-caption-pad')) || pad;
+        let height = Math.round(lh * rows + reserve) - tabs;
+        if (tabs) {
+            height += parseFloat(cs.getPropertyValue('--cal-caption-credit')) || 0;
+            // Show more uses the bottom row on a phone. If the alternate
+            // text fits without that button, give it the unused row.
+            const spare = parseFloat(cs.getPropertyValue('--cal-caption-spare')) || 0;
+            if (full <= height + spare + 1) height += spare;
+        }
+        return height;
     }
     function _calCapOpenMaxH(ta) {
         if (!ta || !ta.closest('.cal-organizer-strip')) return 0;
@@ -1045,9 +1055,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Only an open caption can scroll inside itself, so only an open one is asked for its place (asking forces
         // the browser to lay the page out again, which adds up across a full Sheet).
         const keepTop = (focused || expanded) ? ta.scrollTop : 0;
-        if (!measured) ta.style.height = 'auto';
+        // The default five rows can be taller than the resting box. Let the
+        // text itself determine whether there is anything more to read.
+        if (!measured) ta.style.height = ta.classList.contains('cal-fld-cap') ? '0px' : 'auto';
         const full = measured ? measured.full : ta.scrollHeight + 2;
-        const collapsedH = measured ? measured.collapsedH : _calCapCollapsedH(ta);
+        const collapsedH = measured ? measured.collapsedH : _calCapCollapsedH(ta, full);
         if (typeof _calStaffPhoneActive === 'function' && _calStaffPhoneActive()) {
             ta._phoneCaptionMeasure = { full, collapsedH, value: ta.value,
                 width: measured ? measured.width : ta.clientWidth, viewportWidth: innerWidth, fonts: document.fonts?.status };
@@ -1262,8 +1274,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             t._capLastW = null;
             return false;
         });
-        boxes.forEach(t => { t.style.height = 'auto'; });
-        const sizes = boxes.map(t => ({ full: t.scrollHeight + 2, collapsedH: _calCapCollapsedH(t), width: t.clientWidth }));
+        boxes.forEach(t => { t.style.height = t.classList.contains('cal-fld-cap') ? '0px' : 'auto'; });
+        const sizes = boxes.map(t => {
+            const full = t.scrollHeight + 2;
+            return { full, collapsedH: _calCapCollapsedH(t, full), width: t.clientWidth };
+        });
         boxes.forEach((t, i) => {
             // The width is now known, so the resize watcher's first report for this box has nothing to redo.
             if (noteWidth && t.classList.contains('cal-fld-cap')) t._capLastW = Math.round(sizes[i].width);

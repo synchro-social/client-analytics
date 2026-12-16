@@ -277,7 +277,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - While it runs, the pill shows progress and an x to stop it.
   - **Regenerate with a note** (circular arrow, shown once a caption exists) opens "Redo with a note".
   - **Caption history** (clock icon, once the caption has changed): every version, what changed (removed words red, added words green), and **Put this version back**. Restoring saves it as a new version, so nothing is overwritten.
-  - **Add alternate caption** adds a second tab for another platform. Select the active platform again to change it. The text and label stay together after an interrupted edit and when you choose between two versions. The client approves both captions together.
+  - **Add alternate caption** adds a second tab for another platform. Use Left and Right to switch captions, or select the active platform again to change it. Tab reaches the separate Remove button. The text and label stay together after an interrupted edit and when you choose between two versions. The client approves both captions together.
   - The client's prompt and call-to-action choices are set in ⋮ More → **Caption prompt** (with **Reset to default**).
   - **Switches:** `caption_generate_ef_clients` (all clients). Caption history has no switch: permanent for every signed-in staff member since 2026-10-29, no switch.
 - **Call to action** field.

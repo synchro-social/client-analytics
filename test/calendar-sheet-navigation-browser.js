@@ -256,12 +256,25 @@ async function checkAltCaption(page, row, writes) {
   const card = page.locator('#calStrip .cal-card').nth(2);
   const settled = () => page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
   const tab = card.locator('[data-captab="alt"]');
+  const main = card.locator('[data-captab="main"]');
+  const remove = card.locator('.cal-cap-tab-x');
+  const height = () => card.locator('.cal-capblock').evaluate(e => e.offsetHeight);
+  const resting = await height();
   const box = card.locator('[data-fld="caption_alt"]');
   const count = writes.length;
   await card.locator('.cal-altcap-add').click();
   const platform = name => page.locator('.cal-cap-tab-menu-item').filter({ hasText: name }).click();
   await platform('YouTube');
   assert(await box.evaluate(el => document.activeElement === el));
+  await tab.press('ArrowLeft');
+  assert(await main.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'));
+  assert.equal(await height(), resting, 'the new tabs use the existing caption space');
+  await main.press('ArrowRight');
+  assert(await tab.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'));
+  assert.equal(await height(), resting);
+  await page.keyboard.press('Tab');
+  assert(await remove.evaluate(el => el === document.activeElement && el.tagName === 'BUTTON'));
+  assert.equal(await remove.getAttribute('aria-label'), 'Remove the YouTube caption');
   await box.fill('Second caption\n\nA second paragraph');
   await box.blur();
   await settled();
@@ -299,6 +312,40 @@ async function checkAltCaption(page, row, writes) {
   assert.equal(row.caption_alt_platform, '');
   assert.equal(await tab.count(), 0);
   assert.equal(writes.length, count + 4);
+  // A new empty tab is local even when an older card is still mounted.
+  for (const name of ['Instagram', 'LinkedIn']) {
+    await card.locator('.cal-altcap-add').click();
+    await platform(name);
+    await remove.press('Enter');
+    await settled();
+    assert.equal(await tab.count(), 0, 'the empty tab closes in place');
+    assert.equal(writes.length, count + 4, 'no write for an empty tab');
+  }
+  const smaller = page.locator('#calZoomOut');
+  let zooms = 0;
+  while (zooms < 4 && await smaller.isEnabled()) {
+    await smaller.click();
+    zooms++;
+  }
+  await page.waitForSelector('#calView[data-zoom="xs"]');
+  const compact = card.locator('[data-fld="caption"]');
+  await compact.scrollIntoViewIfNeeded();
+  await page.waitForFunction(id => {
+    const field = document.querySelector('textarea[data-fld="caption"][data-pid="' + id + '"]');
+    return field.offsetHeight === _calCapCollapsedH(field);
+  }, row.id);
+  const smallHeight = await height();
+  assert(await compact.evaluate(el => {
+    const tools = el.closest('.cal-cap-wrap').querySelector('.cal-cap-tools');
+    return tools.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop);
+  }), 'on the smallest cards, the first line starts below the tools');
+  await card.locator('.cal-altcap-add').click();
+  await platform('Pinterest');
+  await box.blur();
+  assert.equal(await height(), smallHeight);
+  assert(await card.locator('[data-capwrap="alt"] .cal-cap-toggle').isHidden(), 'no Show more on an empty compact box');
+  await remove.click();
+  for (let i = 0; i < zooms; i++) await page.locator('#calZoomIn').click();
 }
 
 async function checkCardFields(browser, origin) {
