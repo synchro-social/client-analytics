@@ -67,21 +67,14 @@ name: Calendar unit tests
 on:
   push:
     branches: [main]
-    # A push to main that changes only docs or records runs nothing (Overseer, 16 Dec 2026:
-    # 26 main runs in one day, most for docs). Anything a suite can read still runs.
+    # A push to main that changes only docs or notes runs nothing (Overseer, 16 Dec 2026:
+    # 26 main runs in one day, most for docs). Everything else still runs (later lines
+    # override earlier ones; the design suites under docs/syncview-design stay in).
     paths:
-      - 'src/**'
-      - 'js/**'
-      - 'index.html'
-      - 'supabase/**'
-      - 'test/**'
-      - 'qa/**'
-      - 'scripts/**'
+      - '**'
+      - '!docs/**'
       - 'docs/syncview-design/**'
-      - 'workers/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/**'
+      - '!**/*.md'
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:

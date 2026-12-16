@@ -13,6 +13,9 @@
 do $$
 declare j text;
 begin
+  if not exists (select 1 from vault.decrypted_secrets where name = 'github_backup_dispatch_token') then
+    raise exception 'Add the GitHub key to the vault as github_backup_dispatch_token first';
+  end if;
   foreach j in array array['gh-start-night-run', 'gh-start-gitlab-copy', 'gh-start-dawn-check'] loop
     if exists (select 1 from cron.job where jobname = j) then perform cron.unschedule(j); end if;
   end loop;
