@@ -108,7 +108,8 @@ async function openProd(S, page) {
     const val = await B.evaluate(() => document.getElementById('calCommentComposer').value);
     const n = await noteText(B, '#calCommentsOverlay');
     check(val === 'A note I did not send' && !!n, 'N1: a NEW tab restores the unsent note with the Restored line (' + val + ' / ' + n + ')');
-    await B.click('.cal-cm-send'); await sleep(3500);
+    // Since 2026-12-16 (#64) the staff main button is Request change; a plain note is "Comment" in the arrow menu.
+    await B.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click()); await sleep(3500);
     check(S.comments.some(c => c.body === 'A note I did not send'), 'N1: sending works');
     check((await draftKeys(B)).length === 0, 'N1: the acknowledged note leaves no draft');
     await leave(B);
@@ -120,7 +121,7 @@ async function openProd(S, page) {
     const S = await createEnv(); const A = await S.newPage(); await openNotes(S, A);
     await A.fill('#calCommentComposer', 'On its way when the tab closed');
     S.behave['gw:comment'] = { delay: 15000 };
-    await A.click('.cal-cm-send');
+    await A.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
     for (let i = 0; i < 40 && !S.log.some(l => l.key === 'gw:comment'); i++) await sleep(100);
     await leave(A); delete S.behave['gw:comment'];
     check(S.comments.filter(c => c.body === 'On its way when the tab closed').length === 1, 'N2: the server did receive the note once');
@@ -136,7 +137,7 @@ async function openProd(S, page) {
     const S = await createEnv(); const A = await S.newPage(); await openNotes(S, A);
     await A.fill('#calCommentComposer', 'Unknown whether it arrived');
     S.behave['gw:comment'] = { delay: 15000, commit: false };
-    await A.click('.cal-cm-send');
+    await A.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
     for (let i = 0; i < 40 && !S.log.some(l => l.key === 'gw:comment'); i++) await sleep(100);
     await leave(A); delete S.behave['gw:comment'];
     const B = await S.newPage(); await openNotes(S, B);
@@ -245,7 +246,7 @@ async function openProd(S, page) {
       await A.fill(CAP, 'Typed while storage is blocked'); await A.evaluate(() => document.querySelector('.cal-card[data-pid="p_t1"] textarea.cal-fld-cap').blur()); await sleep(3000);
       check(S.card('p_t1').caption === 'Typed while storage is blocked', 'S1: a caption still saves');
       await A.click(CARD + ' .cal-comments-btn'); await A.waitForSelector('#calCommentComposer', { timeout: 8000 });
-      await A.fill('#calCommentComposer', 'Note with storage blocked'); await A.click('.cal-cm-send'); await sleep(3000);
+      await A.fill('#calCommentComposer', 'Note with storage blocked'); await A.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click()); await sleep(3000);
       check(S.comments.some(c => c.body === 'Note with storage blocked'), 'S1: a note still sends');
     }
     const P = await S.newPage();
