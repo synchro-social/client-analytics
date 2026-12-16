@@ -99,6 +99,9 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(o.first_invoice_paid && !o.contract_signed && o.person_id === 'a', 'onboarding check: contract and payment come from the first (email) person only, never a phone match');
   ok(ov([{ id: 'a' }, { id: 'b', onboarding_sent_at: '2026-12-01T00:00:00Z' }]).onboarding_sent === true, 'onboarding check: onboarding sent to ANY matched person holds the email back');
   ok(ov([{ id: 'a' }], ['a']).is_ai_client === true && ov([{ id: 'a' }], ['b']).is_ai_client === false, 'onboarding check: an AI intro booking marks the person an AI client');
+  o = c.onboardingVerdict({ people: [{ id: 'p', contract_signed_at: 'x', first_paid_at: 'x' }], aiIds: [], factsTrusted: false });
+  ok(o.found && !o.contract_signed && !o.first_invoice_paid, 'onboarding check: when the email found nobody, a phone match cannot say signed or paid');
+  ok(/factsTrusted = !emailNorm \|\| !!found\.owners\.email_norm/.test(read('supabase/functions/crm-leads/index.ts')), 'onboarding check: contract and payment are trusted only from the email person (or when no email was given)');
   const ocSrc = read('supabase/functions/crm-leads/index.ts').split('async function onboardingCheck')[1].split('\nasync function ')[0];
   ok(/found\.owners\.email_norm \|\| found\.owners\.phone_norm/.test(ocSrc), 'onboarding check: the email decides who it is, the phone only when the email finds nobody');
 

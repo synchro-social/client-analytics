@@ -653,8 +653,9 @@ export function bookingVerdict({ email, phone, people, bookedIds }) {
    decide on the onboarding email (HubSpot exit step 4). Booleans, read from the
    person the email (else the phone) points at. onboarding_sent is true if ANY
    matched person has it, so a shared phone can only hold an email back, never
-   send one twice. is_ai_client: a booking on the AI intro calendar. */
-export function onboardingVerdict({ people, aiIds }) {
+   send one twice. factsTrusted false (an email was given but only the phone
+   matched): contract and payment read as false, so a phone match can't send. is_ai_client: a booking on the AI intro calendar. */
+export function onboardingVerdict({ people, aiIds, factsTrusted = true }) {
   const list = (Array.isArray(people) ? people : []).filter(Boolean);
   if (!list.length) return { found: false, contract_signed: false, first_invoice_paid: false, onboarding_sent: false, is_ai_client: false };
   const main = list[0];
@@ -662,8 +663,8 @@ export function onboardingVerdict({ people, aiIds }) {
   return {
     found: true,
     person_id: main.id,
-    contract_signed: !!main.contract_signed_at,
-    first_invoice_paid: !!main.first_paid_at,
+    contract_signed: factsTrusted && !!main.contract_signed_at,
+    first_invoice_paid: factsTrusted && !!main.first_paid_at,
     onboarding_sent: list.some((p) => !!p.onboarding_sent_at),
     is_ai_client: ai.has(main.id),
   };

@@ -282,7 +282,8 @@ async function onboardingCheck(db: SupabaseClient, body: Record<string, unknown>
   const rows = idList.length ? (must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", idList)) || []) as any[] : [];
   rows.sort((a, b) => (a.id === first ? -1 : b.id === first ? 1 : 0));
   const ai = idList.length ? (must(await db.from("crm_events").select("person_id").in("person_id", idList).eq("kind", "booked").eq("detail->>calendar", "ai-intro-call")) || []) as any[] : [];
-  const verdict = onboardingVerdict({ people: rows, aiIds: ai.map((e) => e.person_id) });
+  const factsTrusted = !emailNorm || !!found.owners.email_norm;
+  const verdict = onboardingVerdict({ people: rows, aiIds: ai.map((e) => e.person_id), factsTrusted });
   return json(Object.assign({ ok: true }, verdict));
 }
 
@@ -742,7 +743,7 @@ Deno.serve(async (req: Request) => {
     try {
       if (action === "ingest") return await ingest(db, body);
       if (action === "booking_check") return await bookingCheck(db, body);
-    if (action === "onboarding_check") return await onboardingCheck(db, body);
+      if (action === "onboarding_check") return await onboardingCheck(db, body);
       return action === "due" ? await due(db, body) : await logSend(db, body);
     } catch (e) {
       return json({ ok: false, error: errCode(e) }, 500);
