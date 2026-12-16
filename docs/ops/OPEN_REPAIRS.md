@@ -38068,3 +38068,5 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **The time off lifecycle's published evidence is stale.** `node qa/pto-lifecycle/run.js --validate-public-evidence` fails on unchanged main ("public evidence is stale for the current source tree"), so only the walk itself is wired, not the evidence check.
 - **Leftover Section 4 tooling with no runner:** `scripts/f27-edge-source-rollback*.js` (the capture and restore the deleted lane used) and the empty `F27_LANE` paths in the plan. Inert; kept for a separate sweep with the scripts listed in entry 805.
 - Dated plans, audits and journals that name the deleted files were not rewritten.
+
+**Caught by the new wiring, same day.** The time off page walk moved its pointer onto Kasper's old title block (`.kasper-head`) to close a tooltip. A change merged the same evening hides that block for good, so the walk timed out on this PR's second run (`locator.hover: element is not visible`, both tries). It moves onto the section tabs (`.kasper-subtabs`) now, the same replacement that change made in its own tests. The walk had not run anywhere since 14 Dec, so nothing had noticed.
