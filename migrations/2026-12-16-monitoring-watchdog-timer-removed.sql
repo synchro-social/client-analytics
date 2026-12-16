@@ -1,4 +1,4 @@
--- STATE: BUILT, NOT APPLIED (OPEN_REPAIRS 811).
+-- STATE: APPLIED 2026-12-16 02:41 UTC by the SyncView supervisor thread, on the owner's approval of the robot clean-up plan (OPEN_REPAIRS 811).
 -- ef-auto-deploy-applied-when: select count(*) = 0 from cron.job where jobname = 'monitoring-watchdog-tick'
 --
 -- Removes the 15-minute timer of the watchdog (monitoring-watchdog-tick, started by

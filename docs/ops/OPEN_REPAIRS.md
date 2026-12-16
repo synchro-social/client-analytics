@@ -38093,7 +38093,7 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 **What changed.**
 1. Deleted: the Edge Function `monitoring-watchdog-tick`, its two shared modules (`monitoring-watchdog-core.mjs`, `monitoring-watchdog-tick.mjs`), the by-hand script `scripts/monitoring-watchdog.js`, and five tests that only held the lane registry in place (`monitoring-watchdog.js`, `monitoring-watchdog-tick.js`, `monitoring-confirmed-failure.js`, `monitoring-lane-coverage.js`, `monitoring-lane-failing.js`).
-2. `migrations/2026-12-16-monitoring-watchdog-timer-removed.sql` removes the timer. It is a live step and carries its own "applied when" line.
+2. `migrations/2026-12-16-monitoring-watchdog-timer-removed.sql` removes the timer. Applied on the live database on 2026-12-16 at 02:41 UTC, after entry 810 merged; read back: no timer of that name, 25 timers left, all active. The file carries its own "applied when" line.
 3. The function left the by-hand deploy list (`deploy-single-function.yml`), the deploy manifest (86 functions) and the type-check baseline.
 4. Five tests that asserted a lane was registered now assert what is still true: `test/robots-on-supabase.js` checks that the hourly compare still writes its beat and that `scripts/morning-health.sql` reads it with the three-hour rule; `native-intake-completion-health.js`, `outbox-debt-census.js`, `workload-source-freshness.js` and `monitoring-alert-relay.js` drop the registry assertions only.
 5. Docs: REPO_MAP, ATLAS, `EF_AUTO_DEPLOY.md`, `MORNING_HEALTH.md`, and a dated note at the top of `MONITORING.md`, which is now mostly history.
