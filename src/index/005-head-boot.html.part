@@ -556,9 +556,9 @@
                 } catch (e) {}
             }
             if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {
-                // Kasper's Review Session (Sidney, 16 Dec 2026: "it stays like this for a couple of seconds"). A saved list
-                // older than three minutes is not drawn (321 KASPER_FAST_FRESH_MS), so the calm first frame stays up until
-                // the queue's read of every live card answers. That read used to start only after every script had run,
+                // Kasper's Review Session (Sidney, 16 Dec 2026: "it stays like this for a couple of seconds"). With no saved
+                // list in this browser (or one over a day old), the calm first frame stays up until the queue's read of
+                // every live card answers. That read used to start only after every script had run,
                 // the staff check had answered AND the client list had arrived (about 2.5 s into the load, measured in
                 // Sidney's Chrome), and its two pages of about 1,000 cards followed one another (another 2.5 s): 6 to 8 s
                 // of empty frame. Start both pages NOW, each the moment the one before answers, behind the same early

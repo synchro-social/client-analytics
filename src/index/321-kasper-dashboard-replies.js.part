@@ -42,7 +42,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { _caRender, _kasperEnsureAllTabCounts, _kasperRenderReplies } from './323-kasper-dashboard-tail.js';
 import { _kasperLoadReview, _kasperRenderEditors, _kasperRenderReview } from './330-kasper-review-history.js';
-import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics } from './188-review-stage-switch.js';
     /* The Samples subtab was folded into Review (samples are listed in the
        Review queue) and then removed. Links that still name it, including
        urgent pings already sent, open Review instead of failing. */
@@ -75,10 +75,10 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
     const KASPER_HISTORY_CAP = 200;
     const KASPER_SUBTAB_KEY = 'syncview_kasper_subtab_v1';
     const KASPER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;   // sanity bound; staleness is fine, ancient data is not
-    // Fast boot (kasper_fast_boot): a saved list older than this is not drawn as if it were current. Showing yesterday's 15
-    // cards for the seconds the fresh read takes, then dropping to the real 2, read as wrong numbers (owner, 2026-10-20);
-    // the loader holds instead. A list this fresh is still drawn at once.
-    const KASPER_FAST_FRESH_MS = 3 * 60 * 1000;
+    // A saved list from the last day is drawn at once and the fresh read updates it in place (Sidney, 16 Dec 2026). From
+    // 20 Oct to 16 Dec a list older than three minutes was held back instead, so Kasper's tab sat on its empty first
+    // frame for 6 to 9 s after every break (measured in Sidney's Chrome): the wait read as broken, more than a count
+    // changing once read as wrong.
     // "Last week's editor labour" never changes once a week has passed, so
     // cache the workflow response in localStorage. The cache survives across
     // page reloads (until the user clicks Refresh or the calendar crosses
@@ -657,7 +657,6 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
             const parsed = JSON.parse(raw);
             if (!parsed || typeof parsed !== 'object') return;
             let stale = !parsed.savedAt || Date.now() - parsed.savedAt > KASPER_CACHE_MAX_AGE_MS;
-            if (!stale && Date.now() - parsed.savedAt > KASPER_FAST_FRESH_MS && svRsKasperFast()) stale = true;
             // Display state expires after 24h, but a native-acknowledged source
             // repair is durable debt. Hydrate only those repair subsets from an
             // aged cache so a fresh queue load cannot erase them.
