@@ -57,7 +57,7 @@ expectSkip(['docs/ops/OPEN_REPAIRS.md'], ['deep', 'browser', 'phone'], 'a doc');
 expectRun(['src/index/210-production-state-writes.js.part'], ['browser', 'phone', 'deep'], 'careful page code');
 // Anything the rule does not know runs the browser suites (fail safe).
 for (const f of ['nav-icons/new.svg', 'calendar.html', 'some-new-dir/file.js', 'docs/syncview-design/tests/clients-admin-browser.js',
-  'docs/syncview-design/staff-phone-rules.css', 'supabase/functions/_shared/anything.ts', 'supabase/config.toml']) {
+  'docs/syncview-design/staff-phone-rules.css', 'supabase/config.toml']) {
   expectRun([f], ['browser'], 'unknown or browser-facing area');
 }
 // A suite the workflow starts, or a file one of them reads, runs the browser suites.
@@ -131,8 +131,23 @@ expectSkip(['docs/ops/REVIEW_NOTES.md'], ['browser', 'review'], 'a doc never run
 for (const f of c.closures().review) if (fs.existsSync(path.join(ROOT, f)) && /^(test|qa|docs\/syncview-design)\//.test(f)) expectRun([f], ['review'], 'a review suite reads it');
 
 // The classification never mixes up "safe area" and "page".
-for (const f of ['docs/ops/X.md', 'supabase/functions/x/index.ts', 'test/x.js', 'scripts/x.js', 'qa/x.js']) assert(c.isOutsideBrowser(f), f);
-for (const f of ['src/index/x.part', 'docs/syncview-design/x.html', 'supabase/functions/_shared/x.ts', 'index.html', 'nav-icons/x.svg']) assert(!c.isOutsideBrowser(f), f);
+for (const f of ['docs/ops/X.md', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/x.ts', 'test/x.js', 'scripts/x.js', 'qa/x.js']) assert(c.isOutsideBrowser(f), f);
+for (const f of ['src/index/x.part', 'docs/syncview-design/x.html', 'index.html', 'nav-icons/x.svg']) assert(!c.isOutsideBrowser(f), f);
 checks += 2;
+
+// Function-only changes skip the browser jobs (2026-12-16), unless a browser suite loads that code.
+// PR 50's file list: one function, its shared core and three Node tests. Careful stays (deep), calendar-ci-result still reports.
+expectSkip(['supabase/functions/_shared/crm-leads-core.mjs', 'supabase/functions/crm-leads/index.ts', 'test/crm-clients.js', 'test/crm-leads.js', 'test/crm-sequences.js'],
+  ['browser', 'phone', 'review'], 'a function-only change');
+expectRun(['supabase/functions/_shared/crm-leads-core.mjs'], ['deep'], 'a function change is still careful');
+// A shared file a browser suite reaches (directly or through a function it loads) still runs the browser jobs.
+const reached = c.sharedReach([...c.closures().browser].filter(f => /\.(js|mjs|cjs)$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')));
+const reachedShared = [...reached].filter(f => /^supabase\/functions\/_shared\//.test(f));
+for (const f of reachedShared) expectRun([f], ['browser'], 'a shared file a browser suite reaches');
+console.log('ci-changes: shared files reached by browser suites: ' + reachedShared.length);
+// A function a browser suite names still runs them (existing rule).
+const named = [...c.closures().browser].filter(f => /^supabase\/functions\/[^/_][^/]*\//.test(f));
+for (const f of named.slice(0, 5)) expectRun([f], ['browser'], 'a function a browser suite reads');
+checks += 1;
 
 console.log(`ci-changes: ${checks} checks passed`);
