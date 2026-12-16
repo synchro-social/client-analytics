@@ -4,4 +4,4 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 
 | Page | What I tried | What happened | Expected | Impact | Status |
 | --- | --- | --- | --- | --- | --- |
-| All pages | Leave a clean tab hidden on the current build. Start without a version header and let the host send one on the next check. | The tab reloaded even though the app had not changed. | Compare version tags, dates and build names with their own kind. | High, unexpected reload | Reproduced in Chromium on the original code |
+| All pages | Leave a clean tab hidden on the current build. Start without a version header and let the host send one on the next check. | The tab reloaded even though the app had not changed. | Compare version tags, dates and build names with their own kind. | High, unexpected reload | Fixed. Chromium switches between all three sources and still detects a real update. |
