@@ -3,7 +3,7 @@
  * Kasper's Review Session starts its read of every live card as soon as the staff check passes.
  *
  * Sidney, 16 Dec 2026: "when I load the Kasper thing, it stays like this for a couple of seconds". A saved list older
- * than three minutes is not drawn, so the calm first frame waited for the queue's read, which started about 2.5 s into
+ * than three minutes was not drawn then (since PR 61 only one older than a day), so the calm first frame waited for the queue's read, which started about 2.5 s into
  * the load and then read its two pages one after the other: 6 to 8 s of empty frame in his Chrome. The <head> boot
  * script now starts every page of that read behind the early key-verify, and the app takes each page once.
  *
