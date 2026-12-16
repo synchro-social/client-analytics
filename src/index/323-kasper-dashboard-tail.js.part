@@ -20,7 +20,7 @@ import {
 import { _calFmtCommentTime, _calLatestMsgAt, _calLatestMsgCreatedAt, _calMintCommentId, _calNoteAuthorName } from './190-calendar-approval-comments.js';
 import { _sxrKasperLoadQueue, _sxrKasperState } from './290-samples-writes-review.js';
 import { CA_RECENT_KEY, _kasperPersistPost, _kasperSamplesEnabled, _kasperState } from './305-core-kasper-shared.js';
-import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperLoadFilming, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
+import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _cbPurge, _cbSync, _cnRender } from './324-client-onboarding-panel.js';
 import { _svClientHue } from './095-shared-client.js';
@@ -46,7 +46,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             && !_sxrKasperState.loading && !_sxrKasperState.loaded) {
             _sxrKasperLoadQueue();
         }
-        if (!_kasperState.filmingLoading && !_kasperState.filmingData) _kasperLoadFilming(false);
+        // Filming Plans is switched off (16 Dec 2026), so its count is no longer read in the background.
         if (_ptoEnabled() && _syncviewStaffCan('pto-admin') && !_ptoAdminState.loading && !_ptoAdminState.overview) _ptoLoadAdmin(false);
         if (_syncviewStaffCan('onboarding')) {
             const loadOnboarding = tpl => {

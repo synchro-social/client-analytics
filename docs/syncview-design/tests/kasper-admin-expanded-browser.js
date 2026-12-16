@@ -366,6 +366,10 @@ add('onboarding-error','onboarding',null,async p => { await p.context().route('*
 add('standalone-credentials','client-credentials',null,p=>p.evaluate(()=>_svOpenStaffPage('client-credentials')));
 add('standalone-onboarding','onboarding',null,p=>p.evaluate(()=>_svOpenStaffPage('staff-onboarding')));
 
+// 16 Dec 2026 (Sidney): Editors and Filming Plans are switched off, Quiz Leads and Save problems are removed, so
+// Kasper's tab no longer opens them and their states are dropped here (their fixtures above stay as a record).
+for (let i = tests.length - 1; i >= 0; i--) if (['editors', 'filming', 'quiz-leads', 'save-problems'].includes(tests[i].tab)) tests.splice(i, 1);
+
 function serve() {
   const server = http.createServer((req,res) => {
     const u = new URL(req.url,'http://127.0.0.1');
@@ -705,7 +709,7 @@ async function runMain() {
                 expect(cards.every(card=>card.errorFirst),'Save problems: error and recovery message lead each record');
                 expect(cards.every(card=>card.labels.every(label=>label!=='none'&&label!=='normal')),'Save problems: every value has a visible field label');
               }
-              const dashboard = ['review','replies','filming'].includes(t.tab) && !t.label.startsWith('staff-');
+              const dashboard = ['review','replies'].includes(t.tab) && !t.label.startsWith('staff-');
               expect(await page.locator('.kasper-subtabs:visible').count() === (dashboard ? 1 : 0), t.label+': reviewer navigation belongs only to dashboard');
               if (dashboard) {
                 // Since 2026-12-15 Kasper's review page is permanent: its one header shows Review and Messages (Filming Plans

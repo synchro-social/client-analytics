@@ -201,12 +201,12 @@ async function refuseSound(t) {
       } catch (e) { expect(false, '5: full screen: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
 
       try {
-        // 2. Filming Plans from More
-        await t.page.evaluate(() => _kasperGotoTab('filming'));
+        // 2. A section from More (Filming Plans was switched off on 16 Dec 2026; Sales Intake stands in)
+        await t.page.evaluate(() => _kasperGotoTab('sales-intake'));
         await sleep(1200);
         K = await kHead(t.page);
-        expect(K.tab === 'filming' && K.moreLabel.trim() === 'Filming Plans' && K.primary === 'Review Session|Messages', '2: Filming Plans opens from More, which names it (' + K.tab + ', ' + K.moreLabel + ')');
-      } catch (e) { expect(false, '2: Filming Plans from More: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
+        expect(K.tab === 'sales-intake' && K.moreLabel.trim() === 'Sales Intake' && K.primary === 'Review Session|Messages', '2: Sales Intake opens from More, which names it (' + K.tab + ', ' + K.moreLabel + ')');
+      } catch (e) { expect(false, '2: Sales Intake from More: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
 
       expect(t.errors.length === 0, 'Kasper on: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();

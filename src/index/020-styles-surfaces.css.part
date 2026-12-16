@@ -10098,3 +10098,74 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
 @media (prefers-reduced-motion: reduce) {
     html.sv-kpage body > header.header, html.sv-kpage .sv-krail-btn, .sv-kcurtain { transition: none !important; }
 }
+
+/* ── Kasper admin sections: one calm, centred page (Sidney, 16 Dec 2026) ──────────────────────────────
+   Time Off, Sales Intake, Hiring Process, Client Credentials, Clients and Onboarding follow the Leads page:
+   a centred column, a centred title with one line under it, and one level of soft surface instead of
+   boxes inside boxes. Buttons and choice chips use the status bars' corners (7px), never pills.
+   Desktop only: the phone keeps its own admin layout (html.pocket-admin-phone). */
+.kasper-more-item .kasper-newtab-icon { width: 13px; height: 13px; flex: none; margin-left: auto; opacity: 0.55; }
+html:not(.pocket-admin-phone) #kasperContent:is([data-kasper-page="time-off"],[data-kasper-page="sales-intake"],[data-kasper-page="hiring-process"],[data-kasper-page="client-credentials"],[data-kasper-page="clients"],[data-kasper-page="onboarding"]) {
+    --ka-tile: var(--surface-subtle); --ka-hair: var(--border-light); --ka-r: 7px;
+    width: 100%; max-width: 1120px; margin: 0 auto; padding: 12px 24px 72px; box-sizing: border-box; justify-self: center;
+}
+/* Page heads: centred title and one line, actions under it. */
+html:not(.pocket-admin-phone) #kasperContent :is(.pto-admin > .pto-card-head, .hp-head, .si-head, .cc-topbar) {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 6px; margin: 4px 0 30px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center;
+}
+html:not(.pocket-admin-phone) #kasperContent :is(.pto-admin > .pto-card-head .pto-card-title, .hp-title, .si-title, .cc-topbar .cc-title, .ca-head > .cc-title) {
+    font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--text-primary);
+}
+html:not(.pocket-admin-phone) #kasperContent :is(.pto-admin > .pto-card-head .pto-card-sub, .hp-sub, .si-sub, .cc-topbar .cc-sub) {
+    max-width: 620px; margin: 4px auto 0; font-size: 0.86rem; line-height: 1.5; color: var(--text-secondary);
+}
+html:not(.pocket-admin-phone) #kasperContent :is(.pto-admin > .pto-card-head > .pto-refresh, .hp-head > .hp-refresh) { position: absolute; top: 0; right: 0; }
+/* Buttons and chips: status-bar corners. */
+html:not(.pocket-admin-phone) #kasperContent :is(.pto-refresh, .pto-row-btn, .pto-submit, .hp-refresh, .hp-filter, .hp-btn, .cc-btn, .cc-search, .ca-allbtn, .si-pill span, .si-btn, .si-btn-ghost, .pto-decision button, .pto-decision input) { border-radius: var(--ka-r); }
+
+/* Time Off: sections sit on the page; only the three forms keep one soft tile. */
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin { gap: 44px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-grid { gap: 44px 20px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-card { border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-card:not(.full) { border-radius: 14px; background: var(--ka-tile); padding: 22px 22px 24px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] :is(.pto-admin-title, .pto-admin-title-row .pto-admin-title) { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-sub { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 14px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-request-card { border: 0; border-radius: 14px; background: var(--ka-tile); padding: 18px 20px; box-shadow: none; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-request-note { padding: 0; background: transparent; font-size: 0.8rem; color: var(--text-secondary); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-empty { border: 0; border-radius: 0; padding: 4px 0; text-align: left; font-size: 0.8rem; color: var(--text-muted); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-section-break { margin-top: 28px; padding-top: 0; border-top: 0; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-upcoming-row { border: 0; border-radius: 12px; background: var(--ka-tile); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="time-off"] .pto-admin-history { margin-top: 18px; border-top: 0; }
+
+/* Sales Intake: the form in the middle, one soft surface. */
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="sales-intake"] .si-wrap { max-width: 760px; margin: 0 auto; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="sales-intake"] .si-card { border: 0; border-radius: 16px; background: var(--ka-tile); box-shadow: none; padding: 30px 32px 32px; }
+
+/* Hiring Process: centred filters, quieter panels. */
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="hiring-process"] .hp-wrap { max-width: none; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="hiring-process"] :is(.hp-roles, .hp-filters) { justify-content: center; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="hiring-process"] .hp-filters { margin-bottom: 26px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="hiring-process"] :is(.hp-list, .hp-detail) { border: 0; border-radius: 16px; background: var(--ka-tile); box-shadow: none; }
+
+/* Client Credentials: title, one search row, then one soft tile per client with aligned rows. */
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-topbar > div:first-child { display: flex; flex-direction: column; align-items: center; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-topbar .cc-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; width: 100%; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-topbar .cc-search { width: min(380px, 100%); min-height: 38px; background: var(--ka-tile); border-color: transparent; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] :is(.cc-wrap, .cc-body) { width: 100%; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-grid { display: flex; flex-direction: column; gap: 10px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-card { border: 0; border-radius: 14px; background: var(--ka-tile); box-shadow: none; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-card.needs-review { box-shadow: inset 3px 0 0 var(--wl-tweaks-label, #d97706); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-card-head { align-items: center; padding: 14px 18px; border-bottom-color: var(--ka-hair); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-card-head .cc-btn { min-height: 32px; padding: 5px 12px; border-color: transparent; background: transparent; color: var(--text-secondary); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-card-head .cc-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-row { grid-template-columns: minmax(120px, 0.8fr) minmax(160px, 1.2fr) minmax(160px, 1.2fr) auto; padding: 12px 18px; border-bottom-color: var(--ka-hair); }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] :is(.cc-secret code, .cc-handle code) { background: transparent; padding: 0; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-empty { text-align: center; padding: 40px 0; color: var(--text-secondary); }
+
+/* Clients: centred title, search and buttons, like the Leads home. */
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head { justify-content: center; gap: 12px; margin: 4px 0 30px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .cc-title { flex: 1 0 100%; text-align: center; margin-bottom: 8px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .ca-search { width: min(460px, 100%); flex: 0 1 460px; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-land { text-align: center; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .ca-newbtn { margin-left: 0; }
