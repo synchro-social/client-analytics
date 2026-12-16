@@ -110,7 +110,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     function _kasperPersistCache() {
         try {
             const build = (slim, noHistory) => JSON.stringify({
-                savedAt: Date.now(),
+                // An old saved list still on screen keeps its own time: saved as new, a reload would take it for a fresh one
+                // and let decisions through on it (321 _kasperState.oldList, review of PR 61).
+                savedAt: _kasperState.oldList && _kasperState.lastLoaded ? _kasperState.lastLoaded : Date.now(),
                 items: _kasperState.items.filter(it => !slim || _kasperCardMustStay(it)).map(it => ({
                     post: it.post,
                     client: it.client,

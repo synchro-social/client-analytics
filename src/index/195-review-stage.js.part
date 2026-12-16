@@ -5185,6 +5185,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!html || !m.trial) return;
         const cur = () => _rsModelById(m.id) || m;
         svTrialReviewBindTiles(el, m, R.mode, {
+            held: () => _rsHeldForFreshList(cur()),
             approve: () => _rsApprove(cur(), 'video', ''),
             change: () => _rsStartChange('video', 'stage'),
             all: () => { if (_rsHeldForFreshList(cur())) return; R.S.acted.add(m.id + '|video'); return svTrialReviewApprove(cur(), R.mode, () => _rsApprove(cur(), 'video', '', true), true, () => _rsTrialToTweaks(cur())); },

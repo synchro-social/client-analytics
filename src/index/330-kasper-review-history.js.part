@@ -260,6 +260,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             _kasperState.history = _kasperApplySkipsToHistory(_kasperState.history, _kasperState.skips, fetched.postIndex);
             _kasperState.lastLoaded = Date.now();
             _kasperFreshLanded();   // before the paint: the list it draws is the fresh one
+            _kasperOldListRereads = 0;
             _kasperPersistCache();
             _kasperPaintReview();
             _kasperUpdateReplyCount();
@@ -284,7 +285,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                     // At once the first few times; after that (or after a failed read) every 20 s while the old list is up.
                     const soon = !_kasperState.error && _kasperOldListRereads < 5;
                     if (soon) _kasperOldListRereads++;
-                    setTimeout(() => { if (_kasperState.oldList && !_kasperState.loading) _kasperLoadReview(true); }, soon ? 0 : 20000);
+                    // Only while his review is on screen in a visible tab; coming back starts a read of its own.
+                    setTimeout(() => { if (_kasperState.oldList && !_kasperState.loading && _kasperIsReviewMounted() && !document.hidden) _kasperLoadReview(true); }, soon ? 0 : 20000);
                 }
             }
         }

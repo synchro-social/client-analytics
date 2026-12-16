@@ -1005,7 +1005,8 @@ import { _calUpdateReviewBadge, calSetV2Waits } from './190-calendar-approval-co
         el.querySelectorAll('[data-trk-go]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkGo); _trvRepaint(); }));
         el.querySelectorAll('[data-trk-ok]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkOk); on.approve(); }));
         el.querySelectorAll('[data-trk-chg]').forEach(b => b.addEventListener('click', () => { pick(b.dataset.trkChg); _trvRepaint(); on.change(); }));
-        el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => svTrialReviewDrop(m, b.dataset.trkDrop, mode, on.proceed, on.toTweaks)));
+        // on.held: the page cannot take a decision yet (Kasper's tab on an old saved list, 195 _rsHeldForFreshList).
+        el.querySelectorAll('[data-trk-drop]').forEach(b => b.addEventListener('click', () => (on.held && on.held()) || svTrialReviewDrop(m, b.dataset.trkDrop, mode, on.proceed, on.toTweaks)));
         el.querySelectorAll('[data-trk-all]').forEach(b => b.addEventListener('click', () => on.all()));
     }
     const _trvNextLive = (vs, letter) => (vs || []).find(x => x.letter !== letter && x.status !== 'dropped' && x.frame_url) || null;
