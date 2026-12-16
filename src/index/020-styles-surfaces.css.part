@@ -393,6 +393,47 @@
         .cal-toolbar.is-picker-shell .cal-toolbar-mid > .cal-view-toggle { margin-right: auto; }
         .cal-tool-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); flex-shrink: 0; }
 
+        /* Keep the staff toolbar steady as the filter labels change. The menu
+           opens against the edge that stays put, so a second pick is still
+           under the pointer. A closed menu cannot widen the document. */
+        @media (min-width: 768px) {
+            #calView > .cal-toolbar.is-picker-shell { flex-wrap: nowrap; column-gap: 10px; }
+            #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid { flex: 1 1 0; gap: 8px; }
+            #calView .is-picker-shell :is(.cal-zoom, .cal-view-toggle, .notify-client-btn) { flex-shrink: 0; }
+            #calView .is-picker-shell :is(.cal-month-filter, .cal-month-filter .dropdown-trigger) { min-width: 0; max-width: 100%; }
+            #calView .is-picker-shell .cal-month-filter .dropdown-trigger svg { flex-shrink: 0; }
+            #calView .is-picker-shell .dropdown-trigger.is-filtered { padding-block: 4px; line-height: 1.1; }
+            #calView .is-picker-shell .cal-org-trigger-txt { white-space: normal; text-align: left; }
+            #calView .is-picker-shell :is(.cal-month-filter .dropdown-trigger, .cal-select-btn, .notify-client-btn, .cal-kebab, .cal-zoom) { min-height: 36px; box-sizing: border-box; }
+            #calView .is-picker-shell :is(.cal-select-btn, .cal-kebab) { width: 36px; }
+            #calView .is-picker-shell .cal-zoom button { width: 30px; height: 30px; }
+            #calView .cal-month-filter .dropdown-menu:not(.open) { display: none; }
+            #calView .cal-month-filter .dropdown-menu { overscroll-behavior: contain; }
+            #calView .is-picker-shell .cal-status-filter .dropdown-menu { left: auto; right: 0; }
+        }
+        @media (min-width: 1120px) {
+            #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid { flex-wrap: nowrap; }
+            #calView .is-picker-shell .cal-organize .dropdown-menu { left: auto; right: 0; }
+        }
+        @media (min-width: 1120px) and (max-width: 1279px) {
+            #calView .is-picker-shell .cal-view-btn { padding-inline: 10px; }
+            #calView .is-picker-shell .dropdown-trigger.is-filtered .cal-org-ico { display: none; }
+            #calView .is-picker-shell .dropdown-trigger.is-filtered { gap: 4px; }
+            #calView .is-picker-shell .cal-toolbar-right { gap: 6px; }
+        }
+        @media (min-width: 768px) and (max-width: 1119px) {
+            /* Put the four Sheet tools on one row below the views. */
+            #calView > .cal-toolbar.is-picker-shell:has(.cal-organize) {
+                display: grid; grid-template-columns: minmax(0, 1.15fr) max-content minmax(0, 1fr) max-content; gap: 8px;
+            }
+            #calView > .cal-toolbar.is-picker-shell > .cal-toolbar-mid:has(.cal-organize) { display: contents; }
+            #calView .is-picker-shell:has(.cal-organize) .cal-view-toggle { grid-row: 1; grid-column: 1 / 4; }
+            #calView .is-picker-shell:has(.cal-organize) .cal-toolbar-right { grid-row: 1; grid-column: 3 / -1; justify-self: end; }
+            #calView .is-picker-shell:has(.cal-organize) .cal-status-filter { grid-column: 3; }
+            #calView .is-picker-shell:has(.cal-organize) .cal-zoom { grid-column: 4; }
+            #calView .is-picker-shell .cal-month-filter .dropdown-trigger { width: 100%; }
+        }
+
         /* Tabs (one per pinned client). Kept to a SINGLE row: the pills live in
            a horizontally-scrollable inner strip (.cal-tabs-scroll). When they
            overflow, a chevron button appears on each scrollable side (+ an edge

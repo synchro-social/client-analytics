@@ -101,6 +101,27 @@ async function checkToolbar(page) {
   assert.deepEqual(await dates(), before);
   await press('Escape');
   await on('#calOrganizeBtn');
+
+  const filters = page.locator('#calCardStatusMenu');
+  const choiceRow = filters.locator('[data-status="For SMM Approval"]');
+  for (const width of [1280, 910, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fits = () => page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth);
+    assert(await fits(), 'closed menus cannot widen the page at ' + width);
+    await page.locator('#calCardStatusBtn').click();
+    const bounds = await filters.boundingBox();
+    assert(bounds.x >= 0 && bounds.x + bounds.width <= width && await fits(), 'all choices fit at ' + width);
+    const row = await choiceRow.boundingBox();
+    await choiceRow.click();
+    assert.equal(await choiceRow.getAttribute('aria-checked'), 'true');
+    const picked = await choiceRow.boundingBox();
+    assert(Math.abs(picked.x - row.x) < 1 && Math.abs(picked.y - row.y) < 1,
+      'the selected row stays under the pointer when the summary appears');
+    await page.mouse.click(row.x + 16, row.y + row.height / 2);
+    assert.equal(await choiceRow.getAttribute('aria-checked'), 'false');
+    await press('Escape');
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 async function checkCardFields(browser, origin) {
