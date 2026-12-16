@@ -303,7 +303,35 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             isOpen: () => !!_calOpenStatusMenu,
             close: () => _calCloseStatusMenu(),
         });
+        // The menu lives at the end of the document, away from its button.
+        // Enter and Space should take the keyboard straight into the choices.
+        if (value.keyboard) {
+            const choice = value.el.querySelector('.cal-fld-status-item.active:enabled') || value.el.querySelector('.cal-fld-status-item:enabled');
+            if (choice) choice.focus();
+        }
     }
+    document.addEventListener('keydown', e => {
+        const menu = _calOpenStatusMenu;
+        if (!menu || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+        if (e.target !== menu.triggerEl && !menu.el.contains(e.target)) return;
+        if (!['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        // A trial dialog can share the same layer but contain editable fields.
+        if (menu.el.querySelector('input, textarea, [contenteditable]')) return;
+        const choices = Array.from(menu.el.querySelectorAll('button.cal-fld-status-item:enabled'));
+        if (!choices.length) return;
+        if (e.key === 'Tab') {
+            // Return to the opener before the browser chooses its next (or previous) tab stop.
+            _calCloseStatusMenu();
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const i = choices.indexOf(document.activeElement);
+        const last = choices.length - 1;
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? last
+            : e.key === 'ArrowDown' ? (i === last ? 0 : i + 1) : (i <= 0 ? last : i - 1);
+        choices[next].focus();
+    }, true);
     /* The slug becomes a CSS class suffix, so every character that is illegal
        in a class name has to collapse to a dash: "N/A" would otherwise emit
        `cal-fld-status-n/a`, which no stylesheet can match and which silently
@@ -366,8 +394,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             + (Object.keys(_menuBlocked).length
                 ? `<div class="cal-fld-status-note">${_calEsc(_calMenuBlockedNote(which))}</div>`
                 : (_menuAlfred ? '<div class="cal-fld-status-note">Alfred reviews this first. You can still send it to Kasper if it cannot wait.</div>' : ''));
-        document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
+        // Measure at the final width. A wide trigger can be partly outside
+        // the strip, even when the pointer is well inside the window.
+        menu.style.minWidth = Math.min(window.innerWidth - 20, Math.max(rect.width, 200)) + 'px';
+        document.body.appendChild(menu);
         const menuW = Math.max(menu.offsetWidth, 200);
         const menuH = menu.offsetHeight;
         let left = rect.left;
@@ -393,9 +424,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             top = Math.max(10, rect.top - menuH - gap);
         }
         menu.style.top = top + 'px';
-        menu.style.minWidth = Math.max(rect.width, 200) + 'px';
         requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl });
+        _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, keyboard: event.detail === 0 });
     }
     function _calStatusPick(pid, status, comp) {
         if (_isClientLink) return;   // status control is SMM-only (client review uses _calReviewApprove)
@@ -563,7 +593,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         menu.style.left = left + 'px';
         menu.style.top  = top + 'px';
         requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl });
+        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl, keyboard: event.detail === 0 });
     }
     /* Settable means "the pill for this component is not locked", so the ONE
        predicate has to be the one the pill uses. This tested the Linear URL
@@ -880,7 +910,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!_calStaffPhoneActive() || width !== _calStatusMenuWidth) _calCloseStatusMenu();
         _calStatusMenuWidth = width;
     });
-    window.addEventListener('scroll', () => {
+    window.addEventListener('scroll', e => {
+        if (!_calOpenStatusMenu || _calOpenStatusMenu.el.contains(e.target)) return;
         // The phone picker stays at the bottom of the screen. Scrolling its
         // choices or finishing the page scroll that brought the trigger into
         // view must not dismiss it before the person can choose.

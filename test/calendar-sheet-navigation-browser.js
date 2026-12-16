@@ -1,5 +1,5 @@
 'use strict';
-/* Changing the size or the view while scrolled.
+/* Keyboard, short windows and changing the size or the view while scrolled.
    Real Chromium events, local staff gate, fictional cards, all replies mocked. */
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
@@ -14,6 +14,10 @@ const { openSheet } = require('../qa/calendar-scroll-perf/measure.js');
       width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } },
     });
     const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const trigger = page.locator('#calStrip .cal-comp-caption .cal-fld-substatus-trigger');
+    const menu = page.locator('.cal-fld-status-menu');
+    const press = key => page.keyboard.press(key);
+
     // Leave and return before the old 200 ms scroll timer could fire.
     const offset = await page.evaluate(async () => {
       const strip = document.getElementById('calStrip');
@@ -46,6 +50,62 @@ const { openSheet } = require('../qa/calendar-scroll-perf/measure.js');
     await page.locator('#calZoomOut').click();
     assert.equal(await scroll(), 0, 'the first card stays on the left edge');
     await page.locator('#calZoomIn').click();
+
+    for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
+      await opener.focus();
+      await press('Tab');
+      const next = await page.evaluateHandle(() => document.activeElement);
+      await opener.focus();
+      await press('Enter');
+      await menu.waitFor();
+      const items = menu.locator('.cal-fld-status-item:enabled');
+      const focused = () => items.evaluateAll(els => els.indexOf(document.activeElement));
+      assert((await focused()) >= 0, 'opening with the keyboard focuses an enabled choice');
+      await press('Home');
+      assert.equal(await focused(), 0);
+      await press('ArrowUp');
+      assert.equal(await focused(), await items.count() - 1);
+      await press('ArrowDown');
+      assert.equal(await focused(), 0);
+      await press('End');
+      assert.equal(await focused(), await items.count() - 1);
+      await press('Escape');
+      assert(await opener.evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'false'));
+      await press('Space');
+      await menu.waitFor();
+      await press('Tab');
+      assert.equal(await menu.count(), 0, 'Tab closes the floating menu');
+      assert(await opener.evaluate((el, target) => target !== el && target === document.activeElement, next), 'Tab continues in the normal Sheet order');
+      await next.dispose();
+    }
+
+    const edge = trigger.nth(4);
+    await edge.evaluate(el => { document.getElementById('calStrip').scrollLeft += el.getBoundingClientRect().left - innerWidth + 123; });
+    await settle();
+    const box = await edge.boundingBox();
+    await page.mouse.click(box.x + 63, box.y + box.height / 2);
+    await menu.waitFor();
+    await page.waitForTimeout(200);
+    const m = await menu.boundingBox();
+    assert(m.x >= 9 && m.x + m.width <= 1271, 'final menu width fits at the right edge');
+    await press('Escape');
+
+    await page.setViewportSize({ width: 1280, height: 240 });
+    await trigger.first().scrollIntoViewIfNeeded();
+    await settle();
+    await trigger.first().click();
+    await menu.waitFor();
+    await page.waitForTimeout(220);
+    const short = await menu.boundingBox();
+    assert(await menu.evaluate(el => el.scrollHeight > el.clientHeight), 'fixture needs a scrollable popup');
+    await page.mouse.move(short.x + 75, short.y + 110);
+    await page.mouse.wheel(0, 165);
+    await page.waitForTimeout(220);
+    assert.equal(await menu.count(), 1, 'scrolling the choices keeps the menu open');
+    assert(await menu.evaluate(el => el.scrollTop > 0));
+    await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft += 300; });
+    await settle();
+    assert.equal(await menu.count(), 0, 'moving the underlying strip still closes the desktop menu');
 
     // A different client cannot inherit a queued scroll. Read before
     // and after the debounce to cover both immediate return and reload.

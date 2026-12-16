@@ -251,6 +251,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Switch:** the dialog is used for clients on the `write_ui_reroute_clients` list (38 clients live). For any other client, Create Post just adds a blank card (unconfirmed which clients are outside the list). `editor_suggest_last` (one staff member listed) puts named editors last in the suggestion order.
 
 #### The post card: every field and button
+- **Status menus** open with a click, Enter or Space. Use Up and Down to move between available choices, Home and End for the first and last, and Enter to choose. Escape returns to the button. Tab continues through the card. In a short window, scroll inside the list to see the remaining options.
 - **Grip** (drag to reorder on the Sheet), **link icon** ("Copy a link to this card") and **x** ("Archive"). The link icon and x are staff only.
 - **Title (name):** type to rename the card. If the card is linked to work items, the new name is copied to its sub-issue titles automatically: "Video 2 — old" becomes "Video 2 — new". While this happens the card shows "Name syncing…". If it fails it shows "Name didn't sync · **Retry**". This also works the other way: renaming the sub-issue renames the card. **Switch:** `rename_propagation` (card to sub-issue and sub-issue to card both on). Clients cannot rename cards.
 - **YouTube title square:** a small coloured square left of the title, on YouTube cards. It shows when **YouTube title review** is on for the client, or the title already has a review status.
