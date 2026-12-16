@@ -19,6 +19,8 @@ const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
 
+const checkSheetNavigation = require('./helpers/calendar-sheet-navigation.js');
+
 const failures = [];
 let checks = 0;
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else { checks++; } }
@@ -193,6 +195,10 @@ const N = 40;
     expect(r.held && r.restored, 'unchanged Notes buttons keep their place and changed ones refresh');
 
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+    await ctx.close();
+    // The same local server and browser, fresh contexts. A fast repaint
+    // must also keep the scroll, menus and unfinished fields on the page.
+    await checkSheetNavigation(browser, origin);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
   console.log(`calendar-sheet-quick-repaint-browser: ${checks} checks passed`);

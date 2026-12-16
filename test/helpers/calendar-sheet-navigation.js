@@ -2,9 +2,7 @@
 /* Keyboard, short windows and changing the size or the view while scrolled.
    Real Chromium events, local staff gate, fictional cards, all replies mocked. */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { openSheet, cards, NAME } = require('../qa/calendar-scroll-perf/measure.js');
+const { openSheet, cards, NAME } = require('../../qa/calendar-scroll-perf/measure.js');
 
 async function checkToolbar(page) {
   const press = key => page.keyboard.press(key);
@@ -519,13 +517,11 @@ async function checkCardFields(browser, origin) {
   } finally { await ctx.close(); }
 }
 
-(async () => {
-  const server = await serveStatic();
-  const browser = await chromium.launch();
-  try {
+module.exports = async function checkSheetNavigation(browser, origin) {
+  {
     const fixture = cards(36);
     fixture.at(-1).caption = 'A longer caption that needs to open fully. '.repeat(44);
-    const { page, errors } = await openSheet(browser, 'http://127.0.0.1:' + server.address().port, 36, {
+    const { page, errors } = await openSheet(browser, origin, 36, {
       width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } }, cards: fixture,
     });
     const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -746,7 +742,7 @@ async function checkCardFields(browser, origin) {
     assert.deepEqual(pos, [[2345, 143], [2345, 143], 143], 'a delayed scroll belongs to the original client');
     assert.deepEqual(errors, []);
     await page.context().close();
-    await checkCardFields(browser, 'http://127.0.0.1:' + server.address().port);
-    console.log('Calendar Sheet navigation passed');
-  } finally { await browser.close(); server.close(); }
-})().catch(e => { console.error(e); process.exitCode = 1; });
+  }
+  await checkCardFields(browser, origin);
+  console.log('Calendar Sheet navigation passed');
+};

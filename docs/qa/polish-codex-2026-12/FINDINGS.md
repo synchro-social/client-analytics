@@ -104,7 +104,7 @@ Run `npm run build:index` first. The browser walks use Playwright and local test
 
 `node test/calendar-boot-switches-browser.js` checks a direct reload, including a held and a rejected staff check, the phone grid and late replies.
 
-`node test/calendar-sheet-navigation-browser.js` checks the Sheet position across view and size changes, the toolbar menus, the month picker on desktop and phone, date and caption edits, keyboard use and scrolling in status menus, including short windows.
+`node test/calendar-sheet-quick-repaint-browser.js` also runs `test/helpers/calendar-sheet-navigation.js` in fresh browser contexts. It checks the Sheet position across view and size changes, the toolbar menus, the month picker on desktop and phone, date and caption edits, keyboard use and scrolling in status menus, including short windows.
 
 `node docs/syncview-design/tests/notes-composer-threads-browser.js` holds a change request in flight and checks for one team-only row through a refresh and confirmation. `node test/review-stage-one-question-browser.js` checks late changes to row height while reading a long conversation.
 
