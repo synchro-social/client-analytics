@@ -660,6 +660,8 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         svStaffClearMove();
         if (page === 'home' && svStaffNoAnalytics()) { page = 'calendar'; svStaffMarkMove(''); }
         _syncviewSetCurrentNav(page);
+        // Kasper's page has no SyncView bar, only the side panel (030 svKPageSync; Sidney, 2026-12-15).
+        try { window.svKPageSync?.(page === 'kasper'); } catch (e) {}
         // Guarded: on a FULL localStorage (a heavy user whose caches filled the
         // quota) this setItem throws QuotaExceededError, and unguarded it aborted
         // the REST of navTo — so every tab click silently did nothing until the

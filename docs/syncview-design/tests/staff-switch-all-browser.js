@@ -24,6 +24,10 @@
  * old row says (missing, malformed, { "all": false }, a list naming someone else, or before the switches are read),
  * and still never on the client link or before the server has said who is signed in.
  *
+ * KASPER'S PAGE (2026-12-15): review_stage_kasper_staff, review_stage_kasper_layout2 and kasper_fast_boot are no longer
+ * read either. They are on for every page that is not a client link, even before the server has said who is signed in
+ * (the Kasper tab is admin-only on its own), and never on the client link.
+ *
  *   npm run build:index && node docs/syncview-design/tests/staff-switch-all-browser.js
  */
 
@@ -38,10 +42,15 @@ function expect(ok, message) {
 
 // Each staff switch and the 188 reader that answers it.
 const SWITCHES = [
+  ['workload_calm_staff', 'svWorkloadCalmOn'],
+];
+// Kasper's review page, its second layout and its fast boot, made permanent (2026-12-15): on for every page that is
+// not a client link, from the first paint, whatever the old row says. Kasper's tab is admin-only on its own (200), and
+// waiting for the key check is what drew the old page first.
+const KASPER_PAGE = [
   ['review_stage_kasper_staff', 'svRsKasperOn'],
   ['review_stage_kasper_layout2', 'svRsKasperLayout2On'],
   ['kasper_fast_boot', 'svRsKasperFast'],
-  ['workload_calm_staff', 'svWorkloadCalmOn'],
 ];
 // The five staff features made permanent (2026-10-29): their old rows and the reader that no longer reads them.
 const PERMANENT = [
@@ -51,7 +60,7 @@ const PERMANENT = [
   ['phone_polish_staff', 'svPhonePolishOn'],
   ['frame_comments_in_notes_staff', 'svFrameCommentsInNotesOn'],
 ];
-const ALL_READERS = SWITCHES.concat(PERMANENT);
+const ALL_READERS = SWITCHES.concat(PERMANENT, KASPER_PAGE);
 // Kasper's second layout only ever changes a page his Review Session already shows: its row needs that one too.
 const NEEDS = { review_stage_kasper_layout2: 'review_stage_kasper_staff' };
 const MALFORMED = [{ all: 'true' }, { all: 1 }, { all: [true] }, { all: false }, { staff: 'x1' }, { staff: ['*'] }, { staff: [1, null] }, ['x1'], 'all', true, null, {}];
@@ -111,11 +120,21 @@ function unitPart() {
     for (const bad of MALFORMED) expect(answer(key, bad, {}) === false, key + ': the malformed row ' + JSON.stringify(bad) + ' is off');
   }
 
+  // Kasper's page (permanent, 2026-12-15): on with any old row, before the read and before the key check; never the client link.
+  for (const [key] of KASPER_PAGE) {
+    for (const row of [{ all: true }, { staff: ['x1'] }, { staff: ['someone-else'] }, undefined].concat(MALFORMED)) {
+      expect(answer(key, row, {}) === true, key + ' (Kasper page): on with the old row ' + JSON.stringify(row));
+      expect(answer(key, row, { who: null }) === true, key + ' (Kasper page): on before the key check, with the old row ' + JSON.stringify(row));
+      expect(answer(key, row, { client: true }) === false, key + ' (Kasper page): off on the client link with the old row ' + JSON.stringify(row));
+    }
+  }
+
   // Before the switches are read, nothing is on (the shape every reader starts from).
   {
     const api = make({ who: STAFF, client: false, storage: mem() });
     for (const [key, fn] of SWITCHES) expect(api.readers[fn]() === false, key + ': off before the switches are read');
     for (const [key, fn] of PERMANENT) expect(api.readers[fn]() === true, key + ' (permanent): on before the switches are read');
+    for (const [key, fn] of KASPER_PAGE) expect(api.readers[fn]() === true, key + ' (Kasper page): on before the switches are read');
   }
 
   // The five permanent features: on for a signed-in staff member whatever the old row says; never the client link.
@@ -135,24 +154,19 @@ function unitPart() {
     api.saveFast(api.parse([{ key: 'kasper_fast_boot', value: fastValue }, { key: 'review_stage_kasper_staff', value: stageValue }]));
     return storage;
   };
+  // The hint no longer decides anything: the fast boot is on for every page but the client link, hint or none.
   const before = (storage, o) => make({ who: o.who === undefined ? { member: { id: 'newcomer', name: 'New Person' } } : o.who, client: !!o.client, storage }).readers.svRsKasperFast();
   let st = hintFor({ all: true }, { all: true });
   const h = JSON.parse(st.getItem('sv-kasper-fast'));
-  expect(h && h.fastAll === true && h.stageAll === true, 'an all:true fast-boot answer is kept as a hint with its all marks');
-  expect(before(st, {}) === true, 'that hint gives the fast boot to a staff member it never named, before the read comes in');
-  expect(before(st, { client: true }) === false, 'that hint never turns anything on for a client link');
-  expect(before(st, { who: null }) === false, 'that hint waits for the server to say who is signed in');
+  expect(h && h.fastAll === true && h.stageAll === true, 'an all:true fast-boot answer is still kept as a hint with its all marks');
+  expect(before(st, {}) === true && before(st, { who: null }) === true, 'with that hint the fast boot is on, before and after the key check');
+  expect(before(st, { client: true }) === false, 'a hint never turns anything on for a client link');
   st = hintFor({ staff: ['x1'] }, { staff: ['x1'] });
   expect(JSON.parse(st.getItem('sv-kasper-fast')).fastAll === false, 'a list answer is kept without an all mark');
-  expect(before(st, {}) === false, 'a list hint still leaves an unlisted member off');
-  expect(before(st, { who: STAFF }) === true, 'a list hint still names a listed member');
+  expect(before(st, {}) === true && before(st, { who: STAFF }) === true, 'a list hint naming someone else no longer leaves anyone off');
   st = hintFor({ all: 'true' }, { all: true });
   expect(st.getItem('sv-kasper-fast') === null, 'a malformed fast-boot row clears the hint');
-  // A hint written by the code before this change (no all marks) reads exactly as it did.
-  st = mem(); st.setItem('sv-kasper-fast', JSON.stringify({ fast: ['x1'], stage: ['x1'] }));
-  expect(before(st, { who: STAFF }) === true && before(st, {}) === false, 'an older hint without all marks reads as before');
-  st = mem(); st.setItem('sv-kasper-fast', JSON.stringify({ fast: ['*'], stage: [] }));
-  expect(before(st, {}) === false, 'a "*" in a hint is not a wildcard');
+  expect(before(mem(), {}) === true && before(mem(), { client: true }) === false, 'no hint at all: on for the staff page, off on the client link');
   console.log('  ok  part 1: ' + checks + ' decision checks');
 }
 
@@ -208,7 +222,7 @@ async function browserPart() {
     setAll(() => ({ staff: ['someone-else'] }));
     r = await staffAnswers('list, someone else');
     for (const [key, fn] of SWITCHES) expect(r[fn] === false, 'page, ' + key + ' listing someone else: off (got ' + r[fn] + ')');
-    for (const [key, fn] of PERMANENT) expect(r[fn] === true, 'page, ' + key + ' (permanent) listing someone else: on all the same (got ' + r[fn] + ')');
+    for (const [key, fn] of PERMANENT.concat(KASPER_PAGE)) expect(r[fn] === true, 'page, ' + key + ' (permanent) listing someone else: on all the same (got ' + r[fn] + ')');
     expect(r.phoneClass === true, 'page, phone polish with its old row listing someone else: the page carries its class');
 
     // A list naming the signed-in member (by id): on, exactly as before.
@@ -219,17 +233,17 @@ async function browserPart() {
     // Malformed rows: off.
     setAll(key => (key === 'review_stage_kasper_staff' ? { all: true } : { all: 'true', staff: ['*'] }));
     r = await staffAnswers('malformed');
-    for (const [key, fn] of SWITCHES) if (key !== 'review_stage_kasper_staff') expect(r[fn] === false, 'page, ' + key + ' malformed: off (got ' + r[fn] + ')');
-    for (const [key, fn] of PERMANENT) expect(r[fn] === true, 'page, ' + key + ' (permanent) malformed: on all the same (got ' + r[fn] + ')');
+    for (const [key, fn] of SWITCHES) expect(r[fn] === false, 'page, ' + key + ' malformed: off (got ' + r[fn] + ')');
+    for (const [key, fn] of PERMANENT.concat(KASPER_PAGE)) expect(r[fn] === true, 'page, ' + key + ' (permanent) malformed: on all the same (got ' + r[fn] + ')');
     setAll(key => (key === 'review_stage_kasper_layout2' ? { all: true } : ['m1']));
     r = await staffAnswers('malformed list');
     for (const [key, fn] of SWITCHES) expect(r[fn] === false, 'page, ' + key + ' as a bare array: off (got ' + r[fn] + ')');
-    for (const [key, fn] of PERMANENT) expect(r[fn] === true, 'page, ' + key + ' (permanent) as a bare array: on all the same (got ' + r[fn] + ')');
+    for (const [key, fn] of PERMANENT.concat(KASPER_PAGE)) expect(r[fn] === true, 'page, ' + key + ' (permanent) as a bare array: on all the same (got ' + r[fn] + ')');
 
     // No row at all for the five: on all the same (the supervisor deletes the rows after the merge).
-    setAll(key => (PERMANENT.some(p => p[0] === key) ? undefined : { staff: ['someone-else'] }));
+    setAll(key => (PERMANENT.concat(KASPER_PAGE).some(p => p[0] === key) ? undefined : { staff: ['someone-else'] }));
     r = await staffAnswers('permanent rows deleted');
-    for (const [key, fn] of PERMANENT) expect(r[fn] === true, 'page, ' + key + ' (permanent) with no row: on (got ' + r[fn] + ')');
+    for (const [key, fn] of PERMANENT.concat(KASPER_PAGE)) expect(r[fn] === true, 'page, ' + key + ' (permanent) with no row: on (got ' + r[fn] + ')');
     expect(r.phoneClass === true, 'page, phone polish with no row: the page carries its class');
   } finally {
     for (const [key] of ALL_READERS) { if (saved[key] === undefined) delete FLAGS[key]; else FLAGS[key] = saved[key]; }

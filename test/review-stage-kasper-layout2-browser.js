@@ -3,8 +3,8 @@
  * KASPER'S REVIEW SESSION, SECOND LAYOUT (owner request relayed 2026-10-20, session Easel).
  * Real browser, fully offline, the shared mocked backend of review-stage-browser.js (fictional client, cards, people).
  *
- * Behind the runtime flag review_stage_kasper_layout2 { "staff": [...] } (read like review_stage_kasper_staff, default off):
- *   - flag off, naming someone else, the wrong shape, or a window under 1360 wide: today's page (the strip across the
+ * Once behind the runtime flag review_stage_kasper_layout2; permanent for staff since 2026-12-15 (the row is no longer read):
+ *   - a window under 1360 wide: the strip page (the strip across the
  *     top with the list button, one part at a time under a step bar, Finish reviewing on a row of its own);
  *   - flag on: one always-visible list on the left (thumbnail, title, client, the status bubbles, the count at the
  *     top, its own scroll, the current card marked, Up / Down / Home / End move through it);
@@ -81,11 +81,23 @@ async function titles(page) { return (await look(page)).heading; }
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    // ---------- the flag off, or not for this person, or the window too narrow: today's page ----------
+    // ---------- since 2026-12-15 the layout is permanent for staff: the switch row is no longer read ----------
+    // Each row that used to bring the old page back at 1440 wide must now give the second layout.
+    for (const [label, o] of [
+      ['flag off', { layout2: false }],
+      ['flag names someone else', { layout2: { staff: [OTHER.id] } }],
+      ['flag in the wrong shape', { layout2: { staff: 'qa_marquee' } }],
+    ]) {
+      console.log('--- ' + label + ', 1440 wide ---');
+      const t = await openKasper(browser, origin, Object.assign({ width: 1440, height: 900 }, o));
+      const L = await look(t.page);
+      expect(L.l2 && L.ql && L.css, label + ': the second layout is on the page (the list on the left, its styles) whatever the switch row says');
+      expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    // ---------- the window too narrow: the strip page ----------
     const olds = [
-      ['flag off', { layout2: false }, 1440],
-      ['flag names someone else', { layout2: { staff: [OTHER.id] } }, 1440],
-      ['flag in the wrong shape', { layout2: { staff: 'qa_marquee' } }, 1440],
       ['flag on, window 1100 wide', { layout2: true }, 1100],
       ['flag on, phone 390 wide', { layout2: true }, 390],
     ];
@@ -98,7 +110,7 @@ async function titles(page) { return (await look(page)).heading; }
       expect(L.oneVisiblePart === false, label + ': one part at a time under the step bar');
       expect(L.drow2, label + ': Finish reviewing has its row, as today');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
-      if (label === 'flag off') await shot(t, 'old-layout-1440');
+      if (w === 1100) await shot(t, 'old-layout-1100');
       await t.ctx.close();
     }
 

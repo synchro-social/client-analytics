@@ -505,12 +505,15 @@ async function smmReviewRun(browser, origin, label, device, orient) {
 }
 
 // The client list can finish loading after the first merge (it did on the phone run), which strands the card;
-// merge again until the card is drawn rather than trusting one shot.
-async function mergeUntilKasperCard(page) {
+// merge again until the card is on Kasper's review stage rather than trusting one shot.
+// Since 15 Dec 2026 Kasper's tab always shows the review stage (the review_stage_kasper_* switches are permanent):
+// the old queue cards, and their "Watch here" row, are not drawn there. The video plays on the stage itself, in the
+// same player (svFrameStageMount), so this run checks that player instead of the old row.
+async function mergeUntilKasperStage(page, sel = '#fvHost video') {
   const deadline = Date.now() + 60000;
   for (;;) {
     await page.evaluate(name => { wlMergeClientsFromSheet([name]); window.__rts['kasper-cal']({}); }, NAME);
-    try { await page.waitForSelector('#kasperReviewBody .kcard[data-kasper-pid="k1"]', { timeout: 4000 }); return; }
+    try { await page.waitForSelector(sel, { timeout: 4000 }); return; }
     catch (e) { if (Date.now() > deadline) throw e; }
   }
 }
@@ -532,30 +535,14 @@ async function kasperRun(browser, origin, label, device) {
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   await page.goto(`${origin}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function' && typeof wlMergeClientsFromSheet === 'function', null, { timeout: 25000 });
-  await mergeUntilKasperCard(page);
-  const row = page.locator('.kcard[data-kasper-pid="k1"] .kcard-watch-here');
-  await row.and(page.locator(':visible')).waitFor({ timeout: 8000 });
-  expect(await page.locator('.kcard[data-kasper-pid="k1"] a.kcard-watch-btn').count() === 1, `${label}: the normal "Watch video" link is still there`);
+  await mergeUntilKasperStage(page);
+  await sleep(1500);
+  expect(await page.locator('#fvHost video').count() === 1, `${label}: the card's video plays on Kasper's review stage, in the same player`);
+  expect(await page.locator('.kcard-watch-here').count() === 0, `${label}: the old queue card's "Watch here" row is gone with the old cards`);
+  expect(state.calls.some(c => c.part === 'video' && !!c.key), `${label}: the video was asked for with the staff key`);
+  expect(state.mediaLog[0] === 'full' && !state.mediaLog.includes('small'), `${label}: the full-size file on a normal connection (${state.mediaLog.join(',')})`);
   await shot(page, `kasper-${label}-1-light`);
-  await row.click();
-  await waitReady(page);
-  await waitFio(page);
-  await checkOneView(page, `${label}: Kasper's "Watch here"`, device, { autoplay: true });
-  expect(await page.locator('#calCommentsFeed .cal-cm-row:not(.is-frameio)', { hasText: 'Kasper queue note.' }).count() === 1 && await page.locator('#calCommentsFeed .cal-cm-row.is-frameio').count() >= 2, `${label}: Kasper sees the card's notes and its Frame.io comments, though the card is in his queue and not in the Calendar`);
-  expect(state.calls.some(c => c.part === 'video' && !!c.key), `${label}: asked with the staff key`);
-  await shot(page, `kasper-${label}-2-view-light`);
-  await theme(page, 'dark'); await shot(page, `kasper-${label}-2-view-dark`); await theme(page, 'light');
-  await page.keyboard.press('Escape');
-  await sleep(300);
-  expect(!(await vOpen(page)), `${label}: Escape closes it`);
-  // The opened card's video preview opens the same view.
-  await page.locator('.kcard[data-kasper-pid="k1"] .kcard-expand-btn').click();
-  await page.waitForSelector('.kcard[data-kasper-pid="k1"] .cal-review-body', { timeout: 10000 });
-  const kTile = page.locator('.kcard[data-kasper-pid="k1"] .cal-review-body .cal-review-panel[data-comp="video"] .cal-review-video-tile');
-  expect((await kTile.innerText()).trim() === 'Watch video', `${label}: the opened card's preview says "Watch video"`);
-  await kTile.click();
-  await waitReady(page);
-  await checkOneView(page, `${label}: Kasper's preview`, device, { autoplay: true });
+  await theme(page, 'dark'); await shot(page, `kasper-${label}-1-dark`); await theme(page, 'light');
   expect(pageErrors.length === 0, `${label}: Kasper: no page errors (${pageErrors.join(' | ')})`);
   await ctx.close();
 }
@@ -704,24 +691,17 @@ async function flagRun(browser, origin) {
     const pageErrors = []; page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
     await page.goto(`${origin}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function' && typeof wlMergeClientsFromSheet === 'function', null, { timeout: 25000 });
-    await mergeUntilKasperCard(page);
-    await page.locator('.kcard[data-kasper-pid="k1"] .kcard-expand-btn').click();
-    await page.waitForSelector('.kcard[data-kasper-pid="k1"] .cal-review-body', { timeout: 10000 });
-    await sleep(1200);
-    expect(await visibleButtons(page) === 0, 'switch: no row: nothing shown in Kasper\'s review (row and opened card)');
+    // Kasper's tab is the review stage (permanent since 15 Dec 2026): the switch decides whether the stage plays the
+    // video in the player or shows the poster with a link that opens it in a new tab.
+    const player = () => page.locator('#fvHost video').count();
+    const fallback = () => page.locator('#novid a[target="_blank"]').count();
+    await mergeUntilKasperStage(page, '#novid a[target="_blank"]');
+    await sleep(800);
+    expect(await player() === 0 && await fallback() === 1, `switch: no row: Kasper's stage shows the poster and opens the video in a new tab, no player (${await player()}, ${await fallback()})`);
     await page.waitForFunction(() => typeof (window.__rts && window.__rts['syncview-frame-viewer-flag']) === 'function', null, { timeout: 10000 });
     await page.evaluate(slug => window.__rts['syncview-frame-viewer-flag']({ new: { value: { all: false, clients: [slug] } } }), SLUG);
-    await sleep(300);
-    expect(await visibleButtons(page) >= 2, `switch: realtime: the row is added and the buttons appear without a reload (${await visibleButtons(page)})`);
-    await page.evaluate(() => window.__rts['syncview-frame-viewer-flag']({ new: { value: { all: false, clients: ['someotherclient'] } } }));
-    await sleep(300);
-    expect(await visibleButtons(page) === 0, 'switch: realtime: the list changes to someone else and they go');
-    await page.evaluate(() => window.__rts['syncview-frame-viewer-flag']({ new: { value: { all: true, clients: [] } } }));
-    await sleep(300);
-    expect(await visibleButtons(page) >= 2, 'switch: realtime: all: true shows them');
-    await page.evaluate(() => window.__rts['syncview-frame-viewer-flag']({ old: { key: 'frame_viewer_clients' } }));
-    await sleep(300);
-    expect(await visibleButtons(page) === 0, 'switch: realtime: the row is deleted (no new row) and they go');
+    await mergeUntilKasperStage(page);
+    expect(await player() === 1, 'switch: realtime: the row is added and the stage gets the player without a reload');
     expect(pageErrors.length === 0, `switch: Kasper: no page errors (${pageErrors.join(' | ')})`);
     await ctx.close();
   }

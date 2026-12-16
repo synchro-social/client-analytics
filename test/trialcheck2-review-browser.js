@@ -59,7 +59,7 @@ const WORDS = 'Make the hook faster on this one, fixture.';
   async function board(mode, width, before) {
     const flagValues = { trial_reels_pages: { clients: [FX.SLUG] }, trial_versions_v2: { clients: [FX.SLUG] } };
     const S = mode === 'smm' ? 'For SMM Approval' : mode === 'kasper' ? 'Kasper Approval' : 'Client Approval';
-    const t = await FX.open(browser, origin, Object.assign({ stage: mode, flags: 'on', flagValues, linkedParts: true, width, height: width < 600 ? 844 : 900 }, mode !== 'client' ? { staff: FX.STAFF } : {}));
+    const t = await FX.open(browser, origin, Object.assign({ stage: mode, flags: 'on', flagValues, linkedParts: true, width: mode === 'kasper' && width >= 1360 ? 1280 : width, height: width < 600 ? 844 : 900 }   /* Kasper's desktop run checks his strip: from 1360 up his page is the second layout (permanent since 15 Dec 2026) */, mode !== 'client' ? { staff: FX.STAFF } : {}));
     t.state.cards.forEach((c) => { const s = c.id === 'rs1' ? S : 'Approved'; c.status = s; c.video_status = s; c.graphic_status = s; c.caption_status = s; });
     const card = t.state.cards.find((c) => c.id === 'rs1');
     const M = L.trialModel(R, { postId: 'rs1', slug: FX.SLUG, card: () => card, mainLink: () => String(card.asset_url || '') });

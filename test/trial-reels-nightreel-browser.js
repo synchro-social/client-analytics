@@ -256,7 +256,8 @@ const part = k => !process.env.TRL_PART || process.env.TRL_PART === k;
     }
 
     // ---------- kround: Kasper's standard layout, his change on one version while the card stays ----------
-    for (const [w, h, label] of [[1440, 900, 'kasper 1440'], [1280, 860, 'kasper 1280']].filter(() => part('kround'))) {
+    // His standard layout (the strip) is below 1360: from there up the second layout is permanent since 15 Dec 2026.
+    for (const [w, h, label] of [[1340, 900, 'kasper 1340'], [1280, 860, 'kasper 1280']].filter(() => part('kround'))) {
       const vs = fresh().slice(0, 3);
       const t = await start('kasper', true, vs, { width: w, height: h, beforeOpen: async t2 => {
         await keepGateway(t2);

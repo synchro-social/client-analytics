@@ -57,8 +57,6 @@ async function openBoard(browser, server, { rows, query, wait }) {
   if (!wait) await page.waitForSelector('#kasperReviewBody .kcard, #kasperReviewBody .kasper-empty', { timeout: 20000 });
   return { context, page, writes };
 }
-const there = (page, id) => page.waitForFunction(i => !!document.querySelector('.kcard[data-kasper-pid="' + i + '"]'), id, { timeout: 12000 }).then(() => true, () => false);
-const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e.getAttribute('data-kasper-pid')));
 
 (async () => {
   const server = await serveStatic();
@@ -67,12 +65,14 @@ const ids = page => page.$$eval('.kcard[data-kasper-pid]', els => els.map(e => e
   const record = (label, ok, note) => { results.push({ label, ok, note }); console.log((ok ? 'ok  ' : 'FAIL') + ' - ' + label + (note ? ' (' + note + ')' : '')); };
   try {
     const rows = [row('p_alfred'), row('p_kasper', { status: 'Kasper Approval', video_status: 'Kasper Approval', caption_status: 'Kasper Approval' }), row('p_tweaks', { status: 'Tweaks Needed', video_status: 'Tweaks Needed', caption_status: 'Tweaks Needed', video_tweaks: JSON.stringify([{ id: 'c1', role: 'kasper', is_tweak: true, round: 1, body: 'Fix', author: 'Kasper', created_at: '2026-10-01T10:00:00Z', done: false }]) })];
-    /* Control: Kasper's own board is unchanged. */
+    /* Control: Kasper's own board lists his cards, not Alfred's. Since 15 Dec 2026 his tab is always the review page
+       (the review_stage_kasper_* switches are permanent), so the list is read from the review page, as the Alfred board's is. */
     {
-      const { context, page } = await openBoard(browser, server, { rows });
-      await there(page, 'p_kasper');
-      const list = await ids(page);
-      record('control: Kasper\'s board lists his card and not the one at Alfred Review', list.includes('p_kasper') && !list.includes('p_alfred'), list.join(','));
+      const { context, page } = await openBoard(browser, server, { rows, wait: true });
+      const ok = await page.locator('button.b-ok').first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+      const text = (await page.locator('#rsApp').allInnerTexts()).join('\n');
+      record('control: Kasper\'s board lists his card and not the one at Alfred Review', ok && /Fixture p_kasper/.test(text) && !/Fixture p_alfred/.test(text), ok ? '' : 'review page not drawn');
+      record('control: Kasper\'s board offers no Approve to Kasper', !/Approve to Kasper/.test(text));
       await context.close();
     }
     /* The Alfred board: Kasper's review page, listing only the cards at Alfred Review. */

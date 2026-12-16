@@ -395,6 +395,8 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         // flight. Subsequent tab switches in the same page reuse the
         // in-memory state.
         if (!_kasperState.lastLoaded) _kasperHydrateCache();
+        // Reaching the Review Session with no list in hand: the calm first frame (030) until the page is ready.
+        if (_kasperState.tab === 'review' && !_kasperState.lastLoaded) { try { window.svKasperHold?.(); } catch (e) {} }
         _kasperRenderTab();
         // Paint every subtab's count from whatever state we already have (review
         // comes straight from the entry cache), then fetch the rest in the
@@ -734,7 +736,7 @@ import { svRsKasperFast, svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svSt
         _kasperRsNavRefresh();
         // Only the review queue holds the analytics extras back (see _analyticsHoldExtras).
         if (_kasperState.tab !== 'review' && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
-        if (_kasperState.tab !== 'review') svRsKasperLeave();
+        if (_kasperState.tab !== 'review') { svRsKasperLeave(); try { window.svKasperReady?.(true); } catch (e) {} }
         if (_kasperState.tab === 'review')  return _kasperRenderReview();
         if (_kasperState.tab === 'replies') return _kasperRenderReplies();
         if (_kasperState.tab === 'editors') return _kasperRenderEditors();

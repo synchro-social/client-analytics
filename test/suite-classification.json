@@ -2324,7 +2324,7 @@
       "file": "review-stage-kasper-layout2-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks the second Kasper review layout behind its own switch: switch off, naming someone else, wrong shape, narrow windows are today's page; on, the list on the left with counts and bubbles and keyboard navigation, every part on stage with its own decisions, vertical and wide videos, Finish reviewing and Close card on the top row.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks the second Kasper review layout (permanent for staff since 15 Dec 2026): the switch row off, naming someone else or in the wrong shape still gives it at 1440 wide, narrow windows get the strip page; the list on the left with counts and bubbles and keyboard navigation, every part on stage with its own decisions, vertical and wide videos, Finish reviewing and Close card on the top row.",
       "reproduce": "node test/review-stage-kasper-layout2-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
@@ -2361,10 +2361,18 @@
       "ci": "representative"
     },
     {
+      "file": "kasper-page-shell-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks Kasper's tab on its own (15 Dec 2026): a hard refresh never shows the SyncView header, the generic skeleton or the old page, only a still screen and then the finished review page; the side panel button opens the header as a panel on the left and Escape, an outside click or a nav item closes it; leaving the tab brings the header back; a client link never gets any of it.",
+      "reproduce": "node test/kasper-page-shell-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "kasper-fast-boot-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks Kasper's tab behind kasper_fast_boot: the Refreshing pill never shows, the review page's code and the player's switch are requested at page start, the first card's video address is requested before the card paints, a second visit holds a loader instead of the old page; off, naming someone else and the wrong shape leave the tab as it was.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks Kasper's tab boots fast (permanent since 15 Dec 2026): the Refreshing pill never shows, the review page's code and the player's switch are requested at page start, the first card's video address is requested before the card paints, a second visit holds a loader instead of the old page; the kasper_fast_boot row off, naming someone else or in the wrong shape changes none of that.",
       "reproduce": "node test/kasper-fast-boot-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },

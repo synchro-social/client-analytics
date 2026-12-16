@@ -103,7 +103,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // sliding in over the toolbar) so the affordance is consistent
         // across the app — plus the spinning Refresh button.
         const hasContent = _kasperState.items.length > 0 || _kasperState.history.length > 0;
-        if (!hasContent && body) body.innerHTML = _svLoadingSkeletonHtml('kasper', { label: 'Loading Kasper review' });
+        // Only before the first answer: a later refresh of an empty queue keeps "All caught up" on screen instead of
+        // flashing the grey list above it every 30 s (2026-12-15).
+        if (!hasContent && body && !_kasperState.lastLoaded) body.innerHTML = _svLoadingSkeletonHtml('kasper', { label: 'Loading Kasper review' });
         else if (!svRsKasperFast()) { const pill = document.getElementById('kasperReviewRefreshPill'); if (pill) pill.hidden = false; }   // no pill on the fast boot (owner, 2026-10-20)
 
         _kasperState.loading = true;
@@ -936,6 +938,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (_kasperState.lastLoaded && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
         body.innerHTML = _kasperRenderFreshnessNote() + _kasperRenderSaveAlerts() + _kasperRenderUnloadedNotice() + _kasperRenderStrandedNotice() + _kasperRenderUnlistedNotice() + _kasperRenderQueueErrorNotice() + _kasperRenderSampleNotice() + _kasperRenderUrgentSection(urgent) + waitingHtml + _kasperRenderTweaksSection(tweaks) + _kasperRenderHistorySection() + _kasperRenderSampleHistory();
         _kcardRestoreThumbs(body, _thumbs, 'data-kasper-pid');
+        try { window.svKasperReady?.(); } catch (e) {}   // the old list is real content too (030)
     }
 
     /* Clients whose calendar could not be read on this load. Without this the

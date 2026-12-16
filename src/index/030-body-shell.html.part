@@ -253,6 +253,78 @@
         } catch (e) {}
     })();
 </script>
+<!-- KASPER'S PAGE STANDS ON ITS OWN (Sidney, 2026-12-15). On the Kasper tab the SyncView bar above is not drawn;
+     this one button on the left opens it as a side panel instead (the same bar, laid out top to bottom, 020
+     html.sv-kpage). html.sv-kpage is set before the first paint (005) and by every navigation (092). -->
+<div class="sv-krail" id="svKRail" aria-hidden="true">
+    <button type="button" class="sv-krail-btn" id="svKRailBtn" aria-label="Show the SyncView menu" title="Menu" aria-controls="svKPanelHost" aria-expanded="false" tabindex="-1">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.4"/><path d="M7.75 4v12"/></svg>
+    </button>
+</div>
+<!-- The Review Session's first paint (005 html.sv-kboot): the page's own frame, still, with no loading animation, until
+     the review page has drawn its cards and their pictures (svKasperReady, called by 330 and 188). Never more than 12 s. -->
+<div class="sv-kcurtain" id="svKCurtain" aria-hidden="true">
+    <div class="sv-kc-tabs"><span class="sv-kc-tab is-on"><i></i>Review Session</span><span class="sv-kc-tab"><i></i>Messages</span><span class="sv-kc-more">More</span></div>
+    <div class="sv-kc-body"><div class="sv-kc-list"></div><div class="sv-kc-stage"></div><div class="sv-kc-chat"></div></div>
+</div>
+<script>
+    (function () {
+        var de = document.documentElement;
+        var btn = document.getElementById('svKRailBtn');
+        var header = document.querySelector('body > header.header');
+        if (header && !header.id) header.id = 'svKPanelHost';
+        function open(on) {
+            on = !!on && de.classList.contains('sv-kpage');
+            de.classList.toggle('sv-kpanel-open', on);
+            if (btn) {
+                btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+                btn.setAttribute('aria-label', on ? 'Hide the SyncView menu' : 'Show the SyncView menu');
+            }
+        }
+        window.svKPanel = open;
+        // Called on every navigation (092): the rail and the panel exist only on Kasper's page.
+        window.svKPageSync = function (onKasper) {
+            var on = !!onKasper && !/(^|[?&])board=/.test(location.search);
+            de.classList.toggle('sv-kpage', on);
+            var rail = document.getElementById('svKRail');
+            if (rail) rail.setAttribute('aria-hidden', on ? 'false' : 'true');
+            if (btn) btn.tabIndex = on ? 0 : -1;
+            if (!on) { open(false); window.svKasperReady(true); }
+        };
+        if (btn) btn.addEventListener('click', function (e) { e.stopPropagation(); open(!de.classList.contains('sv-kpanel-open')); });
+        // The panel closes on Escape, on a click outside it, and after a choice in it (a tab, a menu item).
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && de.classList.contains('sv-kpanel-open')) { open(false); if (btn) btn.focus(); } });
+        document.addEventListener('click', function (e) {
+            if (!de.classList.contains('sv-kpanel-open')) return;
+            var t = e.target;
+            if (header && header.contains(t)) {
+                if (t.closest && t.closest('.header-nav-btn')) open(false);
+                return;
+            }
+            // Pop-ups the panel opens (client picker, staff menu) live inside it; anything else closes it.
+            open(false);
+        });
+        // The calm first frame lifts once, with a short fade, when the review page is ready (or at once when leaving).
+        var lifted = false;
+        window.svKasperReady = function (now) {
+            if (lifted || !de.classList.contains('sv-kboot')) { de.classList.remove('sv-kboot'); return; }
+            lifted = true;
+            if (now) { de.classList.remove('sv-kboot', 'sv-kboot-out'); return; }
+            de.classList.add('sv-kboot-out');
+            setTimeout(function () { de.classList.remove('sv-kboot', 'sv-kboot-out'); }, 180);
+        };
+        // The page may also start the frame itself (a visit that reaches Kasper's Review without a list in hand).
+        window.svKasperHold = function () {
+            if (!de.classList.contains('sv-kpage')) return;
+            lifted = false;
+            de.classList.add('sv-kboot');
+            clearTimeout(window.__svKHoldT);
+            window.__svKHoldT = setTimeout(function () { window.svKasperReady(); }, 12000);
+        };
+        if (de.classList.contains('sv-kboot')) window.__svKHoldT = setTimeout(function () { window.svKasperReady(); }, 12000);
+        if (de.classList.contains('sv-kpage')) window.svKPageSync(true);
+    })();
+</script>
 <main class="main" id="mainWrap">
     <div class="page-top overview-mode" id="pageTop">
         <div>

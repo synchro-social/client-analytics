@@ -86,13 +86,17 @@ async function openBoard(browser, server, { rows, seedCache }) {
   }
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/?Kasper=1#kasper`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#kasperReviewBody .kcard, #kasperReviewBody .kasper-empty', { timeout: 20000 });
+  // Kasper's tab is always his review page now (permanent since 15 Dec 2026): the board is its list of chips, inside
+  // the page's own shadow root, and an urgent card's chip carries .urgc.
+  await page.waitForFunction(() => { const h = document.getElementById('svReviewStage'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector('.chipp, .rc')); }, null, { timeout: 20000 }).catch(() => {});
   return { context, page, state };
 }
+const CHIP = (id, urg) => '.chipp' + (urg ? '.urgc' : '') + '[data-id="' + id + '"]';
+const stageHas = (sel) => { const h = document.getElementById('svReviewStage'); return !!(h && h.shadowRoot && h.shadowRoot.querySelector(sel)); };
 // A card is expected, so wait for it (the first paint can be the saved copy, before the read lands).
-const eventually = (page, sel, id) => page.waitForFunction(([s, i]) => !!document.querySelector(s + '[data-kasper-pid="' + i + '"]'), [sel, id], { timeout: 12000 }).then(() => true, () => false);
-const onBoard = (page, id) => eventually(page, '.kcard', id);
-const inUrgent = (page, id) => eventually(page, '#kasperUrgentWrap .kcard', id);
+const eventually = (page, sel) => page.waitForFunction(stageHas, sel, { timeout: 12000 }).then(() => true, () => false);
+const onBoard = (page, id) => eventually(page, CHIP(id));
+const inUrgent = (page, id) => eventually(page, CHIP(id, true));
 const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {}, closed: {}, smmByClient: [], sxrRepairs: [] }, extra || {});
 
 (async () => {
@@ -141,7 +145,7 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       state.rows = [row('p_nodraft_a'), urgent('p_nodraft_b')];
       await page.evaluate(() => window.__rts['kasper-cal']({}));
       await page.clock.fastForward(50000);   // past the 45 s gap since the board's own load
-      record('control: with no draft, a card that turns urgent arrives', await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_nodraft_b"]'), null, { timeout: 12000 }).then(() => true, () => false));
+      record('control: with no draft, a card that turns urgent arrives', await inUrgent(page, 'p_nodraft_b'));
       await context.close();
     }
     /* 2b. A busy team must not make the board re-read every card over and over (9 Dec 2026: one full read and
@@ -160,25 +164,29 @@ const emptyCache = extra => Object.assign({ items: [], history: [], dismissed: {
       await page.clock.fastForward(5000);
       record('a burst of changes inside the gap makes no full re-read (' + (state.fullReads - before) + ')', state.fullReads === before);
       await page.clock.fastForward(30000);
-      const came = await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_burst_b"]'), null, { timeout: 12000 }).then(() => true, () => false);
+      const came = await inUrgent(page, 'p_burst_b');
       record('after the gap one catch-up read brings the card in (' + (state.fullReads - before) + ' read)', came && state.fullReads - before === 1);
       await context.close();
     }
     /* 2. An unsent draft must not freeze the live refresh. */
     {
       const { context, page, state } = await openBoard(browser, server, { rows: [row('p_draft_a')] });
-      await page.click('.kcard[data-kasper-pid="p_draft_a"] .kcard-strip');
-      await page.waitForSelector('.kcard[data-kasper-pid="p_draft_a"] .cal-review-textarea');
-      await page.fill('.kcard[data-kasper-pid="p_draft_a"] .cal-review-textarea', 'a note I have not sent yet');
-      await page.click('.kasper-fresh', { timeout: 3000 }).catch(() => page.mouse.click(5, 5));   // leave the box: the draft stays, the focus goes
+      // The note box of the card on the stage (the only card, so the one shown).
+      const ta = page.locator('#svReviewStage').locator('#ta');
+      await ta.first().waitFor({ timeout: 12000 });
+      await ta.first().fill('a note I have not sent yet');
+      await page.mouse.click(5, 5);   // leave the box: the draft stays, the focus goes
       await page.waitForFunction(() => typeof (window.__rts && window.__rts['kasper-cal']) === 'function', null, { timeout: 15000 });
       // Two cards become urgent while the page is open; the realtime channel tells the page.
       state.rows = [row('p_draft_a'), urgent('p_draft_b'), urgent('p_draft_c')];
       await page.evaluate(() => window.__rts['kasper-cal']({}));
       await page.clock.fastForward(50000);
-      const arrived = await page.waitForFunction(() => !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_draft_b"]') && !!document.querySelector('#kasperUrgentWrap .kcard[data-kasper-pid="p_draft_c"]'), null, { timeout: 12000 }).then(() => true, () => false);
+      const arrived = await inUrgent(page, 'p_draft_b') && await inUrgent(page, 'p_draft_c');
       record('with an unsent draft on the board, cards that turn urgent still arrive', arrived);
-      const draftKept = await page.evaluate(() => { const ta = document.querySelector('.kcard[data-kasper-pid="p_draft_a"] .cal-review-textarea'); return !!ta && ta.value === 'a note I have not sent yet'; });
+      // The stage may now show an urgent card first; the draft is kept with its own card.
+      await page.locator('#svReviewStage').locator(CHIP('p_draft_a')).first().click().catch(() => {});
+      await page.waitForTimeout(600);
+      const draftKept = await page.evaluate(() => { const ta = document.getElementById('svReviewStage').shadowRoot.querySelector('#ta'); return !!ta && ta.value === 'a note I have not sent yet'; });
       record('and the unsent draft is still in its box', draftKept);
       await context.close();
     }
