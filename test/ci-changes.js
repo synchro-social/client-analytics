@@ -40,7 +40,7 @@ for (const f of ['src/index/manifest.txt',
   expectRun([f], ['browser', 'phone', 'deep'], 'the build or a shared browser helper');
 }
 // Ordinary page code (OPEN_REPAIRS 799): the browser suites now, the slow walks and the staff phone matrix in the nightly run.
-for (const f of ['src/index/160-calendar-organize-ui.js.part', 'src/index/097-today.js.part']) {
+for (const f of ['src/index/320-core-kasper-subtabs.js.part', 'src/index/097-today.js.part']) {
   expectRun([f], ['browser'], 'page code');
   expectSkip([f], ['phone', 'deep'], 'ordinary page code waits for the nightly run for the slow walks and the phone matrix');
 }
@@ -165,10 +165,12 @@ function expectFull(files, why) {
   checks++;
 }
 // PR 52 (Kasper tabs restyle): styles, page parts, plain tests.
-expectQuick(['docs/ops/OPEN_REPAIRS.md', 'src/index/020-styles-surfaces.css.part', 'src/index/320-core-kasper-subtabs.js.part', 'src/index/321-kasper-dashboard-replies.js.part', 'src/index/323-kasper-dashboard-tail.js.part', 'test/kasper-priority-more-nav.js'], 'layout and colours only');
-// PR 48 (calendar scroll): one page part and its browser walk. Display change: the walk runs tonight.
-expectQuick(['src/index/160-calendar-organize-ui.js.part', 'test/calendar-sheet-fit-window-browser.js'], 'a page part and its walk');
-expectQuick(['src/index/160-calendar-organize-ui.js.part'], 'the same page part alone is a display change');
+expectQuick(['docs/ops/OPEN_REPAIRS.md', 'src/index/020-styles-surfaces.css.part', 'src/index/320-core-kasper-subtabs.js.part', 'test/kasper-priority-more-nav.js'], 'layout and colours only');
+// A page part that contains a write (the inventory lists it) is careful whatever its name (Codex review of PR 56).
+// PR 48 (calendar scroll) changes 160-calendar-organize-ui, which posts component fills: full lane.
+expectFull(['src/index/160-calendar-organize-ui.js.part', 'test/calendar-sheet-fit-window-browser.js'], 'the part holds a write');
+for (const part of c.writeParts()) expectFull([part], 'the write inventory lists it');
+expectQuick(['test/calendar-sheet-fit-window-browser.js'], 'a walk alone');
 expectQuick(['docs/ops/X.md'], 'docs');
 // Anything careful stays on the full lane, and a deleted file never goes quick.
 for (const f of ['src/index/210-production-state-writes.js.part', 'src/index/000-head.html.part', 'supabase/functions/x/index.ts', 'migrations/x.sql', '.github/workflows/calendar-unit-tests.yml', 'scripts/ci-changes.js', 'scripts/build-index.js', 'scripts/pages-site.js', 'scripts/pages-retained-bundles.js', 'package.json', 'test/helpers/x.js']) expectFull([f], 'careful');

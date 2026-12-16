@@ -207,8 +207,19 @@ function closures(workflowText) {
 // A change that needs the deep run before it merges (owner, 2026-12-15, OPEN_REPAIRS 799): saving,
 // permissions, the database, Edge Functions, or the checks themselves. Everything else gets the
 // quick walks before merge and the deep run every night.
+// Page parts that contain a write to the backend. test/write-path-refusal-coverage.js keeps
+// test/fixtures/write-path-inventory.json complete (every write site is listed or that test
+// fails), so it is the positive list the filename keywords below cannot be.
+let writePartsCache = null;
+function writeParts() {
+  if (writePartsCache) return writePartsCache;
+  let sites = {};
+  try { sites = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/write-path-inventory.json'), 'utf8')).sites || {}; } catch (e) { /* unreadable: the keyword rule below still applies */ }
+  return (writePartsCache = new Set(Object.keys(sites).map(k => 'src/index/' + k.split('|')[0])));
+}
 function isCarefulFile(f) {
-  return /^supabase\//.test(f)
+  return writeParts().has(f)
+    || /^supabase\//.test(f)
     || /^migrations\//.test(f)
     || /^src\/index\/[^/]*(write|outbox|storage|upload|gateway|staff-gate|auth)[^/]*$/i.test(f)
     || /^\.github\/(workflows|actions)\//.test(f)
@@ -290,7 +301,7 @@ function deletedFiles(base, head) {
   return out.split('\0').filter(Boolean);
 }
 
-module.exports = { REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, sharedReach, decide, changedFiles, deletedFiles, jobBlock };
+module.exports = { writeParts, REVIEW_JOBS, isCarefulFile, isReviewFile, isReviewPageCode, reviewParts, isBuildPlumbing, isPageFile, isOutsideBrowser, suiteFiles, closureOf, closures, namesFunction, sharedReach, decide, changedFiles, deletedFiles, jobBlock };
 
 if (require.main === module) {
   const [event, base, head] = process.argv.slice(2);

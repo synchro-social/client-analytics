@@ -10,7 +10,7 @@ If another document disagrees with this page about how a change ships, this page
 | Speed | What it is | Checks before merge | Who merges |
 | --- | --- | --- | --- |
 | **Light** | Words, docs, tests, comments | The fast tests (about 5 minutes) | The thread that made it, when green |
-| **Normal (quick lane)** | A display change: layout, colours, wording, a page part that does not touch saving, sign-in, permissions, the database, a function, the head or the build | The fast tests and the preview build (about 3 to 5 minutes). The browser walks run in the nightly run | The thread that made it, when green |
+| **Normal (quick lane)** | A display change: layout, colours, wording, a page part that holds no write to the backend (the list is `test/fixtures/write-path-inventory.json`, kept complete by its own test), sign-in, permissions, the database, a function, the head or the build | The fast tests and the preview build (about 3 to 5 minutes). The browser walks run in the nightly run | The thread that made it, when green |
 | **Careful** | Saving, sign-in, uploads, the database, Edge Functions, the check workflows, the build scripts | Everything, the slow walks too (about 16 minutes) | The supervisor, after one independent review |
 
 An edited browser walk waits for the night too; adding a walk to the workflow edits the workflow, which is careful. One careful file in a pull request makes the whole pull request careful. A night failure is fixed the next morning (the morning check reads it); that is the price of the quick lane, and the preview you click is the human check.
