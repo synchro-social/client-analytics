@@ -1176,16 +1176,23 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        where the first measure ran before the webfont swapped (which changes the
        line-height the clamp is computed from). */
     let _calCapRO = null;
+    const _calWatchedCaptions = new WeakSet();
     function _calCapResizeObs() {
         if (_calCapRO || typeof ResizeObserver === 'undefined') return _calCapRO;
+        const pending = new Set();
+        let frame = 0;
         _calCapRO = new ResizeObserver(entries => {
-            const due = [];
+            const phone = typeof _calStaffPhoneActive === 'function' && _calStaffPhoneActive();
             for (const e of entries) {
                 const ta = e.target;
-                if (!ta.isConnected) { _calCapRO.unobserve(ta); continue; }
+                if (!ta.isConnected) {
+                    _calCapRO.unobserve(ta);
+                    _calWatchedCaptions.delete(ta);
+                    pending.delete(ta);
+                    continue;
+                }
                 // Only re-measure on a WIDTH change (reveal 0→W, resize, rotate).
-                // Our own height writes don't change width, so this can't loop.
-                const phone = typeof _calStaffPhoneActive === 'function' && _calStaffPhoneActive();
+                if (!e.contentRect.width) { ta._capLastW = ta._capContentW = 0; pending.delete(ta); continue; }
                 if (phone) {
                     const contentWidth = Math.round(e.contentRect.width);
                     if (ta._capContentW === contentWidth) continue;
@@ -1194,10 +1201,16 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 const w = Math.round(ta.clientWidth);
                 if (!phone && ta._capLastW === w) continue;
                 ta._capLastW = w;
-                due.push(ta);
+                pending.add(ta);
             }
-            if (due.length === 1) _calRefreshCaption(due[0], document.activeElement === due[0]);
-            else if (due.length) _calRefreshCaptionsTogether(due, false, true);
+            // A newly visible card can change both its own height and the
+            // Sheet's. Writing during delivery starts a resize loop in WebKit.
+            if (!frame && pending.size) frame = requestAnimationFrame(() => {
+                frame = 0;
+                const due = [...pending].filter(ta => ta.isConnected);
+                pending.clear();
+                if (due.length) _calRefreshCaptionsTogether(due, false, true);
+            });
         });
         return _calCapRO;
     }
@@ -1245,7 +1258,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         roots.forEach(root => root.querySelectorAll('.cal-fld-cap, .cal-fld-tweaks').forEach(t => boxes.push(t)));
         _calRefreshCaptionsTogether(boxes, !!ro);
         if (ro) boxes.forEach(t => {
-            if (t.classList.contains('cal-fld-cap') && t.dataset.capRo !== '1') { t.dataset.capRo = '1'; ro.observe(t); }
+            if (t.classList.contains('cal-fld-cap') && !_calWatchedCaptions.has(t)) { _calWatchedCaptions.add(t); ro.observe(t); }
         });
     }
     function _calThumbClick(e, pid) {

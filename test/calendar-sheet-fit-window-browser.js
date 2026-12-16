@@ -201,6 +201,8 @@ async function viewportCases(engineName, browser, origin, list, scrollbars) {
     if (scrollbars === 'classic') expect(r.scrollbarH > 0, `${L}: the classic scrollbar takes room in this run (${r.scrollbarH}px)`);
     await shot(page, `${engineName}-fit-xs-${label}`);
   }
+  const writes = await page.evaluate(() => window.__roSyncWrites.filter(s => s.startsWith('cal-fld-cap')));
+  expect(writes.length === 0, `${engineName} ${scrollbars}: caption sizing waits until after resize delivery (${writes[0] || ''})`);
   expect(errors.length === 0, `${engineName} ${scrollbars}: no page errors (${errors.join(' | ')})`);
   await ctx.close();
 }

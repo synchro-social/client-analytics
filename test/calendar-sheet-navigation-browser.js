@@ -282,6 +282,28 @@ async function checkCardFields(browser, origin) {
     assert(!reuse.marked && !reuse.dragging, 'an altered card cannot bring back a drag or a menu');
     assert(!reuse.incoming && reuse.fresh === 'New caption received while away', 'incoming work wins over the old Sheet');
 
+    // Let the browser report a real detach. An immediate round trip in
+    // one task would skip the resize observer's disconnect callback.
+    const captionWatch = await page.evaluate(async () => {
+      const field = () => document.querySelector('#calStrip textarea.cal-fld-cap');
+      const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const first = field();
+      onCalViewChange('week');
+      await tick();
+      onCalViewChange('organizer');
+      await tick();
+      const restored = field();
+      const oldWidth = restored._capLastW;
+      restored.style.maxWidth = '125px';
+      await tick();
+      await tick();
+      const result = [restored === first, oldWidth > restored.clientWidth, restored._capLastW === restored.clientWidth];
+      restored.style.removeProperty('max-width');
+      await tick();
+      return result;
+    });
+    assert.deepEqual(captionWatch, [true, true, true], 'a reused caption still responds to width changes');
+
     // Leave and return before the old 200 ms scroll timer could fire.
     const offset = await page.evaluate(async () => {
       const strip = document.getElementById('calStrip');
