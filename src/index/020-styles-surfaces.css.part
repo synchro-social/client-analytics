@@ -10217,6 +10217,43 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] :is(.cc-secret code, .cc-handle code) { background: transparent; padding: 0; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-empty { text-align: center; padding: 40px 0; color: var(--text-secondary); }
 
+/* Sheet controls use the same corners as the card status bars. Keep the
+   card rows, large surfaces and member portraits at their existing size. */
+#calView :is(.cal-view-toggle, .cal-view-btn, .cal-view-badge, .cal-status, .cal-refreshing, .cal-zoom, .cal-zoom button,
+    .cal-select-btn, .cal-kebab, .notify-client-btn, .cal-month-filter .dropdown-trigger, .cal-client-links .dropdown-trigger,
+    .cal-month-filter .dropdown-item, .cal-sf-modes, .cal-sf-mode, .cal-sf-x, .cal-sf-strip, .cal-sf-clear, .cal-kebab-switch,
+    .cal-card-color-tag, .cal-card-color-pick, .cal-card-del, .cal-card-link, .cal-card-select-check, .cal-tab-search input,
+    .cal-cap-redo-open, .cal-cap-gen, .cal-chip, .cal-card-platform-btn, .svu-num, .cal-comments-btn, .cal-comments-count, .cal-thumb-play,
+    .cal-date-chip, .cal-link-field, .cal-link-pill-open, .cal-fld-cta, .cal-fld-cap, .cal-fld-tweaks) { border-radius: 7px; }
+#calView :is(.cal-view-btn:not(.active), .cal-org-sec, .cal-org-toggle-sub, .cal-sf-mode:not(.active),
+    .cal-month-filter .dropdown-item:not(.active) .cal-month-filter-tag, .cal-zoom-ico, .cal-filter-empty-sub, .cal-date-chip.is-empty .cal-date-txt,
+    .cal-comments-btn:not(.has-open, .has-unread, .svu-has-new, :hover)) { color: var(--text-secondary); }
+#calView .cal-card { --field-placeholder: var(--text-secondary); --svu-initial-lightness: 30%; }
+#calView .cal-view-badge { background: var(--sv-bg-db2777); }
+#calView .svu-n-change { background: var(--svu-change-ink); }
+#calView .cal-comments-btn.has-open .cal-comments-count { background: var(--cal-notes-accent-fg); }
+#calView .cal-fld-substatus-wrap.is-locked { opacity: .8; }
+#calView .cal-fld-substatus-wrap.is-locked .cal-fld-substatus-comp { opacity: 1; }
+#calView .cal-view-btn:not(.active):hover, #calView .cal-sf-mode:not(.active):hover { color: var(--text-primary); }
+#calView :is(.cal-toolbar, .cal-card) button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (max-width: 767px) {
+    html.sv-staff-phone body #calView[data-pocket-staff-phone] :is(.pocket-staff-cal-heading button, .thumb-workspace,
+        .cal-view-toggle, .cal-view-btn, .thumb-display, .thumb-display button, .thumb-review-dock button, .cal-select-btn,
+        .cal-month-filter .dropdown-trigger, .cal-zoom, .cal-zoom button, .cal-sf-strip, .cal-sf-clear, .cal-sf-mode, .cal-sf-modes,
+        .notify-client-btn, .cal-kebab-item, .cal-card button, .thumb-menu-row, .thumb-create, .pocket-staff-cal-menu-head button,
+        .cal-month-filter .dropdown-item, .cal-comments-count, .cal-linear-btn, .thumb-detail-head button,
+        .cal-link-field.has-link .cal-link-pill-open) { border-radius: 7px; }
+    html.sv-staff-phone body #calView[data-pocket-staff-phone] .cal-month-filter .dropdown-trigger.is-filtered {
+        background: var(--text-primary); color: var(--white);
+    }
+    html.sv-staff-phone body #calView[data-pocket-staff-phone] :is(.sv-phone-menu-head, .sv-phone-more-grid) > button,
+    html.sv-staff-phone body:has(#calView[data-pocket-staff-phone]) .cal-fld-status-menu .cal-fld-status-item { border-radius: 7px !important; }
+    /* Reach full contrast before the first line, even on a white cover. */
+    html.sv-staff-phone body #calView[data-thumb-collection] .thumb-tile-info {
+        background: linear-gradient(transparent, var(--sv-bg-rgba-0-0-0-0_62) 28px, var(--sv-bg-rgba-0-0-0-0_82));
+    }
+}
+
 /* Clients: centred title, search and buttons, like the Leads home. */
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head { justify-content: center; gap: 12px; margin: 4px 0 30px; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .cc-title { flex: 1 0 100%; text-align: center; margin-bottom: 8px; }

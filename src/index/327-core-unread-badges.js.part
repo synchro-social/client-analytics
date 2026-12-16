@@ -214,7 +214,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const letters = _isClientLink ? (_svuIsClient(m) ? name : 'Synchro').trim().charAt(0).toUpperCase() || '?'
             : name.trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?';
         const h = _svuIsClient(m) ? 172 : _isClientLink ? 250 : (_svuRole(m) === 'kasper' ? 262 : _svuHue(name));
-        return `<span class="${cls} svu-initial" style="background:hsl(${h},52%,46%)" aria-hidden="true">${_calEsc(letters)}</span>`;
+        return `<span class="${cls} svu-initial" style="background:hsl(${h},52%,var(--svu-initial-lightness,46%))" aria-hidden="true">${_calEsc(letters)}</span>`;
     }
     function _svuClientName(slug) {
         if (_isClientLink) return String(calState.client || '');

@@ -147,6 +147,11 @@ async function checkCardFields(browser, origin) {
     // an invisible focus stop. The visible calendar still owns the date.
     const card = page.locator('#calStrip .cal-card').first();
     const field = s => card.locator(s).first();
+    const corners = locator => locator.evaluate(el => getComputedStyle(el).borderTopLeftRadius);
+    for (const control of [page.locator('#calZoomIn'), page.locator('#calOrganizeBtn'),
+      field('.cal-fld-cap'), field('.cal-comments-btn'), field('.cal-date-chip')]) {
+      assert.equal(await corners(control), '7px', 'Sheet controls use the status bar corners');
+    }
     const focusedOn = s => page.evaluate(sel => document.activeElement.matches(sel), s);
     await page.mouse.move(10, 10);
     await field('.cal-fld-name').focus();
@@ -234,6 +239,19 @@ async function checkCardFields(browser, origin) {
     await months.getByRole('button', { name: 'This month' }).click();
     assert(await page.evaluate(() => calState.monthFilter === _calCurrentMonthIso()));
     assert(await focusedOn('#calOrgCustom'));
+    await press('Escape');
+    await page.locator('#calCardStatusBtn').click();
+    await page.locator('#calCardStatusMenu .cal-sf-mode').last().click();
+    await page.locator('#calCardStatusMenu .cal-sf-row').first().click();
+    for (const id of ['#calOrganizeBtn', '#calCardStatusBtn']) {
+      const trigger = page.locator(id);
+      assert.equal(await corners(trigger), '7px');
+      await page.waitForFunction(sel => {
+        const el = document.querySelector(sel), css = getComputedStyle(el);
+        return el.matches('.is-filtered') && css.backgroundColor !== 'rgba(0, 0, 0, 0)'
+          && css.backgroundColor !== css.color && css.backgroundColor === getComputedStyle(el.closest('dialog')).color;
+      }, id, { timeout: 2000 });
+    }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 }
