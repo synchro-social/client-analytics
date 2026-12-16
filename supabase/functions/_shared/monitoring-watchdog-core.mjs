@@ -167,8 +167,7 @@ export const LANES = Object.freeze([
    * it sits apart from `hosts`, which the suite checks against .github/workflows.
    */
   { key: 'monitoring_watchdog', label: 'monitoring watchdog', cadence: 'pg_cron 15m (primary) + GitHub 15m/20m crosscheck (GitHub delivers ~1 per 3-5h)', max_age_minutes: 360,
-    hosts: ['monitoring-deadman.yml', 'monitoring-crosscheck.yml', 'linear-deliverables-reconcile.yml'],
-    timer_hosts: ['monitoring-watchdog-tick'],
+    hosts: [], timer_hosts: ['monitoring-watchdog-tick'],
     heartbeat_flag: '--check', retired: null },
   { key: 'production_write_drill', label: 'production write drill', cadence: 'daily 04:17 UTC', max_age_minutes: 2160,
     hosts: ['production-write-drill.yml'], retires_with: 'linear',
@@ -205,9 +204,9 @@ export const LANES = Object.freeze([
    * dailies; the run-and-failed page covers the red itself.
    */
   { key: 'samples_e2e_nightly', label: 'samples E2E nightly', cadence: 'daily 06:00 UTC', max_age_minutes: 2160,
-    hosts: ['samples-e2e-nightly.yml'], retired: null },
+    hosts: ['samples-e2e-nightly.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   { key: 'calendar_e2e_nightly', label: 'calendar E2E nightly', cadence: 'daily 08:00 UTC', max_age_minutes: 2160,
-    hosts: ['calendar-e2e-nightly.yml'], retired: null },
+    hosts: ['calendar-e2e-nightly.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   /*
    * Added 2026-09-18 with the lane itself, rather than after an audit found it
    * dark -- which is how `production_shadow_audit` above got here.
@@ -234,7 +233,7 @@ export const LANES = Object.freeze([
    * the other best-effort lanes (GitHub drops cron firings under load).
    */
   { key: 'alert_digest', label: 'combined problem message', cadence: 'hourly :47 (best effort)', max_age_minutes: 360,
-    hosts: ['alert-digest.yml'], retired: null },
+    hosts: ['alert-digest.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   /*
    * Added 2026-08-23, by owner request: page when the assurance ledger stops
    * being true.
@@ -256,7 +255,7 @@ export const LANES = Object.freeze([
    * daily lane: one missed run is a schedule slip, two are not.
    */
   { key: 'assurance_ledger', label: 'assurance ledger freshness', cadence: 'daily 07:37 UTC', max_age_minutes: 2160,
-    hosts: ['assurance-ledger-freshness.yml'], retired: null },
+    hosts: ['assurance-ledger-freshness.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   /*
    * Added 2026-09-08 for the Linear exit (OPEN_REPAIRS 174). Both lanes are
    * deliberately Linear-free: they exist to report what breaks BECAUSE Linear
@@ -296,17 +295,17 @@ export const LANES = Object.freeze([
   // The 360-minute provisional tolerance matches the measured 274-minute
   // GitHub schedule gaps; it is not a recovery SLO or a prompt-page promise.
   { key: 'native_intake_completion', label: 'native intake safe completion', cadence: 'schedule 15m (best effort; no SLO)', max_age_minutes: 360,
-    hosts: ['native-intake-completion.yml'], retired: null },
+    hosts: ['native-intake-completion.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   { key: 'native_intake_completion_monitor', label: 'native intake completion monitor', cadence: 'schedule 15m offset (best effort; no SLO)', max_age_minutes: 360,
-    hosts: ['native-intake-completion-monitor.yml'], retired: null },
+    hosts: ['native-intake-completion-monitor.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   // Notification dispatch stays dormant until its SQL, worker secret, and
   // scoped receipt drill are accepted. The sender and read-only health check
   // heartbeat while dormant. Their 360-minute tolerance has the same measured
   // GitHub-cron limit and is explicitly not a delivery SLO.
   { key: 'native_notification_sender', label: 'native notification sender', cadence: 'schedule 5m (best effort; no SLO)', max_age_minutes: 360,
-    hosts: ['native-notification-sender.yml'], retired: null },
+    hosts: ['native-notification-sender.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   { key: 'native_notification_monitor', label: 'native notification monitor', cadence: 'schedule 5m offset (best effort; no SLO)', max_age_minutes: 360,
-    hosts: ['native-notification-monitor.yml'], retired: null },
+    hosts: ['native-notification-monitor.yml'], retired: { at: '2026-12-16', reason: 'robot-cleanup-round-2' } },
   /*
    * RETIRED 2026-09-29 by the owner. This lane was the dormant admission census:
    * it reported DORMANT as healthy until an explicit SQL activation RPC ran and

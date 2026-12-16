@@ -555,30 +555,14 @@ const verificationSql = verifySql();
 ok(Object.keys(INTEGRITY_CHECKS).every(key => verificationSql.includes(`select '${key}'`)),
   'restore verification covers every core foreign-key join in the Track-B graph');
 
-const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'track-b-backup.yml'), 'utf8');
 const backupSource = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'track-b-backup.js'), 'utf8');
 const restoreSource = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'track-b-restore-rehearsal.js'), 'utf8');
 const opsDoc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'ops', 'TRACK_B_BACKUP.md'), 'utf8');
 const postgresToolSources = `${backupSource}\n${restoreSource}`;
-ok(/cron: '23 \*\/6 \* \* \*'/.test(workflow), 'private snapshot is scheduled every six hours');
-ok(/TRACK_B_BACKUP_DATABASE_URL/.test(workflow)
-  && /TRACK_B_BACKUP_HMAC_KEY/.test(workflow)
-  && /TRACK_B_BACKUP_GOOGLE_CREDENTIALS_JSON/.test(workflow)
-  && /TRACK_B_BACKUP_DRIVE_FOLDER_ID/.test(workflow)
-  && !/for name[^\n]+SLACK_ALERT_WEBHOOK/.test(workflow),
-'workflow requires the read-only database, HMAC, and private Drive credentials without requiring Slack');
-ok(/Install PostgreSQL snapshot client/.test(workflow)
-  && (workflow.match(/postgresql-client-17/g) || []).length === 2
-  && (workflow.match(/\/usr\/lib\/postgresql\/17\/bin/g) || []).length === 4,
-'GitHub runner explicitly installs the PostgreSQL 17 pg_dump and psql clients');
 ok(googleDriveErrorReason({ error: { errors: [{ reason: 'storageQuotaExceeded', message: 'must not be logged' }] } }) === 'storageQuotaExceeded'
   && googleDriveErrorReason({ error: { status: 'PERMISSION_DENIED', message: 'must not be logged' } }) === 'PERMISSION_DENIED'
   && googleDriveErrorReason({ error: { errors: [{ reason: 'unsafe reason with spaces' }] } }) === 'unspecified',
 'Drive failures expose only a bounded provider reason token, never provider messages or identities');
-ok(/TRACK_B_RESTORE_CONFIRM: SCRATCH_ONLY/.test(workflow)
-  && /TRACK_B_RESTORE_EXPECTED_PROJECT_REF/.test(workflow),
-'manual restore job is explicitly scratch-bound');
-ok(!/upload-artifact/.test(workflow), 'sensitive snapshot package is never published as a GitHub artifact');
 ok(!/result\.stderr|throw result\.error/.test(postgresToolSources)
   && /runOpaqueTool/.test(backupSource)
   && /runOpaqueTool/.test(restoreSource),

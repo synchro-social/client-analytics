@@ -200,10 +200,6 @@ ok(/const IDENTIFIER_FILTER = clean\(args\.get\('identifier'\)\)\.toUpperCase\(\
   && /d\.identifier \|\| d\.linear_identifier/.test(script),
   'reconciler must support an opt-in identifier scope for TEST-only healing');
 
-const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'linear-deliverables-reconcile.yml'), 'utf8');
-ok(/default: false/.test(workflow) && /APPLY:/.test(workflow), 'workflow apply default must be false');
-ok(/Missing SUPABASE_SERVICE_ROLE_KEY or LINEAR_API_KEY/.test(workflow), 'workflow must fail loudly on missing secrets');
-
 const fixtureRun = spawnSync(process.execPath, [
   path.join(__dirname, '..', 'scripts', 'linear-deliverables-reconcile.js'),
   '--fixtures=' + path.join(__dirname, 'fixtures', 'linear-deliverables-reconcile.json'),

@@ -7,9 +7,7 @@ for(const bad of [()=>api.validate(registry,[...all,'new-unclassified.js']),()=>
 const plan=api.unitPlan();assert(plan.deferred.every(x=>x.status==='NOT_RUN_BY_UNIT_LANE'));assert(!plan.files.includes('linear-exit-provider-issue-observation.js'));assert(!plan.files.includes('linear-exit-atomic-writer-bound-bundle.js'));assert(plan.files.includes('linear-exit-provider-issue-observation-transport.mjs'));assert(!plan.files.includes('linear-exit-write-diagnostics-browser.js'));assert.equal(registry.profiles.find(p=>p.file==='linear-exit-write-diagnostics-browser.js').route,'isolated_browser');checks++;
 const profile=registry.profiles.find(p=>p.portable_lane==='retirement-switch'),env={PGHOST:'127.0.0.1',PGPORT:'5432',F63_REQUIRE_POSTGRES:'1'};api.assertCiEnvironment(profile,env);checks++;
 for(const change of [{PGHOST:'hosted.invalid'},{PGHOSTADDR:'192.0.2.1'},{PGSERVICE:'remote'},{PGOPTIONS:'-c search_path=bad'},{SUPABASE_SERVICE_ROLE_KEY:'synthetic'},{LINEAR_API_KEY:'synthetic'}]){assert.throws(()=>api.assertCiEnvironment(profile,{...env,...change}));checks++;}
-const yaml=fs.readFileSync(path.join(__dirname,'../.github/workflows/linear-exit-preparation-ci.yml'),'utf8');assert(!yaml.includes('secrets.')&&!yaml.includes('workflow_dispatch')&&!yaml.includes('pull_request_target'));assert(yaml.includes('contents: read')&&yaml.includes('persist-credentials: false'));assert(yaml.includes('postgres:17'));assert(yaml.includes("'scripts/**'")&&yaml.includes("'test/**'"));checks++;
-
-for(const file of ['linear-exit-preparation-ci.yml'])api.assertJobEnvironmentContexts(fs.readFileSync(path.join(__dirname,'../.github/workflows',file),'utf8'));
+// The workflow that ran the isolated profiles (linear-exit-preparation-ci.yml) was deleted on 2026-12-16; its wording checks went with it.
 assert.throws(()=>api.assertJobEnvironmentContexts('jobs:\n  proof:\n    env:\n      TEMP: ${{ runner.temp }}/proof\n    steps: []'),/unavailable job.env context runner/);
 api.assertJobEnvironmentContexts('jobs:\n  proof:\n    env:\n      ROOT: ${{ github.event.repository.name }}\n    steps:\n      - env:\n          TEMP: ${{ runner.temp }}');checks++;
 

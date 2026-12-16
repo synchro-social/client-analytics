@@ -349,9 +349,6 @@ ok(/functions\/v1\/description-image-upload/.test(PROBE) && /roster_actor_requir
   'and the probe exercises the deployed function: CORS, flag, key, actor binding, and the byte check, against the real backend');
 ok(/if \(!STAFF_ACTOR\) \{\s*ok\(false,/.test(PROBE),
   'ROUND THREE: the probe FAILS without SYNCVIEW_STAFF_ACTOR rather than skipping the only real round trip');
-const NIGHTLY = fs.readFileSync(path.join(ROOT, '.github/workflows/calendar-e2e-nightly.yml'), 'utf8');
-ok(/SYNCVIEW_STAFF_ACTOR: \$\{\{ secrets\.SYNCVIEW_STAFF_ACTOR \}\}/.test(NIGHTLY),
-  'and the nightly workflow wires that secret into the probe job');
 ok(/description_images_role_created_idx[\s\S]*\(actor_role, created_at desc\)/.test(MIGRATION),
   'the per-role count has a matching (actor_role, created_at) index, since rows are kept forever');
 ok(/if \(uploadError\) \{[\s\S]*?\.delete\(\)\.eq\("id", ledgerId\)/.test(HANDLER),
