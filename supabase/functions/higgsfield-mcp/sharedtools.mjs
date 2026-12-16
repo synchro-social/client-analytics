@@ -61,6 +61,10 @@ async function recordVersion(deps, name, row, prev, note) {
 }
 const versionNote = (v) => (v === null ? "" : v === "failed" ? " (Could not keep this save in the version history.)" : ` Saved as version ${v}. Every version is kept: tool_history lists them, tool_undo brings one back.`);
 
+// A client kit ("kit-<client>") belongs to the team: every save keeps the old version and any version can be brought back,
+// so anyone may update it. Before 16 Dec 2026 only the first maker could, and about half of all kit saves were refused.
+const isTeamKit = (name) => /^kit-/.test(name);
+
 export async function toolSave(deps, args) {
   const name = text(args.name, 80).toLowerCase().replace(/\s+/g, "-");
   if (!NAME_RE.test(name)) return "Give a name for the tool: lowercase letters, numbers, dots, dashes or underscores, up to 60 characters (for example \"kit-example-client\").";
@@ -81,9 +85,15 @@ export async function toolSave(deps, args) {
   const row = { name, what, use, client: client || null, bundle, member: deps.author };
   const have = await deps.get(name);
   if (have) {
-    if (have.member !== deps.author) return `Refused: the name "${name}" is already used by ${have.member}. Pick another name, or ask ${have.member} to update theirs.`;
+    if (have.member !== deps.author && !isTeamKit(name)) return `Refused: the name "${name}" is already used by ${have.member}. Pick another name, or ask ${have.member} to update theirs.`;
+    // An update keeps the kit's client when the save names none.
+    row.client = row.client || have.client || null;
+    // A teammate's overwrite must be undoable: the version is recorded first, and with no version nothing is changed.
+    const other = have.member !== deps.author;
+    const first = other ? await recordVersion(deps, name, row, have, "") : undefined;
+    if (other && (first === null || first === "failed")) return `Refused: "${name}" belongs to ${have.member}'s kit list and this save could not be kept in its version history, so it could not be undone. Nothing was changed. Try again in a minute.`;
     await deps.update(name, { what, use, client: row.client, bundle, updated_at: new Date().toISOString() });
-    const v = await recordVersion(deps, name, row, have, "");
+    const v = other ? first : await recordVersion(deps, name, row, have, "");
     return `Updated the shared tool "${name}" (${bundle.length} characters). Everyone's Claude gets this version with tool_get.${versionNote(v)}`;
   }
   await deps.insert(row);
@@ -139,7 +149,7 @@ export async function toolUndo(deps, args) {
   if (typeof deps.version !== "function") return NOT_ON;
   const have = await deps.get(name);
   if (!have) return `Could not find a shared tool called "${name}". Use tool_list to see the names.`;
-  if (have.member !== deps.author) return `Refused: the name "${name}" belongs to ${have.member}. Ask ${have.member} to undo it.`;
+  if (have.member !== deps.author && !isTeamKit(name)) return `Refused: the name "${name}" belongs to ${have.member}. Ask ${have.member} to undo it.`;
   let old;
   try { old = await deps.version(name, to); } catch (e) {
     if (e && e.missing) return NOT_ON;

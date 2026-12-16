@@ -10,6 +10,7 @@
 // "Give ", both refusal openings in who.mjs). Plain JavaScript with no Deno
 // parts, so a unit test can run it; index.ts passes in each action's deps.
 
+import { saveGaps } from "./savegaps.mjs";
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolHistory, toolList, toolSave, toolUndo } from "./sharedtools.mjs";
 import { guideHistory, guideSave } from "./guidesave.mjs";
@@ -214,6 +215,11 @@ export const STUDIO_ACTIONS = {
     },
     run: (deps, args) => reviewQueue(deps.queue(), args),
   },
+  save_gaps: {
+    does: "Which clients had work in the last day (or the last hours you ask for) but no save: nothing saved at all, and video work with no video profile save. Names, how many calls and who, never any content. Read only. Only on Sidney's and Kasper's own links, never the shared team link. The daily connector check uses it.",
+    args: { hours: "how far back to look (optional, default 24, most 72)", skip: "client names to leave out, comma separated, e.g. a test client (optional)" },
+    run: async (deps, args) => JSON.stringify(await saveGapsRun(deps.gaps(), args), null, 2),
+  },
   guide_save: {
     does: "Save a new version of a team guide so everyone gets it on their next call. Only the guide \"pizarra\" can be saved this way; any other topic is refused. Send the WHOLE new text. Old versions are kept (see guide_history).",
     args: {
@@ -229,7 +235,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => guideHistory(deps.guides(), args),
   },
   tool_save: {
-    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces your own version, and the old one is kept (see tool_history). Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
+    does: "Save a client kit or a tool you made so every teammate's Claude gets it. Saving the same name again replaces the live version and the old one is kept (see tool_history); a client kit named kit-<client> can be updated by anyone on the team, any other name only by its maker. Refused if the text looks like it holds a key. On the shared team link, pass who (first name) or nothing is saved.",
     args: {
       name: "short lowercase name, e.g. kit-<client> (required)",
       what: "one line saying what it is (required)",
@@ -245,7 +251,7 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => toolHistory(deps.tools(), args),
   },
   tool_undo: {
-    does: "Bring an old version of your shared tool or client kit back: it is saved again as the newest version and nothing is deleted. On the shared team link, pass who (first name) or nothing is changed.",
+    does: "Bring an old version of a shared tool or client kit back (a kit-<client> by anyone, any other tool only its maker): it is saved again as the newest version and nothing is deleted. On the shared team link, pass who (first name) or nothing is changed.",
     args: { name: "the tool's name (required)", to_version: "the version number to bring back, from tool_history (required)" },
     run: (deps, args) => toolUndo(deps.tools(), args),
   },
@@ -460,4 +466,15 @@ export async function studioAction(deps, rawAction, rawArgs) {
   const action = Object.prototype.hasOwnProperty.call(STUDIO_ACTIONS, name) ? STUDIO_ACTIONS[name] : null;
   if (!action) return `Unknown studio action "${String(rawAction).trim().slice(0, 60)}". Studio actions:\n${actionList()}`;
   return await action.run(deps, args, name);
+}
+
+// save_gaps: the gate and the read come from index.ts (deps.gaps: allowed(), rows(sinceIso)); the sorting is savegaps.mjs.
+export async function saveGapsRun(deps, args) {
+  if (!(await deps.allowed())) return { ok: false, error: "Not allowed: this list is only for Sidney and Kasper's own links. Nothing was read." };
+  const a = args && typeof args === "object" ? args : {};
+  const hours = Math.min(Math.max(Math.floor(Number(a.hours)) || 24, 1), 72);
+  const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+  const skip = String(a.skip || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const rows = await deps.rows(since);
+  return { ok: true, hours, ...saveGaps(rows, skip) };
 }
