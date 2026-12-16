@@ -748,7 +748,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         ${tabViews.map(v => {
                             const n = (v === 'review' || v === 'smmreview') ? _calApprovalBadgeCount(v === 'smmreview' ? 'smm' : 'client') : 0;
                             const badge = n > 0 ? `<span class="cal-view-badge">${n}</span>` : '';
-                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}" onclick="onCalViewChange('${v}')">${viewLabels[v]}${badge}</button>`;
+                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}"${calState.view === v ? ' aria-current="page"' : ''} onclick="onCalViewChange('${v}',this)">${viewLabels[v]}${badge}</button>`;
                         }).join('')}
                     </div>`;
         view.innerHTML = `
@@ -2637,8 +2637,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         };
         requestAnimationFrame(step);
     }
-    function onCalViewChange(v) {
+    function onCalViewChange(v, button) {
         if (!['review','smmreview','organizer','month','week'].includes(v)) return;
+        // An intentional jump to a card may need to redraw the active
+        // Sheet. Clicking its already selected button never does.
+        if (button && v === 'organizer' && v === calState.view && button.classList.contains('active')) return;
         calState.view = v;
         // The review→Sheet focus override only applies while you're on the
         // Sheet you jumped to; drop it the moment you navigate elsewhere.
@@ -2647,7 +2650,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (v !== 'organizer' && calState.selectMode) {
             _calResetSelection();
         }
-        document.querySelectorAll('.cal-view-btn').forEach(b => b.classList.toggle('active', b.dataset.calView === v));
+        document.querySelectorAll('.cal-view-btn').forEach(b => {
+            const on = b.dataset.calView === v;
+            b.classList.toggle('active', on);
+            if (on) b.setAttribute('aria-current', 'page');
+            else b.removeAttribute('aria-current');
+        });
         document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(selBtn => {
             selBtn.style.display = v === 'organizer' ? '' : 'none';
             const action = selBtn.getAttribute('data-select-action') || 'archive';

@@ -16,6 +16,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar | Inspect short, empty and long captions, switch views and return. | Even an empty caption offered an expand button. The label still said Show more after expanding. | Only offer the arrow for a long caption and announce its current action. | Low | Fixed in the shared caption control |
 | Calendar | Focus a regular card's Trial button while the first list is on the way. | A reply with no versions replaced all 164 video fields and dropped focus. | Keep controls on unchanged cards and draw the returned versions. | High | Fixed. A delayed reply with one trial now replaces just its own field. |
 | Calendar Review | Open Review with notes on each card, then switch posts. | A single draw read each of 13 conversations 17 times. It also copied the text of every page style while looking for the player rules. | Read each conversation once and only copy styles for the player. | High | Fixed. Fresh data on the next draw and no extra reads of other styles. |
+| Calendar | Double click the selected Sheet button after scrolling. | Both clicks destroyed all the cards, with a pause on each. The current view was conveyed only by color. | Leave the selected Sheet where it is and announce the selected view. | Medium | Fixed. The view button now leaves the Sheet alone. Direct jumps to a card still work. |
+| Calendar | Receive one changed title on a large Sheet, or refresh a tab in the background. | The page kept searching the whole board for each video link and Notes button. It scanned every field to remember the scroll of one card. | Find the mounted controls once per refresh and visit only the changing areas. | Medium | Reproduced |
 
 ## Timing notes
 

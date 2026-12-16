@@ -206,7 +206,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### The Calendar page: client picker, views and toolbar
 - **Who uses it:** SMMs and admins every day; editors and Kasper open cards from it. The client has their own read-mostly copy through their client link (see "What the client sees").
 - **Client picker (tabs along the top):** each client you open becomes a coloured tab. "+" / **Add client** opens a search box ("Search clients…"). The small x on a tab closes it (it does not touch the client's data). The tabs you keep open are remembered in your own browser only.
-- **Four views (staff):** **Review** (your SMM approval queue: cards with a part waiting at For SMM Approval; the badge counts them), **Sheet** (the full card list), **Month** and **Week** (calendar grids).
+- **Four views (staff):** **Review** (your SMM approval queue: cards with a part waiting at For SMM Approval; the badge counts them), **Sheet** (the full card list), **Month** and **Week** (calendar grids). Clicking the selected Sheet tab again keeps your cards in place.
   - On Month and Week, staff drag a post onto a day to schedule or move it. Posts with no date sit in a tray you can drag from. Clients can never drag dates.
 - **Toolbar (Sheet view):**
   - **Organize** menu: **Order**: "Auto-organize by date" (oldest first, unscheduled last) or "Off — your drag order". Your manual order is kept and comes back when you turn auto-organize off. While sorting by date, cards can't be dragged. **Month**: All months, This month, Previous/Next, or Custom. **Content**: All, scheduled only, or unscheduled only (the reserve pile). When a month filter hides cards, a small chip says so.

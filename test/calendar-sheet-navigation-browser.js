@@ -35,6 +35,14 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => _calGetSavedScroll(calClientSlug(calState.client))), offset, 'detached strip cannot overwrite position');
 
+    const strip = await page.locator('#calStrip').elementHandle();
+    assert.equal(await page.locator('.cal-view-btn[aria-current="page"]').getAttribute('data-cal-view'), 'organizer');
+    await page.locator('.cal-view-btn[data-cal-view="organizer"]').dblclick();
+    await settle();
+    assert(await strip.evaluate(el => el.isConnected), 'repeating the active Sheet button leaves the same cards in place');
+    assert.equal(await scroll(), offset, 'even a double click stays at the same position');
+    await strip.dispose();
+
     // A resize should keep the same card under the middle of the window.
     const center = () => page.evaluate(() => [...document.querySelectorAll('#calStrip .cal-card')].find(c => {
       const r = c.getBoundingClientRect();
