@@ -1,4 +1,4 @@
--- STATE: APPLIED 2026-12-16 00:24 UTC by the SyncView supervisor thread, on the owner's decision of that day (OPEN_REPAIRS 804).
+-- STATE: APPLIED 2026-12-16 00:24 UTC by the SyncView supervisor thread, on the owner's decision of that day (OPEN_REPAIRS 805).
 -- ef-auto-deploy-applied-when: select count(*) = 0 from cron.job where jobname = 'robot-roster-sync'
 --
 -- Removes the daily timer of the robot that switched clients on and off from the Clients Info sheet

@@ -108,7 +108,7 @@ const P3 = 'migrations/2026-12-14-robots-on-supabase-3-function-timers.sql';
   const badBody = await bad.json();
   ok(bad.status === 502 && badBody.ok === false && badBody.detail.length <= 300, 'a failing run answers 502 with a short detail (it shows in the pg_net log)');
 
-  // ---- 5. (The roster sync robot was deleted on 2026-12-16 on the owner's decision: OPEN_REPAIRS 804.)
+  // ---- 5. (The roster sync robot was deleted on 2026-12-16 on the owner's decision: OPEN_REPAIRS 805.)
 
   // ---- 6. The functions name their secrets, hold none, and are deliberate -------------------------
   for (const fn of ['robot-n8n-quota']) {

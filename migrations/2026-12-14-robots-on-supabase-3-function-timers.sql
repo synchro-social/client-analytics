@@ -1,5 +1,5 @@
 -- STATE: BUILT, NOT APPLIED. Part 3 of 3 (see 2026-12-14-robots-on-supabase-1-database.sql).
--- (Applied on 2026-12-14 and 15. The line below lets the merge deploy robot check that for itself; added 2026-12-16, OPEN_REPAIRS 804.)
+-- (Applied on 2026-12-14 and 15. The line below lets the merge deploy robot check that for itself; added 2026-12-16, OPEN_REPAIRS 805.)
 -- ef-auto-deploy-applied-when: select count(*) > 0 from cron.job where jobname = 'robot-n8n-quota'
 -- Starts the two daily robots that run as Edge Functions, on the same times the GitHub workflows had:
 --   robot-roster-sync   06:41 UTC   (was clients-roster-sync.yml)

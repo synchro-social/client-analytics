@@ -316,7 +316,7 @@ const LINEAR_SECRET = /\bLINEAR_[A-Z0-9_]+\b/;
 /*
  * The two GitHub workflows that ran `--check` beside the database timer (monitoring-deadman.yml and
  * monitoring-crosscheck.yml) were deleted on 2026-12-16 with the other robots that watch robots
- * (OPEN_REPAIRS 804). The watchdog now has one host, the database timer, proved above.
+ * (OPEN_REPAIRS 805). The watchdog now has one host, the database timer, proved above.
  */
 
 /*

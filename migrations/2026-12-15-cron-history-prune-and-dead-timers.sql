@@ -1,4 +1,4 @@
--- STATE: APPLIED 2026-12-16 00:22 UTC by the SyncView supervisor thread, on the owner's card tap (robot clean-up review, OPEN_REPAIRS 803 and 804).
+-- STATE: APPLIED 2026-12-16 00:22 UTC by the SyncView supervisor thread, on the owner's card tap (robot clean-up review, OPEN_REPAIRS 803 and 805).
 --
 -- Two small repairs to Supabase's own timer (pg_cron), found by the review of the 15 Dec robot clean-up.
 --

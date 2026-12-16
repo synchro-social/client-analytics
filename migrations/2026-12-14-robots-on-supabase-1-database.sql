@@ -1,5 +1,5 @@
 -- STATE: BUILT, NOT APPLIED. Applied by hand after the owner's go at that moment.
--- (Applied on 2026-12-14 and 15. The line below lets the merge deploy robot check that for itself; added 2026-12-16, OPEN_REPAIRS 804.)
+-- (Applied on 2026-12-14 and 15. The line below lets the merge deploy robot check that for itself; added 2026-12-16, OPEN_REPAIRS 805.)
 -- ef-auto-deploy-applied-when: select to_regclass('public.robot_state') is not null and to_regprocedure('public.robot_card_calendar_drift_tick_v1()') is not null
 --
 -- WHY. GitHub's terms allow Actions only to build, test or deploy this repository's code. The
