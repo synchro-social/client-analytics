@@ -23,6 +23,8 @@
  *
  * WHAT IS PUBLISHED (everything else is not):
  *   - index.html and 404.html (the address router for deep links and forms);
+ *   - version.json, the build's own name, written by the page build: an open
+ *     tab compares it with the name its page carries (the "new version" reminder);
  *   - one stub page per top-level address (scripts/build-route-stubs.js owns
  *     that list; a stray root .html that is not on it fails the build);
  *   - CNAME and the three logo/favicon images;
@@ -51,6 +53,9 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 
 const PAGE_FILES = ['index.html', '404.html'];
+// Written by the page build beside index.html: the build's own name. Open tabs compare it with the name their
+// page carries, so they can tell a newer build is out (OPEN_REPAIRS 813; scripts/index-split.js, stampBuild).
+const BUILD_FILES = ['version.json'];
 const PUBLISHED_FILES = [
   'CNAME',
   '_redirects',
@@ -116,7 +121,7 @@ function plan(root = ROOT) {
   const files = [];
   const { names } = routeStubNames();
   const stubs = names.map(n => n + '.html');
-  for (const f of [...PAGE_FILES, ...stubs, ...PUBLISHED_FILES]) {
+  for (const f of [...PAGE_FILES, ...BUILD_FILES, ...stubs, ...PUBLISHED_FILES]) {
     if (!fs.existsSync(path.join(root, f))) problems.push('missing published file: ' + f);
     else files.push(f);
   }
@@ -302,6 +307,6 @@ async function main() {
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });
 module.exports = {
   STAMPED_PAGES,
-  ROOT, PAGE_FILES, PUBLISHED_FILES, PUBLISHED_DIRS, DENIED_PATHS,
+  ROOT, PAGE_FILES, BUILD_FILES, PUBLISHED_FILES, PUBLISHED_DIRS, DENIED_PATHS,
   plan, build, listFiles, resolvePagesPath, pagesServer, fetchStatus, routeStubNames,
 };

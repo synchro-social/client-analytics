@@ -4,7 +4,7 @@
  * is deterministic, and that its output is not committed.
  *
  * Since 2026-10-15 index.html, js/sv-*.js and src/index/INDEX.md are build
- * output only: .gitignore lists them, the Pages publish builds them from
+ * output only (and since 2026-12-16 version.json, the build's own name): .gitignore lists them, the Pages publish builds them from
  * src/index/ on every push to main (.github/workflows/pages-site.yml), and
  * every CI job that reads them builds them first (.github/actions/build-index).
  * Committing them made every merge conflict every other open pull request.
@@ -37,7 +37,7 @@ const crypto = require('crypto');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUTPUTS_GLOB_HINT = ['index.html', 'js/sv-*.js', 'src/index/INDEX.md'];
+const OUTPUTS_GLOB_HINT = ['index.html', 'version.json', 'js/sv-*.js', 'src/index/INDEX.md'];
 
 let failed = false;
 function fail(message) {
@@ -52,7 +52,7 @@ function git(args) {
 }
 
 function isOutputPath(rel) {
-  return rel === 'index.html' || rel === 'src/index/INDEX.md' || /^js\/sv-[^/]+\.js$/.test(rel);
+  return rel === 'index.html' || rel === 'version.json' || rel === 'src/index/INDEX.md' || /^js\/sv-[^/]+\.js$/.test(rel);
 }
 
 function listFiles(dir, base = dir, out = []) {
@@ -78,13 +78,13 @@ function buildInto(dir) {
 
 function main() {
   // 1. Nothing built is tracked.
-  const tracked = git(['ls-files', '--', 'index.html', 'js', 'src/index/INDEX.md']).split('\n').filter(Boolean).filter(isOutputPath);
+  const tracked = git(['ls-files', '--', 'index.html', 'version.json', 'js', 'src/index/INDEX.md']).split('\n').filter(Boolean).filter(isOutputPath);
   if (tracked.length) {
     fail(`${tracked.length} build output file(s) are tracked by git (first: ${tracked[0]}). They are built, never committed: git rm --cached them.`);
   }
 
   // 2. .gitignore covers every output.
-  for (const probe of ['index.html', 'js/sv-01-core-000000000000.js', 'src/index/INDEX.md']) {
+  for (const probe of ['index.html', 'version.json', 'js/sv-01-core-000000000000.js', 'src/index/INDEX.md']) {
     const r = spawnSync('git', ['check-ignore', '-q', '--no-index', probe], { cwd: ROOT });
     if (r.status !== 0) fail(`.gitignore does not ignore ${probe}`);
   }
@@ -101,6 +101,7 @@ function main() {
         else if (!a.get(rel).equals(b.get(rel))) fail(`${rel} differs between two builds of the same source: the build is not deterministic`);
       }
       if (!a.has('index.html')) fail('the build wrote no index.html');
+      if (!a.has('version.json')) fail('the build wrote no version.json (the build name open tabs compare)');
       const set = crypto.createHash('sha256');
       for (const rel of names) if (a.has(rel)) set.update(rel + '\0' + sha256(a.get(rel)) + '\n');
       const page = a.get('index.html') || Buffer.alloc(0);

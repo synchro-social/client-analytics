@@ -125,6 +125,14 @@ async function main() {
     }
     ok('every published file is byte-identical to the repository copy');
 
+    // The build's own name (OPEN_REPAIRS 813): open tabs compare the name their page carries with the one
+    // version.json publishes, so the two must be in the site folder and must agree.
+    const stamp = JSON.parse(raw(path.join(siteDir, 'version.json')).toString('utf8'));
+    assert.match(String(stamp.build), /^[0-9a-f]{16}$/, 'version.json names the build');
+    const named = raw(path.join(siteDir, 'index.html')).toString('utf8').match(/var OWN_BUILD = '([^']*)';/g) || [];
+    assert.deepEqual(named, ["var OWN_BUILD = '" + stamp.build + "';"], 'the published page carries the name version.json publishes, once');
+    ok('version.json is published and names the build the published page carries');
+
     repoServer = await site.pagesServer(ROOT);
     siteServer = await site.pagesServer(siteDir);
     const repoOrigin = 'http://127.0.0.1:' + repoServer.address().port;
@@ -208,7 +216,7 @@ async function main() {
 
     // 5. Nothing the app references by path is left out.
     const missing = [];
-    const publishedTop = new Set([...site.PAGE_FILES, ...site.PUBLISHED_FILES, ...site.PUBLISHED_DIRS, ...site.routeStubNames().names.map(n => n + '.html')]);
+    const publishedTop = new Set([...site.PAGE_FILES, ...site.BUILD_FILES, ...site.PUBLISHED_FILES, ...site.PUBLISHED_DIRS, ...site.routeStubNames().names.map(n => n + '.html')]);
     // Repository folders that only ever appear in comments and prose, never as
     // a run-time path, so a quoted mention is not a page that would 404.
     const PROSE_ONLY = new Set(['docs', 'scripts', 'test', 'src', 'migrations', 'supabase', 'qa']);

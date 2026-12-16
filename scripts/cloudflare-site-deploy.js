@@ -16,6 +16,8 @@
  *    built one (sha256), with a few retries while the edge switches over. A
  *    clean address must answer with those same bytes too: that is the host
  *    reading the rule file (_redirects), so no address hops through a stub.
+ *    version.json must be served as built too: open tabs read it to learn
+ *    that a newer build is out.
  *
  * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (protected GitLab variables),
  * WRANGLER_VERSION, CI_COMMIT_SHA. Never prints the token or the account id.
@@ -36,7 +38,8 @@ const BRANCH = opt('branch') || 'main';
 if (BRANCH !== 'main' && !/^pr-\d{1,6}$/.test(BRANCH)) { console.error('ERROR: --branch must be main or pr-<number>'); process.exit(1); }
 // [address, the built file that must answer there]. The second row is a clean address the app owns:
 // the host must serve the app page itself there (the rule file, _redirects), not a stub or 404.html.
-const CHECK = [['index.html', 'index.html'], ['calendar/deploy-check', 'index.html']];
+// The third is the build's own name, which open tabs compare with their page's (the "new version" reminder).
+const CHECK = [['index.html', 'index.html'], ['calendar/deploy-check', 'index.html'], ['version.json', 'version.json']];
 
 function redact(s) {
   let out = String(s == null ? '' : s);

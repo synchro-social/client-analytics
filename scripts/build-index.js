@@ -45,15 +45,16 @@
  * These outputs are NOT committed (since 2026-10-15, .gitignore): the Pages
  * publish (.github/workflows/pages-site.yml) and every CI job that reads them
  * build them first through .github/actions/build-index. --out=<dir> writes
- * index.html, js/ and src/index/INDEX.md under <dir> instead of the
- * repository root (scripts/check-build.js builds twice that way to prove the
+ * index.html, version.json (the build's own name, which the page carries too:
+ * index-split.js, stampBuild), js/ and src/index/INDEX.md under <dir> instead
+ * of the repository root (scripts/check-build.js builds twice that way to prove the
  * build is deterministic).
  */
 
 const fs = require('fs');
 const path = require('path');
 const { readModuleList } = require('./index-modules');
-const { buildOutputs } = require('./index-split');
+const { buildOutputs, stampBuild, VERSION_FILE } = require('./index-split');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'src', 'index');
@@ -228,9 +229,13 @@ function main() {
   if (force && force !== 'split' && force !== 'parts') fail('--force-split takes no value or =parts');
   let outputs;
   try { outputs = buildOutputs(SRC_DIR, entries, fragmentBufs, modules, force); } catch (e) { fail(e.message); }
-  const assembled = outputs.get('index.html');
+  // The page gets its own name, and version.json beside it publishes that name (index-split.js, stampBuild).
+  let stamped;
+  try { stamped = stampBuild(outputs.get('index.html')); } catch (e) { fail(e.message); }
+  const assembled = stamped.page;
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   fs.writeFileSync(OUTPUT_PATH, assembled);
+  fs.writeFileSync(path.join(OUT_ROOT, VERSION_FILE), stamped.json);
   for (const [rel, buf] of outputs) {
     if (rel === 'index.html') continue;
     const full = path.join(OUT_ROOT, rel);
@@ -245,6 +250,7 @@ function main() {
 
   console.log('build-index: wrote index.html (' + assembled.length + ' bytes) from ' + entries.length + ' fragment(s)');
   console.log('build-index: wrote src/index/INDEX.md');
+  console.log('build-index: wrote ' + VERSION_FILE + ' (build ' + stamped.name + ')');
 }
 
 main();
