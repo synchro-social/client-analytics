@@ -1061,6 +1061,20 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
         return early.response;
     }
+    /* One page of every live card, read by the <head> boot script when the page opened on Kasper's Review Session
+       (005 window.__svEarlyAllPosts). Answers the page's rows (a promise) once, by exact URL, only for this same member
+       and key and inside 15 s; null otherwise, and the caller reads the page itself. A failed early read also answers
+       null through the caller's catch, so it can only move when a page is asked for, never what it holds. */
+    function _calTakeEarlyAllPage(url) {
+        let early = null;
+        try { early = window.__svEarlyAllPosts; } catch (e) {}
+        if (!early || !early.pages || !early.pages[url] || !(Date.now() - early.at < 15000)) return null;
+        const rows = early.pages[url];
+        early.pages[url] = null;
+        const identity = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
+        if (!identity || !identity.member || String(identity.member.id) !== early.memberId || String(identity.key) !== early.key) return null;
+        return rows;
+    }
     async function _calSupabaseFetchAllRows(baseUrl, signal) {
         const sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
         const headers = { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
@@ -1080,6 +1094,11 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                     const r = await early;
                     if (r && r.ok) { const j = await r.json(); if (Array.isArray(j)) rows = j; }
                 } catch (e) { /* the normal read below */ }
+                if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            }
+            const earlyAll = rows ? null : _calTakeEarlyAllPage(pageUrl);
+            if (earlyAll) {
+                try { const j = await earlyAll; if (Array.isArray(j)) rows = j; } catch (e) { /* the normal read below */ }
                 if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
             }
             if (!rows) {

@@ -1,0 +1,119 @@
+'use strict';
+/*
+ * Kasper's Review Session starts its read of every live card as soon as the staff check passes.
+ *
+ * Sidney, 16 Dec 2026: "when I load the Kasper thing, it stays like this for a couple of seconds". A saved list older
+ * than three minutes is not drawn, so the calm first frame waited for the queue's read, which started about 2.5 s into
+ * the load and then read its two pages one after the other: 6 to 8 s of empty frame in his Chrome. The <head> boot
+ * script now starts every page of that read behind the early key-verify, and the app takes each page once.
+ *
+ * This suite pins:
+ *   1. the head's URLs (first page and the keyset pages after it) and headers are exactly the app's own
+ *      (_kasperFetchAllRelevantPosts + _calSupabaseFetchAllRows), against the same project and key;
+ *   2. the head waits for the early key-verify, and only for a landing on Kasper's Review Session;
+ *   3. the SHIPPED taker hands a page over only for the same URL, member and key, once, inside 15 s;
+ *   4. the SHIPPED reader takes an early page for any page, and re-asks anything that failed;
+ *   5. run in a sandbox, the head's chain asks for page 2 with the URL the reader will ask for.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const HEAD_SRC = fs.readFileSync(path.join(ROOT, 'src/index/005-head-boot.html.part'), 'utf8');
+const KQ_SRC = fs.readFileSync(path.join(ROOT, 'src/index/330-kasper-review-history.js.part'), 'utf8');
+let passed = 0;
+const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
+
+const branchAt = HEAD_SRC.indexOf("if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {");
+ok(branchAt > 0, 'the head starts the read only on a landing that shows the Review Session\'s first frame');
+const startAt = HEAD_SRC.indexOf('var kqId = JSON.parse', branchAt);
+const block = HEAD_SRC.slice(startAt, HEAD_SRC.indexOf('} catch (e) {}', startAt));
+
+// 1. Same URL as the app's read of every live card.
+const appBase = (KQ_SRC.match(/_calSupabaseFetchAllRows\(CAL_SUPABASE_URL \+ '([^']+)'/) || [])[1];
+const appUrl = (INDEX.match(/const CAL_SUPABASE_URL\s*=\s*'([^']+)'/) || [])[1];
+const appKey = (INDEX.match(/const CAL_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/) || [])[1];
+ok(appBase && block.includes("var kqBase = '" + appUrl + appBase + "';"), 'the head asks for exactly the queue\'s base URL, on the same project');
+ok(appKey && block.includes("var kqKey = '" + appKey + "';"), 'with the same browser key');
+ok(/headers: \{ apikey: kqKey, Authorization: 'Bearer ' \+ kqKey, Accept: 'application\/json' \}/.test(block), 'and the same headers as the reader');
+
+// 2. Gated on the staff check.
+ok(/window\.__svEarlyKeyVerify/.test(block) && /kqGate\.then\(function \(\) \{\s*return fetch\(url/.test(block)
+  && /if \(!\(j && j\.ok === true\)\) throw new Error\('verify'\)/.test(block) && /Promise\.reject\(new Error\('verify'\)\)/.test(block),
+  'every page waits for the early key-verify to pass; a rejected, malformed or missing check sends nothing');
+
+// Helpers to pull shipped functions out of the built page.
+function grabFn(name, src) {
+  src = src || INDEX;
+  const at = src.search(new RegExp('(async\\s+)?function\\s+' + name + '\\s*\\('));
+  assert.ok(at >= 0, 'function not found: ' + name);
+  let depth = 0;
+  for (let j = src.indexOf('{', at); j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}' && --depth === 0) return src.slice(at, j + 1);
+  }
+  throw new Error('unbalanced ' + name);
+}
+
+// 3. The shipped taker.
+const U = 'https://example.test/rest/v1/calendar_posts?x=1';
+function take(early, identity, now, url) {
+  const ctx = { window: { __svEarlyAllPosts: early }, Date: { now: () => now || 1000 }, String,
+    _syncviewStaffIdentityForHeaders: () => identity };
+  vm.createContext(ctx);
+  vm.runInContext(grabFn('_calTakeEarlyAllPage') + '\nthis.take = _calTakeEarlyAllPage;', ctx);
+  return { result: ctx.take(url || U), left: early && early.pages ? early.pages[U] : undefined };
+}
+const id = { key: 'k1', role: 'admin', member: { id: 'm1', name: 'Staff One' } };
+const seed = extra => Object.assign({ memberId: 'm1', key: 'k1', at: 900, pages: { [U]: 'P' } }, extra || {});
+let r = take(seed(), id);
+ok(r.result === 'P' && r.left === null, 'same URL, member and key within 15 s: handed over, and only once');
+ok(take(seed(), id, 1000, U + '&y=2').result === null, 'a different URL is a miss');
+ok(take(seed({ memberId: 'm2' }), id).result === null, 'a different member is refused');
+ok(take(seed({ key: 'other' }), id).result === null, 'a different key is refused');
+ok(take(seed(), id, 16000).result === null, 'an answer older than 15 s is refused');
+ok(take(seed(), null).result === null, 'a page with no verified identity is refused');
+ok(take(null, id).result === null, 'and no early record at all is a miss');
+
+// 4 + 5. The shipped reader, fed by the head's own chain run in a sandbox.
+const readerFn = grabFn('_calSupabaseFetchAllRows');
+const resp = (rows, okFlag = true) => ({ ok: okFlag, status: okFlag ? 200 : 500, json: async () => rows });
+const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: 'a' + String(i).padStart(4, '0'), client: i === 999 ? 'zed & co' : 'c' }));
+const page2 = [{ id: 'b0001', client: 'c' }];
+
+async function headThenRead(failPage) {
+  const headUrls = [];
+  const headCtx = {
+    window: { __svEarlyKeyVerify: { response: Promise.resolve({ ok: true, clone: () => ({ json: async () => ({ ok: true }) }) }) }, fetch: true },
+    localStorage: { getItem: () => JSON.stringify(id) },
+    de: { classList: { contains: () => true } },
+    target: 'kasper', JSON, Date, String, Array, encodeURIComponent, Error, Promise,
+    fetch: async (url) => { headUrls.push(url); const n = headUrls.length; if (n === failPage) return resp([], false); return resp(n === 1 ? page1 : page2); },
+  };
+  vm.createContext(headCtx);
+  vm.runInContext(HEAD_SRC.slice(branchAt, HEAD_SRC.indexOf("if ((target === 'calendar' || target === 'sample-reviews')", branchAt)), headCtx);
+  const early = headCtx.window.__svEarlyAllPosts;
+  const appUrls = [];
+  const ctx = {
+    CAL_SUPABASE_ANON_KEY: appKey, CAL_SUPABASE_PAGE: 1000, encodeURIComponent, Error, Array, DOMException,
+    _calTakeEarlyPostsPage: () => null,
+    _calTakeEarlyAllPage: (url) => { const p = early.pages[url] || null; early.pages[url] = null; return p; },
+    fetch: async (url) => { appUrls.push(url); return resp(url.includes('id.gt.') ? page2 : page1); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readerFn + '\nthis.read = _calSupabaseFetchAllRows;', ctx);
+  const rows = await ctx.read(appUrl + appBase, null);
+  return { rows, headUrls, appUrls };
+}
+(async () => {
+  let x = await headThenRead(0);
+  ok(x.rows.length === 1001 && x.appUrls.length === 0, 'both pages come from the head\'s early reads: the reader sends no request of its own');
+  ok(x.headUrls.length === 2 && x.headUrls[1].includes('id.gt.a0999') && x.headUrls[1].includes(encodeURIComponent('zed & co')),
+    'the head asks for page 2 after the last row of page 1, with its client encoded like the reader does');
+  x = await headThenRead(2);
+  ok(x.rows.length === 1001 && x.appUrls.length === 1 && x.appUrls[0].includes('id.gt.a0999'), 'a failed early page is re-asked through the normal read');
+  console.log('\nkasper-early-read: ' + passed + ' checks passed ✅');
+})().catch(e => { console.error(e); process.exit(1); });
