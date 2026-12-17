@@ -254,24 +254,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ? (priorChoice.value === 'batch' && priorChoice.batchId === String(batch.id || ''))
             : false;
         const counts = state.batchPostCounts;
-        // Dropdown rows are titled by batch name. Only when two offered rows
-        // share one display name do both subtexts add the created time; every
-        // other row keeps the short start date alone. Counts are best-effort:
-        // a missing counts map degrades the subtext to the start date alone.
-        const nameTally = new Map();
-        compatible.forEach(batch => {
-            const key = _calNativeBatchDisplayName(batch).toLowerCase();
-            nameTally.set(key, (nameTally.get(key) || 0) + 1);
-        });
-        const startText = batch => _calNativeBatchStartMeta(batch.created_at,
-            (nameTally.get(_calNativeBatchDisplayName(batch).toLowerCase()) || 0) > 1);
-        const countText = batch => {
-            if (!(counts instanceof Map)) return '';
-            const total = counts.get(String(batch.id || ''));
-            if (!Number.isFinite(total)) return '';
-            if (total === 0) return 'Empty batch';
-            return total === 1 ? '1 post' : total + ' posts';
-        };
         // Round 2 (owner pick 2026-08-18, option E): incompatible batches are
         // not rendered at all, and every compatible batch lives in ONE
         // previous-batch card whose dropdown is always visible with the last
@@ -334,7 +316,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 if (total === 0) return 'Empty batch';
                 return total === 1 ? '1 post' : total + ' posts';
             };
-            return shown.map(batch => {
+            const items = shown.map(batch => {
                 /* "last batch" marks the newest of ALL compatible batches, not
                    the first row that survived the filter — otherwise filtering
                    would relabel an old batch as the latest one. */
@@ -343,12 +325,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     _calNativeBatchStartMeta(batch.created_at,
                         (tally.get(_calNativeBatchDisplayName(batch).toLowerCase()) || 0) > 1)]
                     .filter(Boolean).join(' · ');
-                const value = String(batch.id || '');
-                const selectedAttr = value === String(selectedId || '') ? ' selected' : '';
-                return `<option value="${_calEscAttr(value)}"${selectedAttr}>${_calEsc(_calNativeBatchDisplayName(batch))}${meta ? ' — ' + _calEsc(meta) : ''}</option>`;
-            }).join('');
+                return { value: String(batch.id || ''), label: _calNativeBatchDisplayName(batch) + (meta ? ' — ' + meta : '') };
+            });
+            return _svSelectHtml('calNativePrevBatch', items, selectedId, 'No matches', {
+                disabled: !items.length, onchange: '_calNativePrevBatchPick(this, true)',
+            });
         });
-        const prevBatchOptions = _calNativeBatchOptionsHtml(shownBatches, compatible, counts, prevBatchId);
+        const prevBatchOptions = prevBatchChecked ? _calNativeBatchOptionsHtml(shownBatches, compatible, counts, prevBatchId) : '';
         /* Only the CHOSEN branch renders its controls. Both used to stay open
            at once, which spent about a third of the dialog on the option the
            user had not picked. The radios themselves live in the tab strip, so
@@ -369,7 +352,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                             placeholder="Search ${_calEscAttr(String(compatible.length))} batches by name…" aria-label="Search batches by name"
                             autocomplete="off" value="${_calEscAttr(String(state.batchFilter || ''))}"
                             oninput="_calNativeBatchFilter(this)" onmousedown="event.stopPropagation()">` : ''}
-                        <span class="cal-native-batch-field"><select class="cal-native-batch-select" aria-label="Choose a batch"${shownBatches.length ? '' : ' disabled'} onmousedown="_calNativePrevBatchPick(this, true)" onchange="_calNativePrevBatchPick(this, true)">${prevBatchOptions}</select></span>
+                        <label class="sr-only" for="calNativePrevBatchBtn">Choose a batch</label>
+                        <div class="cal-native-batch-select">${prevBatchOptions}</div>
                         <span class="cal-native-batch-filter-empty" id="calNativeBatchFilterEmpty" style="display:${shownBatches.length ? 'none' : ''};">No batch matches that name.</span>
                         <div id="calNativeDescSlot">${prevBatchId ? _calNativeDescHtml(state, prevBatchId) : ''}</div>` : '';
         /* THE NAME IS PREFILLED, NOT PLACEHELD (owner, 2026-09-08: "it should
@@ -809,6 +793,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         document.body.classList.add('cal-modal-open');
         if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost(), {
             tabBounds: '.cal-import-x, .cal-import-foot button',
+            escape(event) {
+                const filter = event.target;
+                if (filter?.id !== 'calNativeBatchFilter' || !filter.value) return false;
+                filter.value = '';
+                filter.dispatchEvent(new Event('input', { bubbles: true }));
+                return true;
+            },
         });
         overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
         _calSetNativePostState({

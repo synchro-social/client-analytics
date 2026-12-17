@@ -89,11 +89,8 @@ ok(/type="search"/.test(html) && /aria-label="Search batches by name"/.test(html
   'it is a labelled search input, not an unlabelled text box');
 ok(/CAL_NATIVE_BATCH_FILTER_MIN/.test(html) && /compatible\.length > CAL_NATIVE_BATCH_FILTER_MIN/.test(html),
   'and it only appears once the list is long enough to need it');
-/* Rebuilding beats hiding: Safari ignores display:none on an <option>, so a
-   hide-based filter would look correct in Chrome and do nothing on a Mac —
-   the same shape as the cap this replaces. */
-ok(/select\.innerHTML = _calNativeBatchOptionsHtml\(/.test(html),
-  'filtering REBUILDS the options rather than hiding <option> elements, which Safari ignores');
+ok(/field\.innerHTML = _calNativeBatchOptionsHtml\(/.test(html) && /_svSelectHtml\('calNativePrevBatch'/.test(html),
+  'filtering rebuilds the app dropdown with only matching batches');
 ok(/_calNativePrevBatchPick\(select, false\)/.test(html),
   'and the radio follows the filtered selection, so a post cannot append to a batch nobody can see');
 /* The other branch, added 2026-09-08 (Codex P1 on PR 1353). Disabling the

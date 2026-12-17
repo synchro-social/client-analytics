@@ -4198,10 +4198,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     }
     /* Option E (2026-08-18): the previous-batch dropdown is the source of
        truth for WHICH batch; this keeps the card's radio carrying the same
-       data-batch-id the submit path has always read. Touching the dropdown
-       also selects the card, so picking a batch never needs a second click.
-       A label does not forward clicks on an interactive descendant to its
-       radio, hence the explicit mousedown hook. */
+       data-batch-id the submit path has always read. Only a confirmed
+       choice or the search results should change the target. */
     function _calNativePrevBatchPick(sel, check) {
         const radio = document.getElementById('calNativePrevBatchRadio');
         if (!radio || !sel) return;
@@ -4230,42 +4228,35 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
      * FILTER THE BATCH LIST BY NAME (owner request 2026-08-26: "could we make
      * it so people can also search by name").
      *
-     * A <select> already type-aheads, but only by PREFIX — and every option
-     * here begins with the same client name ("Jenna Phillips Ballard · …",
-     * "JENNA PB | …"), so typing J cycles uselessly through all of them. What
-     * people actually know is the middle of the name: "episode 09".
-     *
-     * Rebuilds the option list rather than hiding <option> elements, because
-     * `display:none` on an option is ignored by Safari — hiding would look
-     * right in Chrome and silently do nothing on a Mac, which is the same
-     * class of bug as the cap this replaces.
+     * Find words anywhere in a name, including a number at the end.
+     * Rebuild just the matching options, leaving the search field in place.
      */
     function _calNativeBatchMatches(batch, query) {
         const q = String(query || '').trim().toLowerCase();
         if (!q) return true;
         const name = _calNativeBatchDisplayName(batch).toLowerCase();
         // Every whitespace-separated term must appear somewhere in the name, so
-        // "ep 09" and "09 episode" both find "JENNA PB | Episode 09".
+        // "ep 09" and "09 episode" both find "Episode 09".
         return q.split(/\s+/).filter(Boolean).every(term => name.includes(term));
     }
     function _calNativeBatchFilter(input) {
         const state = _calNativePostState;
         if (!state || !input) return;
         state.batchFilter = String(input.value || '');
-        const select = document.querySelector('.cal-native-batch-select');
+        const field = document.querySelector('.cal-native-batch-select');
         const empty = document.getElementById('calNativeBatchFilterEmpty');
-        if (!select) return;
+        if (!field) return;
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         const all = _calNativeBatchLists(state.batchOptions, mode, state.batchPostCounts).compatible;
         const shown = all.filter(batch => _calNativeBatchMatches(batch, state.batchFilter));
-        const keep = String(select.value || '');
-        select.innerHTML = _calNativeBatchOptionsHtml(shown, all, state.batchPostCounts,
+        const keep = String(document.getElementById('calNativePrevBatch')?.value || '');
+        field.innerHTML = _calNativeBatchOptionsHtml(shown, all, state.batchPostCounts,
             shown.some(batch => String(batch.id || '') === keep) ? keep : String(shown.length ? shown[0].id || '' : ''));
-        select.disabled = !shown.length;
+        const select = document.getElementById('calNativePrevBatch');
         if (empty) empty.style.display = shown.length ? 'none' : '';
         // Keep the radio pointing at whatever the select now shows, so a
         // filtered-then-submitted post cannot append to a batch nobody sees.
-        if (shown.length) { _calNativePrevBatchPick(select, false); return; }
+        if (shown.length && select?.value) { _calNativePrevBatchPick(select, false); return; }
         /* ZERO MATCHES LEFT A LIVE TARGET (Codex P1 on PR 1353). Disabling the
            select was not enough: the radio kept the id of the last batch the
            list showed and stayed checked, so Create still appended the post to

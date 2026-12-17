@@ -75,6 +75,23 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
     'the earlier list cannot replace the selected batch after a close and reopen');
   const search = page.locator('#calNativeBatchFilter');
   const description = page.locator('#calNativeDesc');
+  const picker = page.getByRole('combobox', { name: 'Choose a batch' });
+  ok(await picker.count() === 1 && !await overlay.locator('select').count(), 'batch choices use the shared menu');
+  await picker.press('ArrowDown');
+  await page.keyboard.press('End');
+  ok(await focused('#calNativePrevBatchMenu [data-value="item-6"]'), 'End reaches the last batch');
+  await page.keyboard.press('Escape');
+  ok(await focused('#calNativePrevBatchBtn') && await previous.getAttribute('data-batch-id') === 'current',
+    'Escape closes only the list without choosing the focused option');
+  await picker.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  ok(await previous.getAttribute('data-batch-id') === 'item-6' && await focused('#calNativePrevBatchBtn'),
+    'Enter commits the chosen batch and returns to its button');
+  await description.waitFor();
+  await picker.click();
+  await page.keyboard.press('Tab');
+  ok(await focused('#calNativeDesc'), 'Tab leaves the menu for the editor without a hidden stop');
   await search.fill('Batch 5');
   await description.waitFor();
   await description.fill('Edit the right batch');
@@ -83,10 +100,15 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   ok(await previous.getAttribute('data-batch-id') === 'item-5' && await description.textContent() === 'Edit the right batch',
     'a delayed repaint keeps the visible choice and its description');
   await search.fill('Nothing like this');
-  ok(!await description.count() && !await page.locator('#calNativeReceipt').isVisible(),
+  ok(await picker.isDisabled() && !await description.count() && !await page.locator('#calNativeReceipt').isVisible(),
     'no match leaves neither an editable description nor a misleading preview');
+  await search.press('Escape');
+  ok(!await search.inputValue() && await focused('#calNativeBatchFilter') && await picker.isEnabled(),
+    'Escape in a filter clears the query before closing the window');
   await search.fill('Batch 5');
+  await description.waitFor();
   ok(await description.textContent() === 'Edit the right batch', 'returning to a match brings back only its own text');
+  await search.press('Escape');
   await page.unroute(batches, list);
   await close();
 

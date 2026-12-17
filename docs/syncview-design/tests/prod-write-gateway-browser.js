@@ -2123,12 +2123,8 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       && await page.locator('#calNativePostOverlay input[value="new"]').isChecked()
       && await page.evaluate(() => !document.querySelector('#calNativePostOverlay .cal-native-batch-select')),
     'Calendar Create Post did not default to a new batch with the previous-batch branch collapsed: ' + await debugState());
-    /* The overlay has exactly two selects — the batch dropdown and (2026-08-24)
-       the video-editor picker — and neither may choose the CLIENT, which still
-       comes from the open calendar. Kept as an explicit allowlist rather than
-       relaxed to "any select": the invariant being protected is that a client
-       picker can never appear here, and "no unexpected select" is how that is
-       detected.
+    /* The previous batch, editor and designer use shared controls.
+       No control in this dialog may choose the client.
 
        Second half rewritten 2026-08-26. It used to assert that the dialog
        contained the sentence "The client comes from this calendar." — the
@@ -2140,12 +2136,12 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
        thing itself — that the dialog's client IS the open calendar's client,
        by name and by slug — which is strictly stronger and survives any wording
        the dialog is given next. */
-    expect(await page.locator('#calNativePostOverlay select:not(.cal-native-batch-select):not(#calNativeEditorSelect)').count() === 0
+    expect(await page.locator('#calNativePostOverlay select, #calNativePostOverlay [role="combobox"]:not(#calNativeEditorBtn):not(#calNativeDesignerBtn):not(#calNativePrevBatchBtn)').count() === 0
       && await page.evaluate(() => _calNativePostState
         && _calNativePostState.clientName === String(calState.client || '').trim()
         && _calNativePostState.clientSlug === calClientSlug(calState.client)),
     'Calendar Create Post exposed a client picker instead of using the open calendar client');
-    expect(await page.evaluate(() => [...document.querySelectorAll('#calNativePostOverlay select')]
+    expect(await page.evaluate(() => [...document.querySelectorAll('#calNativePostOverlay [role="combobox"]')]
         .every(select => !/client/i.test(select.id + ' ' + select.className + ' ' + (select.getAttribute('aria-label') || '')))),
     'a Create Post select is labelled as a client picker');
     expect(calendarWrites.length === beforeAppendCalendarWrites,
@@ -2167,7 +2163,9 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     await latestChoice.check();
     /* The half option E actually guarantees: one click on the card is enough,
        because the revealed dropdown already points at the newest batch. */
-    expect(await page.evaluate(() => document.querySelector('#calNativePostOverlay .cal-native-batch-select')?.value === 'batch-latest'),
+    expect(await page.evaluate(() => document.querySelector('#calNativePostOverlay #calNativePrevBatch')?.value === 'batch-latest'
+      && document.querySelector('#calNativePrevBatchMenu [aria-selected="true"]')?.dataset.value === 'batch-latest'
+      && !document.querySelector('#calNativePostOverlay select')),
     'choosing the previous-batch branch did not reveal a dropdown preselected to the latest active batch: ' + await debugState());
 
     let appendHttpResponse;

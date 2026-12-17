@@ -271,8 +271,8 @@ function renderPrev(options, countEntries, clientName = 'Client A', stateExtra =
 
 function optionsOf(html) {
   const start = html.indexOf('cal-native-batch-select');
-  const scope = start < 0 ? '' : html.slice(start, html.indexOf('</select>', start));
-  return [...scope.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(m => m[1]);
+  const scope = start < 0 ? '' : html.slice(start, html.indexOf('calNativeBatchFilterEmpty', start));
+  return [...scope.matchAll(/data-sv-select-option [^>]*data-label="([^"]*)"/g)].map(m => m[1]);
 }
 
 let pass = 0;
@@ -338,9 +338,9 @@ console.log('1) toggle first; new batch is the first, default card; the dropdown
   ], [['bat-a', 4]], 'Client A', { batchChoice: { value: 'batch', batchId: 'bat-a' } }));
   ok(optionsOf(prevHtml).join('|') === 'Client A · 7 Aug 2026 — last batch · 4 posts · started 7 Aug',
     'the dropdown row is the batch name plus last-batch label, count, and short start date');
-  ok(/onmousedown="_calNativePrevBatchPick\(this, true\)"/.test(prevHtml)
+  ok(!/<select\b/.test(prevHtml) && /role="combobox" id="calNativePrevBatchBtn"/.test(prevHtml)
     && /onchange="_calNativePrevBatchPick\(this, true\)"/.test(prevHtml),
-    'touching the dropdown selects the previous-batch tab');
+    'the shared dropdown commits a choice to the previous-batch tab');
   ok(!/id="calNativeBatchName"/.test(prevHtml),
     'and the new-batch name field is not rendered under that tab');
   ok(!/started 7 Aug,/.test(html), 'a unique display name carries no time of day');
@@ -630,7 +630,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
     const keptBatch = renderPicker(options, [['bat-a', 4]], 'Client A',
       { mode: 'thumbnail', batchChoice: { value: 'batch', batchId: 'bat-gra' } });
     ok(/id="calNativePrevBatchRadio"[^>]*data-batch-id="bat-gra"[^>]* checked/.test(keptBatch)
-      && /<option value="bat-gra" selected/.test(keptBatch),
+      && /aria-selected="true"[^>]*data-sv-select-option data-value="bat-gra"/.test(keptBatch),
       'the batch the user picked survives a mode re-render when still offered');
     const keptNew = renderPicker(options, [['bat-a', 4]], 'Client A',
       { mode: 'both', batchChoice: { value: 'new', batchId: '' } });
@@ -687,7 +687,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
     const noMatch = renderPicker(filterOptions, null, 'Client A',
       { batchFilter: 'nothing matches this', batchChoice: { value: 'batch', batchId: 'bat-new' } });
     ok(optionsOf(batchSection(noMatch)).length === 0, 'a query matching nothing renders no options');
-    ok(/cal-native-batch-select[^>]* disabled/.test(noMatch), 'and disables the dropdown');
+    ok(/id="calNativePrevBatchBtn"[^>]* disabled/.test(noMatch), 'and disables the dropdown');
     ok(/calNativeBatchFilterEmpty" style="display:;"/.test(noMatch), 'and shows the no-match line');
   }
 
@@ -699,7 +699,13 @@ console.log('6) the post-count read is one bounded projection query that counts 
        stayed checked, so Create appended the post to a batch the no-match line
        said was not there. */
     const radio = { id: 'calNativePrevBatchRadio', dataset: { batchId: 'bat-visible' }, checked: true };
-    const select = { value: 'bat-visible', innerHTML: '', disabled: false };
+    const select = { value: 'bat-visible', disabled: false };
+    const field = {
+      set innerHTML(markup) {
+        select.disabled = /id="calNativePrevBatchBtn"[^>]* disabled/.test(markup);
+        select.value = markup.match(/id="calNativePrevBatch" value="([^"]*)"/)[1];
+      },
+    };
     const emptyLine = { style: { display: 'none' } };
     /* Create's refusal from the no-match branch, still on screen. */
     const errorBox = { hidden: false, textContent: 'No batch is chosen — your search matches none of them.' };
@@ -707,8 +713,9 @@ console.log('6) the post-count read is one bounded projection query that counts 
     const ctx = {
       console,
       document: {
-        querySelector: sel => sel === '.cal-native-batch-select' ? select : null,
-        getElementById: id => id === 'calNativeBatchFilterEmpty' ? emptyLine
+        querySelector: sel => sel === '.cal-native-batch-select' ? field : null,
+        getElementById: id => id === 'calNativePrevBatch' ? select
+          : id === 'calNativeBatchFilterEmpty' ? emptyLine
           : id === 'calNativePrevBatchRadio' ? radio
           : id === 'calNativePostError' ? errorBox : null,
       },
@@ -724,7 +731,9 @@ console.log('6) the post-count read is one bounded projection query that counts 
     /* The render assigns this; nothing renders in this world, and the option
        MARKUP is not what is under test here — the radio, the select and the
        no-match line are. */
-    vm.runInContext('var _calNativeBatchOptionsHtml = function () { return ""; };', ctx);
+    vm.runInContext(`var _calNativeBatchOptionsHtml = function (rows, all, counts, id) {
+      return _svSelectHtml('calNativePrevBatch', rows.map(b => ({ value: b.id, label: b.name })), id, 'No matches', { disabled: !rows.length });
+    };`, ctx);
     ctx.receiptSyncs = 0;
     ctx.__options = [batchFixture({ id: 'bat-visible', name: 'Evergreen' })];
     vm.runInContext('_calNativePostState = { mode: "both", batchFilter: "", batchPostCounts: null, batchOptions: __options };', ctx);
@@ -762,7 +771,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       'an empty id keeps the previous-batch tab, because nothing is aimed at yet is not the same as the batch being gone');
     ok(/id="calNativeBatchName"/.test(trapped) === false,
       'so the new-batch panel is NOT what renders');
-    ok(/cal-native-batch-select[^>]* disabled/.test(trapped),
+    ok(/id="calNativePrevBatchBtn"[^>]* disabled/.test(trapped),
       'the select is disabled while nothing matches');
 
     /* The distinction being kept: a NON-EMPTY id that no longer appears means

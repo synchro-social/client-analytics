@@ -251,7 +251,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
   - **Post name(s)**, optional.
   - **Video editor**: "Assigned automatically" by default, or pick someone. The list shows each editor's open videos and marks one as "(suggested)". "Not assigned" is also offered.
-  - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put when the editor list loads. A search with no match hides the description and preview until you pick a batch again.
+  - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put when the editor list loads. A search with no match hides the description and preview until you pick a batch again. Open the list with an arrow key and press **Enter** to choose. **Escape** closes the list without choosing, or clears the search if you are typing in it.
   - A preview lists exactly what will be created, for example "Video 3 — name" and "Thumbnail 3 — name".
   - **Tab** and **Shift+Tab** stay inside the window. After creating a post, press **Enter** on **OK** to edit the new title. A question with a choice starts on **Cancel**.
   - **Create post** makes the work items in Production and then the calendar card. The form stays locked while that happens. Pressing twice sends one request. The new cards appear together. If only some cards were saved, those cards still appear. Retrying the same request finishes the remaining cards.

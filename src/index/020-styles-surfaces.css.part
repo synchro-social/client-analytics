@@ -762,15 +762,11 @@
         /* Search and dropdown are two separate decisions, so they get a real
            gap rather than sitting flush against each other. */
         .cal-native-batch-controls { display: grid; gap: 10px; margin-top: 10px; }
-        .cal-native-batch-field { position: relative; display: block; }
-        /* One chevron, drawn by us. A native select arrow is a different shape,
-           weight and colour in every browser, and in dark mode it is usually
-           the light-mode one. */
-        .cal-native-batch-field::after { content: ''; position: absolute; right: 13px; top: 50%; width: 8px; height: 8px; margin-top: -6px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(45deg); pointer-events: none; }
-        .cal-native-batch-select { width: 100%; height: 40px; padding: 0 34px 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--text-primary); font-family: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.2; cursor: pointer; -webkit-appearance: none; -moz-appearance: none; appearance: none; text-overflow: ellipsis; }
-        .cal-native-batch-select:hover { border-color: var(--text-muted); }
-        .cal-native-batch-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-        .cal-native-batch-select:disabled { opacity: .55; cursor: not-allowed; }
+        .cal-native-batch-select { min-width: 0; }
+        .cal-native-batch-select .sv-select-option span { overflow-wrap: anywhere; }
+        /* The delayed visibility transition left a closing scroll box in
+           the Tab order. Hide it immediately, animate only on opening. */
+        #calNativePostOverlay .sv-select:not(.open) .sv-select-menu { transition: none; }
         .cal-native-batch-filter { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--text-primary); font-family: inherit; font-size: 0.8rem; font-weight: 500; }
         .cal-native-batch-filter::placeholder { color: var(--sv-fg-aaa); font-weight: 500; }
         .cal-native-batch-filter:hover { border-color: var(--text-muted); }
