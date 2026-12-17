@@ -4118,20 +4118,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
      * all 101. An additive `oninput` option looked free and was not; see
      * test/leave-evidence-fingerprint-coupling.js, which caught it.
      *
-     * `onchange` is enough because `_svStepNumber` dispatches a bubbling
-     * `change` after it writes, so a button press reaches this setter by the
-     * same path a typed value does. The one difference is that a TYPED value
-     * commits on blur or Enter rather than per keystroke, so the sub-issue hint
-     * settles a moment later when someone types instead of pressing. That is
-     * the correct trade against forking a primitive.
+     * The surrounding row also listens for input. Settle the fields and
+     * preview as the person types. Doing that on blur can replace the name
+     * field or move Create between a press and its release. Both stepper
+     * events use the same setter, with one redraw per change of count.
      */
-    function _calSetNativePostCount(raw) {
+    function _calSetNativePostCount(raw, editing) {
         const state = _calNativePostState;
         if (!state) return;
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         const max = _calNativePostCountMax(mode);
         const parsed = Math.floor(Number(raw));
-        state.postCount = (!Number.isFinite(parsed) || parsed < 1) ? 1 : Math.min(parsed, max);
+        const count = (!Number.isFinite(parsed) || parsed < 1) ? 1 : Math.min(parsed, max);
+        const input = document.getElementById('calNativePostCount');
+        if (!editing && input && String(count) !== input.value) input.value = String(count);
+        if (count === state.postCount) {
+            if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
+            return;
+        }
+        state.postCount = count;
         _calNativeDraftKeep(state);
         /* One field per post, so the list has to follow the count. This is a
            surgical rebuild rather than _calRenderNativePostChoice() because the
@@ -4144,10 +4149,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             + '<span class="cal-native-name-optional">optional</span>';
         const names = document.getElementById('calNativePostNames');
         if (names) names.innerHTML = _calNativePostNamesHtml(state, state.postCount, mode);
-        const input = document.getElementById('calNativePostCount');
-        if (input && String(state.postCount) !== String(input.value) && document.activeElement !== input) {
-            input.value = String(state.postCount);
-        }
         // A button that cannot do anything must look like it. `_svSyncStepper`
         // reads min/max off the input and disables each end, and it runs LAST
         // here -- after the clamp above may have rewritten the value -- so the

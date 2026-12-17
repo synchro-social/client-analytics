@@ -483,7 +483,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     <label><input type="radio" name="calNativeModeChoice" value="video"${mode === 'video' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Video only</span></label>
                     <label><input type="radio" name="calNativeModeChoice" value="thumbnail"${mode === 'thumbnail' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Thumbnail only</span></label>
                 </div>
-                <div class="cal-native-count-row">
+                <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
                     <label for="calNativePostCount">How many posts?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
                         min: 1, max: postCountMax, step: 1,

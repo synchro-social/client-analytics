@@ -91,7 +91,21 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   await close();
 
   await page.evaluate(() => _calOpenNativePost());
-  await name.fill('Keep this title');
+  const count = page.locator('#calNativePostCount');
+  await count.fill('3');
+  ok(await overlay.locator('.cal-native-name-input').count() === 3 && await focused('#calNativePostCount'),
+    'the names settle before leaving the count');
+  await name.click();
+  await page.keyboard.type('Keep this title');
+  ok(await focused('.cal-native-name-input') && await name.inputValue() === 'Keep this title',
+    'the first click after typing a count takes the next words');
+  await overlay.locator('.cal-native-name-input').last().fill('Third post');
+  await count.fill('1');
+  await count.fill('3');
+  ok(await overlay.locator('.cal-native-name-input').last().inputValue() === 'Third post',
+    'lowering and raising the count restores the last name');
+  await count.fill('1');
+  await count.press('Tab');
   let releaseWrite;
   const holdWrite = new Promise(resolve => { releaseWrite = resolve; });
   let submissions = 0;

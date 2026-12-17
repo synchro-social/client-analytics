@@ -248,7 +248,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Who:** staff. Open it with **Create Post** on the Sheet.
 - **Choices in the dialog:**
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
-  - **How many posts?** (1 up to a limit of 100 sub-issues in total).
+  - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
   - **Post name(s)**, optional.
   - **Video editor**: "Assigned automatically" by default, or pick someone. The list shows each editor's open videos and marks one as "(suggested)". "Not assigned" is also offered.
   - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put when the editor list loads. A search with no match hides the description and preview until you pick a batch again.
