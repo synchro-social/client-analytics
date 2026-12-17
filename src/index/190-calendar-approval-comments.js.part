@@ -4762,12 +4762,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const text = (el, value) => {
             if (!onlyChanged || el.textContent !== value) el.textContent = value;
         };
-        const color = (el, status) => {
-            const next = 'cal-fld-status-' + _calStatusSlug(status);
-            for (const cls of Array.from(el.classList)) {
-                if (cls.startsWith('cal-fld-status-') && (!onlyChanged || cls !== next)) el.classList.remove(cls);
-            }
-            if (!onlyChanged || !el.classList.contains(next)) el.classList.add(next);
+        const resetColor = (el, status) => {
+            const colors = Array.from(el.classList).filter(cls => cls.startsWith('cal-fld-status-'));
+            if (onlyChanged && colors.length === 1 && colors[0] === 'cal-fld-status-' + _calStatusSlug(status)) return false;
+            for (const cls of colors) el.classList.remove(cls);
+            return true;
         };
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
@@ -4803,7 +4802,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             attr(subWrap, 'data-val', cs);
             const trigger = subWrap.querySelector('.cal-fld-substatus-trigger');
             if (trigger) {
-                color(trigger, shown);
+                if (resetColor(trigger, shown)) trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
                 const labelEl = trigger.querySelector('.cal-fld-substatus-label');
                 if (labelEl) {
                     const label = _calCompStatusLabel(post, c, shown);
@@ -4855,7 +4854,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (titleSq) {
             const tcs = _calNormStatus(post.title_status || 'In Progress');
             attr(titleSq, 'data-val', tcs);
-            color(titleSq, tcs);
+            if (resetColor(titleSq, tcs)) titleSq.classList.add('cal-fld-status-' + _calStatusSlug(tcs));
             attr(titleSq, 'title', 'YouTube title: ' + _calStatusLabel(tcs));
         }
         // The Review tab badge counts by status — keep it in lockstep with the

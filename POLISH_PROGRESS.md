@@ -165,9 +165,11 @@ Color stayed at one frame. Moving keyboard focus into the row adds synchronous w
 
 An unchanged Files refresh through the next geometry read took 10.3 → 0.1 ms in Chromium and 20 → below 1 ms in WebKit. Changing a different folder took 10.1 → 8.8 and 20 → 6 ms. Both browsers kept focus on the same link in five out of five refreshes for each case, up from zero. The live desktop walk reproduced Tab leaving both menus open. No file link was followed.
 
+The hosted N/A check expects the updater to apply the displayed status directly. A shared colour helper obscured that step. Kept the early return for an unchanged colour and made the assignment explicit again. The original check passed locally. The desktop popup checks passed 138 cases and the Files walk passed 93.
+
 ## In progress
 
-Check typing, focus and pending edits when switching between cards or boards. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
+Check typing, focus and pending edits when switching between cards or boards. Reopening a long unsent note with the keyboard on its last line showed its first line until the next key. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
 
 ## Next
 
