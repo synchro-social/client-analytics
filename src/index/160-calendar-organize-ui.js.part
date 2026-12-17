@@ -3658,6 +3658,29 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             ? _calDriveWarnHtml()
             : '<div class="cal-review-preview-empty">Thumbnail could not load.</div>';
     }
+    /* The card picture's full screen button sits in the picture's top right corner. The picture's width changes
+       with its shape and the zoom, so its box is read on load and on resize (one shared observer). */
+    let _calThumbZoomRO = null;
+    function _calThumbZoomPlace(media) {
+        const thumb = media?.parentElement;
+        const btn = thumb?.matches('.cal-card-thumb') && thumb.querySelector(':scope > .cal-thumb-zoom');
+        if (!btn || !media.isConnected) return;
+        const t = thumb.getBoundingClientRect(), r = media.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        btn.style.setProperty('--zx', Math.round(r.right - t.left - 18 - 6) + 'px');
+        btn.style.setProperty('--zy', Math.round(r.top - t.top + 6) + 'px');
+    }
+    function _calThumbZoomWatch(media) {
+        if (typeof ResizeObserver !== 'function') return _calThumbZoomPlace(media);
+        _calThumbZoomRO ||= new ResizeObserver(list => { for (const e of list) _calThumbZoomPlace(e.target); });
+        _calThumbZoomRO.observe(media);
+    }
+    document.addEventListener('load', e => {
+        const img = e.target;
+        if (img?.tagName !== 'IMG') return;
+        const media = img.parentElement?.matches('.cal-card-thumb') ? img : img.closest('.cal-card-thumb > *');
+        if (media && media.parentElement.querySelector(':scope > .cal-thumb-zoom')) _calThumbZoomWatch(media);
+    }, true);
     function _calZoomHintHtml() {
         return `<button class="cal-thumb-zoom" type="button" aria-label="View picture full screen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>`;
     }
