@@ -3246,7 +3246,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     const prev = current.previousElementSibling;
                     const anchor = (prev && prev.classList.contains('cal-card')) ? prev : current;
                     const aRect = anchor.getBoundingClientRect(), sRect = strip.getBoundingClientRect();
-                    strip.scrollLeft += (aRect.left - sRect.left) - 12;
+                    // Line it up where the first card sits with no scroll (the strip's own left padding).
+                    const padL = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+                    strip.scrollLeft += (aRect.left - sRect.left) - padL;
                 } else {
                     strip.scrollLeft = strip.scrollWidth;
                 }
