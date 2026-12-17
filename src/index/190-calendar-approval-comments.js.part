@@ -15,7 +15,7 @@ import {
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
   _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
 import {
   _calApplyUrgentButtonState, _calPostLinearComment, _calShowKasperUrgent, _calUrgentButtonHtml,
@@ -1780,6 +1780,43 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        its way, the restore looks in the thread first and drops the draft when
        the note is already there: restoring it would send it twice. */
     let _calRootDraftRestored = '';   // '' | 'restored' | 'sending'
+    // A staff change request does not use the plain-comment outbox. Keep
+    // its words separately until the review send answers, so typing the next
+    // note or switching cards cannot erase the only copy. Never auto-send.
+    let _calRestoredRequest = null;
+    function _calRequestPrefix() { return 'request/' + _calCurrentAuthorId() + '/'; }
+    function _calKeepRequest(pid, comp, text, message, id) {
+        const key = ['cal', calClientSlug(calState.client), pid, _calRequestPrefix() + id];
+        if (!_svDraftSave(...key, text, { comp, message, id })) return null;
+        return { key, draft: _svDraftRead(...key), comp };
+    }
+    function _calDropRequest(held) {
+        if (held?.draft && _svDraftRead(...held.key)?.at === held.draft.at) {
+            _svDraftClearIf(...held.key, held.draft.text);
+        }
+    }
+    function _calRequestArrived(post, held) {
+        const { message, id } = held.draft.meta;
+        return id && _calCommentsFor(post, held.comp).some(m => m && m.id === id && m.is_tweak
+            && _calMsgAudience(m) === 'internal' && _svDraftNorm(m.body) === _svDraftNorm(message));
+    }
+    function _calRecoverRequest(post) {
+        const scope = ['cal', calClientSlug(calState.client), post.id];
+        for (const field of _svDraftFields(...scope, _calRequestPrefix())) {
+            const key = [...scope, field];
+            const draft = _svDraftRead(...key);
+            if (!draft) continue;
+            const comp = draft.meta.comp;
+            if (!_calComposeCompsFor(post).includes(comp) || _calReviewSendingNote(post.id, comp)) continue;
+            const held = { key, draft, comp };
+            if (_calRequestArrived(post, held)) { _calDropRequest(held); continue; }
+            if (!_calRestoredRequest || draft.at > _calRestoredRequest.draft.at) _calRestoredRequest = held;
+        }
+        if (!_calRestoredRequest) return '';
+        _calRootDraftRestored = 'sending';
+        _calComposeComp = _calRestoredRequest.comp;
+        return _calRestoredRequest.draft.text;
+    }
     function _calNoteInThread(post, text) {
         const want = _svDraftNorm(text);
         if (!want || !post) return false;
@@ -1790,6 +1827,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     function _calNoteDraftGet(pid) {
         _calRootDraftRestored = '';
+        _calRestoredRequest = null;
         const post = calState.posts.find(p => p.id === pid);
         if (_isClientLink) {
             let t = '', sending = '';
@@ -1802,8 +1840,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             return t;
         }
         const d = _svDraftRead('cal', calClientSlug(calState.client), pid, 'note');
-        if (!d) return '';
+        if (!d) return post ? _calRecoverRequest(post) : '';
         if (d.meta && d.meta.sending && _calNoteInThread(post, d.text)) { _svDraftClear('cal', calClientSlug(calState.client), pid, 'note'); return ''; }
+        if (post && d.meta.comp) _calComposeComp = _calComposeCompOf(post, d.meta.comp);
         _calRootDraftRestored = d.meta && d.meta.sending ? 'sending' : 'restored';
         return d.text;
     }
@@ -1816,7 +1855,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             } catch (e) {}
             return;
         }
-        _svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, meta);
+        if (_svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, { ...meta, comp: _calComposeComp })
+            && _calRestoredRequest && _calRestoredRequest.key[2] === pid) {
+            _calDropRequest(_calRestoredRequest);
+            _calRestoredRequest = null;
+            _calRootDraftRestored = '';
+        }
     }
     /* The server acknowledged `body`: drop the draft only if it IS that text. */
     function _calNoteDraftClearIfSent(pid, body) {
@@ -1834,7 +1878,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     function _calNoteDraftDiscard() {
         const pid = _calOpenCommentsPid;
         if (!pid) return;
-        _calNoteDraftSet(pid, '');
+        if (_calRestoredRequest) _calDropRequest(_calRestoredRequest);
+        else _calNoteDraftClearIfSent(pid, _calRootDraft);
+        _calRestoredRequest = null;
         _calRootDraft = '';
         _calRootDraftRestored = '';
         _calRenderCommentsModal();
@@ -1980,24 +2026,41 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const key = pid + '|' + comp;
         if (_calReviewState.saving[key]) return;
         // A trial card's change request names the version on screen, as a plain note does ("Version C: ...").
-        _calReviewState.drafts[key] = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
+        const message = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
+        // Use the request's id to distinguish two notes with identical
+        // words. Only an unchanged retry is the same action.
+        const restored = _calRestoredRequest?.draft?.meta;
+        const retry = restored && restored.comp === comp && restored.message === message
+            ? restored.id : (_calReviewState.drafts[key] === message && _calReviewState.draftActionIds[key]);
+        const id = retry || _calMintCommentId();
+        const held = _calKeepRequest(pid, comp, body, message, id);
+        _calReviewState.draftActionIds[key] = id;
+        _calReviewState.drafts[key] = message;
         _calRootDraft = '';
         _calRootDraftRestored = '';
-        _calNoteDraftSet(pid, '');
+        if (held) {
+            if (restored && restored.id !== id) _calDropRequest(_calRestoredRequest);
+            if (!restored) _calNoteDraftClearIfSent(pid, body);
+        }
+        _calRestoredRequest = null;
         _calReviewRequestTweak(pid, comp);
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ followLatest: true });
         // The lane reports on the review card; mirror its answer here.
         for (let i = 0; i < 600 && _calReviewState.saving[key]; i++) {
             await new Promise(resolve => setTimeout(resolve, 100));
         }
+        if (_calReviewState.saving[key]) return;
         const error = _calReviewState.errors[key];
         if (error) {
-            if (_calOpenCommentsPid === pid && !_calRootDraft) {
+            // A team request must never reappear in a box now addressed to
+            // the client, even if the new box happens to be empty.
+            if (_calOpenCommentsPid === pid && !_calRootDraft && _calComposeComp === comp && _calComposeAudience === 'internal') {
                 _calRootDraft = body;
-                _calNoteDraftSet(pid, _calRootDraft);
+                if (held) _calRestoredRequest = held;
+                else _calNoteDraftSet(pid, _calRootDraft);
             }
             showNotify('Change request not sent', error);
-        }
+        } else _calDropRequest(held);
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
     }
     function _calSetComposeIsTweak(val) {
@@ -2826,11 +2889,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // A half-written note survives an accidental close (Esc, mis-click on
         // the backdrop): the draft is kept per card for the tab's lifetime
         // and cleared on send.
-        _calRootDraft = _calNoteDraftGet(pid);
         _calComposeAudience = 'internal';   // safe default each open
         _calComposeIsTweak = false;         // default to a plain comment
         // Part B: the picker starts on Video, or on the first part this post has (OPEN_REPAIRS 733).
         _calComposeComp = _calComposeCompOf(calState.posts.find(p => p.id === pid), 'video');
+        _calRootDraft = _calNoteDraftGet(pid);
         _calShowResolved = false;           // start on the live feed, not history
         if (typeof svuNotesOpening === 'function') svuNotesOpening(pid);            // 327 keeps what was new, for "Needs you" (staff, desktop)
         _notesMarkSeen(pid);                // opening = caught up; clears the unread dot
@@ -3152,6 +3215,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (!post) { closeCalComments(); return; }
         const videoComments = Array.isArray(post.comments) ? post.comments : _calLoadComments(post);
         post.comments = videoComments;
+        // A cached card can precede the current thread. Reconcile a late
+        // receipt only while the restored text is still untouched.
+        if (_calRootDraftRestored === 'sending' && _calRestoredRequest?.draft
+            && _calRootDraft === _calRestoredRequest.draft.text && _calRequestArrived(post, _calRestoredRequest)) {
+            _calDropRequest(_calRestoredRequest);
+            _calRestoredRequest = null;
+            _calRootDraftRestored = _calRootDraft = '';
+        }
         // Build a per-component view: each component contributes its own
         // thread set, tagged so the SMM can see (and reply to / resolve)
         // tweak requests from the client across video, thumbnail, and caption
@@ -3608,6 +3679,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         else {
             _calRootDraft = ta.value;
             _calNoteDraftSet(_calOpenCommentsPid, ta.value);
+            _calRootDraftRestored = '';
+            ta.closest('.cal-cm-composer-wrap')?.querySelector('[data-sv-draft-note]')?.remove();
         }
         _calEnterWhenReady = '';
         const wrap = ta.closest('.cal-cm-composer');

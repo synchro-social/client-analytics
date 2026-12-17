@@ -284,6 +284,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Notes** button (bottom left). It shows open tweaks and unread replies. It opens the card's Notes:
   - **About the…** picker: Video, Thumbnail, Caption, or Title when title review is in use.
   - With the lock set to **Team only**, the orange button or Enter sends a **Request change**. This moves the chosen part to Tweaks Needed. Your request appears right away. Its sending mark disappears when the save finishes.
+  - If you reload before confirmation, reopen Notes in the same browser. Check the thread before resending any restored request. The draft remembers the part you chose and opens for the team only. **Discard** removes your copy.
   - To leave the status alone, open the small arrow and choose **Comment**. You can write a comment while another request is saving. A second request for the same part waits for the first one to finish.
   - With the eye set to **To client**, Send and Enter send an ordinary comment the client can see. Replies stay in their own conversation.
   - Each note has Reply, Edit, **Mark done** / Reopen, and Delete. Resolved notes are kept under their own filter.

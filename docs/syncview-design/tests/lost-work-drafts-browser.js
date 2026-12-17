@@ -153,6 +153,92 @@ async function openProd(S, page) {
     await S.close();
   });
   // ================= N: Calendar note =================
+  await section('interrupted team change request', async () => {
+    const S = await createEnv();
+    let release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    try {
+      const text = 'Keep this request through a reload';
+      const old = { id: 'older', body: text, is_tweak: true, role: 'smm', audience: 'internal', created_at: '2026-01-01T00:00:00Z' };
+      S.card('p_t1').caption_tweaks = JSON.stringify([old]);
+      const A = await S.newPage();
+      await openNotes(S, A);
+      await A.click('#calCommentsModal [data-comp="caption"]');
+      let held = false;
+      await A.route('**/functions/v1/calendar-upsert', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        held = true;
+        await waiting;
+        return route.abort('failed').catch(() => {});
+      });
+      await A.fill('#calCommentComposer', text);
+      await A.click('#calCommentsModal .cal-cm-send');
+      for (let i = 0; !held && i < 50; i++) await sleep(100);
+      check(held, 'N4: the main team request reached the held save');
+      const requestId = await A.evaluate(() => _calReviewState.sendingNotes['p_t1|caption']?.id);
+      check(!!requestId, 'N4: the request has a unique identity');
+      await leave(A);
+      release();
+      const B = await S.newPage();
+      await openNotes(S, B);
+      check(await B.inputValue('#calCommentComposer') === text && await B.isVisible('#calCommentsModal [data-sv-draft-note]'),
+        'N4: the interrupted request is recoverable even with an older identical request');
+      check(await B.isVisible('#calCommentsModal [data-comp="caption"].is-active'), 'N4: the request is still about the caption');
+      check(S.upserts.length === 0, 'N4: restoring does not resend');
+      await B.evaluate(note => {
+        const p = calState.posts.find(x => x.id === 'p_t1');
+        p.caption_comments = [note, { ...note, id: 'another-request' }];
+        _calRefreshOpenNotesAfterLoad();
+      }, old);
+      check(await B.inputValue('#calCommentComposer') === text, 'N4: another request with the same words does not erase the draft');
+      await B.evaluate(note => {
+        calState.posts.find(x => x.id === 'p_t1').caption_comments.push(note);
+        _calRefreshOpenNotesAfterLoad();
+      }, { ...old, id: requestId });
+      check(!await B.inputValue('#calCommentComposer') && (await draftKeys(B)).length === 0,
+        'N4: when the actual request arrives later the untouched draft is retired');
+      check(!B.errors.length, 'N4: no errors on return');
+    } finally { release(); await S.close(); }
+  });
+  await section('team request refused after an audience switch', async () => {
+    const S = await createEnv();
+    let release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    try {
+      const A = await S.newPage();
+      const input = '#calCommentComposer';
+      const text = 'Fictional team feedback';
+      await openNotes(S, A);
+      await A.click('#calCommentsModal [data-comp="caption"]');
+      await A.route('**/functions/v1/calendar-upsert', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        await waiting;
+        return route.abort('failed').catch(() => {});
+      });
+      await A.fill(input, text);
+      await A.press(input, 'Enter');
+      await A.click('#calCommentsModal .cal-cm-aud-icon');
+      release();
+      await A.waitForFunction(() => _calReviewState.errors['p_t1|caption'] && !_calReviewState.saving['p_t1|caption']);
+      await sleep(300);
+      check(await A.isVisible('#calCommentsModal .cal-cm-composer.is-to-client') && !await A.inputValue(input),
+        'N5: a failed request for the team stays out of the box addressed to the client');
+      await leave(A);
+      const B = await S.newPage();
+      await openNotes(S, B);
+      check(await B.inputValue(input) === text && await B.isVisible('#calCommentsModal .cal-cm-send.is-tweak'),
+        'N5: the failed request comes back team only');
+      await B.fill(input, text + ' edited');
+      check(!await B.isVisible('#calCommentsModal [data-sv-draft-note]'), 'N5: editing retires the old warning');
+      await leave(B);
+      const C = await S.newPage();
+      await openNotes(S, C);
+      check(await C.inputValue(input) === text + ' edited' && await C.isVisible('#calCommentsModal [data-comp="caption"].is-active'),
+        'N5: the replacement draft keeps its part on the next reload');
+      await C.click('#calCommentsModal [data-sv-draft-discard]');
+      check(!(await draftKeys(C)).length && !await C.inputValue(input) && !S.upserts.length, 'N5: Discard leaves no older copy and sends nothing');
+    } finally { release(); await S.close(); }
+  });
   await section('block 5', async () => {
     const S = await createEnv(); const A = await S.newPage(); await openNotes(S, A);
     await A.fill('#calCommentComposer', 'A note I did not send');
