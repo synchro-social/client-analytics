@@ -77,6 +77,7 @@ function stage(page) {
       labs: Array.from(r.querySelectorAll('.sk-lab')).filter(vis).map(e => e.textContent.replace(/\s+/g, ' ').trim()).join('|'),
       qBtn: vis(q('#qBtn')), badge: (q('#qBtn .qb') || {}).textContent || '',
       panel: vis(q('#qPanel')),
+      queueFocus: r.activeElement && (r.activeElement.dataset.qid || r.activeElement.id),
       heads: Array.from(r.querySelectorAll('#qPanel .qp-h')).map(e => e.textContent.replace(/\s+/g, ' ').trim()).join('|'),
       rows: Array.from(r.querySelectorAll('#qPanel [data-qid]')).map(e => e.dataset.qid).join(','),
       pings: r.querySelectorAll('#qPanel [data-qping]').length,
@@ -167,6 +168,27 @@ async function refuseSound(t) {
         expect(/Waiting for your review/.test(S.heads) && /With the editors/.test(S.heads) && /tweaks pending/.test(S.heads), '3: the list shows his sections (' + S.heads + ')');
         expect(S.rows.split(',').filter(Boolean).length === 7, '3: every post is in the list (' + S.rows + ')');
         await shot(t, 'after-kasper-list-1440-dark');
+        const ids = S.rows.split(',');
+        expect(S.queueFocus === S.cur, '3: focus opens on the current row, ahead of the strip behind the list');
+        await t.page.keyboard.press('Home');
+        await t.page.keyboard.press('ArrowDown');
+        await t.page.keyboard.press('ArrowRight');
+        const shifted = await stage(t.page);
+        expect(shifted.queueFocus === ids[1] && shifted.cur === S.cur, '3: arrows browse the list without opening a different post');
+        const retained = await t.page.evaluate(async () => {
+          const r = document.getElementById('svReviewStage').shadowRoot, row = r.activeElement;
+          await _kasperPaintReview();
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return !!row && row.isConnected && row === r.activeElement;
+        });
+        expect(retained && (await stage(t.page)).queueFocus === ids[1], '3: an unchanged refresh leaves the focused row in place');
+        await t.page.keyboard.press('End');
+        expect((await stage(t.page)).queueFocus === ids.at(-1), '3: End reaches the final section');
+        await t.page.keyboard.press('ArrowUp');
+        await t.page.keyboard.press('Enter');
+        const picked = await stage(t.page);
+        expect(!picked.panel && picked.cur === ids.at(-2) && picked.queueFocus === 'qBtn', '3: Enter opens the focused post and returns to the list button');
+        if (!picked.panel) await inS(t.page, '#qBtn').click();
         await inS(t.page, '#qPanel [data-qid="rs3"]').click();
         await sleep(900);
         S = await stage(t.page);
@@ -176,7 +198,13 @@ async function refuseSound(t) {
         await t.page.keyboard.press('Escape');
         await sleep(300);
         S = await stage(t.page);
-        expect(!S.panel, '3: Escape closes the list');
+        expect(!S.panel && S.queueFocus === 'qBtn', '3: Escape closes the list and returns focus');
+        await inS(t.page, '#qBtn').click();
+        await t.page.keyboard.press('Home');
+        await t.page.keyboard.press('Shift+Tab');
+        S = await stage(t.page);
+        expect(!S.panel && S.queueFocus === 'qBtn', '3: Shift+Tab leaves the first row for the button, away from the strip');
+        if (S.panel) await t.page.keyboard.press('Escape');
         await inS(t.page, '#qBtn').click();
         await sleep(300);
         await t.page.mouse.click(800, 107);   // an empty spot of the tab row, outside the review page

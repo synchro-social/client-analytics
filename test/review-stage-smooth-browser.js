@@ -107,6 +107,7 @@ async function during(t, label, minOp, act, ms) {
     await sleep(350);
     expect(t.state.writeAttempts === 0, 'moving between parts never answers one');
     await during(t, 'client, a strip chip opens another post', 0.35, () => inS(t.page, '.chipp').nth(2).click(), 1000);
+    expect(await inS(t.page, '.chipp.cur').evaluate(b => b.getRootNode().activeElement === b), 'selecting a post keeps focus on its strip button');
     await during(t, 'client, a strip chip opens the first post again', 0.35, () => inS(t.page, '.chipp').nth(0).click(), 1000);
     await during(t, 'client, approve moves on to the next part', 0.99, () => inS(t.page, '[data-ok="video"]').click(), 1400);
     expect(t.errors.length === 0, 'client: no page errors (' + t.errors.join(' | ') + ')');

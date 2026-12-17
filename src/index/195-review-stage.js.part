@@ -2285,6 +2285,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (fresh || !R.root.getElementById('rsApp') || R.root.getElementById('rsApp').getAttribute('data-mode') !== mode || (R.shellL2 !== undefined && R.shellL2 !== l2) || R.shellCp !== R.cp) {
             // The layout switched under an open page (the window crossed the width limit): the player goes with the old shell.
             if (R.shellL2 !== undefined && R.shellL2 !== l2) _rsStageOff();
+            if (l2) R.S.qOpen = false;
             R.shellL2 = l2; R.shellCp = R.cp;
             R.root.innerHTML = '<style>' + RS_CSS + RS_CSS_TOKENS + (l2 ? RS_CSS_L2 : '') + (R.cp ? RS_CSS_CP : '') + TRV_CSS + '</style><style id="rsFvCss">' + _rsPlayerCss() + '</style>' + _rsShellHtml();
             _rsQ('rsApp').setAttribute('data-mode', mode);
@@ -2363,7 +2364,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         });
         R.root.addEventListener('click', (e) => {
             R.pressing = false;
-            if (R.S.menu && !e.target.closest('.split')) { R.S.menu = ''; _rsDecide(); }
+            if (R.S.menu && !e.target.closest('.split')) _rsCloseApprovalMenu();
             if (R.S.cmtMenu && !e.target.closest('.csplit')) _rsCmtMenu(false);
             if (R.S.qOpen && !e.target.closest('#qPanel,#qBtn')) _rsQueueClose();
             if (R.pending) setTimeout(settle, 0);
@@ -2396,6 +2397,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             document.addEventListener('pointerdown', (e) => {
                 if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose();
                 if (R.S && R.S.cmtMenu && _rsDesktopReview() && !e.composedPath().some(n => n.id === 'cmtMenuBtn' || n.id === 'cmtBtn')) _rsCmtMenu(false);
+                if (R.S && R.S.menu && _rsDesktopReview() && !e.composedPath().includes(R.host)) _rsCloseApprovalMenu();
             }, true);
             /* The arrow keys move between parts only while focus is inside the page (_rsKeys is bound to its shadow
                root), so right after a click on the page's background or a fresh load they did nothing. On the client
@@ -2733,6 +2735,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const cur = _rsCur();
         const sl = _rsQ('skList'), sh = _rsQ('skHead');
         const keep = sl.scrollLeft;
+        const focused = sl.contains(R.root.activeElement) && _rsDesktopReview() ? R.root.activeElement : null;
         let added = [];
         if (R.mode !== 'kasper') {
             const q = _rsQueue();
@@ -2755,7 +2758,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             sh.className = 'sk-head k';
             if (_rsPut(sh, '<button class="qbtn" type="button" id="qBtn" aria-haspopup="dialog" aria-expanded="' + !!R.S.qOpen + '" aria-controls="qPanel" aria-label="Your review list, ' + open + ' to review" title="Your review list">' + RI.list + (open ? '<b class="qb num">' + open + '</b>' : '') + '</button>')) {
                 const qb = _rsQ('qBtn');
-                if (qb) qb.addEventListener('click', (e) => { e.stopPropagation(); R.S.qOpen = !R.S.qOpen; _rsQueuePanel(); });
+                if (qb) qb.addEventListener('click', (e) => { e.stopPropagation(); R.S.qOpen = !R.S.qOpen; _rsQueuePanel(true); });
             }
             const h = [];
             if (k.urgent.length) h.push('<div class="sk-grp">' + k.urgent.map(m => _rsChip(m, cur)).join('') + '</div>');
@@ -2771,6 +2774,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const c = sl.querySelector('.cur');
         const curId = cur ? cur.id : null, moved = R.stripCur !== curId;
         R.stripCur = curId;
+        if (focused && !focused.isConnected && c) {
+            // A background update may replace a focused post other than the selected one.
+            const id = focused.dataset.id || focused.dataset.reopen;
+            const same = id && Array.from(sl.querySelectorAll('[data-id],[data-reopen]')).find(b => (b.dataset.id || b.dataset.reopen) === id);
+            (same || c).focus({ preventScroll: true });
+        }
         // Measured from the strip itself: offsetLeft counts from the strip's parent, so the "N waiting for you" label's
         // width was added and a picked post landed with its picture hidden off the left edge (OPEN_REPAIRS 612).
         if (c && moved) {
@@ -2788,21 +2797,22 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* Kasper's list (owner feedback 2026-10-17 23:20, session Curtain Seven): the strip's list button opens his
        sections as they are today, top to bottom: Urgent, Waiting for your review, With the editors (tweaks pending,
        with Ping editor). A row opens that post on the stage and closes the list; Escape or a click outside closes it. */
-    function _rsQueuePanel() {
+    function _rsQueuePanel(opened) {
         const p = _rsQ('qPanel'), b = _rsQ('qBtn');
         if (!p) return;
         const on = R.mode === 'kasper' && !!R.S.qOpen;
         if (b) b.setAttribute('aria-expanded', String(on));
         p.hidden = !on;
-        if (!on) { p.innerHTML = ''; return; }
-        const k = _rsKasperModels(), cur = _rsCur();
+        if (!on) { if (p.firstChild) p.replaceChildren(); p.__rsHtml = null; return; }
+        const k = _rsKasperModels(), desktop = _rsDesktopReview();
+        const focused = desktop && p.contains(R.root.activeElement) ? R.root.activeElement : null;
         const row = (m) => {
             let ping = '';
             if (m.sec === 'tweaks') {
                 const canPing = (() => { try { return _calShowUrgent(m.post, 'video'); } catch (e) { return false; } })();
                 if (canPing) ping = R.S.pinged[m.id] ? '<span class="b-soft sent qp-ping">' + RI.check + 'Editor pinged</span>' : '<button class="b-soft qp-ping" type="button" data-qping="' + _re(m.id) + '">' + RI.bell + 'Ping editor</button>';
             }
-            const on = cur && cur.id === m.id;
+            const on = R.S.curId === m.id;
             return '<div class="qp-r' + (on ? ' cur' : '') + '"><button class="qp-row" type="button" data-qid="' + _re(m.id) + '"' + (on ? ' aria-current="true"' : '') + '>' + _rsChipImg(m) + '<span class="cx">' + _rsKRowHead(m) + _rsKRowMeta(m) + '</span></button>' + ping + '</div>';
         };
         const sec = (cls, icon, label, count, list, empty) => '<div class="qp-sec"><div class="qp-h' + cls + '">' + icon + '<span>' + label + '</span><span class="c num">' + count + '</span></div>' + (list.length ? list.map(row).join('') : '<div class="qp-empty">' + empty + '</div>') + '</div>';
@@ -2810,7 +2820,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (k.urgent.length) h += sec(' urg', RI.bell, 'Urgent', k.urgent.length, k.urgent, '');
         h += sec('', '', 'Waiting for your review', k.waiting.length, k.waiting, 'Nothing waiting on you.');
         if (k.tweaks.length) h += sec('', '', 'With the editors', k.tweaks.length + ' tweaks pending', k.tweaks, '');
-        p.innerHTML = h;
+        // An unchanged refresh must not destroy the focused row. For a changed list follow
+        // its post, even when the row moved sections. Never focus a closed list on refresh.
+        if (desktop) {
+            if (!_rsPut(p, h)) return;
+            if (opened || focused) {
+                const id = focused && (focused.dataset.qid || focused.dataset.qping);
+                const find = key => id && Array.from(p.querySelectorAll('[data-' + key + ']')).find(x => x.dataset[key] === id);
+                const next = (focused && focused.dataset.qping && find('qping')) || find('qid') || p.querySelector('[aria-current="true"]') || p.querySelector('[data-qid]');
+                if (!next) p.tabIndex = -1;
+                (next || p).focus();
+            }
+        } else { p.__rsHtml = null; p.innerHTML = h; }
         p.querySelectorAll('[data-qid]').forEach(x => x.addEventListener('click', () => {
             const id = x.dataset.qid;
             R.S.qOpen = false;
@@ -2820,15 +2841,37 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }));
         p.querySelectorAll('[data-qping]').forEach(x => x.addEventListener('click', (e) => {
             e.stopPropagation();
-            const m = k.tweaks.find(t => t.id === x.dataset.qping);
+            // Eligibility and routing can change even when the row text stayed identical.
+            const m = _rsKasperModels().tweaks.find(t => t.id === x.dataset.qping);
             if (!m) return;
             R.S.pinged[m.id] = true;
             if (m.sample) window._sxrKasperSendUrgentSlack(e, m.id); else window._kasperSendUrgentSlack(e, m.id);
             _rsQueuePanel();
-            if (cur && cur.id === m.id) _rsDecide();
+            if (R.S.curId === m.id) _rsDecide();
         }));
     }
     function _rsQueueClose() { if (R.S && R.S.qOpen) { R.S.qOpen = false; _rsQueuePanel(); } }
+    function _rsQueueKey(e) {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+        const panel = _rsQ('qPanel');
+        if (!panel || !panel.contains(e.target)) return;
+        if (e.key === 'Tab') {
+            const controls = panel.querySelectorAll('button');
+            if (!controls.length || e.target === controls[e.shiftKey ? 0 : controls.length - 1]) {
+                e.preventDefault();
+                _rsQueueClose();
+                _rsQ('qBtn').focus({ preventScroll: true });
+            }
+            return;
+        }
+        if (e.shiftKey || !['Home', 'End', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+        e.preventDefault();
+        const rows = Array.from(panel.querySelectorAll('[data-qid]'));
+        const at = rows.indexOf(e.target.closest('.qp-r')?.querySelector('[data-qid]'));
+        const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
+            : e.key === 'ArrowDown' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at - 1);
+        if (rows[to]) rows[to].focus();
+    }
     function _rsSide(m) {
         const d = _rsQ('sdate');
         if (R.mode === 'kasper') {
@@ -3293,6 +3336,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         S.cpOk[key] = Date.now();
         setTimeout(() => { if (R.S === S) _rsRender(); }, RS_CP_CHECK_MS + 20);
     }
+    function _rsApprovalChoice(k) {
+        const alt = R.mode === 'smm' ? ['client', RI.skip + 'Approve to client'] : ['aat', RI.aat + 'Approve after tweaks'];
+        return '<div class="apmenu" role="menu"><button role="menuitem" type="button" data-alt="' + alt[0] + '" data-for="' + k + '">' + alt[1] + '</button></div>';
+    }
     function _rsSplit(x, busy, trialWord) {
         const k = x.key, n = _rsLname(k), open = !busy && R.S.menu === k;
         // While the save runs the pressed button already says the result (past tense, with its spinner), so the click is answered
@@ -3305,10 +3352,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.mode === 'smm' && k === 'video' && cur0 && cur0.trial && !cur0.trial.winner) {
             return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + label + '</button>';
         }
-        const alt = R.mode === 'smm' ? ['client', RI.skip + 'Approve to client'] : ['aat', RI.aat + 'Approve after tweaks'];
         // The Alfred board: one approve (to Kasper), no Approve after tweaks.
         if (R.mode === 'kasper' && (typeof window !== 'undefined' && window.__svAlfredBoard)) return '<button class="b-ok' + (busy === 'ok' ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsBusyAttr(busy, busy === 'ok') + '>' + (busy === 'ok' ? RS_SPIN : RI.check) + (busy === 'ok' ? 'Sent to ' + window.__svBoardNext() : 'Approve to ' + window.__svBoardNext()) + '</button>';
-        const menu = open ? '<div class="apmenu" role="menu"><button role="menuitem" type="button" data-alt="' + alt[0] + '" data-for="' + k + '">' + alt[1] + '</button></div>' : '';
+        const menu = open ? _rsApprovalChoice(k) : '';
         const on = busy === 'ok' || busy === 'client' || busy === 'aat';
         return '<div class="split' + (open ? ' open' : '') + (on ? ' busy' : '') + '"><button class="b-ok' + (on ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsLblAttr(label) + _rsBusyAttr(busy, on) + '>' + (on ? RS_SPIN : RI.check) + _rsLbl(label, on ? 'Approved' : 'Approve') + '</button><button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" title="' + (R.mode === 'smm' ? 'Approve to client' : 'Approve after tweaks') + '"' + (busy ? ' disabled' : '') + '>' + RI.down + '</button>' + menu + '</div>';
     }
@@ -3526,6 +3572,35 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             _rsRender({ force: true });
         });
     }
+    // Both desktop split buttons have one alternative. Leave the trigger in the
+    // tab order so Escape and Tab can continue from the same place.
+    function _rsMenuKeys(trigger, show) {
+        trigger.parentElement.addEventListener('keydown', e => {
+            if (!_rsDesktopReview() || trigger.disabled) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (trigger.getAttribute('aria-expanded') !== 'true') show(true);
+            }
+            if (trigger.getAttribute('aria-expanded') !== 'true') return;
+            e.stopPropagation();
+            if (e.key === 'Escape' || e.key === 'Tab') {
+                if (e.key === 'Escape') e.preventDefault();
+                show(false);
+                trigger.focus({ preventScroll: true });
+            }
+        });
+    }
+    function _rsCloseApprovalMenu() {
+        if (!R.S.menu) return;
+        R.S.menu = '';
+        if (!_rsDesktopReview()) { _rsDecide(); return; }
+        const arrow = R.root.querySelector('[data-menu][aria-expanded="true"]');
+        if (!arrow) return;
+        arrow.setAttribute('aria-expanded', 'false');
+        arrow.parentElement.classList.remove('open');
+        const menu = arrow.parentElement.querySelector('.apmenu');
+        if (menu) menu.remove();
+    }
     // The part's decision buttons and the change box: one click handler each, on the row that holds them.
     function _rsBindDecide(m, el) {
         const S = R.S;
@@ -3535,12 +3610,30 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Polish: the save's live permission read starts at the press, not the release, so the click finds it under way
         // (the write path still reads it live for this very save; it only starts sooner). The circle starts at the button's width.
         if (R.cp) el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('pointerdown', () => { S.cpW = b.offsetWidth; try { _writeUiRefreshAuthority(); } catch (e) {} }));
-        el.querySelectorAll('[data-alt]').forEach(b => b.addEventListener('click', (e) => {
+        const bindChoice = b => b.addEventListener('click', (e) => {
             e.stopPropagation(); S.menu = '';
             if (b.dataset.alt === 'client') _rsApprove(cur(), b.dataset.for, 'client');
             else _rsStartChange(b.dataset.for, 'stage', true);
-        }));
-        el.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); S.menu = S.menu === b.dataset.menu ? '' : b.dataset.menu; _rsDecide(); }));
+        });
+        el.querySelectorAll('[data-alt]').forEach(bindChoice);
+        el.querySelectorAll('[data-menu]').forEach(b => {
+            const show = open => {
+                if (!_rsDesktopReview()) { S.menu = open ? b.dataset.menu : ''; _rsDecide(); return; }
+                // Opening an option doesn't change the card. Keep the row and
+                // its handlers, including any draft open on another part.
+                _rsCloseApprovalMenu();
+                if (!open) return;
+                S.menu = b.dataset.menu;
+                b.setAttribute('aria-expanded', 'true');
+                b.parentElement.classList.add('open');
+                b.insertAdjacentHTML('afterend', _rsApprovalChoice(S.menu));
+                const item = b.parentElement.querySelector('[data-alt]');
+                bindChoice(item);
+                item.focus({ preventScroll: true });
+            };
+            b.addEventListener('click', e => { e.stopPropagation(); show(S.menu !== b.dataset.menu); });
+            _rsMenuKeys(b, show);
+        });
         el.querySelectorAll('[data-frame]').forEach(b => b.addEventListener('click', () => _rsSendChange(cur(), b.dataset.frame, RS_FRAME_NOTE, { where: 'stage' })));
         // Redo (694): the first click arms it in place, the second within RS_REDO_ARM_MS sends the fixed note once.
         el.querySelectorAll('[data-redo]').forEach(b => b.addEventListener('click', () => {
@@ -4094,21 +4187,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 if (item) item.focus({ preventScroll: true });
             };
             mm.addEventListener('click', (e) => { e.stopPropagation(); show(!R.S.cmtMenu); });
-            mm.closest('.csplit').addEventListener('keydown', e => {
-                if (!_rsDesktopReview()) return;
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    if (!R.S.cmtMenu) show(true);
-                }
-                if (!R.S.cmtMenu) return;
-                // Escape belongs to the menu before the underlying change request.
-                e.stopPropagation();
-                if (e.key === 'Escape' || e.key === 'Tab') {
-                    if (e.key === 'Escape') e.preventDefault();
-                    show(false);
-                    mm.focus({ preventScroll: true });
-                }
-            });
+            _rsMenuKeys(mm, show);
         }
         const sb = q('sendBtn'); if (sb) sb.addEventListener('click', () => _rsAskChange(q));
         root.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { _rsClientSetPart(b.dataset.ask); _rsSendNote(false); }));
@@ -4925,11 +5004,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const tag = (e.target && e.target.tagName || '').toLowerCase();
         if (e.key === 'Escape') {
             if (R.S.qOpen) { _rsQueueClose(); const bb = _rsQ('qBtn'); if (bb) bb.focus({ preventScroll: true }); return; }
-            if (R.S.menu) { R.S.menu = ''; _rsDecide(); }
+            if (R.S.menu) _rsCloseApprovalMenu();
             else if (R.S.note.part) _rsClearChange(false, R.S.note.where === 'stage');
             else if (R.S.editing) { _rsEditDiscard(R.S.curId + '|' + R.S.editing); _rsRender({ force: true }); }   // Escape anywhere discards the typed edit, as Cancel does
             return;
         }
+        if (R.S.qOpen && _rsDesktopReview()) { _rsQueueKey(e); return; }
         if (R.l2) {
             // Kasper's second layout has no steps: Up and Down move through the list on the left.
             if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest && e.target.closest('#qlList')) _rsL2ListKey(e);
