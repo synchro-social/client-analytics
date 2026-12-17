@@ -222,6 +222,28 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < m
     await sleep(2500);   // the thread read has landed and redrawn the panel by now
     let f = await feedAt();
     expect(f && f.over && f.gap < 40, '7: a long conversation opens at the newest message (' + JSON.stringify(f) + ')');
+    const layout = await t.page.evaluate(async () => {
+      const labels = [...document.querySelectorAll('#calCommentsFeed .cal-cm-comp-label')];
+      const room = labels.filter(el => parseFloat(el.parentElement.style.paddingRight) >= el.scrollWidth).length;
+      const stamps = document.querySelectorAll('#calCommentsFeed .cal-cm-time[data-svu-ago][title]').length;
+      let reads = 0;
+      const width = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth').get;
+      for (const el of labels) Object.defineProperty(el, 'scrollWidth', {
+        configurable: true, get() { reads++; return width.call(this); }
+      });
+      const tick = document.createElement('span');
+      tick.hidden = true;
+      document.body.append(tick);
+      for (let i = 0; i < 4; i++) {
+        tick.textContent = String(i);
+        await new Promise(requestAnimationFrame);
+      }
+      tick.remove();
+      for (const el of labels) delete el.scrollWidth;
+      return { count: labels.length, room, stamps, reads };
+    });
+    expect(layout.count >= 40 && layout.room === layout.count && layout.stamps >= 40, '7: the part and time of each note still fit ' + JSON.stringify(layout));
+    expect(layout.reads === 0, '7: changing a clock outside Notes never measures the whole conversation again');
     await t.page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rs1'); const l = p.comments.slice(); l.push({ id: 'new1', parent_id: null, author: 'Fixture Reviewer', role: 'smm', is_tweak: false, audience: 'client', body: 'A message that just arrived.', created_at: '2026-10-19T09:00:00.000Z', updated_at: '2026-10-19T09:00:00.000Z', done: false, done_at: '', done_by: '' }); p.comments = l; p.video_comments = l; _calRenderCommentsModal({ keepFocus: true }); });
     await sleep(400);
     const f0 = f;

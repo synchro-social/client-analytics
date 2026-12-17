@@ -277,7 +277,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (diff > 1 && diff < 7) return t.toLocaleDateString('en-GB', { weekday: 'long' });
         return t.toLocaleDateString('en-GB', Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, t.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
     }
-    const _svuFullDate = iso => { const t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+    let _svuDateFormat;
+    function _svuFullDate(iso) {
+        const t = Date.parse(iso || '');
+        if (!isFinite(t)) return '';
+        if (!_svuDateFormat) _svuDateFormat = new Intl.DateTimeFormat('en-GB', {
+            day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        return _svuDateFormat.format(t);
+    }
     const SVU_NUM_SAY = {
         change: n => _svuPlural(n, 'new change request', 'new change requests'),
         comment: n => _svuPlural(n, 'new comment', 'new comments'),
@@ -382,9 +390,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         el.__svuHtml = html;
         el.innerHTML = html;
     }
+    // Only a new feed needs the full pass. Video time, tooltips and other
+    // pages changing behind the dialog used to wake it for every mutation.
+    let _svuNotesQueued = false;
+    function svuNotesRendered() {
+        if (!_svuOn || !_svuNotesSnap || _svuNotesQueued) return;
+        _svuNotesQueued = true;
+        requestAnimationFrame(() => {
+            _svuNotesQueued = false;
+            try { _svuDecorateNotes(); } catch (e) {}
+        });
+    }
     function _svuDecorateNotes() {
         const modal = document.getElementById('calCommentsModal');
-        if (!modal || !_svuNotesSnap) return;
+        if (!_svuOn || !_svuNotesSnap || !modal?.closest('.cal-comments-overlay.open')) return;
         const post = calState.posts.find(p => p.id === _svuNotesSnap.pid);
         const feed = modal.querySelector('.cal-comments-feed');
         if (!post || !feed) return;
@@ -395,6 +414,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Round 6: no "Needs you" box (the tags on each note carry it). Round 8: no "Mark unread" in the head either.
         const oldBar = modal.querySelector('.svu-need');
         if (oldBar) oldBar.remove();
+        const headers = [];
         modal.querySelectorAll('.cal-cm-row[data-cm-row]').forEach(row => {
             const id = row.getAttribute('data-cm-row');
             const n = byId.get(id) || feed.__svuWaiting?.get(id);
@@ -452,15 +472,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (bar && !bar.querySelector('button')) bar.remove();
             // Round 7: the toolbar shows at the bottom right of the note (_svuFitBars). The header keeps room only for
             // the part's name pinned in its top right corner, so a long header wraps before it.
-            const headLine = row.querySelector('.cal-cm-head-line');
-            const part = headLine && headLine.querySelector('.cal-cm-comp-label');
-            const room = part ? Math.ceil(part.scrollWidth) + 16 + 'px' : '';
-            if (headLine && headLine.style.paddingRight !== room) headLine.style.paddingRight = room;
+            if (line) headers.push({ line, part: line.querySelector('.cal-cm-comp-label') });
         });
         // The client link's composer keeps the client's own picture (staff have the audience lock there); the styles
         // above clear its old filled circle, so it is drawn as the rows' pictures are.
         const meAv = _isClientLink && modal.querySelector('.cal-cm-composer .cal-cm-avatar');
         if (meAv && !meAv.querySelector('.svu-slack-av')) meAv.innerHTML = _svuAvatar({ role: 'client' }, 'svu-slack-av', slug);
+        // Ask for all widths before changing any padding. Interleaving
+        // these reads and writes forced a layout for each individual note.
+        for (const h of headers) h.room = h.part ? Math.ceil(h.part.scrollWidth) + 16 + 'px' : '';
+        for (const { line, room } of headers) if (line.style.paddingRight !== room) line.style.paddingRight = room;
         _svuFitBars(modal, '.cal-cm-row[data-cm-row]', '.cal-cm-actions', '.cal-cm-body-col');
     }
     /* Round 7 (owner, 2026-10-24): the hover toolbar sits at the bottom right of a note or message. Where the last line
@@ -758,7 +779,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     /* ---------- switching on and off ---------- */
-    let _svuObserver = null;
     function _svuSync() {
         let phone = false;
         try { phone = _msgIsPhone(); } catch (e) { phone = false; }
@@ -767,15 +787,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _svuOn = want;
         document.documentElement.classList.toggle('sv-unread2', want);
         if (want) {
-            if (!_svuObserver && typeof MutationObserver !== 'undefined') {
-                let queued = false;
-                _svuObserver = new MutationObserver(() => {
-                    if (queued) return;
-                    queued = true;
-                    requestAnimationFrame(() => { queued = false; try { _svuDecorateNotes(); } catch (e) {} });
-                });
-                _svuObserver.observe(document.body, { childList: true, subtree: true });
-            }
             // The pictures and the Messages counts come with the inbox answer.
             // A list read before the switch was (no pictures) is read again, now asking for them.
             // Same pages as the boot read (326): never on Production, Time off, Linear or the forms. Never after the
@@ -786,7 +797,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // (session Permafive), so this sync can run before the router has reached Production.
             if (!_isClientLink && _msgBootPageOk() && !refused && _msgState.loaded && !_msgState.pictures) { try { _msgLoad(true); } catch (e) {} }
         } else {
-            if (_svuObserver) { _svuObserver.disconnect(); _svuObserver = null; }
             svuHideHover();
         }
         svuRefresh();
@@ -799,4 +809,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svuHideHover, svuHoverCard, svuNoReply
     });
-export { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuNotesBtnHtml, svuNotesOpening, svuPaintCounts, svuPicturesArrived, svuUnreadConversations };
+export { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered, svuPaintCounts, svuPicturesArrived, svuUnreadConversations };

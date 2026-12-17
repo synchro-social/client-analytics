@@ -242,9 +242,14 @@ async function runWithPlayer(browser, origin) {
   console.log('--- desktop: switch on, with the player ---');
   const state = makeState({ frameFlag: { all: true } });
   const { page, ctx, pageErrors } = await openCalendar(browser, origin, state, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(() => {
+    window.__feedUpdates = 0;
+    window.addEventListener('sv-frame-feed', () => { window.__feedUpdates++; });
+  });
   await openNotes(page, state, 'v1'); await stopWatch(page);
   expect(await page.evaluate(() => document.getElementById('calNotesShell').hasAttribute('data-video')), 'with the player: the Notes view holds it');
   expect(await waitFio(page), 'with the player: the Frame.io comments are rows as before');
+  expect(await page.evaluate(() => window.__feedUpdates === 1), 'with the player: one reply updates Notes once, without another loading pass');
   const tcButton = (await fioRows(page)).some(r => r.tcButton);
   expect(tcButton, 'with the player: a comment\'s video time still moves the player');
   await closeNotes(page);

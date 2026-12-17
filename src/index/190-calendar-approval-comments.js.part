@@ -52,7 +52,7 @@ import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-on
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
-import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
+import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
     }
@@ -2784,6 +2784,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         for (const list of _calAllCommentLists(post)) n += list.length;
         return n;
     }
+    let _calCommentDate;
     function _calFmtCommentTime(iso) {
         const t = Date.parse(iso || '');
         if (!isFinite(t)) return '';
@@ -2795,8 +2796,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (hrs < 24) return hrs + 'h ago';
         const days = Math.round(hrs / 24);
         if (days < 7) return days + 'd ago';
-        const d = new Date(t);
-        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        if (!_calCommentDate) _calCommentDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        return _calCommentDate.format(t);
     }
     function _calAvatarInitial(name, role) {
         const s = String(name || '').trim();
@@ -3485,6 +3486,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // belong to this rendering only, never to the post or unread counts.
         if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
         _calPlaceNotesFeed(feed, atBottom, prevTop);
+        svuNotesRendered();
     }
     function _calFioSkeletonHtml() {
         const row = (long) => '<div class="cal-cm-skel-row"><span class="cal-cm-skel cal-cm-skel-avatar"></span><span class="cal-cm-skel-col"><span class="cal-cm-skel cal-cm-skel-line is-short"></span><span class="cal-cm-skel cal-cm-skel-line' + (long ? ' is-long' : '') + '"></span></span></div>';

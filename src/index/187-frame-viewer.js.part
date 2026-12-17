@@ -504,7 +504,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         e.p = _fvFetchComments(link).then((res) => {
             e.res = res;
             // A Notes view without the player waiting on this link draws again (190 checks the link is its card's).
-            if (_fvNotesOn) { try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { link } })); } catch (err) {} }
+            // A mounted player reports this same result once it has the
+            // markers too. Redrawing sooner just repeats the loading rows.
+            if (_fvNotesOn && !(FV_STAGE.host && FV_STAGE.link === link)) {
+                try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { link } })); } catch (err) {}
+            }
             return res;
         });
         FV_NOTES.set(link, e);
@@ -896,7 +900,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // A fresh address (the old one expired, or Try again) asks for the comments again too, unless they are kept
             // (Notes, staff): the comments did not expire with the address.
             if (!rec.comments || fresh) rec.comments = _fvCommentsFor(link, !!fresh && !_fvNotesOn);
-            if (fresh || !FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
+            // A new stage is already loading. Announce a reset only when
+            // replacing results from the previous address.
+            if (fresh && FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
             rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
         }
         const res = await rec.video;

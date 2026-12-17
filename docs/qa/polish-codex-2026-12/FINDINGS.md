@@ -53,6 +53,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, video Notes | Send a team request, switch to writing to the client and let the first send fail. | The private words appeared in the box addressed to the client, for a different part. The browser did not send them. | Never put team feedback in that box. | High | Fixed. When the box no longer matches, the words stay in the team draft. Tested with the send refused in the lab. |
 | Calendar, video Notes | Edit the restored words after a reload. | The old warning still offered to discard the new text. A new tab could open on a different part of the post. | Retire the warning and keep the selected part. | Medium | Fixed for the staff text box. Covered with the interrupted send. |
 | Calendar, video Notes | Simulate pressing Enter to accept a word while a keyboard is composing text. | The app sent an unfinished team request. | Leave the word in the box. | High | Fixed for Notes, including keyboards that report only key code 229. Regular Enter still sends once. |
+| Calendar, video Notes | Open 39 notes and update a clock elsewhere on the page, then send a request. | Updating the clock could make the browser measure each note again. One opening needed 99 layout passes. The video player announced the same loading state again. | Lay the notes out together only when their content changes. | High | Fixed. The same opening took 18 layout passes. A new video reply updates Notes once. On 40 notes each part label still has room and an unrelated clock update triggers no new measurements. |
 
 ## Browser notes
 
@@ -100,6 +101,18 @@ With the viewer settings released first and the review settings 110 ms later, al
 The day picker builds one date formatter per grid. In five walks on the 164-card Sheet, opening the picker took 56 → 24 ms, moving one day took 32 → 16 ms and changing month took 56 → 32 ms. At 4× the same actions took 224 → 112 ms, 136 → 56 ms and 240 → 120 ms. No requests. These compare the original Sheet with the combined changes including offscreen cards.
 
 On the 164-card Sheet, tabbing out of an untouched title took 40 → 24 ms, or 112 → 48 ms with the processor slowed. An untouched call to action took 40 → under 16 ms and 112 → 40 ms. Ten writes across the five pairs became zero, at each speed. Leaving the main caption stayed at 40 ms and 168 ms.
+
+Using the primary team button on the current main branch, with each simulated save reply delayed by 600 ms, the request had these times in milliseconds. "First frame" is the first picture with the words. Previously the words were also below the visible part of the thread in this test. All ten runs at each speed now showed one copy, in view, with the existing save underneath.
+
+| Step | Before | With pending row | With pending row and grouped layout | Before at 4× | With pending row at 4× | Both at 4× |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First frame with request, 7 notes | 2068 | 57 | 34 | 2906 | 234 | 140 |
+| First frame with request, 39 notes | 2305 | 168 | 71 | 4137 | 758 | 255 |
+| Open video, 7 notes | 160 | 144 | 120 | 528 | 456 | 400 |
+| Open video, 39 notes | 272 | 280 | 168 | 1168 | 1008 | 496 |
+| Frozen while opening, 39 notes | 330 | 399 | 60 | 1677 | 1732 | 652 |
+
+This is a separate fictional video fixture at 1920 × 1080. Five runs per row, rate and version. Final confirmation itself still took about two seconds at normal speed. The sending mark tells you when the request has actually arrived.
 
 ## Where to repeat the checks
 
