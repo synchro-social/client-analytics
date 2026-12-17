@@ -112,15 +112,18 @@ The day picker builds one date formatter per grid. In five walks on the 164-card
 
 On the 164-card Sheet, tabbing out of an untouched title took 40 → 24 ms, or 112 → 48 ms with the processor slowed. An untouched call to action took 40 → under 16 ms and 112 → 40 ms. Ten writes across the five pairs became zero, at each speed. Leaving the main caption stayed at 40 ms and 168 ms.
 
-Using the primary team button on the current main branch, with each simulated save reply delayed by 600 ms, the request had these times in milliseconds. "First frame" is the first picture with the words. Previously the words were also below the visible part of the thread in this test. All ten runs at each speed now showed one copy, in view, with the existing save underneath.
+Using the primary team button, each simulated save reply was delayed by 600 ms. The first picture with the words used to show them below the visible conversation. Now the words appear in view while confirmation is on the way. Repeated on the December 17 main branch and this branch after the focus checks.
 
-| Step | Before | With pending row | With pending row and grouped layout | Before at 4× | With pending row at 4× | Both at 4× |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| First frame with request, 7 notes | 2068 | 57 | 34 | 2906 | 234 | 140 |
-| First frame with request, 39 notes | 2305 | 168 | 71 | 4137 | 758 | 255 |
-| Open video, 7 notes | 160 | 144 | 120 | 528 | 456 | 400 |
-| Open video, 39 notes | 272 | 280 | 168 | 1168 | 1008 | 496 |
-| Frozen while opening, 39 notes | 330 | 399 | 60 | 1677 | 1732 | 652 |
+| Step in milliseconds | Main | Branch | Main at 4× | Branch at 4× |
+| --- | ---: | ---: | ---: | ---: |
+| First picture with request, 7 notes | 2091 | 37 | 2773 | 176 |
+| First picture with request, 39 notes | 2294 | 53 | 3691 | 269 |
+| Open video, 7 notes | 144 | 136 | 440 | 400 |
+| Open video, 39 notes | 264 | 168 | 936 | 576 |
+| Frozen while opening, 39 notes | 269 | 64 | 1471 | 763 |
+| Processor work while opening, 39 notes | 385 | 208 | 1850 | 1098 |
+
+The intermediate version with the pending row alone showed the request in 57 and 168 ms (234 and 758 ms with the processor slowed). Measuring the headers together helped most on the longer thread. Each send still started two requests. The shorter thread did use 85 ms more processor time during a send at 4×, even as it showed the text sooner.
 
 This is a separate fictional video fixture at 1920 × 1080. Five runs per row, rate and version. Final confirmation itself still took about two seconds at normal speed. The sending mark tells you when the request has actually arrived.
 
