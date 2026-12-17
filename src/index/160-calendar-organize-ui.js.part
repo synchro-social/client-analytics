@@ -1996,6 +1996,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         old.querySelectorAll('img').forEach(img => {
             if (img.complete && img.naturalWidth) pics.set((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''), img);
         });
+        if (view === 'week' && old.classList.contains('cal-week-col')) fresh.inert = old.inert;
         old.replaceWith(fresh);
         fresh.querySelectorAll('img').forEach(img => {
             const keep = pics.get((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''));
@@ -2228,6 +2229,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calRenderBody(opts) {
         const body = document.getElementById('calBody');
         if (!body) return;
+        if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
         _calPressWire();
         if (_calPress.down && body.isConnected) {
             const prev = _calPress.pending, o = opts || {};
@@ -2514,7 +2516,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calWireWheelNav(el, shiftFn, requireShift = true) {
         if (!el) return;
         el.addEventListener('wheel', (e) => {
-            if (requireShift && !e.shiftKey) return;
+            if (e.ctrlKey || e.metaKey || (requireShift && !e.shiftKey)) return;
             const raw = e.deltaY || e.deltaX;
             if (!raw) return;
             e.preventDefault();
@@ -2629,13 +2631,21 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         setTimeout(done, 700);
         requestAnimationFrame(() => requestAnimationFrame(() => { gap.style.height = '0px'; }));
     }
+    function _calStopWeekWheel() {
+        ++_calWeekGen;
+        _calWeekResize = null;
+        _calWeekWheelCommitting = false;
+        if (_calWeekRaf) { cancelAnimationFrame(_calWeekRaf); _calWeekRaf = 0; }
+        if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+    }
     function _calWireWeekWheel(body) {
         const vp = body.querySelector('.cal-week-viewport');
         const grid = vp && vp.querySelector('.cal-week-grid');
         if (!vp || !grid) return;
-        const gen = ++_calWeekGen; // any pending frame/timer from the old strip is now stale
-        if (_calWeekRaf) { cancelAnimationFrame(_calWeekRaf); _calWeekRaf = 0; }
-        if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+        const carrying = _calWeekWheelCommitting;
+        _calStopWeekWheel();
+        const gen = _calWeekGen;
+        const current = () => gen === _calWeekGen && vp.isConnected && calState.view === 'week';
 
         const GAP = 8;
         let colW = 0, stepPx = 0, baseline = 0, limit = 0;
@@ -2651,14 +2661,28 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
         // A non-wheel re-render (zoom, view switch, button nav) starts centred;
         // only a recentre carries its residual offset/target across the render.
-        const carrying = _calWeekWheelCommitting;
-        _calWeekWheelCommitting = false;
         if (!carrying) { _calWeekWheelOffset = 0; _calWeekWheelTarget = 0; }
 
         let target = _calWeekWheelTarget;
         let cur = _calWeekWheelOffset;
         let recentreOnRest = false;
-        const draw = () => { grid.style.transform = `translateX(${-(baseline + cur)}px)`; };
+        const columns = grid.children; // a background repaint can replace a day
+        let left, right;
+        const draw = () => {
+            const x = baseline + cur;
+            grid.style.transform = `translateX(${-x}px)`;
+            // A clipped week of buttons lives on each side. Exclude those
+            // from Tab and the accessibility tree until they slide into view.
+            // Use the same geometry as the transform, without a layout read.
+            const first = Math.floor((x + GAP) / stepPx);
+            const last = Math.ceil((x - GAP) / stepPx) + 6;
+            if (first === left && last === right) return;
+            left = first; right = last;
+            for (let i = 0; i < columns.length; i++) {
+                const hidden = i < left || i > right;
+                if (columns[i].inert !== hidden) columns[i].inert = hidden;
+            }
+        };
         draw();
         // A resize keeps the strip on the same days: the sub-day offset scales with the column.
         _calWeekResize = () => {
@@ -2676,6 +2700,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // leftover sub-day offset (and target), so the strip looks pixel-for-
         // pixel identical before/after — a silent buffer recentre, never a snap.
         const recentre = () => {
+            if (!current() || !vp.getClientRects().length) return;
             const days = Math.round(cur / stepPx);
             if (days === 0) return;
             _calWeekWheelOffset = cur - days * stepPx;
@@ -2686,8 +2711,17 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
         const tick = () => {
             if (gen !== _calWeekGen) return;
+            if (!current()) { _calStopWeekWheel(); return; }
             cur += (target - cur) * 0.3;
             if (Math.abs(target - cur) < 0.4) cur = target;
+            // A quick flick can cross an entire buffer. Move it one buffer
+            // at a time and carry the remaining distance to the new grid.
+            if (Math.abs(cur) >= limit) {
+                cur = Math.sign(cur) * limit;
+                _calWeekRaf = 0;
+                recentre();
+                return;
+            }
             draw();
             if (cur !== target) {
                 _calWeekRaf = requestAnimationFrame(tick);
@@ -2698,7 +2732,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         };
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
 
-        grid.addEventListener('wheel', (e) => {
+        if (carrying && cur !== target) {
+            recentreOnRest = true;
+            animate();
+        }
+
+        // The translated grid leaves narrow gaps between days where the
+        // stationary viewport is the event target, especially mid-flick.
+        vp.addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey || !current()) return;
             // The client phone layout stacks the week as a vertical list
             // (flex-direction: column); there the wheel must scroll the page,
             // not slide days that are no longer laid out side by side.
@@ -2708,21 +2750,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             e.preventDefault();
             if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
             recentreOnRest = false; // an active wheel cancels any pending recentre
-            target += raw * _CAL_WEEK_WHEEL_FACTOR;
-            if (target > limit || target < -limit) {
-                // Past the buffer's safe range — recentre now (carrying the
-                // residual + remaining target) so a long scroll keeps its runway
-                // without anything visibly jumping.
-                const days = Math.round(cur / stepPx);
-                if (days !== 0) {
-                    _calWeekWheelOffset = cur - days * stepPx;
-                    _calWeekWheelTarget = target - days * stepPx;
-                    _calWeekWheelCommitting = true;
-                    calWeekShiftDays(days);
-                    return;
-                }
-                target = Math.max(-limit, Math.min(limit, target));
-            }
+            target += Math.max(-limit, Math.min(limit, raw * _CAL_WEEK_WHEEL_FACTOR));
             animate();
             // When the wheel goes quiet, silently recentre the buffer in place
             // (no snap, no visible move) so the cursor/label track what's shown.

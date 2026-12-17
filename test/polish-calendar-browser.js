@@ -32,6 +32,12 @@ function fixtureCards() {
   const cards = Array.from({ length: 12 }, (_, i) => base('pu' + i, i + 1));
   cards[0] = base('pu0', 1, { name: 'Links only', thumbnail_url: THUMB, asset_url: VIDEO });
   cards[1] = base('pu1', 2, { name: 'Everything filled', thumbnail_url: THUMB, asset_url: VIDEO, caption: 'A fixture caption.', cta: 'Follow for more.' });
+  for (const days of [0, 7]) {
+    const when = new Date();
+    when.setDate(when.getDate() + days);
+    const iso = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    cards.push(base('day' + days, 13 + days, { scheduled_date: iso }));
+  }
   return cards;
 }
 
@@ -85,6 +91,50 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
     });
     expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
+
+    console.log('--- Week wheel, focus and a quick return to Sheet ---');
+    await t.page.locator('[data-cal-view="week"]').click();
+    await settled(t, 'week');
+    await t.page.locator('.cal-week-col.today .cal-week-card').focus();
+    await t.page.keyboard.press('Tab');
+    expect(await t.page.evaluate(() => {
+      const col = document.activeElement.closest('.cal-week-col');
+      if (!col) return true;
+      const box = col.getBoundingClientRect(), frame = col.closest('.cal-week-viewport').getBoundingClientRect();
+      return box.left < frame.right && box.right > frame.left;
+    }), 'Tab stays out of the hidden buffer beyond the end of the week');
+    const home = await t.page.evaluate(() => calState.weekCursor);
+    const zoom = await t.page.evaluate(() => ['ctrlKey', 'metaKey'].every(key =>
+      document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 520, [key]: true, bubbles: true, cancelable: true }))));
+    expect(zoom, 'the Week wheel leaves browser zoom alone');
+    const flick = await t.page.evaluate(() => {
+      const grid = document.querySelector('.cal-week-grid');
+      const step = (grid.parentElement.clientWidth + 8) / 7;
+      for (let i = 0; i < 4; i++) {
+        const target = i === 1 ? grid.parentElement : grid; // including the space between two moving columns
+        target.dispatchEvent(new WheelEvent('wheel', { deltaY: step * 2 / .7, bubbles: true, cancelable: true }));
+      }
+      return step;
+    });
+    await t.page.waitForFunction(({ home, step }) => {
+      const days = (Date.parse(calState.weekCursor) - Date.parse(home)) / 86400000;
+      const grid = document.querySelector('.cal-week-grid');
+      const shift = -new DOMMatrix(getComputedStyle(grid).transform).e;
+      return Math.abs((days - 7) * step + shift - 8 * step) < 1;
+    }, { home, step: flick }, { timeout: 5000 });
+    expect(await t.page.evaluate(day => calState.weekCursor !== day, home),
+      'the last part of a quick wheel gesture reaches the next set of days');
+    await t.page.locator('.cal-today-btn').click();
+    await t.page.evaluate(() => {
+      document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 550, bubbles: true, cancelable: true }));
+      document.querySelector('[data-cal-view="organizer"]').click();
+      document.querySelector('.cal-card .cal-fld-name').focus();
+    });
+    await sleep(850);
+    expect(await t.page.evaluate(day => calState.weekCursor === day && document.activeElement.matches('.cal-card .cal-fld-name'), home),
+      'leaving Week during a scroll keeps the new Sheet field focused and stops the old wheel');
+    await t.page.locator('[data-cal-view="month"]').click();
+    await settled(t, 'month');
 
     console.log('--- the preview ---');
     await t.page.evaluate(() => window.scrollTo(0, 0));

@@ -212,6 +212,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Client picker (tabs along the top):** each client you open becomes a coloured tab. "+" / **Add client** opens a search box ("Search clients…"). The small x on a tab closes it (it does not touch the client's data). The tabs you keep open are remembered in your own browser only.
 - **Four views (staff):** **Review** (your SMM approval queue: cards with a part waiting at For SMM Approval; the badge counts them), **Sheet** (the full card list), **Month** and **Week** (calendar grids). Clicking the selected Sheet tab again keeps your cards in place.
   - On Month and Week, staff drag a post onto a day to schedule or move it. Posts with no date sit in a tray you can drag from. Clients can never drag dates.
+  - Roll the wheel over **Week** to slide through days. In **Month**, hold Shift while scrolling to move between months. Browser zoom leaves the dates alone. Tab skips the days beyond the sides of the grid.
 - **Toolbar (Sheet view):**
   - Open **Organize**, **Status** or **More** with Enter, Space or the up or down arrow. Move through the choices with the arrows, Home or End. In **Status**, left and right switch between Show only and Hide. Escape returns to the button and Tab moves on.
   - In **Organize**, choose **Custom** to pick a month. The arrows by the year and Page Up or Page Down change years. **This month** and **All months** are shortcuts. This filters the Sheet and leaves every card date alone.
