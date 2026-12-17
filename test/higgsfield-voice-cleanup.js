@@ -195,7 +195,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.deepStrictEqual(h.calls.reserve[0].params.options, { denoiseamount: 24, compressor: 'soft', denoise: true, leveler: true });
     assert.ok(h.calls.reserve[0].idemKey.includes('compressor'), 'different options are not the same job');
     // Refused with a sentence, nothing sent or reserved.
-    for (const bad of [{ nope: 1 }, { denoiseamount: 7 }, { leveler: 'yes' }, { input_file: 'https://evil.test/x' }, { webhook: 'https://evil.test/x' }, 'not json', [1]]) {
+    for (const bad of [{ 'Bad Name!': 1 }, { denoiseamount: 7 }, { leveler: 'yes' }, { input_file: 'https://evil.test/x' }, { webhook: 'https://evil.test/x' }, 'not json', [1]]) {
       const g = harness();
       const t = await v.voiceCleanup({ file: FILE, strength: 'gentle', options: bad, go: true }, g.d);
       assert.ok(/not an Auphonic setting|must be/.test(t), JSON.stringify(bad) + ' -> ' + t);
@@ -303,6 +303,19 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     const gentle = harness();
     await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, gentle.d);
     assert.ok(!('preset' in JSON.parse(gentle.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body)), 'gentle stays noise only');
+  }
+
+  // ---- Full flexibility: unknown plain settings pass through, presets can be listed ----
+  {
+    const h = harness();
+    await v.voiceCleanup({ file: FILE, options: { preset: 'Studio Voice Beta (keep music)', some_new_setting: 'fast', gain: 3 }, go: true }, h.d);
+    const sent = JSON.parse(h.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body);
+    assert.deepStrictEqual(sent.algorithms, { some_new_setting: 'fast', gain: 3 });
+    const bad = await v.voiceCleanup({ file: FILE, options: { preset: 'Studio Voice Beta (keep music)', webhook: 'https://evil.test/x' }, go: true }, harness().d);
+    assert.ok(/not an Auphonic setting/.test(bad), bad);
+    const lp = harness({ presets: () => resp(200, { json: { data: [{ uuid: 'U1', preset_name: 'Studio Voice Beta (keep music)', algorithms: { denoise: true, filtermethod: 'studiovoice' } }] } }) });
+    const t = await v.voiceCleanup({ list_presets: true }, lp.d);
+    assert.ok(t.includes('"Studio Voice Beta (keep music)": denoise true, filtermethod studiovoice') && lp.calls.reserve.length === 0, t);
   }
 
   // ---- Budget and duplicates come from the reservation ----
@@ -536,7 +549,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
   assert.ok(/if \(row && row\.model === VOICE_MODEL\) return await voiceCheck\(jobId, voiceDeps\(""\)\);/.test(src), 'check_job and wait_for_job route voice jobs');
   assert.ok(src.indexOf('row.model === VOICE_MODEL') < src.indexOf('answeredFromLog(String(row.model))'));
   assert.strictEqual(v.VOICE_TOOL.name, 'voice_cleanup');
-  assert.deepStrictEqual(v.VOICE_TOOL.inputSchema.required, ['file']);
+  assert.deepStrictEqual(v.VOICE_TOOL.inputSchema.required, []);
   assert.ok(!/AUPHONIC_KEY/.test(read('voice.ts')), 'the key is read in one place');
   // The output bucket is private and created by a migration with an applied-when probe.
   const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261017040000_hf_voice_bucket.sql'), 'utf8');

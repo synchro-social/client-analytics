@@ -293,13 +293,14 @@ export const VOICE_TOOL = {
   description: "Clean up a recorded voice with Auphonic. With no strength and no options it uses Auphonic's own Studio Voice Beta preset (keep music), the same as Auphonic's website: this is the default, use it unless the person asks for something else. Takes a WAV of up to 5 minutes and about 200 MB. For more control pass options (any Auphonic setting: noise amount, hum, leveler, loudness target, compressor, cutters), alone or on top of a strength. strength: gentle (noise down by up to 12 dB), strong (noise removed fully), studio (the default: Auphonic's Studio Voice Beta preset). First call it WITHOUT go: it only shows the price card, which you show the person exactly as returned, ending with \"Say go, or tell me what to change.\" Only after they say go, call it again with the same file and strength and go: true. That returns a job_id: call wait_for_job with it until it is done; the result is a private WAV download link that works for 1 hour (check_job with the same job_id gives a fresh one).",
   inputSchema: {
     type: "object",
-    required: ["file"],
+    required: [],
     additionalProperties: false,
     properties: {
       file: { type: "string", description: "Link to the WAV itself: the public_url from get_upload_link (content_type audio/wav) for a file on the computer, the link import_file returned, or a Drive or Dropbox link shared as anyone with the link." },
       strength: { type: "string", enum: STRENGTHS, description: "studio (default, Auphonic's Studio Voice Beta preset), gentle or strong (noise only). Leave it out for the default, for engine elevenlabs, or when you give options instead." },
-      options: { type: "object", description: "Auphonic only: any Auphonic setting, exactly as if the person had their own Auphonic key. They are laid over the strength (or over everything-off when no strength is given). Names and values: denoise true/false; denoisemethod classic, dynamic or speech isolation; denoiseamount 0 (full), 3, 6, 9, 12, 15, 18, 24, 30, 36 dB; debreathamount; dehum 0/50/60 and dehumamount; filtering true/false and filtermethod hipfilter, autoeq, bwe or studiovoice; leveler true/false, levelerstrength, compressor auto/off/soft/medium/hard, maxlra, maxs, maxm; normloudness true/false, loudnesstarget (-13 to -31 LUFS), maxpeak, loudnessmethod program/dialog/rms, dualmono; gate; cutter true/false with silence_cutter, filler_cutter, cough_cutter, music_cutter, cut_mode. preset: the name of an Auphonic preset to use as it is on Auphonic's website, e.g. \"Studio Voice Beta (keep music)\" (give no strength with it). A wrong name or value is refused with the list of allowed ones. Each is shown on the price card." },
+      options: { type: "object", description: "Auphonic only: any Auphonic setting, exactly as if the person had their own Auphonic key. They are laid over the strength (or over everything-off when no strength is given). Names and values: denoise true/false; denoisemethod classic, dynamic or speech isolation; denoiseamount 0 (full), 3, 6, 9, 12, 15, 18, 24, 30, 36 dB; debreathamount; dehum 0/50/60 and dehumamount; filtering true/false and filtermethod hipfilter, autoeq, bwe or studiovoice; leveler true/false, levelerstrength, compressor auto/off/soft/medium/hard, maxlra, maxs, maxm; normloudness true/false, loudnesstarget (-13 to -31 LUFS), maxpeak, loudnessmethod program/dialog/rms, dualmono; gate; cutter true/false with silence_cutter, filler_cutter, cough_cutter, music_cutter, cut_mode. preset: the name of an Auphonic preset to use as it is on Auphonic's website, e.g. \"Studio Voice Beta (keep music)\" (give no strength with it). Settings not in this list are passed on to Auphonic as given (plain name, true/false, number or short word); Auphonic refuses a wrong one and nothing is spent. Known names with a wrong value are refused with the list of allowed ones. For ANY other preset (Auphonic's own or the team's) use options.preset with its exact name; call with list_presets true to see them all. Each is shown on the price card." },
       engine: { type: "string", enum: ["auphonic", "elevenlabs"], description: "auphonic (default) or elevenlabs (ElevenLabs Voice Isolator: strips everything but the voice, flat price per minute). Use elevenlabs when Auphonic is out of hours or the person asks for the isolator." },
+      list_presets: { type: "boolean", description: "true to list every Auphonic preset available (Auphonic's own and the team's) with the settings each holds, instead of cleaning a file. Free, nothing starts. Use it when the person wants to see what else is possible." },
       go: { type: "boolean", description: "true only after the person said go to this file's price card." },
     },
   },
@@ -396,6 +397,21 @@ export async function resolvePreset(d, key, wanted) {
   return { uuid: String(hits[0].uuid) };
 }
 
+// "What can I use?": every preset in the Auphonic account (Auphonic's own and the team's) with the settings
+// it holds, read only and free. The preset name goes in options.preset.
+export async function listPresets(d, key) {
+  let res;
+  try { res = await auphonic(d, key, "GET", "presets.json?preset_type=all_presets"); }
+  catch { return "Could not read the Auphonic preset list (no answer from Auphonic). Nothing was spent; try again in a minute."; }
+  if (!res.ok || !Array.isArray(res.data?.data)) return "Could not read the Auphonic preset list (" + auphonicErrorText(res.status, res.data) + "). Nothing was spent.";
+  const lines = res.data.data.filter((p) => p && typeof p === "object" && p.preset_name).map((p) => {
+    const alg = p.algorithms && typeof p.algorithms === "object" ? p.algorithms : null;
+    const set = alg ? Object.entries(alg).filter(([, v]) => v !== null && typeof v !== "object").map(([k, v]) => `${k} ${v}`).join(", ") : "";
+    return `- "${String(p.preset_name).slice(0, 80)}"${set ? ": " + set.slice(0, 400) : ""}`;
+  });
+  return `Auphonic presets (${lines.length}). Use one with options: {"preset": "<name>"}; settings given beside it win over it. The default is "${DEFAULT_PRESET}". Any single Auphonic setting can also be given in options.\n` + lines.join("\n");
+}
+
 const nowIso = (d) => (d.now ? d.now() : new Date()).toISOString();
 const BAD_RATE = "Could not price it: the Auphonic price setting (AUPHONIC_USD_PER_HOUR) is not a valid dollar amount. Ask the account owner.";
 
@@ -407,6 +423,7 @@ export async function voiceCleanup(args, d) {
   if (String(args.engine || "auphonic").trim().toLowerCase() === "elevenlabs") return await isolateCleanup(args, d);
   const key = String(d.env("AUPHONIC_KEY") || "").trim();
   if (!key) return NO_KEY_TEXT;
+  if (args.list_presets === true) return await listPresets(d, key);
   let strength = String(args.strength || "").trim().toLowerCase();
   const opts = parseOptions(args.options);
   if (opts.error) return opts.error;
