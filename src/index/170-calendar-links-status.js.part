@@ -1272,7 +1272,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        Sheet froze for about 3 seconds on every redraw). A box that is pinned open or has the cursor keeps its own
        inner scroll place, so it is sized on its own, the old way, afterwards. focusAware: treat the box with the
        cursor as open (callers that always sized every box as closed leave it off). */
-    function _calRefreshCaptionsTogether(list, noteWidth, focusAware) {
+    function _calRefreshCaptionsTogether(list, noteWidth, focusAware, { revealed = false } = {}) {
         const all = Array.from(list || []);
         const active = focusAware ? document.activeElement : null;
         const own = t => { if (t === active) return true; const w = t.closest('.cal-cap-wrap'); return !!(w && w.classList.contains('expanded')); };
@@ -1282,14 +1282,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // soon as the browser brings them into the render area.
         const boxes = all.filter(t => {
             if (own(t)) return false;
-            if (!t.checkVisibility || !_calCapRO || !t.classList.contains('cal-fld-cap')) return t.getClientRects().length;
+            if (revealed || !t.checkVisibility || !_calCapRO || !t.classList.contains('cal-fld-cap')) return t.getClientRects().length;
             if (t.checkVisibility({ contentVisibilityAuto: true })) return true;
             t._capLastW = null;
             return false;
         });
         // Measuring collapses each box for a moment. Keep the browser's scroll anchoring from reacting to that
         // moment, or a stacked (phone) Sheet drifts by the boxes' height above the card in view.
-        const anchorRoots = boxes.length ? [document.documentElement, document.getElementById('calBody')].filter(Boolean) : [];
+        // A horizontal Sheet at the top has no vertical anchor to restore.
+        // Toggling it on both roots forces two more layouts on each zoom.
+        const horizontal = boxes.length && matchMedia('(min-width: 1024px)').matches && boxes[0].closest('#calStrip');
+        const anchorRoots = boxes.length ? [document.documentElement, document.getElementById('calBody')].filter(n => n && (!horizontal || n.scrollTop)) : [];
         const anchorWas = anchorRoots.map(n => n.style.overflowAnchor);
         const scrollWas = anchorRoots.map(n => n.scrollTop);
         anchorRoots.forEach(n => { n.style.overflowAnchor = 'none'; });

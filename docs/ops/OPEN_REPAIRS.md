@@ -38217,3 +38217,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 - Two hosted runs missed the 100 ms threshold on different visits. Local 4× CPU slowdown reproduced a gap over 300 ms. The loader now requests the matching script when it selects the files for the desktop staff review landing. It leaves the normal script execution order and staff checks in place.
 - The split loader test checks request order and the existing exceptions. The fast boot browser test also counts the actual download. The request moved ahead of the list on both addresses in the local median. See `POLISH_PROGRESS.md` for the timings.
+
+## 825. [2026-12-17 UTC, branch] A zoomed caption at the end of the desktop Sheet
+
+- A previously visible long caption could still be 135 px high for a frame after a jump at the smallest size. Its old Show more button was already visible. The desktop Sheet navigation test now checks the size before relying on that button. It failed on WebKit before the fix.
+- Observe only cards with a stale measurement. Recheck them as they enter their own strip. Reset thumbnail height before measuring the new width and leave vertical scroll anchoring alone at the top of the horizontal Sheet. The earlier scroll restoration still runs when the person has scrolled down.
+- Desktop Chromium and WebKit passed navigation and the fit checks. See `POLISH_PROGRESS.md` for the jumps, repeated clicks and slow processor comparison.

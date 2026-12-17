@@ -697,11 +697,20 @@ module.exports = async function checkSheetNavigation(browser, origin) {
     // resize. The last card must be ready to read and edit on arrival.
     const last = page.locator('#calStrip .cal-card').last();
     const caption = last.locator('textarea.cal-fld-cap').first();
-    const jump = side => page.locator('#calStrip').evaluate((strip, end) => { strip.scrollLeft = end ? strip.scrollWidth : 0; }, side);
     for (const id of ['Out', 'Out', 'In', 'In']) {
       await page.locator('#calZoom' + id).click();
       await settle();
-      await jump(true);
+      // An old Show more button can already be visible while the field
+      // still carries the previous size. Check the next arrival directly.
+      const ready = await caption.evaluate(async el => {
+        const strip = el.closest('#calStrip');
+        const previouslySized = !!el.style.height;
+        await new Promise(requestAnimationFrame);
+        strip.scrollLeft = strip.scrollWidth;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return !previouslySized || (el.offsetHeight === _calCapCollapsedH(el) && el._capLastW === el.clientWidth);
+      });
+      assert(ready, 'a returning caption fits the new zoom on arrival');
       await last.locator('.cal-cap-toggle:visible').first().waitFor({ timeout: 3000 });
       await settle();
       const m = await caption.evaluate(el => ({
@@ -712,7 +721,7 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       await caption.focus();
       assert(await caption.evaluate(el => el.clientHeight < el.scrollHeight && getComputedStyle(el).overflowY === 'auto'), 'long caption opens for reading');
       await caption.blur();
-      await jump(false);
+      await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft = 0; });
       await settle();
     }
 

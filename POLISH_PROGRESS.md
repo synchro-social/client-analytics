@@ -18,6 +18,7 @@
 - After Use theirs on a desktop Sheet, the explanation keeps focus. The accepted caption's platform is visible immediately. Tab reaches Put mine back. Another Enter cannot undo the choice.
 - Desktop WebKit keeps the clicked control under the pointer when leaving a field. This covers restoring an edit and removing a second caption.
 - The desktop staff review session starts downloading its script when the loader chooses the files. It still runs through the normal staff and page checks. Other tools and client links keep their previous loading rules.
+- On the desktop Sheet, a long caption on a returning card fits the new zoom as the card enters the window. The thumbnail height resets with the new width. A Sheet already at the top avoids two unnecessary layout passes.
 
 ### Local measurements, 17 December 2026
 
@@ -123,9 +124,28 @@ With a 180 ms delay on the first core file and a 400 ms delay on review, the bro
 
 On the live shared review page, two quick Right presses stopped at Visual. Escape left the comment menu open. The desktop changes in this branch address both. The unsent draft stayed with the original post during a trip through all four test posts. Cleared it and verified the empty composer after reloading.
 
-## In progress
+### Zoom and distant cards, 17 December 2026
 
-After zooming on the first card, a long caption at the far end can show the previous height for a frame. Watching for the card to return helped in 20 timed jumps in each browser. A second WebKit test with immediate focus and blur still saw a late update. Check when the browser reports the card entering the window.
+On a 1280 × 800 desktop Sheet, zoom out twice at the first card and jump to the last of 36. Its long caption sometimes kept the old 135 px height where it needed 67 px. Waiting for the browser to report that it had drawn the card could be too late in WebKit. Watch for a card entering the visible strip if it had an old measurement. The ordinary resize observer still handles newly drawn cards.
+
+After a warm-up, five cycles of two sizes down and two up. Each cycle jumped to the last card at each size. The caption matched its width and height by the second frame in 0 of 20 jumps before and 20 of 20 after, in each engine. At the smallest size, median time from the jump to the first frame callback with the right size fell from 50.8 to 19.5 ms in Chromium and 77 to 35 ms in WebKit. The built-in browser also kept the last of 165 fictional cards visible through all four sizes.
+
+On 164 fictional cards at 1440 × 900, visit the whole Sheet once and start in the middle. Alternate builds over five cycles of two sizes down, three up, one down. These are median milliseconds inside the click handler, excluding the next paint.
+
+| Desktop size change | Before → after | 4× CPU slowdown |
+| --- | ---: | ---: |
+| Medium to small | 36.2 → 31.4 | 204.1 → 160.0 |
+| Small to smallest | 55.8 → 34.7 | 317.1 → 242.2 |
+| Smallest to small | 64.0 → 50.3 | 336.3 → 274.2 |
+| Small to medium | 44.8 → 34.0 | 222.3 → 168.0 |
+| Medium to large | 56.0 → 48.4 | 290.1 → 258.3 |
+| Large to medium | 52.3 → 24.4 | 276.0 → 132.7 |
+
+Kept the center card on each step. Both browser engines passed desktop Sheet navigation and the 489 fit and wheel checks. Also passed the desktop save gateway, 33 repaint checks and 40 calendar startup checks.
+
+After zooming, three horizontal scrolls of 6,000 px and back at 3,000 px per second kept a median 95th percentile frame interval of 16.8 ms before and after. After seven full replacements, no discarded strip remained reachable in either build following garbage collection.
+
+## In progress
 
 On the live board, opening a card color picker with Enter and pressing Tab moved focus to a different action and left the picker open. Check keyboard and mouse behavior across the card menus. A status choice takes about 150 ms to finish appearing in a local fixture. Use fictional boards for changes that might schedule a post or send a notification.
 

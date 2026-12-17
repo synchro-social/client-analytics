@@ -1079,7 +1079,14 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // The Sheet-fit switch (188, sheet_fit_v1) first: it decides the sizes on offer and the fit layout below.
         try { svSheetFitSync(); } catch (e) {}
         const view = document.getElementById('calView');
-        if (view) view.dataset.zoom = _calZoomShown();
+        if (view) {
+            view.dataset.zoom = _calZoomShown();
+            // Let the new card width and the reset thumbnail height take
+            // effect together before reading the captions.
+            if (matchMedia('(min-width: 1024px)').matches && view.dataset.fitZoom !== view.dataset.zoom) {
+                view.style.removeProperty('--cal-fit-thumb-h');
+            }
+        }
         const levels = _calZoomLevels();
         const i = levels.indexOf(_calZoomShown());
         const out = document.getElementById('calZoomOut'), inb = document.getElementById('calZoomIn');
@@ -1097,8 +1104,44 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         _calSheetFitWire();
         // The collapsed caption height follows the size (020 --cal-cap-rows), so size the captions again.
-        if (view && calState.view === 'organizer' && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), true, true);
+        if (view && calState.view === 'organizer' && _calSheetFitOn()) {
+            const strip = view.querySelector('#calStrip');
+            if (strip) {
+                const captions = strip.querySelectorAll('textarea.cal-fld-cap');
+                _calRefreshCaptionsTogether(captions, true, true);
+                _calWatchZoomReturns(strip, captions);
+            }
+        }
         _calSheetFitLayout();
+    }
+    // A distant card can keep the previous zoom's caption height. On a
+    // large jump WebKit may paint that height before reporting a resize.
+    // Only watch cards with a stale measurement, once per zoom. The strip
+    // owns the observer so a different board cannot inherit its targets.
+    function _calWatchZoomReturns(strip, captions) {
+        strip._zoomReturns?.disconnect();
+        strip._zoomReturns = null;
+        if (_isClientLink || !window.IntersectionObserver || !matchMedia('(min-width: 1024px)').matches) return;
+        const stale = ta => ta._capLastW === null && ta.style.height;
+        function arrived(entries, observer) {
+            if (strip._zoomReturns !== observer || !strip.isConnected) return;
+            const due = [];
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const card = entry.target;
+                observer.unobserve(card);
+                if (card.parentElement !== strip) continue;
+                for (const ta of card.querySelectorAll('textarea.cal-fld-cap')) if (stale(ta)) due.push(ta);
+            }
+            if (due.length) _calRefreshCaptionsTogether(due, true, true, { revealed: true });
+        }
+        for (const ta of captions) {
+            if (!stale(ta)) continue;
+            const card = ta.closest('.cal-card');
+            if (!card) continue;
+            if (!strip._zoomReturns) strip._zoomReturns = new IntersectionObserver(arrived, { root: strip });
+            strip._zoomReturns.observe(card);
+        }
     }
 
     /* THE SHEET FITS THE WINDOW (session Sheetzoom, 2026-10-31; switch sheet_fit_v1 in 188, which marks the page
