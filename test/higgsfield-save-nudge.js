@@ -83,8 +83,8 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(r.clients_with_work, 3);
   assert.deepStrictEqual(r.video_work_no_profile_save.find((c) => c.client === 'Gamma Co').saved, ['brain']);
   const r2 = g.saveGaps([
-    { member_name: 'Alfred Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
-    { member_name: 'Team', who: 'Alfred Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
+    { member_name: 'Fixture Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
+    { member_name: 'Team', who: 'Fixture Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
     { member_name: 'Pat', tool: 'studio_profile', client: 'Older Co older notes', ok: true, summary: null },
     { member_name: 'Pat', tool: 'studio_profile_save', client: 'Older Co', ok: true, summary: null },
   ]);
