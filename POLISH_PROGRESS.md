@@ -28,6 +28,7 @@
 - On return to a client, the desktop Sheet shows the unfinished text in its editor. A second edit during the board refresh now updates the same pending change. It used to save first and get overwritten by the earlier version.
 - Switching clients on the desktop Calendar now goes straight to the new board or its loader. A quick return can use an unchanged Sheet again. Each board still gets a fresh read and keeps its own scroll position.
 - A desktop reload can show the saved cards as soon as the live check succeeds. A drag started there continues through the fresh response and can still be canceled.
+- After all 28 active checks passed on the reload correction, updated from main through #82. The full screen picture button and the caption controls both adjust themselves after layout. Kept both exceptions so those changes alone do not invalidate a Sheet on a quick return. Real field and label changes still invalidate it.
 - The client and staff review lists now keep their buttons and images when only the selection changes. A change to content, badges, membership or order still takes the normal update path.
 
 ### Local measurements, 17 December 2026
@@ -283,7 +284,7 @@ The two new selection checks failed before the change and passed afterwards. The
 
 ## In progress
 
-All requested desktop passes are complete. The hosted checks run on each push. Their current results are attached to the pull request.
+All requested desktop passes are complete. The latest update to main added a local check runner. Use its filtered desktop suites to keep local testing within scope. The unchanged hosted workflow runs the full set of pull request checks and records their current results on the pull request.
 
 ## Next
 

@@ -1415,13 +1415,17 @@
            it or the parent card. */
         .cal-card-thumb { width: 100%; height: calc(var(--cal-thumb-h, 184px) + 16px); background: var(--media-tub-bg); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; flex-shrink: 0; padding: 8px 14px; box-sizing: border-box; }
         .cal-card-thumb img { display: block; max-width: 100%; max-height: var(--cal-thumb-h, 184px); width: auto; height: auto; object-fit: contain; object-position: center; border-radius: 10px; box-shadow: 0 10px 26px var(--sv-shadow-rgba-0-0-0-0_20); }
-        .cal-thumb-zoom { position: absolute; top: 50%; left: 8px; z-index: 2; transform: translateY(-50%); width: 27px; height: 27px; padding: 0; border: none; border-radius: 7px; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.12s; cursor: pointer; }
+        /* Small, in the top right corner of the picture (Sidney, 17 Dec): never on the platform icons or the file buttons.
+           _calThumbZoomPlace() sets --zx/--zy from the picture's own box; until then it sits at the top middle. */
+        .cal-thumb-zoom { position: absolute; top: var(--zy, 12px); left: var(--zx, calc(50% - 9px)); z-index: 2; width: 18px; height: 18px; padding: 0; border: none; border-radius: 5px; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.12s; cursor: pointer; }
         .cal-thumb-zoom:hover { background: var(--sv-bg-rgba-0-0-0-0_78); }
         .sv-car-frame > .cal-thumb-zoom { inset: 8px 8px auto auto; transform: none; }
         .cal-card-thumb:hover .cal-thumb-zoom, .sv-car-frame:hover .cal-thumb-zoom, .cal-thumb-zoom:focus-visible { opacity: 1; }
         .cal-thumb-zoom:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-thumb:has(> .trl-tab-img) > .cal-thumb-zoom { display: none; }
-        .cal-thumb-zoom svg { width: 14px; height: 14px; }
+        .cal-thumb-zoom svg { width: 10px; height: 10px; }
+        .sv-car-frame > .cal-thumb-zoom { width: 27px; height: 27px; border-radius: 7px; }
+        .sv-car-frame > .cal-thumb-zoom svg { width: 14px; height: 14px; }
         /* Drag handle, top-left */
         .cal-card-grip { position: absolute; top: 7px; left: 7px; z-index: 4; width: 24px; height: 24px; border-radius: 6px;
             background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-muted);

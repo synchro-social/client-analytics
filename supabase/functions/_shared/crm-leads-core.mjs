@@ -655,6 +655,27 @@ export function bookingVerdict({ email, phone, people, bookedIds }) {
    matched person has it, so a shared phone can only hold an email back, never
    send one twice. factsTrusted false (an email was given but only the phone
    matched): contract and payment read as false, so a phone match can't send. is_ai_client: a booking on the AI intro calendar. */
+/* The booking workflows (Call Booked, Normal Booking Handler) ask Leads, as well
+   as HubSpot, whether a caller has been in the pipeline before (HubSpot exit
+   step 4). Returning means an earlier booking, not this one: a booked event at
+   least a day old (this booking's own event is logged at the same moment), a
+   HubSpot deal Leads imported, a past call (showed, no-show, outcome, a later
+   stage) or a contract or payment. The workflows use it only to send the full
+   welcome when Leads does NOT know the caller, so a miss here can only make the
+   email warmer, never shorter. */
+const PAST_CALL_STAGES = ['no_show', 'call1_done', 'call2_done', 'won'];
+export function returningVerdict({ people, bookedAt, now = Date.now() }) {
+  const list = (Array.isArray(people) ? people : []).filter(Boolean);
+  if (!list.length) return { found: false, returning: false };
+  const DAY = 86400000;
+  const times = (Array.isArray(bookedAt) ? bookedAt : []).map((t) => Date.parse(t)).filter((t) => Number.isFinite(t));
+  const earlierBooking = times.some((t) => now - t >= DAY);
+  const pastCall = list.some((p) => PAST_CALL_STAGES.includes(p.stage) || p.call_showed === true || p.call_showed === false
+    || !!p.call_outcome || !!p.contract_signed_at || !!p.first_paid_at
+    || !!(p.external_ids && (p.external_ids.hubspot_deal_id || p.external_ids.hubspot_deal)));
+  return { found: true, returning: earlierBooking || pastCall, earlier_booking: earlierBooking, past_call: pastCall };
+}
+
 export function onboardingVerdict({ people, aiIds, factsTrusted = true }) {
   const list = (Array.isArray(people) ? people : []).filter(Boolean);
   if (!list.length) return { found: false, contract_signed: false, first_invoice_paid: false, onboarding_sent: false, is_ai_client: false };

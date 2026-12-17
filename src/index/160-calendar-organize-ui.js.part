@@ -2183,7 +2183,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
             if (r.attributeName === 'aria-expanded' && r.oldValue === null &&
                 r.target.matches('.cal-cap-toggle[aria-expanded="false"]')) return false;
-            return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap')) &&
+            // The picture's full screen button is placed from the picture's box (_calThumbZoomPlace).
+            return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap, .cal-card-thumb > .cal-thumb-zoom')) &&
                 !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle'));
         });
         const watch = new MutationObserver(records => {
@@ -3896,6 +3897,35 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             ? _calDriveWarnHtml()
             : '<div class="cal-review-preview-empty">Thumbnail could not load.</div>';
     }
+    /* The card picture's full screen button sits in the picture's top right corner. The picture's width changes
+       with its shape and the zoom, so its box is read on load and on resize (one shared observer). */
+    let _calThumbZoomRO = null;
+    // Reads every box first, then writes, so a redraw of many cards lays the page out once.
+    function _calThumbZoomPlace(list) {
+        const moves = [];
+        for (const media of list) {
+            const thumb = media?.parentElement;
+            const btn = thumb?.matches('.cal-card-thumb') && thumb.querySelector(':scope > .cal-thumb-zoom');
+            if (!btn || !media.isConnected) continue;
+            const t = thumb.getBoundingClientRect(), r = media.getBoundingClientRect();
+            if (r.width && r.height) moves.push([btn, Math.round(r.right - t.left - 18 - 6) + 'px', Math.round(r.top - t.top + 6) + 'px']);
+        }
+        for (const [btn, x, y] of moves) {
+            if (btn.style.getPropertyValue('--zx') !== x) btn.style.setProperty('--zx', x);
+            if (btn.style.getPropertyValue('--zy') !== y) btn.style.setProperty('--zy', y);
+        }
+    }
+    function _calThumbZoomWatch(media) {
+        if (typeof ResizeObserver !== 'function') return _calThumbZoomPlace([media]);
+        _calThumbZoomRO ||= new ResizeObserver(list => _calThumbZoomPlace(list.map(e => e.target)));
+        _calThumbZoomRO.observe(media);
+    }
+    document.addEventListener('load', e => {
+        const img = e.target;
+        if (img?.tagName !== 'IMG') return;
+        const media = img.parentElement?.matches('.cal-card-thumb') ? img : img.closest('.cal-card-thumb > *');
+        if (media && media.parentElement.querySelector(':scope > .cal-thumb-zoom')) _calThumbZoomWatch(media);
+    }, true);
     function _calZoomHintHtml() {
         return `<button class="cal-thumb-zoom" type="button" aria-label="View picture full screen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>`;
     }
