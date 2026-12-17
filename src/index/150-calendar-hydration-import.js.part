@@ -2261,6 +2261,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             wlNormalizeClient(calState.client) === wlNormalizeClient(focusClient);
         const focusWhenPainted = () => {
             if (!focusClientStillActive()) return;   // the reader moved on; leave their calendar alone
+            if (req.cardId && calState.focusPid !== post.id && window.matchMedia?.('(min-width: 1024px)').matches) return;
             const safe = (window.CSS && CSS.escape) ? CSS.escape(post.id) : post.id;
             const card = document.querySelector('.cal-card[data-pid="' + safe + '"]');
             if (!card) {

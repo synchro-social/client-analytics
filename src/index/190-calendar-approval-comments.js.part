@@ -1666,7 +1666,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     /* From a review card → jump to the Sheet and centre that card. Sets a
        transient focus pid so the Sheet shows the card even if the client's
        "ready only" filter (or an active month filter) would otherwise hide an
-       in-review post; the focus clears when the user leaves the Sheet. */
+       in-review post. Leaving the Sheet or choosing a desktop filter
+       ends the exception. */
     function _calReviewOpenInSheet(pid) {
         /* Through the one road every other view change takes. This used to
            switch the view by hand, which skipped what onCalViewChange also
@@ -1678,6 +1679,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (calState.view !== 'organizer') onCalViewChange('organizer');
         else _calRenderBody();
         setTimeout(() => {
+            if (calState.focusPid !== pid && matchMedia('(min-width: 1024px)').matches) return;
             const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
             if (!card) return;
             // Centre the card horizontally within the Sheet's strip only. The
@@ -1706,6 +1708,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (calState.view !== 'organizer') onCalViewChange('organizer');
         else _calRenderBody({ preserveScroll: true });
         setTimeout(() => {
+            if (calState.focusPid !== id && matchMedia('(min-width: 1024px)').matches) return;
             const card = document.querySelector(`.cal-card[data-pid="${id}"]`);
             if (card) {
                 card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });

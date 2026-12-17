@@ -11,6 +11,8 @@
 - On desktop, the next suggestion is ready for typing immediately and survives the previous save. The first staff status change on a suggestion now recognizes the displayed default. A genuine conflicting change still prompts the editor.
 - A pause while naming a suggestion no longer locks the card to half a title. Enter saves and moves to the caption. Leaving the field also saves. Repeated clicks reuse a blank, Escape can dismiss an empty one and newly saved client cards have no Archive button. This keeps the rule against renaming an existing card.
 - Closing client Notes after a redraw now returns to the new button on the same card. After accepting another editor's status, a fresh choice on the same part removes the old restore offer.
+- A date change keeps the undated list when every item matches. A card keeps its picture only on the same board, with the same post and image attributes. A second click on an active Month or Week leaves the desktop grid in place. Today still returns to the current date.
+- After a jump to Sheet, changing a filter now removes the temporary exception for that card. The jump itself still works with saved filters. Keyboard choices also take the old card out of the address.
 
 ### Local measurements, 17 December 2026
 
@@ -54,13 +56,30 @@ The live desktop test also saved a move between two temporary suggestions and co
 
 Both suggestions are now archived. Each appeared once in Archived cards and the staff and shared Sheets are back to their original counts. The shared tab had an earlier build open. After a cache bypass it loaded the same public scripts as the staff page and kept the middle card through eight zoom changes. The suggestion and Notes regressions were reproduced separately on the updated local code. On the new two-word title test, a one-second pause used to leave only the first word after Tab. The completed name reached the mock in one write in both browser engines.
 
+### Dates and filters, 17 December 2026
+
+Local Chromium at 1440 × 900, 164 fictional posts including 55 without a date. One warm-up, then Month twice, Next, Previous, Week twice, Next and Previous on each pass. For CPU time, leave the picture and asset fields empty. These are median milliseconds inside the click over seven passes. For requests, put the individual covers back, turn off HTTP caching and count image requests over five passes. The request counts show repeated work under those conditions. They do not predict network bytes with a warm cache.
+
+| Action | Click before → after | 4× slowdown | Image requests before → after |
+| --- | ---: | ---: | ---: |
+| Month again | 9.2 → 0.1 | 67.7 → 0.4 | 139 → 0 |
+| Next month | 8.7 → 5.3 | 52.2 → 37.9 | 90 → 7 |
+| Week again | 22.0 → 0.1 | 118.1 → 0.5 | 69 → 0 |
+| Next week | 21.0 → 8.8 | 120.1 → 81.9 | 69 → 0 |
+
+Keeping only the pictures still left the next week at 14.3 ms without images. Leaving the unchanged tray attached brought that down to 8.8 ms. Opening Week from Month on the slower CPU still takes about 117 ms. The first switch builds the whole grid.
+
+On both live test pages, Open in Sheet left the same post under Scheduled and Unscheduled. Three new checks reproduced it on a link and the two preview paths. All three now pass locally. The live filter choices were restored. In a separate tab two live Back and Forward round trips returned to the same 14 cards and horizontal position. Within the shared page, reversing direction and changing tabs restored Review, Sheet, Month and Week as expected.
+
+Chromium and WebKit kept the original picture through a round trip, showed a new one after a cover change and passed the drag, refusal and edge cases. The desktop date loading checks passed 915 assertions. The built-in browser also showed all 154 covers on a dense fictional month and all 118 after a trip from Week to the following week and back.
+
 ## In progress
 
-All hosted checks passed for the previous push including both corrected guards. Live Month and Week tests covered Today, year boundaries, keyboard previews and cancelled drags. Repeated clicks on an already selected date view still rebuilt the calendar. Measure the time spent replacing date grids and their undated posts.
+All 28 hosted checks passed for the previous push. Measuring how the desktop date grids handle a rapid drag and a refresh at the same time. Use fictional boards for changes that might schedule a post or send a notification.
 
 ## Next
 
-Continue refresh, history, typing, status menus, view changes, zoom and date dragging. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Use fictional boards for switching clients and for actions that may send messages, publish or schedule. Revisit review drafts and menu performance.
+Continue testing refresh, history, typing, status menus, view changes and zoom. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Measure switching and editing on fictional boards. Revisit review drafts and menu performance.
 
 ## Waiting for the owner
 

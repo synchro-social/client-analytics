@@ -4276,6 +4276,14 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (row && iso && String(row.scheduled_date).slice(0, 10) !== iso) _calPhUpdate(id, { scheduled_date: iso });
         });
     }
+    // Resolve the desktop grid's weekday formatter once per draw. A fresh
+    // one each time also follows a change of the computer's time zone.
+    function _calGridWeekday() {
+        const opts = { weekday: 'short' };
+        return matchMedia('(min-width: 1024px)').matches
+            ? new Intl.DateTimeFormat('en-US', opts).format
+            : date => date.toLocaleDateString('en-US', opts);
+    }
     function renderCalMonth() {
         const cursor = _calParseIso(calState.monthCursor);
         const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -4301,6 +4309,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // client with no drag rights could only stare at it.
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         const headers = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+        const weekday = _calGridWeekday();
         const todayISO = _calIsoOf(new Date());
         _calPhWire();
         const phByDate = _calPhByDate();
@@ -4319,7 +4328,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     const inMonth = iso.slice(0,7) === firstISO.slice(0,7);
                     const list = byDate.get(iso) || [];
                     const today = iso === todayISO;
-                    const dow = _calParseIso(iso).toLocaleDateString('en-US', { weekday: 'short' });
+                    const dow = weekday(_calParseIso(iso));
                     const run = monthRuns.get(iso);
                     return `<div class="cal-month-cell${inMonth ? '' : ' out'}${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
                         ${_calPhoneRunLabel(run)}
@@ -4468,7 +4477,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const row = document.querySelector('#calBody .cal-month-header');
             if (row && getComputedStyle(row).position === 'sticky') window.scrollTo(0, 0);
         }
-        _calRenderBody();
+        _calRenderBody({ dateStep: true });
         if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
         if (_isClientLink) _calSaveClientFilters();
     }
@@ -4482,6 +4491,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     /* ── Week view (read-only) ──────────────────────────────────────── */
     function renderCalWeek() {
         const start = calState.weekCursor;
+        const weekday = _calGridWeekday();
         // Render a full week of buffer days on each side so the wheel can slide
         // smoothly across many days via a pure CSS transform before we ever
         // re-render (re-render only happens once the motion settles — see
@@ -4523,7 +4533,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 ${days.map((iso) => {
                     const list = byDate.get(iso) || [];
                     const today = iso === todayISO;
-                    const dow = _calParseIso(iso).toLocaleDateString('en-US', { weekday: 'short' });
+                    const dow = weekday(_calParseIso(iso));
                     const run = weekRuns.get(iso);
                     return `<div class="cal-week-col${today ? ' today' : ''}${_calPhoneRunClass(run)}" data-iso="${iso}">
                         ${_calPhoneRunLabel(run)}

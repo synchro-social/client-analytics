@@ -38184,3 +38184,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - After Use theirs, a new status choice for that part used to leave Put mine back on the card. Only that part's set-aside choice now retires. The two-tab checks still cover restoring a choice before any further edit.
 - A pause longer than the autosave timer locked a suggestion to its first few words. The initial desktop name now waits in the existing save queue until Enter, leaving the field or leaving the page. It then locks like other client titles. Repeated clicks use the empty suggestion and Escape can dismiss it. The client no longer gets a staff-only Archive button during the first save.
 - The client Notes button could be replaced under an open dialog. On desktop, closing Notes can now return focus to the replacement on the same card. Both browser engines kept the unsent note and returned to the right card.
+
+## 819. [2026-12-17 UTC, branch] Desktop Month, Week and the post opened in Sheet
+
+- A repeated click on Month or Week rebuilt the grid. Moving to a new period also requested the same undated covers again. Keep the active grid on a repeated click. When paging, keep the undated list if its markup still matches, and reuse an image only for the same post and identical image markup on the same board. Format weekday labels with one formatter per desktop draw.
+- Confirmed the open filter question from cycle 2. After Open in Sheet a post could appear under both Scheduled and Unscheduled. A linked or previewed post still gets through saved filters. A later choice now ends that exception. Back and Forward and a keyboard filter choice were checked separately.
+- The desktop cases in `test/polish-calendar-browser.js` and `test/polish2-calendar-browser.js` cover the filter change, the shared list, keeping and replacing covers, and dragging after paging. Conditions and timings are in `POLISH_PROGRESS.md`.

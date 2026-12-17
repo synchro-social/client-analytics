@@ -91,6 +91,33 @@ async function drags(engine, name, origin) {
     const days = await t.page.evaluate(() => Array.from(document.querySelectorAll('#calBody .cal-month-cell[data-iso]')).map(c => c.getAttribute('data-iso')));
     const last = days[days.length - 1], above = days[days.length - 8];
     await t.page.evaluate(() => window.scrollTo(0, 0));
+    const cover = t.page.locator('.cal-unscheduled-list [data-preview-post="pd0"] img');
+    await t.page.waitForFunction(() => document.querySelector('.cal-unscheduled-list [data-preview-post="pd0"] img')?.naturalWidth);
+    const original = await cover.elementHandle();
+    for (const view of ['month', 'week']) {
+      const tab = t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]');
+      await tab.click();
+      const header = await t.page.locator('.cal-month-header').elementHandle();
+      await tab.click();
+      expect(await header.evaluate(h => h.isConnected), 'clicking the active ' + view + ' keeps its grid');
+      const tray = await t.page.locator('.cal-unscheduled-list').elementHandle();
+      for (const dir of ['Next', 'Previous']) {
+        await t.page.getByRole('button', { name: dir + ' ' + view, exact: true }).click();
+        expect(await tray.evaluate(el => el.isConnected), dir + ' ' + view + ' leaves the unchanged undated list in place');
+        expect(await cover.evaluate((img, old) => img === old && img.naturalWidth > 0, original),
+          dir + ' ' + view + ' keeps the decoded cover through the change of dates');
+      }
+    }
+    const swap = url => t.page.evaluate(src => { calState.posts.find(p => p.id === 'pd0').thumbnail_url = src; }, url);
+    await swap('https://media.fixture.test/poster-l.png');
+    await t.page.getByRole('button', { name: 'Next week', exact: true }).click();
+    expect(await cover.evaluate((img, old) => img !== old && img.src.includes('poster-l.png'), original),
+      'changing the cover replaces the picture on the same post');
+    await swap(state.cards[0].thumbnail_url);
+    await t.page.getByRole('button', { name: 'Previous week', exact: true }).click();
+    await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
+    await sleep(500);
+    await t.page.evaluate(() => window.scrollTo(0, 0));
     const lastStart = await centre(t, '#calBody [data-iso="' + last + '"]');
     expect(lastStart.top > 900, 'the last day of the grid starts off screen, below the strip of ' + (await t.page.locator('.cal-unscheduled-list [data-cal-move]').count()) + ' undated cards');
     const one = await carry(t, 'pd0', last);

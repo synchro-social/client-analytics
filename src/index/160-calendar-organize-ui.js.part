@@ -397,10 +397,21 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
         }
     }
-    /* The strip lives inside the body paint, so a card-status change repaints it
-       with the cards. Month and Week get it too; Review never does. */
-    function _calCardStatusAfterChange() {
+    // A card link or Open in Sheet can reveal a post through the saved
+    // filters. Keep that exception through quiet refreshes, but honour
+    // the next explicit choice, even a second click on the selected row.
+    function _calSaveFilterChoice() {
+        if (calState.focusPid && matchMedia('(min-width: 1024px)').matches) {
+            calState.focusPid = null;
+            // A keyboard choice can bypass the outside mouse press that
+            // normally takes a linked card out of the staff address.
+            if (!_isClientLink && svRoute.hash().startsWith('#calendar/' + calClientSlug(calState.client) + '/')) _calSyncUrlCard(null);
+        }
         _calSaveClientFilters();
+    }
+    // The status strip is drawn with the cards in Sheet, Month and Week.
+    function _calCardStatusAfterChange() {
+        _calSaveFilterChoice();
         _calRenderBody({ preserveScroll: false });
         _calRefreshCardStatus();
     }
@@ -456,7 +467,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function onCalMonthFilterChange(v) {
         calState.monthFilter = _calNormMonthFilter(v === 'all' ? 'all' : v);
-        _calSaveClientFilters();
+        _calSaveFilterChoice();
         _calRenderBody({ preserveScroll: false });
         _calRefreshOrganize();
     }
@@ -581,7 +592,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function onCalStatusFilterChange(v) {
         calState.statusFilter = _calNormStatusFilter(v);
-        _calSaveClientFilters();
+        _calSaveFilterChoice();
         _calRenderBody({ preserveScroll: false });
         _calRefreshOrganize();
     }
@@ -590,7 +601,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         calState.monthFilter = 'all';
         calState.statusFilter = 'all';
         calState.cardStatusFilter = { mode: _calNormCardStatusFilter(calState.cardStatusFilter).mode, picks: [] };
-        _calSaveClientFilters();
+        _calSaveFilterChoice();
         _calRenderBody({ preserveScroll: false });
         _calRefreshOrganize();
     }
@@ -2404,7 +2415,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 if (patched) _calSheetNoteShown(body, patched.html === viewHtml ? sheetParts : null);
             }
             if (patched) {
-                _calLastBodyPaint = { el: body, view: calState.view, html: patched.html };
+                _calLastBodyPaint = { el: body, view: calState.view, client: calState.client, html: patched.html };
                 if (calState.view === 'organizer') {
                     if (calState.selectMode) _calSyncSheetSelection();
                     _calSelectionFollowsTheSheet();
@@ -2425,7 +2436,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const sorted = opts?.orderOnly && _calSortCleanSheet(body, sheetParts, lastPaint);
         _calSheetShown = null;
         const undatedReserveH = _calUndatedReserveHeight(body);
-        _calLastBodyPaint = { el: body, view: calState.view, html: viewHtml };
+        _calLastBodyPaint = { el: body, view: calState.view, client: calState.client, html: viewHtml };
         if (calState.view === 'review' || calState.view === 'smmreview') {
             const reviewThumbs = _kcardHarvestThumbs(body, 'data-cal-review-pid');
             body.innerHTML = viewHtml;
@@ -2451,14 +2462,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
             _calWatchSheet(body, sheetParts);
-        } else if (calState.view === 'month') {
-            body.innerHTML = viewHtml;
-            _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
-            _calWireDayDrag(body);
-        } else if (calState.view === 'week') {
-            body.innerHTML = viewHtml;
-            _calWireWeekWheel(body);
-            _calWireDayDrag(body);
+        } else if (calState.view === 'month' || calState.view === 'week') {
+            const fresh = _calPaintDateGrid(body, viewHtml, lastPaint, opts?.dateStep);
+            if (calState.view === 'week') _calWireWeekWheel(body);
+            else if (fresh === body) _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
+            _calWireDayDrag(fresh);
         }
         if (undatedReserveH) _calCollapseUndatedReserve(body, undatedReserveH);
         if (preserveScroll) { _calRestoreLiveUi(body, liveSnap); _calRestoreScroll(body, scrollSnap); }
@@ -2467,6 +2475,58 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calSyncClientLinks();
         _thumbCompareScheduleAvailability('calendar');
         _calNameSyncScheduleRefresh();
+    }
+
+    // Adjacent weeks share two weeks of columns. Both grids also show the
+    // same undated posts. Match pictures before a new grid can request them.
+    function _calPaintDateGrid(body, html, last, dateStep) {
+        if (last.el !== body || last.client !== calState.client || (last.view !== 'week' && last.view !== 'month')
+            || !matchMedia('(min-width: 1024px)').matches) {
+            body.innerHTML = html;
+            return body;
+        }
+        const tray = dateStep && last.view === calState.view && body.querySelector('.cal-unscheduled-top');
+        const pictures = html.includes('<img');
+        if (!tray && !pictures) { body.innerHTML = html; return body; }
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        const next = document.adoptNode(tpl.content);
+        // Compare with the attributes set by _calWireDayDrag.
+        next.querySelectorAll('[data-cal-move] img').forEach(img => { img.draggable = false; });
+        // Only the date arrows, Today and the wheel can take this path.
+        // Leave an identical tray and its listeners attached. If a post,
+        // permission or link changed, draw the whole new board as usual.
+        if (tray && tray.isEqualNode(next.querySelector('.cal-unscheduled-top'))) {
+            const grid = calState.view === 'week' ? '.cal-week-viewport' : '.cal-month-grid';
+            const old = body.querySelector(grid), fresh = next.querySelector(grid);
+            const label = body.querySelector('.cal-month-label');
+            if (old && fresh && label) {
+                if (pictures) _calKeepGridPictures(old, fresh);
+                label.textContent = next.querySelector('.cal-month-label').textContent;
+                old.replaceWith(fresh);
+                return fresh;
+            }
+        }
+        if (pictures) _calKeepGridPictures(body, next);
+        body.replaceChildren(next);
+        return body;
+    }
+    function _calKeepGridPictures(old, fresh) {
+        const selector = 'button[data-preview-post] img';
+        const saved = new Map();
+        old.querySelectorAll(selector).forEach(img => {
+            if (img.complete && !img.naturalWidth) return;
+            saved.set(img.closest('button').dataset.previewPost, img);
+        });
+        if (!saved.size) return;
+        fresh.querySelectorAll(selector).forEach(img => {
+            const id = img.closest('button').dataset.previewPost;
+            const prev = saved.get(id);
+            if (prev?.isEqualNode(img)) {
+                saved.delete(id);
+                img.replaceWith(prev);
+            }
+        });
     }
 
     /* Drag a post pill from one day cell to another to reschedule it. */
@@ -3088,9 +3148,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function onCalViewChange(v, button) {
         if (!['review','smmreview','organizer','month','week'].includes(v)) return;
-        // An intentional jump to a card may need to redraw the active
-        // Sheet. Clicking its already selected button never does.
-        if (button && v === 'organizer' && v === calState.view && button.classList.contains('active')) return;
+        // Keep intentional jumps to a card. Clicking an already selected
+        // desktop grid leaves the current dates, scroll and pictures in place.
+        if (button && v === calState.view && button.classList.contains('active')
+            && (v === 'organizer' || ((v === 'month' || v === 'week') && matchMedia('(min-width: 1024px)').matches))) return;
         // A pinned view button can be used far down the date grid.
         // Open the next view from its start, including its undated tray.
         if (button && calState.view !== v && window.scrollY > 0 && (calState.view === 'month' || calState.view === 'week')) {
