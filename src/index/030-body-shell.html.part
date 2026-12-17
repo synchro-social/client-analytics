@@ -284,7 +284,8 @@
         window.svKPanel = open;
         // Called on every navigation (092): the rail and the panel exist only on Kasper's page.
         window.svKPageSync = function (onKasper) {
-            var on = !!onKasper && !new URLSearchParams(window.svRoute ? svRoute.search() : location.search).get('board');
+            var bd = new URLSearchParams(window.svRoute ? svRoute.search() : location.search).get('board');
+            var on = !!onKasper && (!bd || bd === 'rocio');
             de.classList.toggle('sv-kpage', on);
             var rail = document.getElementById('svKRail');
             if (rail) rail.setAttribute('aria-hidden', on ? 'false' : 'true');
