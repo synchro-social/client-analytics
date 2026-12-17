@@ -81,6 +81,19 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
       }
       ok(E.M.calls.length === writes, label + ': navigating versions and menus changes no saved data');
       await tab(page, 'B');
+      if (w < 600) {
+        // Near the bottom of a detail card a second tap must still hit the tab.
+        const c = page.locator(C + ' .trl-tab[aria-pressed]:visible').filter({ hasText: 'C' }).first();
+        await c.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await sleep(200);
+        const rect = await c.boundingBox();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        await page.mouse.click(x, y);
+        await sleep(240);
+        const held = await c.evaluate((el, [a, b]) => el.contains(document.elementFromPoint(a, b)), [x, y]);
+        ok(held && await picked.textContent() === 'C', label + ': the selected version stays under a second tap');
+        await tab(page, 'B');
+      }
       const cardCta = await page.locator(C + ' .cal-fld-cta:not(.trl-cta-in)').locator('visible=true').count();
       const alt = await page.locator(C + ' .cal-altcap-add').locator('visible=true').count();
       ok(cardCta === 0 && alt === 0, `${label} 1: on Version B's tab the card's own Call to action and Alt caption are not shown (${cardCta}, ${alt})`);

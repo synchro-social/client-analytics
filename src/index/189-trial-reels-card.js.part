@@ -1096,12 +1096,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const tab = keep && (active.matches('.trl-tab-add') ? '.trl-tab-add' : active.matches('.trl-tab') ? '.trl-tab.on' : '');
             const phone = document.documentElement.classList.contains('sv-staff-phone');
             const inStrip = !phone && !!card.querySelector('.trl-tabs-strip');
-            card.querySelectorAll('.trl-tabs:not(.trl-tabs-strip), .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note').forEach(e => e.remove());
-            if (phone) card.querySelector('.trl-tabs-strip')?.remove();
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
             const capBox = card.querySelector('.cal-cap-wrap');
             if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
+            // Reading geometry or moving focus halfway through the swap shrinks the
+            // phone's scroll range. A second tap can then hit the link below the tabs.
+            card.querySelectorAll('.trl-tabs:not(.trl-tabs-strip), .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note').forEach(e => e.remove());
+            if (phone) card.querySelector('.trl-tabs-strip')?.remove();
             card.classList.toggle('trl-other', !!(sel && !sel.on_card));
             const thumb = card.querySelector('.cal-card-thumb');
             // Sidney, 7 Dec 2026: the A / B / + tabs live in the Trial bar above the status bars, so every trial control is
@@ -1123,8 +1125,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 } else if (row) (tfield || field).insertAdjacentHTML('beforebegin', tabs);
                 else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
             }
-            if (tab) card.querySelector(tab)?.focus({ preventScroll: true });
-            if (!sel || sel.on_card) return;
+            const restore = () => {
+                if (tab) card.querySelector(tab)?.focus({ preventScroll: true });
+                else if (keep) card.querySelector('.trl-cap-gen-slot .cal-cap-gen')?.focus({ preventScroll: true });
+            };
+            if (!sel || sel.on_card) return restore();
             const pic = _trlTabPic(post, sel);
             if (thumb && pic) {
                 const zoom = card.hasAttribute('data-cl-thumb-lock') ? '' : ' role="button" tabindex="0" aria-label="View version picture full screen"';
@@ -1176,7 +1181,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                in the card's field's place and saves to that version only (version_fields_set, cta); with none of its own
                the hint shows the one it uses (Version A's). The card's own field and its Alt caption are not shown
                there (020: .trl-other), so nothing typed on Version B's tab lands on the card. */
-            if (keep && !tab) card.querySelector('.trl-cap-gen-slot .cal-cap-gen')?.focus({ preventScroll: true });
             const ctaEl = card.querySelector('.cal-fld-cta:not(.trl-cta-in)');
             if (ctaEl) {
                 const ownC = String(sel.cta || ''), useC = String((sel.effective && sel.effective.cta) || post.cta || '').trim();
@@ -1185,6 +1189,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">'
                     + (lostCta != null ? '<div class="trl-cta-note" role="status">' + retry('cta') + '</div>' : ''));
             }
+            restore();
         });
     }
     /* The same versions on Month and Week (688 part 2, from the samples): a small dot per live version in its status colour,
