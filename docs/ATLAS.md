@@ -253,7 +253,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Video editor**: "Assigned automatically" by default, or pick someone. The list shows each editor's open videos and marks one as "(suggested)". "Not assigned" is also offered.
   - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable).
   - A preview lists exactly what will be created, for example "Video 3 — name" and "Thumbnail 3 — name".
-  - **Create post** makes the work items in Production and then the calendar card.
+  - **Create post** makes the work items in Production and then the calendar card. The form stays locked while that happens. Pressing twice sends one request. If it fails, the message appears in the form and you can edit again.
 - **Switch:** the dialog is used for clients on the `write_ui_reroute_clients` list (38 clients live). For any other client, Create Post just adds a blank card (unconfirmed which clients are outside the list). `editor_suggest_last` (one staff member listed) puts named editors last in the suggestion order.
 
 #### The post card: every field and button

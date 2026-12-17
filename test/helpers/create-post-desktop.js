@@ -1,0 +1,75 @@
+'use strict';
+
+// Keep both requests in the same calendar and page. Separate pages would
+// hide a reply reaching a later instance of Create Post.
+module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
+  const overlay = page.locator('#calNativePostOverlay');
+  const start = page.locator('#calNativePostCreate');
+  const name = overlay.locator('.cal-native-name-input').first();
+  const close = async () => {
+    await page.keyboard.press('Escape');
+    await overlay.waitFor({ state: 'detached', timeout: 3000 });
+  };
+  await close();
+  const batches = /\/rest\/v1\/batches\?/;
+  let releaseList;
+  const holdList = new Promise(resolve => { releaseList = resolve; });
+  let lists = 0;
+  async function list(route) {
+    const req = route.request(), params = new URL(req.url()).searchParams;
+    if (req.method() !== 'GET' || !params.get('select')?.includes('linear_parent_ids')) return route.fallback();
+    const first = ++lists === 1;
+    if (first) await holdList;
+    const row = {
+      id: first ? 'earlier' : 'current', name: first ? 'Earlier' : 'Current',
+      team: null, purpose: 'calendar', status: 'active', linear_parent_ids: {},
+      client_slug: params.get('client_slug').slice(3), created_at: clock, updated_at: clock,
+    };
+    await route.fulfill({ headers: cors, json: [row] });
+  }
+  await page.route(batches, list);
+  const opening = page.waitForRequest(req => batches.test(req.url()) && req.method() === 'GET'
+    && new URL(req.url()).searchParams.get('select')?.includes('linear_parent_ids'));
+  const first = page.evaluate(() => _calOpenNativePost());
+  await opening;
+  await close();
+  await page.evaluate(() => _calOpenNativePost());
+  const previous = page.locator('#calNativePrevBatchRadio');
+  await previous.click();
+  releaseList();
+  await first;
+  ok(await previous.isChecked() && await previous.getAttribute('data-batch-id') === 'current',
+    'the earlier list cannot replace the selected batch after a close and reopen');
+  await page.unroute(batches, list);
+  await close();
+
+  await page.evaluate(() => _calOpenNativePost());
+  await name.fill('Keep this title');
+  let releaseWrite;
+  const holdWrite = new Promise(resolve => { releaseWrite = resolve; });
+  let submissions = 0;
+  const gateway = /\/functions\/v1\/production-write/;
+  const isCreate = req => req.method() === 'POST' && gateway.test(req.url())
+    && req.postDataJSON()?.operation === 'intake_create';
+  async function refuse(route) {
+    if (!isCreate(route.request())) return route.fallback();
+    submissions++;
+    await holdWrite;
+    await route.fulfill({ headers: cors, status: 409, json: { ok: false, error: 'batch_team_mismatch' } });
+  }
+  await page.route(gateway, refuse);
+  await Promise.all([page.waitForRequest(isCreate), start.click()]);
+  await page.evaluate(() => _calRenderNativePostChoice());
+  ok(await start.isDisabled() && await name.evaluate(el => !!el.closest('[inert]')),
+    'late editor results cannot reopen a submitted form or invite unsaved edits');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => _calSubmitNativePost());
+  ok(await overlay.isVisible() && submissions === 1, 'Escape and a second submit leave the first request alone');
+  releaseWrite();
+  await page.locator('#calNativePostError').waitFor({ timeout: 5000 });
+  ok(await start.isEnabled() && await name.inputValue() === 'Keep this title' && submissions === 1,
+    'a refusal is visible, with the original text and one usable button');
+  await name.fill('');
+  await page.unroute(gateway, refuse);
+  await close();
+};

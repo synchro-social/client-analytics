@@ -237,7 +237,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function _calRenderNativePostChoice() {
         const state = _calNativePostState;
         const modal = document.querySelector('#calNativePostOverlay .cal-import-modal');
-        if (!state || !modal) return;
+        if (!state || !modal || state.batchLoadFailed) return;
+        if (state.creating) { state.refreshAfterCreate = true; return; }
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         // Clamped against THIS mode, so switching to Video + Thumbnail with a
         // single-team count staged comes back inside the halved ceiling.
@@ -794,7 +795,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (_nativePostViewSlug(surface) !== clientSlug) return;
         try { await _syncviewRequireStaffIdentity('intake'); }
         catch (error) { showNotify('Create Post unavailable', (error && error.message) || 'Admin or SMM sign-in required.'); return; }
-        if (_nativePostViewSlug(surface) !== clientSlug) return;
+        if (_nativePostViewSlug(surface) !== clientSlug || document.getElementById('calNativePostOverlay')?.dataset.busy === '1') return;
         _calCloseNativePost(true);
         const overlay = document.createElement('div');
         overlay.id = 'calNativePostOverlay';
@@ -846,7 +847,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         });
         try {
             const batchOptions = await _calLatestNativeBatches(clientSlug, surface);
-            if (!_calNativePostState || _calNativePostState.clientSlug !== clientSlug) return;
+            if (_calNativePostState !== editorState) return;
             if (_nativePostViewSlug(surface) !== clientSlug) { _calCloseNativePost(true); return; }
             _calNativePostState.batchOptions = batchOptions;
             // Post counts are presentation only. One bounded read covers the
@@ -873,7 +874,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     new Promise(resolve => setTimeout(resolve, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, null))
                 ]);
             } catch (countError) { postCounts = null; }
-            if (!_calNativePostState || _calNativePostState.clientSlug !== clientSlug) return;
+            if (_calNativePostState !== editorState) return;
             if (_nativePostViewSlug(surface) !== clientSlug) { _calCloseNativePost(true); return; }
             /* Shape kept apart on purpose: `batchPostCounts` stays the plain
                Map every existing caller reads, and the ordinals ride beside it
@@ -882,6 +883,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativePostState.batchMaxOrdinals = postCounts ? postCounts.ordinals : null;
             _calRenderNativePostChoice();
         } catch (error) {
+            if (_calNativePostState !== editorState || editorState.creating) return;
+            editorState.batchLoadFailed = true;
             const modal = overlay.querySelector('.cal-import-modal');
             if (modal) modal.innerHTML = '<div class="cal-import-head"><button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close">&times;</button><h3>Could not load batches</h3><p>No changes were made.</p></div><div class="cal-import-body"><div class="cal-native-batch-error">Try Create Post again after the calendar reconnects.</div></div><div class="cal-import-foot"><button class="cal-import-btn-primary" type="button" onclick="_calCloseNativePost()">Close</button></div>';
         }
@@ -892,8 +895,50 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const button = document.getElementById('calNativePostCreate');
         const errorBox = document.getElementById('calNativePostError');
         const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
-        if (!state || !overlay || !selected) return;
+        if (!state || !overlay || !selected || state.creating || state.batchLoadFailed) return;
+        // Only this dialog owns the attempt, from the first asynchronous check
+        // through the last card. A late roster or count can update state, but
+        // must never replace the busy button or change what a click meant.
+        state.creating = true;
+        overlay.dataset.busy = '1';
+        const modal = overlay.querySelector('.cal-import-modal');
+        const controls = modal.querySelectorAll('.cal-import-head, .cal-import-body, .cal-import-btn-ghost');
+        controls.forEach(el => { el.inert = true; });
+        modal.tabIndex = -1;
+        modal.setAttribute('aria-busy', 'true');
+        modal.focus({ preventScroll: true });
+        if (button) { button.disabled = true; button.textContent = 'Creating...'; }
+        if (errorBox) errorBox.hidden = true;
+        try {
+            await _calCreateNativePost(state, selected, button, errorBox);
+        } finally {
+            state.creating = false;
+            if (_calNativePostState === state) {
+                overlay.dataset.busy = '0';
+                controls.forEach(el => { el.inert = false; });
+                modal.removeAttribute('aria-busy');
+                if (button) { button.disabled = false; button.textContent = 'Create post'; }
+                const message = errorBox && !errorBox.hidden && errorBox.textContent;
+                if (state.refreshAfterCreate) {
+                    state.refreshAfterCreate = false;
+                    _calRenderNativePostChoice();
+                }
+                const error = document.getElementById('calNativePostError');
+                if (message && error) {
+                    error.textContent = message;
+                    error.hidden = false;
+                    error.scrollIntoView({ block: 'nearest' });
+                }
+                if (document.activeElement === modal || document.activeElement === document.body)
+                    document.getElementById('calNativePostCreate')?.focus({ preventScroll: true });
+            }
+        }
+    }
+
+    async function _calCreateNativePost(state, selected, button, errorBox) {
         const surface = state.surface === 'sxr' ? 'sxr' : 'calendar';
+        const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
+        const chosenEditorId = String(state.videoEditorId || '');
         if (_nativePostViewSlug(surface) !== state.clientSlug) {
             if (errorBox) {
                 errorBox.hidden = false;
@@ -906,6 +951,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         let identity;
         try { identity = await _syncviewRequireStaffIdentity('intake'); }
         catch (error) { if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); } return; }
+        if (_calNativePostState !== state || _nativePostViewSlug(surface) !== state.clientSlug) {
+            if (errorBox) { errorBox.hidden = false; errorBox.textContent = 'The open client changed. Close this window and try again from the intended client.'; }
+            return;
+        }
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         const latest = selected.value === 'batch'
             ? (state.batchOptions || []).find(batch => String(batch && batch.id || '') === String(selected.dataset.batchId || ''))
@@ -950,30 +999,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
                 return;
             }
-            /* One save at a time: a redraw can re-enable the button while this
-               waits, and a second press would conflict with the first. */
-            if (state.descSaving) return;
-            state.descSaving = true;
-            overlay.dataset.busy = '1';
-            if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
+            if (button) button.textContent = 'Saving description...';
             try {
                 const newClock = await _calNativeDescWriteExisting(state, descTarget, desc.entry);
                 if (newClock) latest.updated_at = newClock;
             }
             catch (error) {
-                state.descSaving = false;
-                overlay.dataset.busy = '0';
                 _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post_batch_description', error);
-                if (button) { button.disabled = false; button.textContent = 'Create post'; }
                 if (errorBox) {
                     errorBox.hidden = false; errorBox.textContent = error.message;
                     try { errorBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
                 }
                 return;
             }
-            state.descSaving = false;
-            overlay.dataset.busy = '0';
-            if (button) { button.disabled = false; button.textContent = 'Create post'; }
+            if (button) button.textContent = 'Creating...';
         }
         const todayISO = wlTodayISO();
         /* N posts, not one. _linearIntakeItems already expands each entry into
@@ -1008,8 +1047,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
            not the first the dialog shows. With editor_suggest_last set those
            differ, and leaving the shown suggestion unsent would hand the post
            to the very editor the setting moved down. */
-        const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
-        const chosenEditorId = String(state.videoEditorId || '');
         const videoUnassigned = (mode === 'video' || mode === 'both') && chosenEditorId === CAL_NATIVE_EDITOR_NONE;
         const graphicUnassigned = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_NONE;
         const videoAssigneeId = (mode === 'video' || mode === 'both')
@@ -1072,9 +1109,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativeSavedRefresh();
             return;
         }
-        overlay.dataset.busy = '1';
-        if (button) { button.disabled = true; button.textContent = 'Creating...'; }
-        if (errorBox) errorBox.hidden = true;
         try {
             const result = await _resumeNativeIntakeJob(
                 surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
@@ -1154,8 +1188,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (Number(error && error.status) >= 400 && Number(error && error.status) < 500 && !(saved && saved.result)) {
                 _linearIntakeRemoveIfCurrent(pending && pending.payload && pending.payload.request_id);
             }
-            overlay.dataset.busy = '0';
-            if (button) { button.disabled = false; button.textContent = 'Create post'; }
             if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); }
         }
     }

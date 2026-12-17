@@ -488,7 +488,11 @@ const result = {
   const compatibleBatch = extract('_calNativeBatchCompatible');
   const choice = extract('_calRenderNativePostChoice');
   const openPost = extract('_calOpenNativePost');
-  const createPost = extract('_calSubmitNativePost');
+  const createPost = extract('_calSubmitNativePost') + extract('_calCreateNativePost');
+  const guard = extract('_calSubmitNativePost');
+  ok(guard.includes('state.creating = true;') && guard.indexOf('state.creating = true;') < guard.indexOf('await _calCreateNativePost(')
+    && guard.includes('finally {') && guard.includes('state.creating = false;'),
+  'Create Post guards the write before the first wait and releases on every return');
   const addPost = extract('addCalBlankCard');
   ok(latestBatch.includes('status=eq.active') && latestBatch.includes('order=created_at.desc,id.desc')
     && latestBatch.includes('linear_parent_ids')
