@@ -242,9 +242,26 @@ async function runWithPlayer(browser, origin) {
   console.log('--- desktop: switch on, with the player ---');
   const state = makeState({ frameFlag: { all: true } });
   const { page, ctx, pageErrors } = await openCalendar(browser, origin, state, { viewport: { width: 1440, height: 900 } });
+  // Hold the deliberately missing video until after the comments. Its
+  // automatic second attempt must leave the already loaded thread alone.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('https://media.fixture.test/clip.webm', async route => { await held; return route.fallback(); });
+  await page.evaluate(() => {
+    window.__feedUpdates = 0;
+    window.addEventListener('sv-frame-feed', () => { window.__feedUpdates++; });
+  });
   await openNotes(page, state, 'v1'); await stopWatch(page);
   expect(await page.evaluate(() => document.getElementById('calNotesShell').hasAttribute('data-video')), 'with the player: the Notes view holds it');
   expect(await waitFio(page), 'with the player: the Frame.io comments are rows as before');
+  expect(await page.evaluate(() => window.__feedUpdates === 1), 'with the player: one reply updates Notes once, without another loading pass');
+  const savedRow = await page.$('#calCommentsFeed .cal-cm-row.is-frameio');
+  release();
+  await page.waitForSelector('#calNotesStage .fv-player[data-state="error"]', { timeout: 10000 });
+  expect(state.calls.filter(c => c.part === 'video').length === 2, 'with the player: the failed video tried a fresh address');
+  const updates = await page.evaluate(() => window.__feedUpdates);
+  expect(updates === 1 && await savedRow?.evaluate(row => row.isConnected),
+    `with the player: the video retry kept the comment rows and the single update (${updates})`);
   const tcButton = (await fioRows(page)).some(r => r.tcButton);
   expect(tcButton, 'with the player: a comment\'s video time still moves the player');
   await closeNotes(page);

@@ -87,7 +87,12 @@ const refreshBoard = page => page.evaluate(() => {
       const empty = await page.evaluate(() => (document.querySelector('#calCommentsFeed .cal-comments-empty-title') || {}).textContent || '');
       ok(a.skel && a.first === 'skeleton', tag('A: a first opening shows the skeleton while the notes load ' + JSON.stringify(a)));
       ok(empty === 'No notes yet', tag('A: then "No notes yet" (' + empty + ')'));
-      await page.evaluate(() => closeCalComments());
+      const closed = await page.evaluate(() => {
+        closeCalComments();
+        return { loading: _prodCrosswalkInFlight(calState.posts.find(x => x.id === 'p_t1')),
+          focused: !!document.activeElement.closest('[data-comments-wrap="p_t1"]') };
+      });
+      ok(closed.focused && !closed.loading, tag('A: returning focus to Notes does not start another read'));
 
       // B second opening, after a board refresh
       await refreshBoard(page);

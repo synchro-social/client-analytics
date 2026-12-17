@@ -96,6 +96,10 @@ ok(/if \(!phone && ta\._capLastW === w\) continue;/.test(INDEX)
    && /ta\._capContentW = contentWidth;/.test(INDEX)
    && /ta\._capLastW = w;/.test(INDEX),
    'desktop/client widths and phone content-box widths both stop height-only observer loops');
+const captionObserver = INDEX.slice(INDEX.indexOf('function _calCapResizeObs('), INDEX.indexOf('function _calCapHookFonts('));
+const afterDelivery = captionObserver.indexOf('requestAnimationFrame(');
+ok(afterDelivery >= 0 && captionObserver.indexOf('ta.clientWidth') > afterDelivery,
+   'a caption newly visible after sorting cannot force layout during resize delivery');
 ok(/document\.fonts\.ready/.test(INDEX),
    'a one-shot document.fonts.ready pass re-measures after the webfont swaps');
 ok(/_calCapHookFonts\(\);/.test(INDEX) && /ro\.observe\(t\)/.test(INDEX),

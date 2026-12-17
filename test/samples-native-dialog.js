@@ -83,13 +83,13 @@ ok(viewSlug('', 'A', 'B') === 'cal:A',
 // --- no calendar-only guard survives in the shared dialog -----------------
 // A leftover calClientSlug(calState.client) check would close the samples
 // dialog the moment the two tabs sat on different clients.
-for (const fn of ['_calOpenNativePost', '_calSubmitNativePost']) {
+for (const fn of ['_calOpenNativePost', '_calSubmitNativePost', '_calCreateNativePost']) {
   ok(!/calClientSlug\(calState\.client\)/.test(extract(fn)),
   fn + ' guards on the surface\'s own view, not on the calendar unconditionally');
 }
 
 // --- the surface reaches every layer that needs it ------------------------
-const submit = extract('_calSubmitNativePost');
+const submit = extract('_calSubmitNativePost') + extract('_calCreateNativePost');
 ok(/const surface = state\.surface === 'sxr' \? 'sxr' : 'calendar';/.test(submit),
 'submit re-derives the surface from dialog state and normalises it');
 // post_count joined the signature 2026-08-20 (multi-post Create Post); assert

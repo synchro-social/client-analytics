@@ -121,6 +121,8 @@ async function checkSheet(t, label) {
       await shot(t, 'client-sheet-1440-collab-on');
 
       // The picture does not open full screen; the one at Client Approval still does.
+      expect(await t.page.locator('.cal-card[data-pid="lk1"] .cal-card-thumb img').first().evaluate(img => img.tabIndex < 0), 'a locked thumbnail offers no keyboard action');
+      expect(!await t.page.locator('.cal-card[data-pid="lk1"] .cal-thumb-zoom').count(), 'no zoom control is exposed for a locked picture');
       await t.page.locator('.cal-card[data-pid="lk1"] .cal-card-thumb img').first().click({ force: true });
       await sleep(400);
       expect(!(await t.page.evaluate(() => document.getElementById('calLightbox').classList.contains('open'))), '1440 collab on: a click on the blurred thumbnail opens nothing');
@@ -128,6 +130,13 @@ async function checkSheet(t, label) {
       await sleep(400);
       expect(await t.page.evaluate(() => document.getElementById('calLightbox').classList.contains('open')), '1440 collab on: a click on the thumbnail at Client Approval opens it full screen, as before');
       await t.page.evaluate(() => closeCalLightbox());
+      const picture = t.page.locator('.cal-card[data-pid="lk2"] button.cal-thumb-zoom');
+      await picture.press('Enter');
+      await t.page.keyboard.press('Tab');
+      await t.page.keyboard.press('Shift+Tab');
+      expect(await t.page.locator('#calLightbox.open .cal-lightbox-close:focus').count() === 1, 'Tab in either direction stays in the client picture viewer');
+      await t.page.keyboard.press('Escape');
+      expect(await t.page.locator('#calLightbox.open').count() === 0 && await picture.evaluate(button => button === document.activeElement), 'Escape closes the client picture and returns to its thumbnail');
 
       // The caption cannot be typed in, however it is reached.
       const n0 = t.state.upserts.length;

@@ -42,7 +42,24 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(shape.rows === 0, 'A: no audience or type rows above the box');
     check(shape.icon && shape.more, 'A: audience icon inside the box and the Send arrow are there');
     check(shape.quiet === 'Team only · Caption', 'A: quiet line reads "Team only · Caption"');
+    check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Request a change…',
+      'A: the empty team box explains the default action');
+    await page.fill('#calCommentComposer', 'Please move the heading to the left.\n'.repeat(12));
+    await page.click('#calCommentsModal .cal-cm-send-more');
+    check(await page.evaluate(() => {
+      const bounds = s => document.querySelector('#calCommentsModal ' + s).getBoundingClientRect();
+      const menu = bounds('.cal-cm-send-menu');
+      return menu.width > 0 && menu.top >= 0 && menu.bottom <= bounds('[data-cm-toggle="comp"]').top
+        && menu.bottom <= bounds('textarea').top;
+    }), 'A: even a tall draft and its part picker remain visible below the open menu');
+    await page.keyboard.press('Escape');
     await page.fill('#calCommentComposer', 'Fixture team note');
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      await page.dispatchEvent('#calCommentComposer', 'keydown', { key: 'Enter', code: 'Enter', cancelable: true, ...init });
+      check(await page.inputValue('#calCommentComposer') === 'Fixture team note'
+        && !await page.isVisible('#calCommentsFeed .is-sending') && !S.upserts.length,
+        'A: choosing a word with the keyboard leaves it in the box and sends nothing');
+    }
     check(await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send').classList.contains('is-tweak')), 'A: the main button is the orange Request change');
     await page.click('#calCommentsModal .cal-cm-send-more');
     await page.click('#calCommentsModal .cal-cm-send-menu button');
@@ -62,6 +79,8 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     }));
     check(b.plain, 'B: to the client the main button is a plain Send');
     check(b.blue, 'B: the box turns blue');
+    check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Message to the client…',
+      'B: the client prompt follows the audience');
     check(b.quiet === 'The client will see this · Caption', 'B: quiet line says the client will see it');
     check(b.moreOff, 'B: Request change is off when writing to the client');
     await page.click('#calCommentsModal .cal-cm-send');
@@ -69,12 +88,21 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     const bn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture client note') || {};
     check(bn.audience === 'client' && bn.is_tweak === false, 'B: saved with audience client');
     await page.click('#calCommentsModal .cal-cm-aud-icon');
+    check(await page.isDisabled('#calCommentsModal .cal-cm-send-more'), 'B: changing audience does not enable an empty request');
 
     // D + E
     await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'p_t1'); const root = (p.caption_comments || []).find(c => c.body === 'Fixture client note'); _calBeginReply(root.id); });
     const d = await page.evaluate(() => ({ icon: !!document.querySelector('#calCommentsModal .cal-cm-aud-icon'), more: !!document.querySelector('#calCommentsModal .cal-cm-send-more'), quiet: !!document.querySelector('#calCommentsModal [data-cm-quiet]') }));
     check(!d.icon && !d.more && !d.quiet, 'D: a reply has no audience icon, arrow or quiet line');
     await page.fill('#calCommentComposer', 'Fixture reply');
+    await page.dispatchEvent('#calCommentComposer', 'keydown', { key: 'Escape', keyCode: 229, cancelable: true });
+    check(await page.isVisible('#calCommentComposer') && await page.inputValue('#calCommentComposer') === 'Fixture reply',
+      'D: dismissing a keyboard suggestion leaves the reply alone');
+    await page.press('#calCommentComposer', 'Escape');
+    check(await page.isVisible('#calCommentsModal .cal-cm-aud-icon') && !await page.inputValue('#calCommentComposer'),
+      'D: Escape leaves just the reply and returns to a separate draft in Notes');
+    await page.evaluate(id => _calBeginReply(id), bn.id);
+    check(await page.inputValue('#calCommentComposer') === 'Fixture reply', 'D: returning to the reply restores what was typed');
     await page.press('#calCommentComposer', 'Enter');
     await until(() => page.evaluate(() => !!document.querySelector('#calCommentsModal .cal-cm-rail')));
     const rootId = await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-rail').closest('[data-thread]').getAttribute('data-thread'));
@@ -88,12 +116,80 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(e2 === 1, 'E: "1 reply" opens it again');
     // C + F
     await page.fill('#calCommentComposer', 'Fixture change request');
+    await page.evaluate(() => {
+      document.getElementById('calCommentComposer').setSelectionRange(3, 9, 'backward');
+      _calRefreshOpenNotesAfterLoad();
+    });
+    const selected = () => page.evaluate(() => {
+      const ta = document.getElementById('calCommentComposer');
+      return ta === document.activeElement && ta.selectionStart === 3 && ta.selectionEnd === 9 && ta.selectionDirection === 'backward';
+    });
+    check(await selected(), 'C: refreshing during an edit keeps the same selection');
+    await page.press('#calCommentComposer', 'Control+End');
+    await page.keyboard.insertText(' extra');
+    const editor = await page.$('#calCommentComposer');
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await editor.evaluate(el => el === document.activeElement && el.isConnected), 'C: the focused editor stays mounted through a background read');
+    await page.press('#calCommentComposer', 'Control+z');
+    check(await page.inputValue('#calCommentComposer') === 'Fixture change request', 'C: Undo still removes only the last words');
     await page.click('#calCommentsModal .cal-cm-send-more');
     check(await page.isVisible('#calCommentsModal .cal-cm-send-menu'), 'C: the arrow opens the menu');
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await page.isVisible('#calCommentsModal .cal-cm-send-menu button:focus'), 'C: a new read leaves the open menu and its focus intact');
     await page.keyboard.press('Escape');
     check(!(await page.isVisible('#calCommentsModal .cal-cm-send-menu')), 'F: Escape closes the menu');
+    check(await page.isVisible('#calCommentsModal .cal-cm-send-more:focus'), 'F: Escape returns to the arrow while Notes stays open');
+    await page.keyboard.press('ArrowDown');
+    check(await page.isVisible('.cal-cm-send-menu button:focus'), 'F: Down opens Comment from the arrow');
+    await page.keyboard.press('Shift+Tab');
+    check(!await page.isVisible('.cal-cm-send-menu') && await page.isVisible('.cal-cm-send-more:focus'),
+      'F: backwards Tab returns to the arrow and closes the menu');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab');
+    check(!await page.isVisible('.cal-cm-send-menu') && await page.isVisible('#calNotesShell :focus'),
+      'F: Tab leaves the menu and stays inside the dialog');
+    await page.keyboard.press('Shift+Tab');
+    check(await page.isVisible('.cal-cm-send-more:focus'), 'F: backwards Tab from the first control goes to the last');
+    await page.locator('#calCommentsModal .cal-comments-close').focus();
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await page.isVisible('#calCommentsModal .cal-comments-close:focus'), 'F: background updates keep focus on Close');
+    await page.evaluate(() => window.dispatchEvent(new Event('sv-staff-names')));
+    check(await page.isVisible('#calCommentsModal .cal-comments-close:focus'), 'F: loading author names keeps focus on Close');
+    // Block the reply rather than assuming the server is slow enough.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/functions/v1/calendar-upsert', async route => {
+      if (route.request().method() === 'POST') await held;
+      return route.fallback();
+    });
+    const changeRows = page.locator('#calCommentsFeed .cal-cm-row', { hasText: 'Fixture change request' });
+    const staged = () => page.evaluate(() => JSON.parse(localStorage.getItem('syncview_linear_outbox_v1') || '[]')
+      .filter(r => r.transport === 'source_only' && r.source_gate?.post_id === 'p_t1' && r.source_gate.component === 'caption').length);
     await page.press('#calCommentComposer', 'Enter');
+    try {
+      check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
+        'C: one pending request is visible before the server can answer');
+      check(await changeRows.locator('.is-team, .svu-lock').count() === 1 && !await changeRows.locator('.cal-cm-action').count(),
+        'C: the pending row is team only with no actions on the unsaved note');
+      await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+      check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
+        'C: redrawing the local thread while saving does not double the request or remove its mark');
+      await page.fill('#calCommentComposer', 'The next one');
+      await page.evaluate(() => document.getElementById('calCommentComposer').setSelectionRange(3, 9, 'backward'));
+      check(await page.isDisabled('#calCommentsModal .cal-cm-send') && await page.isEnabled('#calCommentsModal .cal-cm-send-more'),
+        'C: a second request for this part waits while ordinary notes stay available');
+      check(await until(async () => await staged() === 1), 'C: this request is kept for confirmation while the reply is held');
+    } finally { release(); }
     check(await until(() => S.card('p_t1').caption_status === 'Tweaks Needed'), 'C: Request change moves the caption to Tweaks Needed');
+    check(await until(async () => await changeRows.count() === 1 && !await changeRows.locator('.sv-note-outbox').count()),
+      'C: confirmation leaves exactly one saved note');
+    check(await until(async () => await staged() === 0), 'C: reading the saved staff request clears its pending entry');
+    check(!await page.isVisible('#confirmOverlay.active') &&
+      !S.log.some(x => x.key === 'write-diagnostics' && x.summary.includes('legacy_tweak_confirmation_pending')),
+      'C: a verified save does not raise a failure notice');
+    check(await page.inputValue('#calCommentComposer') === 'The next one' && await selected(),
+      'C: the earlier reply leaves the next words and their selection alone');
+    check(await page.isEnabled('#calCommentsModal .cal-cm-send'), 'C: the main change request works again after confirmation');
     const cn = parse(S.card('p_t1').caption_tweaks || S.card('p_t1').caption_comments).find(c => c.body === 'Fixture change request') || {};
     check(cn.audience === 'internal' && cn.is_tweak === true, 'C: saved as a team-only change request');
     check(S.card('p_t1').video_status === 'In Progress' && S.card('p_t1').graphic_status === 'In Progress', 'C: other parts keep their status');

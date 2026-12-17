@@ -148,6 +148,8 @@ the whole repository; a new runtime folder must be added to it.
 
 ## Documentation (`docs/`)
 
+`POLISH_PROGRESS.md` is the running handover for the December desktop work. `docs/qa/polish-codex-2026-12/FINDINGS.md` tracks the December interaction, appearance and speed checks across the Calendar, both review pages, SyncLinear and Workload. `test/helpers/calendar-sheet-reorder.js` exercises delayed Sheet moves, Undo and rejected saves in the desktop repaint suite. `test/helpers/calendar-sheet-selection.js` checks the same cards through group actions, keyboard selection and a live edit. `test/helpers/calendar-sheet-archive.js` holds archive replies across closing, reopening and cancelling the confirmation.
+
 `docs/audits/2026-10-06-phone-polish-round-1/` records personal Time Off and staff sign-in phone polish, with fictional before/after screenshots and an interactive comparison gallery. The browser contracts remain in `docs/syncview-design/tests/pto-ui-polish.js`; desktop parity now includes the loaded menu-only Time Off route.
 
 | Path | What it is |

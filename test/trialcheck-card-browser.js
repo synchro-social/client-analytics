@@ -59,7 +59,41 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
     // ---- 1, 9, 10, 16: another version's tab -------------------------------------------------------------------
     {
       const { E, page } = await start(w, (E) => seed(E, ['A', 'B', 'C']));
+      const picked = vis(page, C + ' .trl-tab.on');
+      const holdsFocus = loc => loc.evaluate(el => el === document.activeElement);
+      const writes = E.M.calls.length;
+      await picked.focus();
+      for (const [key, letter] of [['ArrowLeft', 'C'], ['Home', 'A'], ['End', 'C'], ['ArrowRight', 'A']]) {
+        await page.keyboard.press(key);
+        await sleep(120);
+        ok(await picked.textContent() === letter && await holdsFocus(picked), label + ': ' + key + ' chooses and focuses ' + letter);
+      }
+      await page.keyboard.press('Tab');
+      const plus = vis(page, C + ' .trl-tab-add');
+      ok(await holdsFocus(plus), label + ': Tab goes to Add after the active version');
+      for (const selector of ['.trl-tab-add', '.trl-strip-menu', '.trl-setall', '.trl-vmenu']) {
+        const opener = vis(page, C + ' ' + selector);
+        await opener.press('Enter');
+        const first = page.locator('.cal-fld-status-menu .cal-fld-status-item:enabled').first();
+        ok(await holdsFocus(first), label + ': Enter moves into ' + selector);
+        await page.keyboard.press('Escape');
+        ok(await holdsFocus(opener), label + ': Escape returns to ' + selector);
+      }
+      ok(E.M.calls.length === writes, label + ': navigating versions and menus changes no saved data');
       await tab(page, 'B');
+      if (w < 600) {
+        // Near the bottom of a detail card a second tap must still hit the tab.
+        const c = page.locator(C + ' .trl-tab[aria-pressed]:visible').filter({ hasText: 'C' }).first();
+        await c.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await sleep(200);
+        const rect = await c.boundingBox();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        await page.mouse.click(x, y);
+        await sleep(240);
+        const held = await c.evaluate((el, [a, b]) => el.contains(document.elementFromPoint(a, b)), [x, y]);
+        ok(held && await picked.textContent() === 'C', label + ': the selected version stays under a second tap');
+        await tab(page, 'B');
+      }
       const cardCta = await page.locator(C + ' .cal-fld-cta:not(.trl-cta-in)').locator('visible=true').count();
       const alt = await page.locator(C + ' .cal-altcap-add').locator('visible=true').count();
       ok(cardCta === 0 && alt === 0, `${label} 1: on Version B's tab the card's own Call to action and Alt caption are not shown (${cardCta}, ${alt})`);
@@ -76,8 +110,22 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
         await tab(page, 'B');
         ok((await vis(page, C + ' .trl-cta-in').inputValue()) === 'B call, fixture', `${label} 1: Version B's tab shows Version B's`);
       }
-      // 9: a first own caption on a version nobody reviewed.
+      // Leaving the caption starts a save on pointer-down. Its repaint must
+      // leave the pressed tab in place and the reply must not remove the tabs.
+      E.M.delay = 850;
+      const edit = vis(page, C + ' .trl-cap-in');
+      await edit.fill('A caption for the second version.');
       await tab(page, 'C');
+      ok(await edit.getAttribute('data-letter') === 'C', label + ': one click during a save selects the next version');
+      await edit.fill('Still editing');
+      await sleep(1100);
+      ok(E.M.versions[1].caption === 'A caption for the second version.' && await edit.inputValue() === 'Still editing',
+        label + ': the reply updates only the version being saved');
+      ok(await vis(page, C + ' .trl-tab.on').textContent() === 'C' && await edit.evaluate(e => e === document.activeElement),
+        label + ': the version tabs and typing focus survive the save reply');
+      await edit.press('Escape');
+      E.M.delay = 0;
+      // 9: a first own caption on a version nobody reviewed.
       const cap = vis(page, C + ' .trl-cap-in');
       await cap.click(); await cap.fill('Version C words, fixture.'); await page.keyboard.press('Control+Enter'); await sleep(1300);
       let s = await seen(page);

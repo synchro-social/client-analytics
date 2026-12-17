@@ -57,6 +57,13 @@ const snap = page => page.evaluate(sel => [...document.querySelectorAll(sel)].ma
     expect(oneByOne >= boxes, `(the one-at-a-time way really is one layout or more per box: ${oneByOne})`);
     const clipped = together.filter(x => /is-clamped/.test(x)).length;
     expect(clipped > 0 && clipped < boxes, `long captions clip and show Show more, short ones do not (${clipped} of ${boxes})`);
+    const visible = await page.locator('#calStrip .cal-cap-toggle:visible').count();
+    expect(visible === clipped, `only overflowing captions show an arrow (${visible} visible for ${clipped} long captions)`);
+    const arrow = page.locator('#calStrip .cal-cap-toggle:visible').first();
+    await arrow.click();
+    expect(await arrow.getAttribute('aria-expanded') === 'true' && await arrow.textContent().then(s => s.includes('Show less')), 'the open caption announces the collapse action');
+    await arrow.click();
+    expect(await arrow.getAttribute('aria-expanded') === 'false' && await arrow.textContent().then(s => s.includes('Show more')), 'the closed caption announces the expand action');
 
     // A caption pinned open keeps its open height and its inner scroll place when every box is sized again.
     const pinned = await page.evaluate(() => {

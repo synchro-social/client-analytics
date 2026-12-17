@@ -24,7 +24,10 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const POST = "{ id: 'p1', title: 'Fixture post', client: 'Fixture client', scheduled_date: '2030-01-05', thumbnail_url: 'https://drive.google.com/file/d/abc123def456/view', comments: [] }";
 const CLIENT = "'Fixture client'";
 const mountViews = "for (const id of ['calView', 'sxrView']) { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } }";
+const PICTURE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="280" height="400"><rect width="280" height="400"/></svg>');
 const CASES = [
+  { name: 'Sheet picture', overlay: '#calLightbox.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); _calOpenThumbLightbox('p1', ${JSON.stringify(PICTURE)});`) },
+  { name: 'Notes picture', overlay: '#svThumbZoom.open', open: new Function(`svThumbZoomOpen(${JSON.stringify(PICTURE)});`) },
   { name: 'Confirm', overlay: '#confirmOverlay.active', open: () => showConfirm('Sure?', 'Body', () => {}) },
   { name: 'Resolve and route chooser', overlay: '#resolveDestOverlay.active', open: () => _calShowResolveDest({ comp: 'video', openTweaks: [], recommend: 'client', onChoose: () => {} }) },
   { name: 'Transcript preview', overlay: '#transcriptOverlay.active', open: () => { _hookCardData.t = { hookData: { handle: 'x' }, transcript: 'hello' }; openTranscriptModal('t'); } },

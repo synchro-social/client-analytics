@@ -17,7 +17,7 @@ import {
   DEFAULT_CAPTION_PROMPT, _calCapJobBatch, _calCapJobPollBusy, _calCapJobPollTimer,
   _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
   _calCaptionPromptsInFlight, _calCaptionPromptsLoaded, _calComponentsFor, _calNormStatus,
-  _calAssertSavingOn, _calSetCapJobBatch, _calSetCapJobPollBusy, _calSetCapJobPollTimer,
+  _calAssertSavingOn, _calSaveSignal, _calSetCapJobBatch, _calSetCapJobPollBusy, _calSetCapJobPollTimer,
   _calSetCapJobTicker, _calSetCapJobsRestored, _calSetCaptionPrompts,
   _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calUpsertFetch, _calUpsertHeaders, _calCapOriginMark,
   _settingsAssertSavingOn, _settingsWriteHeaders, _syncviewEfHeaders,
@@ -38,10 +38,10 @@ import {
   _calArchivedAdd, _calArchivedRemove, _calGetSavedScroll, _calRefsForPost, _calSaveScroll, _calSaveClientFilters
 } from './134-calendar-prefs-mount.js';
 import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
-import { _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
-  _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calThumbIconSvg, _calThumbImgTag
+  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
@@ -234,10 +234,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!last.size) return list.slice();
         return list.filter(editor => !last.has(editor.id)).concat(list.filter(editor => last.has(editor.id)));
     }
-    function _calRenderNativePostChoice() {
+    function _calRenderNativePostChoice(reply) {
         const state = _calNativePostState;
         const modal = document.querySelector('#calNativePostOverlay .cal-import-modal');
         if (!state || !modal) return;
+        if (state.creating) { state.refreshAfterCreate = true; return; }
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         // Clamped against THIS mode, so switching to Video + Thumbnail with a
         // single-team count staged comes back inside the halved ceiling.
@@ -253,24 +254,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             ? (priorChoice.value === 'batch' && priorChoice.batchId === String(batch.id || ''))
             : false;
         const counts = state.batchPostCounts;
-        // Dropdown rows are titled by batch name. Only when two offered rows
-        // share one display name do both subtexts add the created time; every
-        // other row keeps the short start date alone. Counts are best-effort:
-        // a missing counts map degrades the subtext to the start date alone.
-        const nameTally = new Map();
-        compatible.forEach(batch => {
-            const key = _calNativeBatchDisplayName(batch).toLowerCase();
-            nameTally.set(key, (nameTally.get(key) || 0) + 1);
-        });
-        const startText = batch => _calNativeBatchStartMeta(batch.created_at,
-            (nameTally.get(_calNativeBatchDisplayName(batch).toLowerCase()) || 0) > 1);
-        const countText = batch => {
-            if (!(counts instanceof Map)) return '';
-            const total = counts.get(String(batch.id || ''));
-            if (!Number.isFinite(total)) return '';
-            if (total === 0) return 'Empty batch';
-            return total === 1 ? '1 post' : total + ' posts';
-        };
         // Round 2 (owner pick 2026-08-18, option E): incompatible batches are
         // not rendered at all, and every compatible batch lives in ONE
         // previous-batch card whose dropdown is always visible with the last
@@ -333,7 +316,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 if (total === 0) return 'Empty batch';
                 return total === 1 ? '1 post' : total + ' posts';
             };
-            return shown.map(batch => {
+            const items = shown.map(batch => {
                 /* "last batch" marks the newest of ALL compatible batches, not
                    the first row that survived the filter — otherwise filtering
                    would relabel an old batch as the latest one. */
@@ -342,12 +325,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     _calNativeBatchStartMeta(batch.created_at,
                         (tally.get(_calNativeBatchDisplayName(batch).toLowerCase()) || 0) > 1)]
                     .filter(Boolean).join(' · ');
-                const value = String(batch.id || '');
-                const selectedAttr = value === String(selectedId || '') ? ' selected' : '';
-                return `<option value="${_calEscAttr(value)}"${selectedAttr}>${_calEsc(_calNativeBatchDisplayName(batch))}${meta ? ' — ' + _calEsc(meta) : ''}</option>`;
-            }).join('');
+                return { value: String(batch.id || ''), label: _calNativeBatchDisplayName(batch) + (meta ? ' — ' + meta : '') };
+            });
+            return _svSelectHtml('calNativePrevBatch', items, selectedId, 'No matches', {
+                disabled: !items.length, onchange: '_calNativePrevBatchPick(this, true)',
+            });
         });
-        const prevBatchOptions = _calNativeBatchOptionsHtml(shownBatches, compatible, counts, prevBatchId);
+        const prevBatchOptions = prevBatchChecked ? _calNativeBatchOptionsHtml(shownBatches, compatible, counts, prevBatchId) : '';
         /* Only the CHOSEN branch renders its controls. Both used to stay open
            at once, which spent about a third of the dialog on the option the
            user had not picked. The radios themselves live in the tab strip, so
@@ -368,7 +352,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                             placeholder="Search ${_calEscAttr(String(compatible.length))} batches by name…" aria-label="Search batches by name"
                             autocomplete="off" value="${_calEscAttr(String(state.batchFilter || ''))}"
                             oninput="_calNativeBatchFilter(this)" onmousedown="event.stopPropagation()">` : ''}
-                        <span class="cal-native-batch-field"><select class="cal-native-batch-select" aria-label="Choose a batch"${shownBatches.length ? '' : ' disabled'} onmousedown="_calNativePrevBatchPick(this, true)" onchange="_calNativePrevBatchPick(this, true)">${prevBatchOptions}</select></span>
+                        <label class="sr-only" for="calNativePrevBatchBtn">Choose a batch</label>
+                        <div class="cal-native-batch-select">${prevBatchOptions}</div>
                         <span class="cal-native-batch-filter-empty" id="calNativeBatchFilterEmpty" style="display:${shownBatches.length ? 'none' : ''};">No batch matches that name.</span>
                         <div id="calNativeDescSlot">${prevBatchId ? _calNativeDescHtml(state, prevBatchId) : ''}</div>` : '';
         /* THE NAME IS PREFILLED, NOT PLACEHELD (owner, 2026-09-08: "it should
@@ -432,15 +417,37 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
                           onchange: '_calSetNativePostEditor()' })}
                 </div>` : '';
-        /* A RE-RENDER MUST NOT TAKE THE FOCUS WITH IT. This replaces the whole
-           modal body, and it is called from places the person did not trigger:
-           the editor list and the post counts arrive from the network after the
-           dialog is already open (up to the 4 s editor-pool bound). Someone who
-           had started typing a post or batch name lost the cursor when that
-           landed and the rest of their keystrokes went nowhere (what they had
-           typed survived, it lives in state; the focus did not). The focused
-           control is found again by a stable key and given its selection back.
-           Inline, not a helper, so the function stays self-contained. */
+        const pending = state.batchesPending && state.videoEditorStatus === 'loading';
+        const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
+        const previous = state.batchesPending
+            ? '<span id="calNativeBatchWait" role="status">Loading batches…</span>'
+            : compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : '';
+        const failure = state.batchLoadFailed ? 'Could not load batches. Close this window and try again when the calendar reconnects.' : '';
+        // An independent reply should only touch its own controls. Replacing
+        // the body here loses Undo, an open list or a click still in progress.
+        const submit = reply && modal.querySelector('#calNativePostCreate');
+        if (submit && reply === 'editors') {
+            const row = modal.querySelector('#calNativeEditorWrap')?.closest('.cal-native-editor-row');
+            if (row) row.outerHTML = editorPickerHtml;
+            submit.disabled = !!blocked;
+            return;
+        }
+        if (submit && reply === 'batches' && priorChoice?.value !== 'batch') {
+            const wait = modal.querySelector('#calNativeBatchWait');
+            if (wait) {
+                wait.outerHTML = previous;
+                submit.disabled = !!blocked;
+                if (failure) {
+                    const error = modal.querySelector('#calNativePostError');
+                    error.textContent = failure;
+                    error.hidden = false;
+                    error.scrollIntoView({ block: 'nearest' });
+                }
+                return;
+            }
+        }
+        // A change of mode, restoring a saved job or a refused submission
+        // can still need a full redraw. Recover the focused field and range.
         let focusKept = null;
         try {
             const el = document.activeElement;
@@ -451,7 +458,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                        a block and an offset, not selectionStart. */
                     if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
                 }
-                else if (el.classList.contains('cal-native-name-input')) {
+                else if (el.matches('.cal-import-x, .cal-import-btn-ghost')) {
+                    focusKept = { sel: el.matches('.cal-import-x') ? '.cal-import-x' : '.cal-import-btn-ghost' };
+                } else if (el.classList.contains('cal-native-name-input')) {
                     focusKept = { sel: '.cal-native-name-input', index: Array.prototype.indexOf.call(modal.querySelectorAll('.cal-native-name-input'), el) };
                 } else if (el.type === 'radio' && el.name) {
                     focusKept = { sel: 'input[name="' + CSS.escape(el.name) + '"][value="' + CSS.escape(el.value) + '"]' };
@@ -480,7 +489,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     <label><input type="radio" name="calNativeModeChoice" value="video"${mode === 'video' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Video only</span></label>
                     <label><input type="radio" name="calNativeModeChoice" value="thumbnail"${mode === 'thumbnail' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Thumbnail only</span></label>
                 </div>
-                <div class="cal-native-count-row">
+                <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
                     <label for="calNativePostCount">How many posts?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
                         min: 1, max: postCountMax, step: 1,
@@ -499,17 +508,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     <span class="cal-native-field-label">Batch</span>
                     <div class="cal-native-batch-tabs" role="radiogroup" aria-label="Choose a batch">
                         <label><input type="radio" id="calNativeNewBatchRadio" name="calNativeBatchChoice" value="new"${prevBatchChecked ? '' : ' checked'} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Start a new batch</span></label>
-                        ${compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : ''}
+                        ${previous}
                     </div>
                     <div class="cal-native-batch-panel">${prevBatchChecked ? prevBatchHtml : newBatchHtml}</div>
                 </div>
                 <div class="cal-native-receipt" id="calNativeReceipt" role="group" aria-label="What this creates">${_calNativeReceiptHtml(state, { value: prevBatchChecked ? 'batch' : 'new', batchId: prevBatchId })}</div>
                 <p class="sr-only" id="calNativeReceiptStatus" aria-live="polite"></p>
-                <div class="cal-native-batch-error" id="calNativePostError" hidden></div>
+                <div class="cal-native-batch-error" id="calNativePostError" role="alert"${failure ? '' : ' hidden'}>${failure}</div>
             </div>
             <div class="cal-import-foot">
                 <button class="cal-import-btn-ghost" type="button" onclick="_calCloseNativePost()">Cancel</button>
-                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()">Create post</button>
+                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>Create post</button>
             </div>`;
         if (focusKept) {
             try {
@@ -794,24 +803,37 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (_nativePostViewSlug(surface) !== clientSlug) return;
         try { await _syncviewRequireStaffIdentity('intake'); }
         catch (error) { showNotify('Create Post unavailable', (error && error.message) || 'Admin or SMM sign-in required.'); return; }
-        if (_nativePostViewSlug(surface) !== clientSlug) return;
+        if (_nativePostViewSlug(surface) !== clientSlug || document.getElementById('calNativePostOverlay')?.dataset.busy === '1') return;
         _calCloseNativePost(true);
         const overlay = document.createElement('div');
         overlay.id = 'calNativePostOverlay';
         overlay.className = 'cal-import-overlay open';
         if (typeof overlay.setAttribute === 'function') overlay.setAttribute('data-backdrop-dismiss', '');
         overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) _calCloseNativePost(); };
-        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle"><div class="cal-import-head"><h3 id="calNativePostTitle">Create Post</h3><p>Finding the current batch for ' + _calEsc(clientName) + '...</p></div><div class="cal-import-body"><div class="cal-import-progress">Loading batch options...</div></div></div>';
+        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle" tabindex="-1"></div>';
         document.body.appendChild(overlay);
         document.body.classList.add('cal-modal-open');
-        if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost());
+        if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost(), {
+            tabBounds: '.cal-import-x, .cal-import-foot button',
+            escape(event) {
+                const filter = event.target;
+                if (filter?.id !== 'calNativeBatchFilter' || !filter.value) return false;
+                filter.value = '';
+                filter.dispatchEvent(new Event('input', { bubbles: true }));
+                return true;
+            },
+        });
         _calSetNativePostState({
-            clientName, clientSlug, surface, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
+            clientName, clientSlug, surface, batchesPending: true, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
             batchName: '', postNames: [],
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
         _calNativeDraftRestore(_calNativePostState);
         const editorState = _calNativePostState;
+        // Post names and the new-batch draft are local. They need neither
+        // the roster nor a batch read. Keep the original submission gate.
+        _calRenderNativePostChoice();
+        overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
         /* Loaded alongside the batch options rather than before them: the
            picker must never hold the dialog open, and a roster or load read
            that fails leaves Create Post working exactly as it did before. */
@@ -838,17 +860,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativePostState.videoEditorRankedFirstId = ranked.length ? ranked[0].id : '';
             _calNativePostState.videoEditorSuggestedId = editors.length ? editors[0].id : '';
             if (!_calNativePostState.videoEditorId) _calNativePostState.videoEditorId = _calNativePostState.videoEditorSuggestedId;
-            try { _calRenderNativePostChoice(); } catch (e) {}
+            try { _calRenderNativePostChoice('editors'); } catch (e) {}
         }).catch(() => {
             if (_calNativePostState !== editorState) return;
             _calNativePostState.videoEditorStatus = 'unavailable';
-            try { _calRenderNativePostChoice(); } catch (e) {}
+            try { _calRenderNativePostChoice('editors'); } catch (e) {}
         });
         try {
             const batchOptions = await _calLatestNativeBatches(clientSlug, surface);
-            if (!_calNativePostState || _calNativePostState.clientSlug !== clientSlug) return;
+            if (_calNativePostState !== editorState) return;
             if (_nativePostViewSlug(surface) !== clientSlug) { _calCloseNativePost(true); return; }
-            _calNativePostState.batchOptions = batchOptions;
             // Post counts are presentation only. One bounded read covers the
             // rows the picker will show; any failure or slow response leaves
             // the subtext date-only and never blocks the dialog.
@@ -873,17 +894,21 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     new Promise(resolve => setTimeout(resolve, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, null))
                 ]);
             } catch (countError) { postCounts = null; }
-            if (!_calNativePostState || _calNativePostState.clientSlug !== clientSlug) return;
+            if (_calNativePostState !== editorState) return;
             if (_nativePostViewSlug(surface) !== clientSlug) { _calCloseNativePost(true); return; }
             /* Shape kept apart on purpose: `batchPostCounts` stays the plain
                Map every existing caller reads, and the ordinals ride beside it
                rather than inside it. */
+            editorState.batchesPending = false;
+            _calNativePostState.batchOptions = batchOptions;
             _calNativePostState.batchPostCounts = postCounts ? postCounts.counts : null;
             _calNativePostState.batchMaxOrdinals = postCounts ? postCounts.ordinals : null;
-            _calRenderNativePostChoice();
+            _calRenderNativePostChoice('batches');
         } catch (error) {
-            const modal = overlay.querySelector('.cal-import-modal');
-            if (modal) modal.innerHTML = '<div class="cal-import-head"><button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close">&times;</button><h3>Could not load batches</h3><p>No changes were made.</p></div><div class="cal-import-body"><div class="cal-native-batch-error">Try Create Post again after the calendar reconnects.</div></div><div class="cal-import-foot"><button class="cal-import-btn-primary" type="button" onclick="_calCloseNativePost()">Close</button></div>';
+            if (_calNativePostState !== editorState) return;
+            editorState.batchesPending = false;
+            editorState.batchLoadFailed = true;
+            _calRenderNativePostChoice('batches');
         }
     }
     async function _calSubmitNativePost() {
@@ -892,8 +917,49 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const button = document.getElementById('calNativePostCreate');
         const errorBox = document.getElementById('calNativePostError');
         const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
-        if (!state || !overlay || !selected) return;
+        if (!state || !overlay || !selected || state.creating || state.batchLoadFailed || button?.disabled) return;
+        // Only this dialog owns the attempt, from the first asynchronous check
+        // through the last card. A late roster or count can update state, but
+        // must never replace the busy button or change what a click meant.
+        state.creating = true;
+        overlay.dataset.busy = '1';
+        const modal = overlay.querySelector('.cal-import-modal');
+        const controls = modal.querySelectorAll('.cal-import-head, .cal-import-body, .cal-import-btn-ghost');
+        controls.forEach(el => { el.inert = true; });
+        modal.setAttribute('aria-busy', 'true');
+        modal.focus({ preventScroll: true });
+        if (button) { button.disabled = true; button.textContent = 'Creating...'; }
+        if (errorBox) errorBox.hidden = true;
+        try {
+            await _calCreateNativePost(state, selected, button, errorBox);
+        } finally {
+            state.creating = false;
+            if (_calNativePostState === state) {
+                overlay.dataset.busy = '0';
+                controls.forEach(el => { el.inert = false; });
+                modal.removeAttribute('aria-busy');
+                if (button) { button.disabled = false; button.textContent = 'Create post'; }
+                const message = errorBox && !errorBox.hidden && errorBox.textContent;
+                if (state.refreshAfterCreate) {
+                    state.refreshAfterCreate = false;
+                    _calRenderNativePostChoice();
+                }
+                const error = document.getElementById('calNativePostError');
+                if (message && error) {
+                    error.textContent = message;
+                    error.hidden = false;
+                    error.scrollIntoView({ block: 'nearest' });
+                }
+                if (document.activeElement === modal || document.activeElement === document.body)
+                    document.getElementById('calNativePostCreate')?.focus({ preventScroll: true });
+            }
+        }
+    }
+
+    async function _calCreateNativePost(state, selected, button, errorBox) {
         const surface = state.surface === 'sxr' ? 'sxr' : 'calendar';
+        const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
+        const chosenEditorId = String(state.videoEditorId || '');
         if (_nativePostViewSlug(surface) !== state.clientSlug) {
             if (errorBox) {
                 errorBox.hidden = false;
@@ -906,6 +972,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         let identity;
         try { identity = await _syncviewRequireStaffIdentity('intake'); }
         catch (error) { if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); } return; }
+        if (_calNativePostState !== state || _nativePostViewSlug(surface) !== state.clientSlug) {
+            if (errorBox) { errorBox.hidden = false; errorBox.textContent = 'The open client changed. Close this window and try again from the intended client.'; }
+            return;
+        }
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         const latest = selected.value === 'batch'
             ? (state.batchOptions || []).find(batch => String(batch && batch.id || '') === String(selected.dataset.batchId || ''))
@@ -950,30 +1020,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
                 return;
             }
-            /* One save at a time: a redraw can re-enable the button while this
-               waits, and a second press would conflict with the first. */
-            if (state.descSaving) return;
-            state.descSaving = true;
-            overlay.dataset.busy = '1';
-            if (button) { button.disabled = true; button.textContent = 'Saving description...'; }
+            if (button) button.textContent = 'Saving description...';
             try {
                 const newClock = await _calNativeDescWriteExisting(state, descTarget, desc.entry);
                 if (newClock) latest.updated_at = newClock;
             }
             catch (error) {
-                state.descSaving = false;
-                overlay.dataset.busy = '0';
                 _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post_batch_description', error);
-                if (button) { button.disabled = false; button.textContent = 'Create post'; }
                 if (errorBox) {
                     errorBox.hidden = false; errorBox.textContent = error.message;
                     try { errorBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
                 }
                 return;
             }
-            state.descSaving = false;
-            overlay.dataset.busy = '0';
-            if (button) { button.disabled = false; button.textContent = 'Create post'; }
+            if (button) button.textContent = 'Creating...';
         }
         const todayISO = wlTodayISO();
         /* N posts, not one. _linearIntakeItems already expands each entry into
@@ -1008,8 +1068,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
            not the first the dialog shows. With editor_suggest_last set those
            differ, and leaving the shown suggestion unsent would hand the post
            to the very editor the setting moved down. */
-        const rankedFirstEditorId = String(state.videoEditorRankedFirstId || state.videoEditorSuggestedId || '');
-        const chosenEditorId = String(state.videoEditorId || '');
         const videoUnassigned = (mode === 'video' || mode === 'both') && chosenEditorId === CAL_NATIVE_EDITOR_NONE;
         const graphicUnassigned = (mode === 'thumbnail' || mode === 'both') && String(state.graphicDesignerId || '') === CAL_NATIVE_EDITOR_NONE;
         const videoAssigneeId = (mode === 'video' || mode === 'both')
@@ -1072,9 +1130,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativeSavedRefresh();
             return;
         }
-        overlay.dataset.busy = '1';
-        if (button) { button.disabled = true; button.textContent = 'Creating...'; }
-        if (errorBox) errorBox.hidden = true;
+        state.requestId = pending.payload.request_id;
+        state.cardsReady = false;
         try {
             const result = await _resumeNativeIntakeJob(
                 surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
@@ -1083,8 +1140,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
             if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
+            if (_calNativePostState !== state) return;
             _calCloseNativePost(true);
-            if (first && first.card_id) {
+            let returnTo;
+            if (first && first.card_id && _nativePostViewSlug(surface) === state.clientSlug) {
                 // Calendar retains its native focus handoff. The phone Samples
                 // collection must push its new card before the caret handoff;
                 // desktop keeps the existing materialized-list behavior.
@@ -1098,7 +1157,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     const fields = document.querySelectorAll('#sxrView .cal-card [data-pocket-title], #sxrView .cal-card .cal-fld-name');
                     [...fields].find(field => field.getClientRects().length)?.focus({preventScroll:true});
                 }
-                setTimeout(() => document.querySelector(`.cal-card[data-pid="${CSS.escape(String(first.card_id))}"] .cal-fld-name`)?.focus(), 80);
+                // Resolve the new title only when the notice closes. Card
+                // rendering can replace it while people are reading the result.
+                returnTo = () => {
+                    if (_nativePostViewSlug(surface) !== state.clientSlug) return null;
+                    const card = `.cal-card[data-pid="${CSS.escape(String(first.card_id))}"] .cal-fld-name`;
+                    return document.querySelector((surface === 'sxr' ? '#sxrView ' : '#calView ') + card);
+                };
             }
             const savedWhat = mode === 'video' ? 'The video is saved'
                 : mode === 'thumbnail' ? 'The thumbnail is saved'
@@ -1146,16 +1211,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 ? savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.'
                 : result && result.mirror_pending === true
                     ? savedWhat + '; the Linear mirror is still draining.'
-                    : savedWhat + ' in the selected batch.');
+                    : savedWhat + ' in the selected batch.', { returnTo });
         } catch (error) {
             console.warn('[SyncView] Calendar native Create Post failed:', error);
+            if (state.cardsReady && _calNativePostState === state && _nativePostViewSlug(surface) === state.clientSlug) {
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            }
             _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post', error);
             const saved = _linearIntakeRead();
             if (Number(error && error.status) >= 400 && Number(error && error.status) < 500 && !(saved && saved.result)) {
                 _linearIntakeRemoveIfCurrent(pending && pending.payload && pending.payload.request_id);
             }
-            overlay.dataset.busy = '0';
-            if (button) { button.disabled = false; button.textContent = 'Create post'; }
             if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); }
         }
     }
@@ -1316,7 +1382,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return { parked, failed };
     }
 
-    function _calToggleSelectMode(action) {
+    function _calToggleSelectMode(action, event) {
+        const previous = calState.selectAction;
         if (_isClientLink) return;   // multi-select (archive/caption/link/color) is SMM-only
         if (action) {
             if (calState.selectMode && calState.selectAction === action) {
@@ -1345,7 +1412,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             );
             btn.classList.toggle('active', active);
         });
-        _calRenderBody({ preserveScroll: true });
+        if (!_calSyncSheetSelection()) { _calRenderBody({ preserveScroll: true }); return; }
+        if (!calState.selectMode) {
+            const old = previous === 'caption' ? 'caption' : 'archive';
+            document.querySelector('.cal-toolbar [data-select-action="' + old + '"]')?.focus({ preventScroll: true });
+        } else if (event?.detail === 0) {
+            document.querySelector('#calStrip .cal-card-select-overlay[tabindex="0"]')?.focus();
+        }
     }
     function _calCardSelectClick(e, pid) {
         e.preventDefault();
@@ -1358,7 +1431,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // truth; non-selectable cards never carry .cal-card-selectable.
         const order = Array.from(document.querySelectorAll('#calStrip .cal-card-selectable[data-pid]'))
             .map(el => el.getAttribute('data-pid'));
-        if (e.shiftKey && calState.lastSel && calState.lastSel !== pid) {
+        if (e.shiftKey && calState.lastSel !== pid && order.includes(calState.lastSel)) {
             const a = order.indexOf(calState.lastSel), b = order.indexOf(pid);
             if (a >= 0 && b >= 0) {
                 const lo = Math.min(a, b), hi = Math.max(a, b);
@@ -1373,7 +1446,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     function _calSyncSelectionUI() {
         document.querySelectorAll('#calStrip .cal-card[data-pid]').forEach(card => {
-            card.classList.toggle('cal-card-selected', calState.selected.has(card.getAttribute('data-pid')));
+            const checked = calState.selected.has(card.getAttribute('data-pid'));
+            if (card.classList.contains('cal-card-selected') === checked) return;
+            card.classList.toggle('cal-card-selected', checked);
+            card.querySelector('.cal-card-select-overlay[role="checkbox"]')?.setAttribute('aria-checked', String(checked));
         });
         const n = calState.selected.size;
         const count = document.getElementById('calSelectCount');
@@ -1396,8 +1472,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // the action originated from.
         const slug = calClientSlug(calState.client);
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            _calStaffPhoneActive() ? "The posts are removed from this calendar. You can bring them back from Archived cards." : "They're removed from the calendar but kept (archived) in the Google Sheet on our server, so they can always be recovered.",
+            'The posts are removed from this calendar. You can bring them back from Archived cards.',
             async () => {
+                if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
                 const refsById = new Map();
                 // Captured in the SAME pass as refsById, before the filter below
@@ -1412,6 +1489,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     refsById.set(p.id, _calRefsForPost(p));
                     postsById.set(p.id, p);
                 });
+                if (postsById.size !== ids.length || !calState.selectMode
+                    || calState.selected.size !== ids.length || ids.some(id => !calState.selected.has(id))) {
+                    showToast('The selection changed. Check the cards and try again.');
+                    return;
+                }
                 // Pre-populate the ledger BEFORE the archive HTTPs fire.
                 // A background poll racing the writes would otherwise
                 // refetch the still-live rows and resurrect them; with
@@ -1451,16 +1533,18 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     showNotify('Some posts were not archived', failedCount + ' of ' + ids.length + ' could not be archived — reloading the calendar.');
                     if (calClientSlug(calState.client) === slug) loadCalendarPosts();
                 }
-            }, 'Archive');
+            }, 'Archive', null, 'cal-archive');
     }
     function archiveCalPost(id) {
         if (_isClientLink) return;   // archiving is SMM-only in every mode (incl. collab)
         if (!id || _calIsBlankId(id)) return;
         const slug = calClientSlug(calState.client);
-        showConfirm('Archive this post?', _calStaffPhoneActive() ? "The post is removed from this calendar. You can bring it back from Archived cards." : "It's removed from the calendar but kept (archived) in the Google Sheet on our server, so it can always be recovered.", async () => {
-            const snapshot = calState.posts.slice();
+        showConfirm('Archive this post?', 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
+            if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
-            const refs = target ? _calRefsForPost(target) : [];
+            if (!target) { showToast('This card is no longer on the calendar.'); return; }
+            const snapshot = calState.posts.slice();
+            const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
             // can't resurrect this row. Rolled back on failure below.
             _calArchivedAdd(slug, refs);
@@ -1482,7 +1566,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 showNotify('Archive failed', e.message || 'Could not archive this post — reloading the calendar.');
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
             }
-        }, 'Archive');
+        }, 'Archive', null, 'cal-archive');
     }
 
     /* ============================================================
@@ -1640,17 +1724,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return m ? { pid: m[1], letter: m[2] } : { pid: String(key || ''), letter: '' };
     }
     const _calCapCardOf = job => (job && job.cardPid) || (job && job.pid) || '';
-    function _calCapLiveAssetUrl(pid, post) {
+    function _calCapLiveAssetUrl(pid, post, mountedCard) {
         const t = _calCapTarget(pid);
         if (t.letter) return svTrialCapUrl(t.pid, t.letter);
-        const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]');
+        const card = mountedCard === undefined ? document.querySelector('.cal-card[data-pid="' + _calCapEsc(pid) + '"]') : mountedCard;
         const input = card ? card.querySelector('[data-fld="asset_url"]') : null;
         if (input && String(input.value || '').trim()) return String(input.value).trim();
         const pe = _calPendingEdits[pid];
         if (pe && pe.asset_url != null && String(pe.asset_url).trim()) return String(pe.asset_url).trim();
         return String((post && post.asset_url) || '').trim();
     }
-    function _calCapGenBtnHtml(p, letter) {
+    function _calCapGenBtnHtml(p, letter, mountedCard) {
         // `letter`: the same pill for one version of a trial card (drawn in that version's caption box by 189).
         const pid = letter ? p.id + '~' + letter : p.id;
         const job = _calCaptionJobs.get(pid);
@@ -1662,7 +1746,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 '<button type="button" class="cal-cap-gen-x" onclick="_calCancelCaptionJob(\'' + pid + '\')" title="Stop writing captions"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
             return '<button type="button" class="cal-cap-gen is-busy" disabled title="' + _calEscAttr(CAL_CAPGEN_BUSY_TIP) + '"><span class="cal-cap-gen-spin"></span><span>' + label + elapsed + '</span></button>' + xBtn;
         }
-        const url = _calCapLiveAssetUrl(pid, p);
+        const url = _calCapLiveAssetUrl(pid, p, mountedCard);
         const hasVideo = !!url && /f\.io|frame\.io/i.test(url);
         const blank = _calIsBlankId(p.id);
         // Function path only: Generate opens the box (platform, call to action, note and a transcript, optional with a video).
@@ -2742,17 +2826,40 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(true), fallback);
         else fallback();
     }
-    /* Repaint one card's regenerate button in place. */
+    /* Blur runs between pointer-down and click, and between Tab and the
+       next focus. Keep every action that still applies in the document. */
     function _calCapAiRefresh(pid) {
         const card = _calCapAiCardEl(pid);
         const block = card ? card.querySelector('[data-capblock]') : null;
         const post = (calState.posts || []).find(p => p.id === pid);
         if (!block || !post) return;
         const p = Object.assign({}, post, { caption: _calCapLiveCaptionOf(pid) });
+        // An unsaved alternate caption can be restored before its
+        // server copy exists. Do not offer a second Add button over it.
+        const alt = block.querySelector('[data-fld="caption_alt"]');
+        if (alt) p.caption_alt = alt.value;
         const wrap = block.querySelector('.cal-cap-wrap[data-capwrap="main"]');
         const oldTools = block.querySelector('.cal-cap-tools');
-        if (oldTools) oldTools.remove();
-        if (wrap) wrap.insertAdjacentHTML('beforeend', _calCapAiToolsHtml(p));
+        const html = wrap && _calCapAiToolsHtml(p);
+        if (html && oldTools && oldTools.parentElement === wrap && oldTools.dataset.captools === String(pid)) {
+            // The actions have a fixed order. History can arrive while the
+            // person is pressing Copy, and an empty caption can lose Copy
+            // while the person is reaching for Add alternate caption.
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            const wanted = Array.from(template.content.firstElementChild.children);
+            const same = (a, b) => a && a.className === b.className && a.getAttribute('onclick') === b.getAttribute('onclick');
+            for (const button of Array.from(oldTools.children)) {
+                if (!wanted.some(next => same(button, next))) button.remove();
+            }
+            wanted.forEach((button, i) => {
+                const current = oldTools.children[i];
+                if (!same(current, button)) oldTools.insertBefore(button, current || null);
+            });
+        } else {
+            if (oldTools) oldTools.remove();
+            if (html) wrap.insertAdjacentHTML('beforeend', html);
+        }
         // A panel an older version drew on this card is not shown any more.
         const old = block.querySelector('.cal-cap-ai');
         if (old) old.remove();
@@ -3221,11 +3328,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (ev) { document.addEventListener(ev, release, true); });
         window.addEventListener('blur', release);
     })();
-    function wireCalOrganizerDrag(skipAutoCenter) {
+    function wireCalOrganizerDrag(skipAutoCenter, sorted) {
         const strip = document.getElementById('calStrip');
         if (!strip) return;
         strip.querySelectorAll('.cal-card[draggable="true"]').forEach(_calWireDragOnCard);
-        _calAutosizeTextareas(strip);
+        // The same width and the same observed captions need no second
+        // pass when sorting. Older engines still size the visible captions.
+        if (!sorted || !window.ResizeObserver) _calAutosizeTextareas(strip);
         _calWireShiftScroll(strip);
         _calWireDragEdgeScroll(strip);
         // Restore the previously-scrolled position (persisted across browser
@@ -3256,21 +3365,21 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         if (strip.dataset.scrollWired !== '1') {
             strip.dataset.scrollWired = '1';
-            let saveTimer = null;
+            const owner = calClientSlug(calState.client);
             strip.addEventListener('scroll', () => {
-                if (saveTimer) clearTimeout(saveTimer);
-                saveTimer = setTimeout(() => { _calSaveScroll(calClientSlug(calState.client), strip.scrollLeft); }, 200);
-            });
+                if (strip.isConnected && strip.clientWidth) _calSaveScroll(owner, strip.scrollLeft);
+            }, { passive: true });
         }
         if (strip.dataset.dropWired === '1') return;
         strip.dataset.dropWired = '1';
         _calWireDragPlacement(strip);
         strip.addEventListener('drop', () => {
-            _calDragDropped = true;
+            if (!strip.querySelector('.cal-card.dragging')) return;
             // Reordering the Sheet is SMM-always / client-only-in-collab. It is NOT the Month and Week day drag
             // (_calCanDragCards, staff only since 2026-10-18): the Sheet reorder is a separate, earlier decision, so
             // it keeps its own gate (review of #2208: gating it on _calCanDragCards stopped a client's reorder saving).
             if (_isClientLink && !_calIsCollabOn()) return;
+            _calDragDropped = true;
             const ids = Array.from(strip.querySelectorAll('.cal-card[draggable="true"]')).map(c => c.dataset.pid).filter(Boolean);
             if (!ids.length) return;
             const byId = new Map(calState.posts.map(p => [p.id, p]));
@@ -3330,7 +3439,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             const moved = items.filter(({ id, order_index }) => prevOrder.get(id) !== Number(order_index));
             if (!moved.length) return;
             moved.forEach(({ id, order_index }) => { const p = byId.get(id); if (p) p.order_index = order_index; });
-            _calRecordReorderOptimistic(moved);
             try { _calCacheWrite(calClientSlug(calState.client), calState.posts); } catch {}
             persistCalReorder(moved, prevOrder);
         });
@@ -3355,8 +3463,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         return 'end';
     }
-    function _calPlaceDragged(strip) {
-        const st = _calDragPlace;
+    function _calPlaceDragged(strip, st = _calDragPlace) {
         if (!st) return;
         st.raf = null;
         const dragging = strip.querySelector('.cal-card.dragging');
@@ -3371,6 +3478,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
     }
     function _calWireDragPlacement(strip) {
+        // When moving the cards puts a different child under a still
+        // pointer, WebKit may release before the next dragover event.
+        strip.addEventListener('dragenter', e => {
+            if (strip.querySelector('.cal-card.dragging')) e.preventDefault();
+        });
+        // A quick release may beat the next animation frame. Finish
+        // placement before the strip reads the final order to save.
+        strip.addEventListener('drop', e => {
+            if (e.clientX || e.clientY) _calPlaceDragged(strip, { x: e.clientX, y: e.clientY });
+        });
         strip.addEventListener('dragover', (e) => {
             if (!strip.querySelector('.cal-card.dragging')) return;
             // Allow the drop everywhere in the strip, so a release in a gap is a drop and not a cancel.
@@ -3403,6 +3520,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const tick = (t) => {
             rafId = null;
             if (!active || lastClientX == null) return;
+            if (!strip.isConnected) { stop(); return; }
             const max = strip.scrollWidth - strip.clientWidth;
             if (max <= 0) { active = false; return; }
             const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016);
@@ -3443,7 +3561,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // Only stop when the pointer actually leaves the strip: dragleave fires for child elements too.
             if (!e.relatedTarget || !strip.contains(e.relatedTarget)) { active = false; lastClientX = null; }
         });
-        document.addEventListener('dragend', stop);
+        // dragend bubbles from the original card even on a cancelled
+        // drop. A document listener here retained every replaced strip.
+        strip.addEventListener('dragend', stop);
     }
     function _calVerticalScroller(node, strip) {
         for (let n = node; n && n !== strip && n.nodeType === 1; n = n.parentElement) {
@@ -3498,6 +3618,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         card.dataset.dragWired = '1';
         const strip = card.parentElement;
         card.addEventListener('dragstart', (e) => {
+            if (!card.draggable) return;
             const src = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
             if (src && src.closest('input, textarea, select, button')) { e.preventDefault(); return; }
             // A picture or link inside the card has a drag of its own; it must not carry the card. Only the card itself, picked up by its grip, does.
@@ -3508,15 +3629,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calDragDropped = false;
             card.classList.add('dragging');
         });
-        card.addEventListener('dragend', (e) => {
+        card.addEventListener('dragend', () => {
+            if (!card.classList.contains('dragging')) return;
             card.classList.remove('dragging');
             /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
                had already been moved on screen as the pointer passed over them. Put them back in the order they
                had when the drag began: by moving the existing cards, not by redrawing the whole board (the redraw
                is what kept the board busy for seconds after a cancelled drag). Falls back to a redraw only if the
                recorded order no longer matches the cards on screen. */
-            const noDrop = !_calDragDropped && (!e || !e.dataTransfer || e.dataTransfer.dropEffect === 'none');
-            if (!noDrop) return;
+            // WebKit can still report dropEffect "move" after Escape or
+            // a release outside. Only the strip's drop commits this order.
+            if (_calDragDropped) return;
             const origin = card._calDragOrigin || [];
             const byPid = new Map(Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).map(c => [c.dataset.pid, c]));
             if (origin.length && origin.length === byPid.size && origin.every(id => byPid.has(id))) {
@@ -3536,124 +3659,154 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             }
         });
     }
-    let _calReorderInFlight = false;
-    let _calReorderPending  = null;   // latest {items, prevOrder} requested mid-flight
-    /* Optimistic order_index guard. A drag writes order_index into calState
-       locally but deliberately never bumps updated_at (it's not a card-content
-       edit), so the last-write-wins merge in loadCalendarPosts can't tell the
-       local order is "newer" than a fetch — and a reorder is NOT covered by
-       _calSaveInFlight / _calLocalRecentSaves either. A background reload (the
-       reorder's own realtime echo, the 30s poll, or a focus-return) that lands
-       before the reorder write is READABLE in Supabase would then adopt the
-       STALE server order_index and snap the cards back, only to re-correct on
-       the next echo — exactly the "I move cards fast and it reverts, refreshes,
-       reverts" flicker. Record each dragged id's intended order here; the merge
-       pins it until the write + read-lag settle (or the entry expires). */
-    const _calReorderOptimistic = new Map();   // id -> { order_index:Number, at:ms }
+    const _calReorderQueues = new Map();  // one ordered set of pending moves per client
+    // While queued or saving, a move is newer than a refresh even if a
+    // different field on the server has a later timestamp. On success allow
+    // a short grace period for reads already in flight. Each move owns its
+    // own pins so a late reply cannot release the next move's positions.
+    const _calReorderOptimistic = new Map();
     const CAL_REORDER_GUARD_MS = 12000;
-    function _calRecordReorderOptimistic(items) {
-        const at = Date.now();
-        (items || []).forEach(({ id, order_index }) => _calReorderOptimistic.set(id, { order_index: Number(order_index), at }));
+    function _calRecordReorderOptimistic(items, slug) {
+        return items.map(({ id, order_index }) => {
+            const pin = { id, slug, order_index: Number(order_index), pending: true };
+            _calReorderOptimistic.set(id, pin);
+            return pin;
+        });
     }
-    /* Undo for the last drag-reorder: restore the order captured just before
-       the drag and persist it through the same serialized reorder funnel.
-       Skipped if the user has switched client tabs — the snapshot belongs to
-       the other tab. */
-    function _calUndoReorder(prevOrder, slug) {
+    function _calFinishReorder(moves, saved) {
+        const at = Date.now();
+        for (const move of moves) {
+            for (const pin of move.pins) {
+                if (_calReorderOptimistic.get(pin.id) !== pin) continue;
+                if (saved) { pin.pending = false; pin.at = at; }
+                else _calReorderOptimistic.delete(pin.id);
+            }
+        }
+    }
+    // Keep the first known position for a rollback and the last intended
+    // position for each moved card. A later drag may cover a different pair.
+    function _calCombineMoves(moves) {
+        const before = new Map(), after = new Map();
+        for (const move of moves) {
+            for (const row of move.items) {
+                if (!before.has(row.id) && move.before.has(row.id)) before.set(row.id, move.before.get(row.id));
+                after.set(row.id, row.order_index);
+            }
+        }
+        return { before, after };
+    }
+    function _calUndoReorder(move, slug) {
         if (calClientSlug(calState.client) !== slug) return;
-        const snapshot = new Map(calState.posts.map(p => [p.id, Number(p.order_index || 0)]));
-        calState.posts.forEach(p => { if (prevOrder.has(p.id)) p.order_index = prevOrder.get(p.id); });
-        try { _calCacheWrite(slug, calState.posts); } catch (e) {}
-        try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-        const items = [...prevOrder].map(([id, order_index]) => ({ id, order_index }));
-        _calRecordReorderOptimistic(items);
-        persistCalReorder(items, snapshot, slug);
+        const current = new Map(calState.posts.map(p => [p.id, Number(p.order_index || 0)]));
+        if (_calReorderQueues.has(slug) || move.items.some(row => current.get(row.id) !== row.order_index)) {
+            showToast('The order has changed. Check the cards before moving them again.');
+            return;
+        }
+        const items = [];
+        for (const post of calState.posts) {
+            if (!move.before.has(post.id)) continue;
+            post.order_index = move.before.get(post.id);
+            items.push({ id: post.id, order_index: post.order_index });
+        }
+        if (!items.length) return;
+        try { _calCacheWrite(slug, calState.posts); } catch {}
+        _calRenderBody({ preserveScroll: true, orderChanged: true });
+        persistCalReorder(items, current, slug);
+    }
+    function _calRevertMoves(moves, pending, slug) {
+        // A later move sharing a rejected slot depends on that move. Undo
+        // both, including any further dependants. Independent pairs can save.
+        const rejected = new Set(moves.flatMap(move => move.items.map(row => row.id)));
+        for (let i = 0; i < pending.length;) {
+            const next = pending[i];
+            if (!next.items.some(row => rejected.has(row.id))) { i++; continue; }
+            next.items.forEach(row => rejected.add(row.id));
+            moves.push(next);
+            pending.splice(i, 1);
+        }
+        const { before, after } = _calCombineMoves(moves);
+        _calFinishReorder(moves, false);
+        if (!before.size) return;
+        const restore = posts => {
+            for (const p of posts) {
+                if (before.has(p.id) && Number(p.order_index || 0) === after.get(p.id)) p.order_index = before.get(p.id);
+            }
+        };
+        if (calClientSlug(calState.client) === slug) {
+            restore(calState.posts);
+            try { _calCacheWrite(slug, calState.posts); } catch {}
+            _calRenderBody({ preserveScroll: true, orderChanged: true });
+        } else {
+            // A switched-away board still has an optimistic copy. Preserve
+            // its settings, age and drafts, including any newer positions.
+            try {
+                const key = CAL_CACHE_KEY_PREFIX + slug;
+                const cache = JSON.parse(localStorage.getItem(key));
+                if (Array.isArray(cache?.posts)) {
+                    restore(cache.posts);
+                    localStorage.setItem(key, JSON.stringify(cache));
+                }
+            } catch {}
+        }
     }
     async function persistCalReorder(items, prevOrder, slug) {
-        // Pin the destination client at call time. Read live (post-await) it
-        // could resolve to a different client if the user switched tabs while a
-        // coalesced reorder was queued, writing order_index onto the wrong tab.
         if (slug == null) slug = calClientSlug(calState.client);
-        // Serialize reorders. Two quick drags would otherwise fire overlapping
-        // writes whose responses can land out of order, leaving order_index in
-        // the earlier drag's arrangement. Coalesce to the latest desired order:
-        // a drag made while a write is in flight is held and run after it.
-        if (_calReorderInFlight) { _calReorderPending = { items, prevOrder, slug }; return; }
-        _calReorderInFlight = true;
-        // Treat the reorder as a local write so its OWN realtime echo (and any
-        // poll inside the window) is recognised as ours and DEFERRED by
-        // _calV2OnRealtimeChange, instead of firing a reload that races this
-        // write and snaps the cards back. Refreshed again on success, since the
-        // echo actually lands a beat after the write resolves. (No header badge
-        // here any more — it shifted the toolbar; the toast below is the
-        // feedback, and the per-card optimistic move is the live confirmation.)
-        _calSetLastLocalWriteAt(Date.now());
+        const before = new Map();
+        for (const row of items) if (prevOrder?.has(row.id)) before.set(row.id, prevOrder.get(row.id));
+        const move = { items, before, pins: _calRecordReorderOptimistic(items, slug) };
+        const queue = _calReorderQueues.get(slug);
+        if (queue) { queue.push(move); return; }
+        const pending = [move];
+        _calReorderQueues.set(slug, pending);
+        let earlierFailure = false, unconfirmed = false;
         try {
-            // Edge Function only (n8n exit, PR 2). The same fresh, bounded
-            // flag read as every other Calendar write runs first: a flag that
-            // cannot be read holds the reorder, a client the flag does not
-            // list is refused with a message, and neither ever reroutes to the
-            // unauthenticated legacy n8n writer.
-            await _calAssertSavingOn(slug);
-            const url = CALENDAR_REORDER_EF_URL;
-            const resp = await fetch(url, {
-                method: 'POST', headers: _calUpsertHeaders('ui', url),
-                body: JSON.stringify({ client: slug, items })
-            });
-            const json = await resp.json().catch(() => null);
-            if (!resp.ok || !json || !json.ok || Number(json.updated || 0) < items.length) {
-                throw new Error((json && json.error) || ('calendar reorder EF HTTP ' + resp.status));
-            }
-            // Refresh the self-echo window — the realtime echo of this write
-            // lands a beat later and must not reload/flicker the strip.
-            _calSetLastLocalWriteAt(Date.now());
-            // Offer Undo only for the latest completed drag — a coalesced
-            // follow-up drag queued behind this write shows its own toast.
-            if (prevOrder && prevOrder.size && !_calReorderPending) {
-                showToast('New order saved', { actionLabel: 'Undo', onAction: () => _calUndoReorder(prevOrder, slug) });
-            }
-        } catch (e) {
-            console.warn('[Calendar] reorder failed', e);
-            _writeUiRecordSaveFailure('calendar', 'calendar_reorder', e, null, { client_slug: slug });
-            // Feedback via a toast, not the header badge that displaced the
-            // toolbar. Drop the optimistic guard for the ids this write tried to
-            // set — but only where a newer drag hasn't already superseded them —
-            // so the reverted (server) order is what the next reload adopts.
-            if (e && e.calWritePaused) showToast(e.message);
-            else showToast('Couldn’t save the new order — reverted. Try again.');
-            items.forEach(({ id, order_index }) => {
-                const ro = _calReorderOptimistic.get(id);
-                if (ro && ro.order_index === Number(order_index)) _calReorderOptimistic.delete(id);
-            });
-            // Roll back to the prior order_index values so the next render
-            // (and the cached copy after the next successful load) match
-            // what's actually on the sheet.
-            if (prevOrder && prevOrder.size) {
-                calState.posts.forEach(p => {
-                    if (prevOrder.has(p.id)) p.order_index = prevOrder.get(p.id);
-                });
-                // Only repaint/cache the rollback if we're still on the tab this
-                // reorder targeted — otherwise we'd write one client's order into
-                // another client's cache after a tab switch.
-                if (calClientSlug(calState.client) === slug) {
-                    try { _calCacheWrite(slug, calState.posts); } catch {}
-                    try { _calRenderBody({ preserveScroll: true }); } catch {}
+            while (pending.length) {
+                const moves = pending.splice(0);
+                const latest = moves[moves.length - 1];
+                const { after } = _calCombineMoves(moves);
+                items = Array.from(after, ([id, order_index]) => ({ id, order_index }));
+                _calSetLastLocalWriteAt(Date.now());
+                let needsCheck = false;
+                try {
+                    // Each batch goes through the live permission check.
+                    await _calAssertSavingOn(slug);
+                    const url = CALENDAR_REORDER_EF_URL;
+                    // No second attempt. A lost response can mask a real write.
+                    needsCheck = true;
+                    const resp = await fetch(url, {
+                        method: 'POST', signal: _calSaveSignal(), headers: _calUpsertHeaders('ui', url),
+                        body: JSON.stringify({ client: slug, items })
+                    });
+                    const json = await resp.json().catch(() => null);
+                    if (!resp.ok || !json || !json.ok || Number(json.updated || 0) < items.length) {
+                        needsCheck = resp.ok || resp.status >= 500;
+                        throw new Error((json && json.error) || ('calendar reorder EF HTTP ' + resp.status));
+                    }
+                    _calFinishReorder(moves, true);
+                    _calSetLastLocalWriteAt(Date.now());
+                    if (!pending.length && latest.before.size && calClientSlug(calState.client) === slug) {
+                        showToast(unconfirmed ? 'Latest move saved. Check the earlier order.' :
+                            earlierFailure ? 'Latest move saved. An earlier move failed.' : 'New order saved',
+                            { actionLabel: 'Undo', onAction: () => _calUndoReorder(latest, slug) });
+                    }
+                } catch (e) {
+                    earlierFailure = true;
+                    if (needsCheck) unconfirmed = true;
+                    console.warn('[Calendar] reorder failed', e);
+                    _writeUiRecordSaveFailure('calendar', 'calendar_reorder', e, null, { client_slug: slug });
+                    _calRevertMoves(moves, pending, slug);
+                    if (e && e.calWritePaused) showToast(e.message);
+                    else if (needsCheck) showToast('Couldn’t confirm the new order. Check the cards before trying again.');
+                    else if (calClientSlug(calState.client) === slug) showToast('Couldn’t save the new order. Check the cards and try again.');
+                    else showToast('Couldn’t save the order on the previous calendar.');
                 }
             }
         } finally {
-            _calReorderInFlight = false;
-            // Run the most recent drag that arrived while this write was in
-            // flight, strictly after it, so the final order on the sheet
-            // matches the last thing the user did.
-            if (_calReorderPending) {
-                const next = _calReorderPending;
-                _calReorderPending = null;
-                // Refresh the optimistic guard's timestamp as this coalesced
-                // drag finally goes out — a slow (cold-start) in-flight write
-                // could otherwise let its entry age past CAL_REORDER_GUARD_MS
-                // before it even runs, re-exposing it to a racing reload.
-                _calRecordReorderOptimistic(next.items);
-                persistCalReorder(next.items, next.prevOrder, next.slug);
+            _calReorderQueues.delete(slug);
+            // A timeout, partial update or server error may leave some moves
+            // applied. Read back once on the same open board. Never replay.
+            if (unconfirmed && calClientSlug(calState.client) === slug && document.getElementById('calView')) {
+                loadCalendarPosts({ background: true, skipCache: true, quiet: true });
             }
         }
     }
@@ -3748,7 +3901,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // knows what its own batch colours mean, so it's client-only.
         const colorTitle = (_isClientLink && color) ? ' title="Color tag. Shows which batch this card is in."' : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
+        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
@@ -4000,9 +4153,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month">‹</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month" aria-label="Previous month">‹</button>
                 <div class="cal-month-label">${_calEsc(monthLabel)}</div>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" title="Next month">›</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(1)" title="Next month" aria-label="Next month">›</button>
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4150,8 +4303,27 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </section>`;
     }
-    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calMonthToday() { calState.monthCursor = _calIsoFirstOfMonth(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    // The header is part of the replaced grid. Put focus back on the same
+    // control so a second Enter or Space works, without scrolling it into view.
+    function _calDrawPeriod(fromButton = true) {
+        const header = '#calBody .cal-month-header button';
+        const at = Array.from(document.querySelectorAll(header)).indexOf(document.activeElement);
+        // When a pinned arrow is used from the end of a long month,
+        // show the new dates from the beginning. Wheel navigation stays put.
+        if (fromButton && window.scrollY > 0) {
+            const row = document.querySelector('#calBody .cal-month-header');
+            if (row && getComputedStyle(row).position === 'sticky') window.scrollTo(0, 0);
+        }
+        _calRenderBody();
+        if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
+        if (_isClientLink) _calSaveClientFilters();
+    }
+    function calMonthShift(n, fromButton = true) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(fromButton); }
+    function calMonthToday() {
+        calState.monthCursor = _calIsoFirstOfMonth(new Date());
+        _calDrawPeriod();
+        if (window.innerWidth >= 768) _calMonthRevealToday(true);
+    }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
     function renderCalWeek() {
@@ -4186,9 +4358,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" title="Previous week">‹</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(-1)" title="Previous week" aria-label="Previous week">‹</button>
                 <div class="cal-month-label">${_calEsc(rangeLabel)}</div>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" title="Next week">›</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(1)" title="Next week" aria-label="Next week">›</button>
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4227,7 +4399,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                                 const wColorAttr = wColor ? ` data-color="${wColor}"` : '';
                                 const wColorTitle = (_isClientLink && wColor) ? ' title="Color tag. Shows which batch this card is in."' : '';
                                 const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
+                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
                             }).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
                         </div>
                     </div>`;
@@ -4236,9 +4408,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </div>`;
     }
-    function calWeekShift(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n * 7); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    function calWeekShift(n) { calWeekShiftDays(n * 7, true); }
+    function calWeekShiftDays(n, fromButton = false) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calDrawPeriod(fromButton); }
+    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calDrawPeriod(); }
 
     /* ── Review tab ──────────────────────────────────────────────────
        Approval queue. Each card splits into three component panels (video /
@@ -4576,7 +4748,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calCapGenBtnRefresh, _calCapJobsRestore,
-  _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
+  _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
   _calMarkKasperSeen, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,

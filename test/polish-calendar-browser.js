@@ -14,7 +14,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, STAFF, open, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, STAFF, open, openClient, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -32,6 +32,12 @@ function fixtureCards() {
   const cards = Array.from({ length: 12 }, (_, i) => base('pu' + i, i + 1));
   cards[0] = base('pu0', 1, { name: 'Links only', thumbnail_url: THUMB, asset_url: VIDEO });
   cards[1] = base('pu1', 2, { name: 'Everything filled', thumbnail_url: THUMB, asset_url: VIDEO, caption: 'A fixture caption.', cta: 'Follow for more.' });
+  for (const days of [0, 7]) {
+    const when = new Date();
+    when.setDate(when.getDate() + days);
+    const iso = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    cards.push(base('day' + days, 13 + days, { scheduled_date: iso }));
+  }
   return cards;
 }
 
@@ -44,6 +50,26 @@ const settled = (t, view) => t.page.waitForFunction(v => typeof calState === 'ob
 const toolbar = t => t.page.evaluate(() => ['calOrganizeBtn', 'calNotifyClientBtn', 'calCardStatusBtn'].map(id => document.getElementById(id))
   .filter(el => el && el.getClientRects().length).map(el => ({ id: el.id, x: Math.round(el.getBoundingClientRect().left) })).sort((a, b) => a.x - b.x));
 const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
+
+async function previewKeys(page, source, label) {
+  await source.locator('.cal-month-pill-name').click();
+  const box = page.locator('#calPreviewOverlay.open #calPreview');
+  await box.waitFor({ state: 'visible' });
+  expect(await box.evaluate(el => el.getAttribute('role') === 'dialog' && el.querySelector('.cal-preview-close') === document.activeElement),
+    label + ' preview takes focus');
+  await page.keyboard.press('Shift+Tab');
+  expect(await box.evaluate(el => el.querySelector('.cal-preview-foot button:last-child') === document.activeElement),
+    label + ' Shift+Tab wraps to the last action');
+  await page.keyboard.press('Tab');
+  expect(await box.evaluate(el => el.querySelector('.cal-preview-close') === document.activeElement),
+    label + ' Tab wraps to Close');
+  await page.keyboard.press('Tab');
+  expect(await box.evaluate(el => el.contains(document.activeElement) && document.activeElement !== el.querySelector('.cal-preview-close')),
+    label + ' Tab advances inside the dialog');
+  await page.keyboard.press('Escape');
+  expect(!await box.count() && await source.evaluate(el => el === document.activeElement),
+    label + ' Escape returns to the same post');
+}
 
 (async () => {
   const server = await serveStatic();
@@ -86,8 +112,112 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
     expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
 
+    const controlsReachable = () => t.page.evaluate(() => {
+      const here = selector => {
+        const el = document.querySelector(selector);
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      };
+      return here('#calView [data-cal-view="organizer"]') && here('#calBody .cal-today-btn') && here('#calBody .cal-nav-btn');
+    });
+    expect(await controlsReachable(), 'opening on today leaves the Sheet and date buttons in reach');
+    await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await controlsReachable(), 'the same controls stay in reach at the end of Month');
+    const periodKeys = async view => {
+      const label = t.page.locator('#calBody .cal-month-label');
+      const start = await label.innerText();
+      await t.page.getByRole('button', { name: 'Next ' + view, exact: true }).focus();
+      await t.page.keyboard.press('Enter');
+      const next = await label.innerText();
+      await t.page.keyboard.press('Enter');
+      const later = await label.innerText();
+      expect(next !== start && later !== next && later !== start, 'two Enter presses move forward twice in ' + view);
+      await t.page.getByRole('button', { name: 'Previous ' + view, exact: true }).focus();
+      await t.page.keyboard.press('Space');
+      const back = await label.innerText();
+      await t.page.keyboard.press('Space');
+      expect(back === next && await label.innerText() === start, 'two Space presses return to the starting ' + view);
+      await t.page.getByRole('button', { name: 'Next ' + view, exact: true }).click();
+      await t.page.locator('.cal-today-btn').click();
+      expect(await label.innerText() === start, 'Today returns to the current ' + view);
+    };
+    await periodKeys('month');
+    await t.page.waitForFunction(() => {
+      const box = document.querySelector('.cal-month-cell.today')?.getBoundingClientRect();
+      return box && box.top >= 0 && box.bottom <= window.innerHeight;
+    }, null, { timeout: 3000 });
+    expect(await t.page.evaluate(() => document.activeElement.matches('.cal-today-btn')),
+      'Today reveals the date even below a long strip and retains focus');
+
+    console.log('--- Week wheel, focus and a quick return to Sheet ---');
+    await t.page.locator('[data-cal-view="week"]').click();
+    await settled(t, 'week');
+    expect(await t.page.evaluate(() => window.scrollY === 0), 'switching from a scrolled Month starts Week at the top');
+    await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await controlsReachable(), 'the same controls stay in reach at the end of Week');
+    await periodKeys('week');
+    await t.page.locator('.cal-week-col.today .cal-week-card').focus();
+    await t.page.keyboard.press('Tab');
+    expect(await t.page.evaluate(() => {
+      const col = document.activeElement.closest('.cal-week-col');
+      if (!col) return true;
+      const box = col.getBoundingClientRect(), frame = col.closest('.cal-week-viewport').getBoundingClientRect();
+      return box.left < frame.right && box.right > frame.left;
+    }), 'Tab stays out of the hidden buffer beyond the end of the week');
+    const home = await t.page.evaluate(() => calState.weekCursor);
+    const zoom = await t.page.evaluate(() => ['ctrlKey', 'metaKey'].every(key =>
+      document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 520, [key]: true, bubbles: true, cancelable: true }))));
+    expect(zoom, 'the Week wheel leaves browser zoom alone');
+    const flick = await t.page.evaluate(() => {
+      const grid = document.querySelector('.cal-week-grid');
+      const step = (grid.parentElement.clientWidth + 8) / 7;
+      for (let i = 0; i < 4; i++) {
+        const target = i === 1 ? grid.parentElement : grid; // including the space between two moving columns
+        target.dispatchEvent(new WheelEvent('wheel', { deltaY: step * 2 / .7, bubbles: true, cancelable: true }));
+      }
+      return step;
+    });
+    await t.page.waitForFunction(({ home, step }) => {
+      const days = (Date.parse(calState.weekCursor) - Date.parse(home)) / 86400000;
+      const grid = document.querySelector('.cal-week-grid');
+      const shift = -new DOMMatrix(getComputedStyle(grid).transform).e;
+      return Math.abs((days - 7) * step + shift - 8 * step) < 1;
+    }, { home, step: flick }, { timeout: 5000 });
+    expect(await t.page.evaluate(day => calState.weekCursor !== day, home),
+      'the last part of a quick wheel gesture reaches the next set of days');
+    await t.page.locator('.cal-today-btn').click();
+    await t.page.evaluate(() => {
+      document.querySelector('.cal-week-grid').dispatchEvent(new WheelEvent('wheel', { deltaY: 550, bubbles: true, cancelable: true }));
+      document.querySelector('[data-cal-view="organizer"]').click();
+      document.querySelector('.cal-card .cal-fld-name').focus();
+    });
+    await sleep(850);
+    expect(await t.page.evaluate(day => calState.weekCursor === day && document.activeElement.matches('.cal-card .cal-fld-name'), home),
+      'leaving Week during a scroll keeps the new Sheet field focused and stops the old wheel');
+    await t.page.locator('[data-cal-view="month"]').click();
+    await settled(t, 'month');
+
     console.log('--- the preview ---');
     await t.page.evaluate(() => window.scrollTo(0, 0));
+    await previewKeys(t.page, t.page.locator('.cal-unscheduled-list .cal-month-pill').first(), 'staff');
+    const wideTitle = await t.page.evaluate(() => {
+      const post = calState.posts.find(p => p.id === 'pu1');
+      const name = post.name, caption = post.caption;
+      post.name = 'W'.repeat(180);
+      post.caption = 'A long caption. '.repeat(300);
+      openCalPreview(post.id);
+      const box = document.querySelector('#calPreview');
+      const content = box.querySelector('.cal-preview-content');
+      const close = box.querySelector('.cal-preview-close');
+      const within = content.scrollWidth <= content.clientWidth && close.getBoundingClientRect().right <= box.getBoundingClientRect().right;
+      const footer = box.querySelector('.cal-preview-foot').getBoundingClientRect().top;
+      content.scrollTop = 500;
+      const kept = content.scrollTop > 0 && box.querySelector('.cal-preview-foot').getBoundingClientRect().top === footer;
+      closeCalPreview();
+      Object.assign(post, { name, caption });
+      return { within, kept };
+    });
+    expect(wideTitle.within && wideTitle.kept, 'a long word wraps, the content scrolls and the actions stay put');
     const preview = async id => {
       await t.page.evaluate(card => openCalPreview(card), id);
       await t.page.waitForSelector('#calPreviewOverlay.open');
@@ -142,6 +272,14 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
     expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
+
+    const client = await openClient(browser, origin, { flags: 'on', polish: true, unscheduled: 'approved', width: 1280, height: 800 });
+    await client.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length);
+    await client.page.evaluate(() => onCalViewChange('month'));
+    await previewKeys(client.page, client.page.locator('.cal-notyet-list .cal-month-pill').first(), 'client');
+    expect(!client.state.upserts.length && !client.state.gateway.length && !client.errors.length,
+      'the private preview works without writes or errors');
+    await client.ctx.close();
   } finally {
     await browser.close();
     server.close();

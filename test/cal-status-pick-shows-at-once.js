@@ -9,10 +9,12 @@ require('./helpers/single-file-index.js');
 const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const { extractFunction } = require('./helpers/extract-function.js');
 
-// 1) The pick paints in place before the full repaint, and the repaint + save run after the browser has painted.
+// 1) The pick paints in place first, then identifies the edited post for the repaint before saving.
 const pick = extractFunction(INDEX, '_calStatusPick');
-assert.ok(/_calPaintStatusNow\(pid\);\s*requestAnimationFrame\(\(\) => setTimeout\(\(\) => \{\s*_calRenderBody\(\{ preserveScroll: true \}\);\s*_calFlushCardSave\(pid\);/.test(pick),
-  'the pick paints in place, then repaints and saves after the next paint');
+for (const source of [pick, extractFunction(INDEX, '_calSetAllStatus')]) {
+  assert.ok(/_calPaintStatusNow\(pid\);\s*requestAnimationFrame\(\(\) => setTimeout\(\(\) => \{\s*_calRenderBody\(\{ preserveScroll: true, statusPost: post \}\);\s*_calFlushCardSave\(pid\);/.test(source),
+    'the pick paints in place, then repaints the edited post and saves after the next paint');
+}
 assert.ok(pick.indexOf('_calPaintStatusNow') < pick.indexOf('_calRenderBody'), 'paint comes before the repaint');
 
 // 2) The in-place paint changes only labels and the colour class, from the card as it is.

@@ -1,4 +1,4 @@
-import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { svLayerClose, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
@@ -46,7 +46,7 @@ import {
 } from './160-calendar-organize-ui.js';
 import { _calRestoreParkedEdits, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
-import { _calMergePostComments, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
+import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryDataRun, _syncviewClientEntryRunCurrent } from './260-production-refresh-boot.js';
 import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     function _calHydrateLinearMeta() {
@@ -1499,6 +1499,13 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         _calV2RtLastReloadAt = 0;
         _calV2RtRecent = [];
         _calV2DropChannel();
+        // Back, Forward and client changes can leave without any outside click.
+        if (typeof svLayerClose === 'function') {
+            svLayerClose('arx-list', 'navigation');
+            if (document.getElementById('confirmOverlay')?.dataset?.confirmOwner === 'cal-archive') {
+                svLayerClose('confirm', 'navigation');
+            }
+        }
     }
     /* Console helper for the Phase 2 test week: window.calV2Status(). */
     window.calV2Status = function () {
@@ -1890,12 +1897,11 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 // Pin a just-applied / in-flight drag's order_index over a
                 // reload that raced the reorder write — the fetched row can
                 // still carry the PRE-drag order until the write is readable in
-                // Supabase, and a reorder bumps no updated_at so LWW above can't
-                // protect it. See _calReorderOptimistic. Expired entries are
-                // dropped so a genuinely newer reorder (anyone) still wins.
+                // Supabase. New content can arrive while a move waits. Only
+                // pin its position. The grace period begins with the reply.
                 const _ro = _calReorderOptimistic.get(fp.id);
-                if (_ro) {
-                    if ((nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
+                if (_ro && _ro.slug === slug) {
+                    if (_ro.pending || (nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
                     else _calReorderOptimistic.delete(fp.id);
                 }
                 return winner;
@@ -2023,7 +2029,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // Review surface doesn't badge the SMM" bug). Refresh the
                         // Notes dots from the already-merged calState so the badge
                         // can't miss it — a cheap footer swap, never a focused field.
-                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                        if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
                     } else if (opts.background && _calIsCalBusy()) {
                         // Only a PASSIVE refresh (focus/visibility return, the
                         // sole caller that passes {background:true}) may defer
@@ -2054,7 +2060,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         // Refresh just the Notes dots now: a cheap footer-button
                         // swap that never touches a focused field. v2 only (the
                         // realtime path); v1 has no live push to surface.
-                        if (_calV2Ready()) { try { calState.posts.forEach(p => _calRefreshCommentsBtn(p.id)); } catch {} }
+                        if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
                     } else {
                         _calRenderBody({ preserveScroll: true });
                     }
@@ -2349,10 +2355,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         const isPreset = cur === 'all' || cur === prev || cur === today || cur === next;
         const mkItem = (val, label, tag) => `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalMonthFilterChange('${val}')"><span>${_calEsc(label)}</span>${tag || ''}</button>`;
         const customLabel = !isPreset ? `Custom · ${_calMonthLabel(cur)}` : 'Custom…';
-        const customVal = !isPreset ? cur : '';
-        const customItem = `<div class="dropdown-item cal-month-filter-custom${!isPreset ? ' active' : ''}">
-            <span>${_calEsc(customLabel)}</span>
-            <input type="month" class="cal-month-filter-custom-input" value="${_calEscAttr(customVal)}" onchange="onCalMonthFilterChange(this.value)" onclick="event.stopPropagation()" aria-label="Pick a month">
+        const customVal = cur === 'all' ? '' : cur + '-01';
+        const customItem = `<div data-sv-date-picker>
+            <button type="button" id="calOrgCustom" class="dropdown-item cal-month-filter-custom${!isPreset ? ' active' : ''}" role="menuitem" data-sv-date-trigger aria-haspopup="dialog" aria-expanded="false">${_calEsc(customLabel)}</button>
+            <input type="date" hidden data-sv-month value="${_calEscAttr(customVal)}" onchange="onCalMonthFilterChange(this.value.slice(0, 7) || 'all')">
         </div>`;
         return [
             mkItem('all', 'All months'),
@@ -2441,12 +2447,14 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             if (t && t.nodeType === 1 && !t.isConnected) return;   // node this click just re-rendered
             const wrap = document.getElementById('calOrganizeWrap');
             if (wrap && wrap.contains(t)) return;
+            if (t.closest?.('#svDatePickerPopup') && menu.querySelector('#calOrgCustom[aria-expanded="true"]')) return;
             _calSetOrganizeOpen(false);
         }, true);
         document.addEventListener('keydown', (ev) => {
             if (ev.key !== 'Escape') return;
             const menu = document.getElementById('calOrganizeMenu');
             if (!menu || !menu.classList.contains('open')) return;
+            if (menu.querySelector('#calOrgCustom[aria-expanded="true"]')) return;
             _calSetOrganizeOpen(false, { focusTrigger: true });
         });
     }

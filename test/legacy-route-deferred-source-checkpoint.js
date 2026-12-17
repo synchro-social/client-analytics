@@ -250,6 +250,24 @@ function writerContext(surface) {
             'restaging the retry reuses the same row and the same id rather than minting a second one');
         ok(staged.length === 1,
             'and leaves exactly one row, so the reviewer sees one note and the history records one');
+
+        // The old task address belongs to the target, never to a delivery
+        // payload. Verify the actual stored record against its card.
+        loadFn(stageCtx, '_writeUiLegacySourceGateState');
+        stageCtx._calMigratePostShape = () => {};
+        const saved = { ...comment, body: 'Please revise', author: 'Client' };
+        stageCtx._writeUiLegacySourceRows = async () => [{ ...post, video_comments: [saved] }];
+        const verify = item => stageCtx._writeUiLegacySourceGateState(item, 1);
+        ok(await verify(staged[0]) === 'committed',
+            'the exact saved request on a card with an old task address is confirmed');
+        ok(await verify({ ...staged[0], payload: { issue: post.linear_issue_id } }) === 'conflict',
+            'a source record with a delivery payload is refused');
+        stageCtx._writeUiLegacySourceRows = async () => [{ ...post, video_comments: [{ ...saved, body: 'Different' }] }];
+        ok(await verify(staged[0]) === 'conflict', 'the words must still match');
+        stageCtx._writeUiLegacySourceRows = async () => [{ ...post, linear_issue_id: '', video_comments: [saved] }];
+        ok(await verify(staged[0]) === 'superseded', 'a later relink still wins over the old status');
+        stageCtx._writeUiLegacySourceRows = async () => [{ ...post, linear_issue_id: '' }];
+        ok(await verify(staged[0]) === 'target_changed', 'a different target cannot confirm a missing note');
     }
 
     if (failures) {

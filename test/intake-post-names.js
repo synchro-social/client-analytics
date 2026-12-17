@@ -268,7 +268,7 @@ function extract(name) {
   const setCount = extract('_calSetNativePostCount');
   const namesFor = extract('_calNativePostNamesFor');
   const items = extract('_linearIntakeItems');
-  const submit = extract('_calSubmitNativePost');
+  const submit = extract('_calSubmitNativePost') + extract('_calCreateNativePost');
 
   ok(choice.includes('id="calNativePostNames"')
     && choice.includes('_calNativePostNamesHtml(state, postCount, mode)')

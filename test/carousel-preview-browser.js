@@ -134,6 +134,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       // The shared folder: first image + count chip. The private one keeps the folder glyph. A client sees no note.
       const shared = page.locator('.cal-month-pill', { hasText: 'Carousel shared' });
       ok(await shared.locator('.cal-month-pill-thumb img').count() === 1, label + ': shared folder shows its first image in Month');
+      if (width >= 1120) ok(await shared.locator('.cal-month-pill-thumb img').evaluate(img => getComputedStyle(img).objectFit === 'contain'), label + ': Month keeps the full cover inside its existing frame');
       ok((await shared.locator('.sv-car-mini').textContent()).trim() === String(FILE_IDS.length), label + ': count chip says how many images');
       ok(calls.images.includes(FILE_IDS[0]) && !calls.images.includes(FILE_IDS[1]), label + ': only the FIRST image by name is drawn');
       const priv = page.locator('.cal-month-pill', { hasText: 'Carousel private' });
@@ -152,6 +153,16 @@ async function openClientMonth(browser, origin, { width, height }) {
       const badge = (await page.locator('#calNotesStage .sv-car-pill').first().textContent()).trim();
       ok(/Carousel\s+·\s+3 images/.test(badge), label + ': badge reads "Carousel · 3 images" (got ' + badge + ')');
       ok((await page.locator('#calNotesStage a.is-open').getAttribute('href')) === SHARED_URL, label + ': "Open in Drive" opens the folder');
+      const first = page.locator('#calNotesStage .sv-car-frame button.cal-thumb-zoom');
+      ok(await first.evaluate(b => {
+        const frame = b.closest('.sv-car-frame');
+        return b.getBoundingClientRect().bottom < frame.querySelector('a.is-open').getBoundingClientRect().top &&
+          frame.querySelector('img').tabIndex < 0;
+      }), label + ': picture zoom and the folder have separate controls and no duplicate tab stop');
+      await first.press('Space');
+      ok(await page.locator('#svThumbZoom.open .sv-tz-x:focus').count() === 1, label + ': Space opens the first picture and focuses Close');
+      await page.keyboard.press('Escape');
+      ok(await first.evaluate(button => button === document.activeElement) && await page.locator('#calCommentsOverlay.open').count() === 1, label + ': Escape returns to the picture with Notes still open');
       ok(await page.locator('#calCommentsModal .sv-car-about').count() === 1, label + ': About this post is in the Notes column');
       ok((await page.locator('.sv-car-about-cap').textContent()).includes('calmer morning'), label + ': About this post shows the caption');
       ok(await page.locator('.sv-car-about textarea, .sv-car-about input').count() === 0, label + ': About this post is read only');
@@ -159,6 +170,8 @@ async function openClientMonth(browser, origin, { width, height }) {
       const clamped = await page.locator('.sv-car-about-cap').evaluate(e => e.scrollHeight > e.clientHeight + 1);
       ok(clamped, label + ': the caption is cut at three lines');
       await shot(page, `client-${label}-carousel-card`);
+      const stage = await page.locator('#calNotesStage .sv-car-frame img').elementHandle();
+      const composer = await page.locator('#calCommentComposer').elementHandle();
       await page.locator('.sv-car-more').click();
       ok(await page.locator('.sv-car-about-cap.is-open').count() === 1 && (await page.locator('.sv-car-more').textContent()).trim() === 'Show less', label + ': Show more opens the whole caption');
       await shot(page, `client-${label}-about-this-post`);
@@ -166,6 +179,21 @@ async function openClientMonth(browser, origin, { width, height }) {
       // order on phone: stage, About, feed
       const order = await page.evaluate(() => { const y = s => (document.querySelector(s) || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top; return [y('#calNotesStage'), y('.sv-car-about'), y('#calCommentsFeed')]; });
       ok(order[0] < order[1] && order[1] < order[2], label + ': stage, then About this post, then the notes');
+      ok(await stage.evaluate(img => img.isConnected) && await composer.evaluate(el => el.isConnected), label + ': expanding the caption keeps the picture and draft editor mounted');
+      await page.locator('.sv-car-more').press('Enter');
+      ok(await page.locator('.sv-car-more:focus[aria-expanded="false"]').count() === 1, label + ': Enter collapses the caption and keeps focus');
+      const updateCaption = caption => page.evaluate(value => {
+        calState.posts.find(p => p.id === 'p_car_shared').caption = value;
+        _calRefreshOpenNotesAfterLoad();
+      }, caption);
+      await updateCaption('First line\n' + 'W'.repeat(88) + '\nLast line');
+      ok(await page.locator('.sv-car-more').isVisible(), label + ': three short lines that wrap can be expanded');
+      await updateCaption('i'.repeat(151));
+      ok(!await page.locator('.sv-car-more').isVisible(), label + ': narrow text that fits has no needless button');
+      await page.locator('.sv-car-about-txt').evaluate(el => el.style.maxWidth = '94px');
+      await page.locator('.sv-car-more').waitFor({ state: 'visible', timeout: 3000 });
+      ok(await page.locator('.sv-car-more').isVisible(), label + ': a narrower column reveals Show more');
+      await updateCaption(CAPTION);
       await page.locator('.cal-comments-close').click();
       await page.waitForTimeout(300);
       // A reel still opens its own player stage, never the carousel one.
@@ -234,6 +262,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.waitForSelector('.cal-week-card', { timeout: 10000 });
       for (let i = 0; i < 6 && !await page.locator('.cal-week-card-thumb .sv-car-mini').count(); i++) { await page.locator('.cal-nav-btn').last().click().catch(() => {}); await page.waitForTimeout(200); }
       ok(await page.locator('.cal-week-card-thumb .sv-car-mini').count() >= 1, 'staff: Week shows the count chip');
+      ok(await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).locator('.cal-week-card-thumb img').first().evaluate(img => getComputedStyle(img).objectFit === 'contain'), 'staff: desktop Week keeps the full cover inside its existing frame');
       await shot(page, 'staff-week');
       await setView('organizer');
       await page.waitForSelector('.cal-card-thumb .sv-car-bdg', { timeout: 10000 });
@@ -246,6 +275,76 @@ async function openClientMonth(browser, origin, { width, height }) {
       ok(!/No (video|media) linked/.test(await warnOf('p_car_private')), 'staff: an unshared carousel card shows no "No video linked" warning either');
       ok(/No (video|media) linked/.test(await warnOf('p_plain_pic')), 'staff: a plain card with no video keeps its warning');
       await shot(page, 'staff-card-dialog');
+      // A folder can finish after typing starts, or after a newer lookup.
+      // Hold each answer separately so the order is completely controlled.
+      const held = [];
+      await page.route('**/functions/v1/thumbnail-folder-resolve*', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const { folder_url } = route.request().postDataJSON();
+        if (folder_url !== SHARED_URL) return route.fallback();
+        held.push(count => route.fulfill({ headers: CORS, json: { ok: true, state: 'ok', count, first_file_id: FILE_IDS[0] } }));
+      });
+      for (let i = 0; i < 2; i++) {
+        const read = page.waitForRequest(r => r.method() === 'POST' && /thumbnail-folder-resolve/.test(r.url()) && r.postDataJSON().folder_url === SHARED_URL);
+        await page.evaluate(() => { svCarouselForget(); _calRenderBody(); });
+        await read;
+      }
+      const box = page.locator('.cal-card[data-pid="p_plain_pic"] textarea.cal-fld-cap').first();
+      await box.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' New');
+      const current = await box.elementHandle();
+      const cover = page.locator('.cal-card[data-pid="p_car_shared"] .sv-car-long');
+      await held[1](7);
+      await page.waitForFunction(() => document.querySelector('.cal-card[data-pid="p_car_shared"] .sv-car-long')?.textContent.includes('7 images'));
+      ok(await current.evaluate(el => el.isConnected && el === document.activeElement && el.value.includes(' New')), 'staff: a folder answer leaves the typing field, focus and text in place');
+      ok(!/No (video|media) linked/.test(await warnOf('p_car_shared')), 'staff: the cover clears the missing media warning in place');
+      const sheetImage = page.locator('.cal-card[data-pid="p_car_shared"] button.cal-thumb-zoom');
+      ok(await sheetImage.evaluate(b => {
+        const r = b.getBoundingClientRect();
+        const link = b.parentElement.querySelector('a.is-open').getBoundingClientRect();
+        return b.getAttribute('aria-label') && (r.right <= link.left || r.bottom <= link.top);
+      }), 'staff: the Sheet zoom button has a name and its own space away from Drive');
+      await sheetImage.press('Enter');
+      const viewer = page.locator('#calLightbox.open');
+      ok(await viewer.locator('.sv-tz-x:focus').count() === 1 && (await viewer.locator('img').getAttribute('src')).includes('w2400'), 'staff: Enter opens a screen-size picture with focus inside');
+      await page.keyboard.press('Shift+Tab');
+      ok(await viewer.locator('a:focus').getAttribute('href') === SHARED_URL, 'staff: the matching folder is reachable inside the viewer');
+      await page.keyboard.press('Escape');
+      ok(await sheetImage.evaluate(el => el === document.activeElement), 'staff: closing returns to the thumbnail');
+      await held[0](2);
+      await page.waitForTimeout(180);
+      ok((await cover.textContent()).includes('7 images'), 'staff: a late older reply cannot replace the new cover count');
+      await page.unroute('**/functions/v1/thumbnail-folder-resolve*');
+      let attempts = 0;
+      await page.route('**/functions/v1/thumbnail-folder-resolve*', route => {
+        if (route.request().method() !== 'POST' || route.request().postDataJSON().folder_url !== SHARED_URL) return route.fallback();
+        attempts++;
+        if (attempts > 1) return route.fallback();
+        return route.fulfill({ headers: CORS, json: { ok: false } });
+      });
+      let broken = true;
+      await page.route('https://drive.google.com/thumbnail*', route => {
+        if (!broken || !route.request().url().includes('w1000')) return route.fallback();
+        return route.fulfill({ contentType: 'image/png', body: 'bad image' });
+      });
+      await page.evaluate(() => { svCarouselForget(); openCalComments('p_car_shared'); });
+      const retry = page.locator('#calNotesStage .sv-car-retry');
+      await retry.waitFor({ timeout: 4000 });
+      ok(!await page.locator('#calNotesStage [aria-busy="true"]').count() && await page.locator('#calNotesStage a').getAttribute('href') === SHARED_URL, 'staff: a failed read ends loading and offers the folder');
+      await page.locator('#calCommentComposer').fill('Keep these words');
+      await retry.press('Enter');
+      await page.locator('#calNotesStage[data-car="ok"] .sv-car-retry').waitFor({ timeout: 4000 });
+      ok(attempts === 2 && await page.locator('#calNotesStage a').getAttribute('href') === SHARED_URL, 'staff: an unreadable cover still offers the folder');
+      broken = false;
+      await retry.click();
+      await page.waitForFunction(() => document.querySelector('#calNotesStage .sv-car-frame img')?.naturalWidth > 0);
+      await page.locator('#calNotesStage .cal-thumb-zoom').press('Enter');
+      ok(await page.locator('#svThumbZoom.open .sv-tz-x:focus').count() === 1, 'staff: the recovered picture can still be opened with the keyboard');
+      await page.keyboard.press('Escape');
+      ok(await page.locator('#calNotesStage .cal-thumb-zoom:focus').count() === 1, 'staff: closing returns focus to the recovered picture');
+      ok(attempts === 2 && await page.locator('#calCommentComposer').inputValue() === 'Keep these words', 'staff: retrying the image keeps the draft and does not list the folder again');
+      await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
       await ctx.close();
     }

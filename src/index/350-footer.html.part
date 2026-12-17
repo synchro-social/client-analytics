@@ -79,7 +79,9 @@
     // silenced by the first one's reload.
     var AUTO_MIN_GAP_MS = 30 * 60 * 1000;
     var AUTO_KEY = 'svAutoReloadedAt';
-    var baseline = null;                   // the version token this tab is running
+    // Hosts can omit a header on some responses. Keep the loaded and dismissed
+    // values per source, so switching sources cannot look like a publish.
+    var versions = Object.create(null);
     /*
      * THE VERSION FLOOR (owner request 2026-08-27): the banner above is polite
      * by design, and "polite" is how one SMM ran a pre-fix tab for days —
@@ -129,7 +131,6 @@
     var newerSince = 0;                    // when this tab first saw a newer deploy (token or date)
     var barDismissed = false;              // "not now" holds for every later publish
     var FLOOR_TTL_MS = 10 * 60 * 1000;     // floor flag re-read at most this often
-    var firstBaseline = null;              // load-time token; dismiss never touches it
     var docBornMs = Date.parse(document.lastModified || '') || 0; // when THIS document was served
     var staleSince = 0;                    // when this tab first saw a newer deploy
     var floorAtMs = 0;                     // parsed app_version_floor.at, 0 = none
@@ -166,7 +167,10 @@
             }).catch(function(){});
         } catch (e) {}
     }
-    function tokenOf(resp){ return resp.headers.get('etag') || resp.headers.get('last-modified') || ''; }
+    function tokenOf(resp){
+        var tag = resp.headers.get('etag'), date = resp.headers.get('last-modified');
+        return tag || date ? { kind: tag ? 'etag' : 'date', t: tag || date, lmMs: Date.parse(date || '') || 0 } : null;
+    }
     /*
      * THE BUILD'S OWN NAME (OPEN_REPAIRS 813). Since 9 Dec 2026 the site is on
      * Cloudflare Pages, which sends neither an ETag nor a Last-Modified on the
@@ -192,8 +196,7 @@
                  * compares: a tab the browser restored from its cache after a
                  * publish is found stale at once (the case document.lastModified
                  * covers on a host that sends dates). */
-                if (baseline === null) { baseline = own; firstBaseline = own; }
-                return { t: name, lmMs: 0 };
+                return { kind: 'build', t: name, own: own, lmMs: 0 };
             });
     }
     function visibleEl(el){
@@ -332,14 +335,17 @@
         fetch('/', { method: 'HEAD', cache: 'no-store' })
             .then(function(resp){
                 if (!resp.ok) return null;
-                var t = tokenOf(resp);
-                if (t) return { t: t, lmMs: Date.parse(resp.headers.get('last-modified') || '') || 0 };
-                return publishedBuild();                          // host gave us nothing to compare: the build's name
+                return tokenOf(resp) || publishedBuild();
             })
             .then(function(seen){
                 if (!seen) return;
-                var t = seen.t;
-                if (baseline === null) { baseline = t; firstBaseline = t; return; } // first poll = the running version
+                var t = seen.t, version = versions[seen.kind];
+                if (!version) {
+                    var initial = seen.own || t;
+                    version = versions[seen.kind] = { loaded: initial, baseline: initial };
+                    if (!seen.own) return; // first header of this kind establishes its reference
+                }
+                var firstBaseline = version.loaded, baseline = version.baseline;
                 /* Staleness is judged against the LOADED DOCUMENT, not the
                  * first poll (Codex review, 2026-08-27): a tab restored from
                  * cache after a deploy runs OLD JavaScript while its first
@@ -367,7 +373,7 @@
                      * filter false-positive is the known one) would otherwise
                      * run stale forever with no warning at all. Keep the
                      * banner up while the wall waits. */
-                    if (!document.getElementById('svUpdateBar')) showBar(t);
+                    if (!document.getElementById('svUpdateBar')) showBar(t, version);
                     return;
                 }
                 /* A document-stale tab gets the banner even when the token
@@ -384,7 +390,7 @@
                 }
                 if (document.getElementById('svUpdateBar')) return;
                 if (!barDue(Date.now(), newerSince, barDismissed) || wouldLoseWork()) return;
-                showBar(t);
+                showBar(t, version);
             })
             .catch(function(){});            // offline / transient — just try again next tick
     }
@@ -462,7 +468,7 @@
         document.body.appendChild(wall);
         try { reload.focus(); } catch (e) {}
     }
-    function showBar(t){
+    function showBar(t, version){
         injectStyle();
         var bar = document.createElement('div');
         bar.id = 'svUpdateBar';
@@ -479,7 +485,7 @@
         // Dismiss = "not now": adopt the token AND hold the bar for every later
         // publish too (barDismissed). Only the wall, past ESCALATE_MS or the
         // owner's floor, can ask this tab again.
-        dismiss.addEventListener('click', function(){ baseline = t; barDismissed = true; bar.remove(); });
+        dismiss.addEventListener('click', function(){ version.baseline = t; barDismissed = true; bar.remove(); });
         bar.appendChild(msg); bar.appendChild(reload); bar.appendChild(dismiss);
         document.body.appendChild(bar);
     }

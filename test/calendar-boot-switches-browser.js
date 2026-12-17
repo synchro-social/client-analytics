@@ -48,7 +48,7 @@ async function open(browser, origin, o) {
   const state = { reads: [], t0: Date.now(), verifiedAt: 0, failed: false };
   await ctx.addInitScript(([identity, name]) => {
     try {
-      localStorage.setItem('syncview_staff_identity_v1', identity);
+      if (!localStorage.getItem('syncview_staff_identity_v1')) localStorage.setItem('syncview_staff_identity_v1', identity);
       localStorage.setItem('syncview_calendar_pins', JSON.stringify([name]));
       if (!localStorage.getItem('syncview_calendar_prefs')) localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: 'm', view: 'organizer', client: name }));
     } catch (e) {}
@@ -114,6 +114,61 @@ async function open(browser, origin, o) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
+    // A warm reload can keep the shape and status colors that were already
+    // on screen. No other tab, post contents, markup or early calendar reads.
+    for (const phone of [false, true]) {
+      const t = await open(browser, origin, { keyVerifyMs: 50, flagsMs: 5 });
+      // Match the clean URL rewrite on the host. The static server's fallback
+      // goes through a second navigation instead of a direct reload.
+      await t.page.route(origin + '/calendar/**', r => r.fulfill({ path: require.resolve('../index.html'), contentType: 'text/html' }));
+      if (phone) await t.page.setViewportSize({ width: 390, height: 844 });
+      await t.visit(false);
+      if (!phone) await t.page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 1600; });
+      const first = await t.page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#calStrip .cal-card')];
+        const n = cards.findIndex(c => c.getBoundingClientRect().right > 0);
+        const { x, y, width } = cards[n].getBoundingClientRect();
+        return { x, y, width, n: n + 1 };
+      });
+      let release, reads = 0;
+      const hold = new Promise(resolve => { release = resolve; });
+      await t.page.route('**/rest/v1/calendar_posts*', r => { reads++; return r.fallback(); });
+      await t.page.route('**/functions/v1/key-verify', async r => {
+        if (r.request().method() === 'POST') {
+          await hold;
+          if (phone) return r.fulfill({ headers: CORS, json: { ok: false }, status: 403 });
+        }
+        return r.fallback();
+      });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      const saved = await t.page.evaluate(() => {
+        const root = document.querySelector('[data-cal-remembered]');
+        const box = root?.querySelector('.cal-sk-card')?.getBoundingClientRect();
+        return {
+          grid: root?.dataset.calRemembered, title: root?.querySelector('.cal-sk-title')?.textContent,
+          x: box?.x, y: box?.y, width: box?.width, bars: root?.querySelectorAll('.cal-sk-status').length,
+          private: /Test card|test caption|https:/.test(root?.innerHTML || ''),
+          live: !!document.getElementById('calStrip') || !!root?.querySelector('button, input, textarea, a, img, video'),
+          consumed: !sessionStorage.getItem('sv_sheet_reload'),
+        };
+      });
+      expect(saved.grid === (phone ? 'grid' : 'sheet'), 'a reload keeps the previous layout in this tab');
+      expect(saved.title === 'Post ' + first.n && saved.bars, 'the visible positions and status colors are already present');
+      expect(saved.x === first.x && saved.y === first.y && saved.width === first.width, 'first visible card stays in place');
+      expect(!saved.private && !saved.live && saved.consumed && !reads, 'no private text, controls, shared state or reads before verification');
+      release();
+      await t.page.waitForSelector('[data-cal-remembered]', { state: 'detached' });
+      if (phone) {
+        await t.page.waitForTimeout(300);
+        expect(!reads && !(await t.page.locator('#calStrip').count()), 'denial clears the drawing and never opens the Sheet');
+      } else {
+        await t.page.waitForSelector('#calStrip .cal-card');
+        expect((await t.page.locator('#calStrip .cal-card').count()) === N, 'verification replaces the drawing with the real Sheet');
+      }
+      expect(!t.errors.length, 'no reload errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+
     // 1. The usual case: a switch read answers well before the staff check does.
     {
       const t = await open(browser, origin, { keyVerifyMs: 700, flagsMs: 60 });
@@ -143,6 +198,55 @@ async function open(browser, origin, o) {
       await t.ctx.close();
     }
 
+    // Hold the replies until the person is already in a caption. The play
+    // icons switch on first, and then the Trial buttons arrive. The old
+    // comparison replaced every card, including the focused caption.
+    {
+      const t = await open(browser, origin, { keyVerifyMs: 0, flagsMs: 0 });
+      let viewer, review;
+      const holdViewer = new Promise(resolve => { viewer = resolve; });
+      const holdReview = new Promise(resolve => { review = resolve; });
+      await t.page.route('**/rest/v1/syncview_runtime_flags*', async r => {
+        const key = new URL(r.request().url()).searchParams.get('key') || '';
+        if (key.includes(FV)) await holdViewer;
+        if (key.includes(RS)) await holdReview;
+        return r.fallback();
+      });
+      await t.page.goto(origin + '/index.html#calendar', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForSelector('#calStrip textarea.cal-fld-cap');
+      const before = await t.page.evaluate(() => {
+        window.__captions = [...document.querySelectorAll('#calStrip textarea.cal-fld-cap')];
+        const cap = window.__captions[0];
+        cap.focus();
+        cap.setSelectionRange(2, 6);
+        return window.__captions.length === window.__draws[0].cards && !document.querySelector('#calStrip .trl-menu-btn');
+      });
+      expect(before, 'the first picture has captions but no Trial buttons yet');
+      viewer();
+      await t.page.waitForSelector('#calStrip .cal-thumb-play:not([hidden])', { state: 'attached' });
+      // A real edit on one other card in the same draw must still get through.
+      await t.page.evaluate(() => { calState.posts.find(p => p.id === 'c3').name = 'Changed title'; });
+      review();
+      await t.page.waitForSelector('#calStrip .trl-menu-btn');
+      await t.page.evaluate(() => _calRenderBody({ preserveScroll: true }));
+      const after = await t.page.evaluate(() => ({
+        focus: document.activeElement === window.__captions[0],
+        range: [document.activeElement.selectionStart, document.activeElement.selectionEnd].join(),
+        replaced: window.__captions.filter(el => !el.isConnected).map(el => el.dataset.pid),
+        title: document.querySelector('#calStrip [data-pid="c3"] .cal-fld-name')?.value,
+        trial: document.querySelectorAll('#calStrip .trl-menu-btn').length,
+        play: document.querySelectorAll('#calStrip .cal-thumb-play:not([hidden])').length,
+      }));
+      expect(after.focus && after.range === '2,6', 'the same caption and selection survive the two late replies');
+      expect(after.replaced.join() === 'c3' && after.title === 'Changed title', 'a genuinely changed card still updates on the same draw');
+      expect(after.play === N && after.trial === N, 'exactly one play icon and Trial button per card');
+      await t.page.locator('#calStrip .trl-menu-btn').first().click();
+      expect(await t.page.locator('.trl-mm .trl-mm-sw').isVisible(), 'the button that arrived late opens the menu');
+      await t.page.keyboard.press('Escape');
+      expect(!t.errors.length, 'the delayed buttons raised no errors');
+      await t.ctx.close();
+    }
+
     // 3. The first try fails: the reader retries once by its own rule, exactly as it did when the first try was its own.
     {
       const t = await open(browser, origin, { keyVerifyMs: 500, flagsMs: 40, failFirst: true });
@@ -161,6 +265,40 @@ async function open(browser, origin, o) {
       expect(v.fv.length === 2, `a lost early request for the viewer's switch is asked once more by its reader (${v.fv.length} reads)`);
       expect(v.play === N, `and the cards end with the play icon (${v.play} of ${N})`);
       expect(t.errors.length === 0, 'lost early request: no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    // A delayed trial list can change one card without replacing the other
+    // video fields. Keyboard focus on a regular card must survive the reply.
+    {
+      const t = await open(browser, origin, { keyVerifyMs: 250, flagsMs: 10 });
+      let release, reads = 0;
+      const hold = new Promise(resolve => { release = resolve; });
+      await t.page.route('**/functions/v1/trial-reels', async route => {
+        const req = route.request();
+        if (req.method() !== 'POST' || req.postDataJSON().action !== 'list') return route.fallback();
+        reads++;
+        await hold;
+        await route.fulfill({ headers: CORS, json: { ok: true, cards: {
+          c3: { enabled: true, versions: [{ letter: 'A', status: 'approved', on_card: true }] },
+        } } });
+      });
+      await t.visit(false);
+      expect(reads === 1, 'the first trial list is waiting');
+      await t.page.evaluate(() => {
+        window.__originalLinks = [...document.querySelectorAll('#calStrip [data-fld-wrap="asset_url"]')];
+        window.__focused = document.querySelector('#calStrip .trl-menu-btn');
+        window.__focused.focus();
+      });
+      release();
+      await t.page.waitForSelector('#calStrip [data-pid="c3"] .trl-main', { timeout: 6000 });
+      const after = await t.page.evaluate(() => ({
+        held: window.__focused === document.activeElement,
+        count: window.__originalLinks.length,
+        replaced: window.__originalLinks.filter(el => !el.isConnected).map(el => el.dataset.pidWrap),
+      }));
+      expect(after.count === N && after.replaced.join() === 'c3', 'only the trial card receives a new video field');
+      expect(after.held, 'the focused button on another card stays in place');
+      expect(!t.errors.length, 'late trial reply raised no errors');
       await t.ctx.close();
     }
   } finally { await browser.close(); server.close(); }

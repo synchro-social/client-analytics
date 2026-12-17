@@ -1,7 +1,8 @@
+import { showToast } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffCan, _syncviewStaffIdentityValid } from './100-onboarding-staff-controls.js';
 import {
-  WRITE_UI_PRODUCTION_WRITE_URL, _calAssertSavingOn, _calUpsertFetch, _calUpsertHeaders,
+  WRITE_UI_PRODUCTION_WRITE_URL, _calAssertSavingOn, _calSaveSignal, _calUpsertFetch, _calUpsertHeaders,
   _syncviewEfHeaders, _writeUiNativeId, _writeUiRecordFailure, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -38,7 +39,11 @@ import {
         approved: 'Approved', scheduled: 'Scheduled', posted: 'Posted', canceled: 'Canceled',
         duplicate: 'Duplicate', triage: 'Triage'
     };
-    const arxState = { open: false, kind: '', slug: '', rows: [], events: {}, floorIdx: 0, cursor: null, hasMore: false, canWiden: false, loading: false, error: '', busy: false, seq: 0 };
+    const arxState = { open: false, kind: '', slug: '', rows: [], events: {}, floorIdx: 0, cursor: null, hasMore: false, canWiden: false, loading: false, error: '', busy: false, seq: 0, visit: null };
+    // An already confirmed save can outlive the list. Only block that row
+    // if the same board is reopened before the server answers.
+    const arxSaving = new Set();
+    function _arxSaveKey(kind, slug, id) { return JSON.stringify([kind, slug, id]); }
 
     function _arxLabel(status) {
         const s = String(status || '').trim().toLowerCase();
@@ -162,7 +167,7 @@ import {
     /* ── Reads (public-key REST, read only) ── */
     function _arxHeaders() { return { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }; }
     async function _arxRest(path) {
-        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/' + path, { headers: _arxHeaders(), cache: 'no-store' });
+        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/' + path, { headers: _arxHeaders(), cache: 'no-store', signal: _calSaveSignal() });
         if (!resp.ok) throw new Error('Supabase HTTP ' + resp.status);
         return resp.json();
     }
@@ -203,6 +208,7 @@ import {
             if (root) root.remove();
             root = document.createElement('div');
             root.id = 'arxDialog';
+            root.dataset.arxKind = arxState.kind;
             root.className = 'confirm-overlay active';
             root.setAttribute('data-backdrop-dismiss', '');
             const list = (opts.list || []).map(r => '<li><span class="arx-wi-name">' + _arxEsc(r.name) + '</span><span class="arx-wi-to is-' + _arxEsc(r.kind || 'stay') + '">' + _arxEsc(r.text) + '</span></li>').join('');
@@ -221,7 +227,7 @@ import {
             });
             document.addEventListener('keydown', onKey, true);
             document.body.appendChild(root);
-            svLayerOpen({ key: 'arx-dialog', region: () => root.querySelector('.arx-confirm'), isOpen: () => root.isConnected, holdRefresh: false, close: () => done(false) });
+            svLayerOpen({ key: 'arx-dialog', region: () => root.querySelector('.arx-confirm'), isOpen: () => root.isConnected, holdRefresh: false, tabBounds: 'button', close: () => done(false) });
             const yes = root.querySelector('[data-arx="yes"]');
             if (yes) yes.focus();
         });
@@ -235,9 +241,10 @@ import {
         if (!_arxCan()) return;
         arxState.open = true; arxState.kind = kind; arxState.slug = _arxSlug(kind); arxState.rows = []; arxState.events = {};
         arxState.floorIdx = 0; arxState.cursor = null; arxState.hasMore = false; arxState.canWiden = false; arxState.error = ''; arxState.busy = false;
-        arxState.seq += 1;
+        // A new visit owns its own reads, even if the last one never returns.
+        arxState.visit = { restored: new Set() };
+        arxState.loading = false;
         document.addEventListener('keydown', _arxKey);
-        _arxRenderModal();
         _arxLoadMore(true);
     }
     function _arxKey(e) {
@@ -245,6 +252,8 @@ import {
     }
     function _arxClose() {
         arxState.open = false;
+        arxState.visit = null;
+        arxState.loading = false;
         arxState.seq += 1;
         document.removeEventListener('keydown', _arxKey);
         svLayerRelease('arx-list', { focus: true });
@@ -265,7 +274,7 @@ import {
             if (seq !== arxState.seq) return;
             const ev = await _arxEventsFetch(kind, slug, page.rows.map(r => r.id));
             if (seq !== arxState.seq) return;
-            arxState.rows = arxState.rows.concat(page.rows);
+            arxState.rows = arxState.rows.concat(page.rows.filter(r => !arxState.visit.restored.has(r.id)));
             Object.assign(arxState.events, ev);
             arxState.floorIdx = page.floorIdx; arxState.cursor = page.cursor;
             arxState.hasMore = page.hasMore; arxState.canWiden = page.canWiden;
@@ -274,8 +283,10 @@ import {
             console.warn('[Archived] list read failed', e);
             arxState.error = 'read';
         } finally {
-            if (seq === arxState.seq) arxState.loading = false;
-            _arxRenderModal();
+            if (seq === arxState.seq) {
+                arxState.loading = false;
+                _arxRenderModal();
+            }
         }
     }
     function _arxPills(kind, r) {
@@ -285,7 +296,7 @@ import {
             return '<span class="arx-pill cal-status-' + _arxEsc(st.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) + '"><b>' + label + '</b> ' + _arxEsc(st) + '</span>';
         }).join('');
     }
-    function _arxRenderModal() {
+    function _arxRenderModal(returnTo) {
         const kind = arxState.kind; const k = ARX_KIND[kind];
         if (!k || !arxState.open) return;
         let o = document.getElementById('arxOverlay');
@@ -306,27 +317,33 @@ import {
             });
             document.body.appendChild(o);
         }
+        o.dataset.arxKind = kind;
         const days = ARX_WINDOW_DAYS[arxState.floorIdx];
         let body;
         if (arxState.error && !arxState.rows.length) {
             body = '<div class="arx-error"><div class="arx-error-t">Couldn\'t load archived ' + k.nouns + '.</div><div class="arx-error-s">Nothing was changed. Check your connection and try again.</div><button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>';
         } else if (!arxState.rows.length && !arxState.loading) {
-            body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. Use Show older to look further back, up to 90 days.</div></div>';
+            body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. ' + (arxState.canWiden ? 'Use Show older to look further back, up to 90 days.' : 'This list covers the last 90 days.') + '</div></div>';
         } else if (!arxState.rows.length) {
-            body = '<div class="arx-empty"><div class="arx-empty-s">Loading…</div></div>';
+            body = '<div class="arx-empty"><div class="arx-empty-s" role="status">Loading…</div></div>';
         } else {
             body = arxState.rows.map(r => {
                 const e = arxState.events[r.id];
+                const saving = arxSaving.has(_arxSaveKey(kind, arxState.slug, r.id));
+                const pending = saving || arxState.busy === r.id;
+                const action = saving ? 'Restoring…' : pending ? 'Checking…' : 'Restore';
                 const when = _arxWhen(e ? e.ts : r.updated_at);
                 const by = e ? _arxRoleWord(e.role) : 'unknown';
                 const date = kind === 'cal' && r.scheduled_date ? 'Scheduled ' + String(r.scheduled_date).slice(0, 10) : '';
                 return '<div class="arx-row"><div class="arx-row-main"><div class="arx-row-name">' + _arxEsc(_arxNameOf(r)) + '</div>'
                     + '<div class="arx-row-meta">' + _arxEsc([date, 'Archived ' + when + ' by ' + by].filter(Boolean).join(' · ')) + '</div>'
                     + '<div class="arx-pills">' + _arxPills(kind, r) + '</div></div>'
-                    + '<button class="cal-prompt-btn is-primary" type="button" data-arx-act="restore" data-id="' + _arxEsc(r.id) + '"' + (arxState.busy ? ' disabled' : '') + '>Restore</button></div>';
+                    + '<button class="cal-prompt-btn is-primary" type="button" data-arx-act="restore" data-id="' + _arxEsc(r.id) + '"'
+                    + ' aria-label="' + action + ' ' + _arxEsc(_arxNameOf(r)) + '"' + (pending ? ' aria-busy="true"' : '')
+                    + (arxState.busy || saving ? ' disabled' : '') + '>' + action + '</button></div>';
             }).join('') + (arxState.error ? '<div class="arx-error-s">Couldn\'t load more. <button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>' : '');
         }
-        const more = (arxState.hasMore || arxState.canWiden) ? '<button class="cal-prompt-btn" type="button" data-arx-act="more"' + (arxState.loading ? ' disabled' : '') + '>Show older</button>' : '';
+        const more = (arxState.hasMore || arxState.canWiden) ? '<button class="cal-prompt-btn" type="button" data-arx-act="more"' + (arxState.loading ? ' disabled aria-busy="true">Loading…' : '>Show older') + '</button>' : '';
         /* A redraw (a page loaded, a restore finished) keeps the focused
            button and the list position instead of dropping to the page. */
         const fa = document.activeElement;
@@ -340,11 +357,17 @@ import {
             + '<div class="cal-prompt-foot"><div class="cal-prompt-foot-left"><span class="cal-prompt-hint">Showing the last ' + days + ' days, newest first.</span></div><div class="cal-prompt-foot-right">' + more + '</div></div></div>';
         const newBody = o.querySelector('.cal-prompt-body');
         if (newBody && keepTop) newBody.scrollTop = keepTop;
-        if (fKey && fKey[0]) {
-            const again = [...o.querySelectorAll('[data-arx-act="' + fKey[0] + '"]')].find(b => (b.getAttribute('data-id') || null) === (fKey[1] || null));
-            if (again && !again.disabled) again.focus();
+        svLayerOverlay('arx-list', '#arxOverlay', '#arxOverlay .arx-modal', () => _arxClose(), { tabBounds: 'button' });
+        if (document.getElementById('arxDialog')) return;
+        let target;
+        if (returnTo >= 0) {
+            const buttons = o.querySelectorAll('[data-arx-act="restore"]');
+            target = buttons[Math.min(buttons.length - 1, returnTo)];
+        } else if (fKey && fKey[0]) {
+            target = [...o.querySelectorAll('[data-arx-act="' + fKey[0] + '"]')].find(b => (b.getAttribute('data-id') || null) === (fKey[1] || null));
         }
-        svLayerOverlay('arx-list', '#arxOverlay', '#arxOverlay .arx-modal', () => _arxClose());
+        if (!target || target.disabled) target = o.querySelector('[data-arx-act="close"]');
+        target.focus({ preventScroll: true });
     }
 
     /* ── Restore ── */
@@ -359,7 +382,7 @@ import {
         };
         const url = WRITE_UI_PRODUCTION_WRITE_URL;
         const resp = await fetch(url, {
-            method: 'POST', cache: 'no-store',
+            method: 'POST', cache: 'no-store', signal: _calSaveSignal(),
             headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json', 'Content-Type': 'application/json', 'X-Syncview-Source': k.surface }, url),
             body: JSON.stringify(body)
         });
@@ -372,19 +395,31 @@ import {
     function _arxFail(kind, error, extra) {
         try { _writeUiRecordFailure(ARX_KIND[kind].surface, 'status', error, Object.assign({ kind: 'restore' }, extra || {})); } catch (e) {}
     }
+    function _arxOnBoard(kind, slug) {
+        return arxState.open && arxState.kind === kind && arxState.slug === slug && _arxSlug(kind) === slug;
+    }
+    function _arxCurrent(visit) {
+        return visit === arxState.visit && _arxOnBoard(arxState.kind, arxState.slug);
+    }
     async function _arxRestore(kind, id) {
         if (arxState.busy || !_arxCan()) return;
         const k = ARX_KIND[kind];
         const slug = arxState.slug;
+        const visit = arxState.visit;
+        const key = _arxSaveKey(kind, slug, id);
         const row = arxState.rows.find(r => r.id === id);
-        if (!row) return;
-        arxState.busy = true; _arxRenderModal();
+        if (!row || !_arxOnBoard(kind, slug) || arxSaving.has(key)) return;
+        const index = arxState.rows.indexOf(row);
+        let confirmed = false;
+        arxState.busy = id; _arxRenderModal();
         try {
             /* 1. Fresh read: someone else may have restored it already. */
             let fresh;
             try { fresh = await _arxFreshRow(kind, slug, id); }
-            catch (e) { await _arxDialog({ title: 'Couldn\'t check this ' + k.noun, msg: 'Nothing was changed. Check your connection and try again.', yes: 'OK', cancel: false }); return; }
+            catch (e) { if (_arxCurrent(visit)) await _arxDialog({ title: 'Couldn\'t check this ' + k.noun, msg: 'Nothing was changed. Check your connection and try again.', yes: 'OK', cancel: false }); return; }
+            if (!_arxCurrent(visit)) return;
             if (!fresh || String(fresh.status || '').toLowerCase() !== 'archived') {
+                visit.restored.add(id);
                 arxState.rows = arxState.rows.filter(r => r.id !== id);
                 await _arxDialog({ title: 'Already restored', msg: '“' + _arxNameOf(row) + '” is no longer archived. Someone else restored it.', yes: 'OK', cancel: false });
                 return;
@@ -404,6 +439,7 @@ import {
                 if (!nativeId) continue;
                 let read;
                 try { read = await _arxItemRead(nativeId); } catch (e) { read = { current: null, events: [] }; }
+                if (!_arxCurrent(visit)) return;
                 const plan = _arxWorkItemPlan(read, archivedAt, k.surface);
                 items.push({ component, name: component === 'video' ? 'Video work item' : k.second + ' work item', read, plan });
             }
@@ -422,36 +458,62 @@ import {
                 note: past ? 'Its scheduled date, ' + String(fresh.scheduled_date).slice(0, 10) + ', has passed. It keeps that date.' : '',
                 yes: 'Restore'
             });
-            if (!ok) return;
+            if (!ok || !_arxCurrent(visit) || !_arxCan()) return;
+            confirmed = true;
+            arxSaving.add(key);
+            _arxRenderModal();
             /* 4. The card write: the same body archive sends, with a live status. */
+            let refused = false;
             try {
                 let resp;
                 if (kind === 'sxr') resp = await _sxrUpsertFetch(slug, { client: slug, sample: { id, status, updated_at: new Date().toISOString() }, comments_base_at: '' }, 'ui');
                 else resp = await _calUpsertFetch(slug, { client: slug, post: { id, status } });
-                const json = await resp.json().catch(() => ({}));
-                if (!resp.ok || !json || json.ok === false) throw new Error((json && json.error) || ('HTTP ' + resp.status));
+                const json = await resp.json().catch(() => null);
+                refused = json?.ok === false;
+                const saved = kind === 'sxr' ? json?.sample : json?.post;
+                // A broken reply or an echo of a still-archived row is no
+                // authority to move the work behind the card.
+                if (!resp.ok || json?.ok !== true || saved?.id !== id || !saved.status || String(saved.status).toLowerCase() === 'archived') {
+                    throw new Error(json?.error || 'The server did not confirm the restore.');
+                }
             } catch (e) {
                 console.warn('[Archived] restore write failed', e);
                 _arxFail(kind, e, { step: 'card' });
-                await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: (e && e.message ? e.message : 'The write did not go through.') + ' Nothing was changed.', yes: 'OK', cancel: false });
+                if (!_arxCurrent(visit)) { showToast('Could not confirm the restore. Check the archived ' + k.nouns + '.'); return; }
+                await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: refused || e?.calWritePaused
+                    ? (e.message || 'The write did not go through.') + ' Nothing was changed.'
+                    : 'The restore was not confirmed. Check ' + k.where + ' before trying again. Linked work items were left alone.',
+                    yes: 'OK', cancel: false });
                 return;
             }
             if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
             else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
-            arxState.rows = arxState.rows.filter(r => r.id !== id);
+            if (_arxOnBoard(kind, slug)) {
+                // An older page read might still include the card.
+                arxState.visit.restored.add(id);
+                arxState.rows = arxState.rows.filter(r => r.id !== id);
+            }
             /* 5. Position: only when a live card holds the old slot. */
+            let positionPending = false;
             if (slot.tie) {
                 try {
                     const items2 = [{ id, order_index: slot.order_index }];
-                    if (kind === 'sxr') await _sxrReorderFetch(slug, { client: slug, items: items2 }, 'ui');
+                    let resp;
+                    if (kind === 'sxr') resp = await _sxrReorderFetch(slug, { client: slug, items: items2 }, 'ui');
                     else {
                         /* n8n exit, PR 2: the same fresh, bounded flag read as every
                            Calendar write, then the function only. A paused or held
                            write throws into the catch below; nothing goes to n8n. */
                         await _calAssertSavingOn(slug);
-                        await fetch(CALENDAR_REORDER_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', CALENDAR_REORDER_EF_URL), body: JSON.stringify({ client: slug, items: items2 }) });
+                        resp = await fetch(CALENDAR_REORDER_EF_URL, { method: 'POST', signal: _calSaveSignal(), headers: _calUpsertHeaders('ui', CALENDAR_REORDER_EF_URL), body: JSON.stringify({ client: slug, items: items2 }) });
                     }
-                } catch (e) { console.warn('[Archived] restore position write failed', e); _arxFail(kind, e, { step: 'order' }); }
+                    const json = await resp.json().catch(() => null);
+                    if (!resp.ok || json?.ok !== true || json.updated !== 1) throw new Error('Position not confirmed.');
+                } catch (e) {
+                    positionPending = true;
+                    console.warn('[Archived] restore position write failed', e);
+                    _arxFail(kind, e, { step: 'order' });
+                }
             }
             /* 6. Work items, now that the card is live. A failed move never undoes the card. */
             const lines = [];
@@ -469,12 +531,25 @@ import {
                     }
                 }
             }
-            const partial = lines.some(l => /^not moved/.test(l.text));
-            await _arxDialog({ title: partial ? 'Restored, one work item left as it is' : 'Restored', msg: '“' + _arxNameOf(fresh) + '” is back in ' + k.where + '.', list: lines, yes: 'OK', cancel: false });
-            try { if (kind === 'sxr') loadSxrCards({ skipCache: true }); else loadCalendarPosts(); } catch (e) {}
+            const skipped = lines.filter(l => /^not moved/.test(l.text)).length;
+            const title = skipped > 1 ? 'Restored, two work items left as they are'
+                : skipped ? 'Restored, one work item left as it is' : positionPending ? 'Restored, check the position' : 'Restored';
+            if (_arxCurrent(visit)) await _arxDialog({ title, msg: '“' + _arxNameOf(fresh) + '” is back in ' + k.where + '.'
+                + (positionPending ? ' The move to the end could not be confirmed. Check its position.' : ''),
+                list: lines, yes: 'OK', cancel: false });
+            else if (positionPending || skipped) {
+                const check = [positionPending && 'the position', skipped && 'the linked work items'].filter(Boolean);
+                showToast('Restored. Check ' + check.join(' and ') + '.');
+            }
+            if (_arxSlug(kind) === slug) {
+                try { if (kind === 'sxr') loadSxrCards({ skipCache: true }); else if (document.getElementById('calView')) loadCalendarPosts(); } catch (e) {}
+            }
         } finally {
-            arxState.busy = false;
-            _arxRenderModal();
+            if (confirmed) arxSaving.delete(key);
+            if (_arxCurrent(visit)) {
+                arxState.busy = false;
+                _arxRenderModal(index);
+            } else if (confirmed && _arxOnBoard(kind, slug)) _arxRenderModal();
         }
     }
 

@@ -2,7 +2,7 @@ import { THUMBNAIL_FOLDER_RESOLVE_EF_URL } from './100-onboarding-staff-controls
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _calIsFolderLink, _calRenderBody, _calThumbFolderIconSvg } from './160-calendar-organize-ui.js';
+import { _calIsFolderLink, _calThumbFolderIconSvg, _calZoomHintHtml } from './160-calendar-organize-ui.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } from './170-calendar-links-status.js';
     /* CAROUSEL PREVIEW (session Carouselbuild, 2026-11-06, OPEN_REPAIRS 710; Sidney: "I need a real sample. I need to see
@@ -17,8 +17,9 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
        with the Drive API key only, so a folder that is not shared "Anyone with the link" reads as not_shared, picks the
        first IMAGE by name and answers its file id. The page draws Drive's public thumbnail address for that id.
        Answers are cached on the server and, here, for a few minutes. */
+    const SV_CAR_WAIT = 12000;
     const SV_CAR_DONE_TTL = { ok: 10 * 60000, empty: 60000, no_images: 5 * 60000, not_shared: 30000, error: 15000 };
-    const SV_CAR = new Map();          // Drive folder id -> { state, count, hasVideo, fileId, at } (state 'loading' while asked)
+    const SV_CAR = new Map();          // client and folder -> { state, count, hasVideo, fileId, at } (state 'loading' while asked)
     let _svCarRedrawTimer = 0;
     const SV_CAR_ABOUT_OPEN = new Set();   // card ids whose caption is shown in full ("Show more")
     const SV_CAR_SHARE_NOTE = 'Share as “Anyone with the link” to show a preview';
@@ -44,39 +45,62 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     function svCarouselImageUrl(fileId, width) {
         return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + (width || 640);
     }
-    function _svCarSchedule() {
-        clearTimeout(_svCarRedrawTimer);
-        _svCarRedrawTimer = setTimeout(() => {
-            try { if (document.getElementById('calView')) _calRenderBody({ preserveScroll: true }); } catch (e) {}
-            try { window.dispatchEvent(new Event('sv-carousel-preview')); } catch (e) {}
-        }, 60);
+    function _svCarKey(url, client) {
+        return (calClientSlug(client) || client) + ':' + svCarFolderId(url);
     }
-    function _svCarAsk(folderId, folderUrl, client) {
-        const cur = SV_CAR.get(folderId);
-        SV_CAR.set(folderId, { state: 'loading', count: 0, hasVideo: false, fileId: '', at: Date.now(), prev: cur && cur.state !== 'loading' ? cur : null });
-        const slug = (() => { try { return calClientSlug(client); } catch (e) { return ''; } })();
-        const settle = (rec) => { SV_CAR.set(folderId, Object.assign({ at: Date.now() }, rec)); _svCarSchedule(); };
+    function svCarouselChanged(post, keys) {
+        const url = svCarouselFolderOf(post);
+        return !!url && keys.has(_svCarKey(url, _svCarClientOf(post)));
+    }
+    const _svCarChanges = new Set();
+    function _svCarSchedule(key) {
+        _svCarChanges.add(key);
+        if (_svCarRedrawTimer) return;
+        _svCarRedrawTimer = setTimeout(() => {
+            _svCarRedrawTimer = 0;
+            const keys = new Set(_svCarChanges);
+            _svCarChanges.clear();
+            window.dispatchEvent(new CustomEvent('sv-carousel-preview', { detail: { keys } }));
+        }, 0);
+    }
+    function _svCarAsk(key, folderUrl, client) {
+        const cur = SV_CAR.get(key);
+        const read = { state: 'loading', count: 0, hasVideo: false, fileId: '', at: Date.now(), prev: cur || null };
+        SV_CAR.set(key, read);
+        const failed = { state: 'error', count: 0, hasVideo: false, fileId: '' };
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            controller.abort();
+            settle(failed);
+        }, SV_CAR_WAIT);
+        const settle = (rec) => {
+            clearTimeout(timer);
+            // A newer attempt for this folder owns the answer.
+            if (SV_CAR.get(key) !== read) return;
+            SV_CAR.set(key, Object.assign({ at: Date.now() }, rec));
+            _svCarSchedule(key);
+        };
         fetch(THUMBNAIL_FOLDER_RESOLVE_EF_URL, {
-            method: 'POST',
+            method: 'POST', signal: controller.signal,
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Source': 'ui' }, THUMBNAIL_FOLDER_RESOLVE_EF_URL),
-            body: JSON.stringify({ action: 'folder_preview', client: slug || client, folder_url: folderUrl })
+            body: JSON.stringify({ action: 'folder_preview', client: calClientSlug(client) || client, folder_url: folderUrl })
         }).then(resp => resp.ok ? resp.json() : null).then(json => {
-            if (!json || !json.ok || json.enabled === false) { settle({ state: 'error', count: 0, hasVideo: false, fileId: '' }); return; }
+            if (!json || !json.ok || json.enabled === false) { settle(failed); return; }
             const state = ['ok', 'empty', 'no_images', 'not_shared'].includes(json.state) ? json.state : 'error';
             const fileId = state === 'ok' && /^[A-Za-z0-9_-]{10,200}$/.test(String(json.first_file_id || '')) ? String(json.first_file_id) : '';
             settle({ state: fileId || state !== 'ok' ? state : 'error', count: Math.max(0, Number(json.count) || 0), hasVideo: !!json.has_video, fileId });
-        }).catch(() => settle({ state: 'error', count: 0, hasVideo: false, fileId: '' }));
+        }).catch(() => settle(failed));
     }
-    /* What this card's carousel looks like right now, or null when the card gets no carousel treatment (flag off for
-       its client, or no Drive folder on it). Asking starts the read; the page draws again when it lands. */
-    function svCarouselLook(p) {
+    // Only the matching client and folder share a read.
+    function svCarouselLook(p, retry) {
         const folderUrl = svCarouselFolderOf(p);
         if (!folderUrl) return null;
-        const id = svCarFolderId(folderUrl);
-        let rec = SV_CAR.get(id);
-        if (!rec || (rec.state !== 'loading' && Date.now() - rec.at > (SV_CAR_DONE_TTL[rec.state] || 60000))) {
-            _svCarAsk(id, folderUrl, _svCarClientOf(p));
-            rec = SV_CAR.get(id);
+        const client = _svCarClientOf(p);
+        const key = _svCarKey(folderUrl, client);
+        let rec = SV_CAR.get(key);
+        if (!rec || (rec.state !== 'loading' && (retry || Date.now() - rec.at > (SV_CAR_DONE_TTL[rec.state] || 60000)))) {
+            _svCarAsk(key, folderUrl, client);
+            rec = SV_CAR.get(key);
         }
         // While a second look is on its way, the last answer keeps showing (no flicker back to the folder card).
         const shown = rec.state === 'loading' && rec.prev ? rec.prev : rec;
@@ -120,9 +144,57 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         const c = info && info.carousel;
         return c && c.state === 'not_shared' && !_isClientLink ? SV_CAR_SHARE_NOTE : '';
     }
+    // Keep a way to open the folder even if either the list or the picture
+    // fails. A retry belongs to this frame, never to the next card.
+    function _svCarProblem(frame, url, retry) {
+        frame.className = 'sv-car-frame is-folder is-unavailable';
+        frame.innerHTML = `<span role="status">Preview unavailable</span>
+            <button type="button" class="sv-car-retry">Try again</button>
+            <a href="${_calEscAttr(url)}" target="_blank" rel="noopener noreferrer">Open in Drive ${SV_CAR_OPEN_ICO}</a>`;
+        const button = frame.querySelector('.sv-car-retry');
+        button.onclick = event => {
+            event.stopPropagation();
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            button.setAttribute('aria-disabled', 'true');
+            button.textContent = 'Trying…';
+            retry(button);
+        };
+    }
+    function _svCarImageFailed(img) {
+        const frame = img.closest('.sv-car-frame.has-stack');
+        const zoom = frame?.querySelector('.cal-thumb-zoom');
+        const badge = frame?.querySelector('.sv-car-bdg');
+        const url = badge?.querySelector('a.is-open')?.href;
+        if (!url || !frame.isConnected) return;
+        _svCarProblem(frame, url, button => {
+            const next = new Image();
+            const finish = ok => {
+                clearTimeout(timer);
+                next.onload = next.onerror = null;
+                if (!button.isConnected) return;
+                if (!ok) {
+                    button.removeAttribute('aria-disabled');
+                    button.textContent = 'Try again';
+                    return;
+                }
+                const focused = frame.contains(document.activeElement);
+                frame.className = 'sv-car-frame has-stack';
+                frame.replaceChildren(zoom, next, badge);
+                if (focused) badge.querySelector('a')?.focus({ preventScroll: true });
+            };
+            const timer = setTimeout(() => finish(false), SV_CAR_WAIT);
+            next.alt = img.alt;
+            next.onload = () => finish(true);
+            next.onerror = () => finish(false);
+            next.src = img.src;
+        });
+    }
+    document.addEventListener('error', event => {
+        if (event.target?.matches?.('.sv-car-frame.has-stack > img')) _svCarImageFailed(event.target);
+    }, true);
     // The first image with its badge row: the card view's stage, and the client's expanded thumbnail.
     function svCarouselBigHtml(look, width) {
-        return `<div class="sv-car-frame has-stack"><img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel" onerror="this.remove()">${svCarouselBadgeHtml(look)}</div>`;
+        return `<div class="sv-car-frame has-stack">${_calZoomHintHtml()}<img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel">${svCarouselBadgeHtml(look)}</div>`;
     }
 
     /* THE CARD VIEW'S STAGE for a post with no playable video (187's door opens the card view for it, and 190 asks here
@@ -137,7 +209,9 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         let inner;
         if (look.state === 'ok') {
             inner = svCarouselBigHtml(look, 1000);
-        } else if (look.state === 'loading' || look.state === 'error') {
+        } else if (look.state === 'error') {
+            inner = '<div class="sv-car-frame"></div>';
+        } else if (look.state === 'loading') {
             inner = `<div class="sv-car-frame is-loading" role="status" aria-busy="true"><span class="sv-car-skel"></span><span class="sv-car-bdg"><span class="sv-car-pill is-count">${SV_CAR_STACK_ICO}Carousel · loading…</span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Drive" aria-label="Open in Drive">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span></div>`;
         } else {
             const msg = look.state === 'not_shared' ? (_isClientLink ? '' : SV_CAR_SHARE_NOTE) : look.state === 'empty' ? 'This folder is empty' : 'No images in this folder';
@@ -147,6 +221,16 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         host.setAttribute('data-orient', 'portrait');
         host.setAttribute('data-car', look ? look.state : 'image');
         host.innerHTML = inner;
+        const frame = host.firstElementChild;
+        if (look.state === 'error') _svCarProblem(frame, look.folderUrl, () => svCarouselLook(post, true));
+        const image = frame.querySelector('img');
+        if (image && !image.complete) {
+            const timer = setTimeout(() => {
+                if (!image.complete) _svCarImageFailed(image);
+            }, SV_CAR_WAIT);
+            image.addEventListener('load', () => clearTimeout(timer), { once: true });
+            image.addEventListener('error', () => clearTimeout(timer), { once: true });
+        }
         return true;
     }
     function svCarouselStageUnmount(host) {
@@ -175,31 +259,64 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
             sub = 'First image of ' + look.count;
         } else if (look) { tile = `<span class="sv-car-about-ico">${_calThumbFolderIconSvg()}</span>`; sub = 'Image folder'; }
         else tile = '<span class="sv-car-about-ico is-empty"></span>';
+        if (look && look.state === 'ok') tile += `<span class="sv-car-about-ico">${_calThumbFolderIconSvg()}</span>`;
         const open = SV_CAR_ABOUT_OPEN.has(post.id);
-        const long = caption.length > 150 || caption.split('\n').length > 3;
-        const more = long ? `<button type="button" class="sv-car-more" onclick="svAboutToggle(${_calEscAttr(JSON.stringify(String(post.id)))})" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Show less' : 'Show more'}</button>` : '';
+        const more = caption && !capLock ? `<button type="button" class="sv-car-more" aria-controls="calNotesCaption" hidden onclick="svAboutToggle(${_calEscAttr(JSON.stringify(String(post.id)))})" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Show less' : 'Show more'}</button>` : '';
         return `<section class="sv-car-about" aria-label="About this post">
-            <div class="sv-car-about-head"><span>About this post</span></div>
+            <div class="sv-car-about-head"><span>About this post</span>${more}</div>
             <div class="sv-car-about-row">
                 <span class="sv-car-about-th">${tile}</span>
                 <span class="sv-car-about-txt">
                     <span class="sv-car-about-lab">${label}</span>${sub ? `<span class="sv-car-about-sub">${_calEsc(sub)}</span>` : ''}
                     <span class="sv-car-about-lab">Caption</span>
-                    <span class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>${more}
+                    <span id="calNotesCaption" class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>
                 </span>
             </div>
         </section>`;
     }
+    // Three lines depend on the font, line breaks and the available space.
+    // Only the open Notes panel needs to be measured, including after a resize.
+    let _svAboutSize = null;
+    function svAboutSync(modal) {
+        _svAboutSize?.disconnect();
+        _svAboutSize = null;
+        const more = modal?.querySelector('.sv-car-more');
+        if (!more) return;
+        const cap = modal.querySelector('#calNotesCaption');
+        const check = () => {
+            if (!cap.isConnected || !cap.clientWidth) return;
+            more.hidden = cap.scrollHeight <= Math.round(3 * parseFloat(getComputedStyle(cap).lineHeight)) + 1;
+            const row = cap.closest('.sv-car-about-row');
+            if (row.scrollHeight > row.clientHeight + 1) row.tabIndex = 0;
+            else row.removeAttribute('tabindex');
+        };
+        check();
+        if (typeof ResizeObserver !== 'function') return;
+        _svAboutSize = new ResizeObserver(check);
+        _svAboutSize.observe(cap);
+        _svAboutSize.observe(cap.closest('.sv-car-about-row'));
+    }
     function svAboutToggle(pid) {
-        if (SV_CAR_ABOUT_OPEN.has(pid)) SV_CAR_ABOUT_OPEN.delete(pid); else SV_CAR_ABOUT_OPEN.add(pid);
-        try { window.dispatchEvent(new Event('sv-carousel-preview')); } catch (e) {}
+        const cap = document.getElementById('calNotesCaption');
+        const more = cap?.closest('.sv-car-about')?.querySelector('.sv-car-more');
+        if (!more) return;
+        const open = cap.classList.toggle('is-open');
+        if (open) SV_CAR_ABOUT_OPEN.add(pid); else SV_CAR_ABOUT_OPEN.delete(pid);
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show less' : 'Show more';
+        cap.closest('.sv-car-about-row').scrollTop = 0;
     }
     window.svAboutToggle = svAboutToggle;
     // Test hook: forget every read answer (the page asks the server again).
-    window.svCarouselForget = () => { SV_CAR.clear(); };
+    window.svCarouselForget = () => {
+        clearTimeout(_svCarRedrawTimer);
+        _svCarRedrawTimer = 0;
+        _svCarChanges.clear();
+        SV_CAR.clear();
+    };
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         svAboutToggle
     });
-export { svAboutThisPostHtml, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };
+export { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };

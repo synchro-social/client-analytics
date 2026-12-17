@@ -1,7 +1,7 @@
-import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
+import { svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
-import { svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
+import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
@@ -15,7 +15,7 @@ import {
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
   _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
 import {
   _calApplyUrgentButtonState, _calPostLinearComment, _calShowKasperUrgent, _calUrgentButtonHtml,
@@ -52,7 +52,7 @@ import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-on
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialPreviewHtml, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesLetter, svTrialNotesPost, svTrialNotesSwitchHtml, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
-import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-badges.js';
+import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
     }
@@ -1621,19 +1621,21 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         let trialPreview = '';
         try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
         box.innerHTML = `
-            ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
-            <div class="cal-preview-body">
-                <div class="cal-preview-head">
-                    <div class="cal-preview-title">${_calEsc(p.name || 'Untitled')}</div>
-                    <button class="cal-preview-close" onclick="closeCalPreview()" title="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <div class="cal-preview-content">
+                ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
+                <div class="cal-preview-body">
+                    <div class="cal-preview-head">
+                        <div class="cal-preview-title" id="calPreviewTitle">${_calEsc(p.name || 'Untitled')}</div>
+                        <button class="cal-preview-close" onclick="closeCalPreview()" title="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                    </div>
+                    <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
+                    ${trialPreview}
+                    ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
+                    ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
+                    ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
+                    ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
+                    ${capLock ? '' : textRow('Call to action', p.cta)}
                 </div>
-                <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
-                ${trialPreview}
-                ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
-                ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
-                ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
-                ${capLock ? '' : textRow('Call to action', p.cta)}
             </div>
             <div class="cal-preview-foot">
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>
@@ -1643,13 +1645,20 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         `;
         ovl.classList.add('open');
         document.body.classList.add('cal-modal-open');
-        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview());
+        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
+            tabBounds: '.cal-preview-close, .cal-preview-foot button',
+        });
+        box.querySelector('.cal-preview-close')?.focus({ preventScroll: true });
     }
 
     function closeCalPreview() {
         svLayerRelease('cal-preview', { focus: true });
         const ovl = document.getElementById('calPreviewOverlay');
         if (ovl) ovl.classList.remove('open');
+        if (_isClientLink && calState.previewId) {
+            const card = document.querySelector('#calBody [data-preview-post="' + CSS.escape(calState.previewId) + '"]');
+            card?.focus({ preventScroll: true });
+        }
         calState.previewId = null;
         document.body.classList.remove('cal-modal-open');
     }
@@ -1780,6 +1789,43 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        its way, the restore looks in the thread first and drops the draft when
        the note is already there: restoring it would send it twice. */
     let _calRootDraftRestored = '';   // '' | 'restored' | 'sending'
+    // A staff change request does not use the plain-comment outbox. Keep
+    // its words separately until the review send answers, so typing the next
+    // note or switching cards cannot erase the only copy. Never auto-send.
+    let _calRestoredRequest = null;
+    function _calRequestPrefix() { return 'request/' + _calCurrentAuthorId() + '/'; }
+    function _calKeepRequest(pid, comp, text, message, id) {
+        const key = ['cal', calClientSlug(calState.client), pid, _calRequestPrefix() + id];
+        if (!_svDraftSave(...key, text, { comp, message, id })) return null;
+        return { key, draft: _svDraftRead(...key), comp };
+    }
+    function _calDropRequest(held) {
+        if (held?.draft && _svDraftRead(...held.key)?.at === held.draft.at) {
+            _svDraftClearIf(...held.key, held.draft.text);
+        }
+    }
+    function _calRequestArrived(post, held) {
+        const { message, id } = held.draft.meta;
+        return id && _calCommentsFor(post, held.comp).some(m => m && m.id === id && m.is_tweak
+            && _calMsgAudience(m) === 'internal' && _svDraftNorm(m.body) === _svDraftNorm(message));
+    }
+    function _calRecoverRequest(post) {
+        const scope = ['cal', calClientSlug(calState.client), post.id];
+        for (const field of _svDraftFields(...scope, _calRequestPrefix())) {
+            const key = [...scope, field];
+            const draft = _svDraftRead(...key);
+            if (!draft) continue;
+            const comp = draft.meta.comp;
+            if (!_calComposeCompsFor(post).includes(comp) || _calReviewSendingNote(post.id, comp)) continue;
+            const held = { key, draft, comp };
+            if (_calRequestArrived(post, held)) { _calDropRequest(held); continue; }
+            if (!_calRestoredRequest || draft.at > _calRestoredRequest.draft.at) _calRestoredRequest = held;
+        }
+        if (!_calRestoredRequest) return '';
+        _calRootDraftRestored = 'sending';
+        _calComposeComp = _calRestoredRequest.comp;
+        return _calRestoredRequest.draft.text;
+    }
     function _calNoteInThread(post, text) {
         const want = _svDraftNorm(text);
         if (!want || !post) return false;
@@ -1790,6 +1836,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     function _calNoteDraftGet(pid) {
         _calRootDraftRestored = '';
+        _calRestoredRequest = null;
         const post = calState.posts.find(p => p.id === pid);
         if (_isClientLink) {
             let t = '', sending = '';
@@ -1802,8 +1849,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             return t;
         }
         const d = _svDraftRead('cal', calClientSlug(calState.client), pid, 'note');
-        if (!d) return '';
+        if (!d) return post ? _calRecoverRequest(post) : '';
         if (d.meta && d.meta.sending && _calNoteInThread(post, d.text)) { _svDraftClear('cal', calClientSlug(calState.client), pid, 'note'); return ''; }
+        if (post && d.meta.comp) _calComposeComp = _calComposeCompOf(post, d.meta.comp);
         _calRootDraftRestored = d.meta && d.meta.sending ? 'sending' : 'restored';
         return d.text;
     }
@@ -1816,7 +1864,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             } catch (e) {}
             return;
         }
-        _svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, meta);
+        if (_svDraftSave('cal', calClientSlug(calState.client), pid, 'note', text, { ...meta, comp: _calComposeComp })
+            && _calRestoredRequest && _calRestoredRequest.key[2] === pid) {
+            _calDropRequest(_calRestoredRequest);
+            _calRestoredRequest = null;
+            _calRootDraftRestored = '';
+        }
     }
     /* The server acknowledged `body`: drop the draft only if it IS that text. */
     function _calNoteDraftClearIfSent(pid, body) {
@@ -1834,7 +1887,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     function _calNoteDraftDiscard() {
         const pid = _calOpenCommentsPid;
         if (!pid) return;
-        _calNoteDraftSet(pid, '');
+        if (_calRestoredRequest) _calDropRequest(_calRestoredRequest);
+        else _calNoteDraftClearIfSent(pid, _calRootDraft);
+        _calRestoredRequest = null;
         _calRootDraft = '';
         _calRootDraftRestored = '';
         _calRenderCommentsModal();
@@ -1870,8 +1925,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     /* The audience icon inside the staff composer: lock = Kasper / team (the
        default), eye = the client can see it. Client turns the box blue and
-       switches off "Request change", which is always team only. */
+       replaces the team-only change request with a regular Send. */
     function _calSetComposeAudience(val) {
+        if (val !== _calComposeAudience) _calCancelHeldEnter();
         _calComposeAudience = (val === 'client') ? 'client' : 'internal';
         _calPaintComposeAudience();
     }
@@ -1882,6 +1938,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const toClient = _calComposeAudience === 'client';
         const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
         if (!box) return;
+        _calForgetComposerLayout();
         box.classList.toggle('is-to-client', toClient);
         const btn = box.querySelector('.cal-cm-aud-icon');
         if (btn) {
@@ -1890,17 +1947,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             btn.title = toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.';
             btn.setAttribute('aria-label', btn.title);
         }
-        const send = box.querySelector('.cal-cm-send');
-        if (send) {
-            send.classList.toggle('is-tweak', !toClient);
-            if (!send.hasAttribute('data-send-pending')) send.title = (toClient ? 'Send' : 'Request change') + ' (Enter)';
-        }
-        const more = box.querySelector('.cal-cm-send-more');
-        if (more) {
-            more.classList.toggle('is-tweak', !toClient);
-            more.disabled = toClient;
-            more.title = toClient ? 'Change requests are team only' : 'More send options';
-        }
+        _calUpdateSendButtons(box);
         _calCloseSendMenu();
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
         if (hint) hint.textContent = _calComposeQuietLine();
@@ -1922,6 +1969,24 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const more = document.querySelector('#calCommentsModal .cal-cm-send-more');
         if (more) more.setAttribute('aria-expanded', 'false');
     }
+    function _calUpdateSendButtons(box) {
+        const more = box?.querySelector('.cal-cm-send-more');
+        if (!more) return;
+        const send = box.querySelector('.cal-cm-send');
+        const toClient = _calComposeAudience === 'client';
+        const loading = send.hasAttribute('data-send-pending');
+        const empty = !box.querySelector('textarea').value.trim();
+        const waiting = !toClient && !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
+        send.classList.toggle('is-tweak', !toClient);
+        more.classList.toggle('is-tweak', !toClient);
+        send.disabled = loading || empty || waiting;
+        if (!loading) send.title = waiting ? 'This part is still saving'
+            : (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        // A plain comment stays available during a team change request.
+        more.disabled = toClient || loading || empty;
+        more.title = toClient ? 'Change requests are team only' : 'More send options';
+        if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
+    }
     function _calToggleSendMenu(ev) {
         if (ev) ev.stopPropagation();
         const menu = document.querySelector('#calCommentsModal .cal-cm-send-menu');
@@ -1931,10 +1996,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         more.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
         if (!menu.hidden) {
             const item = menu.querySelector('button');
-            if (item) item.focus();
+            if (item) item.focus({ preventScroll: true });
             svLayerOpen({
                 key: 'cal-sendmenu',
-            holdRefresh: false,   // lives outside the redrawn card list
+                holdRefresh: false,   // lives outside the redrawn card list
                 region: () => document.querySelector('#calCommentsModal .cal-cm-send-menu'),
                 opener: () => document.querySelector('#calCommentsModal .cal-cm-send-more'),
                 isOpen: () => { const m = document.querySelector('#calCommentsModal .cal-cm-send-menu'); return !!m && !m.hidden; },
@@ -1955,7 +2020,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         }
         return _calSubmitComposer();
     }
-    /* "Request change" from the split Send button. Reuses the review panel's
+    /* "Request change" from the main team button. Reuses the review panel's
        request lane as is (status to Tweaks Needed, editor told, round number,
        conflict and retry handling), so Notes and the review panel can never
        disagree about what a change request does. Always team only. */
@@ -1972,27 +2037,46 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const key = pid + '|' + comp;
         if (_calReviewState.saving[key]) return;
         // A trial card's change request names the version on screen, as a plain note does ("Version C: ...").
-        _calReviewState.drafts[key] = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
+        const message = (comp === 'video' || svTrialNotesFilter(post)) ? svTrialNotesBody(post, body, comp) : body;
+        // Use the request's id to distinguish two notes with identical
+        // words. Only an unchanged retry is the same action.
+        const restored = _calRestoredRequest?.draft?.meta;
+        const retry = restored && restored.comp === comp && restored.message === message
+            ? restored.id : (_calReviewState.drafts[key] === message && _calReviewState.draftActionIds[key]);
+        const id = retry || _calMintCommentId();
+        const held = _calKeepRequest(pid, comp, body, message, id);
+        _calReviewState.draftActionIds[key] = id;
+        _calReviewState.drafts[key] = message;
         _calRootDraft = '';
         _calRootDraftRestored = '';
-        _calNoteDraftSet(pid, '');
+        if (held) {
+            if (restored && restored.id !== id) _calDropRequest(_calRestoredRequest);
+            if (!restored) _calNoteDraftClearIfSent(pid, body);
+        }
+        _calRestoredRequest = null;
         _calReviewRequestTweak(pid, comp);
-        if (_calOpenCommentsPid === pid) _calRenderCommentsModal();
+        if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ followLatest: true });
         // The lane reports on the review card; mirror its answer here.
         for (let i = 0; i < 600 && _calReviewState.saving[key]; i++) {
             await new Promise(resolve => setTimeout(resolve, 100));
         }
+        if (_calReviewState.saving[key]) return;
         const error = _calReviewState.errors[key];
         if (error) {
-            if (_calOpenCommentsPid === pid && !_calRootDraft) {
+            // A team request must never reappear in a box now addressed to
+            // the client, even if the new box happens to be empty.
+            if (_calOpenCommentsPid === pid && !_calRootDraft && _calComposeComp === comp && _calComposeAudience === 'internal') {
                 _calRootDraft = body;
-                _calNoteDraftSet(pid, _calRootDraft);
+                if (held) _calRestoredRequest = held;
+                else _calNoteDraftSet(pid, _calRootDraft);
             }
             showNotify('Change request not sent', error);
-        }
-        if (_calOpenCommentsPid === pid) _calRenderCommentsModal();
+        } else _calDropRequest(held);
+        if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
     }
     function _calSetComposeIsTweak(val) {
+        if (!!val !== _calComposeIsTweak) _calCancelHeldEnter();
+        _calForgetComposerLayout();
         _calComposeIsTweak = !!val;
         const seg = document.querySelector('[data-cm-toggle="tweak"]');
         if (seg) seg.querySelectorAll('.cal-cm-aud-btn').forEach(b =>
@@ -2033,9 +2117,11 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        so the picker can never target a component the card doesn't have — and a
        note can't land on a thread that wouldn't render in the feed. */
     function _calSetComposeComp(val) {
+        _calForgetComposerLayout();
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
         const was = _calComposeComp;
         _calComposeComp = _calComposeCompOf(post, val);
+        if (_calComposeComp !== was) _calCancelHeldEnter();
         // Each part has its own thread: a Production-linked Video or Thumbnail is team only, an unlinked Caption can
         // go to the client. When the new part's thread differs, the box is drawn again so the eye button (and Send's
         // wait for a canonical read) match it at once (session Notesfix, 2026-10-27).
@@ -2049,6 +2135,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             b.classList.toggle('is-active', b.dataset.comp === _calComposeComp));
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
         if (hint) hint.textContent = _calComposeQuietLine();
+        _calUpdateSendButtons(document.querySelector('#calCommentsModal .cal-cm-composer'));
     }
     /* Resolved (done) change-requests are history — hidden from the live feed
        until the user opens the history toggle (top-right of the modal). */
@@ -2062,7 +2149,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        changes who you're writing to. */
     function _calComposePlaceholder(role) {
         if (role === 'client') return 'Message your Synchro Social team…';
-        return _calComposeAudience === 'client' ? 'Message to the client…' : 'Message to Kasper / the team…';
+        return _calComposeAudience === 'client' ? 'Message to the client…' : 'Request a change…';
     }
 
     function _calStringifyComments(arr) {
@@ -2185,7 +2272,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         return String(c.author || fallback || '');
     }
     window.addEventListener('sv-staff-names', () => {
-        try { if (_calOpenCommentsPid) _calRenderCommentsModal(); } catch (e) {}
+        try { if (_calOpenCommentsPid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
     });
     function _calMintCommentId() { return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
 
@@ -2309,7 +2396,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     // Redraw whatever shows this card's notes.
     function _noteOutboxRepaint(pid) {
-        try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal(); } catch (e) {}
+        try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
         try { _calReviewRepaintCard(pid); } catch (e) {}
         try { _calRefreshCommentsBtn(pid); } catch (e) {}
         try { window.dispatchEvent(new CustomEvent('sv-note-outbox', { detail: { pid } })); } catch (e) {}
@@ -2712,6 +2799,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         for (const list of _calAllCommentLists(post)) n += list.length;
         return n;
     }
+    let _calCommentDate;
     function _calFmtCommentTime(iso) {
         const t = Date.parse(iso || '');
         if (!isFinite(t)) return '';
@@ -2723,8 +2811,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (hrs < 24) return hrs + 'h ago';
         const days = Math.round(hrs / 24);
         if (days < 7) return days + 'd ago';
-        const d = new Date(t);
-        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        if (!_calCommentDate) _calCommentDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        return _calCommentDate.format(t);
     }
     function _calAvatarInitial(name, role) {
         const s = String(name || '').trim();
@@ -2757,12 +2845,24 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // space-between, which would otherwise fling the badge to the far right).
         return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" title="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
     }
+    function _calRefreshAllCommentsBtns() {
+        const buttons = document.querySelectorAll('.cal-foot-tweaks[data-comments-wrap]');
+        if (!buttons.length) return;
+        const posts = new Map(calState.posts.map(p => [String(p.id), p]));
+        buttons.forEach(wrap => {
+            const post = posts.get(wrap.dataset.commentsWrap);
+            if (post) _calPaintCommentsBtn(post, wrap);
+        });
+    }
     function _calRefreshCommentsBtn(pid) {
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-foot-tweaks[data-comments-wrap="${sel}"]`);
         if (!wrap) return;
         const post = calState.posts.find(p => p.id === pid);
-        if (!post) return;
+        if (post) _calPaintCommentsBtn(post, wrap);
+    }
+    function _calPaintCommentsBtn(post, wrap) {
+        const pid = post.id;
         _calV2Log('BADGE refresh →', pid, '| unread:', _calHasUnreadNotes(post), '| open:', _calOpenCommentCount(post));
         const tmp = document.createElement('div');
         tmp.innerHTML = _calCommentsBtnHtml(post, pid);
@@ -2774,6 +2874,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
 
     let _calNotesHeld = '';
+    let _calNotesDoor = null;
     function openCalComments(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
@@ -2805,32 +2906,37 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // A half-written note survives an accidental close (Esc, mis-click on
         // the backdrop): the draft is kept per card for the tab's lifetime
         // and cleared on send.
-        _calRootDraft = _calNoteDraftGet(pid);
         _calComposeAudience = 'internal';   // safe default each open
         _calComposeIsTweak = false;         // default to a plain comment
         // Part B: the picker starts on Video, or on the first part this post has (OPEN_REPAIRS 733).
         _calComposeComp = _calComposeCompOf(calState.posts.find(p => p.id === pid), 'video');
+        _calRootDraft = _calNoteDraftGet(pid);
         _calShowResolved = false;           // start on the live feed, not history
         if (typeof svuNotesOpening === 'function') svuNotesOpening(pid);            // 327 keeps what was new, for "Needs you" (staff, desktop)
         _notesMarkSeen(pid);                // opening = caught up; clears the unread dot
         _calNotesWarm(pid, true);           // the read the pointer already started, or a new one
         const ovl = _calEnsureCommentsOverlay();
         if (!ovl) return;
+        const active = document.activeElement;
+        _calNotesDoor = active?.dataset?.fvCard === pid || active?.dataset?.commentsBtn === pid || active?.dataset?.previewPost === pid ? active : null;
+        ovl.addEventListener('keydown', _calNotesNavigation);
         ovl.classList.add('open');
+        ovl.addEventListener('focusin', _calNotesViewport);
+        window.visualViewport?.addEventListener('resize', _calNotesViewport);
+        window.visualViewport?.addEventListener('scroll', _calNotesViewport);
+        _calNotesViewport();
         document.body.classList.add('cal-modal-open');
         svFrameNotesUse(svFrameCommentsInNotesOn());   // 187 keeps a card's Frame.io comments for 5 minutes (switch on only)
         _calNotesStageSync(post);
         _calCommentsLayerOpen(pid);
+        const shell = document.getElementById('calNotesShell');
+        if (shell) shell.scrollTop = 0;
         const _calNm = document.getElementById('calCommentsModal');
         if (_calNm) _calNm.removeAttribute('data-feed-pid');   // a fresh opening starts at the newest message
         _calRenderCommentsModal();
-        // Auto-scroll the feed to the latest message and focus the composer.
-        setTimeout(() => {
-            const feed = document.getElementById('calCommentsFeed');
-            if (feed) feed.scrollTop = feed.scrollHeight;
-            const ta = document.getElementById('calCommentComposer');
-            if (ta && !_calNotesPhoneWithVideo()) ta.focus();
-        }, 30);
+        // A phone with a video leaves the keyboard down. Keep focus in the
+        // dialog even then, and when there is no text box to focus.
+        if (!ovl.contains(document.activeElement)) _calNm?.querySelector('.cal-comments-close')?.focus({ preventScroll: true });
     }
     /* NOTES AS FAST AS POSSIBLE (Encore, 2026-10-16). Opening the dialog used to start the notes read: the card's
        link check, then the thread itself, one after the other (about 0.2 s and then about 1.8 s on the server). Now
@@ -2864,6 +2970,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     // A door is being pointed at: start the notes (and, for a card with a playable video, the video) now.
     function svCardNotesIntent(pid, delay) {
         clearTimeout(_calNotesIntentTimer);
+        if (svLayerReturningFocus()) return;
         const go = () => {
             _calNotesWarm(pid);
             const post = calState && Array.isArray(calState.posts) ? calState.posts.find(p => p.id === pid) : null;
@@ -2891,9 +2998,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
     }
     function _calCommentsOverlayHtml() {
         return `<div class="cal-comments-overlay" id="calCommentsOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalComments()">
-                <div class="cal-notes-shell" id="calNotesShell">
+                <div class="cal-notes-shell" id="calNotesShell" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle">
                     <div class="cal-notes-stage" id="calNotesStage" role="region" aria-label="Video" hidden></div>
-                    <div class="cal-comments-modal" id="calCommentsModal" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle"></div>
+                    <div class="cal-comments-modal" id="calCommentsModal"></div>
                 </div>
             </div>`;
     }
@@ -2961,13 +3068,35 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
     });
-    // The carousel preview (191): the switch came in, or a folder's first image was read, or "Show more" was pressed:
+    // The carousel preview (191): the switch came in, or a folder's first image was read:
     // the open card's stage and "About this post" follow, keeping whatever is being typed.
-    function _calCarouselRefresh() {
+    function _calCarouselRefresh(event) {
         const pid = _calOpenCommentsPid;
         if (!pid) return;
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        const keys = event?.detail?.keys;
+        if (keys) {
+            if (!svCarouselChanged(post, keys) || _calClientThumbLocked(post)) return;
+            const stage = document.getElementById('calNotesStage');
+            if (stage?.hasAttribute('data-car')) {
+                const focused = stage.contains(document.activeElement) ? svLayerLocate(document.activeElement) : null;
+                _calNotesStageSync(post);
+                if (focused) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
+            }
+            // A folder reply changes only the picture and its count. Leave
+            // the caption, video and notes editor in the reader's hands.
+            const about = document.querySelector('#calCommentsModal .sv-car-about');
+            if (about) {
+                const t = document.createElement('template');
+                t.innerHTML = svAboutThisPostHtml(post, _calDeriveThumbInfo(post));
+                about.querySelector('.sv-car-about-th')?.replaceWith(t.content.querySelector('.sv-car-about-th'));
+                about.querySelector('.sv-car-about-sub')?.remove();
+                const sub = t.content.querySelector('.sv-car-about-sub');
+                if (sub) about.querySelector('.sv-car-about-lab')?.after(sub);
+            }
+            return;
+        }
         _calNotesStageSync(post);
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
@@ -2984,6 +3113,49 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
     });
+    function _calNotesViewport(event) {
+        const viewport = window.visualViewport;
+        const overlay = document.getElementById('calCommentsOverlay');
+        if (!overlay || !viewport || innerWidth > 767 || viewport.scale > 1.05) return;
+        // On mobile the keyboard can shrink the visible area without
+        // changing the page height used by viewport units.
+        const height = Math.round(viewport.height) + 'px';
+        const top = Math.round(viewport.offsetTop) + 'px';
+        if (overlay.style.getPropertyValue('--notes-space') !== height) overlay.style.setProperty('--notes-space', height);
+        if (overlay.style.getPropertyValue('--notes-top') !== top) overlay.style.setProperty('--notes-top', top);
+        if (event?.type === 'scroll' || document.activeElement?.id !== 'calCommentComposer' || viewport.height > 720) return;
+        const shell = document.getElementById('calNotesShell');
+        if (shell?.hasAttribute('data-video')) shell.scrollTop = shell.scrollHeight;
+    }
+    function _calNotesNavigation(e) {
+        if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const control = e.target;
+        const more = control.closest('.cal-cm-send-more');
+        if (more && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            if (more.getAttribute('aria-expanded') !== 'true') _calToggleSendMenu(e);
+            return;
+        }
+        if (e.key !== 'Tab') return;
+        const root = document.fullscreenElement || e.currentTarget;
+        const inMenu = control.closest('.cal-cm-send-menu');
+        if (inMenu) {
+            _calCloseSendMenu();
+            if (e.shiftKey) {
+                e.preventDefault();
+                root.querySelector('.cal-cm-send-more')?.focus();
+                return;
+            }
+        }
+        // Leave ordinary movement to the browser. Check the ends only, so
+        // Tab need not measure every reply in a long conversation.
+        const controls = Array.from(root.querySelectorAll('button:enabled, a[href], input:enabled, textarea:enabled, [tabindex]'));
+        const visible = n => n.tabIndex >= 0 && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
+        if (!e.shiftKey) controls.reverse();
+        if (!inMenu && controls.find(visible) !== control) return;
+        e.preventDefault();
+        controls.reverse().find(visible)?.focus();
+    }
     /* The Notes panel is a layer: Escape and a click on the backdrop close it
        (closeCalComments keeps the typed note as a draft, as before), and focus
        goes back to the card's Notes button. While a reply or an edit is being
@@ -2991,13 +3163,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        and the next one closes the panel. Staff only. */
     function _calCommentsLayerOpen(pid) {
         if (_isClientLink) return;
+        const opener = _calNotesDoor;
         svLayerOpen({
             key: 'cal-notes',
             holdRefresh: false,   // lives outside the redrawn card list
             region: '#calNotesShell',
-            opener: () => document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
+            opener: () => opener?.isConnected ? opener
+                : document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
             isOpen: () => !!document.querySelector('#calCommentsOverlay.open'),
             escape: () => {
+                if (svFrameExitFullscreen()) return true;
                 if (!(_calReplyTarget || _calEditTarget)) return false;
                 if (_calEditTarget) _calBeginCommentEdit(null); else _calBeginReply(null);
                 return true;
@@ -3010,7 +3185,26 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
        nothing, and the "Your approval was not saved" box never closed on Escape at all (client gauntlet 2). Here the key
        closes whatever sits on top, the confirm or notice first, unless a field already used it. */
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !_isClientLink || !svRsClientReviewOn(calState.client)) return;   // the old client page (switch off) is left as it was
+        if (!_isClientLink || e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+        // The private page has no staff layers. Only the open preview owns
+        // these keys, and a message or confirmation above it still comes first.
+        if (calState.previewId && !document.querySelector('#confirmOverlay.active, #calCommentsOverlay.open')) {
+            const box = document.querySelector('#calPreviewOverlay.open #calPreview');
+            if (box) {
+                if (e.key === 'Escape') { e.preventDefault(); closeCalPreview(); return; }
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const first = box.querySelector('.cal-preview-close');
+                const last = box.querySelector('.cal-preview-foot button:last-child');
+                const active = document.activeElement;
+                if (!box.contains(active) || active === (e.shiftKey ? first : last)) {
+                    e.preventDefault();
+                    (e.shiftKey ? last : first)?.focus();
+                }
+                return;
+            }
+        }
+        if (e.key !== 'Escape' || !svRsClientReviewOn(calState.client)) return;
+        if (svFrameExitFullscreen()) { e.preventDefault(); return; }
         const t = e.target, tag = ((t && t.tagName) || '').toLowerCase();
         if (tag === 'textarea' || tag === 'input' || (t && t.isContentEditable)) return;
         const c = document.getElementById('confirmOverlay');
@@ -3062,13 +3256,18 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (again) again.focus({ preventScroll: true });
     }
     function closeCalComments() {
-        _calEnterWhenReady = '';
-        svLayerRelease('cal-notes');
+        _calCancelHeldEnter();
+        svAboutSync(null);
+        _calFeedSize?.disconnect();
+        _calFeedSize = null;
+        _calCloseSendMenu();
         const ovlOpen = document.getElementById('calCommentsOverlay');
-        if (!ovlOpen || !ovlOpen.classList.contains('open')) return;
+        if (!ovlOpen || !ovlOpen.classList.contains('open')) { svLayerRelease('cal-notes'); return; }
         _calCaptureModalDrafts();
         const ovl = document.getElementById('calCommentsOverlay');
         if (ovl) ovl.classList.remove('open');
+        window.visualViewport?.removeEventListener('resize', _calNotesViewport);
+        window.visualViewport?.removeEventListener('scroll', _calNotesViewport);
         document.body.classList.remove('cal-modal-open');
         _calNotesStageSync(null);
         const pid = _calOpenCommentsPid;
@@ -3078,6 +3277,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         // Caught up while it was open — re-stamp seen and refresh the button so
         // the unread dot clears immediately.
         if (pid) { _notesMarkSeen(pid); _calRefreshCommentsBtn(pid); }
+        svLayerRelease('cal-notes', { focus: true });
+        if (_isClientLink && _calNotesDoor?.isConnected) _calNotesDoor.focus({ preventScroll: true });
+        _calNotesDoor = null;
     }
     // A load from the server can change the open card's notes: another tab
     // deleted or added one. The cards are redrawn on such a load, but the open
@@ -3104,6 +3306,34 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         }
     }
 
+    // Names, pictures and the toolbar change the height of a row after it
+    // first appears. Keep the end in view until the reader scrolls up.
+    let _calFeedSize = null;
+    function _calPlaceNotesFeed(feed, follow, top) {
+        _calFeedSize?.disconnect();
+        _calFeedSize = null;
+        if (!feed) return;
+        if (!follow) { feed.scrollTop = top; return; }
+        feed.scrollTop = feed.scrollHeight;
+        if (typeof ResizeObserver !== 'function') return;
+        let last = feed.scrollTop;
+        const size = _calFeedSize = new ResizeObserver(() => {
+            if (!feed.isConnected || size !== _calFeedSize) { size.disconnect(); return; }
+            if (feed.scrollTop < last - 1 && feed.scrollHeight - feed.scrollTop - feed.clientHeight > 1) {
+                size.disconnect();
+                return;
+            }
+            feed.scrollTop = feed.scrollHeight;
+            last = feed.scrollTop;
+        });
+        size.observe(feed);
+        if (feed.firstElementChild) size.observe(feed.firstElementChild);
+    }
+
+    function _calForgetComposerLayout() {
+        const feed = document.getElementById('calCommentsFeed');
+        if (feed) feed.__calEditor = null;
+    }
     function _calRenderCommentsModal(opts) {
         const pid = _calOpenCommentsPid;
         const modal = document.getElementById('calCommentsModal');
@@ -3112,6 +3342,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (!post) { closeCalComments(); return; }
         const videoComments = Array.isArray(post.comments) ? post.comments : _calLoadComments(post);
         post.comments = videoComments;
+        // A cached card can precede the current thread. Reconcile a late
+        // receipt only while the restored text is still untouched.
+        if (_calRootDraftRestored === 'sending' && _calRestoredRequest?.draft
+            && _calRootDraft === _calRestoredRequest.draft.text && _calRequestArrived(post, _calRestoredRequest)) {
+            _calDropRequest(_calRestoredRequest);
+            _calRestoredRequest = null;
+            _calRootDraftRestored = _calRootDraft = '';
+        }
         // Build a per-component view: each component contributes its own
         // thread set, tagged so the SMM can see (and reply to / resolve)
         // tweak requests from the client across video, thumbnail, and caption
@@ -3138,6 +3376,19 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             if (!e.parent_id) { compThreads.push({ comp: e.comp || 'video', list: [c], root: c }); return; }
             if (!outboxReplies.has(e.parent_id)) outboxReplies.set(e.parent_id, []);
             outboxReplies.get(e.parent_id).push(c);
+        });
+        // Request change uses the review send, not the comment outbox. Show
+        // its existing pending note here too, without writing to the thread.
+        // Once it has a real id, mark that row instead of showing two copies.
+        if (!_isClientLink) _calComponentsFor(post).forEach(comp => {
+            const waiting = _calReviewSendingNote(pid, comp);
+            if (!waiting) return;
+            if (waiting.id && compThreads.some(t => t.comp === comp && t.root.id === waiting.id)) {
+                outboxMarks.set(waiting.id, { _outbox: 'sending' });
+                return;
+            }
+            const root = _noteOutboxAsComment({ ...waiting, id: waiting.id || 'sending-' + comp, audience: 'internal' });
+            compThreads.push({ comp, list: [root], root });
         });
         // The Frame.io comments on the card's video (staff, with the player open): one conversation with the notes,
         // in time order, each row marked "Frame.io". Read only: they are answered in Frame.io.
@@ -3185,12 +3436,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 </div>
             </div>`;
         };
+        const waitingRows = new Map();
         const renderRow = (c, isReply, comp) => {
             if (c._fio) return renderFioRow(c, isReply);
             if (!c._outbox && outboxMarks.has(c.id)) {
                 const mark = outboxMarks.get(c.id);
                 c = Object.assign({}, c, { _outbox: mark._outbox, _outboxError: mark._outboxError });
             }
+            if (c._outbox && !_isClientLink) waitingRows.set(String(c.id), { m: c, root: c, comp });
             const roleCls = c.role === 'client' ? 'is-client' : 'is-smm';
             const author  = _calNoteAuthorName(c, c.role === 'client' ? 'Client' : 'SMM');
             const initial = _calAvatarInitial(author, c.role);
@@ -3305,10 +3558,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            A feed left by ANOTHER card (or by an earlier opening of this one) does not count as a place to keep. */
         const prevFeed = modal.getAttribute('data-feed-pid') === pid ? document.getElementById('calCommentsFeed') : null;
         const keep = !!(opts && opts.keepFocus);
-        const hadFocus = !!(document.activeElement && document.activeElement.id === 'calCommentComposer');
-        const atBottom = !prevFeed || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
+        const active = document.activeElement;
+        const editing = prevFeed && active?.id === 'calCommentComposer';
+        const locate = keep && !editing && modal.contains(active) ? _calNotesControl(modal, active) : null;
+        const selection = editing && [active.selectionStart, active.selectionEnd, active.selectionDirection];
+        const scroll = editing && active.scrollTop;
+        const menuOpen = prevFeed && modal.querySelector('.cal-cm-send-menu:not([hidden])');
+        const atBottom = !prevFeed || opts?.followLatest || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
-        modal.innerHTML = `
+        const discussion = `
             <div class="cal-comments-head">
                 <div class="cal-comments-head-text">
                     <h3 id="calCommentsTitle">${_calShowResolved ? 'Resolved' : 'Notes'}</h3>
@@ -3322,40 +3580,64 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             ${svAboutThisPostHtml(post, _calDeriveThumbInfo(post))}
             <div class="cal-comments-feed" id="calCommentsFeed">
                 <div class="cal-comments-feed-inner">${feedHtml}${fioTail}</div>
-            </div>
-            ${_calComposerHtml(post, comments)}`;
+            </div>`;
+        const editor = {};
+        const composer = _calComposerHtml(post, editor);
+        // Replacing an active textarea costs the native undo stack and can
+        // interrupt a keyboard still composing a word. Keep it mounted only
+        // for background reads with the same controls, target and text.
+        const wrap = prevFeed?.nextElementSibling;
+        const reuse = keep && (editing || menuOpen) && wrap?.parentElement === modal && wrap.matches('.cal-cm-composer-wrap')
+            && editor.layout && prevFeed.__calEditor === editor.layout
+            && wrap.querySelector('#calCommentComposer')?.value === editor.text;
+        if (reuse) {
+            while (modal.firstChild !== wrap) modal.firstChild.remove();
+            wrap.insertAdjacentHTML('beforebegin', discussion);
+        } else modal.innerHTML = discussion + composer;
         _svPhoneNotesPresentation();
         modal.setAttribute('data-feed-pid', pid);
-        {
-            const feed = document.getElementById('calCommentsFeed');
-            if (feed) {
-                feed.scrollTop = atBottom ? feed.scrollHeight : prevTop;
-                // Fonts and images settle a frame later and make the thread taller: follow it down, but only if the
-                // reader has not moved the feed in the meantime.
-                if (atBottom) requestAnimationFrame(() => {
-                    const f = document.getElementById('calCommentsFeed');
-                    if (f && f === feed && f.scrollHeight - f.scrollTop - f.clientHeight < 40) f.scrollTop = f.scrollHeight;
-                });
-            }
-        }
-        if (_calEnterWhenReady) {
-            const queuedBtn = modal.querySelector('.cal-cm-send');
-            if (_calEnterWhenReady !== pid) _calEnterWhenReady = '';
-            else if (queuedBtn && !queuedBtn.hasAttribute('data-send-pending')) {
-                _calEnterWhenReady = '';
-                setTimeout(() => { if (_calOpenCommentsPid === pid) _calSubmitComposer(); }, 0);
-            }
-        }
+        if (_calEnterWhenReady) _calCheckHeldEnter(modal);
         const ta = document.getElementById('calCommentComposer');
-        if (ta) {
+        if (ta && reuse) {
+            _calUpdateSendButtons(ta.closest('.cal-cm-composer'));
+        } else if (ta) {
             _calAutosizeComposer(ta);
+            _calUpdateSendButtons(ta.closest('.cal-cm-composer'));
             // A redraw for the Frame.io comments leaves the focus where it was; on a phone with the video on top the
             // keyboard is not opened by itself.
-            if (keep ? hadFocus : !_calNotesPhoneWithVideo()) {
-                ta.focus();
-                const v = ta.value; ta.value = ''; ta.value = v;
+            if (menuOpen && modal.querySelector('.cal-cm-send-more:enabled')) {
+                _calToggleSendMenu();
+            } else if (editing || (!keep && !_calNotesPhoneWithVideo())) {
+                ta.focus({ preventScroll: true });
+                if (editing && ta.value === active.value) {
+                    ta.setSelectionRange(...selection);
+                    ta.scrollTop = scroll;
+                } else ta.setSelectionRange(ta.value.length, ta.value.length);
             }
         }
+        if (locate && !active.isConnected && document.activeElement === document.body) {
+            const control = locate();
+            (control && !control.disabled ? control : modal.querySelector('.cal-comments-close'))?.focus({ preventScroll: true });
+        }
+        const feed = document.getElementById('calCommentsFeed');
+        if (feed) feed.__calEditor = editor.layout;
+        // 327 can dress a waiting row like its saved counterpart. These rows
+        // belong to this rendering only, never to the post or unread counts.
+        if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
+        svAboutSync(modal);
+        _calPlaceNotesFeed(feed, atBottom, prevTop);
+        svuNotesRendered();
+    }
+    function _calNotesControl(modal, active) {
+        // Decoration adds attributes after the redraw. A thread action must
+        // follow the same note and command even when its neighbours change.
+        const id = active.closest('[data-cm-row]')?.dataset.cmRow;
+        const command = active.getAttribute('onclick');
+        if (!id || !command) return svLayerLocate(active);
+        return () => {
+            const row = modal.querySelector('[data-cm-row="' + CSS.escape(id) + '"]');
+            return row && Array.from(row.querySelectorAll('button')).find(btn => btn.getAttribute('onclick') === command);
+        };
     }
     function _calFioSkeletonHtml() {
         const row = (long) => '<div class="cal-cm-skel-row"><span class="cal-cm-skel cal-cm-skel-avatar"></span><span class="cal-cm-skel-col"><span class="cal-cm-skel cal-cm-skel-line is-short"></span><span class="cal-cm-skel cal-cm-skel-line' + (long ? ' is-long' : '') + '"></span></span></div>';
@@ -3427,7 +3709,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         if (gate.linked && !gate.ready) return true;
         return _prodCrosswalkInFlight(post);
     }
-    function _calComposerHtml(post, comments) {
+    function _calComposerHtml(post, editor) {
         const role     = _calCommentRole();
         const author   = _calCurrentAuthor();
         const initial  = _calAvatarInitial(author, role);
@@ -3449,7 +3731,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
             ? 'Edit this note...'
             : isReply
             ? `Reply to ${target ? (_calNoteAuthorName(target, 'thread')) : 'thread'}…`
-            : _calComposePlaceholder(role);
+            : role === 'client' && _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder(role);
         const replyingTo = target
             ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_calEsc(_calNoteAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_calBeginCommentEdit(null)' : '_calBeginReply(null)'}" title="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>`
             : '';
@@ -3474,9 +3756,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            at once and goes when the notes have loaded (_calNotesStillLoading). */
         const sendPending = _calCommentSendPending(post, canonicalGate) && !_calNotesStillLoading(post, canonicalGate);
         // Staff starting a new thread: the audience lives INSIDE the box as one
-        // icon (lock = team, eye = client) and "Request change" sits behind the
-        // small arrow of the Send button, so the default (a comment to Kasper /
-        // the team about the selected part) needs no clicks. A reply inherits
+        // icon (lock = team, eye = client). For a team request the orange
+        // button sends directly and Comment sits behind the arrow. A reply inherits
         // its root's audience and part, so it gets neither. The client has no
         // audience choice (everything they post is shared with them by nature).
         const staffRoot = !isReply && !isEdit && role !== 'client';
@@ -3518,6 +3799,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
             ? _svDraftNoteHtml(`onclick="_calNoteDraftDiscard()"`, _calRootDraftRestored === 'sending' ? '(it may already have been sent: check the thread before sending again)' : '')
             : '';
+        editor.text = draft;
+        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, draftNote, compPicker, changeToggle,
+            audienceIcon, placeholder, toClient, sendPending, staffRoot && _calComposeQuietLine()]);
         return `<div class="cal-cm-composer-wrap">
             ${replyingTo}
             ${draftNote}
@@ -3550,19 +3834,53 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         else {
             _calRootDraft = ta.value;
             _calNoteDraftSet(_calOpenCommentsPid, ta.value);
+            _calRootDraftRestored = '';
+            ta.closest('.cal-cm-composer-wrap')?.querySelector('[data-sv-draft-note]')?.remove();
         }
-        _calEnterWhenReady = '';
+        _calCancelHeldEnter();
         const wrap = ta.closest('.cal-cm-composer');
         if (!wrap) return;
         const sendBtn = wrap.querySelector('.cal-cm-send');
         if (sendBtn) sendBtn.disabled = !ta.value.trim() || sendBtn.hasAttribute('data-send-pending');
-        const moreBtn = wrap.querySelector('.cal-cm-send-more');
-        if (moreBtn) moreBtn.disabled = !ta.value.trim() || _calComposeAudience === 'client'
-            || (sendBtn && sendBtn.hasAttribute('data-send-pending'));
+        _calUpdateSendButtons(wrap);
     }
-    // The split Send menu closes on Escape or a click anywhere else: it is a
-    // layer (see _calToggleSendMenu), so the shared handler does both.
-    let _calEnterWhenReady = '';
+    // Only the exact note and destination chosen at Enter may be sent
+    // after the lookup. A different draft needs its own send.
+    let _calEnterWhenReady = null;
+    function _calEnterTarget() {
+        const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
+        return JSON.stringify([calState.client, _calOpenCommentsPid, _calComposeComp, _calComposeAudience,
+            _calComposeIsTweak, _calReplyTarget, _calEditTarget, svTrialNotesLetter(post)]);
+    }
+    function _calCancelHeldEnter() {
+        if (!_calEnterWhenReady) return;
+        _calEnterWhenReady = null;
+        const busy = document.querySelector('#calCommentsModal .cal-cm-send[aria-busy="true"]');
+        if (busy) {
+            busy.removeAttribute('aria-busy');
+            busy.querySelector('.sv-spin')?.remove();
+        }
+    }
+    function _calCheckHeldEnter(modal) {
+        const held = _calEnterWhenReady;
+        const matches = () => held.text === modal.querySelector('#calCommentComposer')?.value && held.destination === _calEnterTarget();
+        const send = modal.querySelector('.cal-cm-send');
+        if (!send || !matches()) return _calCancelHeldEnter();
+        if (send.hasAttribute('data-send-pending')) {
+            if (!send.hasAttribute('aria-busy')) {
+                send.setAttribute('aria-busy', 'true');
+                send.insertAdjacentHTML('beforeend', svSpinHtml('Waiting to send'));
+            }
+            return;
+        }
+        if (held.scheduled) return;
+        held.scheduled = true;
+        setTimeout(() => {
+            if (_calEnterWhenReady !== held) return;
+            _calCancelHeldEnter();
+            if (modal.isConnected && modal.querySelector('.cal-cm-send:enabled') && matches()) _calComposerPrimarySend();
+        }, 0);
+    }
     /* On a client link's touch screen Enter starts a new line in the Notes box and only Send sends (session Linkpolish,
        the owner's yes on 2026-10-31; the review page's box does the same, 195 _rsTouchNewline). Staff keep Enter = send. */
     function _calClientTouchNewline() {
@@ -3570,6 +3888,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         try { return !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); } catch (e) { return false; }
     }
     function _calOnComposerKey(e) {
+        // Enter and Escape can accept or cancel a word still being composed.
+        // Some keyboards report only the legacy composition code on Enter.
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' && !e.shiftKey && !_calClientTouchNewline()) {
             e.preventDefault();
             // Enter follows the send button: nothing is sent while it waits.
@@ -3579,7 +3900,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
                 // Enter inside the short window while the card's link is looked up used to do nothing at all
                 // and say nothing: the words stayed in the box, unsent, and the person believed they had sent
                 // them. It now counts as the send and goes the moment the notes finish loading.
-                _calEnterWhenReady = _calOpenCommentsPid || '';
+                if (_calOpenCommentsPid && e.target.value.trim()) {
+                    _calEnterWhenReady = { destination: _calEnterTarget(), text: e.target.value };
+                    _calCheckHeldEnter(document.getElementById('calCommentsModal'));
+                }
                 return;
             }
             _calComposerPrimarySend();
@@ -4543,14 +4867,14 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
 export {
-  openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
   _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
   _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
   _calMintCommentId, _calOpenCommentsPid, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
-  _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
+  _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
   _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWatchNoteSave, _calWireReviewExpand,

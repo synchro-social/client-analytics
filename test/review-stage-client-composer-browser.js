@@ -28,8 +28,9 @@ const NEW_CAPTION = 'The first second decides it.\n\nStart with the change, not 
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
-async function openClientReview(browser, origin, o) {
+async function openClientReview(browser, origin, o, prepare) {
   const t = await open(browser, origin, Object.assign({ stage: 'client', flags: 'on' }, o));
+  if (prepare) prepare(t.state);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', tab: 'review', t: TOKEN }), { waitUntil: 'domcontentloaded' });
   await waitNew(t); await sleep(1200);
   return t;
@@ -150,6 +151,34 @@ async function shots(browser, origin) {
       const c3 = await waitUpsert(t, n0, u => ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].some(col => notes(u, col).some(n => /quick turnaround/.test(n.body))));
       expect(!!c3 && ['video_tweaks', 'graphic_tweaks', 'caption_tweaks'].every(col => notes(c3, col).filter(n => /quick turnaround/.test(n.body)).every(n => !n.is_tweak)), 'Enter with no part picked sends a plain comment');
       expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    // A post can still carry an old task link without a current work item.
+    // A confirmed change must leave the same part ready for the next one.
+    {
+      const t = await openClientReview(browser, origin, {
+        polish: true, mergeComments: true, flagValues: { client_comment_gateway_enabled: { enabled: false } }
+      }, state => {
+        state.cards[0].video_deliverable_id = null;
+        state.cards[0].linear_issue_id = 'https://linear.invalid/issue/VID-1';
+      });
+      const edits = ['Trim the introduction.', 'Also lower the music.'];
+      for (const body of edits) {
+        const from = t.state.upserts.length;
+        await inS(t.page, '#ta').fill(body);
+        const video = inS(t.page, '[data-pc="video"]');
+        if (await video.getAttribute('aria-pressed') !== 'true') await video.click();
+        await inS(t.page, '#sendBtn').click();
+        const saved = await waitUpsert(t, from, u => notes(u, 'video_tweaks').some(n => n.body === body));
+        expect(!!saved, 'the video change on an older post reached the card');
+        await t.page.waitForFunction(() => !JSON.parse(localStorage.getItem('syncview_linear_outbox_v1') || '[]')
+          .some(r => r.transport === 'source_only' && r.source_gate?.component === 'video'), null, { timeout: 8000 });
+      }
+      const saved = notes(t.state.cards[0], 'video_tweaks');
+      expect(edits.every(body => saved.filter(n => n.is_tweak && n.body === body).length === 1),
+        'asking twice on this post saves both requests exactly once');
+      expect(!t.errors.length, 'no page errors on the older post');
       await t.ctx.close();
     }
 

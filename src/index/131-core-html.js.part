@@ -101,6 +101,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const d = _svDraftRead(surface, client, card, field);
         if (d && _svDraftNorm(d.text) === _svDraftNorm(savedText)) _svDraftClear(surface, client, card, field);
     }
+    // Separate requests from two tabs can survive for the same card. Look
+    // only at keys for this field family. _svDraftRead still checks expiry.
+    function _svDraftFields(surface, client, card, prefix) {
+        if (!_svDraftActive()) return [];
+        const match = _svDraftKey(surface, client, card, prefix);
+        try {
+            return Object.keys(_svDraftStore()).filter(k => k.startsWith(match))
+                .map(k => prefix + decodeURIComponent(k.slice(match.length)));
+        } catch (e) { return []; }
+    }
     /* The small, non-modal line shown where restored text appears.
        `discardAttr` is the Discard button's whole onclick attribute, written by
        the caller as onclick="fn('id')" so the handler is found and exposed. */
@@ -114,4 +124,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _calEscAttr
     });
-export { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave };
+export { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave };

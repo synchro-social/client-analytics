@@ -38168,3 +38168,4 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A delayed switch could undo the last choice. The client page and the staff review queue now apply it immediately at desktop widths. One draw shares its list of posts, then releases it before the next action.
 - Escape in Other ways to send cleared the selected part and left the menu up. It now closes the menu first and returns focus to the arrow.
 - Checks in `test/review-stage-smooth-browser.js`, `test/review-stage-kasper-layout2-browser.js` and `test/review-stage-client-ask-change-browser.js` cover repeated choices, keyboard focus, repeated work and keeping the draft. Local timings are in `POLISH_PROGRESS.md`.
+- The approval arrow now opens its option in place. The desktop list opens on the selected row and keeps focus through a refresh. The six new checks in `test/review-stage-curtain-seven-browser.js` failed before this change and passed afterwards.

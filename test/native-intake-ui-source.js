@@ -488,7 +488,11 @@ const result = {
   const compatibleBatch = extract('_calNativeBatchCompatible');
   const choice = extract('_calRenderNativePostChoice');
   const openPost = extract('_calOpenNativePost');
-  const createPost = extract('_calSubmitNativePost');
+  const createPost = extract('_calSubmitNativePost') + extract('_calCreateNativePost');
+  const guard = extract('_calSubmitNativePost');
+  ok(guard.includes('state.creating = true;') && guard.indexOf('state.creating = true;') < guard.indexOf('await _calCreateNativePost(')
+    && guard.includes('finally {') && guard.includes('state.creating = false;'),
+  'Create Post guards the write before the first wait and releases on every return');
   const addPost = extract('addCalBlankCard');
   ok(latestBatch.includes('status=eq.active') && latestBatch.includes('order=created_at.desc,id.desc')
     && latestBatch.includes('linear_parent_ids')
@@ -627,14 +631,9 @@ const result = {
     && openPost.includes('const clientSlug = String(initiatingClientSlug')
     && openPost.includes('if (_nativePostViewSlug(surface) !== clientSlug) return')
     && !/linearClientSearch/.test(openPost + choice) && !/<select/.test(openPost)
-    /* The batch picker is the ONLY native select in this dialog. The editor
-       picker (2026-08-24) is built on the sv-select primitive, which renders
-       buttons rather than an OS menu, so the original single-select allowlist
-       still holds and is deliberately not widened. The invariant it protects
-       is that no control here chooses the CLIENT -- that comes from the open
-       view and nothing else. */
-    && !/<select(?![^>]*cal-native-batch-select)/.test(choice)
-    && !/client/i.test((choice.match(/<select[^>]*>/g) || []).join(' ')),
+    && !/<select\b/.test(choice)
+    && choice.includes("_svSelectHtml('calNativePrevBatch'")
+    && !/_svSelectHtml\(['"][^'"]*client/i.test(choice),
   'Create Post derives the client from the open view and exposes no client picker');
   // `surface` is now a variable rather than the 'calendar' literal, because the
   // Samples tab drives the same submit. It still reaches both the payload and

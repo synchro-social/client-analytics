@@ -354,7 +354,8 @@ function assertShippedReconcileGuarded() {
 // the Notes badges unconditionally so the unread dot can't be missed.
 function assertShippedBadgeRefreshUnconditional() {
   const m = INDEX.match(/if \(!dataChanged\) \{([\s\S]*?)\} else if \(opts\.background && _calIsCalBusy\(\)\)/);
-  if (!m || !/_calRefreshCommentsBtn\(p\.id\)/.test(m[1])) {
+  if (!m || !/_calRefreshAllCommentsBtns\(\)/.test(m[1]) ||
+      !/function _calRefreshAllCommentsBtns\(\)[\s\S]*?buttons\.forEach\(wrap => \{[\s\S]*?_calPaintCommentsBtn\(post, wrap\)/.test(INDEX)) {
     console.error('SHIPPED CODE CHECK FAILED — the !dataChanged background branch does not refresh Notes badges.');
     process.exit(1);
   }

@@ -1,3 +1,5 @@
+import { showToast } from './040-shared-briefs.js';
+import { svLayerReturningFocus } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -504,7 +506,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         e.p = _fvFetchComments(link).then((res) => {
             e.res = res;
             // A Notes view without the player waiting on this link draws again (190 checks the link is its card's).
-            if (_fvNotesOn) { try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { link } })); } catch (err) {} }
+            // A mounted player reports this same result once it has the
+            // markers too. Redrawing sooner just repeats the loading rows.
+            if (_fvNotesOn && !(FV_STAGE.host && FV_STAGE.link === link)) {
+                try { window.dispatchEvent(new CustomEvent('sv-frame-feed', { detail: { link } })); } catch (err) {}
+            }
             return res;
         });
         FV_NOTES.set(link, e);
@@ -540,7 +546,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // Pointing at a door. Hover waits 120 ms so a mouse passing over does not fetch; focus, press and touch start at once.
     function svFrameIntent(el, delay) {
-        if (!el || !el.getAttribute) return;
+        if (!el || !el.getAttribute || svLayerReturningFocus()) return;
         const tile = el.hasAttribute('data-fv-tile');
         if (tile ? !el.hasAttribute('data-fv-on') : (el.hidden || _isClientLink)) return;
         if (!tile && !_fvEnabledFor(el.getAttribute('data-fv-client'))) return;
@@ -726,11 +732,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svFrameStageUnmount() {
         FV_STAGE.seq++;
+        svFrameExitFullscreen();
         if (FV_STAGE.video) _fvStop(FV_STAGE.video);
         const host = FV_STAGE.host;
         if (host) { host.innerHTML = ''; host.hidden = true; host.removeAttribute('data-orient'); host.style.removeProperty('--fv-ar'); }
         Object.assign(FV_STAGE, { host: null, pid: '', link: '', client: '', rec: null, frio: null, video: null, wantPlay: false, autoplay: false, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 });
-        if (document.fullscreenElement && host && host.contains(document.fullscreenElement)) { try { document.exitFullscreen(); } catch (e) {} }
     }
 
     function _fvStageState(kind, text, withRetry) {
@@ -818,13 +824,31 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         b.innerHTML = muted ? FV_MUTED_ICO : FV_SOUND_ICO;
         b.setAttribute('aria-label', muted ? 'Sound on' : 'Mute');
     }
-    function _fvFullscreen() {
+    function _fvFullscreenElement() {
+        // Inside the review page the document reports the outer shadow
+        // host. Its own root reports the player that actually went full screen.
+        const host = FV_STAGE.host;
+        const current = host?.getRootNode().fullscreenElement;
+        return current && host.contains(current) ? current : null;
+    }
+    function svFrameExitFullscreen() {
+        if (!_fvFullscreenElement()) return false;
+        try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) {}
+        return true;
+    }
+    document.addEventListener('fullscreenchange', () => {
+        const button = _fvSp('.fv-full');
+        if (!button) return;
+        button.setAttribute('aria-label', _fvFullscreenElement() ? 'Exit full screen' : 'Full screen');
+    });
+    async function _fvFullscreen() {
         const player = _fvSp('.fv-player'), v = FV_STAGE.video;
         try {
-            if (document.fullscreenElement) { document.exitFullscreen(); return; }
-            if (player && player.requestFullscreen) { player.requestFullscreen(); return; }
-            if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+            if (svFrameExitFullscreen()) return;
+            if (player && player.requestFullscreen) { await player.requestFullscreen(); return; }
+            if (v && v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; }
         } catch (e) {}
+        if (player?.isConnected && player === _fvSp('.fv-player')) showToast('Full screen is unavailable here');
     }
     // The one way the video starts: the person pressed play (or the video itself, or the play button that opened the
     // view). Before the address has arrived the press is remembered and the video starts as soon as it can.
@@ -889,6 +913,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _fvStageState('loading');
         if (!_isClientLink) { try { await _syncviewRequireStaffIdentity('frame-view'); } catch (e) { if (seq === FV_STAGE.seq) _fvStageState('error', 'Your staff sign-in was not accepted for this. Sign in again and retry.', true); return; } }
         if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
+        const renderedComments = FV_STAGE.frio && FV_STAGE.rec?.comments;
         const rec = _fvGetVideo(link, pid, !!fresh, FV_STAGE.ask);
         FV_STAGE.rec = rec;
         if (!_isClientLink) {
@@ -896,8 +921,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // A fresh address (the old one expired, or Try again) asks for the comments again too, unless they are kept
             // (Notes, staff): the comments did not expire with the address.
             if (!rec.comments || fresh) rec.comments = _fvCommentsFor(link, !!fresh && !_fvNotesOn);
-            if (fresh || !FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
-            rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+            // A video retry can reuse the exact comments already on screen.
+            // Keep their rows mounted. A pending read still needs a listener
+            // for this new player, since the old sequence is no longer valid.
+            if (rec.comments !== renderedComments) {
+                if (fresh && FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
+                rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+            }
         }
         const res = await rec.video;
         if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
@@ -1064,5 +1094,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svFrameThumbOpen, svFrameTileOpen
     });
 export {
+  svFrameExitFullscreen,
   svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
 };

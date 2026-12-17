@@ -1105,7 +1105,12 @@ import {
         if (gate.principal && gate.principal !== _writeUiPrincipalKey()) return 'principal_mismatch';
         if (Object.prototype.hasOwnProperty.call(gate, 'approval_clears')
             && !_writeUiLegacyApprovalClearsValid(gate.surface, gate.approval_clears)) return 'conflict';
-        if (String(item.payload && item.payload.issue || '').trim() !== String(gate.linear_issue || '').trim()
+        // A source-only record always has an empty payload, even on a card
+        // with an old task link. Compare that link to the saved post below.
+        const invalidTarget = item.transport === 'source_only'
+            ? item.kind !== 'source_only' || Object.keys(item.payload || {}).length !== 0
+            : String(item.payload && item.payload.issue || '').trim() !== String(gate.linear_issue || '').trim();
+        if (invalidTarget
             || (item.kind === 'comment'
                 && (String(item.payload && item.payload.body || '').trim() !== String(gate.comment_body || '').trim()
                     || String(item.payload && item.payload.author || '') !== String(gate.comment_author || '')))
@@ -1969,8 +1974,15 @@ import {
                     _writeUiQueueDiagnostic('calendar', 'source_gate_' + gateState, it);
                     continue;
                 }
+                // The read above confirmed this exact request and status.
+                // Staff already have the saved row. The client-only cache
+                // repair always declines staff and would leave this receipt
+                // queued forever, reporting a failed write after it landed.
+                const staffReceipt = owner.kind === 'staff' && owner.principal === it.source_gate.principal
+                    && it.transport === 'source_only' && it.kind === 'source_only'
+                    && it.source_gate.surface === 'calendar' && !_isClientLink;
                 if (!_writeUiLegacyRememberCommittedTweak('calendar', it)
-                    || !_writeUiLegacyReconcileCommittedTweak('calendar', it)) {
+                    || (!staffReceipt && !_writeUiLegacyReconcileCommittedTweak('calendar', it))) {
                     remaining.push(it);
                     continue;
                 }
@@ -2629,7 +2641,7 @@ import {
                     failure.message = 'A newer version was loaded. Your draft is preserved; Retry applies it to the current comment.';
                 }
             } catch (refreshError) {}
-            if (surface === 'calendar' && _calOpenCommentsPid === post.id) _calRenderCommentsModal();
+            if (surface === 'calendar' && _calOpenCommentsPid === post.id) _calRenderCommentsModal({ keepFocus: true });
             if (surface === 'sxr' && _sxrOpenCommentsPid === post.id) _sxrRenderCommentsModal();
             return null;
         }
@@ -2647,7 +2659,7 @@ import {
             await _calWatchNoteSave(post.id);
             _calRefreshCommentsBtn(post.id);
             _calUpdateCardStatusDisplay(post.id);
-            if (_calOpenCommentsPid === post.id) _calRenderCommentsModal();
+            if (_calOpenCommentsPid === post.id) _calRenderCommentsModal({ keepFocus: true });
         } else {
             // A verified client thread is already durable in the canonical
             // comment store. Never serialize that projection back into the
