@@ -12,6 +12,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const t = L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: '' });
   ok(t === 'New Editor Bot card p_t1: Fixture Client, Video 1, assigned in SyncView.', 'the text names the card (' + t + ')');
   ok(L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: 'Test Person' }).endsWith('assigned by Test Person.'), 'with a name');
+  const tw = L.wakeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 1', by: '', tweaks: true });
+  ok(tw.startsWith('Tweaks needed on edit bot card p_t1: Fixture Client, Video 1.') && tw.includes('project pack'), 'the tweak text names the card and the pack (' + tw + ')');
   ok(L.outcome(200) === 'sent' && L.outcome(429) === 'daily_cap' && L.outcome(500) === 'status_500', 'call outcomes');
   console.log('\nedit-bot-wake-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);
