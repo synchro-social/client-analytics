@@ -3,10 +3,13 @@
 // rows: hf_activity rows { member_name, who, tool, summary, ok, client } for the period.
 import { placeOfRow, PLACES } from "./savenudge.mjs";
 
-const norm = (s) => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
+// "Some Client older notes" (a read of the older notes file) is the same client as "Some Client".
+const norm = (s) => String(s == null ? "" : s).toLowerCase().replace(/\s+older notes\s*$/, "").replace(/[^a-z0-9]/g, "");
+// A bot (the review bot, the trial bots) reviews and queues work; it has no lasting facts to save, so its calls are not "work".
+const isBot = (r) => /\bbot\b/i.test(String((r && (r.who || r.member_name)) || ""));
 const actionOf = (r) => { const m = /^\[([a-z0-9_]+)\]/.exec(String((r && r.summary) || "")); return m ? m[1] : ""; };
 // Work on a client: a call that went through, names the client, and is not a Vault call, a check-in or a save.
-const isActivity = (r) => !!r && r.ok === true && !!norm(r.client) && !placeOfRow(r)
+const isActivity = (r) => !!r && r.ok === true && !isBot(r) && !!norm(r.client) && !placeOfRow(r)
   && !(r.tool === "studio_action" && /^(vault_|checkin)/.test(actionOf(r)));
 // Video work that a video profile save should follow: tweak notes and Frame.io actions.
 const isVideoWork = (r) => isActivity(r) && r.tool === "studio_action" && (actionOf(r) === "review_notes" || /^frame_/.test(actionOf(r)));
@@ -18,7 +21,7 @@ export function saveGaps(rows, skip = []) {
   for (const r of Array.isArray(rows) ? rows : []) {
     const k = norm(r && r.client);
     if (!k || skipped.has(k)) continue;
-    const c = by.get(k) || { client: String(r.client).trim(), people: new Set(), calls: 0, video: false, saved: new Set() };
+    const c = by.get(k) || { client: String(r.client).replace(/\s+older notes\s*$/i, "").trim(), people: new Set(), calls: 0, video: false, saved: new Set() };
     const person = String(r.who || r.member_name || "").trim();
     if (isActivity(r)) { c.calls++; if (person) c.people.add(person); if (isVideoWork(r)) c.video = true; }
     const p = placeOfRow(r);
