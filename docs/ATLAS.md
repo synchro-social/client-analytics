@@ -424,6 +424,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Polish (`review_client_polish`, on for all clients since 28 Oct, watched until 31 Oct).** Approve shows its check at the click and is undone, with a reason, if refused. A spinner replaces "Sending". A bare × deletes your own note, after "Delete this note?". Notes appear as quiet rows with day lines. Client replies sit under the team message they answer. Notes have unread badges.
 
 #### Sheet tab (client side)
+- In Notes on a computer, Enter sends. A little ring on Send means the note is waiting for the conversation to load. Editing the words, choosing another part or changing between **Comment** and **Request a change** cancels that send and keeps the draft. On a touch screen Enter starts another line.
 - **What it is:** the client's view of every post as cards in a row. This is SyncView's own page, built from the database. It is **not** a Google Sheet.
 - **Read only:** title, call to action, date, video and thumbnail links (open only), and part status pills. No archive, no status changes, no copy-link. The old "Approve post" bar on Sheet cards is switched off in code, so clients approve only on Review.
 - **Video button / thumbnail:** opens the in-app viewer (video on the left, notes on the right). Switch `frame_viewer_clients`: **on for all.** A client never sees Frame.io comments; staff do. A post with no playable Frame.io link falls back to the Frame.io link.

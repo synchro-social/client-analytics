@@ -1918,6 +1918,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        default), eye = the client can see it. Client turns the box blue and
        replaces the team-only change request with a regular Send. */
     function _calSetComposeAudience(val) {
+        if (val !== _calComposeAudience) _calCancelHeldEnter();
         _calComposeAudience = (val === 'client') ? 'client' : 'internal';
         _calPaintComposeAudience();
     }
@@ -2065,6 +2066,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
     }
     function _calSetComposeIsTweak(val) {
+        if (!!val !== _calComposeIsTweak) _calCancelHeldEnter();
         _calForgetComposerLayout();
         _calComposeIsTweak = !!val;
         const seg = document.querySelector('[data-cm-toggle="tweak"]');
@@ -2110,6 +2112,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
         const was = _calComposeComp;
         _calComposeComp = _calComposeCompOf(post, val);
+        if (_calComposeComp !== was) _calCancelHeldEnter();
         // Each part has its own thread: a Production-linked Video or Thumbnail is team only, an unlinked Caption can
         // go to the client. When the new part's thread differs, the box is drawn again so the eye button (and Send's
         // wait for a canonical read) match it at once (session Notesfix, 2026-10-27).
@@ -3202,7 +3205,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (again) again.focus({ preventScroll: true });
     }
     function closeCalComments() {
-        _calEnterWhenReady = '';
+        _calCancelHeldEnter();
         _calFeedSize?.disconnect();
         _calFeedSize = null;
         _calCloseSendMenu();
@@ -3541,14 +3544,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         } else modal.innerHTML = discussion + composer;
         _svPhoneNotesPresentation();
         modal.setAttribute('data-feed-pid', pid);
-        if (_calEnterWhenReady) {
-            const queuedBtn = modal.querySelector('.cal-cm-send');
-            if (_calEnterWhenReady !== pid) _calEnterWhenReady = '';
-            else if (queuedBtn && !queuedBtn.hasAttribute('data-send-pending')) {
-                _calEnterWhenReady = '';
-                setTimeout(() => { if (_calOpenCommentsPid === pid) _calSubmitComposer(); }, 0);
-            }
-        }
+        if (_calEnterWhenReady) _calCheckHeldEnter(modal);
         const ta = document.getElementById('calCommentComposer');
         if (ta && reuse) {
             _calUpdateSendButtons(ta.closest('.cal-cm-composer'));
@@ -3682,7 +3678,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ? 'Edit this note...'
             : isReply
             ? `Reply to ${target ? (_calNoteAuthorName(target, 'thread')) : 'thread'}…`
-            : _calComposePlaceholder(role);
+            : role === 'client' && _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder(role);
         const replyingTo = target
             ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_calEsc(_calNoteAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_calBeginCommentEdit(null)' : '_calBeginReply(null)'}" title="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>`
             : '';
@@ -3788,16 +3784,50 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             _calRootDraftRestored = '';
             ta.closest('.cal-cm-composer-wrap')?.querySelector('[data-sv-draft-note]')?.remove();
         }
-        _calEnterWhenReady = '';
+        _calCancelHeldEnter();
         const wrap = ta.closest('.cal-cm-composer');
         if (!wrap) return;
         const sendBtn = wrap.querySelector('.cal-cm-send');
         if (sendBtn) sendBtn.disabled = !ta.value.trim() || sendBtn.hasAttribute('data-send-pending');
         _calUpdateSendButtons(wrap);
     }
-    // The split Send menu closes on Escape or a click anywhere else: it is a
-    // layer (see _calToggleSendMenu), so the shared handler does both.
-    let _calEnterWhenReady = '';
+    // Only the exact note and destination chosen at Enter may be sent
+    // after the lookup. A different draft needs its own send.
+    let _calEnterWhenReady = null;
+    function _calEnterTarget() {
+        const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
+        return JSON.stringify([calState.client, _calOpenCommentsPid, _calComposeComp, _calComposeAudience,
+            _calComposeIsTweak, _calReplyTarget, _calEditTarget, svTrialNotesLetter(post)]);
+    }
+    function _calCancelHeldEnter() {
+        if (!_calEnterWhenReady) return;
+        _calEnterWhenReady = null;
+        const busy = document.querySelector('#calCommentsModal .cal-cm-send[aria-busy="true"]');
+        if (busy) {
+            busy.removeAttribute('aria-busy');
+            busy.querySelector('.sv-spin')?.remove();
+        }
+    }
+    function _calCheckHeldEnter(modal) {
+        const held = _calEnterWhenReady;
+        const matches = () => held.text === modal.querySelector('#calCommentComposer')?.value && held.target === _calEnterTarget();
+        const send = modal.querySelector('.cal-cm-send');
+        if (!send || !matches()) return _calCancelHeldEnter();
+        if (send.hasAttribute('data-send-pending')) {
+            if (!send.hasAttribute('aria-busy')) {
+                send.setAttribute('aria-busy', 'true');
+                send.insertAdjacentHTML('beforeend', svSpinHtml('Waiting to send'));
+            }
+            return;
+        }
+        if (held.scheduled) return;
+        held.scheduled = true;
+        setTimeout(() => {
+            if (_calEnterWhenReady !== held) return;
+            _calCancelHeldEnter();
+            if (modal.isConnected && modal.querySelector('.cal-cm-send:enabled') && matches()) _calComposerPrimarySend();
+        }, 0);
+    }
     /* On a client link's touch screen Enter starts a new line in the Notes box and only Send sends (session Linkpolish,
        the owner's yes on 2026-10-31; the review page's box does the same, 195 _rsTouchNewline). Staff keep Enter = send. */
     function _calClientTouchNewline() {
@@ -3817,7 +3847,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 // Enter inside the short window while the card's link is looked up used to do nothing at all
                 // and say nothing: the words stayed in the box, unsent, and the person believed they had sent
                 // them. It now counts as the send and goes the moment the notes finish loading.
-                _calEnterWhenReady = _calOpenCommentsPid || '';
+                if (_calOpenCommentsPid && e.target.value.trim()) {
+                    _calEnterWhenReady = { target: _calEnterTarget(), text: e.target.value };
+                    _calCheckHeldEnter(document.getElementById('calCommentsModal'));
+                }
                 return;
             }
             _calComposerPrimarySend();
