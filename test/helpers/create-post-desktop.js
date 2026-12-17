@@ -43,6 +43,10 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   let lists = 0;
   async function list(route) {
     const req = route.request(), params = new URL(req.url()).searchParams;
+    if (req.method() === 'GET' && params.get('select')?.includes('description')) {
+      const id = params.get('id').slice(3);
+      return route.fulfill({ headers: cors, json: [{ id, description: 'Words for ' + id, updated_at: clock }] });
+    }
     if (req.method() !== 'GET' || !params.get('select')?.includes('linear_parent_ids')) return route.fallback();
     const first = ++lists === 1;
     if (first) await holdList;
@@ -51,7 +55,10 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
       team: null, purpose: 'calendar', status: 'active', linear_parent_ids: {},
       client_slug: params.get('client_slug').slice(3), created_at: clock, updated_at: clock,
     };
-    await route.fulfill({ headers: cors, json: [row] });
+    const more = Array.from({ length: 7 }, (_, i) => ({
+      ...row, id: 'item-' + i, name: 'Batch ' + i, created_at: new Date(Date.parse(clock) - (i + 1) * 86400000).toISOString(),
+    }));
+    await route.fulfill({ headers: cors, json: [row, ...more] });
   }
   await page.route(batches, list);
   const opening = page.waitForRequest(req => batches.test(req.url()) && req.method() === 'GET'
@@ -66,6 +73,20 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   await first;
   ok(await previous.isChecked() && await previous.getAttribute('data-batch-id') === 'current',
     'the earlier list cannot replace the selected batch after a close and reopen');
+  const search = page.locator('#calNativeBatchFilter');
+  const description = page.locator('#calNativeDesc');
+  await search.fill('Batch 5');
+  await description.waitFor();
+  await description.fill('Edit the right batch');
+  await search.fill('');
+  await page.evaluate(() => _calRenderNativePostChoice());
+  ok(await previous.getAttribute('data-batch-id') === 'item-5' && await description.textContent() === 'Edit the right batch',
+    'a delayed repaint keeps the visible choice and its description');
+  await search.fill('Nothing like this');
+  ok(!await description.count() && !await page.locator('#calNativeReceipt').isVisible(),
+    'no match leaves neither an editable description nor a misleading preview');
+  await search.fill('Batch 5');
+  ok(await description.textContent() === 'Edit the right batch', 'returning to a match brings back only its own text');
   await page.unroute(batches, list);
   await close();
 

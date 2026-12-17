@@ -3780,6 +3780,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const names = _calNativePostNamesFor(state, count);
         const prefix = state && state.surface === 'sxr' ? 'Sample ' : '';
         const appending = !!(choice && choice.value === 'batch');
+        if (appending && !choice.batchId) return '';
         /* null means the bounded count read did not land, which is the same
            degraded path the batch subtext already tolerates. An unknown
            ordinal renders as an ellipsis rather than a guess -- a wrong number
@@ -3828,6 +3829,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const count = _calNativePostCount(state);
         const total = count * teams.length;
         const appending = !!(choice && choice.value === 'batch');
+        if (appending && !choice.batchId) return 'No batch matches that name.';
         const max = appending ? _calNativeBatchMaxOrdinal(state, choice.batchId) : 0;
         const base = appending ? (max === null ? null : max + 1) : 1;
         const where = appending
@@ -4202,8 +4204,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calNativePrevBatchPick(sel, check) {
         const radio = document.getElementById('calNativePrevBatchRadio');
         if (!radio || !sel) return;
+        const changed = radio.dataset.batchId !== String(sel.value || '');
         radio.dataset.batchId = String(sel.value || '');
         if (check) radio.checked = true;
+        // A later count or editor reply paints from state, not the old radio.
+        if (radio.checked && _calNativePostState)
+            _calNativePostState.batchChoice = { value: 'batch', batchId: radio.dataset.batchId };
         /* A REFUSAL OUTLIVES THE THING IT REFUSED (Codex P2 on PR 1353).
            Nothing hid this box again except a full re-render, so after Create
            said the search matched no batches, clearing the query re-aimed the
@@ -4216,8 +4222,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const errorBox = document.getElementById('calNativePostError');
         if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
         _calNativeSyncReceipt();
-        /* A different batch has a different description. */
-        _calNativeDescRefreshSlot(false);
+        /* Leave the editor and its caret alone if only the filter changed. */
+        if (changed) _calNativeDescRefreshSlot(false);
     }
     /*
      * FILTER THE BATCH LIST BY NAME (owner request 2026-08-26: "could we make
@@ -4258,7 +4264,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (empty) empty.style.display = shown.length ? 'none' : '';
         // Keep the radio pointing at whatever the select now shows, so a
         // filtered-then-submitted post cannot append to a batch nobody sees.
-        if (shown.length) { _calNativePrevBatchPick(select, false); _calNativeSyncReceipt(); return; }
+        if (shown.length) { _calNativePrevBatchPick(select, false); return; }
         /* ZERO MATCHES LEFT A LIVE TARGET (Codex P1 on PR 1353). Disabling the
            select was not enough: the radio kept the id of the last batch the
            list showed and stayed checked, so Create still appended the post to
@@ -4267,6 +4273,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            resolves the batch by that id before it writes anything. */
         const stale = document.getElementById('calNativePrevBatchRadio');
         if (stale) stale.dataset.batchId = '';
+        state.batchChoice = { value: 'batch', batchId: '' };
+        _calNativeDescRefreshSlot(false);
         _calNativeSyncReceipt();
     }
     /* Below this many batches the list is short enough to read at a glance and

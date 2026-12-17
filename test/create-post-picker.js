@@ -802,6 +802,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
     const radio = { dataset: {}, checked: false };
     const context3 = {
       console,
+      _calNativePostState: {},
       document: { getElementById: id => id === 'calNativePrevBatchRadio' ? radio : null },
     };
     vm.createContext(context3);
@@ -816,6 +817,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
     vm.runInContext('_calNativePrevBatchPick(__sel, true)', context3);
     ok(radio.dataset.batchId === 'bat-b' && radio.checked === true,
       'a dropdown pick aims the radio at that batch and checks the card');
+    ok(context3._calNativePostState.batchChoice.batchId === 'bat-b', 'a background redraw reads the same batch as the radio');
     ok(context3.receiptSyncs === 1,
       'and refreshes the receipt, so the previewed ordinals follow the batch just picked');
     radio.checked = false;
