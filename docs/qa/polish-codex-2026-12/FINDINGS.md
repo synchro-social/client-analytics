@@ -120,7 +120,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, Notes | Send a request, type another note and select some words before the earlier confirmation. | A save notice sometimes took the focus even when the request had landed. | Preserve the selection and report the actual outcome. | High | Fixed. Staff now clear only their own saved calendar request after a matching server read and a durable receipt. Client cache checks still apply to client links. The test now waits for the queue to empty and checks both the notice and the selection. |
 | Calendar and client review, pictures | Inspect keyboard zoom, the image count and Open in Drive on the same cover. | A zoom button occupied the same space as a link and a count. | Give each action its own area and keep keyboard access. | Medium | Fixed. Click the same image or use the new expand button. Focus returns to that button. On eight combinations of page, size and theme the picture and both labels no longer overlap. The 168 client layout checks now pass. |
 | Calendar, video card | Hover a card with a video and a picture. Select multiple posts and tab around. | The same picture could mean play or expand, and a covered picture was still offered for zoom. | Keep separate targets. Leave covered pictures out of the keyboard order. | Medium | Fixed for Sheet images. The expand control stays off the selection overlay. Verified in both desktop sizes and themes. |
-| Calendar, video Notes | Load a player and its comments together. | One hosted attempt counted a different number of updates for a single reply. | A single update when the comments arrive. | Low | Seen once. Investigating reply order. |
+| Calendar, video Notes | Load a player and its comments together. | A video retry briefly removed the comments and drew them again even though they were still current. | A single update when the comments arrive. | Medium | Fixed. Held the video until the notes had arrived. All five runs went from three updates to one. The same rows stayed mounted. Tested the reverse order five times too. |
 
 ## Browser notes
 
@@ -241,3 +241,5 @@ Run `npm run build:index` first. The browser walks use Playwright and local test
 `node test/trial-reels-race-browser.js` includes `test/helpers/trial-version-drafts.js`. It exercises two desktop tabs, interrupted edits, a refusal, a competing caption and retry in the same tab.
 
 The desktop part of `node test/create-post-batch-description-browser.js` also exercises `test/helpers/create-post-desktop.js`. It holds replies open locally to check overlapping windows and repeated submission.
+
+`node test/frame-comments-in-notes-browser.js` holds a video failure until after the comments arrive, then checks both the update count and that the same comment stays mounted when the player retries.

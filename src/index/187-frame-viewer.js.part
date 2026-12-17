@@ -913,6 +913,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _fvStageState('loading');
         if (!_isClientLink) { try { await _syncviewRequireStaffIdentity('frame-view'); } catch (e) { if (seq === FV_STAGE.seq) _fvStageState('error', 'Your staff sign-in was not accepted for this. Sign in again and retry.', true); return; } }
         if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
+        const renderedComments = FV_STAGE.frio && FV_STAGE.rec?.comments;
         const rec = _fvGetVideo(link, pid, !!fresh, FV_STAGE.ask);
         FV_STAGE.rec = rec;
         if (!_isClientLink) {
@@ -920,10 +921,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // A fresh address (the old one expired, or Try again) asks for the comments again too, unless they are kept
             // (Notes, staff): the comments did not expire with the address.
             if (!rec.comments || fresh) rec.comments = _fvCommentsFor(link, !!fresh && !_fvNotesOn);
-            // A new stage is already loading. Announce a reset only when
-            // replacing results from the previous address.
-            if (fresh && FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
-            rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+            // A video retry can reuse the exact comments already on screen.
+            // Keep their rows mounted. A pending read still needs a listener
+            // for this new player, since the old sequence is no longer valid.
+            if (rec.comments !== renderedComments) {
+                if (fresh && FV_STAGE.frio) { FV_STAGE.frio = null; _fvFeedChanged(); }
+                rec.comments.then((c) => { if (seq !== FV_STAGE.seq) return; FV_STAGE.frio = c; _fvStageMarkers(); _fvFeedChanged(); });
+            }
         }
         const res = await rec.video;
         if (seq !== FV_STAGE.seq || FV_STAGE.host !== host) return;
