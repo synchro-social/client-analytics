@@ -316,14 +316,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         }
         _confirmCb = onYes;
         yesBtn.onclick = () => { const cb = _confirmCb; const checked = check.checked; dismissConfirm(); if (cb) cb(checked); };
-        if (typeof _confirmLayer === 'function') _confirmLayer();
+        if (typeof _confirmLayer === 'function') _confirmLayer('#confirmOverlay .brief-action-btn:not(.primary)');
     }
     /* The confirm / notice box is a layer on the staff side: Escape and a click
        on the dim area dismiss it (same as Cancel / OK), and focus goes back to
        the button that opened it. The client link keeps its own behaviour. */
-    function _confirmLayer() {
+    function _confirmLayer(initial, opener) {
         if (typeof svLayerOverlay !== 'function' || _isClientLink) return;
-        svLayerOverlay('confirm', '#confirmOverlay', '#confirmOverlay .confirm-box', () => dismissConfirm(), { openClass: 'active' });
+        svLayerOverlay('confirm', '#confirmOverlay', '#confirmOverlay .confirm-box', () => dismissConfirm(), {
+            openClass: 'active', tabBounds: 'button, input', opener,
+        });
+        document.querySelector(initial)?.focus({ preventScroll: true });
     }
     function dismissConfirm() {
         if (typeof svLayerRelease === 'function') svLayerRelease('confirm', { focus: true });
@@ -360,7 +363,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         yesBtn.textContent = 'OK';
         yesBtn.onclick = dismissConfirm;
         document.getElementById('confirmOverlay').classList.add('active');
-        if (typeof _confirmLayer === 'function') _confirmLayer();
+        if (typeof _confirmLayer === 'function') _confirmLayer('#confirmYes', opts?.returnTo);
     }
 
     /* Bottom-center toast with optional action (used for Undo + confirmations).

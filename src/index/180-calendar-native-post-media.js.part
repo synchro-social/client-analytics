@@ -452,7 +452,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                        a block and an offset, not selectionStart. */
                     if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
                 }
-                else if (el.classList.contains('cal-native-name-input')) {
+                else if (el.matches('.cal-import-x, .cal-import-btn-ghost')) {
+                    focusKept = { sel: el.matches('.cal-import-x') ? '.cal-import-x' : '.cal-import-btn-ghost' };
+                } else if (el.classList.contains('cal-native-name-input')) {
                     focusKept = { sel: '.cal-native-name-input', index: Array.prototype.indexOf.call(modal.querySelectorAll('.cal-native-name-input'), el) };
                 } else if (el.type === 'radio' && el.name) {
                     focusKept = { sel: 'input[name="' + CSS.escape(el.name) + '"][value="' + CSS.escape(el.value) + '"]' };
@@ -802,10 +804,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         overlay.className = 'cal-import-overlay open';
         if (typeof overlay.setAttribute === 'function') overlay.setAttribute('data-backdrop-dismiss', '');
         overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) _calCloseNativePost(); };
-        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle"><div class="cal-import-head"><h3 id="calNativePostTitle">Create Post</h3><p>Finding the current batch for ' + _calEsc(clientName) + '...</p></div><div class="cal-import-body"><div class="cal-import-progress">Loading batch options...</div></div></div>';
+        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle" tabindex="-1"><div class="cal-import-head"><h3 id="calNativePostTitle">Create Post</h3><p>Finding the current batch for ' + _calEsc(clientName) + '...</p></div><div class="cal-import-body"><div class="cal-import-progress">Loading batch options...</div></div></div>';
         document.body.appendChild(overlay);
         document.body.classList.add('cal-modal-open');
-        if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost());
+        if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost(), {
+            tabBounds: '.cal-import-x, .cal-import-foot button',
+        });
+        overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
         _calSetNativePostState({
             clientName, clientSlug, surface, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
             batchName: '', postNames: [],
@@ -904,7 +909,6 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const modal = overlay.querySelector('.cal-import-modal');
         const controls = modal.querySelectorAll('.cal-import-head, .cal-import-body, .cal-import-btn-ghost');
         controls.forEach(el => { el.inert = true; });
-        modal.tabIndex = -1;
         modal.setAttribute('aria-busy', 'true');
         modal.focus({ preventScroll: true });
         if (button) { button.disabled = true; button.textContent = 'Creating...'; }
@@ -1117,8 +1121,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
             if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
+            if (_calNativePostState !== state) return;
             _calCloseNativePost(true);
-            if (first && first.card_id) {
+            let returnTo;
+            if (first && first.card_id && _nativePostViewSlug(surface) === state.clientSlug) {
                 // Calendar retains its native focus handoff. The phone Samples
                 // collection must push its new card before the caret handoff;
                 // desktop keeps the existing materialized-list behavior.
@@ -1132,7 +1138,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     const fields = document.querySelectorAll('#sxrView .cal-card [data-pocket-title], #sxrView .cal-card .cal-fld-name');
                     [...fields].find(field => field.getClientRects().length)?.focus({preventScroll:true});
                 }
-                setTimeout(() => document.querySelector(`.cal-card[data-pid="${CSS.escape(String(first.card_id))}"] .cal-fld-name`)?.focus(), 80);
+                // Resolve the new title only when the notice closes. Card
+                // rendering can replace it while people are reading the result.
+                returnTo = () => {
+                    if (_nativePostViewSlug(surface) !== state.clientSlug) return null;
+                    const card = `.cal-card[data-pid="${CSS.escape(String(first.card_id))}"] .cal-fld-name`;
+                    return document.querySelector((surface === 'sxr' ? '#sxrView ' : '#calView ') + card);
+                };
             }
             const savedWhat = mode === 'video' ? 'The video is saved'
                 : mode === 'thumbnail' ? 'The thumbnail is saved'
@@ -1180,7 +1192,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 ? savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.'
                 : result && result.mirror_pending === true
                     ? savedWhat + '; the Linear mirror is still draining.'
-                    : savedWhat + ' in the selected batch.');
+                    : savedWhat + ' in the selected batch.', { returnTo });
         } catch (error) {
             console.warn('[SyncView] Calendar native Create Post failed:', error);
             _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post', error);

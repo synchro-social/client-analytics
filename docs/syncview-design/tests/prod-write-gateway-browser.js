@@ -2242,7 +2242,14 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     expect(networkOrder.indexOf(`gateway-response:${appendPayload.request_id}`) >= 0
       && networkOrder.indexOf(`gateway-response:${appendPayload.request_id}`) < networkOrder.indexOf(`calendar-upsert:${appendCardId}`),
     'Calendar append upsert ran before the native gateway response');
-    await page.evaluate(() => dismissConfirm());
+    await page.locator('#confirmOverlay.active').waitFor();
+    // Stay through the old delayed title handoff and check a real keyboard
+    // dismissal. A title underneath the notice must never receive this key.
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.activeElement?.id === 'confirmYes'),
+      'Calendar append moved focus behind the success notice');
+    await page.keyboard.press('Enter');
+    await page.locator('#confirmOverlay.active').waitFor({ state: 'hidden' });
 
     batches.length = 0;
     const beforeNewCalendarWrites = calendarWrites.length;

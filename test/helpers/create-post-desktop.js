@@ -6,6 +6,32 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   const overlay = page.locator('#calNativePostOverlay');
   const start = page.locator('#calNativePostCreate');
   const name = overlay.locator('.cal-native-name-input').first();
+  const focused = selector => page.evaluate(s => document.activeElement?.matches(s), selector);
+  const x = '#calNativePostOverlay .cal-import-x';
+  ok(await page.evaluate(() => document.getElementById('calNativePostOverlay').contains(document.activeElement)),
+    'the form takes focus as soon as it opens');
+  await page.focus(x);
+  await page.keyboard.press('Shift+Tab');
+  ok(await focused('#calNativePostCreate'), 'Shift+Tab wraps to Create post');
+  await page.keyboard.press('Tab');
+  ok(await focused(x), 'Tab wraps back to Close');
+  await name.focus();
+  await page.evaluate(() => showConfirm('Continue?', 'Review this change.', () => {}, 'Continue', 'Also check this'));
+  ok(await focused('#confirmOverlay button:not(.primary)'), 'an open confirmation starts on the safe option');
+  await page.keyboard.press('Shift+Tab');
+  ok(await focused('#confirmCheck'), 'the optional checkbox is in the keyboard order');
+  await page.keyboard.press('Shift+Tab');
+  ok(await focused('#confirmYes'), 'reverse Tab stays in the top dialog');
+  await page.keyboard.press('Escape');
+  ok(await focused('.cal-native-name-input'), 'closing a confirmation returns to the editing control');
+  await page.evaluate(() => showNotify('Done', 'Nothing else to do.', {
+    returnTo: () => document.getElementById('calNativeBatchName'),
+  }));
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('x');
+  ok(await focused('#confirmYes') && !await name.inputValue(), 'typing behind a notice cannot edit a title');
+  await page.keyboard.press('Enter');
+  ok(await focused('#calNativeBatchName'), 'the notice resolves its return target on dismissal');
   const close = async () => {
     await page.keyboard.press('Escape');
     await overlay.waitFor({ state: 'detached', timeout: 3000 });
@@ -60,6 +86,8 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   await page.route(gateway, refuse);
   await Promise.all([page.waitForRequest(isCreate), start.click()]);
   await page.evaluate(() => _calRenderNativePostChoice());
+  await page.keyboard.press('Tab');
+  ok(await focused('#calNativePostOverlay [role=dialog]'), 'Tab stays inside the busy window');
   ok(await start.isDisabled() && await name.evaluate(el => !!el.closest('[inert]')),
     'late editor results cannot reopen a submitted form or invite unsaved edits');
   await page.keyboard.press('Escape');
