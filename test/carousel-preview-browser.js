@@ -159,6 +159,8 @@ async function openClientMonth(browser, origin, { width, height }) {
       const clamped = await page.locator('.sv-car-about-cap').evaluate(e => e.scrollHeight > e.clientHeight + 1);
       ok(clamped, label + ': the caption is cut at three lines');
       await shot(page, `client-${label}-carousel-card`);
+      const stage = await page.locator('#calNotesStage .sv-car-frame img').elementHandle();
+      const composer = await page.locator('#calCommentComposer').elementHandle();
       await page.locator('.sv-car-more').click();
       ok(await page.locator('.sv-car-about-cap.is-open').count() === 1 && (await page.locator('.sv-car-more').textContent()).trim() === 'Show less', label + ': Show more opens the whole caption');
       await shot(page, `client-${label}-about-this-post`);
@@ -166,6 +168,21 @@ async function openClientMonth(browser, origin, { width, height }) {
       // order on phone: stage, About, feed
       const order = await page.evaluate(() => { const y = s => (document.querySelector(s) || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top; return [y('#calNotesStage'), y('.sv-car-about'), y('#calCommentsFeed')]; });
       ok(order[0] < order[1] && order[1] < order[2], label + ': stage, then About this post, then the notes');
+      ok(await stage.evaluate(img => img.isConnected) && await composer.evaluate(el => el.isConnected), label + ': expanding the caption keeps the picture and draft editor mounted');
+      await page.locator('.sv-car-more').press('Enter');
+      ok(await page.locator('.sv-car-more:focus[aria-expanded="false"]').count() === 1, label + ': Enter collapses the caption and keeps focus');
+      const updateCaption = caption => page.evaluate(value => {
+        calState.posts.find(p => p.id === 'p_car_shared').caption = value;
+        _calRefreshOpenNotesAfterLoad();
+      }, caption);
+      await updateCaption('First line\n' + 'W'.repeat(88) + '\nLast line');
+      ok(await page.locator('.sv-car-more').isVisible(), label + ': three short lines that wrap can be expanded');
+      await updateCaption('i'.repeat(151));
+      ok(!await page.locator('.sv-car-more').isVisible(), label + ': narrow text that fits has no needless button');
+      await page.locator('.sv-car-about-txt').evaluate(el => el.style.maxWidth = '94px');
+      await page.locator('.sv-car-more').waitFor({ state: 'visible', timeout: 3000 });
+      ok(await page.locator('.sv-car-more').isVisible(), label + ': a narrower column reveals Show more');
+      await updateCaption(CAPTION);
       await page.locator('.cal-comments-close').click();
       await page.waitForTimeout(300);
       // A reel still opens its own player stage, never the carousel one.

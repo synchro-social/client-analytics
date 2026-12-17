@@ -306,7 +306,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **What it is (permanent for every client, staff member and client link since 6 Nov 2026; OPEN_REPAIRS 710, 711):** paste a Drive folder link as a card's thumbnail and the card shows the folder's **first image by name** with a small "Carousel · N images" badge and an **Open in Drive** button, in Month, Week, the Sheet card, the client's expanded thumbnail and the card view. The badge and button always sit inside the picture; on a narrow picture the words shorten and the button becomes an icon.
 - **Not shared:** a folder that is not shared "Anyone with the link" keeps the folder icon; staff see "Share as 'Anyone with the link' to show a preview" (a client cannot share it, so they see the plain "Open folder" card).
 - **Client link:** clicking a carousel's thumbnail opens the card view with the first image where a video would be. Any other post with no video still opens nothing.
-- **Card view:** "About this post" (the picture and the caption, three lines with Show more, read only) starts the Notes column; on a phone it sits between the picture and the notes.
+- **About this post** shows the picture and caption above the notes. **Show more** appears when a caption runs past three lines. Scroll to read it and use **Show less** to fold it back. The viewer and your draft stay open.
 - **No video warning:** a carousel has no video by design, so the "No video linked" warning is not drawn on it.
 - **How it works:** the page asks `thumbnail-folder-resolve` (action `folder_preview`), which lists the folder with the Drive API key only, so an unshared folder reads as not shared, and caches the answer in `carousel_folder_preview_cache`. No token reaches the browser.
 

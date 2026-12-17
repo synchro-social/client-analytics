@@ -176,23 +176,50 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         } else if (look) { tile = `<span class="sv-car-about-ico">${_calThumbFolderIconSvg()}</span>`; sub = 'Image folder'; }
         else tile = '<span class="sv-car-about-ico is-empty"></span>';
         const open = SV_CAR_ABOUT_OPEN.has(post.id);
-        const long = caption.length > 150 || caption.split('\n').length > 3;
-        const more = long ? `<button type="button" class="sv-car-more" onclick="svAboutToggle(${_calEscAttr(JSON.stringify(String(post.id)))})" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Show less' : 'Show more'}</button>` : '';
+        const more = caption && !capLock ? `<button type="button" class="sv-car-more" aria-controls="calNotesCaption" hidden onclick="svAboutToggle(${_calEscAttr(JSON.stringify(String(post.id)))})" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Show less' : 'Show more'}</button>` : '';
         return `<section class="sv-car-about" aria-label="About this post">
-            <div class="sv-car-about-head"><span>About this post</span></div>
+            <div class="sv-car-about-head"><span>About this post</span>${more}</div>
             <div class="sv-car-about-row">
                 <span class="sv-car-about-th">${tile}</span>
                 <span class="sv-car-about-txt">
                     <span class="sv-car-about-lab">${label}</span>${sub ? `<span class="sv-car-about-sub">${_calEsc(sub)}</span>` : ''}
                     <span class="sv-car-about-lab">Caption</span>
-                    <span class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>${more}
+                    <span id="calNotesCaption" class="sv-car-about-cap${open ? ' is-open' : ''}${caption ? '' : ' is-none'}">${caption ? _calEsc(caption) : 'No caption yet'}</span>
                 </span>
             </div>
         </section>`;
     }
+    // Three lines depend on the font, line breaks and the available space.
+    // Only the open Notes panel needs to be measured, including after a resize.
+    let _svAboutSize = null;
+    function svAboutSync(modal) {
+        _svAboutSize?.disconnect();
+        _svAboutSize = null;
+        const more = modal?.querySelector('.sv-car-more');
+        if (!more) return;
+        const cap = modal.querySelector('#calNotesCaption');
+        const check = () => {
+            if (!cap.isConnected || !cap.clientWidth) return;
+            more.hidden = cap.scrollHeight <= Math.round(3 * parseFloat(getComputedStyle(cap).lineHeight)) + 1;
+            const row = cap.closest('.sv-car-about-row');
+            if (row.scrollHeight > row.clientHeight + 1) row.tabIndex = 0;
+            else row.removeAttribute('tabindex');
+        };
+        check();
+        if (typeof ResizeObserver !== 'function') return;
+        _svAboutSize = new ResizeObserver(check);
+        _svAboutSize.observe(cap);
+        _svAboutSize.observe(cap.closest('.sv-car-about-row'));
+    }
     function svAboutToggle(pid) {
-        if (SV_CAR_ABOUT_OPEN.has(pid)) SV_CAR_ABOUT_OPEN.delete(pid); else SV_CAR_ABOUT_OPEN.add(pid);
-        try { window.dispatchEvent(new Event('sv-carousel-preview')); } catch (e) {}
+        const cap = document.getElementById('calNotesCaption');
+        const more = cap?.closest('.sv-car-about')?.querySelector('.sv-car-more');
+        if (!more) return;
+        const open = cap.classList.toggle('is-open');
+        if (open) SV_CAR_ABOUT_OPEN.add(pid); else SV_CAR_ABOUT_OPEN.delete(pid);
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show less' : 'Show more';
+        cap.closest('.sv-car-about-row').scrollTop = 0;
     }
     window.svAboutToggle = svAboutToggle;
     // Test hook: forget every read answer (the page asks the server again).
@@ -202,4 +229,4 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     Object.assign(window, {
         svAboutToggle
     });
-export { svAboutThisPostHtml, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };
+export { svAboutSync, svAboutThisPostHtml, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };

@@ -1,5 +1,5 @@
 import { svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
+import { svAboutSync, svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
@@ -3058,7 +3058,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
     });
-    // The carousel preview (191): the switch came in, or a folder's first image was read, or "Show more" was pressed:
+    // The carousel preview (191): the switch came in, or a folder's first image was read:
     // the open card's stage and "About this post" follow, keeping whatever is being typed.
     function _calCarouselRefresh() {
         const pid = _calOpenCommentsPid;
@@ -3206,6 +3206,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function closeCalComments() {
         _calCancelHeldEnter();
+        svAboutSync(null);
         _calFeedSize?.disconnect();
         _calFeedSize = null;
         _calCloseSendMenu();
@@ -3572,6 +3573,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // 327 can dress a waiting row like its saved counterpart. These rows
         // belong to this rendering only, never to the post or unread counts.
         if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
+        svAboutSync(modal);
         _calPlaceNotesFeed(feed, atBottom, prevTop);
         svuNotesRendered();
     }
