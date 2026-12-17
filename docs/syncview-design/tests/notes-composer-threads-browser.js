@@ -163,6 +163,8 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
       return route.fallback();
     });
     const changeRows = page.locator('#calCommentsFeed .cal-cm-row', { hasText: 'Fixture change request' });
+    const staged = () => page.evaluate(() => JSON.parse(localStorage.getItem('syncview_linear_outbox_v1') || '[]')
+      .filter(r => r.transport === 'source_only' && r.source_gate?.post_id === 'p_t1' && r.source_gate.component === 'caption').length);
     await page.press('#calCommentComposer', 'Enter');
     try {
       check(await changeRows.count() === 1 && await changeRows.locator('.sv-note-outbox.is-sending').count() === 1,
@@ -176,10 +178,15 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
       await page.evaluate(() => document.getElementById('calCommentComposer').setSelectionRange(3, 9, 'backward'));
       check(await page.isDisabled('#calCommentsModal .cal-cm-send') && await page.isEnabled('#calCommentsModal .cal-cm-send-more'),
         'C: a second request for this part waits while ordinary notes stay available');
+      check(await until(async () => await staged() === 1), 'C: this request is kept for confirmation while the reply is held');
     } finally { release(); }
     check(await until(() => S.card('p_t1').caption_status === 'Tweaks Needed'), 'C: Request change moves the caption to Tweaks Needed');
     check(await until(async () => await changeRows.count() === 1 && !await changeRows.locator('.sv-note-outbox').count()),
       'C: confirmation leaves exactly one saved note');
+    check(await until(async () => await staged() === 0), 'C: reading the saved staff request clears its pending entry');
+    check(!await page.isVisible('#confirmOverlay.active') &&
+      !S.log.some(x => x.key === 'write-diagnostics' && x.summary.includes('legacy_tweak_confirmation_pending')),
+      'C: a verified save does not raise a failure notice');
     check(await page.inputValue('#calCommentComposer') === 'The next one' && await selected(),
       'C: the earlier reply leaves the next words and their selection alone');
     check(await page.isEnabled('#calCommentsModal .cal-cm-send'), 'C: the main change request works again after confirmation');

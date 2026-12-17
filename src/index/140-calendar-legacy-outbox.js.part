@@ -1969,8 +1969,15 @@ import {
                     _writeUiQueueDiagnostic('calendar', 'source_gate_' + gateState, it);
                     continue;
                 }
+                // The read above confirmed this exact request and status.
+                // Staff already have the saved row. The client-only cache
+                // repair always declines staff and would leave this receipt
+                // queued forever, reporting a failed write after it landed.
+                const staffReceipt = owner.kind === 'staff' && owner.principal === it.source_gate.principal
+                    && it.transport === 'source_only' && it.kind === 'source_only'
+                    && it.source_gate.surface === 'calendar' && !_isClientLink;
                 if (!_writeUiLegacyRememberCommittedTweak('calendar', it)
-                    || !_writeUiLegacyReconcileCommittedTweak('calendar', it)) {
+                    || (!staffReceipt && !_writeUiLegacyReconcileCommittedTweak('calendar', it))) {
                     remaining.push(it);
                     continue;
                 }
