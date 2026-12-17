@@ -3278,7 +3278,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // the unread dot clears immediately.
         if (pid) { _notesMarkSeen(pid); _calRefreshCommentsBtn(pid); }
         svLayerRelease('cal-notes', { focus: true });
-        if (_isClientLink && _calNotesDoor?.isConnected) _calNotesDoor.focus({ preventScroll: true });
+        if (_isClientLink) {
+            // Repainting the card or its unread badge can replace the button
+            // while the client writes. Find that same card in the new Sheet.
+            let opener = _calNotesDoor;
+            if (!opener?.isConnected && pid && window.matchMedia?.('(min-width: 1024px)').matches) {
+                opener = document.querySelector('#calStrip [data-comments-btn="' + CSS.escape(pid) + '"]');
+            }
+            if (opener?.isConnected) opener.focus({ preventScroll: true });
+        }
         _calNotesDoor = null;
     }
     // A load from the server can change the open card's notes: another tab

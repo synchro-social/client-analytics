@@ -73,6 +73,12 @@ async function twoTabs() {
         || !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
       if (kind === 'legacy change') {
         check(/Approved/.test(await banner(A)) && S.upserts.length === mark, 'T0: a changed overall on a legacy row stays protected');
+        await A.click(CARD + ' [data-conflict-theirs]');
+        check(/set aside/i.test(await banner(A)), 'T0: the replaced status can be recovered');
+        await pick(A, 2, 'tweaks-needed');
+        await A.waitForFunction(() => !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
+        check(card.caption_status === 'Tweaks Needed' && (await banner(A)) === null,
+          'T0: choosing a new status retires the older offer to put the last choice back');
       } else {
         check((await banner(A)) === null && card.caption_status === 'N/A', 'T0/' + kind + ': a first caption status saves without a false warning');
       }

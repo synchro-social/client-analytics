@@ -1560,6 +1560,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
         if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+        // A client cannot rename an existing post. A pause during the very
+        // first title must not turn a partial word into an immutable name.
+        // Keep it in the normal pending queue for blur, Enter and page exit.
+        if (_isClientLink && fld === 'name' && _calIsBlankId(pid) && _calDesktopEditing() && document.activeElement === el) return;
         _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
     }
     function _calOnFieldBlur(el) {
@@ -2862,6 +2866,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calNormForCompare(v) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
     function _calNoteEditBase(pid, field, shown) {
         if (_isClientLink || CAL_CONFLICT_FIELDS.indexOf(field) < 0) return;
+        // As with text, an explicit new choice replaces that field's
+        // set-aside copy. Other fields and unanswered conflicts stay put.
+        const prior = _calConflicts[pid];
+        if (prior?.fields[field]?.resolved === 'theirs' && !CAL_TEXT_FIELDS.includes(field) && _calDesktopEditing()) {
+            delete prior.fields[field];
+            if (!Object.keys(prior.fields).length) delete _calConflicts[pid];
+        }
         const m = _calEditBase[pid] || (_calEditBase[pid] = {});
         if (field in m) {
             // Still the same unsaved edit (queued, being saved, or failed and kept)?
@@ -3311,6 +3322,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             for (let i = 0; i < el.children.length; i++) walk(el.children[i]);
         };
         walk(blank);
+        const clientSuggestion = _isClientLink && _calDesktopEditing();
+        if (clientSuggestion) {
+            const title = blank.querySelector('.cal-fld-name');
+            if (title) title.readOnly = true;
+        }
         if (!blank.querySelector('.cal-card-grip')) {
             const grip = document.createElement('span');
             grip.className = 'cal-card-grip' + (autoSorted ? ' is-locked' : '');
@@ -3320,7 +3336,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             grip.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg>`;
             blank.insertBefore(grip, blank.firstChild);
         }
-        if (!blank.querySelector('.cal-card-del')) {
+        if (!clientSuggestion && !blank.querySelector('.cal-card-del')) {
             const del = document.createElement('button');
             del.className = 'cal-card-del'; del.type = 'button'; del.title = 'Archive';
             del.addEventListener('click', () => archiveCalPost(newId));
@@ -3430,11 +3446,39 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calDesktopEditing() {
         return window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
     }
+    function _calFocusBlankCard(card) {
+        // Own the caret before a pending refresh sees a quiet Sheet.
+        card.querySelector('.cal-fld-name')?.focus({ preventScroll: true });
+        card.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' });
+    }
+    function _calSuggestionKey(e) {
+        const input = e.currentTarget;
+        const pid = input.dataset.pid;
+        if (e.defaultPrevented || e.isComposing || !_calIsBlankId(pid)) return;
+        const card = input.closest('.cal-card');
+        if (e.key === 'Escape' && !input.value && !Object.values(_calPendingEdits[pid] || {}).some(Boolean)) {
+            e.preventDefault();
+            delete _calPendingEdits[pid];
+            const strip = card.parentElement;
+            card.remove();
+            // Restore the first-post invitation on a previously empty board.
+            if (!strip.querySelector('.cal-card')) _calRenderBody();
+            document.querySelector('#calStrip .cal-card-add')?.focus();
+        } else if (e.key === 'Enter' && input.value.trim()) {
+            e.preventDefault();
+            const caption = card.querySelector('textarea[data-fld="caption"]:not([readonly])');
+            if (caption) caption.focus();
+            else input.blur();
+        }
+    }
     function _calInsertLocalBlankCard() {
         // Client "Suggest a post" remains the existing calendar-only draft.
         // The public caller keeps this helper behind Collaborative mode.
         const strip = document.getElementById('calStrip');
         if (!strip) return;
+        const suggestion = _isClientLink && _calDesktopEditing();
+        const empty = suggestion && strip.querySelector('.cal-card.is-blank');
+        if (empty) return _calFocusBlankCard(empty);
         strip.classList.remove('is-empty');
         const addBtn = strip.querySelector('.cal-card-add');
         if (addBtn && addBtn.classList.contains('cal-card-add-hero')) {
@@ -3452,9 +3496,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // (.cal-organizer-strip::after) so there's always enough empty
             // canvas to actually reach the centred position.
             if (_calDesktopEditing()) {
-                // Own the caret before a pending refresh sees a quiet Sheet.
-                nameInput.focus({ preventScroll: true });
-                newCard.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' });
+                if (suggestion) nameInput.addEventListener('keydown', _calSuggestionKey);
+                _calFocusBlankCard(newCard);
             } else {
                 newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 setTimeout(() => nameInput.focus(), 80);

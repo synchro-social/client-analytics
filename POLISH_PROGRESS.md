@@ -9,6 +9,8 @@
 - Updated the branch from main after #63 merged at 15:57 UTC. Kept its staff review optimizations and full-screen checks. The four targeted desktop review suites passed together on the new base.
 - A desktop Sheet grip now follows the mouse between slots. Cards keep their controls and pictures during a drag. Only the drop changes the order. Escape, releasing outside, a conflicting update and losing the pointer cancel safely. Moving on from a caption still works. A previous success message can no longer claim the next move has saved.
 - On desktop, the next suggestion is ready for typing immediately and survives the previous save. The first staff status change on a suggestion now recognizes the displayed default. A genuine conflicting change still prompts the editor.
+- A pause while naming a suggestion no longer locks the card to half a title. Enter saves and moves to the caption. Leaving the field also saves. Repeated clicks reuse a blank, Escape can dismiss an empty one and newly saved client cards have no Archive button. This keeps the rule against renaming an existing card.
+- Closing client Notes after a redraw now returns to the new button on the same card. After accepting another editor's status, a fresh choice on the same part removes the old restore offer.
 
 ### Local measurements, 17 December 2026
 
@@ -50,9 +52,11 @@ At 1440 × 900 in local Chromium, the median click to name focus was 92.1 → 4.
 
 The live desktop test also saved a move between two temporary suggestions and confirmed Undo put them back. Typing 41 characters in Notes produced 41 input samples, with a 95th percentile of 13 ms to the next frame callback. Escape returned to Notes, reopening kept the draft and clearing it left both editors empty. No note was sent.
 
+Both suggestions are now archived. Each appeared once in Archived cards and the staff and shared Sheets are back to their original counts. The shared tab had an earlier build open. After a cache bypass it loaded the same public scripts as the staff page and kept the middle card through eight zoom changes. The suggestion and Notes regressions were reproduced separately on the updated local code. On the new two-word title test, a one-second pause used to leave only the first word after Tab. The completed name reached the mock in one write in both browser engines.
+
 ## In progress
 
-Check what happens if a client pauses halfway through naming a suggestion. Verify the hosted rerun after two local repairs to the review keyboard and grip checks. Archive the two disposable suggestions after live editing tests.
+All hosted checks passed for the previous push including both corrected guards. Live Month and Week tests covered Today, year boundaries, keyboard previews and cancelled drags. Repeated clicks on an already selected date view still rebuilt the calendar. Measure the time spent replacing date grids and their undated posts.
 
 ## Next
 
