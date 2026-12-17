@@ -3359,6 +3359,17 @@
         .cal-week-card-name { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); line-height: 1.3;
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
 
+        /* In the desktop date grids the entire cover has to fit the
+           existing tile, including headlines at the sides and top. */
+        @media (min-width: 1120px) {
+            #calView :is(.cal-month-pill-thumb, .cal-week-card-thumb) img { object-fit: contain; }
+            #calView :is(.cal-month-head, .cal-month-dow, .cal-month-cell.out .cal-month-num,
+                .cal-week-col:not(.today) .cal-week-day, .cal-unscheduled-h, .cal-notyet-h) { color: var(--text-secondary); }
+            #calView .cal-month-dow { font-size: 0.68rem; }
+            #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-month-pill,
+                .cal-week-card, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
+        }
+
         /* Preview popover (Month/Week → read-only post details) */
         .cal-preview-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--sv-bg-rgba-0-0-0-0_35); z-index: 250; align-items: center; justify-content: center; }
         .cal-preview-overlay.open { display: flex; }

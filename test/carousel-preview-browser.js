@@ -134,6 +134,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       // The shared folder: first image + count chip. The private one keeps the folder glyph. A client sees no note.
       const shared = page.locator('.cal-month-pill', { hasText: 'Carousel shared' });
       ok(await shared.locator('.cal-month-pill-thumb img').count() === 1, label + ': shared folder shows its first image in Month');
+      if (width >= 1120) ok(await shared.locator('.cal-month-pill-thumb img').evaluate(img => getComputedStyle(img).objectFit === 'contain'), label + ': Month keeps the full cover inside its existing frame');
       ok((await shared.locator('.sv-car-mini').textContent()).trim() === String(FILE_IDS.length), label + ': count chip says how many images');
       ok(calls.images.includes(FILE_IDS[0]) && !calls.images.includes(FILE_IDS[1]), label + ': only the FIRST image by name is drawn');
       const priv = page.locator('.cal-month-pill', { hasText: 'Carousel private' });
@@ -261,6 +262,7 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.waitForSelector('.cal-week-card', { timeout: 10000 });
       for (let i = 0; i < 6 && !await page.locator('.cal-week-card-thumb .sv-car-mini').count(); i++) { await page.locator('.cal-nav-btn').last().click().catch(() => {}); await page.waitForTimeout(200); }
       ok(await page.locator('.cal-week-card-thumb .sv-car-mini').count() >= 1, 'staff: Week shows the count chip');
+      ok(await page.locator('.cal-week-card', { hasText: 'Carousel shared' }).locator('.cal-week-card-thumb img').first().evaluate(img => getComputedStyle(img).objectFit === 'contain'), 'staff: desktop Week keeps the full cover inside its existing frame');
       await shot(page, 'staff-week');
       await setView('organizer');
       await page.waitForSelector('.cal-card-thumb .sv-car-bdg', { timeout: 10000 });
