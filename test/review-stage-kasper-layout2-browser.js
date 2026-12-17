@@ -189,11 +189,14 @@ async function titles(page) { return (await look(page)).heading; }
           _calDeriveThumbInfo = p => { if (p.id === other) visits++; return derive(p); };
           row.click();
         } finally { _calDeriveThumbInfo = derive; }
-        return { visits, selected: r.querySelector('#qlList [aria-current="true"]').dataset.id === row.dataset.id &&
+        const kept = row.isConnected && row.tabIndex === 0 && row.classList.contains('cur') &&
+          r.querySelectorAll('#qlList [data-id][tabindex="0"]').length === 1;
+        return { visits, kept, selected: r.querySelector('#qlList [aria-current="true"]').dataset.id === row.dataset.id &&
           r.querySelector('#side h2').innerText.endsWith(row.querySelector('.cn').textContent) };
       });
     });
     expect(rapid.every(p => p.selected), 'three quick picks change both the selected row and the open card immediately');
+    expect(rapid.every(p => p.kept), 'each selected row stays connected and becomes the only list entry in the tab order');
     expect(rapid.every(p => p.visits <= 2), 'other cards are checked at most once for selection and once for display (' + rapid.map(p => p.visits) + ')');
     expect(t.state.writeAttempts === 0, 'rapid picks alone do not send any decisions');
     const arrow = inS(t.page, '[data-menu="video"]');

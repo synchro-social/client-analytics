@@ -2655,14 +2655,42 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.__rsKey = key;
         return true;
     }
+    function _rsChipStart(id, classes, current, wide) {
+        return '<button class="' + classes + (current ? ' cur' : '') + '" type="button" data-id="' + _re(id) + '"'
+            + (wide ? ' tabindex="' + (current ? '0' : '-1') + '"' : '') + ' aria-current="' + !!current + '"';
+    }
+    // A selection often changes only two button openings. Prove that the
+    // resulting markup matches the entire fresh list before keeping the
+    // buttons, focus and images. A new badge or changed order falls through.
+    function _rsSelectChip(el, html, cur) {
+        if (!cur || !el.__rsHtml || !_rsDesktopReview()) return false;
+        const from = el.querySelector('.chipp.cur[data-id]');
+        if (!from || from.dataset.id === String(cur.id)) return false;
+        const to = el.querySelector('.chipp[data-id="' + CSS.escape(String(cur.id)) + '"]');
+        if (!to || to.classList.contains('cur')) return false;
+        const swap = (text, b, on) => {
+            const classes = Array.from(b.classList).filter(c => c !== 'cur').join(' ');
+            const start = selected => _rsChipStart(b.dataset.id, classes, selected, b.hasAttribute('tabindex'));
+            return text.replace(start(!on), () => start(on));
+        };
+        if (swap(swap(el.__rsHtml, from, false), to, true) !== html) return false;
+        for (const b of [from, to]) {
+            const on = b === to;
+            b.classList.toggle('cur', on);
+            b.setAttribute('aria-current', String(on));
+            if (b.hasAttribute('tabindex')) b.tabIndex = on ? 0 : -1;
+        }
+        el.__rsHtml = html;
+        return true;
+    }
     /* The same, for a list of cards: only the cards whose markup changed are replaced, new ones are added, gone ones
        removed; every other card stays the very same element, so nothing under the pointer or the keyboard is torn down.
-       Answers the elements that were added (the caller gives them their handlers); `.changed` says whether the list was
-       touched at all (a card only removed adds nothing but still moves what is below it). */
-    function _rsPatch(el, html) {
+       Return the added elements for the caller to wire up. `.changed` reports a structural change, including
+       removals and moves. Selecting an existing button leaves that structure alone. */
+    function _rsPatch(el, html, cur) {
         const none = [];
         none.changed = false;
-        if (el.__rsHtml === html) return none;
+        if (el.__rsHtml === html || _rsSelectChip(el, html, cur)) return none;
         // A detached element of this document, not a template's: a picture moved through a template's own document is loaded again.
         const t = document.createElement('div');
         t.innerHTML = html;
@@ -2732,8 +2760,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsChip(m, cur) {
         const on = cur && m.id === cur.id;
-        if (R.mode !== 'kasper') { const b = _rsCpBubbles(m, on); return '<button class="chipp' + (on ? ' cur' : '') + '" type="button" data-id="' + _re(m.id) + '" aria-current="' + on + '" title="' + _re(m.title) + (b.said ? ': ' + _re(b.said) : '') + '">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + (svTrialReviewChipHtml(m) ? '<span class="cm trv-cm">' + svTrialReviewChipHtml(m) + _rsDots(m) + '</span>' : _rsDots(m)) + '</span>' + b.html + '</button>'; }
-        return '<button class="chipp k' + (on ? ' cur' : '') + (m.sec === 'urgent' ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '') + '" type="button" data-id="' + _re(m.id) + '" aria-current="' + on + '" title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + (m.sec === 'tweaks' ? _rsKRowHead(m) + _rsKRowMeta(m) : _rsKRowMeta(m) + _rsKRowHead(m)) + '</span></button>';
+        if (R.mode !== 'kasper') { const b = _rsCpBubbles(m, on); return _rsChipStart(m.id, 'chipp', on) + ' title="' + _re(m.title) + (b.said ? ': ' + _re(b.said) : '') + '">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + (svTrialReviewChipHtml(m) ? '<span class="cm trv-cm">' + svTrialReviewChipHtml(m) + _rsDots(m) + '</span>' : _rsDots(m)) + '</span>' + b.html + '</button>'; }
+        const classes = 'chipp k' + (m.sec === 'urgent' ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '');
+        return _rsChipStart(m.id, classes, on) + ' title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + (m.sec === 'tweaks' ? _rsKRowHead(m) + _rsKRowMeta(m) : _rsKRowMeta(m) + _rsKRowHead(m)) + '</span></button>';
     }
     function _rsStrip() {
         if (R.l2) { _rsL2List(); return; }
@@ -2754,7 +2783,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             added = _rsPatch(sl, q.map(m => _rsChip(m, cur)).join('') + (fin.length ? (q.length ? '<span class="sk-sep" aria-hidden="true"></span>' : '') + fin.map(m => {
                 const ch = m.parts.some(x => x.st === 'chg');
                 return '<button class="chipp done" type="button" data-reopen="' + _re(m.id) + '" title="Open it again" aria-label="' + _re(m.title) + ', done. Open it again">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + _rsDots(m) + '</span><span class="dk' + (ch ? ' chg' : '') + '">' + (ch ? RI.back : RI.check) + '</span></button>';
-            }).join('') : ''));
+            }).join('') : ''), cur);
         } else {
             const k = _rsKasperModels();
             const open = k.urgent.length + k.waiting.length;
@@ -2769,7 +2798,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (k.urgent.length) h.push('<div class="sk-grp">' + k.urgent.map(m => _rsChip(m, cur)).join('') + '</div>');
             if (k.waiting.length) h.push('<div class="sk-grp">' + k.waiting.map(m => _rsChip(m, cur)).join('') + '</div>');
             if (k.tweaks.length) h.push('<div class="sk-grp"><button class="sk-lab" type="button" id="edTog" aria-expanded="' + !!R.S.edOpen + '"><span class="r">With the editors <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span><span class="c num">' + k.tweaks.length + ' tweaks pending</span></button>' + (R.S.edOpen || (cur && cur.sec === 'tweaks') ? k.tweaks.map(m => _rsChip(m, cur)).join('') : '') + '</div>');
-            added = _rsPatch(sl, h.join('<span class="sk-sep" aria-hidden="true"></span>'));
+            added = _rsPatch(sl, h.join('<span class="sk-sep" aria-hidden="true"></span>'), cur);
             _rsEachIn(added, '#edTog', t => t.addEventListener('click', () => { R.S.edOpen = !R.S.edOpen; _rsStrip(); }));
         }
         _rsEachIn(added, '[data-id]', b => b.addEventListener('click', () => _rsGo(b.dataset.id)));
@@ -5075,7 +5104,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const meta = m.sec === 'tweaks' ? _rsKRowMeta(m)
             : '<span class="cm' + (urg ? ' urg' : '') + '">' + (urg ? '<span class="ub" title="' + _re(m.flag) + '">' + RI.bell + '</span>' : '') + '<span>' + _re(m.client) + '</span>' + (m.sample ? '<b class="tag">Sample</b>' : '')
                 + (svTrialReviewChipHtml(m) || (m.trial && !m.trial.winner && m.trial.versions.length > 1 ? '<span class="trv-vn">' + m.trial.versions.length + ' versions</span>' : '')) + _rsDots(m) + '</span>';
-        return '<button class="chipp k ql-r' + (on ? ' cur' : '') + (urg ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '') + '" type="button" data-id="' + _re(m.id) + '" tabindex="' + (on ? '0' : '-1') + '" aria-current="' + !!on + '" title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + head + meta + '</span></button>';
+        const classes = 'chipp k ql-r' + (urg ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '');
+        return _rsChipStart(m.id, classes, on, true) + ' title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + head + meta + '</span></button>';
     }
     // The bell on a card with the editors: the same urgent ping the held card's "Ping editor" sends (_rsPingHtml), shown
     // only where that ping can go (the video is at Tweaks Needed and has an editor to reach).
@@ -5126,7 +5156,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             ? '<button class="ql-g" type="button" id="edTog" aria-expanded="' + !!R.S.edOpen + '"><span class="r">With the editors <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span><span class="c num">' + k.tweaks.length + ' tweaks pending</span></button>'
                 + (R.S.edOpen || (cur && cur.sec === 'tweaks') ? k.tweaks.map(m => _rsL2EdRow(m, cur)).join('') : '')
             : '';
-        const added = _rsPatch(list, (rows || (k.tweaks.length ? '' : '<div class="ql-empty">Nothing is waiting on you.</div>')) + eds);
+        const added = _rsPatch(list, (rows || (k.tweaks.length ? '' : '<div class="ql-empty">Nothing is waiting on you.</div>')) + eds, cur);
         if (added.changed) {
             list.scrollTop = keep;
             _rsEachIn(added, '[data-id]', b => b.addEventListener('click', () => _rsGo(b.dataset.id)));

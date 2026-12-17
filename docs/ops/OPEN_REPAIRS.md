@@ -38274,3 +38274,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 - If staff verification finished just before the live authority check, a desktop reload waited for the whole board. Check the filtered cache once more when the existing authority read succeeds before the posts. Require the original staff identity, active load, board and empty view. Keep the normal timeout and never wait on the check ahead of the network read.
 - The desktop test holds both replies separately. Cards stay hidden until the live check succeeds. A drag on the saved Sheet survives the fresh response and Escape still cancels it. See `POLISH_PROGRESS.md` for normal and hard refresh results.
+
+## 835. [2026-12-17 UTC, branch] Rebuilding a review list on every post change
+
+- Both desktop review pages parsed a whole list to move the selection. When changing just the two buttons would exactly match the full new list, update their current state and tab order in place. Changes to a badge, post or list order still use the full comparison.
+- The new checks verify that the original buttons stay connected through a selection and that the wide list has one keyboard entry point. Both failed before the change. See `POLISH_PROGRESS.md` for the measurements and rapid draft checks.

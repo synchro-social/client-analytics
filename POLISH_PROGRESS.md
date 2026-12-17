@@ -28,6 +28,7 @@
 - On return to a client, the desktop Sheet shows the unfinished text in its editor. A second edit during the board refresh now updates the same pending change. It used to save first and get overwritten by the earlier version.
 - Switching clients on the desktop Calendar now goes straight to the new board or its loader. A quick return can use an unchanged Sheet again. Each board still gets a fresh read and keeps its own scroll position.
 - A desktop reload can show the saved cards as soon as the live check succeeds. A drag started there continues through the fresh response and can still be canceled.
+- The client and staff review lists now keep their buttons and images when only the selection changes. A change to content, badges, membership or order still takes the normal update path.
 
 ### Local measurements, 17 December 2026
 
@@ -262,17 +263,33 @@ All 40 reloads kept the expected card count and position, with no early cards, e
 
 Across eight switches between fictional 164-card boards in Chromium and WebKit, canceling kept the original order with zero writes and zero page errors. Each measured drag followed 54 of 54 mouse movements. A final Chromium run kept the 95th percentile frame interval at 16.8 ms at normal speed and 4× CPU slowdown. The reload test holds both reads, releases the live check, starts a drag and releases the fresh posts before Escape.
 
+### Both desktop review lists
+
+With 107 waiting posts the browser parsed 107 buttons and read back 214 pieces of markup on a single change in the wide list. When only the selection changed, both counts fell to zero. The selected row stayed connected on all nine picks per configuration, up from zero. Compare the full new markup with the result of moving the selection before doing this. That keeps changed badges, messages and ordering on the ordinary update path.
+
+Median click time in ms, after the earlier review improvements. One warm-up, nine choices across seven posts on the same fictional board, Chromium at 900 px high.
+
+| Review page | Normal before → after | 4× slowdown before → after |
+| --- | ---: | ---: |
+| Client, 1440 px | 26.7 → 14.4 | 154.9 → 68.2 |
+| Staff list, 1440 px | 31.1 → 16.2 | 203.8 → 91.7 |
+| Staff strip, 1280 px | 24.8 → 11.3 | 153.3 → 67.7 |
+
+WebKit on the two wider pages took 65 → 27 ms and 62 → 34 ms. The smaller desktop strip had variable media delays in that engine. Two runs after the change took 219 ms and 18 ms, so no consistent timing claim there. Selection, focus and the tab order passed. In a separate check, 324 rapid picks across the three layouts and both engines kept three distinct drafts per session, with zero decisions, writes or page errors.
+
+The two new selection checks failed before the change and passed afterwards. The desktop review tests covered 185 wide list and layout checks, 17 quiet refresh checks, badges, composer, player departure, draft recovery, keyboard choices and the comment menu. The live shared page was exercised only with the designated test account and board. The live staff queue would read other clients, so only fictional boards were used for that queue. The built-in browser disconnected after the live passes. The final comparisons used local builds with simulated replies.
+
 ## In progress
 
-The requested Calendar pass is complete. Finish the two desktop review surfaces together. Use the signed-in test board for live checks and fictional posts for the staff queue because the live queue reads across clients.
+All requested desktop passes are complete. The hosted checks run on each push. Their current results are attached to the pull request.
 
 ## Next
 
-Check fast selections, drafts, menus and delayed replies on the final desktop build. Verify the pull request checks and leave the branch unmerged.
+No further code changes planned. Leave the branch unmerged for review.
 
 ## Waiting for the owner
 
-No action needed to continue. The live test account and its shared review page both opened. Review the preview before release. This branch stays unmerged.
+Review the pull request before release. The preview uses the live backend. Keep any manual checks on the designated test board.
 
 ## Historical log from #63
 
