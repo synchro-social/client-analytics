@@ -3765,6 +3765,18 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
             if (!(await _calCardWriteRefusedBeforeWriting(resp))) return resp;
             _calCardWriteFlag = { value: null, at: Date.now() };   // the server said off: stop asking it for 30 seconds
         }
+        /* The frozen calendar-upsert does not know youtube_title (17 Dec 2026) and would drop it while answering ok.
+           A whole-card send (it carries every column, caption included) leaves it out: that value came from the server.
+           A field-level send that changes the YouTube title is refused here instead, so the page keeps the edit pending
+           and says the save failed, and a later try reaches calendar-card-write. */
+        const sent = payload && payload.post;
+        if (sent && typeof sent === 'object' && Object.prototype.hasOwnProperty.call(sent, 'youtube_title')) {
+            if (!Object.prototype.hasOwnProperty.call(sent, 'caption')) {
+                return new Response(JSON.stringify({ ok: false, error: 'youtube_title_needs_card_write' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+            }
+            payload = Object.assign({}, payload, { post: Object.assign({}, sent) });
+            delete payload.post.youtube_title;
+        }
         return _calUpsertPost(CALENDAR_UPSERT_EF_URL, payload, source);
     }
     function _calUpsertFetch(clientOrSlug, payload, source) {
