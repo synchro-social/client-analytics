@@ -38269,3 +38269,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - The desktop picker built an empty view and immediately replaced it with a loading view or the next client's cached cards. Clear the old controls and update the links and badges right away. The loader supplies the new body in that same event.
 - A quick return to the immediately previous Sheet can keep the controls and decoded covers. The original expiry still runs. Check the current staff identity, role, client, fresh markup, mutations and live field values. Never transfer a strip from one board to a different one. Skip reuse during a save or selection.
 - Desktop regressions check the first loader, three fast switches, an edited detached control, a changed label and a change of account. See `POLISH_PROGRESS.md` for frame, request and memory measurements.
+
+## 834. [2026-12-17 UTC, branch] Saved desktop Calendar missed during a reload
+
+- If staff verification finished just before the live authority check, a desktop reload waited for the whole board. Check the filtered cache once more when the existing authority read succeeds before the posts. Require the original staff identity, active load, board and empty view. Keep the normal timeout and never wait on the check ahead of the network read.
+- The desktop test holds both replies separately. Cards stay hidden until the live check succeeds. A drag on the saved Sheet survives the fresh response and Escape still cancels it. See `POLISH_PROGRESS.md` for normal and hard refresh results.

@@ -27,6 +27,7 @@
 - The desktop Calendar picker accepts the first key immediately. Up and Down keep the chosen name in view. If the roster arrives late, Enter still opens the highlighted client. Leaving the picker closes it. A keyboard choice returns focus to the badge. The sticky header still clears both rows when moving around Month or Week.
 - On return to a client, the desktop Sheet shows the unfinished text in its editor. A second edit during the board refresh now updates the same pending change. It used to save first and get overwritten by the earlier version.
 - Switching clients on the desktop Calendar now goes straight to the new board or its loader. A quick return can use an unchanged Sheet again. Each board still gets a fresh read and keeps its own scroll position.
+- A desktop reload can show the saved cards as soon as the live check succeeds. A drag started there continues through the fresh response and can still be canceled.
 
 ### Local measurements, 17 December 2026
 
@@ -246,13 +247,28 @@ Only the immediately previous Sheet is eligible, under the original 90-second li
 
 The extra desktop picker, navigation and ownership cases passed in Chromium and WebKit. The 33 Sheet, 40 boot and 86 date checks passed locally. GitHub passed all 28 active checks after the badge correction.
 
+### Desktop refresh and final drag checks
+
+On a reload the staff check sometimes finished just before the live authority read. That left the saved cards unused for the entire board download. Give the same filtered cache one more chance when that read succeeds, only if the same staff member and board are still loading. Keep the live request running and use its reply immediately if it wins. No new requests or retries.
+
+Chromium, 1440 × 900, 14 fictional cards, five reloads of each kind. Medians from navigation to the first frame with a card grip. Normal reload transferred no script bodies. Hard refresh bypassed the HTTP cache and fetched 17 scripts.
+
+| Delay on the board read | Normal before → after | Hard before → after |
+| --- | ---: | ---: |
+| 100 ms | 376 → 275 ms | 507 → 477 ms |
+| 900 ms | 1176 → 283 ms | 1305 → 469 ms |
+
+All 40 reloads kept the expected card count and position, with no early cards, errors or writes. With 164 cards and pictures, four repeats at 100 ms gave 523 → 403 ms normal and 644 → 579 ms hard. Six more Chromium and three WebKit reloads had the saved position at the first layout before paint. One WebKit run reported a page error without details. Eleven repeats with error capture passed. The live site had one 77 second script stall that did not repeat. The cache change only helps once the scripts run.
+
+Across eight switches between fictional 164-card boards in Chromium and WebKit, canceling kept the original order with zero writes and zero page errors. Each measured drag followed 54 of 54 mouse movements. A final Chromium run kept the 95th percentile frame interval at 16.8 ms at normal speed and 4× CPU slowdown. The reload test holds both reads, releases the live check, starts a drag and releases the fresh posts before Escape.
+
 ## In progress
 
-The remaining desktop Calendar pass covers client switching and dropdowns, dragging, and normal and hard refresh only. Repeat drags after a switch. Profile the first visible controls and the time until a card can be picked up on a refresh. Keep the existing account check and the remembered position. Live work stays on the designated test board.
+The requested Calendar pass is complete. Finish the two desktop review surfaces together. Use the signed-in test board for live checks and fictional posts for the staff queue because the live queue reads across clients.
 
 ## Next
 
-One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Check the loading sequence with controlled delays. Then finish the staff and client review pages together. Other Calendar work and other areas are out of scope.
+Check fast selections, drafts, menus and delayed replies on the final desktop build. Verify the pull request checks and leave the branch unmerged.
 
 ## Waiting for the owner
 
