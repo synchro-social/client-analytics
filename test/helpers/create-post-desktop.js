@@ -45,6 +45,20 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   const batches = /\/rest\/v1\/batches\?/;
   let releaseList;
   const holdList = new Promise(resolve => { releaseList = resolve; });
+  let releaseCurrent, releaseEditors;
+  const currentList = new Promise(resolve => { releaseCurrent = resolve; });
+  const editorList = new Promise(resolve => { releaseEditors = resolve; });
+  const gateway = /\/functions\/v1\/production-write/;
+  async function editors(route) {
+    const req = route.request();
+    if (req.method() !== 'POST' || req.postDataJSON()?.action !== 'intake_editor_options') return route.fallback();
+    await editorList;
+    const { surface, client_slug } = req.postDataJSON();
+    await route.fulfill({ headers: cors, json: {
+      ok: true, complete: true, team: 'video', surface, client_slug, lane: 'native',
+      contract: 'intake-editor-options-v1', editors: [{ id: 'sample', name: 'Editor', openCount: 0 }],
+    } });
+  }
   let lists = 0;
   async function list(route) {
     const req = route.request(), params = new URL(req.url()).searchParams;
@@ -55,6 +69,7 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
     if (req.method() !== 'GET' || !params.get('select')?.includes('linear_parent_ids')) return route.fallback();
     const first = ++lists === 1;
     if (first) await holdList;
+    else await currentList;
     const row = {
       id: first ? 'earlier' : 'current', name: first ? 'Earlier' : 'Current',
       team: null, purpose: 'calendar', status: 'active', linear_parent_ids: {},
@@ -71,7 +86,20 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   const first = page.evaluate(() => _calOpenNativePost());
   await opening;
   await close();
-  await page.evaluate(() => _calOpenNativePost());
+  await page.route(gateway, editors);
+  const second = page.evaluate(() => _calOpenNativePost());
+  await name.waitFor();
+  ok(await start.isDisabled() && await page.locator('#calNativeBatchWait').isVisible(),
+    'names are editable before either reply and the submission guard stays in place');
+  await name.focus();
+  await page.keyboard.insertText('A draft');
+  const original = await name.elementHandle();
+  releaseCurrent();
+  await second;
+  ok(await original.evaluate(el => el === document.activeElement && el.isConnected),
+    'the batch list keeps the same input under the caret');
+  await page.keyboard.press('Control+z');
+  ok(!await name.inputValue(), 'Undo still reaches the words typed while loading');
   const previous = page.locator('#calNativePrevBatchRadio');
   await previous.click();
   releaseList();
@@ -85,6 +113,11 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   await picker.press('ArrowDown');
   await page.keyboard.press('End');
   ok(await focused('#calNativePrevBatchMenu [data-value="item-6"]'), 'End reaches the last batch');
+  releaseEditors();
+  await page.locator('#calNativeEditorBtn:enabled').waitFor({ timeout: 5000 });
+  await page.unroute(gateway, editors);
+  ok(await focused('#calNativePrevBatchMenu [data-value="item-6"]') && await picker.getAttribute('aria-expanded') === 'true',
+    'the editor reply leaves the open batch list and its highlighted row in place');
   await page.keyboard.press('Escape');
   ok(await focused('#calNativePrevBatchBtn') && await previous.getAttribute('data-batch-id') === 'current',
     'Escape closes only the list without choosing the focused option');
@@ -136,7 +169,6 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   let releaseWrite;
   const holdWrite = new Promise(resolve => { releaseWrite = resolve; });
   let submissions = 0;
-  const gateway = /\/functions\/v1\/production-write/;
   const isCreate = req => req.method() === 'POST' && gateway.test(req.url())
     && req.postDataJSON()?.operation === 'intake_create';
   async function refuse(route) {

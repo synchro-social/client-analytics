@@ -100,6 +100,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, Create Post | Open the previous batch list, choose a long name and repeat in the other theme. | This list used the browser menu while both assignment lists used the app menu. Long rows could be cut short. | Keep names, dates and counts readable and the same controls throughout. | Medium | Fixed. Uses the shared list, with wrapping rows, the same filtering and only a confirmed choice on selection. |
 | Calendar, Create Post | Press Escape with text in the batch search, then press Tab from an open list. | Escape dismissed the entire form. Tab from a shared list could focus the hidden scroll box. | Clear a search first and move directly to the next field. | Medium | Fixed. Tested opening by mouse and keyboard, End, Enter, Tab and Escape. |
 | Calendar, Create Post | Read the form, the description and result preview in a light window. | Several hints had about 2.1 to 2.3 contrast against white. The close button was round. | Give the hints readable contrast and use the status bar corners on controls. | Medium | Fixed. On desktop, the hints use the same ink as the labels. The controls have 7 px corners and long selections wrap. |
+| Calendar, Create Post | Open a large calendar with slow editor and batch replies. Start typing, use Undo or navigate an open menu with End as the second reply arrives. | The form was initially blank. A later reply replaced the input, lost Undo and shut the other menu before Enter. | Start typing at once. Keep the exact field or open menu. | High | Fixed. The two reads update their own controls. A new post still requires a response before the button is live. |
+| Calendar, Create Post | Type a name before a failed list read. Let all retries fail. | The entire form disappeared, including the field in use. | Keep the draft visible and make the failure clear. | Medium | Fixed. A failed load keeps the text and shows the error. Submission remains disabled after failure. |
 
 ## Browser notes
 
@@ -186,6 +188,20 @@ Choose a previous batch from 83 fictional batches, type a title and press Create
 | One post | 4× | 104 → 120 | 6496 → 1139 | 7345 → 1773 | 6 → 6 |
 | Three posts | 1× | 24 → 32 | 2925 → 199 | 3661 → 473 | 13 → 9 |
 | Three posts | 4× | 96 → 104 | 17670 → 1307 | 19382 → 2265 | 15 → 11 |
+
+### Opening Create Post
+
+Same Sheet and 83 batches, with 600 ms for the list, 410 ms for the counts and 920 ms for the editors. The first editable name appears at the next frame, measured from the press. The old menu could suggest the newest empty batch before counts arrived. The previous-batch choice now waits for its ranked list. That tradeoff cost 114 ms here, or 152 ms at 4×.
+
+| Ready in milliseconds | Before | After | Before at 4× | After at 4× |
+| --- | ---: | ---: | ---: | ---: |
+| First editable name | 966 | 26 | 1068 | 137 |
+| Editor list | 966 | 961 | 1068 | 1075 |
+| Previous-batch choice | 966 | 1080 | 1068 | 1220 |
+| First response | 48 | 56 | 144 | 184 |
+| Frozen while opening | 0 | 0 | 301 | 218 |
+| Browser work | 221 | 210 | 1029 | 881 |
+| Requests | 6 | 6 | 8 | 6 |
 
 ## Where to repeat the checks
 

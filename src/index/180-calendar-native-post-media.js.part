@@ -234,10 +234,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (!last.size) return list.slice();
         return list.filter(editor => !last.has(editor.id)).concat(list.filter(editor => last.has(editor.id)));
     }
-    function _calRenderNativePostChoice() {
+    function _calRenderNativePostChoice(reply) {
         const state = _calNativePostState;
         const modal = document.querySelector('#calNativePostOverlay .cal-import-modal');
-        if (!state || !modal || state.batchLoadFailed) return;
+        if (!state || !modal) return;
         if (state.creating) { state.refreshAfterCreate = true; return; }
         const mode = ['video', 'thumbnail', 'both'].includes(state.mode) ? state.mode : 'both';
         // Clamped against THIS mode, so switching to Video + Thumbnail with a
@@ -417,15 +417,37 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
                           onchange: '_calSetNativePostEditor()' })}
                 </div>` : '';
-        /* A RE-RENDER MUST NOT TAKE THE FOCUS WITH IT. This replaces the whole
-           modal body, and it is called from places the person did not trigger:
-           the editor list and the post counts arrive from the network after the
-           dialog is already open (up to the 4 s editor-pool bound). Someone who
-           had started typing a post or batch name lost the cursor when that
-           landed and the rest of their keystrokes went nowhere (what they had
-           typed survived, it lives in state; the focus did not). The focused
-           control is found again by a stable key and given its selection back.
-           Inline, not a helper, so the function stays self-contained. */
+        const pending = state.batchesPending && state.videoEditorStatus === 'loading';
+        const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
+        const previous = state.batchesPending
+            ? '<span id="calNativeBatchWait" role="status">Loading batches…</span>'
+            : compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : '';
+        const failure = state.batchLoadFailed ? 'Could not load batches. Close this window and try again when the calendar reconnects.' : '';
+        // An independent reply should only touch its own controls. Replacing
+        // the body here loses Undo, an open list or a click still in progress.
+        const submit = reply && modal.querySelector('#calNativePostCreate');
+        if (submit && reply === 'editors') {
+            const row = modal.querySelector('#calNativeEditorWrap')?.closest('.cal-native-editor-row');
+            if (row) row.outerHTML = editorPickerHtml;
+            submit.disabled = !!blocked;
+            return;
+        }
+        if (submit && reply === 'batches' && priorChoice?.value !== 'batch') {
+            const wait = modal.querySelector('#calNativeBatchWait');
+            if (wait) {
+                wait.outerHTML = previous;
+                submit.disabled = !!blocked;
+                if (failure) {
+                    const error = modal.querySelector('#calNativePostError');
+                    error.textContent = failure;
+                    error.hidden = false;
+                    error.scrollIntoView({ block: 'nearest' });
+                }
+                return;
+            }
+        }
+        // A change of mode, restoring a saved job or a refused submission
+        // can still need a full redraw. Recover the focused field and range.
         let focusKept = null;
         try {
             const el = document.activeElement;
@@ -486,17 +508,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     <span class="cal-native-field-label">Batch</span>
                     <div class="cal-native-batch-tabs" role="radiogroup" aria-label="Choose a batch">
                         <label><input type="radio" id="calNativeNewBatchRadio" name="calNativeBatchChoice" value="new"${prevBatchChecked ? '' : ' checked'} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Start a new batch</span></label>
-                        ${compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : ''}
+                        ${previous}
                     </div>
                     <div class="cal-native-batch-panel">${prevBatchChecked ? prevBatchHtml : newBatchHtml}</div>
                 </div>
                 <div class="cal-native-receipt" id="calNativeReceipt" role="group" aria-label="What this creates">${_calNativeReceiptHtml(state, { value: prevBatchChecked ? 'batch' : 'new', batchId: prevBatchId })}</div>
                 <p class="sr-only" id="calNativeReceiptStatus" aria-live="polite"></p>
-                <div class="cal-native-batch-error" id="calNativePostError" hidden></div>
+                <div class="cal-native-batch-error" id="calNativePostError" role="alert"${failure ? '' : ' hidden'}>${failure}</div>
             </div>
             <div class="cal-import-foot">
                 <button class="cal-import-btn-ghost" type="button" onclick="_calCloseNativePost()">Cancel</button>
-                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()">Create post</button>
+                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>Create post</button>
             </div>`;
         if (focusKept) {
             try {
@@ -788,7 +810,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         overlay.className = 'cal-import-overlay open';
         if (typeof overlay.setAttribute === 'function') overlay.setAttribute('data-backdrop-dismiss', '');
         overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) _calCloseNativePost(); };
-        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle" tabindex="-1"><div class="cal-import-head"><h3 id="calNativePostTitle">Create Post</h3><p>Finding the current batch for ' + _calEsc(clientName) + '...</p></div><div class="cal-import-body"><div class="cal-import-progress">Loading batch options...</div></div></div>';
+        overlay.innerHTML = '<div class="cal-import-modal" role="dialog" aria-modal="true" aria-labelledby="calNativePostTitle" tabindex="-1"></div>';
         document.body.appendChild(overlay);
         document.body.classList.add('cal-modal-open');
         if (typeof svLayerOverlay === 'function') svLayerOverlay('cal-nativepost', '#calNativePostOverlay', '#calNativePostOverlay > .cal-import-modal', () => _calCloseNativePost(), {
@@ -801,14 +823,17 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 return true;
             },
         });
-        overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
         _calSetNativePostState({
-            clientName, clientSlug, surface, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
+            clientName, clientSlug, surface, batchesPending: true, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
             batchName: '', postNames: [],
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
         _calNativeDraftRestore(_calNativePostState);
         const editorState = _calNativePostState;
+        // Post names and the new-batch draft are local. They need neither
+        // the roster nor a batch read. Keep the original submission gate.
+        _calRenderNativePostChoice();
+        overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
         /* Loaded alongside the batch options rather than before them: the
            picker must never hold the dialog open, and a roster or load read
            that fails leaves Create Post working exactly as it did before. */
@@ -835,17 +860,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativePostState.videoEditorRankedFirstId = ranked.length ? ranked[0].id : '';
             _calNativePostState.videoEditorSuggestedId = editors.length ? editors[0].id : '';
             if (!_calNativePostState.videoEditorId) _calNativePostState.videoEditorId = _calNativePostState.videoEditorSuggestedId;
-            try { _calRenderNativePostChoice(); } catch (e) {}
+            try { _calRenderNativePostChoice('editors'); } catch (e) {}
         }).catch(() => {
             if (_calNativePostState !== editorState) return;
             _calNativePostState.videoEditorStatus = 'unavailable';
-            try { _calRenderNativePostChoice(); } catch (e) {}
+            try { _calRenderNativePostChoice('editors'); } catch (e) {}
         });
         try {
             const batchOptions = await _calLatestNativeBatches(clientSlug, surface);
             if (_calNativePostState !== editorState) return;
             if (_nativePostViewSlug(surface) !== clientSlug) { _calCloseNativePost(true); return; }
-            _calNativePostState.batchOptions = batchOptions;
             // Post counts are presentation only. One bounded read covers the
             // rows the picker will show; any failure or slow response leaves
             // the subtext date-only and never blocks the dialog.
@@ -875,14 +899,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             /* Shape kept apart on purpose: `batchPostCounts` stays the plain
                Map every existing caller reads, and the ordinals ride beside it
                rather than inside it. */
+            editorState.batchesPending = false;
+            _calNativePostState.batchOptions = batchOptions;
             _calNativePostState.batchPostCounts = postCounts ? postCounts.counts : null;
             _calNativePostState.batchMaxOrdinals = postCounts ? postCounts.ordinals : null;
-            _calRenderNativePostChoice();
+            _calRenderNativePostChoice('batches');
         } catch (error) {
-            if (_calNativePostState !== editorState || editorState.creating) return;
+            if (_calNativePostState !== editorState) return;
+            editorState.batchesPending = false;
             editorState.batchLoadFailed = true;
-            const modal = overlay.querySelector('.cal-import-modal');
-            if (modal) modal.innerHTML = '<div class="cal-import-head"><button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close">&times;</button><h3>Could not load batches</h3><p>No changes were made.</p></div><div class="cal-import-body"><div class="cal-native-batch-error">Try Create Post again after the calendar reconnects.</div></div><div class="cal-import-foot"><button class="cal-import-btn-primary" type="button" onclick="_calCloseNativePost()">Close</button></div>';
+            _calRenderNativePostChoice('batches');
         }
     }
     async function _calSubmitNativePost() {
@@ -891,7 +917,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const button = document.getElementById('calNativePostCreate');
         const errorBox = document.getElementById('calNativePostError');
         const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
-        if (!state || !overlay || !selected || state.creating || state.batchLoadFailed) return;
+        if (!state || !overlay || !selected || state.creating || state.batchLoadFailed || button?.disabled) return;
         // Only this dialog owns the attempt, from the first asynchronous check
         // through the last card. A late roster or count can update state, but
         // must never replace the busy button or change what a click meant.
