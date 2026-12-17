@@ -38202,3 +38202,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Choosing a filter replaced every card and its controls, even when the choice was already checked. Keep the matching cards on a clean staff Sheet and reuse the existing brief return to Sheet when a filter has no results. Repeated choices leave the current position alone, with the explicit filter rule for a linked post from 819.
 - Every returning card must match the new markup. A changed field, pending edit, different identity, changed title or unrecognized layout takes the full render path. The same observer covers the detached controls and the visible ones. The client link never uses that staff cache.
 - The unchanged-card and empty-result cases failed before the changes in both browser engines. The desktop reorder helper also checks edits during filtering, the checked row, keyboard focus, the current marker and a subsequent drag. The desktop status filter passed 39 checks. See `POLISH_PROGRESS.md` for the measurements.
+
+## 822. [2026-12-17 UTC, branch] Keyboard position after Use theirs
+
+- Accepting another editor's version removed the focused control. On a second caption, Chromium could skip the new platform label for a frame. Move focus to the new explanation if the old control disappeared and focus fell back to the page. This avoids activating the opposite decision on a second Enter.
+- The desktop navigation helper checks the label, the explanation, a second Enter, Tab and the original save count. The conflict choices and saved values are unchanged.

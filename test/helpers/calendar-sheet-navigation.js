@@ -287,7 +287,14 @@ async function checkAltCaption(page, row, writes) {
   assert.match(await notice.innerText(), /Instagram.*YouTube/);
   assert.equal(writes.length, count + 1, 'a platform-only change still protects the text');
   await notice.locator('[data-conflict-theirs]').click();
-  assert.equal(await tab.innerText(), 'Instagram');
+  assert.equal((await tab.innerText()).trim(), 'Instagram');
+  assert(await notice.locator('.cal-conflict-text').evaluate(el => document.activeElement === el),
+    'the new explanation keeps focus when the decision button disappears');
+  await page.keyboard.press('Enter');
+  assert.equal(writes.length, count + 1, 'another Enter cannot put the set-aside caption back');
+  await page.keyboard.press('Tab');
+  assert(await notice.locator('[data-conflict-restore]').evaluate(el => document.activeElement === el),
+    'Tab stays on the same card and reaches the restore action');
   await notice.locator('[data-conflict-restore]').click();
   await settled();
   assert.equal(row.caption_alt, 'My next thought');

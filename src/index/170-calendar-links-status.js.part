@@ -3030,7 +3030,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
-                    <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs')">Use theirs</button>
+                    <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs',this)">Use theirs</button>
                 </div></div>`;
         }
         if (aside.length) {
@@ -3040,7 +3040,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         return html;
     }
-    function _calConflictResolve(pid, choice) {
+    function _calConflictResolve(pid, choice, button) {
         const rec = _calConflicts[pid];
         const post = calState.posts.find(p => p.id === pid);
         if (!rec || !post) return;
@@ -3054,6 +3054,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey(), platform: rec.fields[f].platform });
             });
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            // The decision button just disappeared. Keep the accepted
+            // caption visible and the next Tab on this card. Focus the
+            // explanation so another Enter cannot undo the decision.
+            if (button && !button.isConnected && document.activeElement === document.body
+                && matchMedia('(min-width: 1024px)').matches) {
+                const result = document.querySelector('#calStrip .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
+                if (result) {
+                    result.tabIndex = -1;
+                    result.focus({ preventScroll: true });
+                }
+            }
             return;
         }
         _calSendMine(pid, post, rec, open);

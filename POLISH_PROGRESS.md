@@ -15,6 +15,7 @@
 - After a jump to Sheet, changing a filter now removes the temporary exception for that card. The jump itself still works with saved filters. Keyboard choices also take the old card out of the address.
 - In Month and Week, the desktop drag preview stays at the pickup point. A title refresh waits until release. A conflicting date or a missing post stops the save. Losing window focus cancels the move.
 - A desktop staff Sheet keeps unchanged cards while filtering. Repeating a filter or switching Show only to Hide with no picks leaves the board alone. A linked post still loses its exception on an explicit choice.
+- After Use theirs on a desktop Sheet, the explanation keeps focus. The accepted caption's platform is visible immediately. Tab reaches Put mine back. Another Enter cannot undo the choice.
 
 ### Local measurements, 17 December 2026
 
@@ -101,6 +102,10 @@ On 164 fictional cards without pictures, Scheduled went from 73.0 to 20.2 ms and
 On the 164-card fixture with covers, picking an unused status hid all the cards. Removing that pick immediately afterwards used to rebuild all 164. Returning took 188.8 → 62.6 ms at normal speed and 838.4 → 332.3 ms under slowdown. Image requests in the next two frames plus 70 ms went from 13 to zero. The empty message and the status menu both brought the cards back.
 
 Kept the existing staff identity check, 90-second expiry and clean Sheet requirement. A hidden card only returns if the new render still matches and the browser has left the old fields alone. Tested an incoming caption and a changed field while hidden. Both browser engines kept the right controls and passed the next drag. The built-in browser restored all 165 covers in a separate fixture after mixed status picks and a trip through an empty result. On the live test board, range selection and Escape worked in both selection modes without applying a bulk action. End reached the last card in caption mode.
+
+### Caption conflict, 17 December 2026
+
+An intermittent navigation failure showed a blank platform after accepting a second caption. Reproduced it on the previous push too. In a 1280 × 800 Chromium fixture the accepted label was present in the markup but the new card was skipped until the next frame. Focus went to the page. Check the label and focus in the same event as the decision. Both were right in 0 of 5 runs before and 5 of 5 after. Median time inside the click went from 5.0 to 6.7 ms. Three WebKit runs also kept focus and showed the label. WebKit adds a newline after the label, so the text assertion ignores surrounding whitespace.
 
 ## In progress
 
