@@ -1928,6 +1928,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const toClient = _calComposeAudience === 'client';
         const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
         if (!box) return;
+        _calForgetComposerLayout();
         box.classList.toggle('is-to-client', toClient);
         const btn = box.querySelector('.cal-cm-aud-icon');
         if (btn) {
@@ -2064,6 +2065,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
     }
     function _calSetComposeIsTweak(val) {
+        _calForgetComposerLayout();
         _calComposeIsTweak = !!val;
         const seg = document.querySelector('[data-cm-toggle="tweak"]');
         if (seg) seg.querySelectorAll('.cal-cm-aud-btn').forEach(b =>
@@ -2104,6 +2106,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        so the picker can never target a component the card doesn't have — and a
        note can't land on a thread that wouldn't render in the feed. */
     function _calSetComposeComp(val) {
+        _calForgetComposerLayout();
         const post = calState.posts.find(p => p.id === _calOpenCommentsPid);
         const was = _calComposeComp;
         _calComposeComp = _calComposeCompOf(post, val);
@@ -3208,6 +3211,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (feed.firstElementChild) size.observe(feed.firstElementChild);
     }
 
+    function _calForgetComposerLayout() {
+        const feed = document.getElementById('calCommentsFeed');
+        if (feed) feed.__calEditor = null;
+    }
     function _calRenderCommentsModal(opts) {
         const pid = _calOpenCommentsPid;
         const modal = document.getElementById('calCommentsModal');
@@ -3439,7 +3446,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const menuOpen = prevFeed && modal.querySelector('.cal-cm-send-menu:not([hidden])');
         const atBottom = !prevFeed || opts?.followLatest || prevFeed.scrollHeight - prevFeed.scrollTop - prevFeed.clientHeight < 40;
         const prevTop = prevFeed ? prevFeed.scrollTop : 0;
-        modal.innerHTML = `
+        const discussion = `
             <div class="cal-comments-head">
                 <div class="cal-comments-head-text">
                     <h3 id="calCommentsTitle">${_calShowResolved ? 'Resolved' : 'Notes'}</h3>
@@ -3453,8 +3460,20 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ${svAboutThisPostHtml(post, _calDeriveThumbInfo(post))}
             <div class="cal-comments-feed" id="calCommentsFeed">
                 <div class="cal-comments-feed-inner">${feedHtml}${fioTail}</div>
-            </div>
-            ${_calComposerHtml(post, comments)}`;
+            </div>`;
+        const editor = {};
+        const composer = _calComposerHtml(post, editor);
+        // Replacing an active textarea costs the native undo stack and can
+        // interrupt a keyboard still composing a word. Keep it mounted only
+        // for background reads with the same controls, target and text.
+        const wrap = prevFeed?.nextElementSibling;
+        const reuse = keep && (editing || menuOpen) && wrap?.parentElement === modal && wrap.matches('.cal-cm-composer-wrap')
+            && editor.layout && prevFeed.__calEditor === editor.layout
+            && wrap.querySelector('#calCommentComposer')?.value === editor.text;
+        if (reuse) {
+            while (modal.firstChild !== wrap) modal.firstChild.remove();
+            wrap.insertAdjacentHTML('beforebegin', discussion);
+        } else modal.innerHTML = discussion + composer;
         _svPhoneNotesPresentation();
         modal.setAttribute('data-feed-pid', pid);
         if (_calEnterWhenReady) {
@@ -3466,7 +3485,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             }
         }
         const ta = document.getElementById('calCommentComposer');
-        if (ta) {
+        if (ta && reuse) {
+            _calUpdateSendButtons(ta.closest('.cal-cm-composer'));
+        } else if (ta) {
             _calAutosizeComposer(ta);
             _calUpdateSendButtons(ta.closest('.cal-cm-composer'));
             // A redraw for the Frame.io comments leaves the focus where it was; on a phone with the video on top the
@@ -3482,6 +3503,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             }
         }
         const feed = document.getElementById('calCommentsFeed');
+        if (feed) feed.__calEditor = editor.layout;
         // 327 can dress a waiting row like its saved counterpart. These rows
         // belong to this rendering only, never to the post or unread counts.
         if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
@@ -3558,7 +3580,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (gate.linked && !gate.ready) return true;
         return _prodCrosswalkInFlight(post);
     }
-    function _calComposerHtml(post, comments) {
+    function _calComposerHtml(post, editor) {
         const role     = _calCommentRole();
         const author   = _calCurrentAuthor();
         const initial  = _calAvatarInitial(author, role);
@@ -3648,6 +3670,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
             ? _svDraftNoteHtml(`onclick="_calNoteDraftDiscard()"`, _calRootDraftRestored === 'sending' ? '(it may already have been sent: check the thread before sending again)' : '')
             : '';
+        editor.text = draft;
+        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, draftNote, compPicker, changeToggle,
+            audienceIcon, placeholder, toClient, sendPending, staffRoot && _calComposeQuietLine()]);
         return `<div class="cal-cm-composer-wrap">
             ${replyingTo}
             ${draftNote}

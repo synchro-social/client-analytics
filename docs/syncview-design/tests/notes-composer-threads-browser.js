@@ -104,6 +104,13 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
       return ta === document.activeElement && ta.selectionStart === 3 && ta.selectionEnd === 9 && ta.selectionDirection === 'backward';
     });
     check(await selected(), 'C: refreshing during an edit keeps the same selection');
+    await page.press('#calCommentComposer', 'Control+End');
+    await page.keyboard.insertText(' extra');
+    const editor = await page.$('#calCommentComposer');
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await editor.evaluate(el => el === document.activeElement && el.isConnected), 'C: the focused editor stays mounted through a background read');
+    await page.press('#calCommentComposer', 'Control+z');
+    check(await page.inputValue('#calCommentComposer') === 'Fixture change request', 'C: Undo still removes only the last words');
     await page.click('#calCommentsModal .cal-cm-send-more');
     check(await page.isVisible('#calCommentsModal .cal-cm-send-menu'), 'C: the arrow opens the menu');
     await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
