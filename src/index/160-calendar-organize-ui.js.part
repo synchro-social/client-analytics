@@ -3308,6 +3308,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calOnThumbImgError(img) {
         const parent = img.parentElement;
         if (!parent) return;
+        // A readable folder with a missing cover is still a working folder.
+        const folder = parent.matches('.sv-car-wrap') && parent.querySelector('a.is-open');
+        if (folder) { parent.outerHTML = _calThumbFrameHtml(folder.href, 'folder'); return; }
         _calSetThumbMedia(parent, img.dataset.drive === '1' ? _calDriveWarnHtml() : _calThumbIconHtml());
     }
     function _calOnReviewThumbError(img) {

@@ -290,6 +290,32 @@ async function openClientMonth(browser, origin, { width, height }) {
       await held[0](2);
       await page.waitForTimeout(180);
       ok((await cover.textContent()).includes('7 images'), 'staff: a late older reply cannot replace the new cover count');
+      await page.unroute('**/functions/v1/thumbnail-folder-resolve*');
+      let attempts = 0;
+      await page.route('**/functions/v1/thumbnail-folder-resolve*', route => {
+        if (route.request().method() !== 'POST' || route.request().postDataJSON().folder_url !== SHARED_URL) return route.fallback();
+        attempts++;
+        if (attempts > 1) return route.fallback();
+        return route.fulfill({ headers: CORS, json: { ok: false } });
+      });
+      let broken = true;
+      await page.route('https://drive.google.com/thumbnail*', route => {
+        if (!broken || !route.request().url().includes('w1000')) return route.fallback();
+        return route.fulfill({ contentType: 'image/png', body: 'bad image' });
+      });
+      await page.evaluate(() => { svCarouselForget(); openCalComments('p_car_shared'); });
+      const retry = page.locator('#calNotesStage .sv-car-retry');
+      await retry.waitFor({ timeout: 4000 });
+      ok(!await page.locator('#calNotesStage [aria-busy="true"]').count() && await page.locator('#calNotesStage a').getAttribute('href') === SHARED_URL, 'staff: a failed read ends loading and offers the folder');
+      await page.locator('#calCommentComposer').fill('Keep these words');
+      await retry.press('Enter');
+      await page.locator('#calNotesStage[data-car="ok"] .sv-car-retry').waitFor({ timeout: 4000 });
+      ok(attempts === 2 && await page.locator('#calNotesStage a').getAttribute('href') === SHARED_URL, 'staff: an unreadable cover still offers the folder');
+      broken = false;
+      await retry.click();
+      await page.waitForFunction(() => document.querySelector('#calNotesStage .sv-car-frame img')?.naturalWidth > 0);
+      ok(attempts === 2 && await page.locator('#calCommentComposer').inputValue() === 'Keep these words', 'staff: retrying the image keeps the draft and does not list the folder again');
+      await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
       await ctx.close();
     }

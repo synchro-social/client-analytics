@@ -10051,15 +10051,15 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
 /* no-hardcoded-colors: allow-start (badges, the dark folder card and the skeleton are drawn over a picture, so their colours never follow the theme) */
 /* ── Carousel preview (session Carouselbuild, 2026-11-06, OPEN_REPAIRS 710; script fragment 191) ──
    Permanent for every client (6 Nov 2026); nothing below is drawn unless a card has a Drive folder of images. */
-.sv-car-mini { position: absolute; right: 3px; bottom: 3px; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 8px; background: rgba(18,15,12,.82); color: #fff; font: 800 .6rem/1 'Plus Jakarta Sans', sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
+.sv-car-mini { position: absolute; right: 3px; bottom: 3px; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 6px; background: rgba(18,15,12,.82); color: #fff; font: 800 .6rem/1 'Plus Jakarta Sans', sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
 .sv-car-mini svg { width: 9px; height: 9px; }
 .cal-month-pill-thumb:has(.sv-car-mini), .cal-week-card-thumb:has(.sv-car-mini) { position: relative; }
 .has-share-note { position: relative; }
 .has-share-note::after { content: "!"; position: absolute; right: -3px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: #b45309; color: #fff; font: 800 .5rem/12px 'Plus Jakarta Sans', sans-serif; text-align: center; }
 .sv-car-bdg { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px; z-index: 2; overflow: hidden; container-type: inline-size; line-height: 1; }
-.sv-car-pill { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; background: rgba(18,15,12,.82); color: #fff; border-radius: 999px; padding: 3px 9px 3px 7px; font: 700 .7rem/1.3 'Plus Jakarta Sans', sans-serif; text-decoration: none; backdrop-filter: blur(3px); }
+.sv-car-pill { display: inline-flex; justify-content: center; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; background: rgba(18,15,12,.82); color: #fff; border-radius: 7px; padding: 3px 9px 3px 7px; font: 700 .7rem/1.3 'Plus Jakarta Sans', sans-serif; text-decoration: none; backdrop-filter: blur(3px); }
 .sv-car-pill svg { width: 13px; height: 13px; flex: none; }
-.sv-car-pill.is-open { flex: none; background: #fff; color: #1d1a17; margin-left: 0; }
+.sv-car-pill.is-open, .sv-car-frame.is-unavailable .sv-car-retry { flex: none; background: #fff; color: #1d1a17; margin-left: 0; }
 .sv-car-short, .sv-car-num { display: none; }
 @container (max-width: 250px) { .sv-car-long { display: none; } .sv-car-short { display: inline; } }
 @container (max-width: 190px) { .sv-car-lbl { display: none; } .sv-car-pill.is-open { padding: 3px 6px; } }
@@ -10069,7 +10069,7 @@ html.sv-phone-polish.sv-staff-phone body .cal-sk-phone-bar { padding-block:4px; 
 .cal-card-thumb:has(.sv-car-bdg), .cal-review-preview-thumb:has(.sv-car-bdg) { position: relative; }
 .cal-card-thumb > .sv-car-bdg { pointer-events: none; }
 .cal-card-thumb > .sv-car-bdg a { pointer-events: auto; }
-.sv-car-share-note { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 3px 8px; border-radius: 8px; background: #fffbeb; color: #b45309; font: 600 .66rem/1.3 'Plus Jakarta Sans', sans-serif; text-align: left; max-width: 100%; }
+.sv-car-share-note { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 3px 8px; border-radius: 7px; background: #fffbeb; color: #b45309; font: 600 .66rem/1.3 'Plus Jakarta Sans', sans-serif; text-align: left; max-width: 100%; }
 .sv-car-share-note svg { width: 13px; height: 13px; flex: none; }
 .sv-car-share-note.is-stage { font-size: .78rem; padding: 6px 10px; margin-top: 12px; }
 /* The card view's stage for a post with no video */
@@ -10089,15 +10089,22 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
  .cal-notes-nav.is-stage { inset: calc(50% - 18px) 8px auto 8px; }
  html .cal-notes-nav.is-stage .cal-notes-nav-btn { width: 36px; height: 36px; }
 }
-.sv-car-frame { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; border-radius: 12px; overflow: hidden; background: #16130f; }
+.sv-car-frame { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; border-radius: 7px; overflow: hidden; background: #16130f; }
 .sv-car-frame > img { display: block; max-width: 100%; max-height: var(--fv-h, 60vh); width: auto; height: auto; object-fit: contain; }
 .sv-car-frame.is-loading { width: min(100%, 320px); aspect-ratio: 4 / 5; }
 .sv-car-frame.is-folder { width: min(100%, 320px); aspect-ratio: 4 / 5; background: radial-gradient(120% 120% at 50% 32%, #262220, #0e0d0c 74%); }
+.sv-car-frame.is-unavailable { flex-direction: column; gap: 12px; color: var(--sv-fg-fff); text-align: center; font: 600 .88rem/1.4 'Plus Jakarta Sans', sans-serif; }
+.sv-car-retry, .sv-car-frame.is-unavailable a { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: 0; border-radius: 7px; gap: 6px; min-height: 40px; font: 700 .8rem/1.35 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+.sv-car-retry[aria-disabled="true"] { cursor: progress; }
+.sv-car-frame.is-unavailable a { color: inherit; text-decoration: none; }
+.sv-car-frame.is-unavailable a svg { width: 14px; height: 14px; }
+.sv-car-frame.is-unavailable :is(a,button):hover { text-decoration: underline; text-underline-offset: 3px; }
+.sv-car-frame.is-unavailable :is(a,button):focus-visible { outline: 2px solid var(--sv-fg-fff); outline-offset: 2px; }
 .sv-car-skel { position: absolute; inset: 0; background: linear-gradient(100deg, #2a2622 30%, #3a342e 50%, #2a2622 70%); background-size: 200% 100%; animation: sv-car-sh 1.3s linear infinite; }
 @keyframes sv-car-sh { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .sv-car-skel { animation: none; } }
 .sv-car-folder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; color: #fff; text-decoration: none; text-align: center; }
-.sv-car-folder-ico { width: 48px; height: 48px; border-radius: 12px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.4); display: inline-flex; align-items: center; justify-content: center; }
+.sv-car-folder-ico { width: 48px; height: 48px; border-radius: 7px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.4); display: inline-flex; align-items: center; justify-content: center; }
 .sv-car-folder-ico svg { width: 24px; height: 24px; }
 .sv-car-folder-cta { font: 700 .88rem 'Plus Jakarta Sans', sans-serif; }
 .cal-notes-stage[data-car] .sv-car-frame { max-height: var(--fv-h, 60vh); }
@@ -10106,6 +10113,7 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
 .sv-car-about-head { display: flex; align-items: center; justify-content: space-between; flex: none; font-size: .66rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #6f675f); font-weight: 700; margin-bottom: 7px; }
 .sv-car-about-row { display: flex; gap: 10px; align-items: flex-start; min-height: 0; overflow-y: auto; }
 .sv-car-about-th { flex: none; width: 54px; aspect-ratio: 4 / 5; border-radius: 7px; overflow: hidden; background: #16130f; display: flex; align-items: center; justify-content: center; color: #fff; }
+.sv-car-about-th img + .sv-car-about-ico { display: none; }
 .sv-car-about-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-car-about-ico svg { width: 20px; height: 20px; }
 .sv-car-about-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
