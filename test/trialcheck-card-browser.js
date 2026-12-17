@@ -59,6 +59,27 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
     // ---- 1, 9, 10, 16: another version's tab -------------------------------------------------------------------
     {
       const { E, page } = await start(w, (E) => seed(E, ['A', 'B', 'C']));
+      const picked = vis(page, C + ' .trl-tab.on');
+      const holdsFocus = loc => loc.evaluate(el => el === document.activeElement);
+      const writes = E.M.calls.length;
+      await picked.focus();
+      for (const [key, letter] of [['ArrowLeft', 'C'], ['Home', 'A'], ['End', 'C'], ['ArrowRight', 'A']]) {
+        await page.keyboard.press(key);
+        await sleep(120);
+        ok(await picked.textContent() === letter && await holdsFocus(picked), label + ': ' + key + ' chooses and focuses ' + letter);
+      }
+      await page.keyboard.press('Tab');
+      const plus = vis(page, C + ' .trl-tab-add');
+      ok(await holdsFocus(plus), label + ': Tab goes to Add after the active version');
+      for (const selector of ['.trl-tab-add', '.trl-strip-menu', '.trl-setall', '.trl-vmenu']) {
+        const opener = vis(page, C + ' ' + selector);
+        await opener.press('Enter');
+        const first = page.locator('.cal-fld-status-menu .cal-fld-status-item:enabled').first();
+        ok(await holdsFocus(first), label + ': Enter moves into ' + selector);
+        await page.keyboard.press('Escape');
+        ok(await holdsFocus(opener), label + ': Escape returns to ' + selector);
+      }
+      ok(E.M.calls.length === writes, label + ': navigating versions and menus changes no saved data');
       await tab(page, 'B');
       const cardCta = await page.locator(C + ' .cal-fld-cta:not(.trl-cta-in)').locator('visible=true').count();
       const alt = await page.locator(C + ' .cal-altcap-add').locator('visible=true').count();
