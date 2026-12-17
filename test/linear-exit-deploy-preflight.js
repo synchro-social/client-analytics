@@ -51,9 +51,10 @@ async function rejectsCode(run, code) {
     const start = migration.search(new RegExp('create\\s+(?:or\\s+replace\\s+)?function\\s+public\\.' + name + '\\s*\\(', 'i'));
     assert.ok(start >= 0, 'migration definition exists: ' + name);
     const header = migration.slice(start).split(/\bas\s+\$[A-Za-z0-9_]*\$/i)[0];
-    const pathMatch = header.match(/set\s+search_path\s*=\s*([^\r\n]+)/i);
+    // Both spellings: `= public` and pg_dump's `TO 'public'`.
+    const pathMatch = header.match(/set\s+search_path\s*(?:=|\s+to\s+)\s*([^\r\n]+)/i);
     assert.ok(pathMatch, 'migration declares search_path: ' + name);
-    const actualPath = pathMatch[1].trim().replace(/\s*,\s*/g, ', ');
+    const actualPath = pathMatch[1].trim().replace(/'/g, '').replace(/\s*,\s*/g, ', ');
     const expected = expectedObjects().routines.find(row => row.signature === 'public.' + signature);
     assert.equal(expected.searchPath, actualPath, 'deployment search_path matches migration: ' + name);
   }

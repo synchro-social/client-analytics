@@ -34,16 +34,20 @@ function ok(condition, message) {
    this migration started: it stopped refusing test_only but left
    `auth_kind is distinct from 'staff'` standing, and the TEST principal's
    auth_kind is 'test'. So this file is no longer that routine's last word, and
-   the pin correctly points past it. The other four are still owned here. */
+   the pin correctly points past it. The other two are still owned here. */
 const OWNED = [
   'production_native_ordinary_event(jsonb,jsonb)',
   'production_native_ordinary_receipt_guard()',
-  'production_assignment_context(jsonb)',
-  'production_native_assignment_receipt_guard()',
 ];
 const SUPERSEDED = new Map([
   ['production_assignee_write(jsonb,jsonb)',
     'migrations/2026-09-18-native-assignment-auth-kind-binding.sql'],
+  /* Superseded 2026-12-15 by the creative sub-issue reassign migration, which
+     is the body live (and what the deploy gate must hash). */
+  ['production_assignment_context(jsonb)',
+    'supabase/migrations/20261215160000_creative_reassign_subissue.sql'],
+  ['production_native_assignment_receipt_guard()',
+    'supabase/migrations/20261215160000_creative_reassign_subissue.sql'],
 ]);
 const pinOf = signature => {
   const row = new RegExp(`\\['${signature.replace(/[(){}[\].*+?^$|\\]/g, '\\$&')}',\\s*'([^']+)'`);

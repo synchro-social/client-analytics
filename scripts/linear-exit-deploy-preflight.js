@@ -27,9 +27,9 @@ const ROUTINES = Object.freeze([
   ['production_native_intake_delete_guard()', 'migrations/2026-09-08-native-intake-receipt-retention.sql', 'production_native_intake_delete_guard', 'public'],
   ['production_native_intake_truncate_guard()', 'migrations/2026-09-08-native-intake-receipt-retention.sql', 'production_native_intake_truncate_guard', 'public'],
   ['production_assignment_epoch(text)', 'migrations/2026-09-06-native-existing-assignment.sql', 'production_assignment_epoch', 'public'],
-  ['production_assignment_context(jsonb)', 'migrations/2026-09-18-native-test-client-parity.sql', 'production_assignment_context', 'public'],
+  ['production_assignment_context(jsonb)', 'supabase/migrations/20261215160000_creative_reassign_subissue.sql', 'production_assignment_context', 'public'],
   ['production_assignee_write(jsonb,jsonb)', 'migrations/2026-09-18-native-assignment-auth-kind-binding.sql', 'production_assignee_write', 'public'],
-  ['production_native_assignment_receipt_guard()', 'migrations/2026-09-18-native-test-client-parity.sql', 'production_native_assignment_receipt_guard', 'public'],
+  ['production_native_assignment_receipt_guard()', 'supabase/migrations/20261215160000_creative_reassign_subissue.sql', 'production_native_assignment_receipt_guard', 'public'],
   ['production_native_assignment_truncate_guard()', 'migrations/2026-09-06-native-existing-assignment.sql', 'production_native_assignment_truncate_guard', 'public'],
   ['production_label_catalog_check_manifest(jsonb)', 'migrations/2026-09-18-native-label-retired-state.sql', 'production_label_catalog_check_manifest', 'pg_catalog, public', false],
   ['production_label_catalog_read_version(uuid,text)', 'migrations/2026-09-18-native-label-retired-state.sql', 'production_label_catalog_read_version', 'pg_catalog, public'],
@@ -75,7 +75,7 @@ const ROUTINES = Object.freeze([
   // none. The fifth element records that; a row without it defaults to true and
   // fails the live gate on a database that matches the migration exactly.
   ['production_native_calendar_status_above(text)', 'migrations/2026-09-18-native-calendar-status-bridge.sql', 'production_native_calendar_status_above', 'public, pg_temp', false],
-  ['production_native_calendar_status_map(text,text)', 'migrations/2026-09-18-native-calendar-status-bridge.sql', 'production_native_calendar_status_map', 'public, pg_temp', false],
+  ['production_native_calendar_status_map(text,text)', 'supabase/migrations/20261205000000_rocio_approval_status.sql', 'production_native_calendar_status_map', 'public, pg_temp', false],
   ['production_native_calendar_status_project()', 'migrations/2026-10-08-native-calendar-na-wins-one-client.sql', 'production_native_calendar_status_project', 'public, pg_temp', false],
   // Attributed to the repair, not to the migration that first defined it: the
   // bridge migration's version refuses on every API call with 21000, so the
@@ -237,7 +237,8 @@ function bodyFor(file, name) {
     `create\\s+(?:or\\s+replace\\s+)?function\\s+public\\.${escaped}\\s*\\([\\s\\S]*?\\)`
       + `[\\s\\S]*?\\bas\\s+(\\$[A-Za-z0-9_]*\\$)([\\s\\S]*?)\\1\\s*;`, 'i'));
   if (!match) throw new Error(`repository contract body missing: ${file}:${name}`);
-  return match[2];
+  // Bodies applied by hand can carry CRLF; the live compare strips CR too.
+  return match[2].replace(/\r/g, '');
 }
 
 function sqlString(value) { return `'${String(value).replaceAll("'", "''")}'`; }
@@ -280,7 +281,7 @@ function contractQuery(mode = 'all') {
   const query = `with expected_routine(object_key,signature,body_md5,search_path,security_definer,service_execute) as (values\n${routines}\n),
 routine_rows as (
   select e.object_key,(p.oid is not null) as present,
-    coalesce(md5(p.prosrc)=e.body_md5
+    coalesce(md5(replace(p.prosrc,chr(13),''))=e.body_md5
       and p.prosecdef=e.security_definer
       and (e.signature<>'public.production_native_signoff_verify(text[])' or (p.provolatile='s' and p.proretset
         and pg_get_function_result(p.oid)='TABLE(receipt_id text, verified boolean, entity_id text, client_slug text, source_edited_at timestamp with time zone)'))
