@@ -4866,23 +4866,6 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _noteOutboxRetryRequest, closeCalComments, closeCalPreview, editInOrganizerFromPreview,
         openCalComments, openCalPreview, svCalNotesStep, svCardNotesIntent
     });
-export {
-  closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
-  _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
-  CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
-  _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
-  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
-  _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
-  _calMintCommentId, _calOpenCommentsPid, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
-  _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
-  _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
-  _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWatchNoteSave, _calWireReviewExpand,
-  _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
-  _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend,
-  _noteOutboxStatusHtml, renderCalReview
-};
-
 /* A client's caption edit saves the new caption and approves the caption (195), and leaves a note with the new and
    old words so the team can put it back. Owner, 17 Dec 2026: that note read as a long message to deal with. It now
    reads as what happened, "Approved the caption with their edit", the new caption under it and the old one folded
@@ -4901,3 +4884,20 @@ function _calCaptionEditBodyHtml(c) {
         + (e.old ? '<details class="cal-cap-edit-was"><summary>Show the old caption</summary><span class="cal-cap-edit-old">' + _calEsc(e.old) + '</span></details>' : '')
         + '</span>';
 }
+
+export {
+  closeCalComments, closeCalPreview, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  _CAL_LOCK_ICO, _calCommentSendPending, _calFindCompForCommentId,
+  CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
+  _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
+  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
+  _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
+  _calMintCommentId, _calOpenCommentsPid, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
+  _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
+  _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
+  _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
+  _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetV2Waits, _calWatchNoteSave, _calWireReviewExpand,
+  _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
+  _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend,
+  _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml
+};
