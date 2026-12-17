@@ -873,7 +873,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         return true;
     }
     /* The review page has drawn real cards (or "All caught up"): lift the first frame (030 svKasperReady) once the
-       pictures in view have arrived, so the page appears in one step instead of grey tiles filling in. 0.9 s at most. */
+       pictures in view have arrived, so the page appears in one step instead of grey tiles filling in. 0.3 s at most:
+       Sidney (17 Dec 2026) would rather see the cards with a picture still filling in than wait on the empty frame. */
     function _rsKasperReadySoon() {
         if (!document.documentElement.classList.contains('sv-kboot') || typeof window.svKasperReady !== 'function') return;
         requestAnimationFrame(() => {
@@ -902,7 +903,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             let left = imgs.length;
             const one = () => { if (--left <= 0) done(); };
             imgs.forEach(i => { i.addEventListener('load', one, { once: true }); i.addEventListener('error', one, { once: true }); });
-            setTimeout(done, 900);
+            setTimeout(done, 300);
         });
     }
     /* The Kasper tab's one header (owner feedback 2026-10-17, session Curtain Five): while his switch is on, every
