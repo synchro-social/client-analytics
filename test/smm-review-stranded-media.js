@@ -75,6 +75,7 @@ function build(posts) {
     _calReviewMode: () => 'smm',
     _calNormStatus: v => String(v || ''),
     _calIsYouTubeCard: () => false,
+    _calTitleCardEligible: () => false,
     _calHasMedia: p => !!(String(p.asset_url || '').trim() || String(p.thumbnail_url || '').trim()),
     _calComponentsFor: () => ['video', 'graphic'],
     _calReviewComponentActive: (p, c) => String(p[c + '_status'] || '') === 'For SMM Approval',
