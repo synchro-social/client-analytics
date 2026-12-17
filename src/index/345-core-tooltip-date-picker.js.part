@@ -30,9 +30,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
        - Elements with no title/data-tip content are skipped (so empty
          tooltips never paint a stub).
 
-       Existing custom tooltips (e.g. .cal-kebab-info-tip on the Collab
-       mode icon) keep working as-is — they don't use `title` so this
-       handler never targets them. */
+       Custom tooltips can use data-no-tip on the surrounding area. */
     (function setupGlobalTooltip() {
         'use strict';
         const SHOW_DELAY_MS = 0;   // instant — matches the snappy feel of the old editor tooltip
@@ -88,10 +86,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             if (document.documentElement.classList.contains('sv-staff-phone')
                 && isNoHoverDevice() && !el.hasAttribute('data-sv-explain')) return true;
             if (el.hasAttribute('data-no-tip')) return true;
-            // .closest is the cheap way to check ancestors too. The wrap
-            // around the Collab info icon (and any other custom tooltip
-            // area) sets data-no-tip so the global handler doesn't
-            // double up on its hover.
+            // Check ancestors too so a custom tooltip never doubles up.
             if (el.closest && el.closest('[data-no-tip]')) return true;
             // Production preview owns its artifact-style tooltip layer through
             // data-prod-tip; the global title tooltip would double-paint there.
@@ -194,7 +189,9 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const el = ensureTipEl();
             el.textContent = text;
             el.dataset.labelExplainer = target.hasAttribute('data-sv-explain') ? 'true' : 'false';
-            document.body.appendChild(el);
+            // The body is behind a modal dialog, even with a high z-index.
+            const host = target.hasAttribute('data-sv-explain') && target.closest('dialog[open]');
+            (host || document.body).appendChild(el);
             if (target.hasAttribute('data-sv-explain')) {
                 savedDescribedBy = target.getAttribute('aria-describedby');
                 const ids = String(savedDescribedBy || '').split(/\s+/).filter(Boolean);
@@ -338,14 +335,12 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
     /* ──────────────────────────────────────────────────────────────────
        Modern date picker — replaces the OS-rendered native popup that
        <input type="date"> opens with a styled in-app calendar. One
-       shared popover, portaled to <body>, opened when the user clicks
+       shared popover, attached to the body or the current dialog, opens on
        a .cal-date-chip and dismissed on outside click / Esc. While open,
        scroll and resize events keep it anchored to its trigger.
 
        It treats the existing <input type="date"> purely as the storage
-       sink + change-event source: the chip's click bubbles into the
-       picker (clicks on the input itself are disabled via
-       pointer-events:none in CSS), and selecting a date writes
+       sink and change-event source. The chip opens the picker and choosing a date writes
        input.value + dispatches a change event so _calOnDateChange and
        the rest of the save plumbing run unchanged. Clearing the date
        sets input.value to '' and dispatches the same event.
@@ -366,6 +361,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         let selectedISO = null;    // 'YYYY-MM-DD' or null
         let dpPositionFrame = 0;
         let dpDisconnectObserver = null;
+        let dpDialog = null;
 
         function pad(n) { return String(n).padStart(2, '0'); }
         function todayISO() {
@@ -411,13 +407,18 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
         }
 
+        // Organize uses a whole month. Its input holds the first day so
+        // selection, bounds and positioning use the same date picker.
+        function monthOnly() { return dpInput && dpInput.hasAttribute('data-sv-month'); }
+        function currentUnit() { return monthOnly() ? firstOfMonth(todayISO()) : todayISO(); }
+
         function ensureEl() {
             if (dpEl) return dpEl;
             dpEl = document.createElement('div');
             dpEl.className = 'dp-popup';
             dpEl.id = 'svDatePickerPopup';
             dpEl.setAttribute('role', 'dialog');
-            dpEl.setAttribute('aria-label', 'Pick a date');
+            dpEl.setAttribute('aria-label', monthOnly() ? 'Pick a month' : 'Pick a date');
             return dpEl;
         }
 
@@ -451,19 +452,22 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         function render(focusDay) {
             if (!dpEl) return;
             const [y, m] = cursorISO.split('-').map(Number);
-            const monthLabel = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-            // First-day-of-month dow (Sunday=0); fill 6 weeks for stable height.
+            const months = monthOnly();
+            const monthLabel = months ? String(y) : new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            // Always show a full year or six complete weeks, for a stable height.
             const firstDow = new Date(y, m - 1, 1).getDay();
-            const days = [];
-            for (let i = 0; i < 42; i++) {
-                const d = new Date(y, m - 1, 1 - firstDow + i);
-                days.push(d);
-            }
-            const today = todayISO();
-            const dows = ['S','M','T','W','T','F','S'];
+            const days = Array.from({ length: months ? 12 : 42 }, (_, i) =>
+                months ? new Date(y, i, 1) : new Date(y, m - 1, 1 - firstDow + i));
+            const today = currentUnit();
+            const dows = months ? [] : ['S','M','T','W','T','F','S'];
+            const step = months ? 12 : 1;
+            const unit = months ? 'year' : 'month';
+            const format = months ? { month: 'long', year: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' };
+            const fullLabel = new Intl.DateTimeFormat('en-US', format);
+            const shortMonth = months && new Intl.DateTimeFormat('en-US', { month: 'short' });
             const cellHtml = days.map(function (d) {
                 const dIso = isoOf(d);
-                const isOut = d.getMonth() !== (m - 1);
+                const isOut = !months && d.getMonth() !== (m - 1);
                 const isToday = dIso === today;
                 const isSelected = dIso === selectedISO;
                 const isDisabled = !inBounds(dIso);
@@ -471,23 +475,24 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 if (isOut) cls.push('is-out');
                 if (isToday) cls.push('is-today');
                 if (isSelected) cls.push('is-selected');
-                return `<button type="button" class="${cls.join(' ')}" data-dp-day="${dIso}" aria-label="${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}" aria-pressed="${isSelected ? 'true' : 'false'}"${isToday ? ' aria-current="date"' : ''} tabindex="${dIso === focusedISO ? '0' : '-1'}"${isDisabled ? ' disabled' : ''}>${d.getDate()}</button>`;
+                const label = months ? shortMonth.format(d) : d.getDate();
+                return `<button type="button" class="${cls.join(' ')}" data-dp-day="${dIso}" aria-label="${fullLabel.format(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${isToday ? ' aria-current="date"' : ''} tabindex="${dIso === focusedISO ? '0' : '-1'}"${isDisabled ? ' disabled' : ''}>${label}</button>`;
             }).join('');
             dpEl.innerHTML = `
                 <div class="dp-head">
                     <div class="dp-head-label">${monthLabel}</div>
                     <div class="dp-head-nav">
-                        <button type="button" class="dp-nav-btn" data-dp-nav="-1" aria-label="Previous month"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4l-4 4 4 4"/></svg></button>
-                        <button type="button" class="dp-nav-btn" data-dp-nav="1" aria-label="Next month"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg></button>
+                        <button type="button" class="dp-nav-btn" data-dp-nav="-${step}" aria-label="Previous ${unit}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4l-4 4 4 4"/></svg></button>
+                        <button type="button" class="dp-nav-btn" data-dp-nav="${step}" aria-label="Next ${unit}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg></button>
                     </div>
                 </div>
-                <div class="dp-grid" role="group" aria-label="${monthLabel}">
+                <div class="dp-grid${months ? ' dp-months' : ''}" role="group" aria-label="${monthLabel}">
                     ${dows.map(function (d) { return `<div class="dp-dow" aria-hidden="true">${d}</div>`; }).join('')}
                     ${cellHtml}
                 </div>
                 <div class="dp-foot">
-                    <button type="button" class="dp-foot-btn" data-dp-act="clear">Clear</button>
-                    <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>Today</button>
+                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : 'Clear'}</button>
+                    <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;
             // Reposition AFTER innerHTML in case content height changed
             // (the grid is always 6 rows so this is mostly a no-op).
@@ -502,7 +507,8 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         }
 
         function commit(iso) {
-            if (!dpInput) return;
+            if (!triggerAlive() || !dpInput || dpInput.disabled) return;
+            readBounds(dpInput);
             if (iso && !inBounds(iso)) return;
             dpInput.value = iso || '';
             dpInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -516,26 +522,44 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
            the chip is found again in the new card). The client link keeps the
            original behaviour. */
         let dpLocate = null;
+        function readBounds(input) {
+            minISO = /^\d{4}-\d{2}-\d{2}$/.test(input.min || '') ? input.min : null;
+            maxISO = /^\d{4}-\d{2}-\d{2}$/.test(input.max || '') ? input.max : null;
+        }
         function triggerAlive() {
             if (!dpTriggerEl) return false;
             if (!document.contains(dpTriggerEl)) {
                 if (!dpLocate) return false;
-            } else return true;
-            const again = dpLocate();
+            } else if (dpInput && dpInput.isConnected) return true;
+            const again = document.contains(dpTriggerEl) ? dpTriggerEl : dpLocate();
             if (!again || !document.contains(again)) return false;
+            // A background refresh can replace both the visible chip and
+            // its hidden input. A change on the detached input would save
+            // the new date while the card still showed its previous day.
+            const wrap = again.closest('.cal-fld-date-wrap, [data-sv-date-picker]');
+            const input = wrap && wrap.querySelector('input[type="date"]');
+            if (!input || input.disabled || again.disabled || wrap.matches('.is-readonly, .is-disabled')
+                || input.id !== dpInput.id || input.dataset.pid !== dpInput.dataset.pid) return false;
+            dpInput = input;
+            readBounds(input);
             if (dpTriggerEl.hasAttribute('aria-expanded') && again.hasAttribute('aria-expanded')) again.setAttribute('aria-expanded', 'true');
             dpTriggerEl = again;
             return true;
         }
+        function dialogClosed() { close(false); }
         function close(returnFocus) {
             svLayerRelease('datepicker');
             dpLocate = null;
-            const trigger = dpTriggerEl;
+            // Choosing a month redraws its filter button synchronously.
+            const trigger = monthOnly() && dpTriggerEl?.id && !dpTriggerEl.isConnected
+                ? document.getElementById(dpTriggerEl.id) : dpTriggerEl;
             if (trigger && trigger.hasAttribute('aria-expanded')) trigger.setAttribute('aria-expanded', 'false');
             if (dpPositionFrame) cancelAnimationFrame(dpPositionFrame);
             dpPositionFrame = 0;
             if (dpDisconnectObserver) dpDisconnectObserver.disconnect();
             dpDisconnectObserver = null;
+            if (dpDialog) dpDialog.removeEventListener('close', dialogClosed);
+            dpDialog = null;
             if (dpEl && dpEl.parentNode) dpEl.parentNode.removeChild(dpEl);
             dpEl = null;
             dpInput = null;
@@ -576,15 +600,18 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             close(false);   // any previous one
             dpInput = input;
             dpTriggerEl = chip;
-            minISO = /^\d{4}-\d{2}-\d{2}$/.test(input.min || '') ? input.min : null;
-            maxISO = /^\d{4}-\d{2}-\d{2}$/.test(input.max || '') ? input.max : null;
-            const startIso = clampISO((input.value || '').slice(0, 10) || todayISO());
+            readBounds(input);
+            const startIso = clampISO((input.value || '').slice(0, 10) || currentUnit());
             selectedISO = (input.value || '').slice(0, 10) || null;
             focusedISO = startIso;
             cursorISO = firstOfMonth(startIso);
             ensureEl();
             if (chip.hasAttribute('aria-expanded')) chip.setAttribute('aria-expanded', 'true');
-            document.body.appendChild(dpEl);
+            // A modal dialog (such as More on a phone) makes the rest of the
+            // document inert. Keep its picker inside the same dialog.
+            dpDialog = chip.closest('dialog[open]');
+            if (dpDialog) dpDialog.addEventListener('close', dialogClosed);
+            (dpDialog || document.body).appendChild(dpEl);
             render(true);
             // Clicks on the popover itself shouldn't bubble to the outside
             // handler — but plain delegation handles the inner buttons.
@@ -632,7 +659,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 const act = t.getAttribute('data-dp-act');
                 if (act === 'clear') { commit(''); close(true); }
                 else if (act === 'today') {
-                    const today = todayISO();
+                    const today = currentUnit();
                     if (inBounds(today)) { commit(today); close(true); }
                 }
             }
@@ -668,7 +695,11 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const dayTarget = e.target.closest && e.target.closest('[data-dp-day]');
             if (!dayTarget) return;
             let next = null;
-            if (e.key === 'ArrowLeft') next = shiftDay(focusedISO, -1);
+            if (monthOnly() && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                const col = (dateOf(focusedISO).getMonth() % 3);
+                const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3, Home: -col, End: 2 - col, PageUp: -12, PageDown: 12 };
+                next = shiftMonth(focusedISO, delta[e.key]);
+            } else if (e.key === 'ArrowLeft') next = shiftDay(focusedISO, -1);
             else if (e.key === 'ArrowRight') next = shiftDay(focusedISO, 1);
             else if (e.key === 'ArrowUp') next = shiftDay(focusedISO, -7);
             else if (e.key === 'ArrowDown') next = shiftDay(focusedISO, 7);
@@ -694,10 +725,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             }
         }
 
-        // Staff side: a date chip can be reached and opened from the keyboard
-        // (Enter or Space), so Escape can hand focus back to it.
+        // Editable chips own the keyboard stop. Keep the native date field
+        // out of the tab order so an arrow cannot change it invisibly.
         document.addEventListener('keydown', function (e) {
-            if (_isClientLink || (e.key !== 'Enter' && e.key !== ' ')) return;
+            if (e.key !== 'Enter' && e.key !== ' ') return;
             const chip = e.target && e.target.matches && e.target.matches('.cal-date-chip[role="button"]') ? e.target : null;
             if (!chip) return;
             e.preventDefault();
@@ -767,7 +798,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
        The browser paints its own plain tooltip from the NEAREST `title` on the hovered element or any parent.
        The shared layer above already takes the title off the one element it paints for, but two cases kept a
        browser tooltip on screen next to a styled one:
-         1. A styled tip from another layer (Production's data-prod-tip, the Collaborative mode "i", the review
+         1. A styled tip from another layer (Production's data-prod-tip, the review
             page's Close card tip) on an element that also carries `title`: the shared layer stays out of those
             areas, so nobody took the title off (the batch page's "Missing" label showed both).
          2. A styled tip on one element inside a parent that has its own `title`: the shared layer painted the

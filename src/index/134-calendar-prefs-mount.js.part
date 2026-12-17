@@ -1,8 +1,9 @@
-import { svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
+import { svLayerClose, svLayerKeys, svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
+import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import {
   CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PREFS_KEY, _calFocusRequest, _calHideOwnToast,
@@ -18,9 +19,10 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
-  _calRenderShell, _calRenderTabs, _calResetSelection
+  _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose
 } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave, _calOpenStatusMenu } from './170-calendar-links-status.js';
+import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
+import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
     function _calLoadPrefs() { try { return JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}'); } catch { return {}; } }
@@ -69,16 +71,31 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
     }
-    /* Per-client strip scroll, persisted across browser refreshes. */
-    // Sidney, 17 Dec 2026: on a client link the spot is remembered for the visit only (a refresh keeps it);
-    // a fresh open of the link always starts at what is upcoming. Staff keep the long-lived memory.
+    /* Per-client strip scroll, persisted across browser refreshes.
+       Sidney, 17 Dec 2026: on a client link the spot is remembered for the visit only (a refresh keeps it);
+       a fresh open of the link always starts at what is upcoming. Staff keep the long-lived memory.
+       The strip can disappear during a scroll, so keep the last measurement for an immediate
+       remount and only debounce the storage writes. */
     function _calScrollStore() { return _isClientLink ? sessionStorage : localStorage; }
+    const _calPendingScroll = new Map();
+    let _calScrollTimer = 0;
+    function _calFlushScroll() {
+        clearTimeout(_calScrollTimer);
+        _calScrollTimer = 0;
+        _calPendingScroll.forEach((x, slug) => {
+            try { _calScrollStore().setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+        });
+        _calPendingScroll.clear();
+    }
     function _calSaveScroll(slug, x) {
         if (!slug) return;
-        try { _calScrollStore().setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+        _calPendingScroll.set(slug, x);
+        clearTimeout(_calScrollTimer);
+        _calScrollTimer = setTimeout(_calFlushScroll, 200);
     }
     function _calGetSavedScroll(slug) {
         if (!slug) return null;
+        if (_calPendingScroll.has(slug)) return _calPendingScroll.get(slug);
         try {
             const v = _calScrollStore().getItem('syncview_cal_scroll_' + slug);
             if (v == null) return null;
@@ -516,6 +533,25 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         loadCalendarPosts();
     }
 
+    // Back and Forward can remove the whole calendar without a click.
+    // Close the lowest affected layer, including anything it opened above
+    // it, through its normal handler. In particular, Notes keeps the draft
+    // and stops the player. Popups attached to body would outlive the card.
+    function _calCloseForHistory() {
+        if (!document.getElementById('calView')) return;
+        const key = svLayerKeys().find(k => [
+            'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
+            'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',
+            'trl-import', 'trl-compare',
+        ].includes(k));
+        if (key) svLayerClose(key, 'navigation');
+        if (document.querySelector('#thumbCompareOverlay.open')) _thumbCompareClose();
+        // The private link owns its Notes and Preview outside the staff stack.
+        if (_isClientLink) {
+            if (document.querySelector('#calCommentsOverlay.open')) closeCalComments();
+            if (document.querySelector('#calPreviewOverlay.open')) closeCalPreview();
+        }
+    }
     function renderCalendarView() {
         return `<div class="cal-view" id="calView">${_calLoaderHtml()}</div>`;
     }
@@ -727,6 +763,47 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') _calFlushAllPending();
     });
+    window.addEventListener('pagehide', _calFlushScroll);
+    // A one-use drawing for an immediate reload of this same Sheet (030).
+    // Save only geometry, position and a small palette of workflow states.
+    // No post IDs, titles, text, dates, images, links, HTML or credentials.
+    function _calRememberSheet(event) {
+        try {
+            sessionStorage.removeItem('sv_sheet_reload');
+            if (event.persisted || _isClientLink || currentNav !== 'calendar' || calState.embedded
+                || calState.view !== 'organizer' || !calState.client || calState.postsClient !== calState.client
+                || calState.loading || calState.fromCache || calState.error || location.search || location.hash
+                || location.pathname !== '/calendar/' + calClientSlug(calState.client)) return;
+            const id = _syncviewStaffIdentityForHeaders();
+            const strip = document.getElementById('calStrip');
+            if (!id || !id.verified_at || !strip) return;
+            const grid = !!strip.querySelector('.thumb-grid-card');
+            if (grid !== (innerWidth < 768)) return;
+            const states = ['n-a', 'in-progress', 'for-smm-approval', 'client-approval', 'tweaks-needed', 'approved', 'scheduled', 'posted'];
+            const code = slug => states.includes(slug) ? slug : 'review';
+            const cards = [];
+            const bounds = (strip.closest('.cal-body') || strip).getBoundingClientRect();
+            const nodes = strip.querySelectorAll('.cal-card');
+            let thumb;
+            for (let i = 0; i < nodes.length && cards.length < 30; i++) {
+                const node = nodes[i], r = node.getBoundingClientRect();
+                if (grid ? r.y >= Math.min(innerHeight, bounds.bottom) : r.x >= innerWidth) break;
+                if (!r.width || !r.height || r.right <= 0 || r.y < Math.max(0, bounds.y)) continue;
+                const bars = grid
+                    ? [code(_calStatusSlug(calState.posts.find(p => String(p.id) === node.dataset.pid)?.status))]
+                    : Array.from(node.querySelectorAll('.cal-fld-substatus-trigger'), b =>
+                        code((b.className.match(/\bcal-fld-status-([\w-]+)/) || [])[1]));
+                if (!bars.length) continue;
+                if (!grid && !cards.length) thumb = node.querySelector('.cal-card-thumb')?.offsetHeight;
+                cards.push({ n: i + 1, x: r.x, y: r.y, w: r.width, h: r.height, bars });
+            }
+            if (cards.length) sessionStorage.setItem('sv_sheet_reload', JSON.stringify({
+                at: Date.now(), path: location.pathname, member: id.member.id, role: id.role, verified: id.verified_at,
+                width: innerWidth, height: innerHeight, grid, cards, thumb
+            }));
+        } catch (e) {}
+    }
+    window.addEventListener('pagehide', _calRememberSheet);
     window.addEventListener('pagehide', _calSuspendOnPagehide);
     window.addEventListener('pageshow', _calResumeOnPageshow);
     document.addEventListener('visibilitychange', _calRefreshOnReturn);
@@ -1130,7 +1207,7 @@ export {
   WRITE_UI_LEGACY_COMMITTED_TWEAK_KEY, WRITE_UI_LEGACY_QUARANTINE_KEY,
   WRITE_UI_LEGACY_SOURCE_GATE_PENDING_MS, _calArchivedAdd, _calArchivedRefs, _calArchivedRemove,
   _calCleanArchiveLedger, _calClearFocusHighlight, _calCoerceDate, _calDedupeByLinearIssue,
-  _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calGetPins, _calGetSavedScroll,
+  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calGetPins, _calGetSavedScroll,
   _calImportAoa, _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows,
   _calImportSelectedIdx, _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy,
   _calLinkDuplicatePeers, _calLinkKey, _calLoadClientFilters, _calLoadXLSX,

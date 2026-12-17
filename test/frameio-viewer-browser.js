@@ -287,7 +287,7 @@ async function checkPlayButton(page, tag) {
   });
   expect(Math.abs(g.pc - g.bc) <= 3, `${tag}: the play button is centred left to right (${Math.round(g.bc)} vs ${Math.round(g.pc)})`);
   expect(g.pBottom - g.bBottom <= 24 && g.bTop > g.pMid, `${tag}: and sits at the bottom of the video, not the middle (${Math.round(g.pBottom - g.bBottom)} px from the bottom)`);
-  expect(g.w >= 40 && g.w <= 48 && /rgb\(/.test(g.bg) && !/rgba\(0, 0, 0, 0\)/.test(g.bg), `${tag}: a ${Math.round(g.w)} px round button in the page's own colour (${g.bg})`);
+  expect(g.w >= 40 && g.w <= 48 && g.radius === '7px' && /rgb\(/.test(g.bg) && !/rgba\(0, 0, 0, 0\)/.test(g.bg), `${tag}: a ${Math.round(g.w)} px button with status bar corners in the page's own colour (${g.bg})`);
 }
 
 async function calendarRun(browser, origin, name, device, orient) {
@@ -792,6 +792,33 @@ async function encoreRun(browser, origin, label, device) {
     await page.evaluate(() => openCalComments('v1'));
     await waitReady(page);
     const before = await playerTop(page);
+    if (phone) {
+      expect(await page.isVisible('#calNotesShell[role=dialog] .cal-comments-close:focus'),
+        'phone: opening the video puts focus in the dialog without starting the keyboard');
+      const box = page.locator('#calCommentComposer');
+      await box.fill('Hold the shot for another second.\n'.repeat(12));
+      const fits = await page.evaluate(() => {
+        // The software keyboard can leave the page at its original height.
+        const vv = window.visualViewport;
+        try {
+          Object.defineProperty(vv, 'height', { configurable: true, value: 453 });
+          Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 48 });
+          vv.dispatchEvent(new Event('resize'));
+          return ['.cal-comments-close', '#calCommentComposer', '.cal-cm-send', '.cal-cm-send-more'].every(sel => {
+            const el = document.querySelector('#calNotesShell ' + sel);
+            const r = el.getBoundingClientRect();
+            return r.top >= vv.offsetTop && r.bottom <= vv.offsetTop + vv.height &&
+              el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+        } finally {
+          delete vv.height;
+          delete vv.offsetTop;
+          vv.dispatchEvent(new Event('resize'));
+        }
+      });
+      expect(fits, 'phone: the whole text box, Send and Close fit above the keyboard with a long draft');
+      await box.fill('');
+    }
     await page.locator('#calNotesStage .fv-play').click();
     await page.waitForFunction(() => { const v = document.querySelector('#calNotesStage .fv-video'); return v && !v.paused && v.currentTime > 0.6; }, null, { timeout: 8000 });
     const playing = await playerTop(page);
@@ -802,6 +829,20 @@ async function encoreRun(browser, origin, label, device) {
 
     // 2. Speed and skips.
     await page.locator('#calNotesStage .fv-play').click(); await sleep(200);
+    if (!phone) {
+      const full = page.locator('#calNotesStage .fv-full');
+      await full.click();
+      await page.waitForFunction(() => document.fullscreenElement?.matches('.fv-player'), null, { timeout: 4000 });
+      await page.waitForSelector('#calNotesStage .fv-full[aria-label="Exit full screen"]', { timeout: 4000 });
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 4000 });
+      expect(await full.isVisible() && await page.isVisible('#calCommentsOverlay.open'), 'one Escape returns to the same video and Notes');
+      await page.locator(PLAYER).evaluate(el => { el.requestFullscreen = () => Promise.reject(new Error('fixture refusal')); });
+      await full.click();
+      await page.waitForSelector('.sv-toast.show', { timeout: 4000 });
+      expect(await page.isVisible('#calCommentsOverlay.open') && !pageErrors.length, 'an unavailable full screen leaves the video open without a page error');
+      await page.locator(PLAYER).evaluate(el => { delete el.requestFullscreen; });
+    }
     const rate = () => page.evaluate(() => ({ r: document.querySelector('#calNotesStage .fv-video').playbackRate, label: document.querySelector('#calNotesStage .fv-rate').textContent }));
     expect((await rate()).label === '1x', `${label}: the speed button starts at 1x`);
     await page.locator(PLAYER).hover().catch(() => {});
@@ -839,7 +880,7 @@ async function encoreRun(browser, origin, label, device) {
     expect((await rate()).label === '1x', `${label}: a new opening starts at 1x again`);
     await closeView(page);
 
-    // 5. The card's play button: in the middle of the thumbnail, round, white with a dark triangle, in both themes.
+    // 5. The card's play button: in the middle of the thumbnail, white with a dark triangle, in both themes.
     await page.locator('.cal-card[data-pid="v1"]').scrollIntoViewIfNeeded();
     if (!device.isMobile) await page.locator('.cal-card[data-pid="v1"] .cal-card-thumb').hover({ position: { x: 6, y: 6 } });
     await sleep(250);
@@ -852,14 +893,14 @@ async function encoreRun(browser, origin, label, device) {
         return { dx: (b.left + b.width / 2) - (th.left + th.width / 2), dy: (b.top + b.height / 2) - (th.top + th.height / 2), w: b.width, h: b.height, radius: cs.borderRadius, bg: cs.backgroundColor, fg: cs.color, op: cs.opacity, shadow: cs.boxShadow };
       });
       expect(Math.abs(g.dx) <= 1.5 && Math.abs(g.dy) <= 1.5, `${label} ${mode}: the card's play button is in the middle of the thumbnail (${g.dx.toFixed(1)}, ${g.dy.toFixed(1)})`);
-      expect(g.w === g.h && g.w >= 36 && g.w <= 44 && /50%|21px|19px/.test(g.radius) && g.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(g.fg) && g.shadow !== 'none' && Number(g.op) === 1, `${label} ${mode}: a ${g.w} px round white button with a dark triangle and a shadow, readable on light and dark thumbnails (${g.bg}, ${g.fg})`);
+      expect(g.w === g.h && g.w >= 36 && g.w <= 44 && g.radius === '7px' && g.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(g.fg) && g.shadow !== 'none' && Number(g.op) === 1, `${label} ${mode}: a ${g.w} px white button with 7px corners, a dark triangle and a shadow, readable on light and dark thumbnails (${g.bg}, ${g.fg})`);
       await shot(page, `encore-${label}-card-button-${mode}`);
     }
     await theme(page, 'light');
     // The player's own play button looks the same.
     await page.evaluate(() => openCalComments('v1')); await waitReady(page);
-    const pp = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#calNotesStage .fv-play')); return { bg: cs.backgroundColor, fg: cs.color }; });
-    expect(pp.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(pp.fg), `${label}: the player's own play button is the same white round button (${pp.bg})`);
+    const pp = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#calNotesStage .fv-play')); return { bg: cs.backgroundColor, fg: cs.color, radius: cs.borderRadius }; });
+    expect(pp.radius === '7px' && pp.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(pp.fg), `${label}: the player's own play button is the same white button with 7px corners (${pp.bg})`);
     await closeView(page);
     expect(pageErrors.length === 0, `${label}: Encore: no page errors (${pageErrors.join(' | ')})`);
     await ctx.close();
@@ -926,6 +967,8 @@ async function troubleRun(browser, origin, label, device) {
     expect(e.title === 'Having trouble playing this? Open it in Frame.io', `${label}: a video that cannot be loaded says "${e.title}"`);
     expect(e.href === e.open && e.href === OPEN_URL && e.label === 'Open in Frame.io', `${label}: its button opens the same Frame.io link as "Open in Frame.io" (${e.href})`);
     expect(e.over, `${label}: the message sits over the player, in its place`);
+    expect(await page.locator('#calNotesStage .fv-open-link').isHidden() && await page.locator('#calNotesStage .fv-state a.fv-btn').isVisible(),
+      `${label}: only the fallback link is visible when the player cannot open`);
     await shot(page, `trouble-${label}-error-light`);
     await theme(page, 'dark'); await shot(page, `trouble-${label}-error-dark`); await theme(page, 'light');
     expect(pageErrors.length === 0, `${label}: no page errors (${pageErrors.join(' | ')})`);

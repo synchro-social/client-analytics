@@ -123,6 +123,7 @@ const LINK = l => 'https://f.io/fixture-race-' + l.toLowerCase();
       ok(!one.errors.length && !two.errors.length, `race ${race}: no page errors (${one.errors.concat(two.errors).join(' | ')})`);
       await one.close(); await two.close();
     }
+    await require('./helpers/trial-version-drafts')(ok);
   } catch (e) {
     failures.push('threw: ' + (e && e.stack || e));
     console.error(e);

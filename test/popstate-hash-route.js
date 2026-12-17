@@ -35,7 +35,11 @@ function ok(condition, message) {
 
 /* Slice the popstate listener: from its addEventListener through the balanced
  * close. Comment-aware, because the branch carries prose with apostrophes. */
-const start = INDEX.indexOf("window.addEventListener('popstate'");
+// Run the new capture listener as well as the router. Extracting the
+// first closure alone would only exercise the overlay cleanup.
+const capture = INDEX.indexOf("window.addEventListener('popstate'");
+const start = INDEX.indexOf("window.addEventListener('popstate'", capture + 1);
+ok(capture >= 0 && start > capture, 'calendar cleanup is registered before the router');
 ok(start >= 0, 'the popstate listener exists');
 let depth = 0, end = -1, quote = '', escaped = false, comment = '';
 for (let i = INDEX.indexOf('{', start); i < INDEX.length; i++) {
@@ -58,17 +62,19 @@ for (let i = INDEX.indexOf('{', start); i < INDEX.length; i++) {
   else if (c === '}' && --depth === 0) { end = INDEX.indexOf(')', i) + 1; break; }
 }
 ok(end > start, 'the listener closes');
-const listener = INDEX.slice(start, end);
+const listener = INDEX.slice(capture, end);
 
 function fire(hash, opts) {
   opts = opts || {};
   const calls = { navTo: [], render: [], focus: null, smFocus: null, kasperTab: null };
+  const handlers = [];
   const ctx = {
     decodeURIComponent, console,
     window: {
-      addEventListener: (_evt, fn) => { ctx.__handler = fn; },
+      addEventListener: (evt, fn, useCapture) => { if (evt === 'popstate') handlers.push({ fn, useCapture }); },
       scrollTo: () => {},
     },
+    _calCloseForHistory: () => { calls.closedBeforeRoute = !calls.navTo.length && !calls.render.length; },
     document: { getElementById: () => ({ set innerHTML(_v) {} }) },
     location: { hash: hash ? '#' + hash : '' },
     svRoute: { hash: () => ctx.location.hash, search: () => '' },
@@ -122,7 +128,9 @@ function fire(hash, opts) {
   };
   vm.createContext(ctx);
   vm.runInContext(listener, ctx);
-  ctx.__handler({ state: opts.state || null });
+  const event = { state: opts.state || null };
+  for (const entry of handlers) entry.fn(event);
+  calls.capture = handlers[0]?.useCapture === true;
   return calls;
 }
 
@@ -131,6 +139,7 @@ function fire(hash, opts) {
   const c = fire('calendar/sidneylaruel');
   ok(c.navTo.join() === 'calendar' && !c.render.length,
     'a stateless #calendar/<slug> routes to the calendar and never repaints the roster');
+  ok(c.capture && c.closedBeforeRoute, 'Back closes calendar overlays in capture before mounting the destination');
   ok(c.focus && c.focus.client === 'Sidney Laruel' && c.focus.cardId === null,
     'and carries the client through as a focus request, so the deep link opens the right calendar');
 }

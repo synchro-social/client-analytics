@@ -194,10 +194,18 @@ async function refuseSound(t) {
         await sleep(900);
         const fs1 = await t.page.evaluate(() => !!document.fullscreenElement);
         expect(fs1, '5: a double click on the video goes full screen');
+        const fullButton = inS(t.page, '#fvHost .fv-full');
+        expect(await fullButton.getAttribute('aria-label') === 'Exit full screen', '5: the control offers to exit the full-screen video');
         await t.page.mouse.dblclick(vb.x, vb.y);
         await sleep(900);
         const fs2 = await t.page.evaluate(() => !!document.fullscreenElement);
         expect(!fs2, '5: a second double click comes back out of full screen');
+        expect(await fullButton.getAttribute('aria-label') === 'Full screen', '5: the control again offers full screen');
+        await fullButton.click();
+        await t.page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 3000 });
+        await fullButton.click();
+        await t.page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 });
+        expect(await fullButton.isVisible(), '5: the button also goes in and back out without leaving the player');
       } catch (e) { expect(false, '5: full screen: stopped (' + String(e && e.message || e).split('\n')[0] + ')'); }
 
       try {

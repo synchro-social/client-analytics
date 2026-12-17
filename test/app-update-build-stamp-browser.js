@@ -55,6 +55,7 @@ async function open(browser, host) {
     const url = new URL(req.url());
     const headers = { 'content-type': 'text/html' };
     if (h.tag) headers.etag = '"' + h.tag + '"';
+    if (h.modified) headers['last-modified'] = h.modified;
     if (url.pathname === '/version.json') {
       h.stampAsks++;
       if (h.stamp === 'missing') return route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Not found</title>' });
@@ -90,6 +91,32 @@ async function open(browser, host) {
 (async () => {
   const browser = await chromium.launch();
   try {
+    // A header disappearing or coming back does not mean the app changed.
+    for (const tag of ['', 'first']) {
+      const t = await open(browser, { tag });
+      await t.hide();
+      t.host.tag = tag ? '' : 'first';
+      await t.tick(5 * MIN);
+      ok(t.host.loads === 1, 'switching from ' + (tag ? 'a tag to a build' : 'a build to a tag') + ' leaves a current hidden tab alone');
+      t.host.tag = '';
+      t.host.modified = new Date(T0).toUTCString();
+      await t.tick(5 * MIN);
+      ok(t.host.loads === 1, 'a date is also a separate comparison');
+      t.host.modified = '';
+      t.host.tag = 'second';
+      await t.tick(5 * MIN);
+      ok(t.host.loads === 2, 'a changed tag is still noticed across an interruption');
+      await t.context.close();
+    }
+    {
+      const t = await open(browser, { tag: 'first' });
+      await t.hide();
+      t.host.tag = '';
+      t.host.live = B;
+      await t.tick(5 * MIN);
+      ok(t.host.loads === 2, 'the first build after a tag compares against the loaded page');
+      await t.context.close();
+    }
     // 1. Nothing new is out.
     {
       const t = await open(browser);

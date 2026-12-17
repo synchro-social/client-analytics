@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
-import { svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
+import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
@@ -36,11 +36,11 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu,
-  _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
+  _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
-  COMP_LABELS, _calCapGenBtnRefresh, _calWireDragOnCard, _calWithUndatedReserve,
+  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
 import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
@@ -48,7 +48,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
+import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
@@ -208,6 +208,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calRenderShell();
         _calRenderBody({ preserveScroll: true });
     }
+    function _calReplaceFilter(existing, node, setOpen) {
+        const menu = existing.querySelector('.dropdown-menu.open');
+        const top = menu?.scrollTop;
+        // Both filters have fixed rows. The only one which can disappear
+        // is Clear, at the end. Return to the filter button in that case.
+        const index = menu ? [...menu.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+        const trigger = existing.querySelector('.dropdown-trigger') === document.activeElement;
+        existing.replaceWith(node);
+        if (menu) {
+            setOpen(true);
+            node.querySelector('.dropdown-menu').scrollTop = top;
+        }
+        if (trigger || index >= 0) {
+            const button = node.querySelectorAll('.dropdown-menu button')[index] || node.querySelector('.dropdown-trigger');
+            button.focus({ preventScroll: true });
+        }
+    }
     function _calRefreshOrganize() {
         _calRefreshCardStatus();
         const mid = document.querySelector('.cal-toolbar-mid');
@@ -220,9 +237,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
-            const wasOpen = !!existing.querySelector('.dropdown-menu.open');
-            existing.replaceWith(node);
-            if (wasOpen) _calSetOrganizeOpen(true);
+            _calReplaceFilter(existing, node, _calSetOrganizeOpen);
         } else {
             // Same slot the shell builds it into: ahead of the client-links
             // pill when that exists, otherwise straight before the view toggle.
@@ -372,13 +387,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const node = tmp.firstElementChild;
         if (!node) return;
         if (existing) {
-            const wasOpen = !!existing.querySelector('.dropdown-menu.open');
-            const keep = wasOpen ? (document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-status')) : null;
-            existing.replaceWith(node);
-            if (wasOpen) {
-                _calSetCardStatusOpen(true);
-                if (keep) { const again = [...node.querySelectorAll('[data-status]')].find(b => b.getAttribute('data-status') === keep); if (again) again.focus(); }
-            }
+            _calReplaceFilter(existing, node, _calSetCardStatusOpen);
         } else {
             const org = mid.querySelector('.cal-organize');
             if (org) org.after(node);
@@ -442,7 +451,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calSaveClientFilters();
         // Scroll is deliberately NOT preserved: the strip has just been
         // reordered, so the old horizontal offset points at unrelated cards.
-        _calRenderBody({ preserveScroll: false });
+        _calRenderBody({ preserveScroll: false, orderOnly: true });
         _calSyncOrganizeSwitch();
     }
     function onCalMonthFilterChange(v) {
@@ -705,7 +714,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : `<div class="cal-tabs" id="calTabs"></div>`;
         const kebabHtml = (calState.client && !_isClientLink)
             ? `<div class="cal-kebab-wrap">
-                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" title="More" aria-label="More options"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
+                    <button class="cal-kebab" type="button" onclick="_calToggleKebab(event)" title="More" aria-label="More options" aria-controls="calKebabMenu" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg></button>
                     <div class="cal-kebab-menu" id="calKebabMenu" hidden>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();calCopyShareLink()" title="Copy the client link for this calendar"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1L13 4.5M13 4.5L9.5 8M13 4.5H5.5C3.57 4.5 2 6.07 2 8V13"/></svg>Share with client</button>
                         <div class="cal-kebab-sep" role="separator"></div>
@@ -713,8 +722,14 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();_calOpenThumbTitlePromptModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M4.5 10.5h7M4.5 8h4"/></svg>Thumbnail title prompt</button>
                         <button class="cal-kebab-item" type="button" onclick="_calCloseKebab();openCalPlatformsEditor()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Platform</button>
                         <button class="cal-kebab-item" data-staff-capability="credentials"${_syncviewStaffCan('credentials') ? '' : ' hidden'} type="button" onclick="_calCloseKebab();_ccOpenModal(calState.client)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="11" height="7" rx="1.4"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7"/><path d="M8 10v1.5"/></svg>Client credentials</button>
-                        <button class="cal-kebab-item cal-kebab-toggle" type="button" onclick="_calToggleCollabMode()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="6" r="2.2"/><circle cx="11" cy="7" r="1.8"/><path d="M1.8 13.2c.5-2 2-3 3.7-3s3.2 1 3.7 3"/><path d="M9.5 12.5c.4-1.5 1.5-2.3 2.8-2.3s2.4.8 2.8 2.3"/></svg><span class="cal-kebab-label">Collaborative mode</span><span class="cal-kebab-info-wrap" data-no-tip onclick="event.stopPropagation()"><span class="cal-kebab-info-i" aria-label="What does Collaborative mode do?">i</span><span class="cal-kebab-info-tip">Lets your client see what you're working on and suggest new posts of their own. With this off, they only see what's finished.</span></span><span class="cal-kebab-switch${_calIsCollabOn() ? ' is-on' : ''}" id="calCollabSwitch"></span></button>
-                        <button class="cal-kebab-item cal-kebab-toggle" type="button" onclick="_calToggleTitleReviewMode()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="13" height="9" rx="2.5"/><path d="M6.6 6.2l3.1 1.8-3.1 1.8z" fill="currentColor" stroke="none"/></svg><span class="cal-kebab-label">YouTube title review</span><span class="cal-kebab-info-wrap" data-no-tip onclick="event.stopPropagation()"><span class="cal-kebab-info-i" aria-label="What does YouTube title review do?">i</span><span class="cal-kebab-info-tip">Adds a title sign-off step on YouTube cards — the SMM sends the title to Kasper, then the client, with its own status and notes. It never affects the card's overall status.</span></span><span class="cal-kebab-switch${_calIsTitleReviewOn() ? ' is-on' : ''}" id="calTitleReviewSwitch"></span></button>
+                        <div class="cal-kebab-item cal-kebab-toggle">
+                            <button type="button" class="cal-mode-help" data-sv-explain data-tip="Clients can see work in progress and suggest posts. Turn this off to show only finished work."><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="6" r="2.2"/><circle cx="11" cy="7" r="1.8"/><path d="M1.8 13.2c.5-2 2-3 3.7-3s3.2 1 3.7 3"/><path d="M9.5 12.5c.4-1.5 1.5-2.3 2.8-2.3s2.4.8 2.8 2.3"/></svg><span class="cal-kebab-label" id="calCollabLabel">Collaborative mode</span></button>
+                            <button type="button" class="cal-mode-switch" role="switch" aria-labelledby="calCollabLabel" aria-checked="${_calIsCollabOn()}" onclick="_calToggleCollabMode()"><span class="cal-kebab-switch${_calIsCollabOn() ? ' is-on' : ''}" id="calCollabSwitch"></span></button>
+                        </div>
+                        <div class="cal-kebab-item cal-kebab-toggle">
+                            <button type="button" class="cal-mode-help" data-sv-explain data-tip="Review YouTube titles with the team, then the client. Title feedback and approval stay separate from the post’s status."><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="13" height="9" rx="2.5"/><path d="M6.6 6.2l3.1 1.8-3.1 1.8z" fill="currentColor" stroke="none"/></svg><span class="cal-kebab-label" id="calTitleReviewLabel">YouTube title review</span></button>
+                            <button type="button" class="cal-mode-switch" role="switch" aria-labelledby="calTitleReviewLabel" aria-checked="${_calIsTitleReviewOn()}" onclick="_calToggleTitleReviewMode()"><span class="cal-kebab-switch${_calIsTitleReviewOn() ? ' is-on' : ''}" id="calTitleReviewSwitch"></span></button>
+                        </div>
                         <div class="cal-kebab-sep" role="separator"></div>
                         <button class="cal-kebab-item cal-kebab-import-toggle" id="calImportToggle" type="button" onclick="_calToggleImportActions(event)" aria-expanded="false" aria-controls="calImportPanel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v8M4.5 6L8 9.5 11.5 6M2.5 11v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/></svg><span class="cal-kebab-label">Import</span><svg class="cal-kebab-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></button>
                         <div class="cal-kebab-import-panel" id="calImportPanel">
@@ -731,10 +746,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Keep both Sheet-only controls mounted across Review/Month/Week. A shell
         // first built in another view can then reveal them without a rebuild.
         const selectBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" onclick="_calToggleSelectMode()" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
+            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" onclick="_calToggleSelectMode('caption')" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
+            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
         const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week' };
         // The client link gets the client approval queue ('review'); the SMM
@@ -748,7 +763,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         ${tabViews.map(v => {
                             const n = (v === 'review' || v === 'smmreview') ? _calApprovalBadgeCount(v === 'smmreview' ? 'smm' : 'client') : 0;
                             const badge = n > 0 ? `<span class="cal-view-badge">${n}</span>` : '';
-                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}" onclick="onCalViewChange('${v}')">${viewLabels[v]}${badge}</button>`;
+                            return `<button type="button" class="cal-view-btn${calState.view === v ? ' active' : ''}" data-cal-view="${v}"${calState.view === v ? ' aria-current="page"' : ''} onclick="onCalViewChange('${v}',this)">${viewLabels[v]}${badge}</button>`;
                         }).join('')}
                     </div>`;
         view.innerHTML = `
@@ -777,19 +792,20 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             </div>
             <div class="cal-body" id="calBody">${_calLoaderHtml()}</div>
             <div class="cal-preview-overlay" id="calPreviewOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalPreview()">
-                <div class="cal-preview" id="calPreview"></div>
+                <div class="cal-preview" id="calPreview" role="dialog" aria-modal="true" aria-labelledby="calPreviewTitle"></div>
             </div>
             <div class="cal-import-overlay" id="calImportOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalImport()">
                 <div class="cal-import-modal" id="calImportModal"></div>
             </div>
-            <div class="cal-lightbox" id="calLightbox" onclick="closeCalLightbox()">
-                <img alt="" onclick="event.stopPropagation()">
-                <button class="cal-lightbox-close" type="button" onclick="closeCalLightbox()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <div class="cal-lightbox" id="calLightbox" role="dialog" aria-modal="true" aria-label="Post picture, full screen" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalLightbox()">
+                <img class="sv-tz-img" alt="Post picture" draggable="false">
+                <a class="sv-tz-open" target="_blank" rel="noopener noreferrer" hidden>Open in Drive</a>
+                <button class="cal-lightbox-close sv-tz-x" type="button" onclick="closeCalLightbox()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             </div>
             <div class="cal-comments-overlay" id="calCommentsOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalComments()">
-                <div class="cal-notes-shell" id="calNotesShell">
+                <div class="cal-notes-shell" id="calNotesShell" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle">
                     <div class="cal-notes-stage" id="calNotesStage" role="region" aria-label="Video" hidden></div>
-                    <div class="cal-comments-modal" id="calCommentsModal" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle"></div>
+                    <div class="cal-comments-modal" id="calCommentsModal"></div>
                 </div>
             </div>
             <div class="cal-prompt-overlay" id="calPromptOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)_calCloseCaptionPromptModal()">
@@ -1041,7 +1057,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         _calSheetFitWire();
         // The collapsed caption height follows the size (020 --cal-cap-rows), so size the captions again.
-        if (view && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), false, true);
+        if (view && calState.view === 'organizer' && _calSheetFitOn()) _calRefreshCaptionsTogether(view.querySelectorAll('#calStrip textarea.cal-fld-cap'), true, true);
         _calSheetFitLayout();
     }
 
@@ -1079,7 +1095,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const pageEnd = main.getBoundingClientRect().bottom + window.scrollY;
         const over = pageEnd - window.innerHeight;
         const cur = parseFloat(getComputedStyle(view).getPropertyValue('--cal-thumb-h')) || range[0];
-        const next = Math.round(Math.max(range[1], Math.min(range[0], cur - over - 1)));
+        // Reserve a line for the selection actions on short desktop windows.
+        // Take only the space missing from the preview, never from a field.
+        const tools = strip.parentElement?.querySelector(':scope[data-picking] > #calSelectBar');
+        const minimum = tools ? Math.max(CAL_FIT_THUMB.xs[1], range[1] - tools.offsetHeight) : range[1];
+        const next = Math.round(Math.max(minimum, Math.min(range[0], cur - over - 1)));
         if (Math.abs(next - cur) >= 1) {
             if (next >= range[0]) view.style.removeProperty('--cal-fit-thumb-h');
             else view.style.setProperty('--cal-fit-thumb-h', next + 'px');
@@ -1196,33 +1216,41 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const levels = _calZoomLevels();
         let i = levels.indexOf(_calZoomShown());
         i = Math.max(0, Math.min(levels.length - 1, i + delta));
+        if (levels[i] === _calZoomShown()) return;
+        // Measure the middle in card widths, including the gap (it changes
+        // at the smallest size). The leading edge stays put at the start.
+        const strip = document.getElementById('calStrip');
+        const first = strip && strip.scrollLeft > 0 && strip.querySelector('.cal-card');
+        const mid = first && strip.getBoundingClientRect().left + strip.clientWidth / 2;
+        const step = () => first.offsetWidth + (parseFloat(getComputedStyle(strip).columnGap) || 0);
+        const center = first && (mid - first.getBoundingClientRect().left) / step();
         calState.zoom = levels[i];
         _calSavePrefs();
         _calApplyZoom();
+        if (first && Number.isFinite(center)) strip.scrollLeft += first.getBoundingClientRect().left + center * step() - mid;
     }
 
     function _calToggleKebab(e) {
         if (e) e.stopPropagation();
         const menu = document.getElementById('calKebabMenu');
         if (!menu) return;
-        menu.hidden = !menu.hidden;
-        if (!menu.hidden) {
-            setTimeout(() => document.addEventListener('mousedown', _calKebabOutside), 0);
-            svLayerOpen({
-                key: 'cal-kebab',
-                region: '.cal-kebab-wrap',
-                opener: () => document.querySelector('.cal-kebab-wrap > button'),
-                isOpen: () => { const m = document.getElementById('calKebabMenu'); return !!m && !m.hidden; },
-                close: () => _calCloseKebab(),
-            });
-        } else svLayerRelease('cal-kebab');
+        if (!menu.hidden) { _calCloseKebab(); return; }
+        menu.hidden = false;
+        document.querySelector('.cal-kebab')?.setAttribute('aria-expanded', 'true');
+        svLayerOpen({
+            key: 'cal-kebab',
+            region: '.cal-kebab-wrap',
+            opener: () => document.querySelector('.cal-kebab-wrap > button'),
+            isOpen: () => { const m = document.getElementById('calKebabMenu'); return !!m && !m.hidden; },
+            close: () => _calCloseKebab(),
+        });
     }
     function _calCloseKebab() {
         svLayerRelease('cal-kebab', { focus: true });
         const menu = document.getElementById('calKebabMenu');
         if (menu) menu.hidden = true;
+        document.querySelector('.cal-kebab')?.setAttribute('aria-expanded', 'false');
         _calSetImportActionsOpen(false);
-        document.removeEventListener('mousedown', _calKebabOutside);
     }
     function _calSetImportActionsOpen(open) {
         const panel = document.getElementById('calImportPanel');
@@ -1237,9 +1265,42 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!panel) return;
         _calSetImportActionsOpen(!panel.classList.contains('is-open'));
     }
-    function _calKebabOutside(e) {
-        if (!e.target.closest('.cal-kebab-wrap')) _calCloseKebab();
-    }
+    // The three Calendar toolbar menus all open from buttons. Tab leaves
+    // the menu at that button, in either direction. Escape belongs to layers.
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        const control = e.target;
+        const wrap = control.closest?.('#calOrganizeWrap, #calCardStatusWrap, .cal-kebab-wrap');
+        if (!wrap) return;
+        const trigger = wrap.querySelector('.dropdown-trigger, .cal-kebab');
+        const menu = wrap.querySelector('.dropdown-menu, .cal-kebab-menu');
+        if (!menu || !trigger || (control !== trigger && !menu.contains(control))) return;
+        // On a phone More is a list inside the tools dialog, with no trigger.
+        if (!trigger.getClientRects().length) return;
+        const open = trigger.getAttribute('aria-expanded') === 'true';
+        if (e.key === 'Tab') {
+            if (open) { trigger.click(); trigger.focus({ preventScroll: true }); }
+            return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            if (!control.matches('.cal-sf-mode')) return;
+            const other = [...menu.querySelectorAll('.cal-sf-mode')].find(b => b !== control);
+            if (other) { e.preventDefault(); other.focus(); other.click(); }
+            return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && (control !== trigger || open)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!open) trigger.click();
+        const list = [...menu.querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+        if (!list.length) return;
+        const pos = list.indexOf(control);
+        const next = e.key === 'End' ? list.length - 1
+            : e.key === 'ArrowUp' ? (pos <= 0 ? list.length - 1 : pos - 1)
+            : e.key === 'ArrowDown' ? (pos + 1) % list.length : 0;
+        list[next].focus();
+    }, true);
 
     // Stable hue per client name so each tab keeps its own colour.
     function _calClientHue(name) {
@@ -1758,12 +1819,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (around) {
             near = new Set();
             around.forEach(item => {
-                for (let a = item; a && a !== body; a = a.parentElement) { if (near.has(a)) break; near.add(a); }
+                // Restore outer scrollers before their children, in the same
+                // order as a full walk, without visiting the unaffected cards.
+                const parents = [];
+                for (let a = item; a && a !== body && !near.has(a); a = a.parentElement) parents.push(a);
+                parents.reverse().forEach(el => near.add(el));
                 item.querySelectorAll('*').forEach(d => near.add(d));
             });
         }
-        body.querySelectorAll('*').forEach(el => {
-            if (near && !near.has(el)) return;
+        (near || body.querySelectorAll('*')).forEach(el => {
             if (!el.scrollLeft && !el.scrollTop) return;
             const path = _calScrollerPath(el, body);
             if (path) boxes.push({ path, x: el.scrollLeft, y: el.scrollTop, anchors: _calScrollAnchors(el, el) });
@@ -1802,6 +1866,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return (open.length || focus) ? { open, focus } : null;
     }
     function _calRestoreLiveUi(body, snap) {
+        if (_calOpenStatusMenu?.restore) _calOpenStatusMenu.restore();
         if (!snap) return;
         snap.open.forEach(path => {
             const ta = _calFindScroller(path, body);
@@ -1935,6 +2000,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         old.querySelectorAll('img').forEach(img => {
             if (img.complete && img.naturalWidth) pics.set((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''), img);
         });
+        if (view === 'week' && old.classList.contains('cal-week-col')) fresh.inert = old.inert;
         old.replaceWith(fresh);
         fresh.querySelectorAll('img').forEach(img => {
             const keep = pics.get((img.getAttribute('class') || '') + '|' + _calThumbSrcBase(img.getAttribute('src') || ''));
@@ -1961,6 +2027,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const built = _calSheetBuilt;
         if (calState.view !== 'organizer' || !built || built.out !== viewHtmlRaw || viewHtml == null) return null;
         const items = (strip ? [{ key: '#strip', html: strip }] : []).concat(built.cards);
+        // The ordinary strip joins the cards with nothing between them. It
+        // already knows its frame, so do not search the whole string again.
+        if (built.frame) return { html: viewHtml, items, frame: strip ? ['', ...built.frame] : built.frame, layout: built.layout };
         const frame = [];
         let pos = 0;
         for (const it of items) {
@@ -1973,18 +2042,193 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return { html: viewHtml, items, frame };
     }
     function _calSheetNoteShown(body, parts) {
-        _calSheetShown = parts ? { html: parts.html, items: parts.items, frame: parts.frame, keys: _calPatchItems(body).map(_calPatchKey) } : null;
+        _calSheetShown = parts ? { ...parts, keys: _calPatchItems(body).map(_calPatchKey) } : null;
+    }
+    // A round trip to another view otherwise parses thousands of controls
+    // again. Keep just the last plain desktop strip for a quick return. It
+    // stays out of the document. All data is still read and rendered afresh.
+    let _calRecentSheet = null;
+    function _calSheetOwner(parts) {
+        if (!parts?.layout || !window.MutationObserver) return '';
+        const who = _syncviewStaffIdentityForHeaders();
+        return who ? JSON.stringify([who.member.id, who.role, parts.layout]) : '';
+    }
+    function _calDropRecentSheet() {
+        if (!_calRecentSheet) return;
+        _calRecentSheet.watch.disconnect();
+        clearTimeout(_calRecentSheet.expire);
+        _calRecentSheet = null;
+    }
+    function _calWatchSheet(body, parts) {
+        const owner = _calSheetOwner(parts), wrap = body.firstElementChild, strip = wrap?.firstElementChild;
+        if (!owner || body.childElementCount !== 1 || wrap?.childElementCount !== 1 ||
+            wrap.className !== 'cal-organizer-wrap' || strip?.id !== 'calStrip') return;
+        // Even an open menu or a change made outside the renderer invalidates
+        // the strip. The two caption sizing writes are repeated on return.
+        // A tooltip temporarily removes the native title. Check its original
+        // value at reuse time so a real change still discards the old Sheet.
+        const titles = new Map();
+        const changed = records => records.some(r => {
+            if (r.type !== 'attributes') return true;
+            if (r.attributeName === 'title') {
+                if (!titles.has(r.target)) titles.set(r.target, r.oldValue);
+                return false;
+            }
+            return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap')) &&
+                !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle'));
+        });
+        const watch = new MutationObserver(records => {
+            if (_calRecentSheet?.watch === watch && changed(records)) _calDropRecentSheet();
+        });
+        watch.observe(strip, { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true });
+        _calRecentSheet = { watch, changed, owner, strip, titles, client: calState.client, html: parts.html, expire: setTimeout(_calDropRecentSheet, 90000) };
+    }
+    function _calTakeCleanStrip(parts, connected) {
+        const last = _calRecentSheet;
+        if (!last) return null;
+        const changed = last.changed(last.watch.takeRecords());
+        _calDropRecentSheet();
+        if (changed || last.strip.isConnected !== connected || last.client !== calState.client ||
+            last.owner !== _calSheetOwner(parts) || last.html !== parts.html) return null;
+        for (const [el, title] of last.titles) if (el.getAttribute('title') !== title) return null;
+        // A field's value can change without a mutation (e.g. autofill).
+        for (const el of last.strip.querySelectorAll('textarea, input')) if (el.value !== el.defaultValue) return null;
+        return last.strip;
+    }
+    function _calTakeRecentSheet(parts) {
+        const strip = _calTakeCleanStrip(parts, false);
+        if (!strip) return null;
+        // The old loading animation belongs to the previous wrapper.
+        const wrap = document.createElement('div');
+        wrap.className = 'cal-organizer-wrap';
+        wrap.appendChild(strip);
+        return wrap;
+    }
+    // Sorting a plain staff Sheet changes only the order, the "up next"
+    // marker and the drag handles. Require a clean, current board AND the
+    // complete freshly rendered content for every card. If anything else
+    // differs, including the template itself, use the usual replacement.
+    function _calSortCleanSheet(body, parts, lastPaint) {
+        const shown = _calSheetShown;
+        if (!parts?.layout || !shown?.layout || !body.isConnected || lastPaint.el !== body ||
+            lastPaint.html !== shown.html || parts.items.length !== shown.items.length ||
+            parts.frame.length !== shown.frame.length || parts.frame.some((s, i) => s !== shown.frame[i])) return false;
+        const strip = _calTakeCleanStrip(shown, true);
+        if (!strip || strip.parentNode !== body.firstElementChild || _calPatchItemInUse(strip) ||
+            !strip.lastElementChild?.matches('.cal-card-add') || strip.childElementCount !== parts.items.length + 1) return false;
+        const old = new Map(), ordered = [];
+        for (const [i, item] of shown.items.entries()) {
+            const card = strip.children[i];
+            if (!item.key || old.has(item.key) || _calPatchKey(card) !== item.key) return false;
+            old.set(item.key, { card, html: item.html });
+        }
+        const header = /^<div class="cal-card cal-card-edit(?<current> cal-card-current)?(?<fixed>(?: cal-card-posted)?" data-pid="[^"]+") draggable="(?<drag>true|false)">\s*<span class="cal-card-grip(?<locked> is-locked)?" title="(?<title>[^"&<>]+)">/;
+        for (const item of parts.items) {
+            const prev = old.get(item.key);
+            if (!prev) return false;
+            old.delete(item.key);
+            const a = header.exec(prev.html), b = header.exec(item.html);
+            const grip = prev.card.firstElementChild;
+            if (!a || !b || a.groups.fixed !== b.groups.fixed || !grip?.matches('.cal-card-grip') ||
+                prev.html.slice(a[0].length) !== item.html.slice(b[0].length)) return false;
+            const { current, drag, locked, title } = b.groups;
+            ordered.push({ card: prev.card, grip, current: !!current, drag: drag === 'true', locked: !!locked, title });
+        }
+        let next = strip.lastElementChild;
+        for (let i = ordered.length - 1; i >= 0; i--) {
+            const { card, grip, current, drag, locked, title } = ordered[i];
+            card.classList.toggle('cal-card-current', current);
+            card.draggable = drag;
+            grip.classList.toggle('is-locked', locked);
+            grip.title = title;
+            if (card.nextElementSibling !== next) {
+                if (strip.moveBefore) strip.moveBefore(card, next);
+                else strip.insertBefore(card, next);
+            }
+            next = card;
+        }
+        return true;
+    }
+    // The viewer already toggled its own play icons (187). If that and a
+    // late Trial button are the entire difference, keep the real card,
+    // including its focused field. Any other markup change gets the normal
+    // swap. As with swaps, defer the insertion until the whole plan checks out.
+    function _calSheetButtons(old, before, after) {
+        if (!old.matches('.cal-card')) return null;
+        const play = old.querySelector('.cal-thumb-play.fv-gated');
+        if (play) {
+            const icon = /(<button type="button" class="cal-thumb-play fv-gated" [^>]* data-fv-card="[^"]*")(?: hidden)?(?= aria-label=)/;
+            before = before.replace(icon, play.hidden ? '$1 hidden' : '$1');
+            if (before === after) return { synced: true };
+        }
+        const start = after.indexOf('<button type="button" class="trl-menu-btn"');
+        if (start < 0 || before.includes('class="trl-menu-btn')) return null;
+        const end = after.indexOf('</button>', start) + '</button>'.length;
+        if (end <= start || after.slice(0, start) + after.slice(end) !== before) return null;
+        const field = old.querySelector('.cal-link-field[data-fld-wrap="asset_url"]');
+        if (!field || field.querySelector('.trl-menu-btn')) return null;
+        const anchor = field.querySelector('.cal-link-pill-open') || field.querySelector('.cal-link-input');
+        if (!anchor || anchor.parentNode !== field) return null;
+        return { anchor, html: after.slice(start, end) };
+    }
+    function _calSheetNode(item) {
+        const t = document.createElement('template');
+        t.innerHTML = item.html;
+        const fresh = t.content.firstElementChild;
+        if (!fresh || t.content.children.length !== 1 || _calPatchKey(fresh) !== item.key) return null;
+        for (const n of t.content.childNodes) if (n !== fresh && (n.nodeType !== 3 || n.nodeValue.trim())) return null;
+        return fresh;
+    }
+    // An intake reply can add one or several cards. Match every old key in
+    // order, with the same wrapper and add button. Never insert
+    // anything until the usual live-board and changed-card checks also pass.
+    function _calSheetInsertPlan(body, parts, shown) {
+        if (!parts.layout || parts.layout !== shown.layout || parts.items.length <= shown.items.length) return null;
+        const offset = shown.items[0]?.key === '#strip' ? 1 : 0;
+        if (offset && parts.items[0]?.key !== '#strip') return null;
+        const plain = frame => frame.slice(offset + 1, -1).every(s => s === '');
+        if (!plain(shown.frame) || !plain(parts.frame) || parts.frame[offset] !== shown.frame[offset] ||
+            parts.frame[parts.frame.length - 1] !== shown.frame[shown.frame.length - 1]) return null;
+        const strip = body.querySelector('#calStrip');
+        if (!strip || !strip.lastElementChild?.matches('.cal-card-add') ||
+            strip.children.length !== shown.items.length - offset + 1 || shown.keys.length !== shown.items.length) return null;
+        const keys = [], seen = new Set(), prior = [], adds = [];
+        let j = 0;
+        for (const item of parts.items) {
+            if (!item.key || seen.has(item.key)) return null;
+            keys.push(item.key);
+            seen.add(item.key);
+            if (shown.items[j]?.key === item.key) {
+                if (shown.keys[j] !== item.key || (j >= offset && _calPatchKey(strip.children[j - offset]) !== item.key)) return null;
+                prior.push(shown.items[j++]);
+                continue;
+            }
+            const fresh = _calSheetNode(item);
+            const before = strip.children[j - offset];
+            if (!before || !fresh?.matches('.cal-card[data-pid]')) return null;
+            adds.push({ before, fresh });
+            prior.push(null);
+        }
+        return j === shown.items.length ? { keys, prior, adds } : null;
     }
     // Decides without touching the page: null, or what to swap and what the board will then show.
     function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
         const shown = _calSheetShown;
         if (!parts || !shown || shown.html !== lastHtml) return null;
-        if (parts.items.length !== shown.items.length || parts.frame.length !== shown.frame.length) return null;
-        for (let i = 0; i < parts.frame.length; i++) if (parts.frame[i] !== shown.frame[i]) return null;
+        let prior = shown.items, keys = shown.keys, adds = [];
+        if (parts.items.length !== shown.items.length) {
+            const plan = !leaveInUse && _calSheetInsertPlan(body, parts, shown);
+            if (!plan) return null;
+            ({ prior, keys, adds } = plan);
+        } else {
+            if (parts.frame.length !== shown.frame.length) return null;
+            for (let i = 0; i < parts.frame.length; i++) if (parts.frame[i] !== shown.frame[i]) return null;
+        }
         const changed = [];
         for (let i = 0; i < parts.items.length; i++) {
-            if (parts.items[i].key !== shown.items[i].key) return null;
-            if (parts.items[i].html !== shown.items[i].html) changed.push(i);
+            if (!prior[i]) continue;
+            if (parts.items[i].key !== prior[i].key) return null;
+            if (parts.items[i].html !== prior[i].html) changed.push(i);
         }
         const live = _calPatchItems(body);
         if (live.length !== shown.keys.length) return null;
@@ -1994,17 +2238,19 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (key !== shown.keys[i]) return null;
             where.set(key, where.has(key) ? null : live[i]);
         }
-        const swaps = [], items = parts.items.slice();
+        const swaps = [], buttons = [], items = parts.items.slice();
         let held = 0;
         for (const i of changed) {
             const key = parts.items[i].key, old = where.get(key);
             if (!old) return null;   // not on the board as one item of its own
-            if (leaveInUse && _calPatchItemInUse(old)) { items[i] = shown.items[i]; held++; continue; }
-            const t = document.createElement('template');
-            t.innerHTML = parts.items[i].html;
-            const fresh = t.content.firstElementChild;
-            if (!fresh || t.content.children.length !== 1 || _calPatchKey(fresh) !== key) return null;
-            for (const n of t.content.childNodes) if (n !== fresh && (n.nodeType !== 3 || n.nodeValue.trim())) return null;
+            if (leaveInUse && _calPatchItemInUse(old)) { items[i] = prior[i]; held++; continue; }
+            const button = parts.layout && _calSheetButtons(old, prior[i].html, parts.items[i].html);
+            if (button) {
+                if (button.anchor) buttons.push(button);
+                continue;
+            }
+            const fresh = _calSheetNode(parts.items[i]);
+            if (!fresh) return null;
             swaps.push({ old, fresh });
         }
         let html = parts.html;
@@ -2013,7 +2259,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             for (let i = 0; i < items.length; i++) html += parts.frame[i] + items[i].html;
             html += parts.frame[items.length];
         }
-        return { swaps, held, html, shown: { html, items, frame: parts.frame, keys: shown.keys } };
+        return { swaps, buttons, adds, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys } };
     }
     /* A press that lands before a body repaint and releases after it is dropped
        by the browser (the pressed element was replaced), so the first click on
@@ -2048,17 +2294,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calRenderBody(opts) {
         const body = document.getElementById('calBody');
         if (!body) return;
+        if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
         _calPressWire();
         if (_calPress.down && body.isConnected) {
             const prev = _calPress.pending, o = opts || {};
             _calPress.pending = {
                 preserveScroll: !!o.preserveScroll && (!prev || !!prev.preserveScroll),
+                orderChanged: !!(o.orderChanged || prev?.orderChanged),
+                orderOnly: !!o.orderOnly && !prev,
                 skipIfUnchanged: !!o.skipIfUnchanged && (!prev || !!prev.skipIfUnchanged),
             };
             return o.patchOnly ? false : undefined;
         }
         svRsCalSync();   // the new review page (188) shows or steps aside with every paint
-        const lastPaint = _calLastBodyPaint;
+        // Dragging changes the live order without painting the strip.
+        // A refusal can match the last markup but differ from what is shown.
+        if (!calState.selectMode && body.querySelector('.cal-organizer-wrap[data-picking]')) _calSyncSheetSelection();
+        const lastPaint = opts?.orderChanged ? {} : _calLastBodyPaint;
         _calLastBodyPaint = { el: null, view: null, html: null };   // early returns below repaint without it
         const preserveScroll = !!(opts && opts.preserveScroll);
         // patchOnly: draw only what changed, and only where nothing in use is
@@ -2070,7 +2322,6 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             && lastPaint.view === 'organizer' && lastPaint.html != null && _calSheetShown.html === lastPaint.html && body.isConnected;
         let scrollSnap = (preserveScroll && !quickSheet) ? _calCaptureScroll(body) : null;
         const liveSnap = preserveScroll ? _calCaptureLiveUi(body) : null;
-        const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
         if (patchOnly && (!calState.client || calState.loading || calState.error)) { _calLastBodyPaint = lastPaint; return false; }
         if (!calState.client) {
             body.innerHTML = document.body.classList.contains('sv-shared-client')
@@ -2097,7 +2348,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
            authority read usually turns out to be ~100 ms after first paint. */
         const skipIfUnchanged = !!(opts && opts.skipIfUnchanged);
         const viewHtmlRaw = (calState.view === 'review' || calState.view === 'smmreview') ? renderCalReview()
-            : calState.view === 'organizer' ? renderCalOrganizer()
+            : calState.view === 'organizer' ? renderCalOrganizer(quickSheet && opts.statusPost)
             : calState.view === 'month' ? renderCalMonth()
             : calState.view === 'week' ? renderCalWeek()
             : null;
@@ -2118,7 +2369,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
            pills, the status line) whose markup changed are swapped, in place,
            and every other node, with its focus, caret, inner scroll, hover,
            open caption and loaded pictures, is left exactly as it was. When
-           the board's shape changed around the cards (a card added, removed,
+           the board's shape changed beyond a plain insertion (a card removed,
            moved or reordered) it falls through to the full repaint below,
            which keeps what the person is using by capture and restore. */
         if (preserveScroll && viewHtml != null && lastPaint.el === body && body.isConnected
@@ -2127,8 +2378,16 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const plan = quickSheet ? _calSheetPatchPlan(body, sheetParts, lastPaint.html, patchOnly) : null;
             let patched = null;
             if (plan) {
-                scrollSnap = _calCaptureScroll(body, plan.swaps.map(sw => sw.old));
+                const around = plan.swaps.map(sw => sw.old);
+                if (plan.adds.length) around.push(plan.adds[0].before);
+                scrollSnap = _calCaptureScroll(body, around);
                 const sized = [];
+                plan.adds.forEach(({ before, fresh }) => {
+                    before.before(fresh);
+                    if (fresh.draggable) _calWireDragOnCard(fresh);
+                    sized.push(fresh);
+                });
+                plan.buttons.forEach(b => b.anchor.insertAdjacentHTML('afterend', b.html));
                 plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer', sized));
                 if (sized.length) _calAutosizeTextareas(sized);
                 _calSheetShown = plan.shown;
@@ -2141,7 +2400,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
             if (patched) {
                 _calLastBodyPaint = { el: body, view: calState.view, html: patched.html };
-                if (calState.view === 'organizer') _calSelectionFollowsTheSheet();
+                if (calState.view === 'organizer') {
+                    if (calState.selectMode) _calSyncSheetSelection();
+                    _calSelectionFollowsTheSheet();
+                }
                 _calRestoreLiveUi(body, liveSnap);
                 _calRestoreScroll(body, scrollSnap);
                 _calUpdateReviewBadge();
@@ -2155,6 +2417,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         if (patchOnly) { _calLastBodyPaint = lastPaint; return false; }
         if (quickSheet && !scrollSnap) scrollSnap = _calCaptureScroll(body);
+        const sorted = opts?.orderOnly && _calSortCleanSheet(body, sheetParts, lastPaint);
         _calSheetShown = null;
         const undatedReserveH = _calUndatedReserveHeight(body);
         _calLastBodyPaint = { el: body, view: calState.view, html: viewHtml };
@@ -2164,19 +2427,28 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _kcardRestoreThumbs(body, reviewThumbs, 'data-cal-review-pid');
             _calWireReviewExpand(body);
         } else if (calState.view === 'organizer') {
-            body.innerHTML = viewHtml;
+            // A quick swap keeps its own pictures. Only a full repaint needs
+            // the decoded pictures from the rest of the board.
+            const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
+            if (!sorted) {
+                const recent = _calTakeRecentSheet(sheetParts);
+                if (recent) body.replaceChildren(recent);
+                else body.innerHTML = viewHtml;
+            }
             // Re-insert previously-loaded <img> elements into the new cards
             // (same pid + same src) so the browser doesn't have to repaint
             // thumbnails from the cache — no card-height shift on refresh.
             _calRestoreThumbs(harvestedThumbs);
             // The captured scroll is restored below, in this same task, so the
             // browser never paints the new strip at zero.
-            wireCalOrganizerDrag(preserveScroll);
+            wireCalOrganizerDrag(preserveScroll, sorted);
+            if (calState.selectMode) _calSyncSheetSelection();
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
+            _calWatchSheet(body, sheetParts);
         } else if (calState.view === 'month') {
             body.innerHTML = viewHtml;
-            _calWireWheelNav(body.querySelector('.cal-month-wrap'), calMonthShift);
+            _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
             _calWireDayDrag(body);
         } else if (calState.view === 'week') {
             body.innerHTML = viewHtml;
@@ -2194,45 +2466,84 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
     /* Drag a post pill from one day cell to another to reschedule it. */
     let _calDayDragId = null;
+    let _calDayHover = null;
+    function _calSetDayHover(cell, target, x, y) {
+        if (_calDayHover?.cell !== cell) {
+            _calDayHover?.cell?.classList.remove('cal-day-drop');
+            cell?.classList.add('cal-day-drop');
+        }
+        _calDayHover = target ? { cell, hit: target, x, y } : null;
+    }
     /* Auto-scroll the window while a card is being dragged. Without this, a
        pill dragged out of the bottom Unscheduled tray has no way to reach
        cells above the viewport — the browser only fires native
        autoscroll inside scrollable containers, and the calendar grid
        isn't one. */
     let _calDragScrollRAF = null;
+    let _calDragScrollDelay = null;
     let _calDragScrollSpeed = 0;
     function _calDragScrollStep() {
         if (!_calDragScrollSpeed) { _calDragScrollRAF = null; return; }
         window.scrollBy(0, _calDragScrollSpeed);
+        // A stationary pointer can stop producing dragover events while
+        // the next row scrolls into place. Highlight the date there now.
+        if (_calDayHover) {
+            const { x, y } = _calDayHover;
+            const target = document.elementFromPoint(x, y);
+            if (target && target !== _calDayHover.hit) _calSetDayHover(target.closest('#calBody [data-iso]'), target, x, y);
+        }
         _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
     }
     function _calDragScrollFromY(y) {
-        const margin = 90;
+        // A day near the edge is still a drop target. Moving the page
+        // under the pointer on arrival could put the post a week away.
+        const margin = 40;
         const h = window.innerHeight;
-        let speed = 0;
-        if (y < margin) speed = -Math.max(4, Math.ceil((margin - y) / 4));
-        else if (y > h - margin) speed = Math.max(4, Math.ceil((y - (h - margin)) / 4));
-        _calDragScrollSpeed = speed;
-        if (speed && _calDragScrollRAF == null) _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
+        if (y < 0 || y >= h || (y >= margin && y <= h - margin)) return _calDragScrollStop();
+        const direction = y < margin ? -1 : 1;
+        if (direction * _calDragScrollSpeed < 0) _calDragScrollStop();
+        _calDragScrollSpeed = direction * Math.max(4, Math.ceil((margin - Math.min(y, h - y)) / 2));
+        if (_calDragScrollRAF == null && _calDragScrollDelay == null) {
+            _calDragScrollDelay = setTimeout(() => {
+                _calDragScrollDelay = null;
+                _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
+            }, 150);
+        }
     }
     function _calDragScrollStop() {
         _calDragScrollSpeed = 0;
-        if (_calDragScrollRAF) cancelAnimationFrame(_calDragScrollRAF);
+        if (_calDragScrollDelay != null) clearTimeout(_calDragScrollDelay);
+        _calDragScrollDelay = null;
+        if (_calDragScrollRAF != null) cancelAnimationFrame(_calDragScrollRAF);
         _calDragScrollRAF = null;
     }
     function _calOnDocDragOver(e) { if (_calDayDragId != null) _calDragScrollFromY(e.clientY); }
+    function _calOnDocDragLeave(e) { if (!e.relatedTarget && !_calDayHover?.cell) _calDragScrollStop(); }
+    function _calStopDayDrag() {
+        document.removeEventListener('dragover', _calOnDocDragOver);
+        document.removeEventListener('dragleave', _calOnDocDragLeave);
+        window.removeEventListener('blur', _calDragScrollStop);
+        _calDragScrollStop();
+        _calSetDayHover(null);
+        _calDayDragId = null;
+    }
     function _calWireDayDrag(root, withRoot) {
         if (!_calCanDragCards()) return;   // client-link view reschedules only in Collaborative mode
         // withRoot: root is itself a redrawn pill or day (a background refresh
         // redraws only the items that changed), so it is wired too.
         const all = sel => (withRoot && root.matches(sel) ? [root] : []).concat(Array.from(root.querySelectorAll(sel)));
         all('[data-cal-move]').forEach(el => {
+            // Drag the card itself, without copying an image, a private
+            // address or an internal post id into another field or window.
+            el.querySelectorAll('img').forEach(img => { img.draggable = false; });
             el.addEventListener('dragstart', (e) => {
                 _calDayDragId = el.getAttribute('data-cal-move');
                 el.classList.add('cal-card-dragging');
                 e.dataTransfer.effectAllowed = 'move';
-                try { e.dataTransfer.setData('text/plain', _calDayDragId); } catch {}
+                try { e.dataTransfer.setData('application/x-syncview-calendar', 'move'); } catch {}
                 document.addEventListener('dragover', _calOnDocDragOver);
+                document.addEventListener('dragleave', _calOnDocDragLeave);
+                window.addEventListener('blur', _calDragScrollStop);
                 // Force a deterministic drag image — the default snapshot of
                 // the pill can come out stretched / weird-height in browsers
                 // that don't honour `aspect-ratio` during drag-image capture
@@ -2259,25 +2570,30 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             });
             el.addEventListener('dragend', () => {
                 el.classList.remove('cal-card-dragging');
-                root.querySelectorAll('.cal-day-drop').forEach(c => c.classList.remove('cal-day-drop'));
-                document.removeEventListener('dragover', _calOnDocDragOver);
-                _calDragScrollStop();
-                _calDayDragId = null;
+                _calStopDayDrag();
             });
         });
         all('[data-iso]').forEach(cell => {
-            cell.addEventListener('dragover', (e) => {
+            const hover = e => {
                 if (!_calDayDragId) return;
                 e.preventDefault();
-                cell.classList.add('cal-day-drop');
+                _calSetDayHover(cell, e.target, e.clientX, e.clientY);
+            };
+            cell.addEventListener('dragenter', hover);
+            cell.addEventListener('dragover', hover);
+            cell.addEventListener('dragleave', e => {
+                // Moving between a tile's picture and title can enter
+                // the new child before the old one gets its leave event.
+                const leaving = e.target;
+                if (_calDayHover?.hit === leaving && !cell.contains(e.relatedTarget)) _calSetDayHover(null);
             });
-            cell.addEventListener('dragleave', () => cell.classList.remove('cal-day-drop'));
-            cell.addEventListener('drop', (e) => {
+            cell.addEventListener('drop', e => {
+                if (!_calDayDragId) return;
                 e.preventDefault();
-                cell.classList.remove('cal-day-drop');
                 const id = _calDayDragId;
-                _calDayDragId = null;
-                if (id) _calMovePostToDate(id, cell.getAttribute('data-iso'));
+                const stillHere = _calDragScrollRAF == null || cell.contains(document.elementFromPoint(e.clientX, e.clientY));
+                _calStopDayDrag();
+                if (stillHere) _calMovePostToDate(id, cell.getAttribute('data-iso'));
             });
         });
     }
@@ -2321,7 +2637,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calWireWheelNav(el, shiftFn, requireShift = true) {
         if (!el) return;
         el.addEventListener('wheel', (e) => {
-            if (requireShift && !e.shiftKey) return;
+            if (e.ctrlKey || e.metaKey || (requireShift && !e.shiftKey)) return;
             const raw = e.deltaY || e.deltaX;
             if (!raw) return;
             e.preventDefault();
@@ -2436,13 +2752,21 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         setTimeout(done, 700);
         requestAnimationFrame(() => requestAnimationFrame(() => { gap.style.height = '0px'; }));
     }
+    function _calStopWeekWheel() {
+        ++_calWeekGen;
+        _calWeekResize = null;
+        _calWeekWheelCommitting = false;
+        if (_calWeekRaf) { cancelAnimationFrame(_calWeekRaf); _calWeekRaf = 0; }
+        if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+    }
     function _calWireWeekWheel(body) {
         const vp = body.querySelector('.cal-week-viewport');
         const grid = vp && vp.querySelector('.cal-week-grid');
         if (!vp || !grid) return;
-        const gen = ++_calWeekGen; // any pending frame/timer from the old strip is now stale
-        if (_calWeekRaf) { cancelAnimationFrame(_calWeekRaf); _calWeekRaf = 0; }
-        if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
+        const carrying = _calWeekWheelCommitting;
+        _calStopWeekWheel();
+        const gen = _calWeekGen;
+        const current = () => gen === _calWeekGen && vp.isConnected && calState.view === 'week';
 
         const GAP = 8;
         let colW = 0, stepPx = 0, baseline = 0, limit = 0;
@@ -2458,14 +2782,28 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
         // A non-wheel re-render (zoom, view switch, button nav) starts centred;
         // only a recentre carries its residual offset/target across the render.
-        const carrying = _calWeekWheelCommitting;
-        _calWeekWheelCommitting = false;
         if (!carrying) { _calWeekWheelOffset = 0; _calWeekWheelTarget = 0; }
 
         let target = _calWeekWheelTarget;
         let cur = _calWeekWheelOffset;
         let recentreOnRest = false;
-        const draw = () => { grid.style.transform = `translateX(${-(baseline + cur)}px)`; };
+        const columns = grid.children; // a background repaint can replace a day
+        let left, right;
+        const draw = () => {
+            const x = baseline + cur;
+            grid.style.transform = `translateX(${-x}px)`;
+            // A clipped week of buttons lives on each side. Exclude those
+            // from Tab and the accessibility tree until they slide into view.
+            // Use the same geometry as the transform, without a layout read.
+            const first = Math.floor((x + GAP) / stepPx);
+            const last = Math.ceil((x - GAP) / stepPx) + 6;
+            if (first === left && last === right) return;
+            left = first; right = last;
+            for (let i = 0; i < columns.length; i++) {
+                const hidden = i < left || i > right;
+                if (columns[i].inert !== hidden) columns[i].inert = hidden;
+            }
+        };
         draw();
         // A resize keeps the strip on the same days: the sub-day offset scales with the column.
         _calWeekResize = () => {
@@ -2483,6 +2821,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // leftover sub-day offset (and target), so the strip looks pixel-for-
         // pixel identical before/after — a silent buffer recentre, never a snap.
         const recentre = () => {
+            if (!current() || !vp.getClientRects().length) return;
             const days = Math.round(cur / stepPx);
             if (days === 0) return;
             _calWeekWheelOffset = cur - days * stepPx;
@@ -2493,8 +2832,17 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
         const tick = () => {
             if (gen !== _calWeekGen) return;
+            if (!current()) { _calStopWeekWheel(); return; }
             cur += (target - cur) * 0.3;
             if (Math.abs(target - cur) < 0.4) cur = target;
+            // A quick flick can cross an entire buffer. Move it one buffer
+            // at a time and carry the remaining distance to the new grid.
+            if (Math.abs(cur) >= limit) {
+                cur = Math.sign(cur) * limit;
+                _calWeekRaf = 0;
+                recentre();
+                return;
+            }
             draw();
             if (cur !== target) {
                 _calWeekRaf = requestAnimationFrame(tick);
@@ -2505,7 +2853,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         };
         const animate = () => { if (!_calWeekRaf) _calWeekRaf = requestAnimationFrame(tick); };
 
-        grid.addEventListener('wheel', (e) => {
+        if (carrying && cur !== target) {
+            recentreOnRest = true;
+            animate();
+        }
+
+        // The translated grid leaves narrow gaps between days where the
+        // stationary viewport is the event target, especially mid-flick.
+        vp.addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey || !current()) return;
             // The client phone layout stacks the week as a vertical list
             // (flex-direction: column); there the wheel must scroll the page,
             // not slide days that are no longer laid out side by side.
@@ -2515,21 +2871,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             e.preventDefault();
             if (_calWeekIdle) { clearTimeout(_calWeekIdle); _calWeekIdle = 0; }
             recentreOnRest = false; // an active wheel cancels any pending recentre
-            target += raw * _CAL_WEEK_WHEEL_FACTOR;
-            if (target > limit || target < -limit) {
-                // Past the buffer's safe range — recentre now (carrying the
-                // residual + remaining target) so a long scroll keeps its runway
-                // without anything visibly jumping.
-                const days = Math.round(cur / stepPx);
-                if (days !== 0) {
-                    _calWeekWheelOffset = cur - days * stepPx;
-                    _calWeekWheelTarget = target - days * stepPx;
-                    _calWeekWheelCommitting = true;
-                    calWeekShiftDays(days);
-                    return;
-                }
-                target = Math.max(-limit, Math.min(limit, target));
-            }
+            target += Math.max(-limit, Math.min(limit, raw * _CAL_WEEK_WHEEL_FACTOR));
             animate();
             // When the wheel goes quiet, silently recentre the buffer in place
             // (no snap, no visible move) so the cursor/label track what's shown.
@@ -2582,6 +2924,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (calState.selected.size) {
             const shown = new Set(Array.from(strip.querySelectorAll('.cal-card[data-pid]')).map(card => card.getAttribute('data-pid')));
             calState.selected = new Set(Array.from(calState.selected).filter(id => shown.has(id)));
+            if (!shown.has(calState.lastSel)) calState.lastSel = null;
         }
         const n = calState.selected.size;
         const count = document.getElementById('calSelectCount');
@@ -2591,6 +2934,110 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const posted = document.getElementById('calSelectPosted');
         if (posted) posted.disabled = n === 0;
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
+    }
+    // Desktop selection is a temporary layer on the Sheet. Its controls
+    // follow the rendered cards, including replacements on a live refresh.
+    // Never turn a selection change into a redraw of every field and picture.
+    function _calUsesSheetSelection() {
+        return !_isClientLink && !calState.embedded && !_calStaffPhoneActive() && calState.view === 'organizer';
+    }
+    function _calSelectionBarHtml() {
+        const isCaptionAction = calState.selectAction === 'caption';
+        // The default multi-select bar carries the color swatches AND Archive
+        // together, so one selection can be color-tagged or archived.
+        const actionBtn = isCaptionAction
+                ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
+                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
+        return (calState.selectMode && !_isClientLink)
+            ? `<div class="cal-select-bar" id="calSelectBar">
+                    <span class="cal-select-count" id="calSelectCount" role="status">0 selected</span>
+                    ${actionBtn}
+                    <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
+                </div>`
+            : '';
+    }
+    // Only one card belongs to the tab order. Arrows move that stop, so
+    // the next Tab reaches the available actions even on a very long Sheet.
+    function _calPickTabStop(control) {
+        const prev = control.closest('#calStrip')?.querySelector('.cal-card-select-overlay[tabindex="0"]');
+        if (prev && prev !== control) prev.tabIndex = -1;
+        control.tabIndex = 0;
+    }
+    function _calPickInput(e) {
+        const control = e.currentTarget, card = control.parentElement;
+        if (!calState.selectMode || !card?.isConnected) return;
+        if (e.type === 'focus') { _calPickTabStop(control); return; }
+        if (e.type === 'click' || e.key === ' ' || e.key === 'Enter') {
+            if (e.repeat) { e.preventDefault(); return; }
+            _calPickTabStop(control);
+            _calCardSelectClick(e, card.dataset.pid);
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const buttons = Array.from(card.parentElement.querySelectorAll('.cal-card-select-overlay'));
+        const index = buttons.indexOf(control);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : index + (e.key === 'ArrowRight' ? 1 : -1);
+        if (buttons[next]) buttons[next].focus();
+    }
+    const _calHeldForSelection = new WeakSet();
+    function _calHoldForSelection(el, on) {
+        if (on && !el.inert) { _calHeldForSelection.add(el); el.inert = true; }
+        if (!on && _calHeldForSelection.delete(el)) el.inert = false;
+    }
+    function _calSyncSheetSelection() {
+        if (!_calUsesSheetSelection()) return false;
+        const strip = document.querySelector('#calView .cal-organizer-wrap > #calStrip');
+        if (!strip) return false;
+        const active = !!calState.selectMode;
+        const mode = active ? calState.selectAction : '';
+        const wrap = strip.parentElement;
+        if ((wrap.dataset.picking || '') !== mode) {
+            wrap.querySelector('#calSelectBar')?.remove();
+            if (active) {
+                wrap.dataset.picking = mode;
+                wrap.insertAdjacentHTML('beforeend', _calSelectionBarHtml());
+            } else delete wrap.dataset.picking;
+        }
+        strip.classList.toggle('cal-selecting', active);
+        const posts = active && new Map(calState.posts.map(p => [p.id, p]));
+        const cards = Array.from(strip.querySelectorAll('.cal-card[data-pid]:not(.is-blank)'));
+        const current = active && strip.querySelector('.cal-card-select-overlay[tabindex="0"]');
+        // Prefer the first full card in view. Read positions before changing
+        // the controls, keeping a mouse user's current scroll position.
+        const x = strip.getBoundingClientRect().left;
+        const first = active && !current && (cards.find(c => c.getBoundingClientRect().left >= x - 1) || cards[0]);
+        const sample = active && document.createElement('template');
+        if (sample) sample.innerHTML = _calSelectionOverlayHtml();
+        for (const card of cards) {
+            const id = card.dataset.pid;
+            let overlay = card.querySelector(':scope > .cal-card-select-overlay');
+            if (active && !overlay) {
+                card.draggable = false;
+                overlay = sample.content.firstElementChild.cloneNode(true);
+                for (const event of ['focus', 'click', 'keydown']) overlay.addEventListener(event, _calPickInput);
+                card.prepend(overlay);
+            } else if (!active && overlay) {
+                overlay.remove();
+                card.draggable = !_calIsAutoSortOn();
+            }
+            for (const child of card.children) if (child !== overlay) _calHoldForSelection(child, active);
+            const checked = active && calState.selected.has(id);
+            card.classList.toggle('cal-card-selectable', active);
+            card.classList.toggle('cal-card-selected', checked);
+            if (active) {
+                overlay.setAttribute('aria-label', posts.get(id)?.name || 'Untitled post');
+                overlay.setAttribute('aria-checked', String(checked));
+                if (card === first) overlay.tabIndex = 0;
+            }
+        }
+        const add = strip.querySelector('.cal-card-add');
+        if (add) _calHoldForSelection(add, active);
+        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+        });
+        return true;
     }
     function _calResetSelection() {
         calState.selectMode = false;
@@ -2606,25 +3053,45 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
        first grid drawn, the loading skeleton included (the skeleton has the
        loaded shape), so nothing moves again when the posts land. */
     let _calMonthRevealSeq = 0;
-    function _calMonthRevealToday() {
+    function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
+        const month = calState.monthCursor;
         let tries = 0;
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month') return;
+            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor) return;
             const cell = document.querySelector('#calBody .cal-month-cell.today');
             if (!cell) {
                 if (++tries < 240) requestAnimationFrame(step);
                 return;
             }
-            if ((window.scrollY || 0) > 2) return;
+            if (!requested && (window.scrollY || 0) > 2) return;
             const r = cell.getBoundingClientRect();
             const over = r.bottom + 12 - window.innerHeight;
-            if (over > 0) window.scrollBy(0, Math.ceil(over));
+            if (window.innerWidth >= 768 && (over > 0 || requested)) {
+                // A busy day can be taller than the window. Keep the date
+                // itself below the fixed bar even when the whole row won't fit.
+                const bar = document.querySelector('body > .header');
+                const period = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-header');
+                const covered = period && getComputedStyle(period).position === 'sticky'
+                    ? period.getBoundingClientRect().bottom : bar?.getBoundingClientRect().height || 0;
+                const room = r.top - covered - 12;
+                const shift = Math.min(Math.max(0, over), room);
+                if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
+            } else if (over > 0) window.scrollBy(0, Math.ceil(over));
         };
         requestAnimationFrame(step);
     }
-    function onCalViewChange(v) {
+    function onCalViewChange(v, button) {
         if (!['review','smmreview','organizer','month','week'].includes(v)) return;
+        // An intentional jump to a card may need to redraw the active
+        // Sheet. Clicking its already selected button never does.
+        if (button && v === 'organizer' && v === calState.view && button.classList.contains('active')) return;
+        // A pinned view button can be used far down the date grid.
+        // Open the next view from its start, including its undated tray.
+        if (button && calState.view !== v && window.scrollY > 0 && (calState.view === 'month' || calState.view === 'week')) {
+            const tools = button.closest('.cal-toolbar');
+            if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
+        }
         calState.view = v;
         // The review→Sheet focus override only applies while you're on the
         // Sheet you jumped to; drop it the moment you navigate elsewhere.
@@ -2633,7 +3100,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (v !== 'organizer' && calState.selectMode) {
             _calResetSelection();
         }
-        document.querySelectorAll('.cal-view-btn').forEach(b => b.classList.toggle('active', b.dataset.calView === v));
+        document.querySelectorAll('.cal-view-btn').forEach(b => {
+            const on = b.dataset.calView === v;
+            b.classList.toggle('active', on);
+            if (on) b.setAttribute('aria-current', 'page');
+            else b.removeAttribute('aria-current');
+        });
         document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(selBtn => {
             selBtn.style.display = v === 'organizer' ? '' : 'none';
             const action = selBtn.getAttribute('data-select-action') || 'archive';
@@ -2643,6 +3115,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                     : calState.selectAction === action
             );
             selBtn.classList.toggle('active', active);
+            selBtn.setAttribute('aria-pressed', String(active));
         });
         // The Organize pill only exists on the Sheet tab (order + month +
         // content all describe the strip), so it's added/removed as the view
@@ -2861,6 +3334,42 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const owner = holder && calState.posts.find(x => x.id === holder.dataset.pid);
         if (owner) svFrameSyncPlayIcon(thumbDiv, owner);
     }
+
+    // Folder reads often finish as someone starts typing. A Sheet repaint
+    // would replace the focused field, even on a completely different card.
+    function _calCarouselPictures(keys) {
+        const body = document.getElementById('calBody');
+        if (!body || !keys?.size || svRsCalOn()) return;
+        const affected = (calState.posts || []).filter(p => svCarouselChanged(p, keys));
+        if (!affected.length) return;
+        if (calState.view !== 'organizer') {
+            _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });
+            return;
+        }
+        // As with a full paint, keep the target of a press until release.
+        if (_calPress.down) { setTimeout(() => _calCarouselPictures(keys), 60); return; }
+        for (const post of affected) {
+            const card = body.querySelector('.cal-card[data-pid="' + CSS.escape(post.id) + '"]');
+            const thumb = card?.querySelector('.cal-card-thumb');
+            if (!thumb || card.hasAttribute('data-cl-thumb-lock')) continue;
+            const info = _calDeriveThumbInfo(post);
+            if (thumb.matches('.thumb-tile-media')) {
+                // The phone grid already has a button around this picture.
+                if (info.carousel) thumb.innerHTML = info.url ? _calThumbImgTag(info, '_calOnThumbImgError') : '';
+                continue;
+            }
+            if (info.carousel) {
+                const focused = thumb.contains(document.activeElement) ? document.activeElement : null;
+                _calSetThumbMedia(thumb, _calThumbMediaHtml(info, '_calOnThumbImgError', true));
+                if (focused && !focused.isConnected) {
+                    const next = focused.matches('.cal-thumb-zoom') ? thumb.querySelector('.cal-thumb-zoom') : null;
+                    (next || thumb.querySelector('a'))?.focus({ preventScroll: true });
+                }
+            }
+            _calRefreshMediaWarning(post.id);
+        }
+    }
+    window.addEventListener('sv-carousel-preview', e => _calCarouselPictures(e.detail?.keys));
 
     function _calThumbIconHtml() {
         return `<div class="cal-card-thumb-fallback"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.3"/><path d="M3 17l5-4 4 3 4-5 5 6"/></svg></div>`;
@@ -3107,8 +3616,13 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     /* The right media for the card thumb stage: a real <img> when an image URL is
        derivable, the Frame.io click-to-open card for Frame.io links, else the
        placeholder icon. */
-    function _calThumbMediaHtml(info, onerror) {
-        if (info.url) return info.carousel && info.carousel.state === 'ok' ? svCarouselOverImageHtml(_calThumbImgTag(info, onerror), info.carousel) : _calThumbImgTag(info, onerror);
+    function _calThumbMediaHtml(info, onerror, canZoom) {
+        if (info.url) {
+            const img = _calThumbImgTag(info, onerror);
+            const picture = info.carousel && info.carousel.state === 'ok' ? svCarouselOverImageHtml(img, info.carousel) : img;
+            // The image sits under other controls. Give zoom its own target.
+            return canZoom && (!calState.selectMode || _calUsesSheetSelection()) ? _calZoomHintHtml() + picture : picture;
+        }
         if (info.frame) {
             const card = _calThumbFrameHtml(info.frame, info.frameKind);
             const note = svCarouselShareNoteHtml(info);
@@ -3128,6 +3642,13 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     function _calOnThumbImgError(img) {
         const parent = img.parentElement;
         if (!parent) return;
+        // A readable folder with a missing cover is still a working folder.
+        const folder = parent.matches('.sv-car-wrap') && parent.querySelector('a.is-open');
+        if (folder) {
+            parent.parentElement?.querySelector(':scope > .cal-thumb-zoom')?.remove();
+            parent.outerHTML = _calThumbFrameHtml(folder.href, 'folder');
+            return;
+        }
         _calSetThumbMedia(parent, img.dataset.drive === '1' ? _calDriveWarnHtml() : _calThumbIconHtml());
     }
     function _calOnReviewThumbError(img) {
@@ -3138,10 +3659,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : '<div class="cal-review-preview-empty">Thumbnail could not load.</div>';
     }
     function _calZoomHintHtml() {
-        return `<span class="cal-thumb-zoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></span>`;
+        return `<button class="cal-thumb-zoom" type="button" aria-label="View picture full screen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>`;
     }
     function _calThumbContent(p) {
-        return _calThumbMediaHtml(_calDeriveThumbInfo(p), '_calOnThumbImgError');
+        return _calThumbMediaHtml(_calDeriveThumbInfo(p), '_calOnThumbImgError', !_calClientThumbLocked(p));
     }
 
     /* ── Previous/current thumbnail comparison ─────────────────────────────
@@ -3498,12 +4019,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : 'The current thumbnail is available, but SyncView does not have a confirmed changed snapshot pair for this card.';
         content.innerHTML = `<div class="thumb-compare-empty"><span class="thumb-compare-empty-icon">${_thumbCompareIconSvg()}</span><strong>${_calEsc(title)}</strong><p>${_calEsc(copy)}</p><button type="button" class="thumb-compare-retry" onclick="_thumbCompareLoad()">Check again</button></div>`;
     }
+    // The Sheet uses fixed US weekday labels. Avoid building an international
+    // date formatter per scheduled card on every sort, filter or refresh.
+    const CAL_CARD_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     function _calFmtDateShort(iso) {
         if (!iso) return '';
         const s = String(iso).slice(0,10);
         const d = new Date(s + 'T00:00:00');
         if (isNaN(d)) return s;
-        const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+        const dayName = CAL_CARD_WEEKDAYS[d.getDay()];
         const day = String(d.getDate()).padStart(2, '0');
         const mon = String(d.getMonth() + 1).padStart(2, '0');
         const yr = String(d.getFullYear()).slice(2);
@@ -3520,7 +4044,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return first + (/s$/i.test(first) ? "'" : "'s");
     }
 
-    function renderCalOrganizer() {
+    function renderCalOrganizer(statusPost) {
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
         const posts = calState.posts.slice()
@@ -3585,30 +4109,39 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : (canAddCard
                 ? `<button class="cal-card-add" type="button" onclick="addCalBlankCard()" title="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}</button>`
                 : '');
-        const isCaptionAction = calState.selectAction === 'caption';
-        // The default multi-select bar carries the color swatches AND Archive
-        // together, so one selection can be color-tagged or archived.
-        const actionBtn = isCaptionAction
-                ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
-                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
-        const selectBar = (calState.selectMode && !_isClientLink)
-            ? `<div class="cal-select-bar" id="calSelectBar">
-                    <span class="cal-select-count" id="calSelectCount">0 selected</span>
-                    ${actionBtn}
-                    <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
-                </div>`
-            : '';
-        const cardHtml = posts.map((p,i) => _calRenderInlineCard(p, false, i === currentIdx));
-        const nativeHtml = `<div class="cal-organizer-wrap">
-            <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode ? ' cal-selecting' : ''}" id="calStrip">
-                ${cardHtml.join('')}
+        const separateSelection = _calUsesSheetSelection();
+        const selectBar = separateSelection ? '' : _calSelectionBarHtml();
+        // A local status pick changes one post. Re-evaluate filters, order
+        // and the next-post marker first. Only reuse the other cards if this
+        // is still that exact post on the same plain desktop Sheet. Every
+        // independent refresh (including the save reply) draws from scratch.
+        const plain = posts.length && !_isClientLink && !calState.embedded && !_calStaffPhoneActive() && !calState.selectMode;
+        const layout = plain ? JSON.stringify([calState.client, currentIdx, _calIsAutoSortOn()]) : '';
+        const prior = statusPost && layout && _calSheetShown?.layout === layout && posts.includes(statusPost)
+            ? _calSheetShown.items.filter(it => it.key !== '#strip') : null;
+        const same = prior && prior.length === posts.length && posts.every((p, i) => prior[i].key === 'data-pid=' + p.id);
+        // Generate reads the live video link even while it is being edited.
+        // Index the mounted cards once for this draw. A single-card edit
+        // still uses its direct lookup. No reference survives the draw.
+        const mounted = plain && !same ? new Map() : null;
+        if (mounted) document.querySelectorAll('.cal-card[data-pid]').forEach(card => {
+            if (!mounted.has(card.dataset.pid)) mounted.set(card.dataset.pid, card);
+        });
+        const cardHtml = posts.map((p, i) => same && p !== statusPost ? prior[i].html
+            : _calRenderInlineCard(p, false, i === currentIdx, mounted ? mounted.get(String(p.id)) || null : undefined, separateSelection));
+        const before = `<div class="cal-organizer-wrap">
+            <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode && !separateSelection ? ' cal-selecting' : ''}" id="calStrip">
+                `;
+        const after = `
                 ${addBtn}
             </div>
             ${selectBar}
         </div>`;
+        const nativeHtml = before + cardHtml.join('') + after;
         const out = window.svThumbCollections?.render('calendar', calState, posts, nativeHtml, p => _calRenderInlineCard(p, false, false)) ?? nativeHtml;
         // For the Sheet's quick repaint (_calSheetSplit): each card's own markup, in the order drawn.
-        _calSheetBuilt = { out, cards: posts.map((p, i) => ({ key: 'data-pid=' + p.id, html: cardHtml[i] })) };
+        const frame = out === nativeHtml && plain ? [before, ...Array(posts.length - 1).fill(''), after] : null;
+        _calSheetBuilt = { out, frame, layout, cards: posts.map((p, i) => ({ key: 'data-pid=' + p.id, html: cardHtml[i] })) };
         return out;
     }
 
@@ -4679,13 +5212,13 @@ export {
   _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
-  _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection,
+  _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,
   _calResolveThumbnailFolder, _calReviewFrameHtml, _calScrollTabStripToActive, _calSetThumbMedia,
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,
   _calSyncClientLinks, _calTabScrollBy, _calThumbContent, _calThumbFolderIconSvg,
-  _calThumbFrameHtml, _calThumbIconHtml, _calThumbIconSvg, _calThumbImgTag, _calThumbMediaHtml,
+  _calThumbIconHtml, _calThumbIconSvg, _calThumbImgTag, _calThumbMediaHtml, _calZoomHintHtml,
   _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
-  _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
+  _thumbCompareClose, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
   onCalMonthFilterChange, onCalTabClick, onCalViewChange
 };

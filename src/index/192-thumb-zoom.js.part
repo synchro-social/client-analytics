@@ -8,7 +8,7 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
        Only the picture itself opens it. A carousel passes its Drive folder, and the viewer shows the first image with
        "Open in Drive". The viewer lives on <body>, outside the review page's shadow root, so it covers everything. */
     const TZ_ID = 'svThumbZoom';
-    let _tzOpener = null;
+    let _tzViewer = null;
     // A small Drive thumbnail (sz=w640 and the like) is asked again at screen size; any other address is used as given.
     function svThumbZoomUrl(u) {
         const s = String(u || '').trim();
@@ -28,16 +28,16 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         o = document.createElement('div');
         o.id = TZ_ID;
         o.className = 'sv-tz';
+        o.setAttribute('data-backdrop-dismiss', '');
         o.setAttribute('role', 'dialog');
         o.setAttribute('aria-modal', 'true');
         o.setAttribute('aria-label', 'Thumbnail, full screen');
-        o.innerHTML = '<img class="sv-tz-img" alt="">'
+        o.innerHTML = '<img class="sv-tz-img" draggable="false" alt="Post picture">'
             + '<a class="sv-tz-open" target="_blank" rel="noopener noreferrer" hidden>Open in Drive</a>'
             + '<button class="sv-tz-x" type="button" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>';
         // A click anywhere but the picture and the link closes it (the picture takes taps for pinch-zoom).
         o.addEventListener('click', e => {
-            if (e.target.closest('.sv-tz-img') || e.target.closest('.sv-tz-open')) return;
-            svThumbZoomClose();
+            if (e.target.closest('.sv-tz-x') || (e.target === o && o._backdropPressBegan)) svThumbZoomClose();
         });
         document.body.appendChild(o);
         return o;
@@ -46,7 +46,10 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
     function svThumbZoomOpen(url, opts) {
         const src = svThumbZoomUrl(url);
         if (!src) return false;
-        const o = _tzEl();
+        // The Sheet keeps its own container so the phone layout and the
+        // calendar's native overlays still own scrolling and the backdrop.
+        const sheet = opts?.calendar;
+        const o = sheet || _tzEl();
         const img = o.querySelector('.sv-tz-img');
         const open = o.querySelector('.sv-tz-open');
         const folder = opts && /^https?:\/\//i.test(String((opts && opts.openUrl) || '')) ? String(opts.openUrl) : '';
@@ -57,32 +60,39 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         };
         img.src = src;
         if (folder) { open.href = folder; open.hidden = false; } else { open.removeAttribute('href'); open.hidden = true; }
-        _tzOpener = (opts && opts.opener) || document.activeElement || null;
+        _tzViewer = o;
         o.classList.add('open');
-        document.documentElement.classList.add('sv-tz-lock');
-        svLayerOverlay('sv-thumb-zoom', '#' + TZ_ID, '#' + TZ_ID, () => svThumbZoomClose(), { focusOnClose: false });
+        if (sheet) document.body.classList.add('cal-modal-open');
+        else document.documentElement.classList.add('sv-tz-lock');
+        svLayerOverlay(sheet ? 'cal-lightbox' : 'sv-thumb-zoom', '#' + o.id, '#' + o.id, svThumbZoomClose, { opener: opts?.opener });
         try { o.querySelector('.sv-tz-x').focus({ preventScroll: true }); } catch (e) { /* focus is a courtesy */ }
         return true;
     }
     function svThumbZoomClose() {
-        const o = document.getElementById(TZ_ID);
+        const o = _tzViewer;
         if (!o || !o.classList.contains('open')) return;
-        svLayerRelease('sv-thumb-zoom');
+        const sheet = o.id === 'calLightbox';
+        _tzViewer = null;
         o.classList.remove('open');
-        document.documentElement.classList.remove('sv-tz-lock');
+        if (sheet) {
+            // Compare can still be open underneath the picture.
+            if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
+        } else document.documentElement.classList.remove('sv-tz-lock');
         const img = o.querySelector('.sv-tz-img');
         if (img) { img.onerror = null; img.removeAttribute('src'); }
-        const back = _tzOpener; _tzOpener = null;
-        try { if (back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+        const link = o.querySelector('.sv-tz-open');
+        link.hidden = true;
+        link.removeAttribute('href');
+        svLayerRelease(sheet ? 'cal-lightbox' : 'sv-thumb-zoom', { focus: true });
     }
-    function svThumbZoomIsOpen() { const o = document.getElementById(TZ_ID); return !!(o && o.classList.contains('open')); }
+    function svThumbZoomIsOpen() { return !!(_tzViewer?.isConnected && _tzViewer.classList.contains('open')); }
     // Esc closes it before anything under it sees the key (the review page and the notes box also listen for Esc).
     document.addEventListener('keydown', e => {
         if (!svThumbZoomIsOpen()) return;
         if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); svThumbZoomClose(); return; }
         // Tab stays inside the viewer (its X and, for a carousel, "Open in Drive") until it closes.
         if (e.key === 'Tab') {
-            const o = document.getElementById(TZ_ID);
+            const o = _tzViewer;
             const set = Array.from(o.querySelectorAll('.sv-tz-x, .sv-tz-open')).filter(n => !n.hidden);
             if (!set.length) return;
             const i = set.indexOf(document.activeElement);
@@ -102,19 +112,26 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         if (btn) { btn.click(); return true; }
         const a = (img.closest('.sv-car-frame') && img.closest('.sv-car-frame').querySelector('a.is-open')) || null;
         const folder = (a && a.getAttribute('href')) || (holder && holder.getAttribute('data-tz-open')) || (img.closest('[data-tz-open]') && img.closest('[data-tz-open]').getAttribute('data-tz-open')) || '';
-        return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: holder || img });
+        return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: holder?.querySelector('.cal-thumb-zoom') || (img.tabIndex === 0 ? img : holder || img) });
     }
     document.addEventListener('click', e => {
         const t = e.target;
         if (!t || t.nodeType !== 1 || svThumbZoomIsOpen()) return;
-        const img = t.closest && t.closest(TZ_DOC_SEL);
+        const button = t.closest('.sv-car-frame .cal-thumb-zoom');
+        const img = button ? button.parentElement.querySelector('img') : t.closest(TZ_DOC_SEL);
         // A picture inside its own button or link keeps that control's job (the expanded preview's button opens the surface's own lightbox).
         if (!img || img.closest('a, button, [data-cl-thumb-lock]') || !(img.getAttribute('src') || '')) return;
         if (_tzDocOpen(img)) { e.stopPropagation(); e.preventDefault(); }
     }, true);
     // Keyboard: Enter or Space on a focused strip thumbnail (the card lists mark it role=button, tabindex=0).
     document.addEventListener('keydown', e => {
-        if ((e.key !== 'Enter' && e.key !== ' ') || svThumbZoomIsOpen()) return;
+        if ((e.key !== 'Enter' && e.key !== ' ') || svThumbZoomIsOpen() || e.isComposing || e.repeat) return;
+        if (e.target?.matches?.('.cal-card-thumb .trl-tab-img[role="button"]')) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.target.click();
+            return;
+        }
         const h = e.target && e.target.matches && e.target.matches('.kcard-thumb[data-tz]') ? e.target : null;
         if (!h) return;
         const img = h.querySelector('img');
@@ -123,4 +140,4 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 
     window.svThumbZoomOpen = svThumbZoomOpen;
     window.svThumbZoomClose = svThumbZoomClose;
-export { svThumbZoomOpen };
+export { svThumbZoomOpen, svThumbZoomClose };

@@ -83,30 +83,26 @@ ok(_calThumbSrcBase('https://drive.google.com/thumbnail?id=ABC&_cb=1') !==
 console.log('\n============================================================');
 console.log('2) REORDER GUARD: pin optimistic order over a racing reload');
 console.log('============================================================');
-// Faithful copy of the loadCalendarPosts merge-pin block (kept in lockstep with
-// index.html; the WIRING section below asserts the real file still has it).
-function mergePin(fp, nowMs) {
-  const winner = Object.assign({}, fp); // server row adopted by LWW
-  const _ro = _calReorderOptimistic.get(fp.id);
-  if (_ro) {
-    if ((nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
-    else _calReorderOptimistic.delete(fp.id);
-  }
-  return winner;
-}
-// Faithful copy of the persistCalReorder catch-block guard clear.
-function errorClear(items) {
-  items.forEach(({ id, order_index }) => {
-    const ro = _calReorderOptimistic.get(id);
-    if (ro && ro.order_index === Number(order_index)) _calReorderOptimistic.delete(id);
-  });
-}
+// Exercise the same merge as a background refresh, including the client check.
+const mergeStart = INDEX.indexOf('const _ro = _calReorderOptimistic.get(fp.id);');
+const mergeEnd = INDEX.indexOf('return winner;', mergeStart);
+if (mergeStart < 0 || mergeEnd < 0) throw new Error('missing reorder merge');
+const mergePin = new Function('CAL_REORDER_GUARD_MS', 'fp', 'nowMs', 'slug',
+  'const winner = { ...fp };' + INDEX.slice(mergeStart, mergeEnd) + 'return winner;').bind(null, CAL_REORDER_GUARD_MS);
+const finish = loadFn('_calFinishReorder');
 
 _calReorderOptimistic.clear();
-// A drag moves card "c1" to order 5; the reload still returns the PRE-drag 2.
-_calRecordReorderOptimistic([{ id: 'c1', order_index: 5 }]);
-let merged = mergePin({ id: 'c1', order_index: 2, updated_at: 't' }, Date.now());
+const start = Date.now();
+const pins = _calRecordReorderOptimistic([{ id: 'c1', order_index: 5 }], 'fixture');
+const stale = { id: 'c1', order_index: 2, updated_at: 't' };
+let merged = mergePin(stale, start, 'fixture');
 ok(merged.order_index === 5, 'fresh drag pins order_index 5 over the stale fetched 2');
+ok(mergePin(stale, start + 18000, 'fixture').order_index === 5, 'queued and pending moves stay pinned');
+ok(mergePin(stale, start + 18000, 'other').order_index === 2, 'a different calendar uses its own positions');
+finish([{ pins }], true);
+ok(pins[0].at >= start && !pins[0].pending, 'start the grace period only after confirmation');
+ok(mergePin(stale, pins[0].at + 11999, 'fixture').order_index === 5, 'allow a delayed read after confirmation');
+ok(mergePin(stale, pins[0].at + 12000, 'fixture').order_index === 2, 'later changes can win again');
 
 // After the window, the server order wins again (and the entry is pruned).
 _calReorderOptimistic.clear();
@@ -123,12 +119,16 @@ ok(merged.order_index === 9, 'card with no guard entry keeps the fetched order')
 // Coalescing: a superseding drag (B) must NOT be cleared by an earlier failed
 // write (A) that targeted the same card with a now-stale order.
 _calReorderOptimistic.clear();
-_calRecordReorderOptimistic([{ id: 'c1', order_index: 7 }]); // drag B (latest)
-errorClear([{ id: 'c1', order_index: 5 }]);                  // drag A failed (older order)
+const first = _calRecordReorderOptimistic([{ id: 'c1', order_index: 5 }]);
+const second = _calRecordReorderOptimistic([{ id: 'c1', order_index: 7 }]);
+finish([{ pins: first }], false);
 ok(_calReorderOptimistic.get('c1') && _calReorderOptimistic.get('c1').order_index === 7,
    'failed older write does NOT clear a newer drag’s guard entry');
 // A failed write whose order is still the latest DOES clear (server wins).
-errorClear([{ id: 'c1', order_index: 7 }]);
+const third = _calRecordReorderOptimistic([{ id: 'c1', order_index: 7 }]);
+finish([{ pins: second }], true);
+ok(third[0].pending, 'the same position on a later move still needs its own confirmation');
+finish([{ pins: third }], false);
 ok(!_calReorderOptimistic.has('c1'), 'failed write clears its own (still-current) guard entry');
 
 console.log('\n============================================================');
@@ -145,8 +145,9 @@ ok(INDEX.indexOf('function _setCalStatus(') < 0 && INDEX.indexOf('id="calStatusB
    'the dead _setCalStatus function and #calStatusBadge span are gone');
 ok(/_calReorderOptimistic\.get\(fp\.id\)/.test(INDEX) && /winner\.order_index = _ro\.order_index/.test(INDEX),
    'loadCalendarPosts merge pins order_index from the optimistic guard');
-ok(/_calRecordReorderOptimistic\(items\)/.test(INDEX),
-   'the drag-drop handler records the optimistic order');
+ok(/_calRecordReorderOptimistic\(items, slug\)/.test(persist),
+   'every move records the optimistic order before joining the queue');
+ok(/signal: _calSaveSignal\(\)/.test(persist), 'a stalled reorder has a deadline');
 ok(/const bumpThumbRev = \('thumbnail_url' in edits \|\| 'asset_url' in edits\)[\s\S]*_calShouldBumpThumbRevForGraphicStatus\(edits, prevSnapshot, post\)/.test(INDEX)
    && /if \(bumpThumbRev\) _calRefreshCardThumb\(realId\);/.test(INDEX),
    'the thumbnail refresh is gated on an intentional thumb_rev bump');

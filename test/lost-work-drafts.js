@@ -126,8 +126,16 @@ const notes = stripComments(frag('190-calendar-approval-comments.js.part'));
 const prodC = stripComments(frag('230-production-create-comments.js.part'));
 const prodD = stripComments(frag('240-production-description.js.part'));
 const post = stripComments(frag('180-calendar-native-post-media.js.part'));
-ok(/_calCaptionDraftWrite\(pid, val\)/.test(cal) && /_svDraftClearIf\('cal', _saveSlug, realId, 'caption', edits\.caption\)/.test(cal), 'Calendar caption: kept on every change, dropped only when a save of that text lands');
-ok(/_calCaptionDraftView\(p\)/.test(cal) && /meta\.base != null && _svDraftNorm\(d\.meta\.base\) !== _svDraftNorm\(p\.caption\)/.test(cal), 'Calendar caption: a restore over a caption that changed elsewhere goes to the two-choice notice, never straight over it');
+ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt'\]/.test(cal)
+  && cal.split('_calRememberText(el, pid, fld, val);').length === 3
+  && /_calTextDraftWrite\(pid, field, value\);/.test(cal) && /_calTextDraftWrite\(pid, 'caption', val\);/.test(cal)
+  && /for \(const field of CAL_TEXT_FIELDS\) \{\s*if \(!\(field in edits\)\) continue;\s*if \(field === 'caption_alt'\) \{/.test(cal)
+  && /const d = _svDraftRead\('cal', _saveSlug, realId, field\);\s*if \(d\?\.meta\.platform && d\.meta\.platform !== edits\.caption_alt_platform\) continue;\s*\}\s*_svDraftClearIf\('cal', _saveSlug, realId, field, edits\[field\]\)/.test(cal),
+  'Sheet captions, title and call to action are held through input and blur until a matching save lands');
+ok(/const draft = _calTextDraftView\(p, field\)/.test(cal)
+  && /meta\.base != null && _svDraftNorm\(d\.meta\.base\) !== _svDraftNorm\(p\[field\]\)/.test(cal)
+  && /d\.meta\.owner && d\.meta\.owner !== _writeUiPrincipalKey\(\)/.test(cal),
+  'restoring respects the staff identity and checks each original value before putting it back in the box');
 // Since the note outbox (2026-10-15) a note being sent lives in the outbox, not
 // the draft: the box is free at the click, the note waits in the thread, and a
 // note the thread already holds is never offered again (an older "sending"

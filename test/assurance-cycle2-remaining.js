@@ -117,7 +117,9 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
   // --- 5. A cancelled drag puts the strip back (read from the code) -------------------
   try {
     for (const [surface, fn, render] of [['Calendar', '_calWireDragOnCard', '_calRenderBody'], ['Samples', '_sxrWireDragOnCard', '_sxrRenderBody']]) {
-      ok(new RegExp("addEventListener\\('dragend', \\(e\\) => \\{[\\s\\S]*?dropEffect === 'none'[\\s\\S]*?" + render + '\\(').test(lift(fn)),
+      // The Calendar no longer trusts dropEffect (WebKit can report "move" after Escape);
+      // it checks whether the strip's own drop ran (_calDragDropped) before putting the cards back.
+      ok(new RegExp("addEventListener\\('dragend', \\(e?\\) => \\{[\\s\\S]*?(dropEffect === 'none'|if \\(_calDragDropped\\) return;)[\\s\\S]*?" + render + '\\(').test(lift(fn)),
         surface + ': a drag that ends with no drop redraws the stored order');
     }
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }

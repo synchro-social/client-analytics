@@ -14,7 +14,7 @@ import { closeCalImport } from './134-calendar-prefs-mount.js';
 import { CAL_LOAD_TIMEOUT_MS, _calCacheWrite, _calV2Log } from './150-calendar-hydration-import.js';
 import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
 import {
-  _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput,
+  _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
   _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
@@ -328,7 +328,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (hasText && saved) return saved;
         return _calAltCapDraftPlat.get(pid) || saved || 'linkedin';
     }
-    function _calCapBlockHtml(pid, p, editableText, isBlank) {
+    function _calCapBlockHtml(pid, p, editableText, isBlank, mountedCard) {
         // `pid` arrives attr-escaped from _calCardHtml (same convention as
         // every other inline handler on the card).
         // Collablock (170): a caption the client may not see yet is one neutral line, with nothing to read or type.
@@ -351,12 +351,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const capToggle = `<button type="button" class="cal-cap-toggle" tabindex="-1" hidden onclick="_calToggleCaption(this)" title="Expand / collapse"><span class="cal-cap-toggle-txt">Show more</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></button>`;
         let tabsHtml = '';
         if (hasAlt) {
-            tabsHtml = `<div class="cal-cap-tabs">
-                <button type="button" class="cal-cap-tab${active === 'main' ? ' is-active' : ''}" data-captab="main" onclick="_calCapTabSwitch('${pid}','main')">Caption</button>
-                <button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" data-captab="alt" onclick="_calCapAltTabClick(event,'${pid}',this)" title="${canEdit ? _calEscAttr(platLabel) + ' caption. Click to switch platform.' : _calEscAttr(platLabel) + ' caption'}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span><span class="cal-cap-tab-x" onclick="_calAltCapRemove(event,'${pid}')" title="Remove the ${_calEscAttr(platLabel)} caption">${xIco}</span>` : ''}</button>
+            const label = _calEscAttr(platLabel);
+            const selected = which => 'data-captab="' + which + '" aria-pressed="' + (active === which) + '"';
+            tabsHtml = `<div class="cal-cap-tabs" role="group" aria-label="Captions">
+                <button type="button" class="cal-cap-tab${active === 'main' ? ' is-active' : ''}" ${selected('main')} onclick="_calCapTabSwitch('${pid}','main')">Caption</button>
+                <button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" ${selected('alt')} onclick="_calCapAltTabClick(event,'${pid}',this)" title="${label} caption${canEdit ? '. Select again to change platform.' : ''}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span>` : ''}</button>
+                ${canEdit ? `<button type="button" class="cal-cap-tab-x" aria-label="Remove the ${label} caption" title="Remove the ${label} caption" onclick="_calAltCapRemove(event,'${pid}')">${xIco}</button>` : ''}
             </div>`;
         }
-        const genBtn = canEdit ? _calCapGenBtnHtml(p) : '';
+        const genBtn = canEdit ? _calCapGenBtnHtml(p, '', mountedCard) : '';
         return `${tabsHtml}
             <div class="cal-cap-wrap${active === 'alt' ? ' captab-off' : ''}" data-capwrap="main" onclick="_calCaptionWrapClick(event,this)">
                 <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption" placeholder="Caption" oninput="_calOnCaptionInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!editableText ? ' readonly' : ''}>${_calEsc(p.caption)}</textarea>
@@ -366,7 +369,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 ${canEdit ? _calCapAiToolsHtml(p) : ''}
             </div>
             ${hasAlt ? `<div class="cal-cap-wrap${active === 'alt' ? '' : ' captab-off'}" data-capwrap="alt" onclick="_calCaptionWrapClick(event,this)">
-                <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption_alt" placeholder="${_calEscAttr(platLabel)} caption" oninput="_calOnAltCapInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!(editableText && (_calClientMayEditText(p.id, 'caption_alt') || isBlank)) ? ' readonly' : ''}>${_calEsc(alt)}</textarea>
+                <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption_alt" data-alt-platform="${_calEscAttr(platKey)}" placeholder="${_calEscAttr(platLabel)} caption" oninput="_calOnAltCapInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!(editableText && (_calClientMayEditText(p.id, 'caption_alt') || isBlank)) ? ' readonly' : ''}>${_calEsc(alt)}</textarea>
                 <div class="cal-cap-fade" aria-hidden="true"></div>
                 ${capToggle}
             </div>` : ''}`;
@@ -397,15 +400,31 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCapTabState.set(pid, which);
         const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
         if (!card) return;
-        card.querySelectorAll('.cal-cap-tab[data-captab]').forEach(b => b.classList.toggle('is-active', b.dataset.captab === which));
+        card.querySelectorAll('.cal-cap-tab[data-captab]').forEach(b => {
+            const on = b.dataset.captab === which;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', String(on));
+        });
         card.querySelectorAll('[data-capwrap]').forEach(w => w.classList.toggle('captab-off', w.dataset.capwrap !== which));
         const ta = card.querySelector(`[data-capwrap="${which}"] textarea`);
         if (ta) _calRefreshCaption(ta, false);
     }
-    /* Alt tab: first click switches to it; clicking it again while active
-       opens the platform picker (SMM only). The ✕ inside the tab removes. */
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+        const tab = e.target;
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || !tab.matches?.('.cal-cap-tab')) return;
+        const group = tab.closest('.cal-cap-tabs');
+        const pid = group?.closest('[data-capblock]')?.dataset.capblock;
+        if (!pid) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (_calOpenStatusMenu?.triggerEl === tab) _calCloseStatusMenu();
+        const main = e.key === 'Home' || (e.key !== 'End' && tab.dataset.captab === 'alt');
+        _calCapTabSwitch(pid, main ? 'main' : 'alt');
+        group.querySelector('.is-active')?.focus({ preventScroll: true });
+    });
+    // Select the active platform again to change it.
     function _calCapAltTabClick(e, pid, btn) {
-        if (e && e.target.closest('.cal-cap-tab-x')) return;
         const active = _calCapTabState.get(pid) || 'main';
         if (active !== 'alt') { _calCapTabSwitch(pid, 'alt'); return; }
         if (_isClientLink) return;
@@ -422,7 +441,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calCloseStatusMenu();
         const post = calState.posts.find(p => p.id === pid);
         if (!post || !triggerEl) return;
-        const current = (mode === 'change') ? _calAltCapPlatKey(pid, post) : '';
+        const input = triggerEl.closest('.cal-capblock')?.querySelector('[data-fld="caption_alt"]');
+        const current = mode === 'change' ? input?.dataset.altPlatform || _calAltCapPlatKey(pid, post) : '';
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.innerHTML = `<div class="cal-cap-tab-menu-head">${mode === 'change' ? 'Platform for this caption' : 'Add a caption for…'}</div>`
@@ -453,7 +473,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         menu.style.top = top + 'px';
         menu.style.minWidth = '200px';
         requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ pid, key: menuKey, comp: 'altcap', el: menu, triggerEl });
+        _calSetOpenStatusMenu({ pid, key: menuKey, comp: 'altcap', el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     function _calCapPlatPick(pid, key, mode) {
         _calCloseStatusMenu();
@@ -466,27 +486,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calCapBlockRepaint(pid, true);
             return;
         }
-        // Change the platform of an existing alt caption. The draft map is
-        // always updated too: while the alt text is unsaved the tab label
-        // resolves from the draft, so without this the new pick wouldn't
-        // show. Persist only if the row already carries alt data.
+        // A stored caption and its platform move together. A new,
+        // empty tab keeps the choice locally until there is text to save.
         _calAltCapDraftPlat.set(pid, key);
-        if (String(post.caption_alt || '').trim() || String(post.caption_alt_platform || '').trim()) {
-            post.caption_alt_platform = key;
-            if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-            _calPendingEdits[pid].caption_alt_platform = key;
-            if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
-            _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
-        }
-        _calCapBlockRepaint(pid, false);
+        const input = document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] [data-fld="caption_alt"]');
+        if (input && input.value.trim()) {
+            input.dataset.altPlatform = key;
+            _calOnFieldInput(input);
+            _calRenderBody({ preserveScroll: true });
+        } else _calCapBlockRepaint(pid, false);
+        document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] [data-captab="alt"]')?.focus({ preventScroll: true });
     }
-    /* Typing in the alt caption also queues the resolved platform key, so the
-       label always travels with the text even when the tab is still a local
-       draft (platform never explicitly saved). */
+    // Staff input and blur both carry the label on the field. Leave the
+    // client link's existing permission check and route in place.
     function _calOnAltCapInput(ta) {
         if (_calClientFieldEditBlocked(ta)) return;
         const pid = ta.dataset.pid;
-        if (pid) {
+        if (pid && _isClientLink) {
             const post = calState.posts.find(p => p.id === pid);
             if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
             _calPendingEdits[pid].caption_alt_platform = _calAltCapPlatKey(pid, post);
@@ -499,29 +515,28 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
         const doRemove = () => {
-            const hadSaved = !!String(post.caption_alt || '').trim() || !!String(post.caption_alt_platform || '').trim();
-            post.caption_alt = '';
-            post.caption_alt_platform = '';
+            if (!liveTa?.isConnected || liveTa.readOnly) return;
             _calAltCapDraftPlat.delete(pid);
             _calCapTabState.set(pid, 'main');
-            if (hadSaved) {
-                if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
-                _calPendingEdits[pid].caption_alt = '';
-                _calPendingEdits[pid].caption_alt_platform = '';
-                if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
-                _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
-            } else if (_calPendingEdits[pid]) {
-                delete _calPendingEdits[pid].caption_alt;
-                delete _calPendingEdits[pid].caption_alt_platform;
+            // An empty tab exists only in this block. The saved card still
+            // matches its original markup, so a Sheet diff can leave it up.
+            if (!liveTa.value && !post.caption_alt && !post.caption_alt_platform) {
+                _calCapBlockRepaint(pid, false);
+            } else {
+                liveTa.value = '';
+                liveTa.dataset.altPlatform = '';
+                _calOnFieldInput(liveTa);
+                _calRenderBody({ preserveScroll: true });
             }
-            _calCapBlockRepaint(pid, false);
+            if (e?.detail === 0) document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] .cal-altcap-add')?.focus({ preventScroll: true });
         };
         // Only ask when there's text to lose — removing an empty draft tab
         // shouldn't nag.
         const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
         const liveTa = card ? card.querySelector('[data-capwrap="alt"] textarea') : null;
         const liveText = (liveTa ? liveTa.value : String(post.caption_alt || '')).trim();
-        if (liveText) showConfirm(`Remove the ${_calAltCapLabel(post)} caption?`, 'Its text will be deleted from this post.', doRemove, 'Remove');
+        const label = CAL_PLATFORM_BY_KEY[liveTa?.dataset.altPlatform]?.label || _calAltCapLabel(post);
+        if (liveText) showConfirm(`Remove the ${label} caption?`, 'Its text will be deleted from this post.', doRemove, 'Remove');
         else doRemove();
     }
     /* Per-card color tag — for grouping into batches. Four named colors plus
@@ -980,7 +995,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calSyncCollabSwitch() {
         const sw = document.getElementById('calCollabSwitch');
-        if (sw) sw.classList.toggle('is-on', _calIsCollabOn());
+        if (!sw) return;
+        const on = !!_calIsCollabOn();
+        sw.classList.toggle('is-on', on);
+        const button = sw.closest('[role="switch"]');
+        if (button && button.getAttribute('aria-checked') !== String(on)) button.setAttribute('aria-checked', String(on));
     }
     async function _calToggleCollabMode() {
         if (_isClientLink) return;   // kebab modes are SMM-only
@@ -1010,7 +1029,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calSyncTitleReviewSwitch() {
         const sw = document.getElementById('calTitleReviewSwitch');
-        if (sw) sw.classList.toggle('is-on', _calIsTitleReviewOn());
+        if (!sw) return;
+        const on = !!_calIsTitleReviewOn();
+        sw.classList.toggle('is-on', on);
+        const button = sw.closest('[role="switch"]');
+        if (button && button.getAttribute('aria-checked') !== String(on)) button.setAttribute('aria-checked', String(on));
     }
     /* Per-client toggle for the YouTube title-review feature. Mirrors
        _calToggleCollabMode exactly (synchronous optimistic flip + localStorage

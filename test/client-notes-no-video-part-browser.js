@@ -79,6 +79,56 @@ const refusals = t => t.reports.filter(r => r.action === 'browser_claim' && r.co
 async function suite(engineName, browser, origin) {
   tag = '[' + engineName + '] ';
 
+  if (run('pending')) {
+    const t = await openSheet(browser, origin, state());
+    const page = t.page;
+    await openNotes(t, 'rs1');
+    const box = page.locator('#calCommentComposer');
+    const choose = value => page.locator('#calCommentsModal [' + value + ']').click();
+    const start = t.state.upserts.length;
+    for (const change of ['part', 'type', 'edit', 'same']) {
+      await choose('data-comp="caption"');
+      await choose('data-tweak="0"');
+      await page.evaluate(() => {
+        const post = calState.posts.find(p => p.id === 'rs1');
+        window.__pendingPost = post;
+        _prodCrosswalkRunStart(post);
+        _calRenderCommentsModal({ keepFocus: true });
+      });
+      const words = 'Please hold the last frame. ' + change;
+      await box.fill(words);
+      await box.press('Enter');
+      expect(await page.isVisible('.cal-cm-send[data-send-pending][aria-busy="true"] .sv-spin') && await box.inputValue() === words,
+        change + ': Enter waits for the check');
+      if (change === 'part') await choose('data-comp="graphic"');
+      if (change === 'type') await choose('data-tweak="1"');
+      if (change === 'same') await box.press('Enter');
+      await page.evaluate(edit => {
+        _prodCrosswalkRunEnd(window.__pendingPost);
+        _calRenderCommentsModal({ keepFocus: true });
+        if (edit) {
+          const ta = document.getElementById('calCommentComposer');
+          ta.value = 'A new draft';
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }, change === 'edit');
+      if (change === 'same') {
+        await settle(t, () => t.state.upserts.some(u => notes(u, 'caption_tweaks').some(n => n.body === words)));
+        const saved = notes(t.state.cards.find(c => c.id === 'rs1'), 'caption_tweaks').filter(n => n.body === words);
+        expect(saved.length === 1 && !saved[0].is_tweak, 'unchanged: the caption comment arrives once');
+      } else {
+        await sleep(300);
+        expect(t.state.upserts.length === start && !await page.isVisible('.cal-cm-send .sv-spin')
+          && await box.inputValue() === (change === 'edit' ? 'A new draft' : words),
+          change + ': the old Enter cannot send a different draft, part or request');
+        if (change === 'type') expect(await box.getAttribute('placeholder') === 'Describe the change you need…',
+          'the prompt still matches the choice after the notes load');
+      }
+    }
+    expect(!t.errors.length, 'pending: no page errors');
+    await t.ctx.close();
+  }
+
   if (run('picker') || run('request')) {
     const t = await openSheet(browser, origin, state());
     await openNotes(t, 'rs1');

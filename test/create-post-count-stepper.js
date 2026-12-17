@@ -96,11 +96,10 @@ function harness(mode, max) {
   };
   vm.createContext(ctx);
   vm.runInContext(modeTeamsSrc + '\n' + sources.join('\n'), ctx);
-  // Exactly what the rendered markup wires: the primitive's own inline
-  // `oninput` (sync only), and the `onchange` this dialog passes in. Both are
-  // reached by _svStepNumber's dispatched events, which is the property under
-  // test — if that wiring is ever dropped, these checks fail.
+  // The primitive syncs its ends. The row receives bubbling input for
+  // typed counts and change commits the final, clamped value.
   input.addEventListener('input', () => ctx._svSyncStepper('calNativePostCount'));
+  input.addEventListener('input', () => ctx._calSetNativePostCount(input.value, true));
   input.addEventListener('change', () => ctx._calSetNativePostCount(input.value));
   /* Counted rather than stubbed away: the real function is in the vm and
      no-ops without a dialog in the DOM, so this wraps it to observe the CALL
@@ -118,7 +117,7 @@ const MAX_BOTH = Math.floor(maxItems / 2);
   const h = harness('both', MAX_BOTH);
   h.press(1);
   ok(h.state.postCount === 2,
-    'pressing + reaches _calSetNativePostCount through the primitive\'s dispatched change event — one path in, not two');
+    'pressing + reaches _calSetNativePostCount through the shared stepper');
   /* The sub-issue total used to live in a hint paragraph under the stepper and
      now lives in the receipt (2026-09-08, option A). What matters is unchanged
      and is what this asserts: pressing the button must reach whatever renders
@@ -189,6 +188,11 @@ ok(/if \(typeof _svSyncStepper === 'function'\) _svSyncStepper\('calNativePostCo
 // ---- typing is still a first-class way to set it -------------------------
 {
   const h = harness('both', MAX_BOTH);
+  h.input.value = '101';
+  h.input.dispatchEvent(new Event('input'));
+  ok(h.state.postCount === MAX_BOTH && h.input.value === '101', 'a large count previews the maximum without interrupting typing');
+  h.input.dispatchEvent(new Event('change'));
+  ok(h.input.value === String(MAX_BOTH) && h.receiptSyncs === 1, 'blur clamps the count without redrawing the preview twice');
   h.ctx._calSetNativePostCount(7);
   ok(h.state.postCount === 7, 'typing a number still sets the count — the buttons are an addition, not a replacement');
   h.ctx._calSetNativePostCount('');

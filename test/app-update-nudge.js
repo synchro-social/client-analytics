@@ -84,13 +84,12 @@ check('HEAD-fetches the app URL with cache: no-store (reads live deploy headers)
 // served by 404.html, whose headers would read as a new deploy every time.
 check("targets the app root '/', so share params and clean paths never reach the check",
   /fetch\('\/',/.test(NUDGE) && !/fetch\(location\.href/.test(NUDGE) && !/fetch\(location\.pathname/.test(NUDGE));
-check('version token comes from ETag or Last-Modified',
-  /resp\.headers\.get\('etag'\) \|\| resp\.headers\.get\('last-modified'\)/.test(NUDGE));
-check('first poll captures the running version as the baseline (no false nudge)',
-  // The floor (2026-08-27) records the load-time token twice: `baseline` for
-  // the banner (dismiss may adopt a newer one) and `firstBaseline` for the
-  // escalation clock (nothing may ever move it).
-  /if \(baseline === null\) \{ baseline = t; firstBaseline = t; return; \}/.test(NUDGE));
+check('version token prefers ETag and keeps Last-Modified separate',
+  /tag = resp\.headers\.get\('etag'\), date = resp\.headers\.get\('last-modified'\)/.test(NUDGE)
+  && /kind: tag \? 'etag' : 'date', t: tag \|\| date/.test(NUDGE));
+check('first poll for each kind captures the running version separately from the dismissed value',
+  /if \(!version\) \{\s*var initial = seen\.own \|\| t;\s*version = versions\[seen\.kind\] = \{ loaded: initial, baseline: initial \};\s*if \(!seen\.own\) return;/.test(NUDGE)
+  && /firstBaseline = version\.loaded, baseline = version\.baseline/.test(NUDGE));
 check('acts only when the deployed token differs from the baseline',
   // The floor (Codex review, 2026-08-27) added one exception: a DOCUMENT-stale
   // tab — restored from cache, its token matching by accident of timing — is
@@ -108,7 +107,7 @@ check('banner has a one-click Reload button that reloads the page',
 check('a VISIBLE tab is only ever offered the banner — it is never reloaded out from under someone',
   /document\.hidden && mayAutoReload\(\) && !wouldLoseWork\(\) && stampAutoReload\(\)/.test(NUDGE));
 check('a hidden tab falls back to the (quiet) banner whenever the self-reload is refused',
-  /if \(document\.getElementById\('svUpdateBar'\)\) return;/.test(NUDGE) && /\bshowBar\(t\);/.test(NUDGE));
+  /if \(document\.getElementById\('svUpdateBar'\)\) return;/.test(NUDGE) && /\bshowBar\(t, version\);/.test(NUDGE));
 check('uncommitted typing blocks the self-reload — a field moved off its default counts',
   /el\.value == null \? '' : el\.value\)\s*!==\s*String\(el\.defaultValue/.test(NUDGE));
 check('...and so does a non-empty contenteditable',
@@ -169,7 +168,7 @@ check('banner is a dismissible, fixed status bar (role=status)',
  * later publish; the wall is the backstop. Behaviour: app-update-quiet-browser.js.
  */
 check('dismiss means "not now" for every later publish, not just this build',
-  /dismiss\.addEventListener\('click', function\(\)\{ baseline = t; barDismissed = true; bar\.remove\(\); \}\)/.test(NUDGE));
+  /dismiss\.addEventListener\('click', function\(\)\{ version\.baseline = t; barDismissed = true; bar\.remove\(\); \}\)/.test(NUDGE));
 check('a visible tab is asked only after BAR_AFTER_MS stale, and never while it holds unsaved work',
   /if \(!barDue\(Date\.now\(\), newerSince, barDismissed\) \|\| wouldLoseWork\(\)\) return;/.test(NUDGE));
 check("the bar's Reload asks before it would lose a draft",

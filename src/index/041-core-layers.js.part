@@ -189,11 +189,13 @@
             opener,
             openerSelector: spec.openerSelector || (typeof opener === 'function' ? '' : _svLayerSelectorFor(opener)),
             isOpen: spec.isOpen || null,
-            escape: spec.escape !== false,   // false, or a function (e) that returns true when it used the key itself and the layer stays open
+            // A nested action can use Escape and leave its parent open.
+            escape: typeof spec.escape === 'function' ? spec.escape : spec.escape !== false,
             focusAtOpen: _svLayerGuessOpener(),
             outside: spec.outside !== false,
             alsoInside: spec.alsoInside || null,
             focusOnClose: spec.focusOnClose !== false,
+            tabBounds: spec.tabBounds || null,
             holdRefresh: spec.holdRefresh !== false,   // false: the surface already survives a redraw by itself
             locate: spec.locate || (opener && typeof opener !== 'function' ? svLayerLocate(opener) : null),
         };
@@ -277,6 +279,10 @@
         }
         return false;
     }
+    // A focus event during this handoff is part of closing the surface.
+    // Controls that preload on focus should wait for the next real visit.
+    let _svReturningFocus = false;
+    function svLayerReturningFocus() { return _svReturningFocus; }
     function _svLayerGiveFocus(layer, before) {
         if (!layer.focusOnClose) return;
         const o = _svLayerOpenerEl(layer) || (before && before.isConnected ? before : null);
@@ -284,7 +290,10 @@
         /* A row or chip that is not a button cannot take focus until it has a
            tabindex; -1 keeps it out of the Tab order. */
         if (o.tabIndex < 0 && !o.hasAttribute('tabindex')) o.setAttribute('tabindex', '-1');
+        const previous = _svReturningFocus;
+        _svReturningFocus = true;
         try { o.focus({ preventScroll: true }); } catch { try { o.focus(); } catch {} }
+        finally { _svReturningFocus = previous; }
     }
     function _svLayerCloseOne(layer, reason, at) {
         const active = document.activeElement;
@@ -302,7 +311,7 @@
             if (!_svLayers.some(l => l.key === layer.key)) _svLayers.splice(Math.min(at == null ? _svLayers.length : at, _svLayers.length), 0, layer);
             return;
         }
-        if (!layer.focusOnClose) return;
+        if (!layer.focusOnClose || reason === 'navigation') return;
         const give = () => _svLayerGiveFocus(layer, openerBefore);
         if (reason === 'outside') {
             /* The person clicked somewhere else. If that click landed on
@@ -330,8 +339,24 @@
         return !!(o && o.contains(target));
     }
     function _svLayerOnKey(e) {
-        if (e.key !== 'Escape' || e.isComposing) return;
+        if ((e.key !== 'Escape' && e.key !== 'Tab') || e.isComposing || e.keyCode === 229) return;
         _svLayerPrune();
+        // Only the top dialog owns Tab. Check its endpoints at key time since
+        // controls can be replaced, hidden or disabled while a reply is due.
+        if (e.key === 'Tab') {
+            const layer = _svLayers[_svLayers.length - 1];
+            if (!layer?.tabBounds || e.ctrlKey || e.metaKey || e.altKey) return;
+            const box = _svLayerRegions(layer)[0];
+            if (!box) return;
+            const ends = [...box.querySelectorAll(layer.tabBounds)]
+                .filter(el => !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
+            const first = ends[0], last = ends[ends.length - 1], active = document.activeElement;
+            if (first && active !== box && box.contains(active) && active !== (e.shiftKey ? first : last)) return;
+            e.preventDefault();
+            (e.shiftKey ? last : first)?.focus();
+            if (!first) box.focus({ preventScroll: true });
+            return;
+        }
         for (let i = _svLayers.length - 1; i >= 0; i--) {
             const layer = _svLayers[i];
             if (!layer.escape) continue;
@@ -403,4 +428,4 @@
     window.svLayerCloseTop = svLayerCloseTop;
     window.svLayerIsOpen = svLayerIsOpen;
     window.svLayerKeys = svLayerKeys;
-export { svFocusKeep, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };
+export { svFocusKeep, svLayerClose, svLayerKeys, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };

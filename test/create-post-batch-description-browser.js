@@ -87,6 +87,10 @@ const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ok  '
 
   // ---- New batch: write, format, paste an image ----
   await open();
+  if (!phone) {
+    await require('./helpers/create-post-desktop')({ page, ok, cors, clock: CLOCK0 });
+    await open();
+  }
   await choose('new');
   ok(await page.isVisible('#calNativeDescAdd'), 'a new batch shows the compact "Add batch description" button');
   await shot('0-closed');

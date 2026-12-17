@@ -96,12 +96,12 @@ ok(/var docBornMs = Date\.parse\(document\.lastModified \|\| ''\) \|\| 0;/.test(
 ok(/\(docBornMs > 0 && lmMs > 0\)\s*\? \(lmMs - docBornMs > 60 \* 1000\)\s*: \(t !== firstBaseline\)/.test(iife),
   'staleness compares the deploy\'s Last-Modified against the DOCUMENT, with the token as fallback only');
 const dismissHandler = iife.slice(iife.indexOf("dismiss.addEventListener('click'"), iife.indexOf('bar.appendChild(msg)'));
-ok(dismissHandler.length > 0 && !/firstBaseline|staleSince|docBornMs/.test(dismissHandler),
+ok(dismissHandler.length > 0 && !/firstBaseline|version\.loaded|staleSince|docBornMs/.test(dismissHandler),
   'dismiss silences the banner only — it cannot reset any staleness clock');
 const blockBranch = iife.slice(iife.indexOf("floorVerdict(Date.now(), staleSince, floorAtMs, stale) === 'block'"), iife.indexOf("if (t === baseline && !stale) return;"));
 ok(blockBranch.indexOf('if (!wouldLoseWork()) { showFloor(); return; }') > -1,
   'the wall defers to unsaved work exactly like the self-reload does');
-ok(/if \(!document\.getElementById\('svUpdateBar'\)\) showBar\(t\);/.test(blockBranch),
+ok(/if \(!document\.getElementById\('svUpdateBar'\)\) showBar\(t, version\);/.test(blockBranch),
   'and a deferred wall keeps the banner up — dirty work postpones the wall, never the warning (Codex review)');
 ok(iife.indexOf("=== 'block'") < iife.indexOf('if (t === baseline && !stale) return;'),
   'the verdict runs BEFORE the dismissed-build early return, or dismiss would disarm it');

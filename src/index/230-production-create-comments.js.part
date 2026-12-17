@@ -2395,7 +2395,8 @@ import {
                     clientVisibleBefore.set(component, _sxrClientVisibleLegacyRows(post, component));
                 });
             }
-            if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+            // Calendar can paint once the new loading states are in place.
+            // With no linked thread the final paint below is enough.
             if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
             const groups = new Map();
             const keptReady = new Set();
@@ -2433,7 +2434,7 @@ import {
                 }
             });
             if (!groups.size) return false;
-            if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+            if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
             if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
             await Promise.all([...groups.entries()].map(async ([deliverableId, linkedComponents]) => {
                 const component = linkedComponents[0];
@@ -2622,7 +2623,7 @@ import {
             }));
             return true;
             } finally {
-                if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal();
+                if (calendar && _calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
                 if (!calendar && _sxrOpenCommentsPid === pid) _sxrRenderCommentsModal();
             }
         }
