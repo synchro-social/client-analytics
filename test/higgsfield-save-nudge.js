@@ -82,6 +82,13 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.deepStrictEqual(r.video_work_no_profile_save.map((c) => c.client).sort(), ['Alpha Co', 'Gamma Co']);
   assert.strictEqual(r.clients_with_work, 3);
   assert.deepStrictEqual(r.video_work_no_profile_save.find((c) => c.client === 'Gamma Co').saved, ['brain']);
+  const r2 = g.saveGaps([
+    { member_name: 'Fixture Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
+    { member_name: 'Team', who: 'Fixture Bot', tool: 'studio_action', client: 'Bot Only Co', ok: true, summary: '[review_notes] x' },
+    { member_name: 'Pat', tool: 'studio_profile', client: 'Older Co older notes', ok: true, summary: null },
+    { member_name: 'Pat', tool: 'studio_profile_save', client: 'Older Co', ok: true, summary: null },
+  ]);
+  assert.deepStrictEqual([r2.clients_with_work, r2.no_save.length], [1, 0], 'bots are not work; "older notes" is the same client');
   const sa2 = await import(path.join(dir, 'studioaction.mjs'));
   const denied = await sa2.saveGapsRun({ allowed: async () => false, rows: async () => { throw new Error('read'); } }, {});
   assert.strictEqual(denied.ok, false);
