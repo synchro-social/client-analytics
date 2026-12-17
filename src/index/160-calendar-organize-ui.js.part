@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
-import { svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
+import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
@@ -48,7 +48,7 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
+import { svRsCalOn, svRsCalSync, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
@@ -3008,6 +3008,39 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const owner = holder && calState.posts.find(x => x.id === holder.dataset.pid);
         if (owner) svFrameSyncPlayIcon(thumbDiv, owner);
     }
+
+    // Folder reads often finish as someone starts typing. A Sheet repaint
+    // would replace the focused field, even on a completely different card.
+    function _calCarouselPictures(keys) {
+        const body = document.getElementById('calBody');
+        if (!body || !keys?.size || svRsCalOn()) return;
+        const affected = (calState.posts || []).filter(p => svCarouselChanged(p, keys));
+        if (!affected.length) return;
+        if (calState.view !== 'organizer') {
+            _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });
+            return;
+        }
+        // As with a full paint, keep the target of a press until release.
+        if (_calPress.down) { setTimeout(() => _calCarouselPictures(keys), 60); return; }
+        for (const post of affected) {
+            const card = body.querySelector('.cal-card[data-pid="' + CSS.escape(post.id) + '"]');
+            const thumb = card?.querySelector('.cal-card-thumb');
+            if (!thumb || card.hasAttribute('data-cl-thumb-lock')) continue;
+            const info = _calDeriveThumbInfo(post);
+            if (thumb.matches('.thumb-tile-media')) {
+                // The phone grid already has a button around this picture.
+                if (info.carousel) thumb.innerHTML = info.url ? _calThumbImgTag(info, '_calOnThumbImgError') : '';
+                continue;
+            }
+            if (info.carousel) {
+                const focused = thumb.contains(document.activeElement) ? document.activeElement : null;
+                _calSetThumbMedia(thumb, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+                if (focused) (focused.isConnected ? focused : thumb.querySelector('a'))?.focus({ preventScroll: true });
+            }
+            _calRefreshMediaWarning(post.id);
+        }
+    }
+    window.addEventListener('sv-carousel-preview', e => _calCarouselPictures(e.detail?.keys));
 
     function _calThumbIconHtml() {
         return `<div class="cal-card-thumb-fallback"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.3"/><path d="M3 17l5-4 4 3 4-5 5 6"/></svg></div>`;

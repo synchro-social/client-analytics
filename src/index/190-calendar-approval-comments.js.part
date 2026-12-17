@@ -1,5 +1,5 @@
 import { svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svAboutSync, svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
+import { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
@@ -3061,11 +3061,33 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     });
     // The carousel preview (191): the switch came in, or a folder's first image was read:
     // the open card's stage and "About this post" follow, keeping whatever is being typed.
-    function _calCarouselRefresh() {
+    function _calCarouselRefresh(event) {
         const pid = _calOpenCommentsPid;
         if (!pid) return;
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        const keys = event?.detail?.keys;
+        if (keys) {
+            if (!svCarouselChanged(post, keys) || _calClientThumbLocked(post)) return;
+            const stage = document.getElementById('calNotesStage');
+            if (stage?.hasAttribute('data-car')) {
+                const focused = stage.contains(document.activeElement) ? svLayerLocate(document.activeElement) : null;
+                _calNotesStageSync(post);
+                if (focused) (focused() || stage.querySelector('a,button'))?.focus({ preventScroll: true });
+            }
+            // A folder reply changes only the picture and its count. Leave
+            // the caption, video and notes editor in the reader's hands.
+            const about = document.querySelector('#calCommentsModal .sv-car-about');
+            if (about) {
+                const t = document.createElement('template');
+                t.innerHTML = svAboutThisPostHtml(post, _calDeriveThumbInfo(post));
+                about.querySelector('.sv-car-about-th')?.replaceWith(t.content.querySelector('.sv-car-about-th'));
+                about.querySelector('.sv-car-about-sub')?.remove();
+                const sub = t.content.querySelector('.sv-car-about-sub');
+                if (sub) about.querySelector('.sv-car-about-lab')?.after(sub);
+            }
+            return;
+        }
         _calNotesStageSync(post);
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });

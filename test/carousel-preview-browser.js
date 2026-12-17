@@ -263,6 +263,33 @@ async function openClientMonth(browser, origin, { width, height }) {
       ok(!/No (video|media) linked/.test(await warnOf('p_car_private')), 'staff: an unshared carousel card shows no "No video linked" warning either');
       ok(/No (video|media) linked/.test(await warnOf('p_plain_pic')), 'staff: a plain card with no video keeps its warning');
       await shot(page, 'staff-card-dialog');
+      // A folder can finish after typing starts, or after a newer lookup.
+      // Hold each answer separately so the order is completely controlled.
+      const held = [];
+      await page.route('**/functions/v1/thumbnail-folder-resolve*', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const { folder_url } = route.request().postDataJSON();
+        if (folder_url !== SHARED_URL) return route.fallback();
+        held.push(count => route.fulfill({ headers: CORS, json: { ok: true, state: 'ok', count, first_file_id: FILE_IDS[0] } }));
+      });
+      for (let i = 0; i < 2; i++) {
+        const read = page.waitForRequest(r => r.method() === 'POST' && /thumbnail-folder-resolve/.test(r.url()) && r.postDataJSON().folder_url === SHARED_URL);
+        await page.evaluate(() => { svCarouselForget(); _calRenderBody(); });
+        await read;
+      }
+      const box = page.locator('.cal-card[data-pid="p_plain_pic"] textarea.cal-fld-cap').first();
+      await box.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' New');
+      const current = await box.elementHandle();
+      const cover = page.locator('.cal-card[data-pid="p_car_shared"] .sv-car-long');
+      await held[1](7);
+      await page.waitForFunction(() => document.querySelector('.cal-card[data-pid="p_car_shared"] .sv-car-long')?.textContent.includes('7 images'));
+      ok(await current.evaluate(el => el.isConnected && el === document.activeElement && el.value.includes(' New')), 'staff: a folder answer leaves the typing field, focus and text in place');
+      ok(!/No (video|media) linked/.test(await warnOf('p_car_shared')), 'staff: the cover clears the missing media warning in place');
+      await held[0](2);
+      await page.waitForTimeout(180);
+      ok((await cover.textContent()).includes('7 images'), 'staff: a late older reply cannot replace the new cover count');
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
       await ctx.close();
     }

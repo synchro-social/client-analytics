@@ -1344,7 +1344,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     // Trial reels (194): a versions read landing, or an answer saved, redraws the page that is open.
     svTrialReviewOnChange(() => { if (R.root && R.S && R.host && !R.host.hidden) _rsRender(); });
     // A carousel's first image was read (191): the thumbnail part draws it.
-    window.addEventListener('sv-carousel-preview', () => { if (R.root && R.S && R.host && !R.host.hidden) _rsRender(); });
+    window.addEventListener('sv-carousel-preview', () => {
+        if (R.root && R.S && R.host && !R.host.hidden && !R.bar) _rsRender();
+    });
     // Kasper's second layout needs room for the list, three parts and the conversation (below this: today's page).
     const RS_L2_MIN = 1360;
     /* Unsent change-request words survive a reload (session Rail, 2026-10-18). Client link only. Kept in this browser

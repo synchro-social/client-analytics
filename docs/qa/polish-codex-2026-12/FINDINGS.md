@@ -66,9 +66,10 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Client Sheet, Notes | Press Enter during a slow check, then pick Request a change, switch to a different part or type new words just as the check ends. | The old key could send the new draft, turn a comment into a change request or put it on the wrong part. The prompt could also reset despite the selected action. | Send only what was chosen. Changing a choice keeps the draft for a fresh send. | High | Fixed. The waiting mark clears on an edit. Repeated Enter on the same pending text still sends just once. |
 | Calendar and client Notes | Open a caption of 132 characters with two line breaks on desktop and phone. | Four lines wrapped into a three-line box with no way to see the ending. The length guess could also offer Show more when all the words fit. | Offer the button based on what actually fits, including after a resize. | High, missing words | Fixed. The button stays at the top while the full caption scrolls. |
 | Calendar and client Notes | Expand or collapse a long caption with a draft in progress. | The picture and the draft field were both replaced, costing the editing history and sometimes another image request. | Leave the player, draft and focus alone. | Medium | Fixed. Only the caption changes. |
-| Calendar | Type in the fourth card while the first folder preview is still loading. | The reply replaced the typing field and took focus. Other folders also replaced the picture in open Notes. | Change just the affected pictures. | High | Reproduced. Investigating. |
+| Calendar | Type in the fourth card while the first folder preview is still loading. | The reply replaced the typing field and took focus. Other folders also replaced the picture in open Notes. | Change just the affected pictures. | High | Fixed. In ten separate runs with unsaved typing the same field kept focus ten times, previously zero. The words were present in both versions. |
 | Calendar and client Notes | Open a folder after a failed read or an unreadable first picture. | The read stayed on loading after an error. A broken picture left a blank area. | Say the preview is unavailable and offer a way to retry or open the folder. | High | Reproduced. Investigating. |
 | Calendar Notes | Close Notes with its own button. Open the same thread after the board refreshes. | Returning focus to the button in this branch started a second read on close. A quick return could reuse that answer instead of checking again. | Keep keyboard focus and check the thread on the next visit. | Medium | Caught in regression checks. The same steps passed on unchanged main. Focus handed back on close no longer triggers a preview. |
+| Calendar and client Notes | Hold an older folder read, request the same folder again, then release the older result last. | The old picture and image count replaced the new ones. | Keep the latest lookup for this client and folder. | Medium | Fixed. Simulated two overlapping reads in both orders. |
 
 ## Browser notes
 
@@ -131,6 +132,19 @@ Using the primary team button, each simulated save reply was delayed by 600 ms. 
 The intermediate version with the pending row alone showed the request in 57 and 168 ms (234 and 758 ms with the processor slowed). Measuring the headers together helped most on the longer thread. Each send still started two requests. The shorter thread did use 85 ms more processor time during a send at 4×, even as it showed the text sooner.
 
 This is a separate fictional video fixture at 1920 × 1080. Five runs per row, rate and version. Final confirmation itself still took about two seconds at normal speed. The sending mark tells you when the request has actually arrived.
+
+### Carousel and caption
+
+The same 164-card Sheet at 1920 × 1080, with three fictional folders. Five runs at each speed on the branch immediately before and after the carousel changes. The first two rows time from releasing a held reply to the next frame with the new cover count. Show more uses the browser's click timing. The pairs in each cell are before and after. Frozen and work are milliseconds. Requests include other background reads during the measurement window.
+
+| Action | CPU | Picture | Frozen | Work | Requests |
+| --- | --- | ---: | ---: | ---: | ---: |
+| One cover while a caption has focus | 1× | 152 → 31 | 80 → 0 | 199 → 80 | 0 → 0 |
+| Same | 4× | 438 → 111 | 405 → 97 | 642 → 298 | 2 → 1 |
+| Two covers behind another post's Notes | 1× | 164 → 28 | 94 → 0 | 219 → 46 | 1 → 0 |
+| Same | 4× | 511 → 100 | 587 → 79 | 836 → 197 | 1 → 0 |
+| Show more | 1× | 40 → 32 | 0 → 0 | 62 → 57 | 1 → 0 |
+| Same | 4× | 192 → 112 | 156 → 86 | 325 → 261 | 1 → 0 |
 
 ## Where to repeat the checks
 

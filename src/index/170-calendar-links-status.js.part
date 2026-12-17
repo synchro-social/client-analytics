@@ -33,8 +33,8 @@ import {
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
   _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
-  _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbFrameHtml,
-  _calThumbIconHtml, _calThumbImgTag, _calTitleRowHtml, onCalMonthFilterChange
+  _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
+  _calThumbIconHtml, _calTitleRowHtml, onCalMonthFilterChange
 } from './160-calendar-organize-ui.js';
 import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calWireDragOnCard,
@@ -1411,13 +1411,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const thumbDiv = card.querySelector('.cal-card-thumb');
         if (!thumbDiv) return;
         if (info.url) {
-            const existing = thumbDiv.querySelector('img');
+            const existing = thumbDiv.querySelector('img:not(.trl-tab-img)');
             if (existing && existing.getAttribute('src') === info.url) return;
-            _calSetThumbMedia(thumbDiv, _calThumbImgTag(info, '_calOnThumbImgError'));
+            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
         } else if (info.frame) {
             const existing = thumbDiv.querySelector('.cal-thumb-frame');
             if (existing && existing.getAttribute('href') === info.frame) return;
-            _calSetThumbMedia(thumbDiv, _calThumbFrameHtml(info.frame, info.frameKind));
+            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
         } else if (thumbDiv.querySelector('img') || thumbDiv.querySelector('.cal-thumb-frame')) {
             _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
         }
@@ -3326,14 +3326,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const info = _calDeriveThumbInfo(post);
         const thumbDiv = card.querySelector('.cal-card-thumb');
         if (!thumbDiv) return;
-        const existing = thumbDiv.querySelector('img');
+        const existing = thumbDiv.querySelector('img:not(.trl-tab-img)');
         if (info.url) {
             if (existing && _calThumbSrcBase(existing.getAttribute('src')) === _calThumbSrcBase(info.url)) return;
-            _calSetThumbMedia(thumbDiv, _calThumbImgTag(info, '_calOnThumbImgError'));
+            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
         } else if (info.frame) {
             const existingFrame = thumbDiv.querySelector('.cal-thumb-frame');
             if (existingFrame && existingFrame.getAttribute('href') === info.frame) return;
-            _calSetThumbMedia(thumbDiv, _calThumbFrameHtml(info.frame, info.frameKind));
+            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
         } else if (existing || thumbDiv.querySelector('.cal-thumb-frame')) {
             _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
         }
@@ -3371,7 +3371,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!info.url) {
             if (info.frame) {
                 const existingFrame = thumbDiv.querySelector('.cal-thumb-frame');
-                if (!existingFrame || existingFrame.getAttribute('href') !== info.frame) _calSetThumbMedia(thumbDiv, _calThumbFrameHtml(info.frame, info.frameKind));
+                if (!existingFrame || existingFrame.getAttribute('href') !== info.frame) _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
             } else if (thumbDiv.querySelector('img') || thumbDiv.querySelector('.cal-thumb-frame')) {
                 _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
             }
@@ -3379,8 +3379,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         // info.url already carries the freshly-bumped _r (plus _cb) from
         // _calCacheBustThumb, so it's a guaranteed cache miss.
-        const existing = thumbDiv.querySelector('img');
-        if (existing) {
+        const existing = thumbDiv.querySelector('img:not(.trl-tab-img)');
+        if (existing && !info.carousel && !existing.closest('.sv-car-wrap')) {
             // Keep the drive flag in sync with the new link so the load-error
             // fallback (_calOnThumbImgError) stays correct if the link type
             // changed (e.g. a Drive link swapped for a direct image URL).
@@ -3388,7 +3388,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else existing.removeAttribute('data-drive');
             existing.setAttribute('src', info.url);
         } else {
-            _calSetThumbMedia(thumbDiv, _calThumbImgTag(info, '_calOnThumbImgError'));
+            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
         }
     }
 
