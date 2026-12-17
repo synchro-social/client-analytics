@@ -70,14 +70,17 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         } catch {}
     }
     /* Per-client strip scroll, persisted across browser refreshes. */
+    // Sidney, 17 Dec 2026: on a client link the spot is remembered for the visit only (a refresh keeps it);
+    // a fresh open of the link always starts at what is upcoming. Staff keep the long-lived memory.
+    function _calScrollStore() { return _isClientLink ? sessionStorage : localStorage; }
     function _calSaveScroll(slug, x) {
         if (!slug) return;
-        try { localStorage.setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+        try { _calScrollStore().setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
     }
     function _calGetSavedScroll(slug) {
         if (!slug) return null;
         try {
-            const v = localStorage.getItem('syncview_cal_scroll_' + slug);
+            const v = _calScrollStore().getItem('syncview_cal_scroll_' + slug);
             if (v == null) return null;
             const n = Number(v);
             return isFinite(n) ? n : null;
@@ -759,7 +762,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // Sidney, 7 Dec 2026: a refresh keeps the view (and the month, saved per client) the client was on; only the
         // Notify client link (tab=review, above) forces Review.
         _calClientFreshOpened = true;
-        if (_isClientLink) return (saved && saved !== 'smmreview') ? saved : 'review';
+        // Sidney, 17 Dec 2026: a fresh open of the client link starts on Review; only a refresh keeps the last tab.
+        if (_isClientLink) {
+            let reload = false;
+            try { const nav = performance.getEntriesByType('navigation')[0]; reload = !!nav && nav.type === 'reload'; } catch {}
+            return (reload && saved && saved !== 'smmreview') ? saved : 'review';
+        }
         if (saved && saved !== 'review') return saved;
         return 'organizer';
     }
