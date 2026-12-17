@@ -2388,7 +2388,7 @@ function reviewDecideDeps(member: string) {
       return data;
     },
     card: async (id: string) => {
-      const { data, error } = await db().from("calendar_posts").select("id,client,status,name,video_status,graphic_status,caption_status,title_status,asset_url,thumbnail_url,caption,caption_alt,video_tweaks,graphic_tweaks,caption_tweaks,title_tweaks,client_video_approved_at,client_graphic_approved_at,client_caption_approved_at,client_title_approved_at,kasper_approved_at,kasper_approved_after_tweaks,updated_at,video_deliverable_id,graphic_deliverable_id").eq("id", id).maybeSingle();
+      const { data, error } = await db().from("calendar_posts").select("*").eq("id", id).maybeSingle();
       if (error) throw new Error(`Could not read the card: ${error.message}`);
       return data;
     },
