@@ -1102,7 +1102,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (capBox && capBox.offsetHeight) card.dataset.trlCapH = String(capBox.offsetHeight);
             // Reading geometry or moving focus halfway through the swap shrinks the
             // phone's scroll range. A second tap can then hit the link below the tabs.
-            card.querySelectorAll('.trl-tabs:not(.trl-tabs-strip), .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note').forEach(e => e.remove());
+            card.querySelectorAll('.trl-tabs:not(.trl-tabs-strip), .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note, .trl-cta-row').forEach(e => e.remove());
             if (phone) card.querySelector('.trl-tabs-strip')?.remove();
             card.classList.toggle('trl-other', !!(sel && !sel.on_card));
             const thumb = card.querySelector('.cal-card-thumb');
@@ -1185,10 +1185,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const ctaEl = card.querySelector('.cal-fld-cta:not(.trl-cta-in)');
             if (ctaEl) {
                 const ownC = String(sel.cta || ''), useC = String((sel.effective && sel.effective.cta) || post.cta || '').trim();
-                ctaEl.insertAdjacentHTML('afterend', '<input class="cal-fld-cta trl-cta-in' + (lostCta != null ? ' trl-unsaved' : '') + '" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(lostCta != null ? lostCta : ownC) + '"'
+                const inlineRetry = lostCta != null && !phone;
+                ctaEl.insertAdjacentHTML('afterend', (inlineRetry ? '<div class="trl-cta-row">' : '')
+                    + '<input class="cal-fld-cta trl-cta-in' + (lostCta != null ? ' trl-unsaved' : '') + '" type="text" maxlength="500" data-pid="' + _calEscAttr(pid) + '" data-letter="' + l + '" value="' + _calEscAttr(lostCta != null ? lostCta : ownC) + '"'
                     + ' placeholder="' + _calEscAttr(!ownC && useC ? 'Using Version A\'s call to action: ' + useC.replace(/\s+/g, ' ').slice(0, 80) : 'Call to action') + '"'
                     + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">'
-                    + (lostCta != null ? '<div class="trl-cta-note" role="status">' + retry('cta') + '</div>' : ''));
+                    + (lostCta != null ? '<div class="trl-cta-note" role="status">' + retry('cta') + '</div>' : '')
+                    + (inlineRetry ? '</div>' : ''));
             }
             _trlTextBind(card.querySelector('.trl-cap-in'), capState);
             _trlTextBind(card.querySelector('.trl-cta-in'), ctaState);

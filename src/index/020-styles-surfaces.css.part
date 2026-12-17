@@ -2252,6 +2252,12 @@
         /* Under the words, at the left like the call to action's line. */
         .trl-cap-view > .trl-retry { justify-self: start; align-self: flex-start; text-align: left; }
         .trl-cta-note { padding: 2px 4px 0; }
+        /* Let the retry share the field's row so the statuses stay put. */
+        .trl-cta-row { display: flex; gap: 8px; min-width: 0; }
+        .trl-cta-row .trl-cta-in { flex: 1; min-width: 0; }
+        .trl-cta-row .trl-cta-note { display: flex; padding: 0; flex: none; }
+        .trl-cta-row .trl-retry { padding: 0 3px; white-space: nowrap; border-radius: 7px; }
+        .trl-cta-row .trl-retry:hover { background: var(--dn-bg); }
         /* Trialcheck2: five versions and the + fit the phone's tab row (the + or Version A was cut off, with no sign
            the row scrolls). Fewer tabs keep their spacing. */
         .trl-tabs.trl-tabs-row.trl-tabs-full { gap: 6px; justify-content: space-between; }
