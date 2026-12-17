@@ -74,8 +74,10 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         const sheet = o.id === 'calLightbox';
         _tzViewer = null;
         o.classList.remove('open');
-        if (sheet) document.body.classList.remove('cal-modal-open');
-        else document.documentElement.classList.remove('sv-tz-lock');
+        if (sheet) {
+            // Compare can still be open underneath the picture.
+            if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
+        } else document.documentElement.classList.remove('sv-tz-lock');
         const img = o.querySelector('.sv-tz-img');
         if (img) { img.onerror = null; img.removeAttribute('src'); }
         const link = o.querySelector('.sv-tz-open');

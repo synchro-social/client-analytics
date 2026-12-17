@@ -89,6 +89,46 @@ module.exports = async function trialVersionDrafts(ok) {
     await reopen();
     ok(await cta.inputValue() === 'Keep these words' && !await retry.isVisible(),
       'a new video with a reused letter never inherits the earlier draft');
+
+    // Open Compare in the same click that starts a slow save.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/functions/v1/trial-reels', async route => {
+      const r = route.request();
+      if (r.method() === 'POST' && r.postDataJSON()?.action === 'version_fields_set') await gate;
+      await route.fallback();
+    });
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => { throw new Error('offline copy fallback'); } },
+    }));
+    const panel = page.locator('#trlCmpOverlay.open');
+    const copy = panel.locator('[aria-label="Version B"] .trl-cmp-k .trl-cmp-copy');
+    const focused = loc => loc.evaluate(el => el === document.activeElement);
+    try {
+      await cap.fill('Save before comparing');
+      await page.locator(card + '.trl-cmp-open').last().click();
+      await panel.waitFor();
+      await sleep(120);
+      ok(await focused(panel.locator('.trl-cmp-x')), 'Compare opens at its close button during a save');
+      await copy.press('Enter');
+      await sleep(150);
+      ok(await focused(copy), 'the copy fallback returns to the version being read');
+    } finally {
+      release();
+    }
+    await page.waitForFunction(() => !Object.values(_trlPending).some(items => items.length));
+    await sleep(120);
+    ok(await focused(copy), 'a late save leaves focus on the same version and control');
+    const zoom = panel.locator('.trl-cmp-zoom').first();
+    await zoom.press('Enter');
+    await page.locator('#calLightbox.open').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#calLightbox.open').waitFor({ state: 'hidden' });
+    ok(await focused(zoom) && await page.locator('body.cal-modal-open').count(),
+      'leaving the picture returns to Compare with the calendar still locked');
+    await page.keyboard.press('Escape');
+    ok(!await panel.isVisible() && !await page.locator('body.cal-modal-open').count(),
+      'leaving Compare restores scrolling');
     ok(!env.errors.length, 'version drafts have no page errors');
   } finally {
     await S.close();

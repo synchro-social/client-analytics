@@ -3563,7 +3563,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const TRL_CMP_ZOOM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
     const TRL_CMP_EXT = '<svg class="cal-link-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3L7.5 8.5"/><path d="M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/></svg>';
     const _trlCmpOn = {};   // pid -> the strip shows the Compare icon (two or more live versions)
-    let _trlCmpPid = '';
+    let _trlCmpPid = '', _trlCmpHtml = '';
     function _trlCmpBtnHtml(pid) {
         if (!_trlCmpOn[pid]) return '';
         return '<button type="button" class="trl-cmp-open" aria-label="Compare versions side by side" data-tip="Compare versions side by side"'
@@ -3606,7 +3606,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + '</span>'
                 + '<span class="cal-fld-substatus-label">' + _calEsc(onTrial ? 'Trial' : word) + '</span></span></div>';
         }).join('');
-        return '<section class="trl-cmp-col" aria-label="Version ' + l + '">'
+        return '<section class="trl-cmp-col" data-version="' + _calEscAttr(v.id || v.letter) + '" aria-label="Version ' + l + '">'
             + '<div class="trl-cmp-h" data-tone="' + _calEscAttr(tone) + '"><i class="trl-tab-d"></i><b>Version ' + _calEsc(v.letter) + '</b>'
             + '<span class="trl-cmp-say">· ' + _calEsc(say) + '</span>' + (onCard ? '<span class="trl-cmp-tag">On the card</span>' : '') + '</div>'
             + '<div class="trl-cmp-card">'
@@ -3633,12 +3633,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !shape || !shape.enabled || !live.length) { svTrialCompareClose(); return; }
         const row = ovl.querySelector('.trl-cmp-row'), keep = row ? { x: row.scrollLeft, y: row.scrollTop } : null;
         const date = String(post.scheduled_date || '').slice(0, 10);
-        ovl.querySelector('.trl-cmp').innerHTML = '<div class="trl-cmp-head"><div class="trl-cmp-hd"><div class="trl-cmp-t" id="trlCmpTitle">Compare versions</div>'
+        const html = '<div class="trl-cmp-head"><div class="trl-cmp-hd"><div class="trl-cmp-t" id="trlCmpTitle">Compare versions</div>'
             + '<div class="trl-cmp-sub">' + _calEsc([post.name || 'Untitled post', live.length + (live.length === 1 ? ' version' : ' versions'), date ? _trlDateWords(date) : ''].filter(Boolean).join(' · ')) + '</div></div>'
             + '<button type="button" class="trl-cmp-x" aria-label="Close" onclick="svTrialCompareClose()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'
             + '<div class="trl-cmp-row">' + live.map(v => _trlCmpColHtml(post, shape, v)).join('') + '</div>';
+        // A card save or routine refresh can arrive just after opening
+        // Compare. Leave text selection, focus and copy feedback intact.
+        if (row && html === _trlCmpHtml) return;
+        const active = document.activeElement;
+        const hadFocus = ovl.contains(active);
+        const id = active?.closest('.trl-cmp-col')?.dataset.version;
+        const control = id && ['.trl-cmp-zoom', '.cal-link-pill-open', '.trl-cmp-copy-ic', '.trl-cmp-copy:not(.trl-cmp-copy-ic)']
+            .find(sel => active.matches(sel));
+        _trlCmpHtml = html;
+        ovl.querySelector('.trl-cmp').innerHTML = html;
         const r2 = ovl.querySelector('.trl-cmp-row');
         if (keep && r2) { r2.scrollLeft = keep.x; r2.scrollTop = keep.y; }
+        if (hadFocus) {
+            const col = control && [...r2.children].find(c => c.dataset.version === id);
+            const next = (col && col.querySelector(control)) || ovl.querySelector('.trl-cmp-x');
+            next.focus({ preventScroll: true });
+        }
     }
     function svTrialCompareOpen(pid, btn) {
         _calCloseStatusMenu();
@@ -3669,6 +3684,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (ovl) ovl.classList.remove('open');
         if (!document.querySelector('.cal-import-overlay.open')) document.body.classList.remove('cal-modal-open');
         _trlCmpPid = '';
+        _trlCmpHtml = '';
     }
     function svTrialCompareZoom(pid, letter) {
         const post = _trlPost(pid), shape = post && _trlShape(post);
@@ -3692,13 +3708,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             btn._t = setTimeout(() => { btn.innerHTML = old; btn.classList.remove('done'); }, 1500);
         };
         const fallback = () => {
+            if (!btn.isConnected || !btn.closest('#trlCmpOverlay.open')) return;
+            const focus = document.activeElement;
+            const ta = document.createElement('textarea');
             try {
-                const ta = document.createElement('textarea');
                 ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
                 document.body.appendChild(ta); ta.select();
-                const ok = document.execCommand('copy');
-                ta.remove(); flash(ok);
+                flash(document.execCommand('copy'));
             } catch (e) { flash(false); }
+            finally {
+                ta.remove();
+                if (focus?.isConnected) focus.focus({ preventScroll: true });
+            }
         };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(true), fallback);
         else fallback();
