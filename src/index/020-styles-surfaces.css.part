@@ -9118,6 +9118,15 @@ html .cal-card-thumb .cal-thumb-play:focus-visible { outline: 2px solid var(--fo
 .fv-state { display: none; }
 .fv-player[data-state="error"] .fv-state { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: var(--surface-subtle); color: var(--text-primary); }
 .fv-player[data-state="error"] .fv-controls, .fv-player[data-state="error"] .fv-poster { display: none; }
+/* The fallback has its own link. Keep the foot's space and trial picker
+   without a second link over the explanation or in the keyboard order. */
+.fv-player[data-state="error"] ~ .fv-stage-foot .fv-open-link { visibility: hidden; }
+.fv-player[data-state="error"] .fv-state { overflow: auto; overscroll-behavior: contain; justify-content: safe center; }
+.fv-state > * { flex: none; }
+@container (max-width: 260px) {
+ .fv-player[data-state="error"] .fv-state { padding: 10px; gap: 8px; }
+ .fv-state-actions .fv-btn { white-space: normal; padding: 7px 9px; }
+}
 .fv-state-title { max-width: 360px; font-size: 0.95rem; font-weight: 800; }
 .fv-state-text { max-width: 340px; font-size: 0.86rem; font-weight: 600; }
 .fv-player[data-state="error"] .fv-state-text { font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }

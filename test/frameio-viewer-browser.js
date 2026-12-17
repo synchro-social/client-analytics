@@ -926,6 +926,8 @@ async function troubleRun(browser, origin, label, device) {
     expect(e.title === 'Having trouble playing this? Open it in Frame.io', `${label}: a video that cannot be loaded says "${e.title}"`);
     expect(e.href === e.open && e.href === OPEN_URL && e.label === 'Open in Frame.io', `${label}: its button opens the same Frame.io link as "Open in Frame.io" (${e.href})`);
     expect(e.over, `${label}: the message sits over the player, in its place`);
+    expect(await page.locator('#calNotesStage .fv-open-link').isHidden() && await page.locator('#calNotesStage .fv-state a.fv-btn').isVisible(),
+      `${label}: only the fallback link is visible when the player cannot open`);
     await shot(page, `trouble-${label}-error-light`);
     await theme(page, 'dark'); await shot(page, `trouble-${label}-error-dark`); await theme(page, 'light');
     expect(pageErrors.length === 0, `${label}: no page errors (${pageErrors.join(' | ')})`);
