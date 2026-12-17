@@ -559,8 +559,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return `<span class="cal-card-color-tag has-color is-readonly" data-color="${color}" title="Color tag. Shows which batch this card is in."><span class="cal-card-color-tag-dot"></span></span>`;
         }
         const pid = _calEscAttr(post.id);
-        const menu = window.innerWidth >= 1024 ? ' aria-haspopup="menu" aria-expanded="false" aria-label="Tag this card with a color"' : '';
-        return `<button type="button" class="cal-card-color-tag${color ? ' has-color' : ''}"${color ? ` data-color="${color}"` : ''}${menu} title="Tag this card with a color" onclick="_calOpenColorPicker(event,'${pid}')"><span class="cal-card-color-tag-dot"></span></button>`;
+        return `<button type="button" class="cal-card-color-tag${color ? ' has-color' : ''}"${color ? ` data-color="${color}"` : ''} title="Tag this card with a color" onclick="_calOpenColorPicker(event,'${pid}')"><span class="cal-card-color-tag-dot"></span></button>`;
+    }
+    function _calLabelColorTags(root) {
+        // The saved card markup must compare equal across window resizes.
+        // Wire the desktop menu when the strip is mounted.
+        if (_isClientLink || window.innerWidth < 1024) return;
+        for (const tag of root.querySelectorAll('button.cal-card-color-tag:not([aria-haspopup])')) {
+            tag.setAttribute('aria-label', 'Tag this card with a color');
+            tag.setAttribute('aria-haspopup', 'menu');
+            tag.setAttribute('aria-expanded', 'false');
+        }
     }
     let _calColorPickerOpenFor = null;
     let _calColorWatch = null;
@@ -571,6 +580,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const thumb = document.querySelector(`.cal-card[data-pid="${pid}"] .cal-card-thumb`);
         if (!thumb) return;
         const opener = thumb.querySelector('.cal-card-color-tag');
+        if (opener && !opener.hasAttribute('aria-haspopup')) _calLabelColorTags(thumb);
         const picker = document.createElement('div');
         const desktop = _calPrepareSheetMenu(picker, opener);
         picker.className = 'cal-card-color-picker is-open';
@@ -579,7 +589,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             <button type="button" class="cal-card-color-pick is-clear" data-color="" title="No color" onclick="_calSetCardColor(event,'${pid}','')"></button>
             ${CAL_COLORS.map(c => `<button type="button" class="cal-card-color-pick" data-color="${c}" style="background:${CAL_COLOR_HEX[c]}" title="${c}" onclick="_calSetCardColor(event,'${pid}','${c}')"></button>`).join('')}`;
         if (desktop) {
-            if (!opener.hasAttribute('aria-haspopup')) opener.setAttribute('aria-haspopup', 'menu');
             picker.setAttribute('role', 'menu');
             picker.setAttribute('aria-label', 'Card color');
             picker.setAttribute('aria-orientation', 'horizontal');
@@ -1558,7 +1567,7 @@ export {
   _calAltCapDraftPlat, CAL_CONFLICT_WINDOW_MS, CAL_FILTERS_KEY, CAL_PINS_KEY, CAL_PLATFORM_BY_KEY, CAL_PREFS_KEY,
   CAL_SAVE_DEBOUNCE_MS, CAL_SETTINGS_DEFAULTS, _calAbandonLinkOnCalendarExit,
   _calBulkColorSwatchesHtml, _calBumpThumbRev, _calCanDragCards, _calCardStatusFilterOn, _calCapBlockHtml, _calCapSecMeta,
-  _calColorTagHtml, _calCommentsFor, _calCommentsForView, _calCompLinked, _calCurrentMonthIso,
+  _calColorTagHtml, _calLabelColorTags, _calCommentsFor, _calCommentsForView, _calCompLinked, _calCurrentMonthIso,
   _calEnabledPlatformsLocal, _calFailedNewCards, _calFocusRequest, _calFocusRequestLoadFailed,
   _calHideOwnToast, _calIsAutoSortOn, _calIsCollabOn, _calIsStaleLinearRegress, _calLinearUrlFor,
   _calLoadLocalSettings, _calLocalRecentSaves, _calMigratePostShape, _calMonthLabel,

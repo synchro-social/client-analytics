@@ -247,6 +247,16 @@ async function staff(browser, origin, theme) {
   expect(await trigger.getAttribute('aria-expanded') === 'true' && await kind() === 'thumb', theme + ' a redrawn card still owns its menu');
   await press('Escape');
   expect(await trigger.evaluate(el => document.activeElement === el), theme + ' Escape returns to the visible card');
+  const kept = await trigger.evaluate(btn => {
+    const thumb = btn.closest('.cal-card-thumb');
+    const pile = btn.closest('.cal-linear-pile');
+    _calSetThumbMedia(thumb, '<span data-cover-test></span>');
+    _calSetThumbMedia(thumb, '<span data-cover-test="new"></span>');
+    return thumb.querySelectorAll('[data-cover-test]').length === 1 &&
+      thumb.firstElementChild.dataset.coverTest === 'new' &&
+      thumb.contains(pile) && document.activeElement === btn;
+  });
+  expect(kept, theme + ' a late cover swap keeps the Files button focused and replaces just the media');
 
   await filesBtn('hv3').click();
   await page.locator('#calFilesMenu').waitFor({ timeout: 5000 });

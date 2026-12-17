@@ -3482,6 +3482,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calDesktopEditing() {
         return window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
     }
+    function _calContentSizing() {
+        return _calDesktopEditing() && window.CSS?.supports?.('field-sizing', 'content');
+    }
     function _calFocusBlankCard(card) {
         // Own the caret before a pending refresh sees a quiet Sheet.
         card.querySelector('.cal-fld-name')?.focus({ preventScroll: true });
@@ -4449,5 +4452,5 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
-  _calAttachStatusMenu, _calPrepareSheetMenu, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
+  _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
 };

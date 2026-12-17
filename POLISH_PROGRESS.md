@@ -21,6 +21,7 @@
 - On the desktop Sheet, a long caption on a returning card fits the new zoom as the card enters the window. The thumbnail height resets with the new width. A Sheet already at the top avoids two unnecessary layout passes.
 - Desktop status, Set all and alternate captions accept a choice on their first frame. The colour menu names each option, shows the current choice and skips a duplicate save. Tab leaves both Files and the colour menu. A folder update keeps focus on an unchanged link.
 - Files and colour menus close when scrolled away. On a 1440 px wide test board, an offscreen Files menu used to stretch the document to 3604 px. The same scroll now leaves it at 1440 px. A colour picker at the right edge brings all five choices into view.
+- Reopening a long desktop note shows the last line. A reply arriving while you edit the middle keeps the cursor, scroll and native Undo. A late cover error leaves focus on Files after Escape.
 
 ### Local measurements, 17 December 2026
 
@@ -167,9 +168,19 @@ An unchanged Files refresh through the next geometry read took 10.3 → 0.1 ms i
 
 The hosted N/A check expects the updater to apply the displayed status directly. A shared colour helper obscured that step. Kept the early return for an unchanged colour and made the assignment explicit again. The original check passed locally. The desktop popup checks passed 138 cases and the Files walk passed 93.
 
+### Notes and cover focus, 17 December 2026
+
+With 14 fictional cards at 1440 × 900, an 18-line draft opened with the last 215 px hidden in Chromium and 208 px hidden in WebKit. The caret was already at the end. One warm-up and five openings per browser now showed the last line on the first frame five times, up from zero, with no gap. Median time to open through the first layout was 5.0 → 5.2 ms in Chromium and 13 → 13 ms in WebKit. The built-in browser also kept the cursor in the middle across editing and Undo. Nothing was sent.
+
+On 164 fictional cards, Chromium did 38 layouts instead of 76 for 38 Notes insertions, one per frame. After two warm-ups, the median input handler for both a short and a long draft took 0.1 ms, down from 0.4 ms. At 4× slowdown it took 0.7 ms for the short draft and 0.6 ms for the long one, down from 1.5 and 2.2 ms. Including a geometry read at 4× gave 2.3 → 2.5 and 3.1 → 3.0 ms. The frame interval stayed near 16.7 ms.
+
+The hosted checks caught two issues after the menu changes. Desktop colour menu labels now attach when the Sheet mounts, keeping the comparison stable on resize. Files checks the focused control before handling keys. Both original guards remain in place.
+
+A separate stress run exposed focus loss when a delayed image error detached all the cover controls. A direct cover swap with the colour button focused kept focus zero of five times before and five of five times after in each browser. Median time through the next geometry read on 14 cards fell from 4.2 to 2.0 ms in Chromium and 5 to 2 ms in WebKit. The Files tests passed 95 checks and 84 repeated keyboard sequences across light and dark themes, including a slower processor run.
+
 ## In progress
 
-Check typing, focus and pending edits when switching between cards or boards. Reopening a long unsent note with the keyboard on its last line showed its first line until the next key. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
+Check caption typing, focus and pending edits when switching between cards or boards. The first measurements showed three layouts per key on a desktop Sheet. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
 
 ## Next
 

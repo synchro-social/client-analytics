@@ -298,6 +298,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Switches:** `caption_generate_ef_clients` (all clients). Caption history has no switch: permanent for every signed-in staff member since 2026-10-29, no switch.
 - **Call to action** field.
 - **Notes** button (bottom left). It shows open tweaks and unread replies. It opens the card's Notes:
+  - On desktop, a long draft reopens at the last line. If you are editing the middle when new replies arrive, your place and keyboard Undo stay available.
   - **About the…** picker: Video, Thumbnail, Caption, or Title when title review is in use.
   - With the lock set to **Team only**, the orange button or Enter sends a **Request change**. This moves the chosen part to Tweaks Needed. Your request appears right away. Its sending mark disappears when the save finishes.
   - If you reload before confirmation, reopen Notes in the same browser. Check the thread before resending any restored request. The draft remembers the part you chose and opens for the team only. **Discard** removes your copy.

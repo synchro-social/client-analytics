@@ -17,7 +17,7 @@ import {
 import { _calNameSyncScheduleRefresh, _calNameSyncSlotHtml } from './125-title-name-rule.js';
 import {
   CAL_PLATFORM_BY_KEY, _calBulkColorSwatchesHtml, _calCanDragCards, _calCardStatusFilterOn, _calCompLinked,
-  _calCurrentMonthIso, _calIsAutoSortOn, _calIsCollabOn, _calMonthLabel, _calNormMonthFilter,
+  _calCurrentMonthIso, _calIsAutoSortOn, _calIsCollabOn, _calLabelColorTags, _calMonthLabel, _calNormMonthFilter,
   _calNormCardStatusFilter, _calNormStatusFilter, _calOrganizerSort, _calPendingEdits, _calPostHasDate,
   _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
   calState
@@ -2126,6 +2126,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return { html: viewHtml, items, frame };
     }
     function _calSheetNoteShown(body, parts) {
+        _calLabelColorTags(body);
         _calSheetShown = parts ? { ...parts, keys: _calPatchItems(body).map(_calPatchKey) } : null;
     }
     // A round trip to another view otherwise parses thousands of controls
@@ -2494,6 +2495,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 });
                 plan.buttons.forEach(b => b.anchor.insertAdjacentHTML('afterend', b.html));
                 plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer', sized));
+                sized.forEach(_calLabelColorTags);
                 if (sized.length) _calAutosizeTextareas(sized);
                 _calSheetShown = plan.shown;
                 patched = { held: plan.held, html: plan.html };
@@ -3516,13 +3518,20 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
        whole innerHTML there tore a just-toggled platform icon or colour tag
        out of the DOM until the next full re-render, which is exactly the
        "I set platforms, they saved, then vanished until I refreshed" bug.
-       Detach the overlays, replace the media, re-attach them so their live
-       state (selected icons, an open colour picker) survives intact. */
+       On a desktop Sheet even a temporary detach drops keyboard focus
+       when a late cover failure arrives just after closing a menu. */
     function _calSetThumbMedia(thumbDiv, mediaHtml) {
         if (!thumbDiv) return;
-        const overlays = Array.from(thumbDiv.children).filter(el => el.matches(CAL_THUMB_OVERLAY_SEL));
-        thumbDiv.innerHTML = mediaHtml;
-        overlays.forEach(el => thumbDiv.appendChild(el));
+        if (thumbDiv.closest?.('#calStrip') && matchMedia('(min-width: 1024px)').matches) {
+            for (const node of Array.from(thumbDiv.childNodes)) {
+                if (!node.matches?.(CAL_THUMB_OVERLAY_SEL)) node.remove();
+            }
+            thumbDiv.insertAdjacentHTML('afterbegin', mediaHtml);
+        } else {
+            const overlays = Array.from(thumbDiv.children).filter(el => el.matches(CAL_THUMB_OVERLAY_SEL));
+            thumbDiv.innerHTML = mediaHtml;
+            overlays.forEach(el => thumbDiv.appendChild(el));
+        }
         const holder = thumbDiv.closest ? thumbDiv.closest('.cal-card[data-pid]') : null;
         const owner = holder && calState.posts.find(x => x.id === holder.dataset.pid);
         if (owner) svFrameSyncPlayIcon(thumbDiv, owner);
@@ -5030,7 +5039,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const { desktop, btn } = _calFilesOpen;
             if (desktop) {
                 if (ev.defaultPrevented || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-                if (ev.target !== document.body && !btn.contains(ev.target) && !menu.contains(ev.target)) {
+                const active = document.activeElement;
+                if (active && active !== document.body && !btn.contains(active) && !menu.contains(active)) {
                     _calCloseFilesMenu();
                     return;
                 }

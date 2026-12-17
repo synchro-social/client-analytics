@@ -38230,3 +38230,10 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Tab could leave Files and the colour picker open. Both menus now follow keyboard focus. A press in the colour name or above a status choice keeps keyboard control. Choosing the current colour skips the save.
 - A menu that followed a card offscreen stretched the whole page. The Files menu closes when its button leaves the window. The colour choices fit at the right edge and close on scrolling away. A late folder update keeps untouched links in place. Changing the selected destination sends focus back to Files.
 - The desktop navigation walk caught the edge cases in Chromium and WebKit. The Files walk reproduced eight failures per theme and passed after the fix.
+
+## 827. [2026-12-17 UTC, branch] Keyboard focus on Files and long Notes drafts
+
+- An image error just after Escape removed the focused folder button for an instant. On desktop, replace only the media inside the cover. Keep the controls attached throughout. The two new checks failed before the change and the Files walk passed 95 checks after it.
+- Assign desktop colour menu labels on mount. This keeps the saved markup stable during a resize. The Files key handler now checks the focused control. The dialog dismissal rule and the original Sheet navigation check are unchanged.
+- Opening a long unsent note showed the first line while the cursor was on the last one. Scroll to the end only on a fresh opening. A refresh while typing keeps the same field when the restored notice has already gone. The editor can now grow with the text on desktop browsers that support it. Other browsers retain the measured height.
+- Both desktop browsers passed the new tests for reopening, reading the thread, Undo and shortening the note. No note was sent in the typing measurements.

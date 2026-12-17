@@ -3609,6 +3609,9 @@
         .cal-cm-composer:focus-within { border-color: var(--text-primary); background: var(--white); }
         .cal-cm-composer textarea { flex: 1; min-width: 0; border: none; outline: none; resize: none; background: transparent; font-family: inherit; font-size: 0.88rem; line-height: 1.45; color: var(--text-primary); padding: 4px 0; max-height: 160px; overflow-y: auto; }
         .cal-cm-composer textarea::placeholder { color: var(--text-muted); }
+        @media (min-width: 1024px) {
+            .cal-cm-composer #calCommentComposer { field-sizing: content; }
+        }
         /* Hide the native scroll-bar (its up/down arrows) in the Notes composer — the
            textarea still autosizes + scrolls, just without the chrome. Shared by the
            SMM/calendar composer and the Samples composer (both use .cal-cm-composer). */
