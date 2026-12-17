@@ -824,15 +824,22 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         b.innerHTML = muted ? FV_MUTED_ICO : FV_SOUND_ICO;
         b.setAttribute('aria-label', muted ? 'Sound on' : 'Mute');
     }
+    function _fvFullscreenElement() {
+        // Inside the review page the document reports the outer shadow
+        // host. Its own root reports the player that actually went full screen.
+        const host = FV_STAGE.host;
+        const current = host?.getRootNode().fullscreenElement;
+        return current && host.contains(current) ? current : null;
+    }
     function svFrameExitFullscreen() {
-        if (!document.fullscreenElement || !FV_STAGE.host?.contains(document.fullscreenElement)) return false;
+        if (!_fvFullscreenElement()) return false;
         try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) {}
         return true;
     }
     document.addEventListener('fullscreenchange', () => {
         const button = _fvSp('.fv-full');
         if (!button) return;
-        button.setAttribute('aria-label', document.fullscreenElement === _fvSp('.fv-player') ? 'Exit full screen' : 'Full screen');
+        button.setAttribute('aria-label', _fvFullscreenElement() ? 'Exit full screen' : 'Full screen');
     });
     async function _fvFullscreen() {
         const player = _fvSp('.fv-player'), v = FV_STAGE.video;

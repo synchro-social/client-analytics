@@ -827,6 +827,8 @@ Switch values below are the live values read on 2026-10-28.
 
 #### Kasper: Review Session
 
+Double click the video to fill the screen. Double click again to return to the same review. The full screen button works both ways too.
+
 **What it's for:** where Kasper reviews every part (video, thumbnail, caption, title) that is waiting at "Kasper Approval".
 
 - **Review boards:** Alfred's review board is the Kasper review page with `?board=alfred` (cards at Alfred Review, switch `alfred_review_staff`). Rocio's board is the same page with `?board=rocio` (graphic parts at Rocio Approval, switch `rocio_approval_staff`; OPEN_REPAIRS 783).
