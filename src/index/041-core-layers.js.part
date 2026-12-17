@@ -278,6 +278,10 @@
         }
         return false;
     }
+    // A focus event during this handoff is part of closing the surface.
+    // Controls that preload on focus should wait for the next real visit.
+    let _svReturningFocus = false;
+    function svLayerReturningFocus() { return _svReturningFocus; }
     function _svLayerGiveFocus(layer, before) {
         if (!layer.focusOnClose) return;
         const o = _svLayerOpenerEl(layer) || (before && before.isConnected ? before : null);
@@ -285,7 +289,10 @@
         /* A row or chip that is not a button cannot take focus until it has a
            tabindex; -1 keeps it out of the Tab order. */
         if (o.tabIndex < 0 && !o.hasAttribute('tabindex')) o.setAttribute('tabindex', '-1');
+        const previous = _svReturningFocus;
+        _svReturningFocus = true;
         try { o.focus({ preventScroll: true }); } catch { try { o.focus(); } catch {} }
+        finally { _svReturningFocus = previous; }
     }
     function _svLayerCloseOne(layer, reason, at) {
         const active = document.activeElement;
@@ -404,4 +411,4 @@
     window.svLayerCloseTop = svLayerCloseTop;
     window.svLayerIsOpen = svLayerIsOpen;
     window.svLayerKeys = svLayerKeys;
-export { svFocusKeep, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };
+export { svFocusKeep, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };

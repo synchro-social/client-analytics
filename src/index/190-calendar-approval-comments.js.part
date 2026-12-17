@@ -1,4 +1,4 @@
-import { svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutSync, svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
@@ -2961,6 +2961,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     // A door is being pointed at: start the notes (and, for a card with a playable video, the video) now.
     function svCardNotesIntent(pid, delay) {
         clearTimeout(_calNotesIntentTimer);
+        if (svLayerReturningFocus()) return;
         const go = () => {
             _calNotesWarm(pid);
             const post = calState && Array.isArray(calState.posts) ? calState.posts.find(p => p.id === pid) : null;
@@ -3210,9 +3211,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calFeedSize?.disconnect();
         _calFeedSize = null;
         _calCloseSendMenu();
-        svLayerRelease('cal-notes', { focus: true });
         const ovlOpen = document.getElementById('calCommentsOverlay');
-        if (!ovlOpen || !ovlOpen.classList.contains('open')) return;
+        if (!ovlOpen || !ovlOpen.classList.contains('open')) { svLayerRelease('cal-notes'); return; }
         _calCaptureModalDrafts();
         const ovl = document.getElementById('calCommentsOverlay');
         if (ovl) ovl.classList.remove('open');
@@ -3227,6 +3227,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Caught up while it was open — re-stamp seen and refresh the button so
         // the unread dot clears immediately.
         if (pid) { _notesMarkSeen(pid); _calRefreshCommentsBtn(pid); }
+        svLayerRelease('cal-notes', { focus: true });
         if (_isClientLink && _calNotesDoor?.isConnected) _calNotesDoor.focus({ preventScroll: true });
         _calNotesDoor = null;
     }

@@ -68,6 +68,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar and client Notes | Expand or collapse a long caption with a draft in progress. | The picture and the draft field were both replaced, costing the editing history and sometimes another image request. | Leave the player, draft and focus alone. | Medium | Fixed. Only the caption changes. |
 | Calendar | Type in the fourth card while the first folder preview is still loading. | The reply replaced the typing field and took focus. Other folders also replaced the picture in open Notes. | Change just the affected pictures. | High | Reproduced. Investigating. |
 | Calendar and client Notes | Open a folder after a failed read or an unreadable first picture. | The read stayed on loading after an error. A broken picture left a blank area. | Say the preview is unavailable and offer a way to retry or open the folder. | High | Reproduced. Investigating. |
+| Calendar Notes | Close Notes with its own button. Open the same thread after the board refreshes. | Returning focus to the button in this branch started a second read on close. A quick return could reuse that answer instead of checking again. | Keep keyboard focus and check the thread on the next visit. | Medium | Caught in regression checks. The same steps passed on unchanged main. Focus handed back on close no longer triggers a preview. |
 
 ## Browser notes
 

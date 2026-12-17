@@ -1,4 +1,5 @@
 import { showToast } from './040-shared-briefs.js';
+import { svLayerReturningFocus } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -545,7 +546,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // Pointing at a door. Hover waits 120 ms so a mouse passing over does not fetch; focus, press and touch start at once.
     function svFrameIntent(el, delay) {
-        if (!el || !el.getAttribute) return;
+        if (!el || !el.getAttribute || svLayerReturningFocus()) return;
         const tile = el.hasAttribute('data-fv-tile');
         if (tile ? !el.hasAttribute('data-fv-on') : (el.hidden || _isClientLink)) return;
         if (!tile && !_fvEnabledFor(el.getAttribute('data-fv-client'))) return;
