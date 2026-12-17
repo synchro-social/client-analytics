@@ -2278,8 +2278,15 @@ import { _prodRender } from './260-production-refresh-boot.js';
         // no longer reach a reviewer/terminal row through All or a direct link
         // and regress, cancel, or duplicate it, nor mutate a peer's work.
         function _prodCreativeNextStatuses(issue) {
-            const list = PROD_CREATIVE_STATUS_TRANSITIONS[String(issue && issue.sourceStatus || '').trim().toLowerCase()];
-            return Array.isArray(list) ? list.slice() : [];
+            const current = String(issue && issue.sourceStatus || '').trim().toLowerCase();
+            const list = PROD_CREATIVE_STATUS_TRANSITIONS[current];
+            if (!Array.isArray(list)) return [];
+            /* Rocio Approval review gate on someone else's card: only the review
+               outcomes, exactly as the gateway's ROCIO_REVIEW_OUTCOMES. */
+            if (current === 'rocio_approval' && !_prodCreativeOwnsTarget(issue)) {
+                return list.filter(s => s === 'tweak' || s === 'smm_approval');
+            }
+            return list.slice();
         }
         function _prodCreativeOwnsTarget(issue) {
             const identity = _syncviewStaffIdentityForHeaders();
@@ -2333,7 +2340,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                card out of it even when the card is assigned to someone else
                (usually the graphics bot). Mirrors staffOperationAllowed. */
             const reviewingGate = operation === 'status'
-                && String(issue.status || '').trim().toLowerCase() === 'rocio_approval';
+                && String(issue.sourceStatus || '').trim().toLowerCase() === 'rocio_approval';
             if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation) && !reviewingGate
                 && !_prodCreativeOwnsTarget(issue)) return false;
             if (operation === 'comment') return true;
@@ -2349,7 +2356,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 return 'Your staff role cannot perform this action.';
             }
             if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation)
-                && !(operation === 'status' && String(issue.status || '').trim().toLowerCase() === 'rocio_approval')
+                && !(operation === 'status' && String(issue.sourceStatus || '').trim().toLowerCase() === 'rocio_approval')
                 && !_prodCreativeOwnsTarget(issue)) {
                 return 'This issue is not assigned to you.';
             }

@@ -212,6 +212,9 @@ export const CREATIVE_STATUS_TRANSITIONS = Object.freeze(
 // exactly the sub-issues they can already edit -- their team AND assigned to
 // them, the same scope as `status`.
 const CREATIVE_ASSIGNEE_BOUND_OPERATIONS = new Set(["status", "title"]);
+// The only moves a reviewer makes out of Rocio Approval: request changes, or
+// approve on to For SMM Approval (the next review stage).
+export const ROCIO_REVIEW_OUTCOMES = Object.freeze(["tweak", "smm_approval"]);
 const TEAM_KEYS = Object.freeze({
   video: "video",
   vid: "video",
@@ -375,9 +378,10 @@ export function staffOperationAllowed(
      there assigned to whoever made it (usually the graphics bot) while a
      same-team designer reviews it on her board. Live 2026-12-17: her "Request
      changes" was refused 403 because the row was not assigned to her. So the
-     assignee binding is waived for a STATUS move out of rocio_approval; the team
-     match above still applies. */
-  const reviewingGate = op === "status" && lower(scope.currentStatus) === "rocio_approval";
+     assignee binding is waived for a STATUS move out of rocio_approval to a
+     review outcome (ROCIO_REVIEW_OUTCOMES); the team match above still applies. */
+  const reviewingGate = op === "status" && lower(scope.currentStatus) === "rocio_approval"
+    && ROCIO_REVIEW_OUTCOMES.includes(lower(nextStatus));
   if (CREATIVE_ASSIGNEE_BOUND_OPERATIONS.has(op) && !reviewingGate
       && !creativeOwnsTarget(scope.actorMemberId, scope.targetAssigneeId)) return false;
   if (op === "comment") return true;

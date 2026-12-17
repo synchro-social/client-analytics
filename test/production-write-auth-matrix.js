@@ -86,8 +86,13 @@ function matrixEqual(actual, expected, message) {
         { currentStatus: current, targetAssigneeId: 'member-peer', actorMemberId: 'member-self' }));
     // Except Rocio Approval, a review gate (2026-12-17): the same-team designer
     // reviews a card assigned to whoever made it.
-    if (current === 'rocio_approval') ok(anyAllowed, 'a same-team creative may move a card out of rocio_approval (review gate)');
-    else ok(!anyAllowed, `creative still cannot move a peer's row out of ${current}`);
+    if (current === 'rocio_approval') {
+      const peerNext = policy.DELIVERABLE_STATUSES.filter(next =>
+        policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', next,
+          { currentStatus: current, targetAssigneeId: 'member-peer', actorMemberId: 'member-self' }));
+      ok(JSON.stringify(peerNext.sort()) === JSON.stringify(['smm_approval', 'tweak']),
+        'on a peer row at rocio_approval a same-team creative may only request changes or approve on');
+    } else ok(!anyAllowed, `creative still cannot move a peer's row out of ${current}`);
     const ownAllowed = policy.DELIVERABLE_STATUSES.every(next =>
       policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', next,
         { currentStatus: current, targetAssigneeId: 'member-self', actorMemberId: 'member-self' }));
