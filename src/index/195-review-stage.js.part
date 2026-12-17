@@ -1,5 +1,5 @@
 import { showConfirm, showNotify, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
-import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
 import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
@@ -2003,7 +2003,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return {
             id: post.id, post, item: item || null, title: post.name || 'Untitled', date: _rsDate(post.scheduled_date),
             land: yt, thumb, car, tframe: !thumb && tinfo && tinfo.frame ? tinfo.frame : '', parts,
-            caption: String(post.caption || ''), ytitle: String(post.name || ''),
+            caption: String(post.caption || ''), ytitle: _calYtTitleOf(post),
             client: item ? (item.client || post.client || '') : (post.client || ''),
             sample: !!(item && item._sxr), sec: item ? item._rsSec : '',
             flag: '', note: '', thread,
@@ -4797,7 +4797,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             });
             return;
         }
-        window._calOnFieldBlur({ dataset: { pid: m.id, fld: k === 'title' ? 'name' : 'caption' }, value: t });
+        window._calOnFieldBlur({ dataset: { pid: m.id, fld: k === 'title' ? (_calHasYtField(m.post) ? 'youtube_title' : 'name') : 'caption' }, value: t });
         _rsEditDraftDrop(key);
         _rsFlash(RS_PART[k] + ' saved', k);
         _rsRender({ force: true });

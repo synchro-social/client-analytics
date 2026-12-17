@@ -667,6 +667,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
                     id: String(p.id), date: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '', order: p.order_index,
                     name: String(p.name || '').replace(/\s+/g, ' ').trim() || 'Untitled card',
                     caption: String(p.caption || '').trim(),
+                    ytTitle: String(p.youtube_title || '').replace(/\s+/g, ' ').trim(),
                     captionAlt: String(p.caption_alt || '').trim(),
                     captionAltPlatform: String(p.caption_alt_platform || '').trim().toLowerCase(),
                     link: String(p.asset_url || '').trim(),
@@ -999,6 +1000,8 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         c.cardId = cardId;
         // The card's caption fills the caption box, but only while that box is empty: typed text is never overwritten.
         if (!igState.title.trim() && card.caption) { igState.title = card.caption.slice(0, IG_MAX_CAPTION); igState.titleFromCard = igState.title; }
+        // The card's own YouTube title (17 Dec 2026) fills the YouTube title box, unless the person already typed one.
+        if (card.ytTitle && !igState.yt.edited) { igState.yt.title = card.ytTitle.replace(/[<>]/g, '').slice(0, IG_YT_TITLE_MAX); igState.yt.edited = true; }
         if (!card.thumb) { c.note = 'This card has no thumbnail yet' + (card.caption ? ', so only its caption was used.' : '.'); _igRenderForm(); return; }
         c.note = 'Copying the Calendar thumbnail…'; _igRenderForm();
         /* The copy belongs to this client and this card. A client change (or

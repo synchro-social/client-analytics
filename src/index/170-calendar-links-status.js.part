@@ -692,7 +692,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (comp === 'video') return 'Add the video Frame link before sending it for approval.';
         if (comp === 'graphic') return 'Add the thumbnail Frame link before sending it for approval.';
         if (comp === 'caption') return 'Write the caption first.';
-        if (comp === 'title') return 'Write the title first.';
+        if (comp === 'title') return 'Write the YouTube title first.';
         return '';
     }
     function _calIsAlfredBlock(reason) { return String(reason || '').indexOf(CAL_ALFRED_FIRST) === 0; }
@@ -2821,10 +2821,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        could go either way the page does not block. Not covered: two writes
        landing inside the same read-to-write gap (milliseconds), and a server
        that rewrites a value into something other than a trimmed copy of it. */
-    const CAL_TEXT_FIELDS = ['caption', 'name', 'cta', 'caption_alt'];
+    const CAL_TEXT_FIELDS = ['caption', 'name', 'cta', 'caption_alt', 'youtube_title'];
     const CAL_CONFLICT_FIELDS = [...CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'];
     const CAL_CONFLICT_READ_TIMEOUT_MS = 2500;
-    const CAL_CONFLICT_LABEL = { caption: 'Caption', name: 'Title', cta: 'Call to action', caption_alt: 'Alternate caption', video_status: 'Video status', graphic_status: 'Thumbnail status', caption_status: 'Caption status', title_status: 'Title status' };
+    const CAL_CONFLICT_LABEL = { caption: 'Caption', name: 'Title', youtube_title: 'YouTube title', cta: 'Call to action', caption_alt: 'Alternate caption', video_status: 'Video status', graphic_status: 'Thumbnail status', caption_status: 'Caption status', title_status: 'Title status' };
     const _calEditBase = Object.create(null);      // pid -> { field: value the person was looking at }
     const _calConflicts = Object.create(null);     // pid -> { fields: { field: { mine, theirs, resolved? } } }
     const _calKeepMineNext = Object.create(null);  // pid -> { field: true }  (skip the check once)

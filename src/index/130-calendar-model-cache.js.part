@@ -7,15 +7,17 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
-  _calUpsertFetch, computeOverallStatus
+  _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown
 } from './120-calendar-flags-write-repair.js';
+import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { closeCalImport } from './134-calendar-prefs-mount.js';
 import { CAL_LOAD_TIMEOUT_MS, _calCacheWrite, _calV2Log } from './150-calendar-hydration-import.js';
-import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
+import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
-  _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
+  _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
+  _calOnFieldBlur, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
@@ -342,26 +344,44 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (alt.trim() && String(p.caption_alt_platform || '').trim()) _calAltCapDraftPlat.delete(pid);
         const hasAlt = !!alt.trim() || _calAltCapDraftPlat.has(pid);
         const canEdit = !_isClientLink && !isBlank;
+        // The YouTube title (17 Dec 2026): its own field, typed in a third tab of the caption box, with its review status
+        // as a square on the tab. Only once the column exists (a row read before has no youtube_title key and keeps the
+        // old shape: the name is the title, its square beside the name).
+        const ytShown = _calHasYtField(p) && _calTitlePillShown(p);
         let active = _calCapTabState.get(pid) || 'main';
         if (active === 'alt' && !hasAlt) active = 'main';
+        if (active === 'yt' && !ytShown) active = 'main';
         const platKey = _calAltCapPlatKey(pid, p);
         const platLabel = (CAL_PLATFORM_BY_KEY[platKey] || {}).label || 'Alt';
         const chevIco = `<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5L5 6.5l3-3"/></svg>`;
         const xIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>`;
         const capToggle = `<button type="button" class="cal-cap-toggle" tabindex="-1" hidden onclick="_calToggleCaption(this)" title="Expand / collapse"><span class="cal-cap-toggle-txt">Show more</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg></button>`;
         let tabsHtml = '';
-        if (hasAlt) {
+        if (hasAlt || ytShown) {
             const label = _calEscAttr(platLabel);
             const selected = which => 'data-captab="' + which + '" aria-pressed="' + (active === which) + '"';
+            let ytTab = '';
+            if (ytShown) {
+                const ytIco = `<svg class="cal-yt-tab-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="3" fill="#ff0033"/><path d="M6.5 5.8l4 2.2-4 2.2z" fill="#fff"/></svg>`;
+                let sq = '';
+                if (!_isClientLink) {
+                    const ts = _calNormStatus(p.title_status || 'In Progress');
+                    const lab = _calEscAttr(_calStatusLabel(ts));
+                    sq = `<button type="button" class="cal-title-status-sq cal-yt-tab-sq cal-fld-status-${_calStatusSlug(ts)}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" title="YouTube title: ${lab}" aria-label="YouTube title status: ${lab}"></button>`;
+                    if (_calShowKasperUrgent(p, 'title')) sq += _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, 'cal-title-urgent-btn', true, 'kasper');
+                }
+                ytTab = `<button type="button" class="cal-cap-tab cal-yt-tab${active === 'yt' ? ' is-active' : ''}" ${selected('yt')} onclick="_calCapTabSwitch('${pid}','yt')">${ytIco}YouTube title</button>${sq}`;
+            }
             tabsHtml = `<div class="cal-cap-tabs" role="group" aria-label="Captions">
                 <button type="button" class="cal-cap-tab${active === 'main' ? ' is-active' : ''}" ${selected('main')} onclick="_calCapTabSwitch('${pid}','main')">Caption</button>
-                <button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" ${selected('alt')} onclick="_calCapAltTabClick(event,'${pid}',this)" title="${label} caption${canEdit ? '. Select again to change platform.' : ''}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span>` : ''}</button>
-                ${canEdit ? `<button type="button" class="cal-cap-tab-x" aria-label="Remove the ${label} caption" title="Remove the ${label} caption" onclick="_calAltCapRemove(event,'${pid}')">${xIco}</button>` : ''}
+                ${hasAlt ? `<button type="button" class="cal-cap-tab${active === 'alt' ? ' is-active' : ''}" ${selected('alt')} onclick="_calCapAltTabClick(event,'${pid}',this)" title="${label} caption${canEdit ? '. Select again to change platform.' : ''}">${_calEsc(platLabel)}${canEdit ? `<span class="cal-cap-tab-chev">${chevIco}</span>` : ''}</button>
+                ${canEdit ? `<button type="button" class="cal-cap-tab-x" aria-label="Remove the ${label} caption" title="Remove the ${label} caption" onclick="_calAltCapRemove(event,'${pid}')">${xIco}</button>` : ''}` : ''}
+                ${ytTab}
             </div>`;
         }
         const genBtn = canEdit ? _calCapGenBtnHtml(p, '', mountedCard) : '';
         return `${tabsHtml}
-            <div class="cal-cap-wrap${active === 'alt' ? ' captab-off' : ''}" data-capwrap="main" onclick="_calCaptionWrapClick(event,this)">
+            <div class="cal-cap-wrap${active !== 'main' ? ' captab-off' : ''}" data-capwrap="main" onclick="_calCaptionWrapClick(event,this)">
                 <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption" placeholder="Caption" oninput="_calOnCaptionInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!editableText ? ' readonly' : ''}>${_calEsc(p.caption)}</textarea>
                 <div class="cal-cap-fade" aria-hidden="true"></div>
                 ${capToggle}
@@ -372,6 +392,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 <textarea class="cal-fld-cap" rows="5" data-pid="${pid}" data-fld="caption_alt" data-alt-platform="${_calEscAttr(platKey)}" placeholder="${_calEscAttr(platLabel)} caption" oninput="_calOnAltCapInput(this)" onfocus="_calOnCaptionFocus(this)" onblur="_calOnCaptionBlur(this)" onkeydown="_calOnCaptionKey(event,this)"${!(editableText && (_calClientMayEditText(p.id, 'caption_alt') || isBlank)) ? ' readonly' : ''}>${_calEsc(alt)}</textarea>
                 <div class="cal-cap-fade" aria-hidden="true"></div>
                 ${capToggle}
+            </div>` : ''}
+            ${ytShown ? `<div class="cal-cap-wrap cal-yt-wrap${active === 'yt' ? '' : ' captab-off'}" data-capwrap="yt" onclick="_calCaptionWrapClick(event,this)">
+                <textarea class="cal-fld-cap cal-fld-yt" rows="3" maxlength="100" data-pid="${pid}" data-fld="youtube_title" placeholder="YouTube title" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!(editableText && !_isClientLink) ? ' readonly' : ''}>${_calEsc(p.youtube_title || '')}</textarea>
             </div>` : ''}`;
     }
     /* Rebuilds the caption block in place (tab row + both textareas) after a
@@ -405,7 +428,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             b.classList.toggle('is-active', on);
             b.setAttribute('aria-pressed', String(on));
         });
+        // The YouTube title is one or two lines; its tab keeps the caption box's height so the card never jumps.
+        const shown = [...card.querySelectorAll('[data-capwrap]')].find(w => !w.classList.contains('captab-off'));
+        const keepH = shown ? shown.offsetHeight : 0;
         card.querySelectorAll('[data-capwrap]').forEach(w => w.classList.toggle('captab-off', w.dataset.capwrap !== which));
+        const yw = card.querySelector('[data-capwrap="yt"]');
+        if (yw && which === 'yt' && keepH) yw.style.minHeight = keepH + 'px';
         const ta = card.querySelector(`[data-capwrap="${which}"] textarea`);
         if (ta) _calRefreshCaption(ta, false);
     }

@@ -8,7 +8,7 @@ import {
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
   _calIsYouTubeCard, _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
   _writeUiComponentHasWorkItem, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
-  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus
+  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus, _calYtTitleOf, _calTitleCardEligible
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
@@ -190,7 +190,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // title-only review never reaches the queue once the other three are
             // already approved.
             const surf = (mode === 'smm') ? 'smm' : 'client';
-            const titlePending = _calIsYouTubeCard(p) && _calReviewComponentActive(p, 'title', surf);
+            const titlePending = _calTitleCardEligible(p) && _calReviewComponentActive(p, 'title', surf);
             if ((s === 'Approved' || s === 'Scheduled' || s === 'Posted') && !titlePending && !phoneSaving) return false;
             // SMM Review tab: only posts with a component awaiting SMM
             // approval (or sent back for tweaks), AND that actually have
@@ -236,7 +236,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         return (calState.posts || []).filter(p => {
             if (!p) return false;
             const s = _calNormStatus(p.status || '');
-            const titlePending = _calIsYouTubeCard(p) && _calReviewComponentActive(p, 'title', 'smm');
+            const titlePending = _calTitleCardEligible(p) && _calReviewComponentActive(p, 'title', 'smm');
             if ((s === 'Approved' || s === 'Scheduled' || s === 'Posted') && !titlePending) return false;
             if (_calHasMedia(p)) return false;
             return _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'smm'));
@@ -640,7 +640,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             return `<div class="cal-review-preview-thumb"><button type="button" class="cal-review-preview-thumb-btn" onclick="_calOpenThumbLightbox('${escPid}')" aria-label="Open thumbnail full screen">${_calThumbImgTag(imgInfo, '_calOnReviewThumbError')}</button></div>`;
         }
         if (comp === 'title') {
-            const t = String(p.name || '').trim();
+            const t = _calYtTitleOf(p).trim();
             if (!t) return `<div class="cal-review-preview-empty">No title yet.</div>`;
             return `<div class="cal-review-preview-caption cal-review-preview-title">${_calEsc(t)}</div>`;
         }
@@ -2755,7 +2755,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _kasperCompReviewable(post, comp) {
         if (comp === 'video') return String((post && post.asset_url) || '').trim() !== '';
         if (comp === 'graphic') return String((post && post.thumbnail_url) || '').trim() !== '';
-        if (comp === 'title') return String((post && post.name) || '').trim() !== '';
+        // The YouTube title: its own field once the row has the column, the card's name on a row read before it.
+        if (comp === 'title') return String((post && (Object.prototype.hasOwnProperty.call(post, 'youtube_title') ? post.youtube_title : post.name)) || '').trim() !== '';
         if (comp === 'caption') {
             return String((post && post.caption) || '').trim() !== ''
                 || String((post && post.caption_alt) || '').trim() !== '';
