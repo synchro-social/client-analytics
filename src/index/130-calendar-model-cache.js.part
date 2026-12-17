@@ -17,7 +17,7 @@ import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabe
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
   _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
-  _calOnFieldBlur, _calStatusSlug
+  _calStatusSlug
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
@@ -362,7 +362,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const selected = which => 'data-captab="' + which + '" aria-pressed="' + (active === which) + '"';
             let ytTab = '';
             if (ytShown) {
-                const ytIco = `<svg class="cal-yt-tab-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="3" fill="#ff0033"/><path d="M6.5 5.8l4 2.2-4 2.2z" fill="#fff"/></svg>`;
+                const ytIco = `<svg class="cal-yt-tab-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="3" fill="var(--yt)"/><path d="M6.5 5.8l4 2.2-4 2.2z" fill="white"/></svg>`;
                 let sq = '';
                 if (!_isClientLink) {
                     const ts = _calNormStatus(p.title_status || 'In Progress');
