@@ -71,16 +71,19 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
     }
-    /* The strip can disappear (or another client can open) during a scroll.
-       Keep the last measurements available to an immediate remount and only
-       debounce the storage writes. A reload must not lose the last swipe. */
+    /* Per-client strip scroll, persisted across browser refreshes.
+       Sidney, 17 Dec 2026: on a client link the spot is remembered for the visit only (a refresh keeps it);
+       a fresh open of the link always starts at what is upcoming. Staff keep the long-lived memory.
+       The strip can disappear during a scroll, so keep the last measurement for an immediate
+       remount and only debounce the storage writes. */
+    function _calScrollStore() { return _isClientLink ? sessionStorage : localStorage; }
     const _calPendingScroll = new Map();
     let _calScrollTimer = 0;
     function _calFlushScroll() {
         clearTimeout(_calScrollTimer);
         _calScrollTimer = 0;
         _calPendingScroll.forEach((x, slug) => {
-            try { localStorage.setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
+            try { _calScrollStore().setItem('syncview_cal_scroll_' + slug, String(x)); } catch {}
         });
         _calPendingScroll.clear();
     }
@@ -94,7 +97,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (!slug) return null;
         if (_calPendingScroll.has(slug)) return _calPendingScroll.get(slug);
         try {
-            const v = localStorage.getItem('syncview_cal_scroll_' + slug);
+            const v = _calScrollStore().getItem('syncview_cal_scroll_' + slug);
             if (v == null) return null;
             const n = Number(v);
             return isFinite(n) ? n : null;
@@ -836,7 +839,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // Sidney, 7 Dec 2026: a refresh keeps the view (and the month, saved per client) the client was on; only the
         // Notify client link (tab=review, above) forces Review.
         _calClientFreshOpened = true;
-        if (_isClientLink) return (saved && saved !== 'smmreview') ? saved : 'review';
+        // Sidney, 17 Dec 2026: a fresh open of the client link starts on Review; only a refresh keeps the last tab.
+        if (_isClientLink) {
+            let reload = false;
+            try { const nav = performance.getEntriesByType('navigation')[0]; reload = !!nav && nav.type === 'reload'; } catch {}
+            return (reload && saved && saved !== 'smmreview') ? saved : 'review';
+        }
         if (saved && saved !== 'review') return saved;
         return 'organizer';
     }

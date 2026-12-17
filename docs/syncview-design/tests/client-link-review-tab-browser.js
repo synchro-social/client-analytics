@@ -85,10 +85,20 @@ const activeTab = page => page.evaluate(() => { const b = document.querySelector
       //    whatever tab this browser used last (owner, 2026-10-18; session Rail). The Samples client already did.
       const b = await open(browser, origin, surface, withIndex(strip(made[surface])), sheetPrefs);
       await b.page.waitForSelector(surface === 'calendar' ? '.cal-view-btn.active' : card, { timeout: 20000 }).catch(() => {});
-      // Sidney, 7 Dec 2026: on the calendar a refresh or reopen keeps the tab last used; only the alert link forces Review.
-      const want = surface === 'calendar' ? 'organizer' : 'review';
+      // Sidney, 17 Dec 2026: a fresh open always starts on Review (the 7 Dec rule kept the last tab on a reopen too);
+      // only a refresh keeps the tab last used.
+      const want = 'review';
       const got = await activeTab(b.page);
       if (got !== want) failures.push(`${surface} (older link, browser last on the Sheet): opened on ${got}, expected ${want}`);
+      if (surface === 'calendar') {
+        await b.page.click('.cal-view-btn[data-cal-view="organizer"]').catch(() => {});
+        await b.page.waitForTimeout(600);
+        await b.page.reload();
+        await b.page.waitForSelector('.cal-view-btn.active', { timeout: 20000 }).catch(() => {});
+        const afterReload = await activeTab(b.page);
+        if (afterReload !== 'organizer') failures.push(`calendar: a refresh after picking the Sheet opened on ${afterReload}, expected organizer`);
+        console.log(`client-link-review-tab: calendar: a refresh keeps the Sheet: ${afterReload === 'organizer'}`);
+      }
       const plain = { slug: b.verifies[0] && b.verifies[0].slug, view: b.verifies[0] && b.verifies[0].view, strict: b.verifies[0] && b.verifies[0].strict };
       if (JSON.stringify(plain) !== JSON.stringify(verifyWith)) failures.push(`${surface}: the verify request differs with tab=review (${JSON.stringify(verifyWith)} vs ${JSON.stringify(plain)})`);
       console.log(`client-link-review-tab: ${surface}: the older link (no tab) still opens on ${got}`);

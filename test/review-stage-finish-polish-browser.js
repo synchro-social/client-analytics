@@ -102,7 +102,7 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
       await waitNew(t); await sleep(700);
       await inS(t.page, '#rsTabs [data-tab="month"]').click(); await sleep(900);
       expect(await t.page.evaluate(() => calState.view) === 'month', '4: Month is open and remembered');
-      await t.page.goto(t.page.url(), { waitUntil: 'domcontentloaded' });   // opened fresh again
+      await t.page.reload({ waitUntil: 'domcontentloaded' });   // a real refresh (Sidney, 17 Dec 2026: a fresh open starts on Review)
       await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
       await sleep(900);
       // Sidney, 7 Dec 2026: a refresh keeps the view the client was on (the Notify link, tab=review, still opens on Review).
@@ -110,7 +110,7 @@ const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' 
       // The month the client was looking at is kept too (Sidney, 7 Dec 2026).
       await t.page.evaluate(() => { calMonthShift(2); }); await sleep(500);
       const mc = await t.page.evaluate(() => calState.monthCursor);
-      await t.page.goto(t.page.url(), { waitUntil: 'domcontentloaded' });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
       await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
       await sleep(900);
       expect(await t.page.evaluate(() => calState.monthCursor) === mc && await t.page.evaluate(() => calState.view) === 'month', '4: a refresh stays on the same month (' + mc + ')');

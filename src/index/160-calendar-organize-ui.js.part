@@ -4073,7 +4073,16 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // The "current" card is the first one after the last posted one — the
         // next post still to be worked on.
         let lastPostedIdx = -1;
-        posts.forEach((p,i) => { if (String(p.status || '').toLowerCase() === 'posted') lastPostedIdx = i; });
+        // Sidney, 17 Dec 2026: a card counts as posted when its own status says so OR every part of it
+        // (video, thumbnail, caption) is Posted, so the Sheet can open on what is still upcoming.
+        const _isPostedCard = (p) => {
+            if (String(p.status || '').toLowerCase() === 'posted') return true;
+            try {
+                const st = _calComponentsFor(p).map(c => _calNormStatus(p[c + '_status'] || ''));
+                return st.includes('Posted') && st.every(s => s === 'Posted' || s === 'N/A');
+            } catch { return false; }
+        };
+        posts.forEach((p,i) => { if (_isPostedCard(p)) lastPostedIdx = i; });
         const currentIdx = lastPostedIdx + 1;
         const plus = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
         // The client can only add ("Suggest a post") when the SMM has flipped
