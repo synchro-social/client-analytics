@@ -3241,8 +3241,14 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 }
                 const current = strip.querySelector('.cal-card-current');
                 if (current) {
-                    const cRect = current.getBoundingClientRect(), sRect = strip.getBoundingClientRect();
-                    strip.scrollLeft += (cRect.left - sRect.left) - (strip.clientWidth - cRect.width) / 2;
+                    // Sidney, 17 Dec 2026: open with the latest posted card on the far left and the
+                    // upcoming ones filling the screen (was: the next card centred).
+                    const prev = current.previousElementSibling;
+                    const anchor = (prev && prev.classList.contains('cal-card')) ? prev : current;
+                    const aRect = anchor.getBoundingClientRect(), sRect = strip.getBoundingClientRect();
+                    // Line it up where the first card sits with no scroll (the strip's own left padding).
+                    const padL = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+                    strip.scrollLeft += (aRect.left - sRect.left) - padL;
                 } else {
                     strip.scrollLeft = strip.scrollWidth;
                 }
