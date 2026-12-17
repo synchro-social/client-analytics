@@ -649,8 +649,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // A, B, C "shows a landscape video for like a second" while the next one loads) or the same video again.
         // A trial card's first look, with no picture to go by, is a reel's 9:16.
         const seen = post && post.id ? _fvCardShapes.get(post.id) : null;
-        const known = seen || _fvPosterSize(posterSafe) || (post && post._fvPortrait ? [9, 16] : null);
-        if (known) { FV_STAGE.host = host; _fvOrient(known[0], known[1]); }
+        // With nothing to go by, start tall: almost every video here is a 9:16 reel, so a wide box that then jumps to
+        // tall was the common case (Sidney, 2026-12-17: "it loads black and landscape and then it becomes portrait").
+        // A wide video still takes its own shape the moment its poster or first frame says so.
+        const known = seen || _fvPosterSize(posterSafe) || [9, 16];
+        FV_STAGE.host = host; _fvOrient(known[0], known[1]);
         host.innerHTML = `<div class="fv-player" data-state="loading">
                 ${posterSafe ? `<img class="fv-poster" src="${_calEscAttr(posterSafe)}" alt="" onerror="this.remove()">` : ''}
                 <div class="fv-state" role="status" aria-live="polite"></div>
