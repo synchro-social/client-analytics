@@ -112,12 +112,13 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
         if (btn) { btn.click(); return true; }
         const a = (img.closest('.sv-car-frame') && img.closest('.sv-car-frame').querySelector('a.is-open')) || null;
         const folder = (a && a.getAttribute('href')) || (holder && holder.getAttribute('data-tz-open')) || (img.closest('[data-tz-open]') && img.closest('[data-tz-open]').getAttribute('data-tz-open')) || '';
-        return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: img.tabIndex === 0 ? img : holder || img });
+        return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: holder?.querySelector('.cal-thumb-zoom') || (img.tabIndex === 0 ? img : holder || img) });
     }
     document.addEventListener('click', e => {
         const t = e.target;
         if (!t || t.nodeType !== 1 || svThumbZoomIsOpen()) return;
-        const img = t.closest && t.closest(TZ_DOC_SEL);
+        const button = t.closest('.sv-car-frame .cal-thumb-zoom');
+        const img = button ? button.parentElement.querySelector('img') : t.closest(TZ_DOC_SEL);
         // A picture inside its own button or link keeps that control's job (the expanded preview's button opens the surface's own lightbox).
         if (!img || img.closest('a, button, [data-cl-thumb-lock]') || !(img.getAttribute('src') || '')) return;
         if (_tzDocOpen(img)) { e.stopPropagation(); e.preventDefault(); }
@@ -125,7 +126,7 @@ import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
     // Keyboard: Enter or Space on a focused strip thumbnail (the card lists mark it role=button, tabindex=0).
     document.addEventListener('keydown', e => {
         if ((e.key !== 'Enter' && e.key !== ' ') || svThumbZoomIsOpen() || e.isComposing || e.repeat) return;
-        if (e.target?.matches?.('.cal-card-thumb img[role="button"], .sv-car-frame img[role="button"]')) {
+        if (e.target?.matches?.('.cal-card-thumb .trl-tab-img[role="button"]')) {
             e.preventDefault();
             e.stopPropagation();
             e.target.click();

@@ -1306,7 +1306,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // clicking the padded stage around it does nothing.
         // On a trial card the picture on show can be another version's: full screen opens the picture that was clicked.
         const shown = e.target.tagName === 'IMG' && e.target.classList.contains('trl-tab-img') ? (e.target.currentSrc || e.target.getAttribute('src') || '') : '';
-        if (e.target.tagName === 'IMG' || e.target.closest('.cal-thumb-zoom')) _calOpenThumbLightbox(pid, shown, e.target);
+        const button = e.target.closest('.cal-thumb-zoom');
+        if (e.target.tagName !== 'IMG' && !button) return;
+        const opener = shown ? e.target : button || e.currentTarget?.querySelector('.cal-thumb-zoom') || e.target;
+        _calOpenThumbLightbox(pid, shown, opener);
     }
     function _calOpenThumbLightbox(pid, shownUrl, opener) {
         let info = null;

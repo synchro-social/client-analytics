@@ -152,11 +152,16 @@ async function openClientMonth(browser, origin, { width, height }) {
       const badge = (await page.locator('#calNotesStage .sv-car-pill').first().textContent()).trim();
       ok(/Carousel\s+·\s+3 images/.test(badge), label + ': badge reads "Carousel · 3 images" (got ' + badge + ')');
       ok((await page.locator('#calNotesStage a.is-open').getAttribute('href')) === SHARED_URL, label + ': "Open in Drive" opens the folder');
-      const first = page.locator('#calNotesStage .sv-car-frame img');
+      const first = page.locator('#calNotesStage .sv-car-frame button.cal-thumb-zoom');
+      ok(await first.evaluate(b => {
+        const frame = b.closest('.sv-car-frame');
+        return b.getBoundingClientRect().bottom < frame.querySelector('a.is-open').getBoundingClientRect().top &&
+          frame.querySelector('img').tabIndex < 0;
+      }), label + ': picture zoom and the folder have separate controls and no duplicate tab stop');
       await first.press('Space');
       ok(await page.locator('#svThumbZoom.open .sv-tz-x:focus').count() === 1, label + ': Space opens the first picture and focuses Close');
       await page.keyboard.press('Escape');
-      ok(await first.evaluate(img => img === document.activeElement) && await page.locator('#calCommentsOverlay.open').count() === 1, label + ': Escape returns to the picture with Notes still open');
+      ok(await first.evaluate(button => button === document.activeElement) && await page.locator('#calCommentsOverlay.open').count() === 1, label + ': Escape returns to the picture with Notes still open');
       ok(await page.locator('#calCommentsModal .sv-car-about').count() === 1, label + ': About this post is in the Notes column');
       ok((await page.locator('.sv-car-about-cap').textContent()).includes('calmer morning'), label + ': About this post shows the caption');
       ok(await page.locator('.sv-car-about textarea, .sv-car-about input').count() === 0, label + ': About this post is read only');
@@ -292,7 +297,12 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.waitForFunction(() => document.querySelector('.cal-card[data-pid="p_car_shared"] .sv-car-long')?.textContent.includes('7 images'));
       ok(await current.evaluate(el => el.isConnected && el === document.activeElement && el.value.includes(' New')), 'staff: a folder answer leaves the typing field, focus and text in place');
       ok(!/No (video|media) linked/.test(await warnOf('p_car_shared')), 'staff: the cover clears the missing media warning in place');
-      const sheetImage = page.locator('.cal-card[data-pid="p_car_shared"] .cal-card-thumb img').first();
+      const sheetImage = page.locator('.cal-card[data-pid="p_car_shared"] button.cal-thumb-zoom');
+      ok(await sheetImage.evaluate(b => {
+        const r = b.getBoundingClientRect();
+        const link = b.parentElement.querySelector('a.is-open').getBoundingClientRect();
+        return b.getAttribute('aria-label') && (r.right <= link.left || r.bottom <= link.top);
+      }), 'staff: the Sheet zoom button has a name and its own space away from Drive');
       await sheetImage.press('Enter');
       const viewer = page.locator('#calLightbox.open');
       ok(await viewer.locator('.sv-tz-x:focus').count() === 1 && (await viewer.locator('img').getAttribute('src')).includes('w2400'), 'staff: Enter opens a screen-size picture with focus inside');
@@ -327,6 +337,10 @@ async function openClientMonth(browser, origin, { width, height }) {
       broken = false;
       await retry.click();
       await page.waitForFunction(() => document.querySelector('#calNotesStage .sv-car-frame img')?.naturalWidth > 0);
+      await page.locator('#calNotesStage .cal-thumb-zoom').press('Enter');
+      ok(await page.locator('#svThumbZoom.open .sv-tz-x:focus').count() === 1, 'staff: the recovered picture can still be opened with the keyboard');
+      await page.keyboard.press('Escape');
+      ok(await page.locator('#calNotesStage .cal-thumb-zoom:focus').count() === 1, 'staff: closing returns focus to the recovered picture');
       ok(attempts === 2 && await page.locator('#calCommentComposer').inputValue() === 'Keep these words', 'staff: retrying the image keeps the draft and does not list the folder again');
       await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));

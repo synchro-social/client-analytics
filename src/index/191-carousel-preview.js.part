@@ -2,7 +2,7 @@ import { THUMBNAIL_FOLDER_RESOLVE_EF_URL } from './100-onboarding-staff-controls
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
-import { _calIsFolderLink, _calThumbFolderIconSvg } from './160-calendar-organize-ui.js';
+import { _calIsFolderLink, _calThumbFolderIconSvg, _calZoomHintHtml } from './160-calendar-organize-ui.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } from './170-calendar-links-status.js';
     /* CAROUSEL PREVIEW (session Carouselbuild, 2026-11-06, OPEN_REPAIRS 710; Sidney: "I need a real sample. I need to see
@@ -162,6 +162,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }
     function _svCarImageFailed(img) {
         const frame = img.closest('.sv-car-frame.has-stack');
+        const zoom = frame?.querySelector('.cal-thumb-zoom');
         const badge = frame?.querySelector('.sv-car-bdg');
         const url = badge?.querySelector('a.is-open')?.href;
         if (!url || !frame.isConnected) return;
@@ -178,12 +179,11 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
                 }
                 const focused = frame.contains(document.activeElement);
                 frame.className = 'sv-car-frame has-stack';
-                frame.replaceChildren(next, badge);
+                frame.replaceChildren(zoom, next, badge);
                 if (focused) badge.querySelector('a')?.focus({ preventScroll: true });
             };
             const timer = setTimeout(() => finish(false), SV_CAR_WAIT);
             next.alt = img.alt;
-            for (const name of ['aria-label', 'role', 'tabindex']) next.setAttribute(name, img.getAttribute(name));
             next.onload = () => finish(true);
             next.onerror = () => finish(false);
             next.src = img.src;
@@ -194,7 +194,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }, true);
     // The first image with its badge row: the card view's stage, and the client's expanded thumbnail.
     function svCarouselBigHtml(look, width) {
-        return `<div class="sv-car-frame has-stack"><img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel" role="button" tabindex="0" aria-label="View first image full screen">${svCarouselBadgeHtml(look)}</div>`;
+        return `<div class="sv-car-frame has-stack">${_calZoomHintHtml()}<img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel">${svCarouselBadgeHtml(look)}</div>`;
     }
 
     /* THE CARD VIEW'S STAGE for a post with no playable video (187's door opens the card view for it, and 190 asks here
