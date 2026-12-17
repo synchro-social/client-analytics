@@ -1080,6 +1080,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!measured && !ta.getClientRects().length) return;
         const wrap = ta.closest('.cal-cap-wrap');
         const expanded = !!(wrap && wrap.classList.contains('expanded'));
+        // While editing a desktop Sheet caption the browser can grow the
+        // field between the same two limits. Shrinking it to zero first
+        // costs two extra layouts per key and moves the inner scroll.
+        if (focused && !ta.readOnly && ta.matches('#calStrip .cal-fld-cap') && _calContentSizing()) {
+            const min = _calCapCollapsedH(ta);
+            const cap = _calCapOpenMaxH(ta);
+            ta.style.fieldSizing = 'content';
+            ta.style.height = 'auto';
+            ta.style.minHeight = min + 'px';
+            ta.style.maxHeight = cap ? Math.max(min, cap) + 'px' : '';
+            ta.style.overflowY = cap ? 'auto' : 'hidden';
+            _calCaptionControls(wrap, true, ta.offsetHeight > min + 1);
+            return;
+        }
+        if (ta.style.fieldSizing === 'content') {
+            ta.style.fieldSizing = '';
+            ta.style.minHeight = '';
+            ta.style.maxHeight = '';
+        }
         // Setting the height to auto below resets the inner scroll; a re-measure
         // (resize, fonts, a background repaint) must not move the person's place.
         // Only an open caption can scroll inside itself, so only an open one is asked for its place (asking forces
@@ -1108,24 +1127,27 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         ta.style.height = target + 'px';
         ta.style.overflowY = scrolls ? 'auto' : 'hidden';   // collapsed clips; expanded grows to fit, scrolling only past the screen cap
         if (scrolls && keepTop && ta.scrollTop !== keepTop) ta.scrollTop = keepTop;
-        if (wrap) {
-            const open = expanded || focused;
-            // Drives the bottom fade gradient + "tap to read more" cursor: the
-            // caption is clamped only when it overflows AND is currently
-            // collapsed (not expanded, not focused-open).
-            wrap.classList.toggle('is-clamped', overflowing && !open);
-            const btn = wrap.querySelector('.cal-cap-toggle');
-            if (btn) {
-                btn.hidden = !overflowing;
-                btn.classList.toggle('is-expanded', open);
-                if (overflowing) {
-                    const text = btn.querySelector('.cal-cap-toggle-txt');
-                    const label = open ? 'Show less' : 'Show more';
-                    if (text && text.textContent !== label) text.textContent = label;
-                    btn.setAttribute('aria-expanded', String(open));
-                }
-            }
+        _calCaptionControls(wrap, expanded || focused, overflowing);
+    }
+    function _calCaptionControls(wrap, open, overflowing) {
+        if (!wrap) return;
+        // The fade and click-to-read cursor belong to a collapsed caption.
+        wrap.classList.toggle('is-clamped', overflowing && !open);
+        const btn = wrap.querySelector('.cal-cap-toggle');
+        if (!btn) return;
+        if (btn.hidden === overflowing) btn.hidden = !overflowing;
+        btn.classList.toggle('is-expanded', open);
+        if (!overflowing) return;
+        const text = btn.querySelector('.cal-cap-toggle-txt');
+        const label = open ? 'Show less' : 'Show more';
+        if (text && text.textContent !== label) {
+            // Replacing the label node made the browser recalculate styles
+            // across the whole Sheet on every focus and blur.
+            const word = text.firstChild;
+            if (_calDesktopEditing() && word?.nodeType === Node.TEXT_NODE && !word.nextSibling) word.data = label;
+            else text.textContent = label;
         }
+        if (btn.getAttribute('aria-expanded') !== String(open)) btn.setAttribute('aria-expanded', String(open));
     }
     /* Whole collapsed caption is a click target to expand — but only for the
        read-only (client / locked) caption. Editable captions already expand on
@@ -1241,6 +1263,45 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        line-height the clamp is computed from). */
     let _calCapRO = null;
     const _calWatchedCaptions = new WeakSet();
+    function _calKeepCaptionLine(ta, oldHeight) {
+        const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd;
+        if (!at || ta.clientHeight >= oldHeight || ta.scrollHeight <= ta.clientHeight) return;
+        // Only a shrinking window can hide the insertion point here.
+        // Measure the wrapped prefix offscreen without touching the real
+        // textarea's selection or Undo history.
+        const prefix = document.getElementById('calCaptionMeasure');
+        if (!prefix) return;
+        const style = getComputedStyle(ta);
+        for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'padding']) {
+            prefix.style[key] = style[key];
+        }
+        prefix.style.width = ta.clientWidth + 'px';
+        prefix.value = ta.value.slice(0, at);
+        const line = prefix.scrollHeight - parseFloat(style.paddingBottom) - ta.scrollTop;
+        prefix.value = '';
+        // Leave it alone when the reader had already scrolled away.
+        if (line > ta.clientHeight && line <= oldHeight + 3) ta.scrollTop += line - ta.clientHeight + 3;
+    }
+    // The card width can stay constant while a desktop window gets
+    // shorter. Only the open staff captions depend on the window height.
+    let _calCapWindowFrame = 0;
+    window.addEventListener('resize', () => {
+        if (_isClientLink || _calCapWindowFrame || !_calDesktopEditing() || !document.getElementById('calStrip')) return;
+        _calCapWindowFrame = requestAnimationFrame(() => {
+            _calCapWindowFrame = 0;
+            if (!_calDesktopEditing()) return;
+            for (const ta of document.querySelectorAll('#calStrip .cal-cap-wrap.expanded textarea.cal-fld-cap, #calStrip textarea.cal-fld-cap:focus')) {
+                if (!ta.getClientRects().length) continue;
+                const focused = ta === document.activeElement;
+                const oldHeight = ta.clientHeight;
+                const lastLine = (ta.scrollTop > 0 || (focused && ta.selectionEnd === ta.value.length))
+                    && ta.scrollHeight - ta.scrollTop - oldHeight < parseFloat(getComputedStyle(ta).lineHeight);
+                _calRefreshCaption(ta, focused);
+                if (lastLine) ta.scrollTop = ta.scrollHeight;
+                else if (focused) _calKeepCaptionLine(ta, oldHeight);
+            }
+        });
+    });
     function _calCapResizeObs() {
         if (_calCapRO || typeof ResizeObserver === 'undefined') return _calCapRO;
         const pending = new Set();
@@ -1296,7 +1357,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        cursor as open (callers that always sized every box as closed leave it off). */
     function _calRefreshCaptionsTogether(list, noteWidth, focusAware, { revealed = false } = {}) {
         const all = Array.from(list || []);
-        const active = focusAware ? document.activeElement : null;
+        const editing = document.activeElement;
+        const active = focusAware || (editing?.style?.fieldSizing === 'content' && _calContentSizing()) ? editing : null;
         const own = t => { if (t === active) return true; const w = t.closest('.cal-cap-wrap'); return !!(w && w.classList.contains('expanded')); };
         const open = all.filter(own);
         // Reading rects through content-visibility forces a layout even for

@@ -289,6 +289,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Click the picture on the Sheet or the carousel cover in Notes to see it full screen. The expand button appears on hover or keyboard focus. Press Enter or Space to open it. **Open in Drive** takes you to the carousel folder. Escape closes the picture and returns to the same spot.
 - **Caption box:**
   - The arrow appears when the text runs past the last line. Click to expand it and again to collapse it. Typing in an editable caption also opens it.
+  - On the desktop Sheet, the caption grows as you type. A long caption scrolls inside its box. The box adjusts if you resize the window. Press Escape to fold it back and save as you would by clicking away.
   - **Generate** opens "Generate caption" with Platform, Call to action, "Note for the AI", and a transcript box. The transcript is required if no Frame.io video is linked.
   - While it runs, the pill shows progress and an x to stop it.
   - **Regenerate with a note** (circular arrow, shown once a caption exists) opens "Redo with a note".

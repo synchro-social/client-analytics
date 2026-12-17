@@ -831,6 +831,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 </div>
             </div>
             <div class="cal-body" id="calBody">${_calLoaderHtml()}</div>
+            ${!_isClientLink && window.innerWidth >= 1024 ? '<textarea id="calCaptionMeasure" disabled aria-hidden="true" style="position:fixed;visibility:hidden;top:0;left:0;height:0;box-sizing:border-box;overflow:hidden;border:none"></textarea>' : ''}
             <div class="cal-preview-overlay" id="calPreviewOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalPreview()">
                 <div class="cal-preview" id="calPreview" role="dialog" aria-modal="true" aria-labelledby="calPreviewTitle"></div>
             </div>
@@ -2149,7 +2150,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!owner || body.childElementCount !== 1 || wrap?.childElementCount !== 1 ||
             wrap.className !== 'cal-organizer-wrap' || strip?.id !== 'calStrip') return;
         // Even an open menu or a change made outside the renderer invalidates
-        // the strip. The two caption sizing writes are repeated on return.
+        // the strip. Caption sizing runs again on return. The first time
+        // a long caption comes into view it can reveal Show more after
+        // the watch starts. An open or changed control still counts.
         // A tooltip temporarily removes the native title. Check its original
         // value at reuse time so a real change still discards the old Sheet.
         const titles = new Map();
@@ -2159,6 +2162,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 if (!titles.has(r.target)) titles.set(r.target, r.oldValue);
                 return false;
             }
+            if (r.attributeName === 'class' && (r.oldValue === 'cal-cap-wrap' || r.oldValue === 'cal-cap-wrap is-clamped')) {
+                return r.target.className !== 'cal-cap-wrap' && r.target.className !== 'cal-cap-wrap is-clamped';
+            }
+            if (r.attributeName === 'aria-expanded' && r.oldValue === null &&
+                r.target.matches('.cal-cap-toggle[aria-expanded="false"]')) return false;
             return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap')) &&
                 !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle'));
         });

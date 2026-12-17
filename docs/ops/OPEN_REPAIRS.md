@@ -38237,3 +38237,10 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Assign desktop colour menu labels on mount. This keeps the saved markup stable during a resize. The Files key handler now checks the focused control. The dialog dismissal rule and the original Sheet navigation check are unchanged.
 - Opening a long unsent note showed the first line while the cursor was on the last one. Scroll to the end only on a fresh opening. A refresh while typing keeps the same field when the restored notice has already gone. The editor can now grow with the text on desktop browsers that support it. Other browsers retain the measured height.
 - Both desktop browsers passed the new tests for reopening, reading the thread, Undo and shortening the note. No note was sent in the typing measurements.
+
+## 828. [2026-12-17 UTC, branch] Desktop caption typing, window size and a return from Week
+
+- A key in a full caption rewrote its size and arrow three times. While a desktop editor has focus, let the browser grow it inside the existing limits. Browsers without content sizing keep the measured layout. Change the words on the arrow in place. The new typing check went from three writes to zero.
+- Resizing from 1040 to 800 px tall left the lower 216 px outside the window. Refit the open captions. Keep a visible insertion point in view and respect anyone reading a different line. Measure wrapped lines only when needed, in one disabled field that clears immediately. Adding a temporary element on every resize was expensive on a large Sheet.
+- After a zoom or a long caption coming into view, the first Show more could invalidate the saved Sheet. Allow the sizing class and the initial collapsed state. The original checks for edits, labels, open controls, identity and fresh markup still run. The new navigation test failed in Chromium and WebKit before the repair and passed in both afterwards.
+- The sizing tests cover shortening the text, Undo, Escape, growing and shrinking the window, the middle and the end of the caption, and scrolling away from the cursor. Timings and the test conditions are in `POLISH_PROGRESS.md`.

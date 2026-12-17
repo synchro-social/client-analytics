@@ -22,6 +22,7 @@
 - Desktop status, Set all and alternate captions accept a choice on their first frame. The colour menu names each option, shows the current choice and skips a duplicate save. Tab leaves both Files and the colour menu. A folder update keeps focus on an unchanged link.
 - Files and colour menus close when scrolled away. On a 1440 px wide test board, an offscreen Files menu used to stretch the document to 3604 px. The same scroll now leaves it at 1440 px. A colour picker at the right edge brings all five choices into view.
 - Reopening a long desktop note shows the last line. A reply arriving while you edit the middle keeps the cursor, scroll and native Undo. A late cover error leaves focus on Files after Escape.
+- Desktop Sheet captions grow as you type. The cursor stays in view on a shorter window, and scrolling up to read a different line still works. A late Show more no longer forces a full Sheet rebuild on return from Week.
 
 ### Local measurements, 17 December 2026
 
@@ -178,13 +179,32 @@ The hosted checks caught two issues after the menu changes. Desktop colour menu 
 
 A separate stress run exposed focus loss when a delayed image error detached all the cover controls. A direct cover swap with the colour button focused kept focus zero of five times before and five of five times after in each browser. Median time through the next geometry read on 14 cards fell from 4.2 to 2.0 ms in Chromium and 5 to 2 ms in WebKit. The Files tests passed 95 checks and 84 repeated keyboard sequences across light and dark themes, including a slower processor run.
 
+### Captions and returning to Sheet, 17 December 2026
+
+Local 1440 × 900 desktop, 164 fictional cards, long editable caption. For 38 insertions, one per frame, Chromium performed 38 layouts instead of 114. The field and arrow went from three attribute writes to zero per steady key. After two warm-ups the median time through a geometry read went from 2.4 to 1.5 ms, or 6.3 to 4.7 ms at 4× slowdown. WebKit took 28 → 4 ms in the same comparison. Regular Chromium frame intervals stayed near 16.7 ms.
+
+Five fresh runs per build with 40 rapid keyboard characters, measured from the first to the last input, include the browser driver. The median in Chromium changed little at full speed, 342 → 334 ms with a wide spread. At 4× slowdown it went from 1214 → 686 ms. WebKit went from 492 → 222 ms. Each of the 30 runs kept the exact text, saved once to the fixture and ended with the caret in place.
+
+Shrinking the window from 1040 to 800 px tall left the bottom 216 px offscreen. It now sits 24 px inside the window. An arrow key in the middle of the text could jump 240 px. The cursor now stays visible. Scrolling to another line before resizing still keeps that reading position. An initial approach added a measuring element every time. Reusing one disabled field and clearing it immediately reduced the median work during a steady resize from 30.1 to 2.6 ms, or 125.4 to 16.5 ms at 4× slowdown. The old build took 1.1 and 1.6 ms respectively but missed the fit in all 22 steps.
+
+The desktop checks covered Undo, Escape, wheel scrolling, a queued caption, history and the prompt editor. Two browsers matched the previous heights within one pixel, scroll ranges and arrows on 432 combinations of text, alternate tabs and zoom. The same comparisons passed when the browser reported no support for content sizing.
+
+With long captions, five out of five Week returns kept the same fields after a fresh draw, up from zero. The median time from returning to Sheet to the first animation frame changed as follows in Chromium. These local times include the card layout and exclude a network load.
+
+| Cards | Normal | 4× slowdown |
+| --- | ---: | ---: |
+| 14 | 41.6 → 24.4 ms | 283.4 → 175.5 ms |
+| 164 | 343.1 → 200.2 ms | 1488.5 → 536.7 ms |
+
+The previous hosted resize and keyboard findings both passed on the next run. The expanded navigation test also rejects a button changed outside the renderer. The original viewport and comparison guards remain in place.
+
 ## In progress
 
-Check caption typing, focus and pending edits when switching between cards or boards. The first measurements showed three layouts per key on a desktop Sheet. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
+Check switching clients with the real picker on two fictional boards. Follow search, keyboard focus, delayed replies, recent choices, pending edits and the remembered scroll position. Live checks stay on the single test board.
 
 ## Next
 
-Continue testing refresh, history and view changes. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Revisit review drafts and menu performance.
+Look for remaining layout and drawing costs on large Sheet returns. Continue testing refresh, history and view changes. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Revisit review drafts and menu performance.
 
 ## Waiting for the owner
 

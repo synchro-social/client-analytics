@@ -646,6 +646,7 @@ async function checkHistoryWithCardOpen(browser, origin) {
 module.exports = async function checkSheetNavigation(browser, origin) {
   {
     const fixture = cards(36);
+    fixture[1].caption = 'First line\nSecond line\nThird line\nFourth line';
     fixture.at(-1).caption = 'A longer caption that needs to open fully. '.repeat(44);
     const { page, errors } = await openSheet(browser, origin, 36, {
       width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } }, cards: fixture,
@@ -716,6 +717,36 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       return result;
     });
     assert.deepEqual(captionWatch, [true, true, true], 'a reused caption still responds to width changes');
+
+    // The second caption fits at rest. Zooming out adds a Show more
+    // button after the Sheet mounts, without changing any post.
+    const changedSize = await page.evaluate(async () => {
+      const strip = () => document.getElementById('calStrip');
+      const button = () => strip().querySelectorAll('.cal-cap-toggle')[1];
+      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const start = calState.zoom, before = strip(), hidden = button().hidden;
+      calState.zoom = 'xs';
+      _calApplyZoom();
+      await frame();
+      const shown = !button().hidden;
+      onCalViewChange('week');
+      onCalViewChange('organizer');
+      await frame();
+      const same = before === strip() && !button().hidden;
+      const next = strip();
+      button().setAttribute('aria-expanded', 'true');
+      onCalViewChange('month');
+      onCalViewChange('organizer');
+      await frame();
+      const reset = next !== strip() && button().getAttribute('aria-expanded') === 'false';
+      calState.zoom = start;
+      _calApplyZoom();
+      return { hidden, shown, same, reset };
+    });
+    assert(changedSize.hidden && changedSize.shown, 'zoom reveals a previously hidden Show more button');
+    assert(changedSize.same, 'a late Show more keeps the same Sheet available after Week');
+    assert(changedSize.reset, 'an unexpected expanded button discards the stale Sheet');
+    await settle();
 
     // Leave and return before the old 200 ms scroll timer could fire.
     const offset = await page.evaluate(async () => {
