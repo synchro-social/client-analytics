@@ -1631,7 +1631,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (_calSeenText.has(el)) _calSeenText.set(el, val);
-        if (_calContinueHeldText(el, pid, fld, val)) return;
+        if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -1661,7 +1661,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // there is no second write. Explicit edits from Review, and fields
         // changed without an input event, still take the normal path.
         if (_calSeenText.get(el) === val && _calPendingEdits[pid]?.[fld] !== val) return;
-        if (_calContinueHeldText(el, pid, fld, val)) return;
+        if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -1762,6 +1762,44 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
      * by `_calRestoreParkedEdits` the next time that client loads. Held in this
      * tab only: one bucket per card per client, capped. Nothing here writes. */
     const _calParkedEdits = Object.create(null);
+    // Let the editor follow an existing write across a quick round trip.
+    // The promise owns this reference. Nothing is added to the card cache.
+    const _calSendingText = new WeakMap();
+    function _calReturningText(slug, pid, field) {
+        const parked = _calParkedEdits[slug]?.[pid];
+        const saving = _calSaveInFlight[pid] && _calSendingText.get(_calSaveInFlight[pid]);
+        if ((!parked && !saving) || _isClientLink || !_calDesktopEditing()) return null;
+        const principal = _writeUiPrincipalKey();
+        if (!principal) return null;
+        let edits;
+        if (parked?.principal === principal) edits = parked.edits;
+        else if (saving?.slug === slug && saving.principal === principal) {
+            const next = _calPendingEdits[pid];
+            edits = next && field in next ? next : saving.edits;
+        }
+        if (!edits || !(field in edits)) return null;
+        return { text: edits[field] ?? '', held: true, meta: { platform: edits.caption_alt_platform } };
+    }
+    // The cache can appear long before the read which proves the card still
+    // exists. Keep typing in the same bucket. A separate autosave could land
+    // first and be overwritten by the older edit when that read completes.
+    function _calContinueParkedText(el, pid, field, value) {
+        if (_isClientLink || !CAL_TEXT_FIELDS.includes(field)) return false;
+        const entry = _calParkedEdits[calClientSlug(calState.client)]?.[pid];
+        if (!entry?.principal || !_calDesktopEditing() || entry.principal !== _writeUiPrincipalKey()) return false;
+        const shown = calState.posts.find(post => post.id === pid);
+        if (!shown) return false;
+        const edits = entry.edits;
+        if (!(field in edits)) _calNoteEditBase(pid, field, shown[field] ?? '');
+        if (field === 'caption_alt') {
+            const platform = el.dataset.altPlatform;
+            if (platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, platform)) return true;
+            edits.caption_alt_platform = platform || '';
+        }
+        edits[field] = value;
+        _calTextDraftWrite(pid, field, value, edits);
+        return true;
+    }
     const CAL_PARKED_EDIT_MAX_CARDS = 50;
     function _calParkEditsForClient(slug, pid) {
         const edits = _calPendingEdits[pid];
@@ -2099,6 +2137,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            is being created in this save. Fields it holds leave `edits`; when
            nothing is left to save there is nothing to send. */
         if (!isBlank && !_isClientLink && calState.posts.some(p => p.id === realId)) {
+            if (_calDesktopEditing() && CAL_TEXT_FIELDS.some(field => field in edits)) {
+                _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
+            }
             const hadKeys = Object.keys(edits).length;
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
@@ -2836,14 +2877,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         _calTextDraftWrite(pid, field, value);
     }
-    function _calTextDraftWrite(pid, field, val) {
+    function _calTextDraftWrite(pid, field, val, edits = _calPendingEdits[pid]) {
         if (_isClientLink || _calIsBlankId(pid)) return;
         const base = _calEditBase[pid]?.[field];
         const slug = calClientSlug(calState.client);
         const meta = { base: base ?? null, owner: _writeUiPrincipalKey() };
         if (field === 'caption_alt') {
             meta.basePlatform = _calEditBase[pid]?.caption_alt_platform || '';
-            meta.platform = _calPendingEdits[pid]?.caption_alt_platform || '';
+            meta.platform = edits?.caption_alt_platform || '';
         }
         if (base !== undefined && _svDraftNorm(val) === _svDraftNorm(base) && meta.platform === meta.basePlatform) {
             _svDraftClear('cal', slug, pid, field);
@@ -2862,6 +2903,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         const open = _calConflicts[p.id]?.fields[field];
         if (open && !open.resolved) return { text: open.mine, held: true, meta: { platform: open.platform } };
+        const returning = _calReturningText(slug, p.id, field);
+        if (returning) return returning;
         const d = _svDraftRead('cal', slug, p.id, field);
         if (!d || (d.meta.owner && d.meta.owner !== _writeUiPrincipalKey())) return null;
         const live = !!((_calEditBase[p.id] && field in _calEditBase[p.id])

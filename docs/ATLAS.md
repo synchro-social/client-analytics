@@ -206,6 +206,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### The Calendar page: client picker, views and toolbar
 - Browser Back and Forward close open pictures, Notes, file and status menus before switching pages. Reopen Notes on the same card to continue your draft.
+- If **That edit is not saved yet** appears after switching clients, return to the original client in the same tab. On desktop the unfinished text is already in its field. You can keep typing while the board checks that the card still exists. If someone else changed the same field, review both versions before choosing one.
 - While editing a caption, click **Copy caption** once to copy the current text. Tab moves from the caption to the next available control.
 - Tab to the date on a card and press Enter or Space. Move by day with the arrows or by month with Page Up and Page Down. Enter picks the date. Escape leaves it unchanged. Tab leaves the date in one step.
 - When you refresh a staff Sheet, the post positions and status colors can stay on screen while SyncView checks access. Titles, pictures, notes and editing return after the check. This short preview works only in the tab you were using.

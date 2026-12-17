@@ -25,6 +25,7 @@
 - Desktop Sheet captions grow as you type. The cursor stays in view on a shorter window, and scrolling up to read a different line still works. A late Show more no longer forces a full Sheet rebuild on return from Week.
 - Updated from main again after eight new commits. Both branches had added to the repair log. Kept the main entries intact and renumbered only the new branch entries. Kept the shorter image wait and the updated review startup tests from main.
 - The desktop Calendar picker accepts the first key immediately. Up and Down keep the chosen name in view. If the roster arrives late, Enter still opens the highlighted client. Leaving the picker closes it. A keyboard choice returns focus to the badge. The sticky header still clears both rows when moving around Month or Week.
+- On return to a client, the desktop Sheet shows the unfinished text in its editor. A second edit during the board refresh now updates the same pending change. It used to save first and get overwritten by the earlier version.
 
 ### Local measurements, 17 December 2026
 
@@ -215,9 +216,17 @@ Chromium at 1440 × 900, medians of five runs after warm-up on a 164-card Sheet.
 
 The first frame after opening went from 121.7 to 58.7 ms at 4×. At normal speed Down took 8.0 → 0.3 ms on 164 cards and 2.0 → 0.3 ms on 14. The first frame stayed close to 17 ms. WebKit on the larger board took 7 → 1 ms for Down. Focusing search immediately added work on open in WebKit (15 → 24 ms to layout), while the next frame arrived sooner (67 → 47 ms). The 86 desktop date checks, 138 popup checks, dialog and write gateway checks passed.
 
+### Switching during a save
+
+In the built-in browser, leaving a fictional board during a caption check produced the expected warning. Returning showed the older caption until the read finished. Typing during that gap could leave the newest words on screen while the server held the earlier ones. With the fix the unfinished caption appeared immediately, the extra words survived Tab and a reload, and the other board stayed unchanged.
+
+Six sequences on each of Chromium and WebKit, 1440 × 900, two fictional 14-card boards. The test varied the return read, the field check and the save independently. The expected text was there 110 ms after the return in 12 of 12 runs, up from zero. The final input and server both had the intended text after a single write in 12 of 12, up from two. Six new assertions failed on the earlier build.
+
+Another 16 runs included clearing the field, a second switch, edits during a save and a teammate's change. A missing card or changed account produced no write. The other editor's text stayed on the server with a choice on screen. There were no writes to another board. The field remains a preview in the editor until the usual live read checks the card and account. This keeps unfinished text out of unrelated saves. The existing warning and conflict choices still apply.
+
 ## In progress
 
-Follow quick round trips, edits and remembered scroll positions on two fictional boards. When a client switch interrupts a field check, the existing warning correctly holds the edit for its own client. Returning displays the older caption until the fresh read finishes. Check typing during this gap and avoid drawing a throwaway empty board before the cached one. Keep the account and card ownership checks intact. Live work stays on the designated test board.
+On a warm client switch the app builds two Sheets in the same event. Measure the cost of skipping the empty one and check scroll, filters and rapid changes during a pending read. Live work stays on the designated test board.
 
 ## Next
 

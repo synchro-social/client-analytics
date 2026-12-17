@@ -38253,3 +38253,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - On the desktop Calendar, pressing Down before My clients loaded could land Enter on another name. Follow a keyboard choice by name through the update. Keep the highlighted row visible and use the existing options for arrow keys and searches with unchanged results.
 - Accept typing immediately. Keep the picker open when Enter finishes composed text. Close on Tab past the last control. Return to the badge on Shift+Tab from search, Escape or a keyboard pick unless a dialog has taken focus.
 - Limit the desktop root scroll rule to the toolbar path. The Month and Week tests check the sticky header still clears keyboard targets. The desktop picker regression covers the late roster, composition, focus and scrolling. See `POLISH_PROGRESS.md` for timings.
+
+## 831. [2026-12-17 UTC, branch] Newer text lost on return to a desktop Calendar
+
+- A client switch can interrupt a field check. When the editor returned before the fresh board arrived, the input showed the older saved caption. A new edit could save before the held edit resumed. The held edit then overwrote it. A quicker round trip during the original write could leave stale text on screen even when the right words were saved.
+- In the editor, show the value already held for that account, board and card. Further typing updates the same held edit. Leave the live card check, missing-card and account checks and the conflict decision in charge of any write. An in-flight save lends its value only for the lifetime of its promise.
+- The two-board desktop test holds each reply until the action it could interrupt. It checks the screen, stored text, write count, changed account and removed card. The original switch checks still run.
