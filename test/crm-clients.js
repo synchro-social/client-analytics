@@ -116,6 +116,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(rv([{ id: 'a', stage: 'to_contact', external_ids: { alt_emails: ['x@y.z'] } }], ['bad date']).returning === false, 'returning check: a plain lead with no earlier call is not returning');
   const rcSrc = read('supabase/functions/crm-leads/index.ts').split('async function returningCheck')[1].split('\nasync function ')[0];
   ok(/\.eq\("kind", "booked"\)/.test(rcSrc) && /external_ids/.test(rcSrc), 'returning check: reads booked events and the HubSpot ids');
+  ok(/if \(!ids\.size && phoneNorm/.test(rcSrc), 'returning check: the phone counts only when the email finds nobody');
 
   // ── the Clients split ──
   const NOW = Date.parse('2026-12-07T00:00:00Z');

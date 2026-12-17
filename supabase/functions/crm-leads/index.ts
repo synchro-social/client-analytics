@@ -288,22 +288,26 @@ async function onboardingCheck(db: SupabaseClient, body: Record<string, unknown>
 }
 
 /* The booking workflows' "has this caller been here before?" (see returningVerdict).
-   Read only. Same people as booking_check: the email, its alt-email owners and the
-   phone (last 9 digits). A read error throws (500): the workflows then go on with
+   Read only. The email and its alt-email owners; the phone (last 9 digits) only
+   when the email finds nobody. A read error throws (500): the workflows then go on with
    HubSpot's answer alone. */
 async function returningCheck(db: SupabaseClient, body: Record<string, unknown>) {
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   if (!normalizeEmail(email) && !normalizePhone(phone)) return json({ ok: true, found: false, returning: false });
   const found = await findPerson(db, { email, phone });
-  const ids = new Set(Object.values(found.owners).filter(Boolean) as string[]);
+  const ids = new Set<string>();
   const emailNorm = normalizeEmail(email);
+  if (found.owners.email_norm) ids.add(found.owners.email_norm as string);
   if (emailNorm) {
     const alts = must(await db.from("crm_people").select("id").contains("external_ids", { alt_emails: [emailNorm] }).limit(50)) || [];
     for (const r of alts as any[]) ids.add(r.id);
   }
+  // The phone counts only when the email finds nobody: a shared or family number
+  // must not make a new caller "returning".
   const phoneNorm = normalizePhone(phone);
-  if (phoneNorm && phoneNorm.length >= 9) {
+  if (!ids.size && phoneNorm && phoneNorm.length >= 9) {
+    if (found.owners.phone_norm) ids.add(found.owners.phone_norm as string);
     const tail = must(await db.from("crm_people").select("id").like("phone_norm", "%" + phoneNorm.slice(-9)).limit(50)) || [];
     for (const r of tail as any[]) ids.add(r.id);
   }
