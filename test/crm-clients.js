@@ -105,6 +105,18 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const ocSrc = read('supabase/functions/crm-leads/index.ts').split('async function onboardingCheck')[1].split('\nasync function ')[0];
   ok(/found\.owners\.email_norm \|\| found\.owners\.phone_norm/.test(ocSrc), 'onboarding check: the email decides who it is, the phone only when the email finds nobody');
 
+  // ── returning check (booking workflows: has this caller been here before?) ──
+  const RN = Date.parse('2026-12-17T12:00:00Z');
+  const rv = (people, bookedAt) => c.returningVerdict({ people, bookedAt, now: RN });
+  ok(rv([]).found === false && rv([]).returning === false && rv(null).returning === false, 'returning check: nobody matched is not returning (full welcome)');
+  ok(rv([{ id: 'a', stage: 'call1_booked' }], ['2026-12-17T11:59:00Z']).returning === false, 'returning check: this booking alone (logged a moment ago) is not returning');
+  ok(rv([{ id: 'a', stage: 'call1_booked' }], ['2026-12-17T11:59:00Z', '2026-12-10T00:00:00Z']).earlier_booking === true, 'returning check: a booking a day or more old makes the caller returning');
+  ok(rv([{ id: 'a', stage: 'no_show' }], []).returning && rv([{ id: 'a', call_showed: false }], []).returning && rv([{ id: 'a', call_outcome: 'x' }], []).returning, 'returning check: a past call (no-show, showed flag, outcome) is returning');
+  ok(rv([{ id: 'a', external_ids: { hubspot_deal_id: '1' } }], []).returning && rv([{ id: 'a', first_paid_at: 'x' }], []).returning, 'returning check: an imported HubSpot deal or a payment is returning');
+  ok(rv([{ id: 'a', stage: 'to_contact', external_ids: { alt_emails: ['x@y.z'] } }], ['bad date']).returning === false, 'returning check: a plain lead with no earlier call is not returning');
+  const rcSrc = read('supabase/functions/crm-leads/index.ts').split('async function returningCheck')[1].split('\nasync function ')[0];
+  ok(/\.eq\("kind", "booked"\)/.test(rcSrc) && /external_ids/.test(rcSrc), 'returning check: reads booked events and the HubSpot ids');
+
   // ── the Clients split ──
   const NOW = Date.parse('2026-12-07T00:00:00Z');
   const clients = [
