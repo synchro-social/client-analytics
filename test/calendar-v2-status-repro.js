@@ -60,7 +60,8 @@ function grabConst(name) {
 // ---- Real code extracted verbatim from index.html (by name) ----
 const REAL = [
   grabConst('CAL_STATUSES'), grabConst('CAL_PRIORITY'), grabConst('CAL_COMPONENTS'), grabConst('CAL_REVIEW_COMPONENTS'),
-  grabFunc('_calIsYouTubeCard'), grabFunc('_calTitleEngaged'), grabFunc('_calComponentsFor'),
+  grabFunc('_calIsYouTubeCard'),
+  grabFunc('_calTitleCardEligible'), grabFunc('_calTitleEngaged'), grabFunc('_calComponentsFor'),
   grabFunc('_calNormStatus'), grabFunc('computeOverallStatus'), grabFunc('_calClearStaleApprovals'),
   // The loader records whether it dropped content it could not carry, so the
   // canonical projection can refuse to overwrite a column it never fully read.
