@@ -19,7 +19,7 @@ import {
   CAL_PLATFORM_BY_KEY, _calBulkColorSwatchesHtml, _calCanDragCards, _calCardStatusFilterOn, _calCompLinked,
   _calCurrentMonthIso, _calIsAutoSortOn, _calIsCollabOn, _calLabelColorTags, _calMonthLabel, _calNormMonthFilter,
   _calNormCardStatusFilter, _calNormStatusFilter, _calOrganizerSort, _calPendingEdits, _calPostHasDate,
-  _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
+  _calPostInCardStatusFilter, _calPostInMonthFilter, _calPostInStatusFilter, _calSaveInFlight, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
   calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
@@ -2131,19 +2131,35 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calSheetShown = parts ? { ...parts, keys: _calPatchItems(body).map(_calPatchKey) } : null;
     }
     // A round trip to another view otherwise parses thousands of controls
-    // again. Keep just the last plain desktop strip for a quick return. It
-    // stays out of the document. All data is still read and rendered afresh.
-    let _calRecentSheet = null;
+    // again. Watch the current strip and at most one previous client's
+    // detached strip. All data is still read and rendered afresh.
+    let _calRecentSheet = null, _calPreviousClientSheet = null;
     function _calSheetOwner(parts) {
         if (!parts?.layout || !window.MutationObserver) return '';
         const who = _syncviewStaffIdentityForHeaders();
         return who ? JSON.stringify([who.member.id, who.role, parts.layout]) : '';
     }
-    function _calDropRecentSheet() {
-        if (!_calRecentSheet) return;
-        _calRecentSheet.watch.disconnect();
-        clearTimeout(_calRecentSheet.expire);
-        _calRecentSheet = null;
+    function _calDropRecentSheet(sheet = _calRecentSheet) {
+        if (!sheet) return;
+        sheet.watch.disconnect();
+        clearTimeout(sheet.expire);
+        if (sheet === _calRecentSheet) _calRecentSheet = null;
+        if (sheet === _calPreviousClientSheet) _calPreviousClientSheet = null;
+    }
+    // Keep at most the immediately preceding desktop Sheet for a quick
+    // return. The original expiry and mutation watch keep running. A match
+    // only makes it a candidate for the normal owner, HTML and field checks.
+    function _calSwitchSheet(name) {
+        if (calState.view !== 'organizer' || calState.selectMode ||
+            Object.keys(_calPendingEdits).length || Object.keys(_calSaveInFlight).length) {
+            _calDropRecentSheet(_calPreviousClientSheet);
+            _calDropRecentSheet();
+            return;
+        }
+        if (_calPreviousClientSheet?.client !== name) _calDropRecentSheet(_calPreviousClientSheet);
+        if (_calRecentSheet && (_calRecentSheet.client !== calState.client ||
+            _calRecentSheet.strip !== document.getElementById('calStrip'))) _calDropRecentSheet();
+        [_calRecentSheet, _calPreviousClientSheet] = [_calPreviousClientSheet, _calRecentSheet];
     }
     function _calWatchSheet(body, parts, hidden) {
         const owner = _calSheetOwner(parts), wrap = body.firstElementChild, strip = wrap?.firstElementChild;
@@ -2171,12 +2187,14 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle'));
         });
         const watch = new MutationObserver(records => {
-            if (_calRecentSheet?.watch === watch && changed(records)) _calDropRecentSheet();
+            if (changed(records)) _calDropRecentSheet(sheet);
         });
         const options = { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true };
         watch.observe(strip, options);
         if (hidden) watch.observe(hidden.fragment, options);
-        _calRecentSheet = { watch, changed, owner, strip, titles, hidden, client: calState.client, html: parts.html, expire: setTimeout(_calDropRecentSheet, 90000) };
+        const sheet = { watch, changed, owner, strip, titles, hidden, client: calState.client, html: parts.html };
+        sheet.expire = setTimeout(() => _calDropRecentSheet(sheet), 90000);
+        _calRecentSheet = sheet;
     }
     function _calTakeCleanStrip(parts, connected) {
         const last = _calRecentSheet;
@@ -3094,6 +3112,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // either leak into the new client's tab or be silently dropped.
         _calFlushAllPending();
         _calV2Teardown();
+        const desktop = !_isClientLink && !calState.embedded && window.innerWidth >= 1024;
+        if (desktop) _calSwitchSheet(name);
         _calSetClient(name);
         _calResetSelection();
         _calLoadClientFilters();
@@ -3103,7 +3123,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // The filter pills belong to the toolbar, not the body — re-render
         // them so they show THIS client's saved month/status filter.
         _calRefreshOrganize();
-        _calRenderBody();
+        if (desktop && ['organizer', 'month', 'week'].includes(calState.view)) {
+            // The loader below paints this client's cached view or loading
+            // state before its first await. Retire the outgoing controls now
+            // without building and wiring a throwaway empty calendar.
+            document.getElementById('calBody')?.replaceChildren();
+            _calUpdateReviewBadge();
+            _calSyncMonthWarnIcon();
+            _calSyncClientLinks();
+        } else _calRenderBody();
         loadCalendarPosts();
     }
     /* Clear multi-select state. Must run on every CLIENT switch (not just view

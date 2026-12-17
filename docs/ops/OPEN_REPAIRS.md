@@ -38263,3 +38263,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 ## 832. [2026-12-17 UTC, branch] Full client name after a keyboard choice
 
 - The desktop header check found a missing badge title after Enter. Focus opened the badge's tooltip, temporarily taking the title off the button. Return focus just before closing the expanded picker so the tooltip stays closed and a dialog opened during the switch keeps focus. Both name lengths passed at 1366 and 1440 px with the original title checks.
+
+## 833. [2026-12-17 UTC, branch] Two Calendar mounts during a client switch
+
+- The desktop picker built an empty view and immediately replaced it with a loading view or the next client's cached cards. Clear the old controls and update the links and badges right away. The loader supplies the new body in that same event.
+- A quick return to the immediately previous Sheet can keep the controls and decoded covers. The original expiry still runs. Check the current staff identity, role, client, fresh markup, mutations and live field values. Never transfer a strip from one board to a different one. Skip reuse during a save or selection.
+- Desktop regressions check the first loader, three fast switches, an edited detached control, a changed label and a change of account. See `POLISH_PROGRESS.md` for frame, request and memory measurements.

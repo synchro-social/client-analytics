@@ -26,6 +26,7 @@
 - Updated from main again after eight new commits. Both branches had added to the repair log. Kept the main entries intact and renumbered only the new branch entries. Kept the shorter image wait and the updated review startup tests from main.
 - The desktop Calendar picker accepts the first key immediately. Up and Down keep the chosen name in view. If the roster arrives late, Enter still opens the highlighted client. Leaving the picker closes it. A keyboard choice returns focus to the badge. The sticky header still clears both rows when moving around Month or Week.
 - On return to a client, the desktop Sheet shows the unfinished text in its editor. A second edit during the board refresh now updates the same pending change. It used to save first and get overwritten by the earlier version.
+- Switching clients on the desktop Calendar now goes straight to the new board or its loader. A quick return can use an unchanged Sheet again. Each board still gets a fresh read and keeps its own scroll position.
 
 ### Local measurements, 17 December 2026
 
@@ -226,13 +227,32 @@ Six sequences on each of Chromium and WebKit, 1440 × 900, two fictional 14-card
 
 Another 16 runs included clearing the field, a second switch, edits during a save and a teammate's change. A missing card or changed account produced no write. The other editor's text stayed on the server with a choice on screen. There were no writes to another board. The field remains a preview in the editor until the usual live read checks the card and account. This keeps unfinished text out of unrelated saves. The existing warning and conflict choices still apply.
 
+### Returning to the previous client
+
+Two fictional boards in the desktop picker at 1440 × 900, a 320 ms data delay, one cold switch and five warm switches per case. The table gives the median time to the next animation frame in Chromium. Every warm switch showed the right board inside the click handler, including while an earlier reply was still pending. Each triggered one board read and no writes.
+
+| View | Cards | Before | Skip empty view | Also reuse a matching Sheet |
+| --- | ---: | ---: | ---: | ---: |
+| Sheet | 14 | 36.2 ms | 25.4 ms | 21.8 ms |
+| Sheet | 164 | 96.5 ms | 100.6 ms | 59.2 ms |
+| Sheet at 4× slowdown | 14 | 175.8 ms | 199.5 ms | 142.9 ms |
+| Sheet at 4× slowdown | 164 | 723.3 ms | 696.9 ms | 378.5 ms |
+| Week at 4× slowdown | 14 | 89.1 ms | 71.2 ms | — |
+| Week at 4× slowdown | 164 | 262.6 ms | 248.2 ms | — |
+
+Removing the throwaway view cut two mounts to one in all 60 warm checks. By itself this had mixed timing results. Month at normal speed stayed around 18 ms on 14 cards and 35 ms on 164. With covers and image caching disabled, a 164-card return in Chromium took 122.9 → 76.4 ms and requested 9 → 0 covers. WebKit took 460 → 357 ms with covers. In four switches each engine kept the scroll positions separate, including a first visit at the beginning of the strip.
+
+Only the immediately previous Sheet is eligible, under the original 90-second limit. It must pass the account, board, fresh markup, changed controls and field value checks. Pending edits, an in-flight save or an active selection prevent the handoff. In Chromium, ten switches that changed the controls left just the current Sheet alive. Ten more with clean controls kept two Sheets (47.4 MiB in browser objects), returning to one (28.8 MiB) after expiry. The first memory probe itself held a card on each visit. Releasing those test handles let the browser collect the old boards.
+
+The extra desktop picker, navigation and ownership cases passed in Chromium and WebKit. The 33 Sheet, 40 boot and 86 date checks passed locally. GitHub passed all 28 active checks after the badge correction.
+
 ## In progress
 
-On a warm client switch the app builds two Sheets in the same event. Measure the cost of skipping the empty one and check scroll, filters and rapid changes during a pending read. Live work stays on the designated test board.
+The remaining desktop Calendar pass covers client switching and dropdowns, dragging, and normal and hard refresh only. Repeat drags after a switch. Profile the first visible controls and the time until a card can be picked up on a refresh. Keep the existing account check and the remembered position. Live work stays on the designated test board.
 
 ## Next
 
-Look for remaining layout and drawing costs on large Sheet returns. Continue testing refresh, history and view changes. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Revisit review drafts and menu performance.
+One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Check the loading sequence with controlled delays. Then finish the staff and client review pages together. Other Calendar work and other areas are out of scope.
 
 ## Waiting for the owner
 

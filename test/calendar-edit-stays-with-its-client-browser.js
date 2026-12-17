@@ -47,6 +47,7 @@ const card = (id, slug, name) => ({
 
 async function open(browser, origin, behave) {
   const state = { cards: { [A.slug]: [card('a1', A.slug, 'Alpha card')], [B.slug]: [card('b1', B.slug, 'Beta card')] }, upserts: [] };
+  if (behave.noCovers) for (const list of Object.values(state.cards)) list[0].thumbnail_url = '';
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const pageErrors = [];
@@ -258,6 +259,63 @@ function judge(tag, t, typedField, typedValue) {
       expect(t.state.upserts.length === 1 && !t.pageErrors.length, 'S4: one save and no page errors');
     } finally {
       sent.save.release();
+      await t.ctx.close();
+    }
+
+    // The picker calls the same client change as this test. The new board
+    // or its loader must be in place before returning from the handler.
+    t = await open(browser, origin, { noCovers: true });
+    try {
+      const switchBoard = (name, id) => t.page.evaluate(({ name, id }) => {
+        const body = document.getElementById('calBody');
+        const observer = new MutationObserver(() => {});
+        observer.observe(body, { childList: true });
+        onCalClientChange(name);
+        const added = observer.takeRecords().flatMap(r => Array.from(r.addedNodes));
+        observer.disconnect();
+        const cards = [...body.querySelectorAll('.cal-card[data-pid]')];
+        const links = document.getElementById('calClientLinksWrap');
+        return {
+          mounts: added.filter(el => el.matches?.('.cal-organizer-wrap')).length,
+          loading: calState.loading && !cards.length && !!body.firstElementChild,
+          ready: cards.length === 1 && cards[0].dataset.pid === id,
+          rightLinks: !links || links.dataset.client === name,
+        };
+      }, { name, id });
+      const cold = await switchBoard(B.name, 'b1');
+      expect(cold.loading && !cold.mounts && cold.rightLinks, 'S5: a cold switch goes directly to the new loader and links');
+      await t.page.waitForSelector(cardB);
+      for (const [client, pid] of [[A, 'a1'], [B, 'b1'], [A, 'a1']]) {
+        const warm = await switchBoard(client.name, pid);
+        expect(warm.mounts === 1 && warm.ready && warm.rightLinks, 'S5: a warm switch mounts only the requested Sheet');
+      }
+      await t.page.waitForFunction(() => !calState.fromCache && !calState.loading);
+      expect(await t.page.locator(caption).count() === 1 && !await t.page.locator(cardB).count(),
+        'S5: the last choice wins over delayed reads');
+      const reuse = await t.page.evaluate(({ first, next }) => {
+        const roundTrip = change => {
+          const before = document.querySelector('#calStrip [data-fld="caption"]');
+          onCalClientChange(next);
+          if (!before || before.isConnected) throw new Error('the outgoing card is still mounted');
+          if (change) change(before);
+          onCalClientChange(first);
+          return before === document.querySelector('#calStrip [data-fld="caption"]');
+        };
+        return {
+          clean: roundTrip(),
+          value: roundTrip(el => { el.value = 'Unsent autofill'; }),
+          changed: roundTrip(el => { el.setAttribute('aria-label', 'Unrelated label'); }),
+          account: roundTrip(() => {
+            const id = _syncviewStaffIdentityLoad();
+            _syncviewStaffIdentitySave({ ...id, member: { ...id.member, id: 'm2' } });
+          }),
+        };
+      }, { first: A.name, next: B.name });
+      expect(reuse.clean, 'S5: the same account can return to unchanged controls');
+      expect(!reuse.value && !reuse.changed && !reuse.account, 'S5: a changed field, label or account prevents reuse');
+      expect(await t.page.inputValue(caption) === 'Original caption', 'S5: a detached field cannot carry a change back in');
+      expect(!t.state.upserts.length && !t.pageErrors.length, 'S5: switching alone made no writes and raised no errors');
+    } finally {
       await t.ctx.close();
     }
   } finally {
