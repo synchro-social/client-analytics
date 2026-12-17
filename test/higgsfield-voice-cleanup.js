@@ -201,7 +201,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
       assert.ok(/not an Auphonic setting|must be/.test(t), JSON.stringify(bad) + ' -> ' + t);
       assert.strictEqual(g.calls.reserve.length, 0); assert.ok(!g.calls.fetch.some((c) => c.url.includes('/productions')));
     }
-    assert.ok((await v.voiceCleanup({ file: FILE }, harness().d)).startsWith('Give the strength'));
+    assert.ok((await v.voiceCleanup({ file: FILE, strength: 'loud' }, harness().d)).startsWith('The strength must be'));
     assert.ok(!('options' in (v.VOICE_TOOL.inputSchema.required || [])) && v.VOICE_TOOL.inputSchema.properties.options.type === 'object');
   }
 
@@ -246,7 +246,7 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
   {
     const h = harness({ file: wav({ seconds: 400 }) });
     assert.ok((await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, h.d)).startsWith('That file is 6.7 minutes long'));
-    assert.ok((await v.voiceCleanup({ file: FILE, strength: 'medium' }, h.d)).startsWith('Give the strength'));
+    assert.ok((await v.voiceCleanup({ file: FILE, strength: 'medium' }, h.d)).startsWith('The strength must be'));
     assert.ok((await v.voiceCleanup({ file: 'http://x.test/a.wav', strength: 'gentle' }, h.d)).startsWith('The link must'));
     assert.ok((await v.voiceCleanup({ file: 'https://internal.test/a.wav', strength: 'gentle' }, h.d)).startsWith('That link points somewhere'));
     const big = harness({ file: { bytes: wav({ seconds: 60 }).bytes, total: 250 * 1024 * 1024 } });
@@ -273,10 +273,36 @@ function harness({ env = { AUPHONIC_KEY: KEY }, file = wav(), cap = 200, reserve
     assert.strictEqual(post.init.method, 'POST');
     assert.strictEqual(post.init.headers.Authorization, 'bearer ' + KEY);
     const sent = JSON.parse(post.init.body);
-    assert.deepStrictEqual(sent.algorithms, v.auphonicAlgorithms('studio'));
+    assert.strictEqual(sent.preset, 'PresetUuidStudio22chars', 'studio is Auphonic\'s own Studio Voice Beta preset');
+    assert.deepStrictEqual(sent.algorithms, {}, 'nothing of ours is laid under the preset');
     const row = h.rows.get(1);
     assert.deepStrictEqual([row.status, row.request_id, row.params.auphonic_uuid], ['in_progress', '11111111-2222-3333-4444-555555555555', 'AuphUuid22charsXXXXXXX']);
     assert.ok(!t.includes(KEY), 'the key is never in an answer');
+  }
+
+  // ---- The default (no strength, no options) is the Studio Voice Beta preset; renamed preset falls back ----
+  {
+    const d1 = harness();
+    const card = await v.voiceCleanup({ file: FILE }, d1.d);
+    assert.ok(card.includes('Default: Auphonic preset: "Studio Voice Beta (keep music)"'), card);
+    assert.ok(!/studio \(/.test(card.split('Other strengths')[1] || ''), 'studio is not listed as an other strength');
+    const go = await v.voiceCleanup({ file: FILE, go: true }, d1.d);
+    assert.ok(go.startsWith('Started: voice clean-up (studio)'), go);
+    assert.strictEqual(JSON.parse(d1.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body).preset, 'PresetUuidStudio22chars');
+    const withOpt = harness();
+    await v.voiceCleanup({ file: FILE, strength: 'studio', options: { leveler: true }, go: true }, withOpt.d);
+    const sent2 = JSON.parse(withOpt.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body);
+    assert.deepStrictEqual([sent2.preset, sent2.algorithms], ['PresetUuidStudio22chars', { leveler: true }], 'the person\'s settings win over the preset');
+    const gone = harness({ presets: () => resp(200, { json: { data: [{ uuid: 'PresetUuidOther22charsX', preset_name: 'Podcast' }] } }) });
+    const fb = await v.voiceCleanup({ file: FILE, go: true }, gone.d);
+    assert.ok(fb.startsWith('Started'), fb);
+    const sent3 = JSON.parse(gone.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body);
+    assert.ok(!('preset' in sent3) && sent3.algorithms.filtermethod === 'studiovoice', 'preset gone: our own studio recipe');
+    const net = harness({ presets: () => resp(500, { json: {} }) });
+    assert.ok(/Could not check the Auphonic preset list/.test(await v.voiceCleanup({ file: FILE, go: true }, net.d)), 'a failed lookup is not silently replaced');
+    const gentle = harness();
+    await v.voiceCleanup({ file: FILE, strength: 'gentle', go: true }, gentle.d);
+    assert.ok(!('preset' in JSON.parse(gentle.calls.fetch.find((c) => c.url.endsWith('/productions.json')).init.body)), 'gentle stays noise only');
   }
 
   // ---- Budget and duplicates come from the reservation ----
