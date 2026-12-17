@@ -3359,6 +3359,29 @@
         .cal-week-card-name { font-size: 0.78rem; font-weight: 700; color: var(--text-primary); line-height: 1.3;
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
 
+        /* Opening a busy Month scrolls straight to today. Keep both rows
+           in reach at their normal positions below the fixed site header.
+           Only the single-line staff toolbar has this height. */
+        @media (min-width: 1120px) and (min-height: 680px) {
+            body.cal-page #calView > .cal-toolbar.is-picker-shell:has(:is([data-cal-view="month"], [data-cal-view="week"]).active) {
+                position: sticky;
+                top: 72px;
+                z-index: 45;
+                box-shadow: 0 0 0 16px var(--bg);
+            }
+            body.cal-page #calView:has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-header {
+                position: sticky;
+                top: 146px;
+                z-index: 40;
+                background: var(--bg);
+            }
+            /* Scroll keyboard targets clear of both rows, including the
+               undated strip when tabbing back up from the last card. */
+            html:has(body.cal-page #calView > .cal-toolbar.is-picker-shell :is([data-cal-view="month"], [data-cal-view="week"]).active) {
+                scroll-padding-top: 202px;
+            }
+        }
+
         /* In the desktop date grids the entire cover has to fit the
            existing tile, including headlines at the sides and top. */
         @media (min-width: 1120px) {

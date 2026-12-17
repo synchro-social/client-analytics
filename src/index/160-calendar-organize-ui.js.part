@@ -2371,7 +2371,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _calWatchSheet(body, sheetParts);
         } else if (calState.view === 'month') {
             body.innerHTML = viewHtml;
-            _calWireWheelNav(body.querySelector('.cal-month-wrap'), calMonthShift);
+            _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
             _calWireDayDrag(body);
         } else if (calState.view === 'week') {
             body.innerHTML = viewHtml;
@@ -2845,7 +2845,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 // A busy day can be taller than the window. Keep the date
                 // itself below the fixed bar even when the whole row won't fit.
                 const bar = document.querySelector('body > .header');
-                const room = r.top - (bar?.getBoundingClientRect().height || 0) - 12;
+                const period = cell.closest('.cal-month-wrap')?.querySelector('.cal-month-header');
+                const covered = period && getComputedStyle(period).position === 'sticky'
+                    ? period.getBoundingClientRect().bottom : bar?.getBoundingClientRect().height || 0;
+                const room = r.top - covered - 12;
                 const shift = Math.min(Math.max(0, over), room);
                 if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
             } else if (over > 0) window.scrollBy(0, Math.ceil(over));
@@ -2857,6 +2860,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // An intentional jump to a card may need to redraw the active
         // Sheet. Clicking its already selected button never does.
         if (button && v === 'organizer' && v === calState.view && button.classList.contains('active')) return;
+        // A pinned view button can be used far down the date grid.
+        // Open the next view from its start, including its undated tray.
+        if (button && calState.view !== v && window.scrollY > 0 && (calState.view === 'month' || calState.view === 'week')) {
+            const tools = button.closest('.cal-toolbar');
+            if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
+        }
         calState.view = v;
         // The review→Sheet focus override only applies while you're on the
         // Sheet you jumped to; drop it the moment you navigate elsewhere.

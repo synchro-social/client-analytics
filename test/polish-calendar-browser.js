@@ -112,6 +112,17 @@ async function previewKeys(page, source, label) {
     expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
 
+    const controlsReachable = () => t.page.evaluate(() => {
+      const here = selector => {
+        const el = document.querySelector(selector);
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      };
+      return here('#calView [data-cal-view="organizer"]') && here('#calBody .cal-today-btn') && here('#calBody .cal-nav-btn');
+    });
+    expect(await controlsReachable(), 'opening on today leaves the Sheet and date buttons in reach');
+    await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await controlsReachable(), 'the same controls stay in reach at the end of Month');
     const periodKeys = async view => {
       const label = t.page.locator('#calBody .cal-month-label');
       const start = await label.innerText();
@@ -141,6 +152,9 @@ async function previewKeys(page, source, label) {
     console.log('--- Week wheel, focus and a quick return to Sheet ---');
     await t.page.locator('[data-cal-view="week"]').click();
     await settled(t, 'week');
+    expect(await t.page.evaluate(() => window.scrollY === 0), 'switching from a scrolled Month starts Week at the top');
+    await t.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await controlsReachable(), 'the same controls stay in reach at the end of Week');
     await periodKeys('week');
     await t.page.locator('.cal-week-col.today .cal-week-card').focus();
     await t.page.keyboard.press('Tab');

@@ -4234,14 +4234,20 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     // The header is part of the replaced grid. Put focus back on the same
     // control so a second Enter or Space works, without scrolling it into view.
-    function _calDrawPeriod() {
+    function _calDrawPeriod(fromButton = true) {
         const header = '#calBody .cal-month-header button';
         const at = Array.from(document.querySelectorAll(header)).indexOf(document.activeElement);
+        // When a pinned arrow is used from the end of a long month,
+        // show the new dates from the beginning. Wheel navigation stays put.
+        if (fromButton && window.scrollY > 0) {
+            const row = document.querySelector('#calBody .cal-month-header');
+            if (row && getComputedStyle(row).position === 'sticky') window.scrollTo(0, 0);
+        }
         _calRenderBody();
         if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
         if (_isClientLink) _calSaveClientFilters();
     }
-    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(); }
+    function calMonthShift(n, fromButton = true) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(fromButton); }
     function calMonthToday() {
         calState.monthCursor = _calIsoFirstOfMonth(new Date());
         _calDrawPeriod();
@@ -4331,8 +4337,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </div>`;
     }
-    function calWeekShift(n) { calWeekShiftDays(n * 7); }
-    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calDrawPeriod(); }
+    function calWeekShift(n) { calWeekShiftDays(n * 7, true); }
+    function calWeekShiftDays(n, fromButton = false) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calDrawPeriod(fromButton); }
     function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calDrawPeriod(); }
 
     /* ── Review tab ──────────────────────────────────────────────────
