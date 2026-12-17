@@ -1113,6 +1113,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calNativeSavedRefresh();
             return;
         }
+        state.requestId = pending.payload.request_id;
+        state.cardsReady = false;
         try {
             const result = await _resumeNativeIntakeJob(
                 surface === 'sxr' ? 'samples-create-post' : 'calendar-create-post', pending);
@@ -1195,6 +1197,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     : savedWhat + ' in the selected batch.', { returnTo });
         } catch (error) {
             console.warn('[SyncView] Calendar native Create Post failed:', error);
+            if (state.cardsReady && _calNativePostState === state && _nativePostViewSlug(surface) === state.clientSlug) {
+                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            }
             _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post', error);
             const saved = _linearIntakeRead();
             if (Number(error && error.status) >= 400 && Number(error && error.status) < 500 && !(saved && saved.result)) {

@@ -27,7 +27,7 @@ import { _calEsc } from './131-core-html.js';
 import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { CAL_NATIVE_TITLE_SEPARATOR } from './170-calendar-links-status.js';
+import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState } from './170-calendar-links-status.js';
 import { PROD_CREATED_STATUS, PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { _isClientLink, _isIntake } from './260-production-refresh-boot.js';
 import {
@@ -1698,7 +1698,15 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 else calState.posts.push(savedPost);
                 calState.focusPid = cardId;
                 try { _calCacheWrite(clientSlug, calState.posts); } catch (e) {}
-                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+                // An open Create Post already draws the result. Let that same
+                // request paint once (also on a partial failure). Recovery and
+                // independent submissions still draw here as each card lands.
+                const form = typeof _calNativePostState !== 'undefined' && _calNativePostState;
+                if (form?.creating && form.clientSlug === clientSlug && form.requestId === job.payload.request_id) {
+                    form.cardsReady = true;
+                } else {
+                    try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+                }
             }
             completed.add(cardId);
             job.completed_card_ids = Array.from(completed);

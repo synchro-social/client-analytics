@@ -2105,16 +2105,64 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!anchor || anchor.parentNode !== field) return null;
         return { anchor, html: after.slice(start, end) };
     }
+    function _calSheetNode(item) {
+        const t = document.createElement('template');
+        t.innerHTML = item.html;
+        const fresh = t.content.firstElementChild;
+        if (!fresh || t.content.children.length !== 1 || _calPatchKey(fresh) !== item.key) return null;
+        for (const n of t.content.childNodes) if (n !== fresh && (n.nodeType !== 3 || n.nodeValue.trim())) return null;
+        return fresh;
+    }
+    // An intake reply can add one or several cards. Match every old key in
+    // order, with the same wrapper and add button. Never insert
+    // anything until the usual live-board and changed-card checks also pass.
+    function _calSheetInsertPlan(body, parts, shown) {
+        if (!parts.layout || parts.layout !== shown.layout || parts.items.length <= shown.items.length) return null;
+        const offset = shown.items[0]?.key === '#strip' ? 1 : 0;
+        if (offset && parts.items[0]?.key !== '#strip') return null;
+        const plain = frame => frame.slice(offset + 1, -1).every(s => s === '');
+        if (!plain(shown.frame) || !plain(parts.frame) || parts.frame[offset] !== shown.frame[offset] ||
+            parts.frame[parts.frame.length - 1] !== shown.frame[shown.frame.length - 1]) return null;
+        const strip = body.querySelector('#calStrip');
+        if (!strip || !strip.lastElementChild?.matches('.cal-card-add') ||
+            strip.children.length !== shown.items.length - offset + 1 || shown.keys.length !== shown.items.length) return null;
+        const keys = [], seen = new Set(), prior = [], adds = [];
+        let j = 0;
+        for (const item of parts.items) {
+            if (!item.key || seen.has(item.key)) return null;
+            keys.push(item.key);
+            seen.add(item.key);
+            if (shown.items[j]?.key === item.key) {
+                if (shown.keys[j] !== item.key || (j >= offset && _calPatchKey(strip.children[j - offset]) !== item.key)) return null;
+                prior.push(shown.items[j++]);
+                continue;
+            }
+            const fresh = _calSheetNode(item);
+            const before = strip.children[j - offset];
+            if (!before || !fresh?.matches('.cal-card[data-pid]')) return null;
+            adds.push({ before, fresh });
+            prior.push(null);
+        }
+        return j === shown.items.length ? { keys, prior, adds } : null;
+    }
     // Decides without touching the page: null, or what to swap and what the board will then show.
     function _calSheetPatchPlan(body, parts, lastHtml, leaveInUse) {
         const shown = _calSheetShown;
         if (!parts || !shown || shown.html !== lastHtml) return null;
-        if (parts.items.length !== shown.items.length || parts.frame.length !== shown.frame.length) return null;
-        for (let i = 0; i < parts.frame.length; i++) if (parts.frame[i] !== shown.frame[i]) return null;
+        let prior = shown.items, keys = shown.keys, adds = [];
+        if (parts.items.length !== shown.items.length) {
+            const plan = !leaveInUse && _calSheetInsertPlan(body, parts, shown);
+            if (!plan) return null;
+            ({ prior, keys, adds } = plan);
+        } else {
+            if (parts.frame.length !== shown.frame.length) return null;
+            for (let i = 0; i < parts.frame.length; i++) if (parts.frame[i] !== shown.frame[i]) return null;
+        }
         const changed = [];
         for (let i = 0; i < parts.items.length; i++) {
-            if (parts.items[i].key !== shown.items[i].key) return null;
-            if (parts.items[i].html !== shown.items[i].html) changed.push(i);
+            if (!prior[i]) continue;
+            if (parts.items[i].key !== prior[i].key) return null;
+            if (parts.items[i].html !== prior[i].html) changed.push(i);
         }
         const live = _calPatchItems(body);
         if (live.length !== shown.keys.length) return null;
@@ -2129,17 +2177,14 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         for (const i of changed) {
             const key = parts.items[i].key, old = where.get(key);
             if (!old) return null;   // not on the board as one item of its own
-            if (leaveInUse && _calPatchItemInUse(old)) { items[i] = shown.items[i]; held++; continue; }
-            const button = parts.layout && _calSheetButtons(old, shown.items[i].html, parts.items[i].html);
+            if (leaveInUse && _calPatchItemInUse(old)) { items[i] = prior[i]; held++; continue; }
+            const button = parts.layout && _calSheetButtons(old, prior[i].html, parts.items[i].html);
             if (button) {
                 if (button.anchor) buttons.push(button);
                 continue;
             }
-            const t = document.createElement('template');
-            t.innerHTML = parts.items[i].html;
-            const fresh = t.content.firstElementChild;
-            if (!fresh || t.content.children.length !== 1 || _calPatchKey(fresh) !== key) return null;
-            for (const n of t.content.childNodes) if (n !== fresh && (n.nodeType !== 3 || n.nodeValue.trim())) return null;
+            const fresh = _calSheetNode(parts.items[i]);
+            if (!fresh) return null;
             swaps.push({ old, fresh });
         }
         let html = parts.html;
@@ -2148,7 +2193,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             for (let i = 0; i < items.length; i++) html += parts.frame[i] + items[i].html;
             html += parts.frame[items.length];
         }
-        return { swaps, buttons, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys: shown.keys } };
+        return { swaps, buttons, adds, held, html, shown: { html, items, frame: parts.frame, layout: held ? '' : parts.layout, keys } };
     }
     /* A press that lands before a body repaint and releases after it is dropped
        by the browser (the pressed element was replaced), so the first click on
@@ -2252,7 +2297,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
            pills, the status line) whose markup changed are swapped, in place,
            and every other node, with its focus, caret, inner scroll, hover,
            open caption and loaded pictures, is left exactly as it was. When
-           the board's shape changed around the cards (a card added, removed,
+           the board's shape changed beyond a plain insertion (a card removed,
            moved or reordered) it falls through to the full repaint below,
            which keeps what the person is using by capture and restore. */
         if (preserveScroll && viewHtml != null && lastPaint.el === body && body.isConnected
@@ -2261,8 +2306,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const plan = quickSheet ? _calSheetPatchPlan(body, sheetParts, lastPaint.html, patchOnly) : null;
             let patched = null;
             if (plan) {
-                scrollSnap = _calCaptureScroll(body, plan.swaps.map(sw => sw.old));
+                const around = plan.swaps.map(sw => sw.old);
+                if (plan.adds.length) around.push(plan.adds[0].before);
+                scrollSnap = _calCaptureScroll(body, around);
                 const sized = [];
+                plan.adds.forEach(({ before, fresh }) => {
+                    before.before(fresh);
+                    if (fresh.draggable) _calWireDragOnCard(fresh);
+                    sized.push(fresh);
+                });
                 plan.buttons.forEach(b => b.anchor.insertAdjacentHTML('afterend', b.html));
                 plan.swaps.forEach(sw => _calPatchSwap(sw.old, sw.fresh, 'organizer', sized));
                 if (sized.length) _calAutosizeTextareas(sized);

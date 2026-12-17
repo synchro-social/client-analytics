@@ -7,8 +7,8 @@
  * The Sheet builds its markup one card at a time, so the repaint compares those pieces as text. This suite holds
  * that: the quick way is the one used (the slow comparison is not called); only the changed card's node is replaced
  * and every other card keeps its own node; the board then reads exactly as a full repaint would draw it; a card in
- * use is left alone by a patch-only repaint and drawn later; and a change in the board's shape (a card added) still
- * falls back to the full repaint.
+ * use is left alone by a patch-only repaint and drawn later. New cards can be inserted into an otherwise matching
+ * strip. Structural changes such as removing or moving an existing card still fall back to a full repaint.
  *
  * When many cards change at once (a late answer after a refresh changes every card), their caption boxes are sized
  * together after the last swap, not card by card: sizing inside each swap made the browser lay the whole page out
@@ -96,20 +96,59 @@ const N = 40;
     });
     expect(r.sameNode && r.before > 0 && Math.abs(r.after - r.before) <= 2, `the strip stays where it was scrolled to (${r.before} then ${r.after})`);
 
-    // 5. The board's shape changes (a card added): the full repaint decides, as before.
+    // 5. Inserting a card preserves the existing cards and the Add button.
     r = await page.evaluate(() => {
       window.__tag();
-      const src = calState.posts[0];
+      const src = calState.posts[0], add = document.querySelector('#calStrip .cal-card-add');
+      const ta = document.querySelector('#calStrip [data-pid="c9"] textarea.cal-fld-cap');
+      const img = document.querySelector('#calStrip [data-pid="c5"] img');
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(3, 7);
+      const slow = window.__slow;
       calState.posts.push({ ...src, id: 'c_new', name: 'A new card', order_index: 999, comments: [] });
       _calRenderBody({ preserveScroll: true });
+      const inserted = add.previousElementSibling;
+      const fast = window.__slow === slow && add.isConnected && inserted?.dataset.pid === 'c_new';
+      const held = document.activeElement === ta && ta.selectionStart === 3 && ta.selectionEnd === 7 && img?.isConnected;
+      const ready = !!inserted?.dataset.dragWired && !!inserted.querySelector('textarea.cal-fld-cap').style.height;
+      ta.blur();
       const kept = [...document.querySelectorAll('#calStrip .cal-card')].filter(c => c.__kept).length;
       const one = calState.posts.find(x => x.id === 'c3'); one.caption_status = 'Posted'; one.status = computeOverallStatus(one);
       window.__tag(); const slowBefore = window.__slow;
       _calRenderBody({ preserveScroll: true });
-      return { cards: document.querySelectorAll('#calStrip .cal-card').length, kept, quickAfter: window.__slow === slowBefore, replaced: window.__replaced(), same: window.__live() === window.__full() };
+      return { cards: document.querySelectorAll('#calStrip .cal-card').length, kept, fast, held, ready, quickAfter: window.__slow === slowBefore, replaced: window.__replaced(), same: window.__live() === window.__full() };
     });
-    expect(r.cards === N + 1 && r.kept === 0, `a new card brings a full repaint (${r.cards} cards, ${r.kept} old nodes kept)`);
+    expect(r.cards === N + 1 && r.kept === N && r.fast, `one insertion keeps the existing cards (${r.cards} cards, ${r.kept} old nodes kept)`);
+    expect(r.held, 'the caret, selection and other pictures survive the insertion');
+    expect(r.ready, 'the new card supports dragging and its caption is sized');
     expect(r.quickAfter && r.replaced.join(',') === 'c3' && r.same, 'and the quick way works again from that paint');
+
+    // 5b. Multiple insertion points, two adjacent cards and an unrelated
+    // title change. Check the exact order and preserve the removal fallback.
+    r = await page.evaluate(() => {
+      const ids = root => [...root.querySelectorAll('#calStrip .cal-card')].map(c => c.dataset.pid).join();
+      const extra = [4.5, 4.75, 7.5, 1000].map((order_index, i) => ({
+        ...calState.posts[0], order_index, id: 'added' + i, name: 'Extra ' + i,
+      }));
+      window.__tag();
+      const slow = window.__slow;
+      calState.posts.push(...extra);
+      calState.posts.find(p => p.id === 'c10').name = 'Updated together';
+      _calRenderBody({ preserveScroll: true });
+      const reference = document.createElement('div');
+      reference.innerHTML = renderCalOrganizer();
+      const fast = window.__slow === slow && ids(document) === ids(reference);
+      const changed = window.__replaced().sort().join();
+      const title = document.querySelector('#calStrip [data-pid="c10"] .cal-fld-name').value;
+      window.__tag();
+      calState.posts = calState.posts.filter(p => !extra.includes(p));
+      _calRenderBody({ preserveScroll: true });
+      return { fast, changed, title, fallback: window.__slow > slow && window.__replaced().length === calState.posts.length,
+        same: window.__live() === window.__full() };
+    });
+    expect(r.fast && r.changed === 'added0,added1,added2,added3,c10' && r.title === 'Updated together',
+      `only additions and the independent edit change (${r.changed})`);
+    expect(r.fallback && r.same, 'removals still use a full repaint and match the original renderer');
 
     // 6. Every card changes at once: all are swapped, and their caption boxes are sized in one go.
     const cdp = await ctx.newCDPSession(page);

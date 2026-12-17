@@ -121,4 +121,69 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   await name.fill('');
   await page.unroute(gateway, refuse);
   await close();
+
+  // One real Create Post interaction, with all writes intercepted. A
+  // partially refused create still has to show the rows already accepted.
+  let jobs = 0;
+  const attempts = [];
+  const cards = /\/functions\/v1\/(calendar-card-write|calendar-upsert)\b/;
+  async function approve(route) {
+    if (!isCreate(route.request())) return route.fallback();
+    const body = route.request().postDataJSON();
+    jobs++;
+    await route.fulfill({ headers: cors, status: 201, json: {
+      ok: true, native_committed: true, mirror_pending: false, batch: { id: 'demo' },
+      items: body.items.map((item, i) => ({
+        id: 'task-' + i, item_index: i, title: item.title, team: item.team, card_id: item.card_id,
+        video_number: item.videoNumber, origin: 'calendar',
+      })),
+    } });
+  }
+  async function saveCard(route) {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const post = route.request().postDataJSON().post;
+    if (!post) return route.fallback();
+    attempts.push(post.id);
+    if (attempts.length === 2) return route.fulfill({ headers: cors, status: 503, json: { ok: false } });
+    await route.fulfill({ headers: cors, json: { ok: true, post, native_committed: true, outcome: 'committed_exact' } });
+  }
+  const client = await page.evaluate(() => calClientSlug(calState.client));
+  const authority = /\/rest\/v1\/syncview_runtime_flags\?.*calendar_upsert_ef_clients/;
+  const allow = route => route.request().method() === 'GET'
+    ? route.fulfill({ headers: cors, json: [{ key: 'calendar_upsert_ef_clients', value: { clients: [client] } }] })
+    : route.fallback();
+  await page.route(authority, allow);
+  await page.route(gateway, approve);
+  await page.route(cards, saveCard);
+  await page.evaluate(async () => {
+    calState.posts = [];
+    calState.view = 'organizer';
+    calState.loading = false;
+    calState.error = '';
+    await _calOpenNativePost();
+    const render = window._calRenderBody;
+    window.__drawnCounts = [];
+    window._calRenderBody = function (opts) {
+      if (calState.posts.length) window.__drawnCounts.push(calState.posts.length);
+      return render.apply(this, arguments);
+    };
+  });
+  await page.locator('#calNativePostCountUp').click({ clickCount: 2 });
+  ok(await overlay.locator('.cal-native-name-input').count() === 3, 'adding two posts shows three name fields');
+  await start.click();
+  await page.locator('#calNativePostError').waitFor({ timeout: 5000 });
+  ok(jobs === 1 && attempts.length === 2 && await page.evaluate(() =>
+    window.__drawnCounts.join() === '1' && calState.posts.length === 1 && _linearIntakeRead().completed_card_ids.length === 1),
+    'a refusal draws the first accepted card and keeps its checkpoint');
+  await start.click();
+  await page.locator('#confirmYes').waitFor({ timeout: 5000 });
+  ok(jobs === 1 && attempts.length === 4 && attempts[1] === attempts[2] && new Set(attempts).size === 3,
+    'retry resumes the same request and writes only the missing cards');
+  ok(await page.evaluate(() => window.__drawnCounts.join() === '1,3' && calState.posts.length === 3 &&
+    calState.focusPid === calState.posts[0].id && !_linearIntakeRead()),
+    'the remaining cards draw together, focus goes to the first and the saved request clears');
+  await page.keyboard.press('Enter');
+  await page.unroute(gateway, approve);
+  await page.unroute(cards, saveCard);
+  await page.unroute(authority, allow);
 };
