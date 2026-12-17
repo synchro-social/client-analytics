@@ -1401,7 +1401,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (g.reason === 'needs_two') return 'A trial needs at least two versions: add one, or turn the trial off.';
         if (g.reason === 'passed') return 'Version ' + g.letter + ' was passed by the client: drop it or ask again.';
         const what = 'Version ' + g.letter + (g.part ? '\'s ' + TRL_PART_NAME[g.part] : '') + (g.borrowed_from ? ' (it follows Version A\'s)' : '');
-        return scheduled ? 'Not started: ' + what + ' is not approved.' : 'Schedule needs every version approved or dropped: ' + what + ' is not yet.';
+        return scheduled ? 'Not started: ' + what + ' is not approved.' : what + ' still needs approval. Approve or drop each version to continue.';
     }
     /* Step 5 (3.3, 16.3): once a v2 trial card has its winner it is an ordinary card with its own status pills; above
        them the strip says Posted and offers Clear winner (and Finish / Put back for a Clear that did not finish). '' on
@@ -1618,6 +1618,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (acts.length) {
             if (st && st.line) html += '<div class="trl-strip-note" data-tone="' + _calEscAttr(st.tone) + '">' + _calEsc(st.line) + '</div>';
             html += _calStatusMenuTitleHtml('Trial steps') + acts.map((a, i) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
+                + (!a.on && a.why ? ' data-no-tip' : '')
                 + ' data-tip="' + _calEscAttr(a.why || '') + '" aria-label="' + _calEscAttr(a.label + (a.why ? ': ' + a.why : '')) + '"'
                 + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)"><span class="trl-sbtn-t">' + _calEsc(a.label) + '</span>'
                 + (!a.on && a.why && a.why !== st.line ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>').join('');
@@ -1677,6 +1678,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         menu.innerHTML = _calStatusMenuTitleHtml('Trial')
             + (st.line ? '<div class="trl-strip-note" data-tone="' + _calEscAttr(st.tone) + '">' + _calEsc(st.line) + '</div>' : '')
             + st.acts.map((a, i) => '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
+                + (!a.on && a.why ? ' data-no-tip' : '')
                 + ' data-tip="' + _calEscAttr(a.why || '') + '" aria-label="' + _calEscAttr(a.label + (a.why ? ': ' + a.why : '')) + '"'
                 + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)"><span class="trl-sbtn-t">' + _calEsc(a.label) + '</span>'
                 + (!a.on && a.why && a.why !== st.line ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>').join('');
@@ -1713,7 +1715,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (swap && swap.state === 'pending') return { ok: false, why: 'The winner is being changed. Wait for it to finish.' };
         if ((shape.versions || []).some(v => v.status === 'on trial')) return { ok: false, why: 'The trial is running. Pick the winner: that sets Posted.' };
         if (shape.trial_closed || !shape.gate || shape.gate.ok) return { ok: true, why: '' };
-        return { ok: false, gate: true, why: _trlGateWords(shape, false).replace(/^Schedule needs/, 'Post it needs') };
+        return { ok: false, gate: true, why: _trlGateWords(shape, false) };
     }
     function svTrialPostGate(post) {
         if (!post || !_trlStaffOn(post) || !_trlFieldsOn(post)) return null;
@@ -1779,7 +1781,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (shape.start_on && !posted) acts.push(btn('trl-sbtn-trial', 'Start trial', gateOk, gateOk ? '' : gateWords, 'start'));
             if (gateWords) { line = gateWords; tone = 'info'; }
             // A card that arrived at Scheduled from Production with a version unapproved (3.4): never started, said here.
-            if (String(post.video_status || '') === 'Scheduled' && !gateOk) { line = 'Scheduled in Production, but ' + gateWords.replace(/^Schedule needs every version approved or dropped: /, '').replace(/ is not yet\.$/, ' is not approved') + ': the trial will not start until it is.'; tone = 'warn'; }
+            if (String(post.video_status || '') === 'Scheduled' && !gateOk) { line = 'Scheduled in Production. The trial is on hold. ' + gateWords; tone = 'warn'; }
         }
         if (shape.trial_closed) { pill = ''; acts.length = 0; line = 'The trial ended without a winner.'; tone = 'info'; }
         // Post it (OPEN_REPAIRS 743): the card's own Posted, which the version pills never offer. Greyed with its reason.
@@ -1968,18 +1970,24 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // The versions' own statuses (up to Approved) are set on every version at once; the card's own steps (Scheduled,
         // On trial, Posted) are the strip's actions, greyed with their reason until every version is approved.
         const st = _trlStripActs[pid] || { acts: [] };
-        const cardSteps = [['schedule', 'Scheduled'], ['start', 'On trial'], ['post', 'Posted']].map(([k, label]) => {
+        const steps = [['schedule', 'Scheduled'], ['start', 'On trial'], ['post', 'Posted']];
+        const blocked = st.acts.filter(a => !a.on && steps.some(([k]) => k === a.key));
+        const reason = !document.documentElement.classList.contains('sv-staff-phone')
+            && blocked.length > 1 && blocked.every(a => a.why === blocked[0].why) ? blocked[0].why : '';
+        const cardSteps = steps.map(([k, label]) => {
             const i = st.acts.findIndex(a => a.key === k);
             if (i < 0) return '';
             const a = st.acts[i];
             return '<button type="button" role="menuitem" class="cal-fld-status-item trl-sbtn"' + (a.on ? '' : ' disabled aria-disabled="true"')
+                + (!a.on && reason ? ' aria-describedby="trlSetAllReason"' : '')
                 + ' onclick="svTrialStripAct(event,\'' + p + '\',' + i + ',this)"><span class="trl-sbtn-t">' + _calEsc(label) + '</span>'
-                + (!a.on && a.why ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>';
+                + (!a.on && !reason && a.why ? '<span class="trl-sbtn-why">' + _calEsc(a.why) + '</span>' : '') + '</button>';
         }).join('');
         menu.innerHTML = _calStatusMenuTitleHtml('All versions') + TRL_STATUS_WORDS.map(s => '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + '"'
             + ' onclick="svTrialSetAllPick(\'' + p + '\',\'' + _calEscAttr(s) + '\')">' + _calEsc(s) + '</button>').join('')
-            + (cardSteps ? _calStatusMenuTitleHtml('Then, for the card') + cardSteps : '');
-        menu.classList.add('trl-strip-pop');
+            + (cardSteps ? _calStatusMenuTitleHtml('Then, for the card') + cardSteps : '')
+            + (reason ? '<div id="trlSetAllReason" class="cal-fld-status-note">' + _calEsc(reason) + '</div>' : '');
+        menu.classList.add('trl-strip-pop', 'trl-setall-pop');
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 200), menuH = menu.offsetHeight, gap = 5;

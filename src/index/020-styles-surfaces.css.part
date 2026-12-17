@@ -2371,6 +2371,18 @@
         .trl-mm .trl-mm-opt::before { content: ""; position: absolute; left: 8px; top: 13px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--text-muted); box-sizing: border-box; }
         .trl-mm .trl-mm-opt.is-on::before { border-color: var(--sv-slot-video-fg); background: radial-gradient(circle, var(--sv-slot-video-fg) 0 3px, transparent 3.5px); }
         .trl-mm .trl-mm-opt.is-on .trl-sbtn-t { color: var(--text-primary); }
+        /* Keep the version labels and menu instructions legible on the card
+           and on the panel. The status colours belong to the choices. */
+        html:not(.sv-staff-phone) .trl-setall-pop { max-width: 300px; }
+        #trlSetAllReason { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+        html:not(.sv-staff-phone) .trl-strip-pop .trl-sbtn[disabled] { color: var(--text-secondary); font-weight: 400; }
+        html:not(.sv-staff-phone) .trl-strip-pop :is(.trl-sbtn-why, .trl-mm-sub, .trl-mm-state),
+        html:not(.sv-staff-phone) .trl-add-pop .trl-add-sub,
+        html:not(.sv-staff-phone) #calView :is(.trl-cap-view .trl-cap-k, .trl-cap-hint, .trl-tabs-strip .trl-tab:not(.on):not(:hover)) { color: var(--text-secondary); }
+        html:not(.sv-staff-phone) .trl-strip-pop .cal-fld-status-item:not(:disabled) .trl-sbtn-t { color: var(--text-primary); }
+        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn, .trl-mm .cal-fld-status-item) { border-radius: 7px; }
+        html:not(.sv-staff-phone) :is(.trl-add-pop .trl-add-item, .trl-strip-pop .trl-sbtn, .trl-mm .cal-fld-status-item):enabled:hover { background: var(--field-bg); filter: none; }
+        html:not(.sv-staff-phone) #calView :is(.trl-cap-view, .trl-retry, .trl-strip-menu, .trl-cmp-open, .trl-setall) { border-radius: 7px; }
         /* The client's hover card for the Trial reel and Trial only tags. */
         .trl-hover { position: fixed; z-index: 10050; width: 250px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); box-shadow: var(--trl-hover-shadow); display: flex; flex-direction: column; gap: 4px; pointer-events: none; font-size: 12px; line-height: 1.45; }
         .trl-hover b { font-size: 12px; letter-spacing: .01em; }

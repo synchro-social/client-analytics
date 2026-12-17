@@ -147,6 +147,34 @@ const LINK = (l) => 'https://f.io/fixture-status-' + l.toLowerCase();
       ok(!page.errors.length, `${label}: no page errors`);
       await page.close();
     }
+    // A disabled trial step already has a visible reason. Don't cover
+    // neighbouring actions with another copy when the pointer rests on it.
+    const H = require('./helpers/trialcheck-lib');
+    const env = await H.staffEnv();
+    try {
+      H.seed(env, ['A', 'B', 'C']);
+      const page = await env.open(1280, 800);
+      const row = page.locator('.cal-card[data-pid="p_t1"]:visible .trl-strip').last();
+      await row.locator('.trl-strip-menu').press('Enter');
+      const menu = page.locator('.trl-strip-pop');
+      await menu.locator('.trl-sbtn:disabled').first().hover();
+      await sleep(300);
+      ok(!await page.locator('#globalTooltip').isVisible() && await menu.locator('.trl-strip-note').isVisible(),
+        'the disabled step keeps one readable explanation');
+      await page.keyboard.press('Escape');
+      await row.locator('.trl-setall').press('Enter');
+      const note = menu.locator('.cal-fld-status-note');
+      const steps = menu.locator('.trl-sbtn:disabled');
+      ok(await note.count() === 1 && await steps.count() >= 2 && await steps.evaluateAll(items =>
+        items.every(el => document.getElementById(el.getAttribute('aria-describedby'))?.innerText.trim())),
+        'Set all shares its explanation across the unavailable steps');
+      ok(await menu.locator('.trl-sbtn-why').count() === 0 && (await menu.boundingBox()).width <= 301,
+        'one reason fits the width of the trial menu');
+      await page.keyboard.press('Escape');
+      ok(!env.M.calls.length && !env.errors.length, 'reading the steps changes nothing');
+    } finally {
+      await env.S.close();
+    }
   } catch (e) {
     failures.push('crashed: ' + (e && e.stack || e));
     console.error(e);
