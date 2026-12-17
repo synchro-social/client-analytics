@@ -2862,7 +2862,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!panel || !panel.contains(e.target)) return;
         if (e.key === 'Tab') {
             const controls = panel.querySelectorAll('button');
-            if (!controls.length || e.target === controls[e.shiftKey ? 0 : controls.length - 1]) {
+            if (!controls.length || R.root.activeElement === controls[e.shiftKey ? 0 : controls.length - 1]) {
                 e.preventDefault();
                 _rsQueueClose();
                 _rsQ('qBtn').focus({ preventScroll: true });

@@ -24,7 +24,10 @@ import {
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
-import { _calArchivedRemove, _calDupeWarnText, _calLinkDuplicatePeers, _calLinkKey } from './134-calendar-prefs-mount.js';
+import {
+  _calArchivedRemove, _calDupeWarnText, _calIsCalBusy, _calLinkDuplicatePeers, _calLinkKey,
+  _calSchedulePendingRender, _calSetPendingBackgroundRender
+} from './134-calendar-prefs-mount.js';
 import { _calPushStatusToLinear, _calShowKasperUrgent, _calUrgentButtonHtml, _urgentAdoptStampsAfterSave, _writeUiApplyOverallStatus } from './140-calendar-legacy-outbox.js';
 import {
   _calCacheWrite, _calMarkLocalStatus, _calSetLastLocalWriteAt, _calV2Enabled, _calV2Log
@@ -2471,7 +2474,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 const focusInThisCard = document.activeElement
                     && document.activeElement.closest
                     && document.activeElement.closest(`.cal-card[data-pid="${realId}"]`);
-                if (!focusInThisCard) {
+                // The next suggestion or caption can already have focus when
+                // this reply arrives. Repainting now drops an unpromoted card.
+                if (_calDesktopEditing() && _calIsCalBusy()) {
+                    _calSetPendingBackgroundRender(true);
+                    _calSchedulePendingRender();
+                } else if (!focusInThisCard) {
                     try { _calRenderBody({ preserveScroll: true }); } catch {}
                 }
             }
@@ -2940,13 +2948,22 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
         // Text and the platform label are one choice, including on removal.
-        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real;
+        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real.slice();
+        // A blank component means In Progress unless all three are blank,
+        // when the legacy overall supplies the value. Use the card's own
+        // display rule for both sides. No extra request or broader text read.
+        const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
+        const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
+        if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
         const held = [];
         if (fresh) {
+            const shown = checkStatus && statusFields.every(f => f in fresh)
+                ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
             real.forEach(f => {
                 if (!(f in fresh)) return;
-                const theirs = fresh[f], mine = edits[f], base = bases[f];
+                const theirs = shown && statusFields.includes(f) ? shown[f] : fresh[f];
+                const mine = edits[f], base = bases[f];
                 if (f === 'caption_alt') {
                     const matches = row => _calNormForCompare(row[f]) === _calNormForCompare(theirs)
                         && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
@@ -3410,6 +3427,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
     }
 
+    function _calDesktopEditing() {
+        return window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
+    }
     function _calInsertLocalBlankCard() {
         // Client "Suggest a post" remains the existing calendar-only draft.
         // The public caller keeps this helper behind Collaborative mode.
@@ -3431,8 +3451,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // the right edge — paired with the strip's right-side runway
             // (.cal-organizer-strip::after) so there's always enough empty
             // canvas to actually reach the centred position.
-            newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-            setTimeout(() => nameInput.focus(), 80);
+            if (_calDesktopEditing()) {
+                // Own the caret before a pending refresh sees a quiet Sheet.
+                nameInput.focus({ preventScroll: true });
+                newCard.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' });
+            } else {
+                newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                setTimeout(() => nameInput.focus(), 80);
+            }
         }
     }
 

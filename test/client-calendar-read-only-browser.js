@@ -220,6 +220,47 @@ const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption
       await t.ctx.close();
     }
 
+    // Start a second suggestion from the first one's date. A pending quiet
+    // refresh and the first save reply can both arrive while naming it.
+    {
+      const t = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, width: 1440 });
+      await ready(t, 'organizer');
+      const add = t.page.locator('.cal-card-add');
+      const name = t.page.locator('.cal-card.is-blank .cal-fld-name');
+      const writes = /\/functions\/v1\/calendar-(upsert|card-write)$/;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await t.page.route(writes, async route => {
+        if (route.request().method() === 'POST') await gate;
+        await route.fallback();
+      });
+      await add.click();
+      await name.fill('First suggestion');
+      const started = t.page.waitForRequest(r => r.method() === 'POST' && writes.test(r.url()));
+      await t.page.keyboard.press('Tab');
+      await started;
+      await t.page.evaluate(() => { _calSetPendingBackgroundRender(true); _calSchedulePendingRender(); });
+      await add.click();
+      await t.page.keyboard.type('Second');
+      await sleep(180);
+      const current = () => t.page.evaluate(() => {
+        const el = document.activeElement;
+        return el.matches('.cal-card.is-blank .cal-fld-name') && el.value;
+      });
+      expect(await current() === 'Second', 'suggest: the next title takes immediate typing and survives a pending refresh');
+      release();
+      await t.page.waitForFunction(() => !Object.keys(_calSaveInFlight).length);
+      expect(await current() === 'Second', 'suggest: the first reply keeps the next title and caret in place');
+      await t.page.keyboard.type(' suggestion');
+      await t.page.keyboard.press('Tab');
+      for (let i = 0; i < 40 && t.state.upserts.length < 2; i++) await sleep(100);
+      expect(t.state.upserts.length === 2 && t.state.upserts[0].name === 'First suggestion'
+        && t.state.upserts[1].name === 'Second suggestion' && t.state.upserts[0].id !== t.state.upserts[1].id,
+        'suggest: each title saves on its own card exactly once');
+      expect(t.errors.length === 0, 'suggest: no page errors during consecutive suggestions');
+      await t.ctx.close();
+    }
+
     // ---------- the Sheet's own reorder (a separate, earlier decision) still saves with Collaborative mode on ----------
     {
       console.log('--- client Sheet, reorder ---');

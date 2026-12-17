@@ -8,6 +8,7 @@
 - Staff can use the approval menu without rebuilding all the other controls. The desktop list opens on the current post, supports keyboard browsing and keeps its focus on refresh.
 - Updated the branch from main after #63 merged at 15:57 UTC. Kept its staff review optimizations and full-screen checks. The four targeted desktop review suites passed together on the new base.
 - A desktop Sheet grip now follows the mouse between slots. Cards keep their controls and pictures during a drag. Only the drop changes the order. Escape, releasing outside, a conflicting update and losing the pointer cancel safely. Moving on from a caption still works. A previous success message can no longer claim the next move has saved.
+- On desktop, the next suggestion is ready for typing immediately and survives the previous save. The first staff status change on a suggestion now recognizes the displayed default. A genuine conflicting change still prompts the editor.
 
 ### Local measurements, 17 December 2026
 
@@ -41,9 +42,17 @@ The last two rows send a native drag event on each of 60 frames. The edge test h
 
 Both browser engines passed the drop, pending refresh, conflicting move, cancellation and Undo tests. The desktop save gateway passed with a fictional backend. In the built-in browser the live test Sheet kept its original order after three cancelled sweeps. A separate 165-card fixture saved a move and reversed it with Undo.
 
+### Consecutive suggestions, 17 December 2026
+
+On the live shared page, leaving the date field and starting another suggestion twice produced a blank that immediately vanished. The new card appeared 54 ms into one trace and disappeared around 140 ms. On the staff Sheet, changing the caption status on a new suggestion produced a false conflict with an empty value.
+
+At 1440 × 900 in local Chromium, the median click to name focus was 92.1 → 4.3 ms, or 127.2 → 25.7 ms at 4× CPU slowdown. Five timed opens after one warm-up on the same fictional board. In a separate test using the app's own fields, Tab out of a title and click Suggest again with a quiet refresh pending. With a delayed first save, the second name field stayed focused in 0 of 5 attempts before and 5 of 5 after. With the first save already finished, both builds kept it in all five. Chromium and WebKit saved both names exactly once in the new regression case.
+
+The live desktop test also saved a move between two temporary suggestions and confirmed Undo put them back. Typing 41 characters in Notes produced 41 input samples, with a 95th percentile of 13 ms to the next frame callback. Escape returned to Notes, reopening kept the draft and clearing it left both editors empty. No note was sent.
+
 ## In progress
 
-On the live shared page, leaving the date field on a saved suggestion and starting another suggestion twice produced a blank that immediately vanished. The new card appeared 54 ms into the trace and disappeared around 140 ms. Check the pending repaint and protect the new draft. Keep live edits on the two disposable suggestions and archive them when done.
+Check what happens if a client pauses halfway through naming a suggestion. Verify the hosted rerun after two local repairs to the review keyboard and grip checks. Archive the two disposable suggestions after live editing tests.
 
 ## Next
 

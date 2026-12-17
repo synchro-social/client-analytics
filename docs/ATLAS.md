@@ -240,7 +240,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **On, the client also sees:**
   - Posts still being worked on, with their in-progress status pills.
   - The unscheduled posts.
-  - A **Suggest a post** button. It adds a blank card they can name and fill in. It is a calendar card only; no sub-issues are made.
+  - A **Suggest a post** button. It adds a calendar card without creating any sub-issues. On a computer, start typing the name as soon as you click. You can start the next suggestion while the first one saves.
   - They can edit the **caption** on existing cards. Name, date, call to action, links and statuses stay locked.
   - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Alfred Review, Rocio Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)
 - **What it does NOT change:**

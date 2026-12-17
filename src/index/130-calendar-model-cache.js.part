@@ -20,7 +20,7 @@ import {
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-    function _calMigratePostShape(p) {
+    function _calMigratePostShape(p, options) {
         if (!p || typeof p !== 'object') return p;
         const legacy = _calNormStatus(p.status || 'In Progress');
         const hasV = !!String(p.video_status   || '').trim();
@@ -39,6 +39,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // it, so existing / non-YouTube cards never surface a title review and
         // computeOverallStatus (which ignores it anyway) is unaffected.
         p.title_status = String(p.title_status || '').trim() ? _calNormStatus(p.title_status) : '';
+        // A field conflict check only needs the status values shown on the
+        // card. Its narrow read has no media, comments or seen data to load.
+        if (options?.statusesOnly) return p;
         ['video_deliverable_id', 'graphic_deliverable_id'].forEach(k => { if (p[k] == null) p[k] = ''; });
         ['thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at'].forEach(k => { if (p[k] == null) p[k] = ''; });
         p.video_comments   = _calLoadCommentsField(p, 'video_tweaks',   p.tweaks);
