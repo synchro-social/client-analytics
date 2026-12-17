@@ -7,9 +7,9 @@ run-name: ${{ github.workflow }} (${{ inputs.source || github.event_name }})
 # staff card save, card rename (sub-issue follows, then restored), and the
 # Workload / SyncLinear / Analytics open times against the 2026-09-23 speed
 # map. Every seed is archived and verified; the rename is put back.
+# No GitHub timer (Sidney, 16 Dec 2026: scheduled robots do not run on GitHub). A Supabase
+# pg_cron job starts it at 11:30 UTC Mon-Fri as a manual run with source=db-timer.
 on:
-  schedule:
-    - cron: '30 11 * * 1-5'   # 11:30 UTC Mon-Fri = 07:30 New York (EDT) / 06:30 (EST)
   workflow_dispatch:
     inputs:
       source:

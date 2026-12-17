@@ -51,7 +51,7 @@ ok(/github\.event_name == 'push' && 'main'/.test(WF) && !/cancel-in-progress: tr
 {
   const ch = jobBlock(WF, 'changes');
   ok(/full: \$\{\{ github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'schedule' \|\| github\.event_name == 'pull_request' \}\}/.test(ch), 'browser jobs run on every pull request, on a manual run and on the night run, not on a push to main');
-  ok(/\n {4}- cron: '23 8 \* \* \*'\n/.test(WF.split('\njobs:')[0]), 'the night run starts once a day');
+  ok(!/\n {2}schedule:/.test(WF.split('\njobs:')[0]) && /\n {2}workflow_dispatch:/.test(WF.split('\njobs:')[0]), 'no GitHub timer: the night run is a manual run started by a Supabase timer');
   ok(/deep: \$\{\{ steps\.files\.outputs\.deep \}\}/.test(ch), 'the changes job says whether this run is a deep one');
   for (const j of ['staff-phone-rules', 'entry-links-boot', 'browser-guards', 'repair-checkpoint', 'split-preview', 'review-gauntlet-pr']) {
     ok((jobBlock(WF, j).match(/^ {4}env:$/gm) || []).length === 1, j + ' has one env block (GitHub refuses a workflow with two)');

@@ -67,13 +67,22 @@ name: Calendar unit tests
 on:
   push:
     branches: [main]
+    # A push to main that changes only docs or notes runs nothing (Overseer, 16 Dec 2026:
+    # 26 main runs in one day, most for docs). Everything else still runs (later lines
+    # override earlier ones; the design suites under docs/syncview-design stay in).
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/syncview-design/**'
+      - '!**/*.md'
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   # The nightly deep run (OPEN_REPAIRS 799): every suite, the slow walks marked [night], the
-  # staff phone matrix and the two Gauntlet legs, on main. 08:23 UTC is 2:23 AM in Guatemala.
-  schedule:
-    - cron: '23 8 * * *'
+  # staff phone matrix and the two Gauntlet legs, on main. No GitHub timer (Sidney, 16 Dec 2026:
+  # scheduled robots do not run on GitHub): a Supabase pg_cron job starts it at 08:23 UTC
+  # (2:23 AM Guatemala) as a manual run (workflow_dispatch), which runs exactly what the old
+  # schedule did. The `schedule` checks below are kept so an old run still reads right.
 
 concurrency:
   group: calendar-unit-tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || github.sha }}
