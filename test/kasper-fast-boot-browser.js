@@ -310,7 +310,7 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
 
 
     // ---------- a saved list from the last day is drawn at once, then updated (Sidney, 16 Dec 2026) ----------
-    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, true], ['flag on, list 5 hours old', { fast: true }, 300, true], ['flag on, list 1 minute old', { fast: true }, 1, true], ['flag on, list 25 hours old', { fast: true }, 25 * 60, false]]) {
+    for (const [label, opt, ageMin, wantEarly] of [['flag off, list 30 minutes old', {}, 30, true], ['flag on, list 5 hours old', { fast: true }, 300, true], ['flag on, list 1 minute old', { fast: true }, 1, true], ['flag on, list 3 days old', { fast: true }, 3 * 24 * 60, true], ['flag on, list 8 days old', { fast: true }, 8 * 24 * 60, false]]) {
       console.log('--- saved list age, ' + label + ' ---');
       const t = await newTab(browser, origin, opt);
       await boot(t, origin);
