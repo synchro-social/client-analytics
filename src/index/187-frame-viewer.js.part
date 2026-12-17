@@ -934,8 +934,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // The warmed copy was loaded silently; here it gets its sound back. It is still paused.
         v.muted = false;
         v.className = 'fv-video'; v.controls = false;
-        const img = _fvSp('.fv-poster');
-        if (img && img.getAttribute('src')) v.poster = img.getAttribute('src');
+        // No poster on the video itself: a paused video shows its own first frame, not the thumbnail (Sidney,
+        // 2026-12-16: clients thought they were reviewing the thumbnail). The thumbnail <img> covers only the load,
+        // and goes once the first frame is there (data-state="ready").
+        v.removeAttribute('poster');
         const old = FV_STAGE.video;
         if (old && old !== v) { _fvStop(old); old.remove(); }
         if (v.parentNode !== player) player.insertBefore(v, player.firstChild);

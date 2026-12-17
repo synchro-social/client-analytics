@@ -9130,14 +9130,25 @@ html .cal-card-thumb .cal-thumb-play:focus-visible { outline: 2px solid var(--fo
 /* The card's thumbnail stands in only while loading. Once the video has its first frame the thumbnail goes, or it
    would sit on top of the playing video and look like a frozen picture with sound (Encore, 2026-10-16). */
 .fv-player[data-state="ready"] .fv-poster { display: none; }
-/* Loading: the poster, breathing very slightly, and a thin line moving along the bottom. No spinner, no box. */
-.fv-player[data-state="loading"] .fv-poster { animation: fvBreathe 1.6s ease-in-out infinite alternate; }
+/* The thumbnail is never shown in the player (Sidney, 2026-12-16: clients thought they were reviewing the
+   thumbnail). The <img> stays only so its size gives the player its shape; while loading the player is a plain dark
+   box with the thin line moving along the bottom, then the video's own first frame. */
+.fv-poster { visibility: hidden; }
+/* While loading: a slow light sweep across the dark box and a turning ring in the middle (Sidney, 2026-12-16). */
+.fv-player::before, .fv-player::after { content: ""; position: absolute; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+.fv-player::before { inset: 0; background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--sv-fg-fff) 7%, transparent) 50%, transparent 70%) 0 0 / 250% 100% no-repeat; }
+.fv-player::after { left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--sv-fg-fff) 14%, transparent); border-top-color: color-mix(in srgb, var(--sv-fg-fff) 90%, transparent); }
+.fv-player[data-state="loading"]::before { opacity: 1; animation: fvSweep var(--sv-sheen-dur) var(--sv-sheen-ease) infinite; }
+.fv-player[data-state="loading"]::after { opacity: 1; animation: fvSpin var(--sv-spin-dur) linear infinite; }
+@keyframes fvSweep { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes fvSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fv-player[data-state="loading"]::before, .fv-player[data-state="loading"]::after { animation: none; } }
 @keyframes fvBreathe { from { opacity: 0.78; } to { opacity: 1; } }
 .fv-loadline { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; pointer-events: none; }
 .fv-player[data-state="loading"] .fv-loadline, .fv-player[data-buffering] .fv-loadline { display: block; }
 .fv-loadline::after { content: ""; position: absolute; top: 0; bottom: 0; left: -30%; width: 30%; background: var(--sv-fg-fff); opacity: 0.85; animation: fvLoadline 1.3s ease-in-out infinite; }
 @keyframes fvLoadline { to { left: 100%; } }
-@media (prefers-reduced-motion: reduce) { .fv-player[data-state="loading"] .fv-poster, .fv-loadline::after { animation: none; } .fv-loadline::after { left: 0; width: 100%; opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .fv-loadline::after { animation: none; } .fv-loadline::after { left: 0; width: 100%; opacity: 0.4; } }
 /* Error: one sentence, Try again and the Frame.io link, over the player. */
 .fv-state { display: none; }
 .fv-player[data-state="error"] .fv-state { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: var(--surface-subtle); color: var(--text-primary); }
