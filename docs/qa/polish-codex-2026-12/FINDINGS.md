@@ -96,7 +96,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, Create Post | Type a search with no matches and read the description and preview. | The last batch's editable description and a preview for an unnamed batch remained on screen. Submission was blocked. | Hide both until there is a real choice and bring back the right draft. | Medium | Fixed. Refreshing the target leaves the saved draft intact. |
 | Calendar, Create Post | Choose the last batch and edit its description while the editor list loads. Continue typing after the list arrives. | The choice jumped to the first batch and the next words and post went there instead. | Preserve the chosen batch, description and insertion point. | High | Fixed. Both the description and post went to the selected batch in four desktop repeats. All writes in this test were simulated. |
 | Calendar, Create Post | Create one post or three posts at the end of a 164 card desktop Sheet. | Each new card rebuilt the whole Sheet, then the form drew it again before the notice. Creating three cards froze it for several seconds. | Show them together. Keep the other cards and each accepted save. | High | Fixed. Plain additions keep the other nodes. Show accepted cards on partial failure and retry only what remains. Recovery, moves and removals retain the previous path. |
-| Calendar, Create Post | Type a new post count and click straight into a name, or click Create at 1920 × 1080. | The name field disappeared during the click. The next words went nowhere. The Create button could move between press and release. | The first click should take effect at both desktop sizes. | High | Reproduced in both themes. |
+| Calendar, Create Post | Type a new post count and click straight into a name, or click Create at 1920 × 1080. | The name field disappeared during the click. The next words went nowhere. The Create button could move between press and release. | The first click should take effect at both desktop sizes. | High | Fixed. The fields and preview update during typing. All four desktop combinations kept the next words and created the requested number of cards. |
 
 ## Browser notes
 
@@ -172,6 +172,17 @@ The same 164-card Sheet at 1920 × 1080, with three fictional folders. Five runs
 | Same | 4× | 511 → 100 | 587 → 79 | 836 → 197 | 1 → 0 |
 | Show more | 1× | 40 → 32 | 0 → 0 | 62 → 57 | 1 → 0 |
 | Same | 4× | 192 → 112 | 156 → 86 | 325 → 261 | 1 → 0 |
+
+### Create Post on a busy Sheet
+
+Choose a previous batch from 83 fictional batches, type a title and press Create post. The server takes 240 ms to accept the batch. Each test waits for the saved notice. All 40 attempts sent one batch request and made the right number of card writes. Request totals count background reads too. The first picture shows a busy button. The improvement is in the work that follows the click, especially with more than one post.
+
+| Action | CPU | Picture | Frozen | Work | Requests |
+| --- | --- | ---: | ---: | ---: | ---: |
+| One post | 1× | 24 → 24 | 1211 → 144 | 1618 → 338 | 6 → 5 |
+| One post | 4× | 104 → 120 | 6496 → 1139 | 7345 → 1773 | 6 → 6 |
+| Three posts | 1× | 24 → 32 | 2925 → 199 | 3661 → 473 | 13 → 9 |
+| Three posts | 4× | 96 → 104 | 17670 → 1307 | 19382 → 2265 | 15 → 11 |
 
 ## Where to repeat the checks
 
