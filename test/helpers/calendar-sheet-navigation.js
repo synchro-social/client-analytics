@@ -453,6 +453,10 @@ async function checkCardFields(browser, origin) {
     await alt.dispose();
     for (const action of ['.cal-card-link', '.cal-card-del']) {
       await field(action).focus();
+      // Exercise an actual keyboard arrival. After a click, WebKit can
+      // treat a script's focus() alone as pointer focus.
+      await press('Shift+Tab');
+      await press('Tab');
       await page.waitForFunction(sel => {
         const el = document.activeElement;
         return el.matches(sel) && getComputedStyle(el).opacity === '1' && getComputedStyle(el).outlineStyle !== 'none';

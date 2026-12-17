@@ -38207,3 +38207,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 - Accepting another editor's version removed the focused control. On a second caption, Chromium could skip the new platform label for a frame. Move focus to the new explanation if the old control disappeared and focus fell back to the page. This avoids activating the opposite decision on a second Enter.
 - The desktop navigation helper checks the label, the explanation, a second Enter, Tab and the original save count. The conflict choices and saved values are unchanged.
+
+## 823. [2026-12-17 UTC, branch] Desktop clicks when leaving a field
+
+- In WebKit the browser could stop drawing the inside of a visible staff card between mouse down and mouse up. A click on Put mine back or Remove caption could land on the card. Keep a pressed card and its recovery controls visible. Let other distant cards keep skipping layout.
+- The desktop Sheet navigation helper uses a real keyboard step to check focus rings after clicking. The existing tests for both actions passed in Chromium and in a local WebKit run. The desktop drag checks still covered all 54 pointer positions at both processor speeds.

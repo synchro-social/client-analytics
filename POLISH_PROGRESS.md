@@ -16,6 +16,7 @@
 - In Month and Week, the desktop drag preview stays at the pickup point. A title refresh waits until release. A conflicting date or a missing post stops the save. Losing window focus cancels the move.
 - A desktop staff Sheet keeps unchanged cards while filtering. Repeating a filter or switching Show only to Hide with no picks leaves the board alone. A linked post still loses its exception on an explicit choice.
 - After Use theirs on a desktop Sheet, the explanation keeps focus. The accepted caption's platform is visible immediately. Tab reaches Put mine back. Another Enter cannot undo the choice.
+- Desktop WebKit keeps the clicked control under the pointer when leaving a field. This covers restoring an edit and removing a second caption.
 
 ### Local measurements, 17 December 2026
 
@@ -107,7 +108,13 @@ Kept the existing staff identity check, 90-second expiry and clean Sheet require
 
 An intermittent navigation failure showed a blank platform after accepting a second caption. Reproduced it on the previous push too. In a 1280 × 800 Chromium fixture the accepted label was present in the markup but the new card was skipped until the next frame. Focus went to the page. Check the label and focus in the same event as the decision. Both were right in 0 of 5 runs before and 5 of 5 after. Median time inside the click went from 5.0 to 6.7 ms. Three WebKit runs also kept focus and showed the label. WebKit adds a newline after the label, so the text assertion ignores surrounding whitespace.
 
+In WebKit, pressing Put mine back could land on the right button and releasing without moving could hit the card instead. The same happened when removing a second caption. Leaving a field could make the browser skip the visible card's contents. Keep the card drawn during the press and while it shows recovery choices. Both actions completed in a desktop navigation pass. The extra WebKit pass checked the custom property that sets placeholder color. That browser reports the ordinary text color even for a transparent placeholder. Chromium checked the rendered style as usual.
+
+Repeated the 164-card mouse drag with the extra rule. Both builds received all 54 positions at both speeds. The 95th percentile frame interval stayed at 16.7 ms and 16.8 ms with slowdown. Both browser engines passed the reorder checks. The desktop save gateway, 33 Sheet checks and 57 calendar checks passed.
+
 ## In progress
+
+After zooming on the first card, a long caption at the far end can show the previous height for a frame. Watching for the card to return helped in 20 timed jumps in each browser. A second WebKit test with immediate focus and blur still saw a late update. Check when the browser reports the card entering the window.
 
 On the live board, opening a card color picker with Enter and pressing Tab moved focus to a different action and left the picker open. Check keyboard and mouse behavior across the card menus. A status choice takes about 150 ms to finish appearing in a local fixture. Use fictional boards for changes that might schedule a post or send a notification.
 

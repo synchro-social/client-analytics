@@ -1183,6 +1183,14 @@
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-organizer-strip { gap: 10px; }
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) :is(.cal-card-body, .cal-sk-body) { padding-left: 11px; padding-right: 11px; }
         }
+        @media (min-width: 1024px) {
+            /* WebKit can skip an onscreen card when a field loses focus
+               during a press. Keep the target through mouse up and keep
+               recovery actions available until the decision is settled. */
+            html.sv-sheet-fit:not(.boot-client) body.cal-page #calView:not(.cal-embedded) #calStrip > .cal-card:is(:active, :has(> .cal-card-body > .cal-recovery:not(:empty))) {
+                content-visibility: visible; contain: content;
+            }
+        }
         /* THE SHEET FITS THE WINDOW (session Sheetzoom round 2, 2026-10-31): only where the runtime switch sheet_fit_v1
            names this staff member or this client link (188 marks the page html.sv-sheet-fit), desktop only. The Sheet
            ends where the cards end, so a Sheet whose cards fit never scrolls up or down and its sideways scrollbar sits
