@@ -1004,6 +1004,9 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         // A title a previous card filled in (yt.fromCard) is replaced; one the person typed is kept.
         if (card.ytTitle && (!igState.yt.edited || igState.yt.title === igState.yt.fromCard)) {
             igState.yt.title = card.ytTitle.replace(/[<>]/g, '').slice(0, IG_YT_TITLE_MAX); igState.yt.fromCard = igState.yt.title; igState.yt.edited = true;
+        } else if (!card.ytTitle && igState.yt.fromCard && igState.yt.title === igState.yt.fromCard) {
+            // This card has none: drop the previous card's, and the box follows the caption again.
+            igState.yt.title = ''; igState.yt.fromCard = ''; igState.yt.edited = false;
         }
         if (!card.thumb) { c.note = 'This card has no thumbnail yet' + (card.caption ? ', so only its caption was used.' : '.'); _igRenderForm(); return; }
         c.note = 'Copying the Calendar thumbnail…'; _igRenderForm();
