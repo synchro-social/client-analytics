@@ -233,6 +233,17 @@ const N = 40;
     expect(r.canGenerate, 'a video link that is still in the field counts for Generate');
     expect(r.held && r.restored, 'unchanged Notes buttons keep their place and changed ones refresh');
 
+    // A new document handler per redraw kept every detached strip alive.
+    // Count the handlers on the actual document instead of relying on GC.
+    const debug = await ctx.newCDPSession(page);
+    const doc = (await debug.send('Runtime.evaluate', { expression: 'document' })).result;
+    const countEnds = async () => (await debug.send('DOMDebugger.getEventListeners', {
+      objectId: doc.objectId, depth: 0,
+    })).listeners.filter(l => l.type === 'dragend').length;
+    const starts = await countEnds();
+    await page.evaluate(() => { for (let i = 0; i < 3; i++) _calRenderBody(); });
+    expect(await countEnds() === starts, 'replacing the Sheet does not accumulate document drag handlers');
+    await debug.detach();
     expect(errors.length === 0, 'no page errors: ' + errors.join(' | '));
     await ctx.close();
     // The same local server and browser, fresh contexts. A fast repaint

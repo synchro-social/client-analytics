@@ -3485,6 +3485,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const tick = (t) => {
             rafId = null;
             if (!active || lastClientX == null) return;
+            if (!strip.isConnected) { stop(); return; }
             const max = strip.scrollWidth - strip.clientWidth;
             if (max <= 0) { active = false; return; }
             const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016);
@@ -3525,7 +3526,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // Only stop when the pointer actually leaves the strip: dragleave fires for child elements too.
             if (!e.relatedTarget || !strip.contains(e.relatedTarget)) { active = false; lastClientX = null; }
         });
-        document.addEventListener('dragend', stop);
+        // dragend bubbles from the original card even on a cancelled
+        // drop. A document listener here retained every replaced strip.
+        strip.addEventListener('dragend', stop);
     }
     function _calVerticalScroller(node, strip) {
         for (let n = node; n && n !== strip && n.nodeType === 1; n = n.parentElement) {

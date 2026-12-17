@@ -128,6 +128,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, drag a cover | Pull the picture of a movable card out of the calendar. | The browser offered an image file, its address and the internal post identifier. | Drag the card without exporting details or accidentally pasting the identifier. | Medium | Fixed. Only a private move marker travels with a date drag. Both desktop browsers passed. |
 | Calendar, cancel at the edge | Press Escape during scrolling in the last 20 pixels of the window. | The automated Chromium browser can keep scrolling even after the app stops. | Stop on cancel. | Low | Investigated. Two runs in a bare page with no app code gave the same result. The app timer had stopped and no date was written. Avoided overriding browser scrolling. Recheck in a normal Chrome window. |
 | Calendar, Sheet order | Swap three separate pairs quickly while the first save waits. Try refusing either save. | The middle move vanished on reload. A rejection could leave three different orders in storage, memory and the strip. Undo wrote the whole board. | Keep every accepted move, return to the last saved order on failure and leave unrelated cards alone. | High | Reproduced in both desktop sizes. Fix in progress. |
+| Calendar, memory | Switch between manual and date order ten times on 164 cards and ask the browser to release unused pages. | All ten old strips stayed in memory. One new document listener per strip held on to its entire contents. The slowdown got worse as the session went on. | Release old cards when a strip is replaced. | High | Fixed. Listen for the end of a drag on the strip itself. Stop scrolling if the strip disappears. Both runs released all ten old strips and retained a steady number of document drag listeners. |
+| Calendar, quick return | Move the pointer across the upper picture controls, go to Week and return. | A tooltip change sometimes disqualified a clean Sheet from reuse. One of five extra toolbar runs hit this after a separate failure. | Leave the clean strip available while still discarding edited or stale controls. | Medium | Traced the first change to the color tag tooltip. Checking a direct repeat. |
 
 ## Browser notes
 
@@ -228,6 +230,17 @@ Same Sheet and 83 batches, with 600 ms for the list, 410 ms for the counts and 9
 | Frozen while opening | 0 | 0 | 301 | 218 |
 | Browser work | 221 | 210 | 1029 | 881 |
 | Requests | 6 | 6 | 8 | 6 |
+
+### Repeated changes of order
+
+The desktop lab used 164 fictional cards at 1920 × 1080. Switched Order to date and back five times at each speed. The table gives the middle input-to-paint time in milliseconds. After each sample the browser cleared unused memory twice. This makes it possible to distinguish a retained copy from work the browser could discard.
+
+| Order | Before | After releasing replaced strips | Before at 4× | After releasing replaced strips at 4× |
+| --- | ---: | ---: | ---: | ---: |
+| Date | 440 | 248 | 2264 | 1472 |
+| Manual | 392 | 248 | 2504 | 1416 |
+
+After ten clicks the browser retained 441,062 page elements and text nodes before, 41,042 after. Its memory for the page objects went from about 30 to 227 MiB before the change, 30 to 28 MiB after it. Chromium reports that figure for page objects separately from the rest of its memory. The first test held all ten replaced strips and grew from 3 to 13 document drag listeners. The fixed version held zero replaced strips and stayed at 2 listeners. The slower processor run confirmed that result.
 
 ## Where to repeat the checks
 
