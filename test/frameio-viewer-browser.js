@@ -287,7 +287,7 @@ async function checkPlayButton(page, tag) {
   });
   expect(Math.abs(g.pc - g.bc) <= 3, `${tag}: the play button is centred left to right (${Math.round(g.bc)} vs ${Math.round(g.pc)})`);
   expect(g.pBottom - g.bBottom <= 24 && g.bTop > g.pMid, `${tag}: and sits at the bottom of the video, not the middle (${Math.round(g.pBottom - g.bBottom)} px from the bottom)`);
-  expect(g.w >= 40 && g.w <= 48 && /rgb\(/.test(g.bg) && !/rgba\(0, 0, 0, 0\)/.test(g.bg), `${tag}: a ${Math.round(g.w)} px round button in the page's own colour (${g.bg})`);
+  expect(g.w >= 40 && g.w <= 48 && g.radius === '7px' && /rgb\(/.test(g.bg) && !/rgba\(0, 0, 0, 0\)/.test(g.bg), `${tag}: a ${Math.round(g.w)} px button with status bar corners in the page's own colour (${g.bg})`);
 }
 
 async function calendarRun(browser, origin, name, device, orient) {
@@ -853,7 +853,7 @@ async function encoreRun(browser, origin, label, device) {
     expect((await rate()).label === '1x', `${label}: a new opening starts at 1x again`);
     await closeView(page);
 
-    // 5. The card's play button: in the middle of the thumbnail, round, white with a dark triangle, in both themes.
+    // 5. The card's play button: in the middle of the thumbnail, white with a dark triangle, in both themes.
     await page.locator('.cal-card[data-pid="v1"]').scrollIntoViewIfNeeded();
     if (!device.isMobile) await page.locator('.cal-card[data-pid="v1"] .cal-card-thumb').hover({ position: { x: 6, y: 6 } });
     await sleep(250);
@@ -866,14 +866,14 @@ async function encoreRun(browser, origin, label, device) {
         return { dx: (b.left + b.width / 2) - (th.left + th.width / 2), dy: (b.top + b.height / 2) - (th.top + th.height / 2), w: b.width, h: b.height, radius: cs.borderRadius, bg: cs.backgroundColor, fg: cs.color, op: cs.opacity, shadow: cs.boxShadow };
       });
       expect(Math.abs(g.dx) <= 1.5 && Math.abs(g.dy) <= 1.5, `${label} ${mode}: the card's play button is in the middle of the thumbnail (${g.dx.toFixed(1)}, ${g.dy.toFixed(1)})`);
-      expect(g.w === g.h && g.w >= 36 && g.w <= 44 && /50%|21px|19px/.test(g.radius) && g.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(g.fg) && g.shadow !== 'none' && Number(g.op) === 1, `${label} ${mode}: a ${g.w} px round white button with a dark triangle and a shadow, readable on light and dark thumbnails (${g.bg}, ${g.fg})`);
+      expect(g.w === g.h && g.w >= 36 && g.w <= 44 && g.radius === '7px' && g.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(g.fg) && g.shadow !== 'none' && Number(g.op) === 1, `${label} ${mode}: a ${g.w} px white button with 7px corners, a dark triangle and a shadow, readable on light and dark thumbnails (${g.bg}, ${g.fg})`);
       await shot(page, `encore-${label}-card-button-${mode}`);
     }
     await theme(page, 'light');
     // The player's own play button looks the same.
     await page.evaluate(() => openCalComments('v1')); await waitReady(page);
-    const pp = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#calNotesStage .fv-play')); return { bg: cs.backgroundColor, fg: cs.color }; });
-    expect(pp.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(pp.fg), `${label}: the player's own play button is the same white round button (${pp.bg})`);
+    const pp = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#calNotesStage .fv-play')); return { bg: cs.backgroundColor, fg: cs.color, radius: cs.borderRadius }; });
+    expect(pp.radius === '7px' && pp.bg === 'rgb(255, 255, 255)' && /rgb\((0, 0, 0|7, 8, 9)\)/.test(pp.fg), `${label}: the player's own play button is the same white button with 7px corners (${pp.bg})`);
     await closeView(page);
     expect(pageErrors.length === 0, `${label}: Encore: no page errors (${pageErrors.join(' | ')})`);
     await ctx.close();

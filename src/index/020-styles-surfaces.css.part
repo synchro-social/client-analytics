@@ -10299,6 +10299,8 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     .cal-month-filter .dropdown-item:not(.active) .cal-month-filter-tag, .cal-zoom-ico, .cal-filter-empty-sub, .cal-date-chip.is-empty .cal-date-txt,
     .cal-comments-btn:not(.has-open, .has-unread, .svu-has-new, :hover)) { color: var(--text-secondary); }
 #calView .cal-card { --field-placeholder: var(--text-secondary); --svu-initial-lightness: 30%; }
+/* Use the text inset. The corners of the tools leave a clear margin for placing the cursor. */
+#calView .cal-cap-tools { left: 10px; right: 10px; }
 #calView .cal-view-badge { background: var(--sv-bg-db2777); }
 #calView .svu-n-change { background: var(--svu-change-ink); }
 #calView .cal-comments-btn.has-open .cal-comments-count { background: var(--cal-notes-accent-fg); }
@@ -10323,6 +10325,32 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
         background: linear-gradient(transparent, var(--sv-bg-rgba-0-0-0-0_62) 28px, var(--sv-bg-rgba-0-0-0-0_82));
     }
 }
+
+/* The menu sits above the entire writing area, including the part picker.
+   It must not cover a line of the draft as the box grows. */
+#calCommentsModal .cal-cm-composer-wrap { position: relative; }
+#calCommentsModal .cal-cm-composer-actions.is-split { position: static; }
+#calCommentsModal .cal-cm-send-menu {
+    bottom: calc(100% - 4px); right: 18px; min-width: min(230px, calc(100% - 36px)); max-width: calc(100% - 36px);
+}
+#calNotesShell {
+    --text-muted: var(--text-secondary);
+    --field-placeholder: var(--text-secondary);
+    --svu-initial-lightness: 30%;
+}
+#calNotesShell :is(.cal-comments-hist, .cal-comments-close, .cal-notes-nav-btn, .cal-cm-cancel-reply,
+    .cal-cm-aud-seg, .cal-cm-aud-icon, .cal-cm-actions, .cal-cm-send-menu, .cal-cm-more-replies,
+    .cal-cm-done-tag, .cal-cm-type-tag, .cal-cm-to-tag, .cal-cm-tc, .svu-tag, .fv-play, .fv-btn, .fv-open-link, .fv-icon-btn) {
+    border-radius: 7px;
+}
+/* Shared thread styles set their own important corners. */
+#calNotesShell :is(.cal-cm-composer, .cal-cm-composer textarea, .cal-cm-send, .cal-cm-send-more) { border-radius: 7px !important; }
+#calNotesShell .cal-cm-composer.is-to-client { border-color: var(--sv-fg-2563eb) !important; }
+#calNotesShell :is(.cal-cm-send, .cal-cm-send-more):disabled {
+    background: var(--field-bg) !important; color: var(--text-secondary) !important; opacity: .7;
+}
+#calNotesShell .cal-cm-aud-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
+#calNotesShell .cal-cm-comp-label { color: var(--text-secondary); }
 
 /* Clients: centred title, search and buttons, like the Leads home. */
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head { justify-content: center; gap: 12px; margin: 4px 0 30px; }

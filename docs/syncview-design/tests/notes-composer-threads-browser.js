@@ -42,6 +42,17 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(shape.rows === 0, 'A: no audience or type rows above the box');
     check(shape.icon && shape.more, 'A: audience icon inside the box and the Send arrow are there');
     check(shape.quiet === 'Team only · Caption', 'A: quiet line reads "Team only · Caption"');
+    check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Request a change…',
+      'A: the empty team box explains the default action');
+    await page.fill('#calCommentComposer', 'Please move the heading to the left.\n'.repeat(12));
+    await page.click('#calCommentsModal .cal-cm-send-more');
+    check(await page.evaluate(() => {
+      const bounds = s => document.querySelector('#calCommentsModal ' + s).getBoundingClientRect();
+      const menu = bounds('.cal-cm-send-menu');
+      return menu.width > 0 && menu.top >= 0 && menu.bottom <= bounds('[data-cm-toggle="comp"]').top
+        && menu.bottom <= bounds('textarea').top;
+    }), 'A: even a tall draft and its part picker remain visible below the open menu');
+    await page.keyboard.press('Escape');
     await page.fill('#calCommentComposer', 'Fixture team note');
     for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
       await page.dispatchEvent('#calCommentComposer', 'keydown', { key: 'Enter', code: 'Enter', cancelable: true, ...init });
@@ -68,6 +79,8 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     }));
     check(b.plain, 'B: to the client the main button is a plain Send');
     check(b.blue, 'B: the box turns blue');
+    check(await page.getAttribute('#calCommentComposer', 'placeholder') === 'Message to the client…',
+      'B: the client prompt follows the audience');
     check(b.quiet === 'The client will see this · Caption', 'B: quiet line says the client will see it');
     check(b.moreOff, 'B: Request change is off when writing to the client');
     await page.click('#calCommentsModal .cal-cm-send');
