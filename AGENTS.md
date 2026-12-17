@@ -153,6 +153,17 @@ For the visible **SyncLinear** mirror (internal key/module `production`) polish:
 - Preserve URL/deep-link behavior for `?prod=1`, `team`, `view`, `client`, and `d` query params.
 - Keep docs current: `docs/syncview-design/WIRED-PARITY.md`, `docs/audits/2026-07-09-production-foundation-audit.md`, `EXECUTION_LOG.md`, and `ROLLBACK.md`.
 
+## BEFORE YOU HAND WORK OVER: `npm run ci:local` (owner, 2026-12-17)
+
+Run `npm run ci:local` on your branch before you push for review, hand over a bundle, or say a change is done.
+It runs what GitHub runs on a pull request, read from `.github/workflows/calendar-unit-tests.yml` so the list
+never drifts: a merge check against `origin/main` (GitHub runs **no** checks on a conflicted pull request),
+the build, the public-repo check, the unit suite, and every browser suite (phone ones at each width).
+Fix every FAIL it prints, including phone suites you did not mean to touch: a shared change breaks them too.
+It takes a while for everything; while working, run the related suites with `npm run ci:local -- --grep=word`,
+and run it whole once before handing over. `--deep` adds the nightly suites. Never edit a test to make it pass
+unless the behaviour it checks was changed on purpose, and say so in the commit.
+
 ## The Section 4 three deploy on merge; the sealed lane is gone
 
 Since 2026-12-15 (OPEN_REPAIRS 802) `production-write`, `deliverable-write` and `batch-write` deploy through
