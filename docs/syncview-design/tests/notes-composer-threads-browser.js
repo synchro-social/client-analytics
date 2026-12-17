@@ -82,6 +82,14 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     const d = await page.evaluate(() => ({ icon: !!document.querySelector('#calCommentsModal .cal-cm-aud-icon'), more: !!document.querySelector('#calCommentsModal .cal-cm-send-more'), quiet: !!document.querySelector('#calCommentsModal [data-cm-quiet]') }));
     check(!d.icon && !d.more && !d.quiet, 'D: a reply has no audience icon, arrow or quiet line');
     await page.fill('#calCommentComposer', 'Fixture reply');
+    await page.dispatchEvent('#calCommentComposer', 'keydown', { key: 'Escape', keyCode: 229, cancelable: true });
+    check(await page.isVisible('#calCommentComposer') && await page.inputValue('#calCommentComposer') === 'Fixture reply',
+      'D: dismissing a keyboard suggestion leaves the reply alone');
+    await page.press('#calCommentComposer', 'Escape');
+    check(await page.isVisible('#calCommentsModal .cal-cm-aud-icon') && !await page.inputValue('#calCommentComposer'),
+      'D: Escape leaves just the reply and returns to a separate draft in Notes');
+    await page.evaluate(id => _calBeginReply(id), bn.id);
+    check(await page.inputValue('#calCommentComposer') === 'Fixture reply', 'D: returning to the reply restores what was typed');
     await page.press('#calCommentComposer', 'Enter');
     await until(() => page.evaluate(() => !!document.querySelector('#calCommentsModal .cal-cm-rail')));
     const rootId = await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-rail').closest('[data-thread]').getAttribute('data-thread'));

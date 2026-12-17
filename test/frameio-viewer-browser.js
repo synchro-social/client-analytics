@@ -802,6 +802,20 @@ async function encoreRun(browser, origin, label, device) {
 
     // 2. Speed and skips.
     await page.locator('#calNotesStage .fv-play').click(); await sleep(200);
+    if (!phone) {
+      const full = page.locator('#calNotesStage .fv-full');
+      await full.click();
+      await page.waitForFunction(() => document.fullscreenElement?.matches('.fv-player'), null, { timeout: 4000 });
+      await page.waitForSelector('#calNotesStage .fv-full[aria-label="Exit full screen"]', { timeout: 4000 });
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 4000 });
+      expect(await full.isVisible() && await page.isVisible('#calCommentsOverlay.open'), 'one Escape returns to the same video and Notes');
+      await page.locator(PLAYER).evaluate(el => { el.requestFullscreen = () => Promise.reject(new Error('fixture refusal')); });
+      await full.click();
+      await page.waitForSelector('.sv-toast.show', { timeout: 4000 });
+      expect(await page.isVisible('#calCommentsOverlay.open') && !pageErrors.length, 'an unavailable full screen leaves the video open without a page error');
+      await page.locator(PLAYER).evaluate(el => { delete el.requestFullscreen; });
+    }
     const rate = () => page.evaluate(() => ({ r: document.querySelector('#calNotesStage .fv-video').playbackRate, label: document.querySelector('#calNotesStage .fv-rate').textContent }));
     expect((await rate()).label === '1x', `${label}: the speed button starts at 1x`);
     await page.locator(PLAYER).hover().catch(() => {});

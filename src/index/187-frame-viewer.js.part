@@ -1,3 +1,4 @@
+import { showToast } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svEarlyFlagRead, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -730,11 +731,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svFrameStageUnmount() {
         FV_STAGE.seq++;
+        svFrameExitFullscreen();
         if (FV_STAGE.video) _fvStop(FV_STAGE.video);
         const host = FV_STAGE.host;
         if (host) { host.innerHTML = ''; host.hidden = true; host.removeAttribute('data-orient'); host.style.removeProperty('--fv-ar'); }
         Object.assign(FV_STAGE, { host: null, pid: '', link: '', client: '', rec: null, frio: null, video: null, wantPlay: false, autoplay: false, resumeAt: 0, seekTo: null, scrubbing: false, rate: 1 });
-        if (document.fullscreenElement && host && host.contains(document.fullscreenElement)) { try { document.exitFullscreen(); } catch (e) {} }
     }
 
     function _fvStageState(kind, text, withRetry) {
@@ -822,13 +823,24 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         b.innerHTML = muted ? FV_MUTED_ICO : FV_SOUND_ICO;
         b.setAttribute('aria-label', muted ? 'Sound on' : 'Mute');
     }
-    function _fvFullscreen() {
+    function svFrameExitFullscreen() {
+        if (!document.fullscreenElement || !FV_STAGE.host?.contains(document.fullscreenElement)) return false;
+        try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) {}
+        return true;
+    }
+    document.addEventListener('fullscreenchange', () => {
+        const button = _fvSp('.fv-full');
+        if (!button) return;
+        button.setAttribute('aria-label', document.fullscreenElement === _fvSp('.fv-player') ? 'Exit full screen' : 'Full screen');
+    });
+    async function _fvFullscreen() {
         const player = _fvSp('.fv-player'), v = FV_STAGE.video;
         try {
-            if (document.fullscreenElement) { document.exitFullscreen(); return; }
-            if (player && player.requestFullscreen) { player.requestFullscreen(); return; }
-            if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+            if (svFrameExitFullscreen()) return;
+            if (player && player.requestFullscreen) { await player.requestFullscreen(); return; }
+            if (v && v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; }
         } catch (e) {}
+        if (player?.isConnected && player === _fvSp('.fv-player')) showToast('Full screen is unavailable here');
     }
     // The one way the video starts: the person pressed play (or the video itself, or the play button that opened the
     // view). Before the address has arrived the press is remembered and the video starts as soon as it can.
@@ -1068,5 +1080,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svFrameThumbOpen, svFrameTileOpen
     });
 export {
+  svFrameExitFullscreen,
   svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
 };

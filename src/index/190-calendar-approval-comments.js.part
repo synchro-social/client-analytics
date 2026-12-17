@@ -1,7 +1,7 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
-import { svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
+import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
@@ -3079,6 +3079,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             opener: () => document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
             isOpen: () => !!document.querySelector('#calCommentsOverlay.open'),
             escape: () => {
+                if (svFrameExitFullscreen()) return true;
                 if (!(_calReplyTarget || _calEditTarget)) return false;
                 if (_calEditTarget) _calBeginCommentEdit(null); else _calBeginReply(null);
                 return true;
@@ -3092,6 +3093,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        closes whatever sits on top, the confirm or notice first, unless a field already used it. */
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !_isClientLink || !svRsClientReviewOn(calState.client)) return;   // the old client page (switch off) is left as it was
+        if (svFrameExitFullscreen()) { e.preventDefault(); return; }
         const t = e.target, tag = ((t && t.tagName) || '').toLowerCase();
         if (tag === 'textarea' || tag === 'input' || (t && t.isContentEditable)) return;
         const c = document.getElementById('confirmOverlay');

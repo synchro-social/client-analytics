@@ -189,7 +189,8 @@
             opener,
             openerSelector: spec.openerSelector || (typeof opener === 'function' ? '' : _svLayerSelectorFor(opener)),
             isOpen: spec.isOpen || null,
-            escape: spec.escape !== false,   // false, or a function (e) that returns true when it used the key itself and the layer stays open
+            // A nested action can use Escape and leave its parent open.
+            escape: typeof spec.escape === 'function' ? spec.escape : spec.escape !== false,
             focusAtOpen: _svLayerGuessOpener(),
             outside: spec.outside !== false,
             alsoInside: spec.alsoInside || null,
@@ -330,7 +331,7 @@
         return !!(o && o.contains(target));
     }
     function _svLayerOnKey(e) {
-        if (e.key !== 'Escape' || e.isComposing) return;
+        if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
         _svLayerPrune();
         for (let i = _svLayers.length - 1; i >= 0; i--) {
             const layer = _svLayers[i];
