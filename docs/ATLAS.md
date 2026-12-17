@@ -328,6 +328,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **After the Trialcheck audit (behind `trial_versions_v2`, 19 Nov 2026, OPEN_REPAIRS 730):**
     - The **Call to action** follows the tab like the caption and the thumbnail: on Version B's tab the field is Version B's own and saves to that version only; empty, its hint shows the one it uses (Version A's). The card's "Alt caption" is not offered on another version's tab.
     - Use Left and Right to move through versions, or Home and End for the first and last. Tab moves on to Add when available. Enter opens a menu at the first available choice and Escape goes back to its button.
+    - If you reload while editing a version’s caption or call to action, return to that version in the same tab. **Try again** saves the recovered draft. Press Escape in the field to discard it. If someone has changed the text, you can choose whether to replace their edit.
     - Finish typing a version’s caption or call to action and click another version once. The edit saves to the version you left, even if the next one is already open when it finishes.
     - A version just added is the tab selected. A thumbnail link that is not a link is said under its field, which keeps what was typed.
     - **Start trial asks first** ("Start the trial now?"), as Schedule does.

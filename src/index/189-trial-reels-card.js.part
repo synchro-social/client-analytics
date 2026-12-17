@@ -1,7 +1,7 @@
 import { hideToast, showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { svFocusKeep, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
+import { CAL_STATUSES, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -1163,7 +1163,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                place, and saves to that version only (version_fields_set), never to the card. With none of its own it
                shows what it uses (Version A's, 16.4) as the box's hint; clearing the box goes back to that. */
             const own = String(sel.caption || '');
-            const lostCap = _trlUnsavedOf(pid, sel.letter, 'caption'), lostCta = _trlUnsavedOf(pid, sel.letter, 'cta');
+            const capState = _trlTextState(post, sel, 'caption'), ctaState = _trlTextState(post, sel, 'cta');
+            const lostCap = capState.words, lostCta = ctaState.words;
             const up = _calEscAttr(pid), ul = _calEscAttr(sel.letter);
             const retry = k => '<button type="button" class="trl-retry" onclick="event.stopPropagation();svTrialUnsavedRetry(\'' + up + '\',\'' + ul + '\',\'' + k + '\')">' + TRL_NOT_SAVED + ' <u>Try again</u></button>';
             const l = _calEscAttr(sel.letter), id = 'trlCap-' + _calEscAttr(pid) + '-' + l;
@@ -1189,6 +1190,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     + ' aria-label="' + _calEscAttr('Call to action for Version ' + sel.letter) + '" onkeydown="svTrialCtaKey(event,this)" onblur="svTrialCtaSave(this)">'
                     + (lostCta != null ? '<div class="trl-cta-note" role="status">' + retry('cta') + '</div>' : ''));
             }
+            _trlTextBind(card.querySelector('.trl-cap-in'), capState);
+            _trlTextBind(card.querySelector('.trl-cta-in'), ctaState);
             restore();
         });
     }
@@ -2817,16 +2820,55 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v || shape.rules !== 'v2') return true;
         return _trlPartWord(v, part) !== 'In Progress';
     }
-    /* Trialcheck2 (20 Nov): words typed for a version whose save did not land (no connection, a refusal) STAY in their
-       box. Before, the box went back to what was saved and the caption, call to action or pasted link was gone, with
-       only "did not save" on screen. They are kept per card and version on this page (not across a reload), shown in
-       the box again with "Not saved" and a way to try again, and let go when a save lands or Escape puts the box back. */
-    const _trlUnsaved = {};   // pid -> { 'B|caption': words, 'B|cta': words }
+    // A version edit belongs to one staff member in this tab. Keep an
+    // in-memory copy if browser storage is blocked. Letters can be reused.
     const TRL_NOT_SAVED = 'Not saved.';
-    function _trlUnsavedOf(pid, letter, k) { const u = _trlUnsaved[pid]; return u && Object.prototype.hasOwnProperty.call(u, letter + '|' + k) ? u[letter + '|' + k] : null; }
-    function _trlUnsavedSet(pid, letter, k, words) {
-        if (words == null) { if (_trlUnsaved[pid]) { delete _trlUnsaved[pid][letter + '|' + k]; if (!Object.keys(_trlUnsaved[pid]).length) delete _trlUnsaved[pid]; } return; }
-        (_trlUnsaved[pid] || (_trlUnsaved[pid] = {}))[letter + '|' + k] = String(words);
+    const _trlTextDrafts = new Map();
+    const _trlTextEditors = new WeakMap();
+    function _trlTextKey(post, v, field) {
+        const owner = _writeUiPrincipalKey(), slug = _trlSlug(post.client || calState.client);
+        if (_isClientLink || !owner || !slug || !v.id) return '';
+        return 'sv_trial_text_v1:' + JSON.stringify([owner, slug, post.id, v.id, v.letter, field]);
+    }
+    function _trlTextPut(key, draft) {
+        if (!key) return;
+        if (draft) _trlTextDrafts.set(key, draft);
+        else _trlTextDrafts.delete(key);
+        try {
+            if (draft) sessionStorage.setItem(key, JSON.stringify(draft));
+            else sessionStorage.removeItem(key);
+        } catch (e) {}
+    }
+    function _trlTextState(post, v, field) {
+        const key = _trlTextKey(post, v, field);
+        const saved = String(v[field] || '').trim();
+        let draft = _trlTextDrafts.get(key);
+        if (key && !draft) {
+            try {
+                const d = JSON.parse(sessionStorage.getItem(key) || 'null');
+                if (d && typeof d.words === 'string' && typeof d.base === 'string' && Date.now() - d.at < 7 * 86400000) {
+                    draft = d;
+                    _trlTextDrafts.set(key, d);
+                } else if (d) sessionStorage.removeItem(key);
+            } catch (e) {}
+        }
+        if (draft && draft.words.trim() === saved) {
+            // A pending write already appears on the card. Hold its backup
+            // until the server agrees, without showing a failure while it saves.
+            if (!_trlPending[post.id]?.length) _trlTextPut(key, null);
+            draft = null;
+        }
+        return { key, base: draft?.base ?? saved, words: draft?.words };
+    }
+    function _trlTextBind(el, state) {
+        if (!el) return;
+        // A version can appear briefly while its link is still being added.
+        if (!state.key) { el.disabled = true; return; }
+        _trlTextEditors.set(el, state);
+        if (state.words != null) el.value = state.words;
+        el.addEventListener('input', () => {
+            _trlTextPut(state.key, { base: state.base, words: el.value, at: Date.now() });
+        });
     }
     // Try again: the box's own save, with the words that are in it.
     function svTrialUnsavedRetry(pid, letter, k) {
@@ -2836,49 +2878,58 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return k === 'cta' ? svTrialCtaSave(el) : svTrialCapSave(el);
     }
     function svTrialCapKey(ev, el) {
+        if (ev.isComposing) return;
         if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); el.blur(); }
         if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
     }
     // Trialcheck 1: another version's Call to action on the card. Enter or leaving the field saves, Escape puts it back.
     function svTrialCtaKey(ev, el) {
+        if (ev.isComposing) return;
         if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
         if (ev.key === 'Escape') { ev.preventDefault(); el.dataset.cancel = '1'; el.blur(); }
     }
-    function svTrialCtaSave(el) {
-        const pid = el.dataset.pid, letter = el.dataset.letter;
-        const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
-        const value = String(el.value || '').trim();
-        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.cta) || ''); if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        if (!v || v.on_card) return;
-        if (value === String(v.cta || '').trim()) { if (_trlUnsavedOf(pid, letter, 'cta') != null) { _trlUnsavedSet(pid, letter, 'cta', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        // Leaving the field with the same words that already failed is not a new try (no second pop-up): Try again is.
-        const againC = el.dataset.retry === '1'; delete el.dataset.retry;
-        if (!againC && _trlUnsavedOf(pid, letter, 'cta') === value) return;
-        const what = 'Version ' + letter + "'s call to action";
-        const undoes = _trlUndoesReview(pid, letter, 'caption');
-        return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.cta = value || null; return s; }, async () => {
-            const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, cta: value }, what);
-            if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
-            return json;
-        }).then(res => { _trlUnsavedSet(pid, letter, 'cta', res ? null : value); _trlDress(pid); return res; });
+    function svTrialCtaSave(el) { return _trlTextSave(el, 'cta'); }
+    function svTrialCapSave(el) { return _trlTextSave(el, 'caption'); }
+    function _trlTextSave(el, field, confirmed) {
+        const { pid, letter, cancel, retry } = el.dataset;
+        delete el.dataset.cancel;
+        delete el.dataset.retry;
+        const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
+        const state = _trlTextEditors.get(el);
+        if (!v || v.on_card || !state?.key || state.key !== _trlTextKey(post, v, field)) return;
+        const value = el.value.trim(), saved = String(v[field] || '').trim();
+        if (cancel || value === saved) {
+            if (cancel) el.value = String(v[field] || '');
+            if (!_trlPending[pid]?.length || cancel) _trlTextPut(state.key, null);
+            if (state.words != null) setTimeout(() => _trlDress(pid), 0);
+            return;
+        }
+        // Focus and blur alone must never submit a restored or stale value.
+        if (!retry && confirmed === undefined && value === (state.words ?? state.base).trim()) return;
+        const what = 'Version ' + letter + (field === 'cta' ? "'s call to action" : "'s caption");
+        if (saved !== state.base && confirmed !== saved) {
+            if (!retry) return _trlDress(pid);
+            return showConfirm('Replace the newer text?', what + ' changed while you were editing. Use your text in its place? Cancel to keep your draft. Escape in the field shows the saved text.',
+                () => { if (el.isConnected && value === el.value.trim()) _trlTextSave(el, field, saved); }, 'Use my text');
+        }
+        return _trlTextWrite(pid, letter, field, value, state.key, saved, what);
     }
-    function svTrialCapSave(el) {
-        const pid = el.dataset.pid, letter = el.dataset.letter;
-        const post = _trlPost(pid), shape = post && _trlShape(post), v = shape && _trlFind(shape, letter);
-        const value = String(el.value || '').trim();
-        // Nothing changed: nothing is redrawn (Escape puts the words back in place).
-        if (el.dataset.cancel === '1') { delete el.dataset.cancel; el.value = String((v && v.caption) || ''); if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        if (!v || v.on_card) return;
-        if (value === String(v.caption || '').trim()) { if (_trlUnsavedOf(pid, letter, 'caption') != null) { _trlUnsavedSet(pid, letter, 'caption', null); setTimeout(() => _trlDress(pid), 0); } return; }
-        const again = el.dataset.retry === '1'; delete el.dataset.retry;
-        if (!again && _trlUnsavedOf(pid, letter, 'caption') === value) return;
-        const what = 'Version ' + letter + "'s caption";
+    function _trlTextWrite(pid, letter, field, value, key, base, what) {
+        const draft = { base, words: value, at: Date.now() };
+        _trlTextPut(key, draft);
         const undoes = _trlUndoesReview(pid, letter, 'caption');
-        return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = value || null; return s; }, async () => {
-            const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption: value }, what);
+        return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x[field] = value || null; return s; }, async () => {
+            const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
+            if (!v || v.on_card || !key || key !== _trlTextKey(post, v, field)) return null;
+            const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, [field]: value }, what);
             if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
             return json;
-        }).then(res => { _trlUnsavedSet(pid, letter, 'caption', res ? null : value); _trlDress(pid); return res; });
+        }).then(res => {
+            // The next edit can be several keystrokes ahead of this reply.
+            if (res && _trlTextDrafts.get(key) === draft) _trlTextPut(key, null);
+            _trlDress(pid);
+            return res;
+        });
     }
     /* Sidney, 18 Nov: "each version needs the same Generate (AI caption) button the normal card has, writing that
        version's own caption". The version on the card is the card (its caption box and its Generate are the card's
@@ -2895,7 +2946,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const ta = _trlCapBox(pid, letter);
         if (ta) return String(ta.value || '').trim();
         const post = _trlPost(pid), v = post && _trlFind(_trlShape(post), letter);
-        return String((v && v.caption) || '').trim();
+        return v ? String(_trlTextState(post, v, 'caption').words ?? v.caption ?? '').trim() : '';
     }
     // The pill redrawn in place from the job's state (never the box around it), and a refusal said under it.
     function svTrialCapRefresh(pid, letter, err) {
@@ -2920,12 +2971,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (svTrialCapLive(pid, letter)) { showToast('Version ' + letter + ' got a caption while this one was written, so that one was kept.'); svTrialCapRefresh(pid, letter); return null; }
             const ta = _trlCapBox(pid, letter);
             if (ta) ta.value = caption;
-            const undoes = _trlUndoesReview(pid, letter, 'caption');
-            return _trlOptimistic(pid, s => { const x = _trlFind(s, letter); if (x) x.caption = caption; return s; }, async () => {
-                const json = await _trlRun(pid, 'fields-' + letter, { action: 'version_fields_set', letter, caption }, what);
-                if (json && json.restarted && undoes) showToast(_trlW() + letter + ' goes back to the SMM, then Kasper');
-                return json;
-            }).then(res => { _trlUnsavedSet(pid, letter, 'caption', res ? null : caption); _trlDress(pid); return res; });
+            const v = _trlFind(_trlShape(post), letter);
+            if (!v || v.on_card) return null;
+            return _trlTextWrite(pid, letter, 'caption', caption, _trlTextKey(post, v, 'caption'), String(v.caption || ''), what);
         }
         // The card is not on this page any more (another client is open): saved to the version, only while it has none.
         try {

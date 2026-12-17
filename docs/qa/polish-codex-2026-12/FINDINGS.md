@@ -83,6 +83,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, trial versions | Focus a version and use arrows, Home or End. Select a different version and press Tab. | The keys did nothing and selecting another version could drop focus back to the page. | Move among available versions and continue from the chosen one. | Medium | Fixed. Desktop draws tabs with the status row. Both layouts keep focus even when a late reply refreshes the row. |
 | Calendar, trial menus | Open Add, Trial, Set all or Versions with Enter, then use arrows and Escape. | Focus stayed behind the menu. | Enter at the first enabled option and return to the opener on Escape. | Medium | Fixed. Exercised each with the keyboard on a wide and a phone screen, with no writes. |
 | Calendar, phone trial versions | Scroll near the bottom, switch versions and tap twice. | Replacing the caption briefly shortened the card. The row moved up to 220 px and a second tap could open a link or a status. | Both taps should land on the same version. | High | Fixed. Measure before removing the editor and restore focus after all fields are back. Seven successive changes held the same position and height. |
+| Calendar, trial versions | Type on a second version, reload during the edit or after a refusal, then select it again. | Unsent words disappeared from both the caption and call to action. | Keep each draft in its own tab. Make retry explicit and preserve newer work. | High, lost work | Fixed. The draft follows the staff login, client, card, version id and field in tab storage. The editor checks for an updated value before replacing it. |
+| Calendar, trial versions | Restore an edit after a second desktop tab changed that version. Focus and leave the field. | Before recovery there was no way to choose which text to keep. | No silent resend. Let the user keep the saved value or replace it. | High | Covered in the recovery fix. A changed value already received by the page requires a choice. A simultaneous edit the page has yet to receive still needs a server check. |
 
 ## Browser notes
 
@@ -174,3 +176,5 @@ Run `npm run build:index` first. The browser walks use Playwright and local test
 `node test/client-notes-no-video-part-browser.js` holds the card check while the writer changes part, type or text. `node test/frameio-viewer-browser.js` covers Escape, denied full screen and the space above a phone keyboard.
 
 `node test/carousel-preview-browser.js` covers the folder previews and checks the caption at different widths using the client page and the staff Calendar.
+
+`node test/trial-reels-race-browser.js` includes `test/helpers/trial-version-drafts.js`. It exercises two desktop tabs, interrupted edits, a refusal, a competing caption and retry in the same tab.
