@@ -1890,12 +1890,11 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 // Pin a just-applied / in-flight drag's order_index over a
                 // reload that raced the reorder write — the fetched row can
                 // still carry the PRE-drag order until the write is readable in
-                // Supabase, and a reorder bumps no updated_at so LWW above can't
-                // protect it. See _calReorderOptimistic. Expired entries are
-                // dropped so a genuinely newer reorder (anyone) still wins.
+                // Supabase. New content can arrive while a move waits. Only
+                // pin its position. The grace period begins with the reply.
                 const _ro = _calReorderOptimistic.get(fp.id);
-                if (_ro) {
-                    if ((nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
+                if (_ro && _ro.slug === slug) {
+                    if (_ro.pending || (nowMs - _ro.at) < CAL_REORDER_GUARD_MS) winner.order_index = _ro.order_index;
                     else _calReorderOptimistic.delete(fp.id);
                 }
                 return winner;

@@ -14,15 +14,21 @@ module.exports = async function checkSheetReorders(browser, origin) {
   });
   const calls = [];
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-  let reject = 0;
+  let reject = 0, held = null, lateError = false;
   try {
     await page.route('**/functions/v1/calendar-reorder', async route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       const body = route.request().postDataJSON();
       calls.push(body);
+      if (held) await held;
       if (calls.length === reject) return route.fulfill({ status: 409, headers, json: { ok: false, error: 'Refused move' } });
       if (body.client === slug) {
         for (const item of body.items) rows.find(row => row.id === item.id).order_index = item.order_index;
+      }
+      if (lateError) {
+        // The move persisted but a later part of the request failed.
+        rows.forEach(row => { row.updated_at = new Date().toISOString(); });
+        return route.fulfill({ status: 500, headers, json: { ok: false, error: 'No confirmation' } });
       }
       await route.fulfill({ headers, json: { ok: true, updated: body.items.length } });
     });
@@ -73,6 +79,48 @@ module.exports = async function checkSheetReorders(browser, origin) {
     assert.deepEqual(await screen(), saved(), 'refusing the first move also clears a dependent move without duplicate slots');
     assert.equal(calls.length, 1, 'do not silently resubmit a rejected slot');
     reject = 0;
+    let release;
+    held = new Promise(resolve => { release = resolve; });
+    const started = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/calendar-reorder'));
+    try {
+      await changes([0, 2]);
+      await started;
+      const expected = await screen();
+      assert.deepEqual(expected, ['c2', 'c1', 'c4', 'c3', 'c5', 'c6', 'c7', 'c8']);
+      rows.forEach(row => {
+        row.name += ' revised';
+        row.updated_at = new Date().toISOString();
+      });
+      const names = await page.evaluate(async () => {
+        // A fresh title arrives after the old 12 second reorder guard, but
+        // before the first reply. Keep this move and the one waiting behind it.
+        const now = Date.now;
+        Date.now = () => now() + 15000;
+        try {
+          await loadCalendarPosts({ background: true, skipCache: true });
+          return calState.posts.map(p => p.name);
+        } finally { Date.now = now; }
+      });
+      assert.equal(names.filter(name => name.endsWith(' revised')).length, rows.length, 'keep concurrent edits');
+      assert.deepEqual(await screen(), expected, 'stale positions cannot undo an unconfirmed or queued move');
+    } finally {
+      held = null;
+      release();
+    }
+    await message.filter({ hasText: 'New order saved' }).waitFor({ timeout: 5000 });
+    assert.deepEqual(await screen(), saved());
+
+    lateError = true;
+    await changes([4]);
+    await message.filter({ hasText: /couldn.t confirm/i }).waitFor({ timeout: 5000 });
+    const serverOrder = saved();
+    assert.deepEqual(serverOrder.slice(4, 6), ['c6', 'c5']);
+    await page.waitForFunction(ids => {
+      const visible = Array.from(document.querySelectorAll('#calStrip .cal-card'), el => el.dataset.pid);
+      return visible.join() === ids.join();
+    }, serverOrder, { timeout: 5000 });
+    assert.equal(calls.length, 1, 'read the order back without sending the same move twice');
+    lateError = false;
     calls.length = 0;
     await page.evaluate(async ({ slug, other }) => {
       const post = id => ({ id: 'c' + id, order_index: id });
