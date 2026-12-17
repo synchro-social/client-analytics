@@ -1284,6 +1284,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             t._capLastW = null;
             return false;
         });
+        // Measuring collapses each box for a moment. Keep the browser's scroll anchoring from reacting to that
+        // moment, or a stacked (phone) Sheet drifts by the boxes' height above the card in view.
+        const anchorRoots = boxes.length ? [document.documentElement, document.getElementById('calBody')].filter(Boolean) : [];
+        const anchorWas = anchorRoots.map(n => n.style.overflowAnchor);
+        const scrollWas = anchorRoots.map(n => n.scrollTop);
+        anchorRoots.forEach(n => { n.style.overflowAnchor = 'none'; });
         boxes.forEach(t => { t.style.height = t.classList.contains('cal-fld-cap') ? '0px' : 'auto'; });
         const sizes = boxes.map(t => {
             const full = t.scrollHeight + 2;
@@ -1294,6 +1300,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (noteWidth && t.classList.contains('cal-fld-cap')) t._capLastW = Math.round(sizes[i].width);
             try { _calRefreshCaption(t, false, sizes[i]); } catch (e) {}
         });
+        anchorRoots.forEach((n, i) => { if (n.scrollTop !== scrollWas[i]) n.scrollTop = scrollWas[i]; n.style.overflowAnchor = anchorWas[i]; });
         open.forEach(t => { try { _calRefreshCaption(t, t === active); } catch (e) {} });
     }
     // container: one element, or a list of them (the cards a repaint swapped), sized in one go.
