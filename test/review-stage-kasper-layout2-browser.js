@@ -178,6 +178,43 @@ async function titles(page) { return (await look(page)).heading; }
 
     // ---------- the list: click, keyboard, scroll ----------
     const second = L.rows[1];
+    const rapid = await t.page.evaluate(() => {
+      const r = document.getElementById('svReviewStage').shadowRoot;
+      const other = r.querySelectorAll('#qlList [data-id]')[3].dataset.id;
+      const derive = _calDeriveThumbInfo;
+      return [2, 1, 0].map(i => {
+        const row = r.querySelectorAll('#qlList [data-id]')[i];
+        let visits = 0;
+        try {
+          _calDeriveThumbInfo = p => { if (p.id === other) visits++; return derive(p); };
+          row.click();
+        } finally { _calDeriveThumbInfo = derive; }
+        const kept = row.isConnected && row.tabIndex === 0 && row.classList.contains('cur') &&
+          r.querySelectorAll('#qlList [data-id][tabindex="0"]').length === 1;
+        return { visits, kept, selected: r.querySelector('#qlList [aria-current="true"]').dataset.id === row.dataset.id &&
+          r.querySelector('#side h2').innerText.endsWith(row.querySelector('.cn').textContent) };
+      });
+    });
+    expect(rapid.every(p => p.selected), 'three quick picks change both the selected row and the open card immediately');
+    expect(rapid.every(p => p.kept), 'each selected row stays connected and becomes the only list entry in the tab order');
+    expect(rapid.every(p => p.visits <= 2), 'other cards are checked at most once for selection and once for display (' + rapid.map(p => p.visits) + ')');
+    expect(t.state.writeAttempts === 0, 'rapid picks alone do not send any decisions');
+    const arrow = inS(t.page, '[data-menu="video"]');
+    const menuItem = inS(t.page, '[data-alt="aat"]');
+    const focused = locator => locator.evaluate(b => b.getRootNode().activeElement === b);
+    await arrow.click();
+    expect(await focused(menuItem), 'opening the approval menu focuses its option');
+    await t.page.keyboard.press('Escape');
+    expect(!await menuItem.count() && await focused(arrow), 'Escape closes the menu and returns to the video arrow');
+    await arrow.press('ArrowDown');
+    expect(await menuItem.count() === 1 && await focused(menuItem), 'Down opens the menu from the keyboard');
+    await inS(t.page, '[data-menu="caption"]').click();
+    expect(await menuItem.count() === 1 && await menuItem.getAttribute('data-for') === 'caption', 'only the latest approval menu stays open');
+    await t.page.keyboard.press('Tab');
+    expect(!await menuItem.count(), 'Tab leaves the menu');
+    await arrow.click();
+    await inS(t.page, '#side h2').click();
+    expect(!await menuItem.count() && !t.state.writeAttempts, 'a click away dismisses the menu without answering');
     await inS(t.page, '#qlList [data-id="' + second.id + '"]').click();
     await sleep(700);
     L = await look(t.page);

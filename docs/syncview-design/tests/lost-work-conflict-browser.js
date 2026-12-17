@@ -44,6 +44,47 @@ async function twoTabs() {
 }
 
 (async () => {
+  // T0: a client suggestion can have an empty stored status behind
+  // "In Progress". Compare the same value the person saw on the card.
+  for (const kind of ['suggestion', 'mixed', 'legacy change']) {
+    const S = await createEnv();
+    try {
+      const card = S.card('p_t1');
+      Object.assign(card, {
+        video_deliverable_id: '', graphic_deliverable_id: '', caption_status: null,
+        video_status: kind === 'mixed' ? 'Tweaks Needed' : null, graphic_status: null,
+        status: kind === 'mixed' ? 'Tweaks Needed' : 'In Progress'
+      });
+      S.deliv.length = 0;
+      const A = await S.newPage();
+      await S.openCalendar(A);
+      check((await pills(A)).includes('Caption In Progress'), 'T0/' + kind + ': the caption starts at In Progress');
+      if (kind === 'legacy change') S.setCardField(card.id, { status: 'Approved' });
+      // Model the narrow read exactly. The default mock returns the whole row.
+      await A.route('**/rest/v1/calendar_posts?*', async route => {
+        const params = new URL(route.request().url()).searchParams;
+        if (!params.has('id') || !params.has('select')) return route.fallback();
+        const row = Object.fromEntries(params.get('select').split(',').map(f => [f, card[f]]));
+        return route.fulfill({ json: [row], headers: { 'access-control-allow-origin': '*' } });
+      });
+      const mark = S.upserts.length;
+      await pick(A, 2, 'n-a');
+      await A.waitForFunction(() => document.querySelector('[data-cal-conflict]')
+        || !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
+      if (kind === 'legacy change') {
+        check(/Approved/.test(await banner(A)) && S.upserts.length === mark, 'T0: a changed overall on a legacy row stays protected');
+        await A.click(CARD + ' [data-conflict-theirs]');
+        check(/set aside/i.test(await banner(A)), 'T0: the replaced status can be recovered');
+        await pick(A, 2, 'tweaks-needed');
+        await A.waitForFunction(() => !Object.keys(_calSaveInFlight).length && !Object.keys(_calPendingEdits).length);
+        check(card.caption_status === 'Tweaks Needed' && (await banner(A)) === null,
+          'T0: choosing a new status retires the older offer to put the last choice back');
+      } else {
+        check((await banner(A)) === null && card.caption_status === 'N/A', 'T0/' + kind + ': a first caption status saves without a false warning');
+      }
+    } finally { await S.close(); }
+  }
+
   // ---------------- T1 status ----------------
   for (const choice of ['mine', 'theirs']) {
     const { S, A, B } = await twoTabs();

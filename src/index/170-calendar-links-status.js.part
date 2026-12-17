@@ -24,7 +24,10 @@ import {
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftClear, _svDraftClearIf, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
-import { _calArchivedRemove, _calDupeWarnText, _calLinkDuplicatePeers, _calLinkKey } from './134-calendar-prefs-mount.js';
+import {
+  _calArchivedRemove, _calDupeWarnText, _calIsCalBusy, _calLinkDuplicatePeers, _calLinkKey,
+  _calSchedulePendingRender, _calSetPendingBackgroundRender
+} from './134-calendar-prefs-mount.js';
 import { _calPushStatusToLinear, _calShowKasperUrgent, _calUrgentButtonHtml, _urgentAdoptStampsAfterSave, _writeUiApplyOverallStatus } from './140-calendar-legacy-outbox.js';
 import {
   _calCacheWrite, _calMarkLocalStatus, _calSetLastLocalWriteAt, _calV2Enabled, _calV2Log
@@ -305,6 +308,30 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        same nice menu pattern used by the rest of the app. The menu is
        portaled to <body> so the card's overflow:hidden can't clip it. */
     let _calOpenStatusMenu = null;
+    function _calDesktopSheetMenu(trigger) {
+        return !!trigger?.closest('#calStrip') && matchMedia('(min-width: 1024px)').matches;
+    }
+    function _calPrepareSheetMenu(menu, trigger) {
+        if (!_calDesktopSheetMenu(trigger)) return false;
+        window.svDismissTriggerTip?.(trigger);
+        trigger.setAttribute('aria-expanded', 'true');
+        // Pressing a heading or a gap leaves focus on the current choice
+        // so the next arrow or Tab still belongs to the menu.
+        menu.addEventListener('mousedown', e => {
+            if (e.button === 0 && !e.target.closest('button, a')) e.preventDefault();
+        });
+        return true;
+    }
+    // A quick pick can land while the menu is transparent and still
+    // ignores clicks. Measure the desktop rows in their final state.
+    function _calAttachStatusMenu(menu, trigger) {
+        if (_calPrepareSheetMenu(menu, trigger)) {
+            menu.classList.add('open');
+        } else {
+            requestAnimationFrame(() => menu.classList.add('open'));
+        }
+        document.body.appendChild(menu);
+    }
     /* Every way of filling the one status-menu slot (a status pill, Set all,
        the alt-caption platform menu) goes through here, so each one is a
        layer: Escape and an outside click close it and focus returns to the
@@ -313,7 +340,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calOpenStatusMenu = value;
         if (!value) return;
         // The pill says its menu is open: assistive tech hears it, and the shared tooltip (345) shows nothing over it.
-        try { if (value.triggerEl && value.triggerEl.setAttribute) value.triggerEl.setAttribute('aria-expanded', 'true'); } catch (e) {}
+        try { if (value.triggerEl?.getAttribute('aria-expanded') !== 'true') value.triggerEl?.setAttribute('aria-expanded', 'true'); } catch (e) {}
         value.anchor ||= value.triggerEl?.getBoundingClientRect();
         const locate = svLayerLocate(value.triggerEl);
         if (value.triggerEl?.matches?.('.cal-fld-substatus-trigger, .cal-fld-setall')) {
@@ -396,7 +423,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // value the menu is about to highlight. If a background poll or
         // auto-status mutated post.* while the user wasn't actively
         // editing, the pill DOM may be stale relative to calState.posts.
-        _calUpdateCardStatusDisplay(pid);
+        _calUpdateCardStatusDisplay(pid, _calDesktopSheetMenu(triggerEl));
         const currentStatus = which
             ? (post[which + '_status'] || 'In Progress')
             : (post.status || 'In Progress');
@@ -431,7 +458,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Measure at the final width. A wide trigger can be partly outside
         // the strip, even when the pointer is well inside the window.
         menu.style.minWidth = Math.min(window.innerWidth - 20, Math.max(rect.width, 200)) + 'px';
-        document.body.appendChild(menu);
+        _calAttachStatusMenu(menu, triggerEl);
         const menuW = Math.max(menu.offsetWidth, 200);
         const menuH = menu.offsetHeight;
         let left = rect.left;
@@ -457,7 +484,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             top = Math.max(10, rect.top - menuH - gap);
         }
         menu.style.top = top + 'px';
-        requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     function _calStatusPick(pid, status, comp) {
@@ -612,7 +638,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             : 'Apply to all three components';
         menu.innerHTML = _calStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_calEsc(headLabel)}</div>`
             + svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
-        document.body.appendChild(menu);
+        _calAttachStatusMenu(menu, triggerEl);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220);
         const menuH = menu.offsetHeight;
@@ -624,8 +650,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (top + menuH > window.innerHeight - 10) top = Math.max(10, rect.top - menuH - 6);
         menu.style.left = left + 'px';
         menu.style.top  = top + 'px';
-        requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl, keyboard: event.detail === 0 });
+        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     /* Settable means "the pill for this component is not locked", so the ONE
        predicate has to be the one the pill uses. This tested the Linear URL
@@ -1055,6 +1080,25 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!measured && !ta.getClientRects().length) return;
         const wrap = ta.closest('.cal-cap-wrap');
         const expanded = !!(wrap && wrap.classList.contains('expanded'));
+        // While editing a desktop Sheet caption the browser can grow the
+        // field between the same two limits. Shrinking it to zero first
+        // costs two extra layouts per key and moves the inner scroll.
+        if (focused && !ta.readOnly && ta.matches('#calStrip .cal-fld-cap') && _calContentSizing()) {
+            const min = _calCapCollapsedH(ta);
+            const cap = _calCapOpenMaxH(ta);
+            ta.style.fieldSizing = 'content';
+            ta.style.height = 'auto';
+            ta.style.minHeight = min + 'px';
+            ta.style.maxHeight = cap ? Math.max(min, cap) + 'px' : '';
+            ta.style.overflowY = cap ? 'auto' : 'hidden';
+            _calCaptionControls(wrap, true, ta.offsetHeight > min + 1);
+            return;
+        }
+        if (ta.style.fieldSizing === 'content') {
+            ta.style.fieldSizing = '';
+            ta.style.minHeight = '';
+            ta.style.maxHeight = '';
+        }
         // Setting the height to auto below resets the inner scroll; a re-measure
         // (resize, fonts, a background repaint) must not move the person's place.
         // Only an open caption can scroll inside itself, so only an open one is asked for its place (asking forces
@@ -1083,24 +1127,27 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         ta.style.height = target + 'px';
         ta.style.overflowY = scrolls ? 'auto' : 'hidden';   // collapsed clips; expanded grows to fit, scrolling only past the screen cap
         if (scrolls && keepTop && ta.scrollTop !== keepTop) ta.scrollTop = keepTop;
-        if (wrap) {
-            const open = expanded || focused;
-            // Drives the bottom fade gradient + "tap to read more" cursor: the
-            // caption is clamped only when it overflows AND is currently
-            // collapsed (not expanded, not focused-open).
-            wrap.classList.toggle('is-clamped', overflowing && !open);
-            const btn = wrap.querySelector('.cal-cap-toggle');
-            if (btn) {
-                btn.hidden = !overflowing;
-                btn.classList.toggle('is-expanded', open);
-                if (overflowing) {
-                    const text = btn.querySelector('.cal-cap-toggle-txt');
-                    const label = open ? 'Show less' : 'Show more';
-                    if (text && text.textContent !== label) text.textContent = label;
-                    btn.setAttribute('aria-expanded', String(open));
-                }
-            }
+        _calCaptionControls(wrap, expanded || focused, overflowing);
+    }
+    function _calCaptionControls(wrap, open, overflowing) {
+        if (!wrap) return;
+        // The fade and click-to-read cursor belong to a collapsed caption.
+        wrap.classList.toggle('is-clamped', overflowing && !open);
+        const btn = wrap.querySelector('.cal-cap-toggle');
+        if (!btn) return;
+        if (btn.hidden === overflowing) btn.hidden = !overflowing;
+        btn.classList.toggle('is-expanded', open);
+        if (!overflowing) return;
+        const text = btn.querySelector('.cal-cap-toggle-txt');
+        const label = open ? 'Show less' : 'Show more';
+        if (text && text.textContent !== label) {
+            // Replacing the label node made the browser recalculate styles
+            // across the whole Sheet on every focus and blur.
+            const word = text.firstChild;
+            if (_calDesktopEditing() && word?.nodeType === Node.TEXT_NODE && !word.nextSibling) word.data = label;
+            else text.textContent = label;
         }
+        if (btn.getAttribute('aria-expanded') !== String(open)) btn.setAttribute('aria-expanded', String(open));
     }
     /* Whole collapsed caption is a click target to expand — but only for the
        read-only (client / locked) caption. Editable captions already expand on
@@ -1216,6 +1263,45 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        line-height the clamp is computed from). */
     let _calCapRO = null;
     const _calWatchedCaptions = new WeakSet();
+    function _calKeepCaptionLine(ta, oldHeight) {
+        const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd;
+        if (!at || ta.clientHeight >= oldHeight || ta.scrollHeight <= ta.clientHeight) return;
+        // Only a shrinking window can hide the insertion point here.
+        // Measure the wrapped prefix offscreen without touching the real
+        // textarea's selection or Undo history.
+        const prefix = document.getElementById('calCaptionMeasure');
+        if (!prefix) return;
+        const style = getComputedStyle(ta);
+        for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'padding']) {
+            prefix.style[key] = style[key];
+        }
+        prefix.style.width = ta.clientWidth + 'px';
+        prefix.value = ta.value.slice(0, at);
+        const line = prefix.scrollHeight - parseFloat(style.paddingBottom) - ta.scrollTop;
+        prefix.value = '';
+        // Leave it alone when the reader had already scrolled away.
+        if (line > ta.clientHeight && line <= oldHeight + 3) ta.scrollTop += line - ta.clientHeight + 3;
+    }
+    // The card width can stay constant while a desktop window gets
+    // shorter. Only the open staff captions depend on the window height.
+    let _calCapWindowFrame = 0;
+    window.addEventListener('resize', () => {
+        if (_isClientLink || _calCapWindowFrame || !_calDesktopEditing() || !document.getElementById('calStrip')) return;
+        _calCapWindowFrame = requestAnimationFrame(() => {
+            _calCapWindowFrame = 0;
+            if (!_calDesktopEditing()) return;
+            for (const ta of document.querySelectorAll('#calStrip .cal-cap-wrap.expanded textarea.cal-fld-cap, #calStrip textarea.cal-fld-cap:focus')) {
+                if (!ta.getClientRects().length) continue;
+                const focused = ta === document.activeElement;
+                const oldHeight = ta.clientHeight;
+                const lastLine = (ta.scrollTop > 0 || (focused && ta.selectionEnd === ta.value.length))
+                    && ta.scrollHeight - ta.scrollTop - oldHeight < parseFloat(getComputedStyle(ta).lineHeight);
+                _calRefreshCaption(ta, focused);
+                if (lastLine) ta.scrollTop = ta.scrollHeight;
+                else if (focused) _calKeepCaptionLine(ta, oldHeight);
+            }
+        });
+    });
     function _calCapResizeObs() {
         if (_calCapRO || typeof ResizeObserver === 'undefined') return _calCapRO;
         const pending = new Set();
@@ -1269,9 +1355,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        Sheet froze for about 3 seconds on every redraw). A box that is pinned open or has the cursor keeps its own
        inner scroll place, so it is sized on its own, the old way, afterwards. focusAware: treat the box with the
        cursor as open (callers that always sized every box as closed leave it off). */
-    function _calRefreshCaptionsTogether(list, noteWidth, focusAware) {
+    function _calRefreshCaptionsTogether(list, noteWidth, focusAware, { revealed = false } = {}) {
         const all = Array.from(list || []);
-        const active = focusAware ? document.activeElement : null;
+        const editing = document.activeElement;
+        const active = focusAware || (editing?.style?.fieldSizing === 'content' && _calContentSizing()) ? editing : null;
         const own = t => { if (t === active) return true; const w = t.closest('.cal-cap-wrap'); return !!(w && w.classList.contains('expanded')); };
         const open = all.filter(own);
         // Reading rects through content-visibility forces a layout even for
@@ -1279,14 +1366,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // soon as the browser brings them into the render area.
         const boxes = all.filter(t => {
             if (own(t)) return false;
-            if (!t.checkVisibility || !_calCapRO || !t.classList.contains('cal-fld-cap')) return t.getClientRects().length;
+            if (revealed || !t.checkVisibility || !_calCapRO || !t.classList.contains('cal-fld-cap')) return t.getClientRects().length;
             if (t.checkVisibility({ contentVisibilityAuto: true })) return true;
             t._capLastW = null;
             return false;
         });
         // Measuring collapses each box for a moment. Keep the browser's scroll anchoring from reacting to that
         // moment, or a stacked (phone) Sheet drifts by the boxes' height above the card in view.
-        const anchorRoots = boxes.length ? [document.documentElement, document.getElementById('calBody')].filter(Boolean) : [];
+        // A horizontal Sheet at the top has no vertical anchor to restore.
+        // Toggling it on both roots forces two more layouts on each zoom.
+        const horizontal = boxes.length && matchMedia('(min-width: 1024px)').matches && boxes[0].closest('#calStrip');
+        const anchorRoots = boxes.length ? [document.documentElement, document.getElementById('calBody')].filter(n => n && (!horizontal || n.scrollTop)) : [];
         const anchorWas = anchorRoots.map(n => n.style.overflowAnchor);
         const scrollWas = anchorRoots.map(n => n.scrollTop);
         anchorRoots.forEach(n => { n.style.overflowAnchor = 'none'; });
@@ -1541,7 +1631,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (_calClientRenameBlocked(el)) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
         if (_calSeenText.has(el)) _calSeenText.set(el, val);
-        if (_calContinueHeldText(el, pid, fld, val)) return;
+        if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -1557,6 +1647,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             if (fld === 'thumbnail_url') _calClearThumbnailFolderMeta(post);
         }
         if (_calSaveTimers[pid]) clearTimeout(_calSaveTimers[pid]);
+        // A client cannot rename an existing post. A pause during the very
+        // first title must not turn a partial word into an immutable name.
+        // Keep it in the normal pending queue for blur, Enter and page exit.
+        if (_isClientLink && fld === 'name' && _calIsBlankId(pid) && _calDesktopEditing() && document.activeElement === el) return;
         _calSaveTimers[pid] = setTimeout(() => { _calSaveTimers[pid] = null; _calFlushCardSave(pid); }, CAL_SAVE_DEBOUNCE_MS);
     }
     function _calOnFieldBlur(el) {
@@ -1567,7 +1661,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // there is no second write. Explicit edits from Review, and fields
         // changed without an input event, still take the normal path.
         if (_calSeenText.get(el) === val && _calPendingEdits[pid]?.[fld] !== val) return;
-        if (_calContinueHeldText(el, pid, fld, val)) return;
+        if (_calContinueHeldText(el, pid, fld, val) || _calContinueParkedText(el, pid, fld, val)) return;
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calRememberText(el, pid, fld, val);
         _calPendingEdits[pid][fld] = val;
@@ -1668,6 +1762,44 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
      * by `_calRestoreParkedEdits` the next time that client loads. Held in this
      * tab only: one bucket per card per client, capped. Nothing here writes. */
     const _calParkedEdits = Object.create(null);
+    // Let the editor follow an existing write across a quick round trip.
+    // The promise owns this reference. Nothing is added to the card cache.
+    const _calSendingText = new WeakMap();
+    function _calReturningText(slug, pid, field) {
+        const parked = _calParkedEdits[slug]?.[pid];
+        const saving = _calSaveInFlight[pid] && _calSendingText.get(_calSaveInFlight[pid]);
+        if ((!parked && !saving) || _isClientLink || !_calDesktopEditing()) return null;
+        const principal = _writeUiPrincipalKey();
+        if (!principal) return null;
+        let edits;
+        if (parked?.principal === principal) edits = parked.edits;
+        else if (saving?.slug === slug && saving.principal === principal) {
+            const next = _calPendingEdits[pid];
+            edits = next && field in next ? next : saving.edits;
+        }
+        if (!edits || !(field in edits)) return null;
+        return { text: edits[field] ?? '', held: true, meta: { platform: edits.caption_alt_platform } };
+    }
+    // The cache can appear long before the read which proves the card still
+    // exists. Keep typing in the same bucket. A separate autosave could land
+    // first and be overwritten by the older edit when that read completes.
+    function _calContinueParkedText(el, pid, field, value) {
+        if (_isClientLink || !CAL_TEXT_FIELDS.includes(field)) return false;
+        const entry = _calParkedEdits[calClientSlug(calState.client)]?.[pid];
+        if (!entry?.principal || !_calDesktopEditing() || entry.principal !== _writeUiPrincipalKey()) return false;
+        const shown = calState.posts.find(post => post.id === pid);
+        if (!shown) return false;
+        const edits = entry.edits;
+        if (!(field in edits)) _calNoteEditBase(pid, field, shown[field] ?? '');
+        if (field === 'caption_alt') {
+            const platform = el.dataset.altPlatform;
+            if (platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, platform)) return true;
+            edits.caption_alt_platform = platform || '';
+        }
+        edits[field] = value;
+        _calTextDraftWrite(pid, field, value, edits);
+        return true;
+    }
     const CAL_PARKED_EDIT_MAX_CARDS = 50;
     function _calParkEditsForClient(slug, pid) {
         const edits = _calPendingEdits[pid];
@@ -2005,6 +2137,9 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
            is being created in this save. Fields it holds leave `edits`; when
            nothing is left to save there is nothing to send. */
         if (!isBlank && !_isClientLink && calState.posts.some(p => p.id === realId)) {
+            if (_calDesktopEditing() && CAL_TEXT_FIELDS.some(field => field in edits)) {
+                _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
+            }
             const hadKeys = Object.keys(edits).length;
             await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
@@ -2471,7 +2606,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 const focusInThisCard = document.activeElement
                     && document.activeElement.closest
                     && document.activeElement.closest(`.cal-card[data-pid="${realId}"]`);
-                if (!focusInThisCard) {
+                // The next suggestion or caption can already have focus when
+                // this reply arrives. Repainting now drops an unpromoted card.
+                if (_calDesktopEditing() && _calIsCalBusy()) {
+                    _calSetPendingBackgroundRender(true);
+                    _calSchedulePendingRender();
+                } else if (!focusInThisCard) {
                     try { _calRenderBody({ preserveScroll: true }); } catch {}
                 }
             }
@@ -2737,14 +2877,14 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         _calTextDraftWrite(pid, field, value);
     }
-    function _calTextDraftWrite(pid, field, val) {
+    function _calTextDraftWrite(pid, field, val, edits = _calPendingEdits[pid]) {
         if (_isClientLink || _calIsBlankId(pid)) return;
         const base = _calEditBase[pid]?.[field];
         const slug = calClientSlug(calState.client);
         const meta = { base: base ?? null, owner: _writeUiPrincipalKey() };
         if (field === 'caption_alt') {
             meta.basePlatform = _calEditBase[pid]?.caption_alt_platform || '';
-            meta.platform = _calPendingEdits[pid]?.caption_alt_platform || '';
+            meta.platform = edits?.caption_alt_platform || '';
         }
         if (base !== undefined && _svDraftNorm(val) === _svDraftNorm(base) && meta.platform === meta.basePlatform) {
             _svDraftClear('cal', slug, pid, field);
@@ -2763,6 +2903,8 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         const open = _calConflicts[p.id]?.fields[field];
         if (open && !open.resolved) return { text: open.mine, held: true, meta: { platform: open.platform } };
+        const returning = _calReturningText(slug, p.id, field);
+        if (returning) return returning;
         const d = _svDraftRead('cal', slug, p.id, field);
         if (!d || (d.meta.owner && d.meta.owner !== _writeUiPrincipalKey())) return null;
         const live = !!((_calEditBase[p.id] && field in _calEditBase[p.id])
@@ -2854,6 +2996,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
     function _calNormForCompare(v) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
     function _calNoteEditBase(pid, field, shown) {
         if (_isClientLink || CAL_CONFLICT_FIELDS.indexOf(field) < 0) return;
+        // As with text, an explicit new choice replaces that field's
+        // set-aside copy. Other fields and unanswered conflicts stay put.
+        const prior = _calConflicts[pid];
+        if (prior?.fields[field]?.resolved === 'theirs' && !CAL_TEXT_FIELDS.includes(field) && _calDesktopEditing()) {
+            delete prior.fields[field];
+            if (!Object.keys(prior.fields).length) delete _calConflicts[pid];
+        }
         const m = _calEditBase[pid] || (_calEditBase[pid] = {});
         if (field in m) {
             // Still the same unsaved edit (queued, being saved, or failed and kept)?
@@ -2940,13 +3089,22 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
         // Text and the platform label are one choice, including on removal.
-        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real;
+        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real.slice();
+        // A blank component means In Progress unless all three are blank,
+        // when the legacy overall supplies the value. Use the card's own
+        // display rule for both sides. No extra request or broader text read.
+        const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
+        const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
+        if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
         const held = [];
         if (fresh) {
+            const shown = checkStatus && statusFields.every(f => f in fresh)
+                ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
             real.forEach(f => {
                 if (!(f in fresh)) return;
-                const theirs = fresh[f], mine = edits[f], base = bases[f];
+                const theirs = shown && statusFields.includes(f) ? shown[f] : fresh[f];
+                const mine = edits[f], base = bases[f];
                 if (f === 'caption_alt') {
                     const matches = row => _calNormForCompare(row[f]) === _calNormForCompare(theirs)
                         && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
@@ -3002,7 +3160,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 <div class="cal-conflict-text">Someone else changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(rec.fields[f].theirs)}, yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
-                    <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs')">Use theirs</button>
+                    <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs',this)">Use theirs</button>
                 </div></div>`;
         }
         if (aside.length) {
@@ -3012,7 +3170,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
         return html;
     }
-    function _calConflictResolve(pid, choice) {
+    function _calConflictResolve(pid, choice, button) {
         const rec = _calConflicts[pid];
         const post = calState.posts.find(p => p.id === pid);
         if (!rec || !post) return;
@@ -3026,6 +3184,17 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                 if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey(), platform: rec.fields[f].platform });
             });
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            // The decision button just disappeared. Keep the accepted
+            // caption visible and the next Tab on this card. Focus the
+            // explanation so another Enter cannot undo the decision.
+            if (button && !button.isConnected && document.activeElement === document.body
+                && matchMedia('(min-width: 1024px)').matches) {
+                const result = document.querySelector('#calStrip .is-aside[data-cal-conflict="' + CSS.escape(pid) + '"] .cal-conflict-text');
+                if (result) {
+                    result.tabIndex = -1;
+                    result.focus({ preventScroll: true });
+                }
+            }
             return;
         }
         _calSendMine(pid, post, rec, open);
@@ -3294,6 +3463,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             for (let i = 0; i < el.children.length; i++) walk(el.children[i]);
         };
         walk(blank);
+        const clientSuggestion = _isClientLink && _calDesktopEditing();
+        if (clientSuggestion) {
+            const title = blank.querySelector('.cal-fld-name');
+            if (title) title.readOnly = true;
+        }
         if (!blank.querySelector('.cal-card-grip')) {
             const grip = document.createElement('span');
             grip.className = 'cal-card-grip' + (autoSorted ? ' is-locked' : '');
@@ -3303,7 +3477,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             grip.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg>`;
             blank.insertBefore(grip, blank.firstChild);
         }
-        if (!blank.querySelector('.cal-card-del')) {
+        if (!clientSuggestion && !blank.querySelector('.cal-card-del')) {
             const del = document.createElement('button');
             del.className = 'cal-card-del'; del.type = 'button'; del.title = 'Archive';
             del.addEventListener('click', () => archiveCalPost(newId));
@@ -3410,11 +3584,45 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         }
     }
 
+    function _calDesktopEditing() {
+        return window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
+    }
+    function _calContentSizing() {
+        return _calDesktopEditing() && window.CSS?.supports?.('field-sizing', 'content');
+    }
+    function _calFocusBlankCard(card) {
+        // Own the caret before a pending refresh sees a quiet Sheet.
+        card.querySelector('.cal-fld-name')?.focus({ preventScroll: true });
+        card.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' });
+    }
+    function _calSuggestionKey(e) {
+        const input = e.currentTarget;
+        const pid = input.dataset.pid;
+        if (e.defaultPrevented || e.isComposing || !_calIsBlankId(pid)) return;
+        const card = input.closest('.cal-card');
+        if (e.key === 'Escape' && !input.value && !Object.values(_calPendingEdits[pid] || {}).some(Boolean)) {
+            e.preventDefault();
+            delete _calPendingEdits[pid];
+            const strip = card.parentElement;
+            card.remove();
+            // Restore the first-post invitation on a previously empty board.
+            if (!strip.querySelector('.cal-card')) _calRenderBody();
+            document.querySelector('#calStrip .cal-card-add')?.focus();
+        } else if (e.key === 'Enter' && input.value.trim()) {
+            e.preventDefault();
+            const caption = card.querySelector('textarea[data-fld="caption"]:not([readonly])');
+            if (caption) caption.focus();
+            else input.blur();
+        }
+    }
     function _calInsertLocalBlankCard() {
         // Client "Suggest a post" remains the existing calendar-only draft.
         // The public caller keeps this helper behind Collaborative mode.
         const strip = document.getElementById('calStrip');
         if (!strip) return;
+        const suggestion = _isClientLink && _calDesktopEditing();
+        const empty = suggestion && strip.querySelector('.cal-card.is-blank');
+        if (empty) return _calFocusBlankCard(empty);
         strip.classList.remove('is-empty');
         const addBtn = strip.querySelector('.cal-card-add');
         if (addBtn && addBtn.classList.contains('cal-card-add-hero')) {
@@ -3431,8 +3639,13 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             // the right edge — paired with the strip's right-side runway
             // (.cal-organizer-strip::after) so there's always enough empty
             // canvas to actually reach the centred position.
-            newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-            setTimeout(() => nameInput.focus(), 80);
+            if (_calDesktopEditing()) {
+                if (suggestion) nameInput.addEventListener('keydown', _calSuggestionKey);
+                _calFocusBlankCard(newCard);
+            } else {
+                newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                setTimeout(() => nameInput.focus(), 80);
+            }
         }
     }
 
@@ -4344,5 +4557,5 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
-  _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
+  _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
 };

@@ -116,6 +116,11 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
 
         // The browser tooltip hush below asks which element this layer would paint a tip for.
         window.svGlobalTipBearer = findBearer;
+        // When the keyboard opens a menu, retire its trigger's tip before
+        // measuring the menu. Waiting for focusout needs a second layout.
+        window.svDismissTriggerTip = trigger => {
+            if (activeTarget && trigger?.contains(activeTarget)) hide();
+        };
 
         function isNoHoverDevice() {
             return Number(navigator.maxTouchPoints || 0) > 0

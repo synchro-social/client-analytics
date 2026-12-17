@@ -287,7 +287,14 @@ async function checkAltCaption(page, row, writes) {
   assert.match(await notice.innerText(), /Instagram.*YouTube/);
   assert.equal(writes.length, count + 1, 'a platform-only change still protects the text');
   await notice.locator('[data-conflict-theirs]').click();
-  assert.equal(await tab.innerText(), 'Instagram');
+  assert.equal((await tab.innerText()).trim(), 'Instagram');
+  assert(await notice.locator('.cal-conflict-text').evaluate(el => document.activeElement === el),
+    'the new explanation keeps focus when the decision button disappears');
+  await page.keyboard.press('Enter');
+  assert.equal(writes.length, count + 1, 'another Enter cannot put the set-aside caption back');
+  await page.keyboard.press('Tab');
+  assert(await notice.locator('[data-conflict-restore]').evaluate(el => document.activeElement === el),
+    'Tab stays on the same card and reaches the restore action');
   await notice.locator('[data-conflict-restore]').click();
   await settled();
   assert.equal(row.caption_alt, 'My next thought');
@@ -349,6 +356,70 @@ async function checkAltCaption(page, row, writes) {
   assert(await card.locator('[data-capwrap="alt"] .cal-cap-toggle').isHidden(), 'no Show more on an empty compact box');
   await remove.click();
   for (let i = 0; i < zooms; i++) await page.locator('#calZoomIn').click();
+}
+
+async function checkCardColors(page, row, writes) {
+  const card = page.locator('#calStrip .cal-card').first();
+  const tag = card.locator('button.cal-card-color-tag');
+  const picker = card.locator('.cal-card-color-picker');
+  const focus = () => page.evaluate(() => document.activeElement.closest('.cal-card-color-pick')?.dataset.color ?? null);
+  const press = key => page.keyboard.press(key);
+  const count = writes.length;
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await tag.focus();
+    await press(key);
+    const next = await page.evaluateHandle(() => document.activeElement);
+    await tag.press('Enter');
+    await picker.click({ position: { x: 58, y: 9 } });
+    assert.equal(await focus(), '', 'pressing the color name keeps the current choice focused');
+    await press(key);
+    assert.equal(await picker.count(), 0, key + ' leaves the color row closed');
+    assert(await tag.evaluate((el, n) => el !== n && document.activeElement === n, next), key + ' continues from the color tag');
+    await next.dispose();
+  }
+  await tag.press('Space');
+  assert.equal(await tag.getAttribute('aria-expanded'), 'true');
+  assert.equal(await picker.getByRole('menuitemradio').count(), 5);
+  assert.equal(await focus(), '', 'start on the current choice');
+  assert.equal(await picker.getAttribute('data-choice'), 'No color');
+  await press('ArrowLeft');
+  assert.equal(await focus(), 'indigo');
+  assert.equal(await picker.getAttribute('data-choice'), 'indigo');
+  await picker.locator('[data-color="red"]').hover();
+  assert.equal(await picker.getAttribute('data-choice'), 'red');
+  await tag.hover();
+  assert.equal(await picker.getAttribute('data-choice'), 'indigo');
+  await press('ArrowRight');
+  assert.equal(await focus(), '');
+  await press('End');
+  await press('ArrowUp');
+  assert.equal(await focus(), 'emerald');
+  await press('Home');
+  await press('ArrowDown');
+  assert.equal(await focus(), 'red');
+  await press('Escape');
+  assert(await tag.evaluate(el => document.activeElement === el && el.getAttribute('aria-expanded') === 'false'));
+  assert.equal(writes.length, count, 'moving among colors makes no edits');
+
+  await tag.press('Enter');
+  await press('End');
+  await press('Enter');
+  await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  assert.equal(row.color, 'indigo');
+  assert.equal(writes.length, count + 1);
+  assert.equal(await tag.getAttribute('data-color'), 'indigo');
+  await tag.press('Enter');
+  assert.equal(await focus(), 'indigo');
+  assert.equal(await picker.locator('[aria-checked="true"]').getAttribute('data-color'), 'indigo');
+  await picker.locator('[data-color="indigo"]').click();
+  assert.equal(await picker.count(), 0);
+  await page.waitForTimeout(350);
+  assert.equal(writes.length, count + 1, 'choosing the current color again does not save a second time');
+  await tag.click();
+  await picker.locator('.is-clear').click();
+  await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  assert.equal(writes.length, count + 2);
+  assert(!row.color && !(await tag.getAttribute('data-color')), 'the pointer still clears a tag');
 }
 
 async function checkCardFields(browser, origin) {
@@ -446,6 +517,10 @@ async function checkCardFields(browser, origin) {
     await alt.dispose();
     for (const action of ['.cal-card-link', '.cal-card-del']) {
       await field(action).focus();
+      // Exercise an actual keyboard arrival. After a click, WebKit can
+      // treat a script's focus() alone as pointer focus.
+      await press('Shift+Tab');
+      await press('Tab');
       await page.waitForFunction(sel => {
         const el = document.activeElement;
         return el.matches(sel) && getComputedStyle(el).opacity === '1' && getComputedStyle(el).outlineStyle !== 'none';
@@ -457,6 +532,7 @@ async function checkCardFields(browser, origin) {
     assert.equal(fixture[0].caption, captionText);
     await checkTextSaves(page, fixture[1], writes);
     await checkAltCaption(page, fixture[2], writes);
+    await checkCardColors(page, fixture[0], writes);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('button[aria-label="More options"]:visible').first().click();
@@ -570,6 +646,7 @@ async function checkHistoryWithCardOpen(browser, origin) {
 module.exports = async function checkSheetNavigation(browser, origin) {
   {
     const fixture = cards(36);
+    fixture[1].caption = 'First line\nSecond line\nThird line\nFourth line';
     fixture.at(-1).caption = 'A longer caption that needs to open fully. '.repeat(44);
     const { page, errors } = await openSheet(browser, origin, 36, {
       width: 1280, height: 800, flags: { sheet_fit_v1: { all: true } }, cards: fixture,
@@ -641,6 +718,36 @@ module.exports = async function checkSheetNavigation(browser, origin) {
     });
     assert.deepEqual(captionWatch, [true, true, true], 'a reused caption still responds to width changes');
 
+    // The second caption fits at rest. Zooming out adds a Show more
+    // button after the Sheet mounts, without changing any post.
+    const changedSize = await page.evaluate(async () => {
+      const strip = () => document.getElementById('calStrip');
+      const button = () => strip().querySelectorAll('.cal-cap-toggle')[1];
+      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const start = calState.zoom, before = strip(), hidden = button().hidden;
+      calState.zoom = 'xs';
+      _calApplyZoom();
+      await frame();
+      const shown = !button().hidden;
+      onCalViewChange('week');
+      onCalViewChange('organizer');
+      await frame();
+      const same = before === strip() && !button().hidden;
+      const next = strip();
+      button().setAttribute('aria-expanded', 'true');
+      onCalViewChange('month');
+      onCalViewChange('organizer');
+      await frame();
+      const reset = next !== strip() && button().getAttribute('aria-expanded') === 'false';
+      calState.zoom = start;
+      _calApplyZoom();
+      return { hidden, shown, same, reset };
+    });
+    assert(changedSize.hidden && changedSize.shown, 'zoom reveals a previously hidden Show more button');
+    assert(changedSize.same, 'a late Show more keeps the same Sheet available after Week');
+    assert(changedSize.reset, 'an unexpected expanded button discards the stale Sheet');
+    await settle();
+
     // Leave and return before the old 200 ms scroll timer could fire.
     const offset = await page.evaluate(async () => {
       const strip = document.getElementById('calStrip');
@@ -686,11 +793,20 @@ module.exports = async function checkSheetNavigation(browser, origin) {
     // resize. The last card must be ready to read and edit on arrival.
     const last = page.locator('#calStrip .cal-card').last();
     const caption = last.locator('textarea.cal-fld-cap').first();
-    const jump = side => page.locator('#calStrip').evaluate((strip, end) => { strip.scrollLeft = end ? strip.scrollWidth : 0; }, side);
     for (const id of ['Out', 'Out', 'In', 'In']) {
       await page.locator('#calZoom' + id).click();
       await settle();
-      await jump(true);
+      // An old Show more button can already be visible while the field
+      // still carries the previous size. Check the next arrival directly.
+      const ready = await caption.evaluate(async el => {
+        const strip = el.closest('#calStrip');
+        const previouslySized = !!el.style.height;
+        await new Promise(requestAnimationFrame);
+        strip.scrollLeft = strip.scrollWidth;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return !previouslySized || (el.offsetHeight === _calCapCollapsedH(el) && el._capLastW === el.clientWidth);
+      });
+      assert(ready, 'a returning caption fits the new zoom on arrival');
       await last.locator('.cal-cap-toggle:visible').first().waitFor({ timeout: 3000 });
       await settle();
       const m = await caption.evaluate(el => ({
@@ -701,8 +817,71 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       await caption.focus();
       assert(await caption.evaluate(el => el.clientHeight < el.scrollHeight && getComputedStyle(el).overflowY === 'auto'), 'long caption opens for reading');
       await caption.blur();
-      await jump(false);
+      await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft = 0; });
       await settle();
+    }
+
+    // The first draw must already have usable rows. Waiting for the
+    // browser to click a moving item would hide a missed quick press.
+    for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first(), page.locator('#calStrip .cal-altcap-add').first()]) {
+      const opened = await opener.evaluate(el => {
+        const labels = [...el.closest('.cal-card').querySelectorAll('.cal-fld-substatus-label')].map(label => label.firstChild);
+        el.click();
+        const menu = document.querySelector('.cal-fld-status-menu');
+        const choice = menu.querySelector('.cal-fld-status-item:enabled');
+        const box = choice.getBoundingClientRect();
+        return {
+          visible: getComputedStyle(menu).opacity === '1',
+          ready: choice.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+          stable: labels.length > 0 && labels.every(node => node?.isConnected),
+        };
+      });
+      assert.deepEqual(opened, { visible: true, ready: true, stable: true }, 'a desktop menu opens in place with its first row ready');
+      await press('Escape');
+    }
+
+    const repaired = await trigger.first().evaluate(el => {
+      const label = el.querySelector('.cal-fld-substatus-label');
+      const expected = label.textContent;
+      const wrap = el.closest('.cal-fld-substatus-wrap');
+      const saved = wrap.dataset.val;
+      const color = [...el.classList].find(c => c.startsWith('cal-fld-status-'));
+      el.classList.replace(color, 'cal-fld-status-other');
+      wrap.dataset.val = label.textContent = label.title = 'Old value';
+      el.click();
+      return wrap.dataset.val === saved && label.textContent === expected && label.title === expected
+        && el.classList.contains(color) && !el.classList.contains('cal-fld-status-other');
+    });
+    assert(repaired, 'a quick open still corrects stale status text and color');
+    await press('Escape');
+
+    for (const [button, popup] of [['.cal-files-btn', '#calFilesMenu'], ['.cal-card-color-tag', '.cal-card-color-picker']]) {
+      const atEdge = page.locator('#calStrip ' + button).nth(8);
+      await atEdge.evaluate(el => el.closest('.cal-card').scrollIntoView({ block: 'nearest', inline: 'center' }));
+      await settle();
+      await atEdge.evaluate(el => {
+        el.closest('#calStrip').scrollLeft += el.getBoundingClientRect().right - innerWidth + 10;
+      });
+      await settle();
+      const point = await atEdge.evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, gap: innerWidth - b.right };
+      });
+      assert(point.gap >= 0 && point.gap <= 20, 'place the trigger at the right edge');
+      await page.mouse.click(point.x, point.y);
+      await settle();
+      const fits = await page.locator(popup).evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth;
+      });
+      assert(fits, button + ' shows every choice near the right edge');
+      await press('ArrowDown');
+      await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft = 0; });
+      await settle();
+      await page.locator(popup).waitFor({ state: 'detached', timeout: 1800 });
+      assert.equal(await atEdge.getAttribute('aria-expanded'), 'false');
+      assert(await page.evaluate(() => scrollX === 0 && document.documentElement.scrollWidth <= innerWidth),
+        button + ' cannot stretch the page after the card leaves the strip');
     }
 
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
@@ -715,6 +894,8 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       const items = menu.locator('.cal-fld-status-item:enabled');
       const focused = () => items.evaluateAll(els => els.indexOf(document.activeElement));
       assert((await focused()) >= 0, 'opening with the keyboard focuses an enabled choice');
+      await menu.click({ position: { x: 36, y: 3 } });
+      assert((await focused()) >= 0, 'pressing the space above the choices keeps keyboard control');
       await press('Home');
       assert.equal(await focused(), 0);
       await press('ArrowUp');
