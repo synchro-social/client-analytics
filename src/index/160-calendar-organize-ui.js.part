@@ -2245,12 +2245,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const prev = _calPress.pending, o = opts || {};
             _calPress.pending = {
                 preserveScroll: !!o.preserveScroll && (!prev || !!prev.preserveScroll),
+                orderChanged: !!(o.orderChanged || prev?.orderChanged),
                 skipIfUnchanged: !!o.skipIfUnchanged && (!prev || !!prev.skipIfUnchanged),
             };
             return o.patchOnly ? false : undefined;
         }
         svRsCalSync();   // the new review page (188) shows or steps aside with every paint
-        const lastPaint = _calLastBodyPaint;
+        // Dragging changes the live order without painting the strip.
+        // A refusal can match the last markup but differ from what is shown.
+        const lastPaint = opts?.orderChanged ? {} : _calLastBodyPaint;
         _calLastBodyPaint = { el: null, view: null, html: null };   // early returns below repaint without it
         const preserveScroll = !!(opts && opts.preserveScroll);
         // patchOnly: draw only what changed, and only where nothing in use is

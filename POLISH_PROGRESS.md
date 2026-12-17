@@ -14,7 +14,7 @@ The branch is `codex/syncview-polish`, pull request #63. The owner applied the f
 
 ## In progress
 
-Continue the desktop Calendar pass. Three quick reorders can lose the second move when a save is slow. Check refusal, Undo, cancellation and leaving the board while saving. Keep a separate record of requests blocked by this workspace or outside the desktop scope.
+Continue the desktop Calendar pass. Check a Sheet move still waiting when a background refresh arrives, then measure sorting a long board. Keep a separate record of requests blocked by this workspace or outside the desktop scope.
 
 The hosted checks still cover the original tip. Some failed jobs were repeated at more than one width. The shared fixes have been exercised on desktop. The small-screen loading and scroll differences in those logs are outside this pass. No checks were disabled or excluded from the repository.
 
@@ -47,3 +47,4 @@ Finish Calendar dragging, search, filters, archive, posting simulations and reco
 - 17 Dec 05:08. Found a leak after ten sorts of 164 cards. All ten discarded boards stayed in memory. Their page objects used 227 MiB before and 28 MiB after. Both processor speeds now release all of the old strips. The new listener check failed before and passed after. Grip, strip, the 33 desktop Sheet checks and the save gateway passed. A separate intermittent quick return was traced to a tooltip. Next are safe reuse and fast reorders.
 - 17 Dec 05:13. Hovering the color tag invalidated a clean Sheet every time in a direct repeat. Verify restored titles before reuse while still rejecting real changes. Returning from Week fell from 344 to 136 ms and from 1504 to 600 ms at reduced speed. The strengthened navigation check failed before and passed after. The desktop gateway passed. Next is the unconfirmed drag left on screen after Escape.
 - 17 Dec 05:16. WebKit sometimes kept an unsaved order on screen after Escape or a release outside the strip. It also lost quick drops. Only a drop on the strip now confirms the final position. All eight cancellation comparisons and twelve quick releases passed. The two new drag cases, four controls suites and desktop saving checks passed. Next is keeping separate quick changes together through slow and failed saves.
+- 17 Dec 05:24. Three fast moves used to lose the middle pair. Each board now keeps its own pending moves. A rejection restores affected positions and leaves unrelated moves alone, even after switching boards. Undo touches only the latest move. Twelve comparisons failed before and passed after. The new browser cases, the 33 desktop Sheet checks, write guards, modules and desktop save gateway passed. Next is a refresh during a very slow move.

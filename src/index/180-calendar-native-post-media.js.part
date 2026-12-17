@@ -38,7 +38,7 @@ import {
   _calArchivedAdd, _calArchivedRemove, _calGetSavedScroll, _calRefsForPost, _calSaveScroll, _calSaveClientFilters
 } from './134-calendar-prefs-mount.js';
 import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
-import { _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
   _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calThumbIconSvg, _calThumbImgTag
@@ -3632,8 +3632,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             }
         });
     }
-    let _calReorderInFlight = false;
-    let _calReorderPending  = null;   // latest {items, prevOrder} requested mid-flight
+    const _calReorderQueues = new Map();  // one ordered set of pending moves per client
     /* Optimistic order_index guard. A drag writes order_index into calState
        locally but deliberately never bumps updated_at (it's not a card-content
        edit), so the last-write-wins merge in loadCalendarPosts can't tell the
@@ -3651,106 +3650,122 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const at = Date.now();
         (items || []).forEach(({ id, order_index }) => _calReorderOptimistic.set(id, { order_index: Number(order_index), at }));
     }
-    /* Undo for the last drag-reorder: restore the order captured just before
-       the drag and persist it through the same serialized reorder funnel.
-       Skipped if the user has switched client tabs — the snapshot belongs to
-       the other tab. */
-    function _calUndoReorder(prevOrder, slug) {
+    // Keep the first known position for a rollback and the last intended
+    // position for each moved card. A later drag may cover a different pair.
+    function _calCombineMoves(moves) {
+        const before = new Map(), after = new Map();
+        for (const move of moves) {
+            for (const row of move.items) {
+                if (!before.has(row.id) && move.before.has(row.id)) before.set(row.id, move.before.get(row.id));
+                after.set(row.id, row.order_index);
+            }
+        }
+        return { before, after };
+    }
+    function _calUndoReorder(move, slug) {
         if (calClientSlug(calState.client) !== slug) return;
-        const snapshot = new Map(calState.posts.map(p => [p.id, Number(p.order_index || 0)]));
-        calState.posts.forEach(p => { if (prevOrder.has(p.id)) p.order_index = prevOrder.get(p.id); });
-        try { _calCacheWrite(slug, calState.posts); } catch (e) {}
-        try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-        const items = [...prevOrder].map(([id, order_index]) => ({ id, order_index }));
+        const current = new Map(calState.posts.map(p => [p.id, Number(p.order_index || 0)]));
+        if (_calReorderQueues.has(slug) || move.items.some(row => current.get(row.id) !== row.order_index)) {
+            showToast('The order has changed. Check the cards before moving them again.');
+            return;
+        }
+        const items = [];
+        for (const post of calState.posts) {
+            if (!move.before.has(post.id)) continue;
+            post.order_index = move.before.get(post.id);
+            items.push({ id: post.id, order_index: post.order_index });
+        }
+        if (!items.length) return;
         _calRecordReorderOptimistic(items);
-        persistCalReorder(items, snapshot, slug);
+        try { _calCacheWrite(slug, calState.posts); } catch {}
+        _calRenderBody({ preserveScroll: true, orderChanged: true });
+        persistCalReorder(items, current, slug);
+    }
+    function _calRevertMoves(moves, pending, slug) {
+        // A later move sharing a rejected slot depends on that move. Undo
+        // both, including any further dependants. Independent pairs can save.
+        const rejected = new Set(moves.flatMap(move => move.items.map(row => row.id)));
+        for (let i = 0; i < pending.length;) {
+            const next = pending[i];
+            if (!next.items.some(row => rejected.has(row.id))) { i++; continue; }
+            next.items.forEach(row => rejected.add(row.id));
+            moves.push(next);
+            pending.splice(i, 1);
+        }
+        const { before, after } = _calCombineMoves(moves);
+        for (const [id, value] of after) {
+            if (_calReorderOptimistic.get(id)?.order_index === value) _calReorderOptimistic.delete(id);
+        }
+        if (!before.size) return;
+        const restore = posts => {
+            for (const p of posts) {
+                if (before.has(p.id) && Number(p.order_index || 0) === after.get(p.id)) p.order_index = before.get(p.id);
+            }
+        };
+        if (calClientSlug(calState.client) === slug) {
+            restore(calState.posts);
+            try { _calCacheWrite(slug, calState.posts); } catch {}
+            _calRenderBody({ preserveScroll: true, orderChanged: true });
+        } else {
+            // A switched-away board still has an optimistic copy. Preserve
+            // its settings, age and drafts, including any newer positions.
+            try {
+                const key = CAL_CACHE_KEY_PREFIX + slug;
+                const cache = JSON.parse(localStorage.getItem(key));
+                if (Array.isArray(cache?.posts)) {
+                    restore(cache.posts);
+                    localStorage.setItem(key, JSON.stringify(cache));
+                }
+            } catch {}
+        }
     }
     async function persistCalReorder(items, prevOrder, slug) {
-        // Pin the destination client at call time. Read live (post-await) it
-        // could resolve to a different client if the user switched tabs while a
-        // coalesced reorder was queued, writing order_index onto the wrong tab.
         if (slug == null) slug = calClientSlug(calState.client);
-        // Serialize reorders. Two quick drags would otherwise fire overlapping
-        // writes whose responses can land out of order, leaving order_index in
-        // the earlier drag's arrangement. Coalesce to the latest desired order:
-        // a drag made while a write is in flight is held and run after it.
-        if (_calReorderInFlight) { _calReorderPending = { items, prevOrder, slug }; return; }
-        _calReorderInFlight = true;
-        // Treat the reorder as a local write so its OWN realtime echo (and any
-        // poll inside the window) is recognised as ours and DEFERRED by
-        // _calV2OnRealtimeChange, instead of firing a reload that races this
-        // write and snaps the cards back. Refreshed again on success, since the
-        // echo actually lands a beat after the write resolves. (No header badge
-        // here any more — it shifted the toolbar; the toast below is the
-        // feedback, and the per-card optimistic move is the live confirmation.)
-        _calSetLastLocalWriteAt(Date.now());
+        const before = new Map();
+        for (const row of items) if (prevOrder?.has(row.id)) before.set(row.id, prevOrder.get(row.id));
+        const move = { items, before };
+        const queue = _calReorderQueues.get(slug);
+        if (queue) { queue.push(move); return; }
+        const pending = [move];
+        _calReorderQueues.set(slug, pending);
+        let earlierFailure = false;
         try {
-            // Edge Function only (n8n exit, PR 2). The same fresh, bounded
-            // flag read as every other Calendar write runs first: a flag that
-            // cannot be read holds the reorder, a client the flag does not
-            // list is refused with a message, and neither ever reroutes to the
-            // unauthenticated legacy n8n writer.
-            await _calAssertSavingOn(slug);
-            const url = CALENDAR_REORDER_EF_URL;
-            const resp = await fetch(url, {
-                method: 'POST', headers: _calUpsertHeaders('ui', url),
-                body: JSON.stringify({ client: slug, items })
-            });
-            const json = await resp.json().catch(() => null);
-            if (!resp.ok || !json || !json.ok || Number(json.updated || 0) < items.length) {
-                throw new Error((json && json.error) || ('calendar reorder EF HTTP ' + resp.status));
-            }
-            // Refresh the self-echo window — the realtime echo of this write
-            // lands a beat later and must not reload/flicker the strip.
-            _calSetLastLocalWriteAt(Date.now());
-            // Offer Undo only for the latest completed drag — a coalesced
-            // follow-up drag queued behind this write shows its own toast.
-            if (prevOrder && prevOrder.size && !_calReorderPending) {
-                showToast('New order saved', { actionLabel: 'Undo', onAction: () => _calUndoReorder(prevOrder, slug) });
-            }
-        } catch (e) {
-            console.warn('[Calendar] reorder failed', e);
-            _writeUiRecordSaveFailure('calendar', 'calendar_reorder', e, null, { client_slug: slug });
-            // Feedback via a toast, not the header badge that displaced the
-            // toolbar. Drop the optimistic guard for the ids this write tried to
-            // set — but only where a newer drag hasn't already superseded them —
-            // so the reverted (server) order is what the next reload adopts.
-            if (e && e.calWritePaused) showToast(e.message);
-            else showToast('Couldn’t save the new order — reverted. Try again.');
-            items.forEach(({ id, order_index }) => {
-                const ro = _calReorderOptimistic.get(id);
-                if (ro && ro.order_index === Number(order_index)) _calReorderOptimistic.delete(id);
-            });
-            // Roll back to the prior order_index values so the next render
-            // (and the cached copy after the next successful load) match
-            // what's actually on the sheet.
-            if (prevOrder && prevOrder.size) {
-                calState.posts.forEach(p => {
-                    if (prevOrder.has(p.id)) p.order_index = prevOrder.get(p.id);
-                });
-                // Only repaint/cache the rollback if we're still on the tab this
-                // reorder targeted — otherwise we'd write one client's order into
-                // another client's cache after a tab switch.
-                if (calClientSlug(calState.client) === slug) {
-                    try { _calCacheWrite(slug, calState.posts); } catch {}
-                    try { _calRenderBody({ preserveScroll: true }); } catch {}
+            while (pending.length) {
+                const moves = pending.splice(0);
+                const latest = moves[moves.length - 1];
+                const { after } = _calCombineMoves(moves);
+                items = Array.from(after, ([id, order_index]) => ({ id, order_index }));
+                _calRecordReorderOptimistic(items);
+                _calSetLastLocalWriteAt(Date.now());
+                try {
+                    // Each batch goes through the live permission check.
+                    await _calAssertSavingOn(slug);
+                    const url = CALENDAR_REORDER_EF_URL;
+                    const resp = await fetch(url, {
+                        method: 'POST', headers: _calUpsertHeaders('ui', url),
+                        body: JSON.stringify({ client: slug, items })
+                    });
+                    const json = await resp.json().catch(() => null);
+                    if (!resp.ok || !json || !json.ok || Number(json.updated || 0) < items.length) {
+                        throw new Error((json && json.error) || ('calendar reorder EF HTTP ' + resp.status));
+                    }
+                    _calSetLastLocalWriteAt(Date.now());
+                    if (!pending.length && latest.before.size && calClientSlug(calState.client) === slug) {
+                        showToast(earlierFailure ? 'Latest move saved. An earlier move failed.' : 'New order saved',
+                            { actionLabel: 'Undo', onAction: () => _calUndoReorder(latest, slug) });
+                    }
+                } catch (e) {
+                    earlierFailure = true;
+                    console.warn('[Calendar] reorder failed', e);
+                    _writeUiRecordSaveFailure('calendar', 'calendar_reorder', e, null, { client_slug: slug });
+                    _calRevertMoves(moves, pending, slug);
+                    if (e && e.calWritePaused) showToast(e.message);
+                    else if (calClientSlug(calState.client) === slug) showToast('Couldn’t save the new order. Check the cards and try again.');
+                    else showToast('Couldn’t save the order on the previous calendar.');
                 }
             }
         } finally {
-            _calReorderInFlight = false;
-            // Run the most recent drag that arrived while this write was in
-            // flight, strictly after it, so the final order on the sheet
-            // matches the last thing the user did.
-            if (_calReorderPending) {
-                const next = _calReorderPending;
-                _calReorderPending = null;
-                // Refresh the optimistic guard's timestamp as this coalesced
-                // drag finally goes out — a slow (cold-start) in-flight write
-                // could otherwise let its entry age past CAL_REORDER_GUARD_MS
-                // before it even runs, re-exposing it to a racing reload.
-                _calRecordReorderOptimistic(next.items);
-                persistCalReorder(next.items, next.prevOrder, next.slug);
-            }
+            _calReorderQueues.delete(slug);
         }
     }
 
