@@ -15,7 +15,11 @@
         // The Alfred review board is Kasper's Review Session address with ?board=alfred (it lists only the cards waiting
         // at Alfred Review); ?board=rocio is the same page for the graphic parts waiting at Rocio Approval. Read once, before anything else, so every later read agrees.
         try {
-            window.__svRocioBoard = /(^|[?&])board=rocio(&|$)/.test(location.search);
+            // Rocio's board has its own address, /rocio (Sidney, 2026-12-17); the old kasper?board=rocio still opens it.
+            window.__svRocioBoard = /(^|[?&])board=rocio(&|$)/.test(location.search) || /^\/rocio\/?$/.test(location.pathname)
+                || (/(^|[?&])sv_path=%2Frocio(&|$)/i.test(location.search));
+            // Her page is the board alone: no SyncView bar (020 html.sv-rocio-board).
+            if (window.__svRocioBoard) document.documentElement.classList.add('sv-rocio-board');
             window.__svAlfredBoard = window.__svRocioBoard || /(^|[?&])board=alfred(&|$)/.test(location.search);   // both side boards share the Review Session page
             window.__svBoardAt = function () { return window.__svRocioBoard ? 'Rocio Approval' : 'Alfred Review'; };   // the status a part waits at on a side board
             window.__svBoardWho = function () { return window.__svRocioBoard ? 'Rocio' : 'Alfred'; };
@@ -37,7 +41,7 @@
         for (var k in SIMPLE) LEGACY[SIMPLE[k]] = k;
         // Top-level pages. The host serves this page at each of them (the rules in
         // _redirects); each also keeps a stub file for a host that reads no rules.
-        var TOP = ['synclinear', 'intake', 'onboarding'].concat(Object.keys(SIMPLE));
+        var TOP = ['synclinear', 'intake', 'onboarding', 'rocio'].concat(Object.keys(SIMPLE));
         var enc = encodeURIComponent;
         function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
         function qs(q) { var s = q.toString(); return s ? '?' + s : ''; }
@@ -71,6 +75,7 @@
                 if (new URLSearchParams(search || '').get('Kasper') === '1') return '/kasper' + qs(q);
                 return '/' + qs(q);
             }
+            if (head === 'kasper' && q.get('board') === 'rocio') { q.delete('board'); return '/rocio' + qs(q); }
             if (head === 'samples') return '/' + ['sample-reviews'].concat(seg.slice(1)).join('/') + qs(q);
             if (head === 'staff-onboarding') return '/onboarding' + qs(q);
             if (!Object.prototype.hasOwnProperty.call(LEGACY, head)) return null;
@@ -93,6 +98,11 @@
                 else if (seg[1]) q2.set('d', dec(seg[1]));
                 q.forEach(function (v, key) { if (!q2.has(key)) q2.set(key, v); });
                 return { search: qs(q2), hash: '#production' };
+            }
+            if (head === 'rocio' && seg.length === 1) {
+                var qr = new URLSearchParams(); qr.set('board', 'rocio');
+                q.forEach(function (v, key) { if (key !== 'board') qr.set(key, v); });
+                return { search: qs(qr), hash: '#kasper' };
             }
             if (head === 'intake' && seg.length === 1) {
                 var qi = new URLSearchParams(); qi.set('intake', '1');

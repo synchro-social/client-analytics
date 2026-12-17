@@ -23,6 +23,7 @@
 - Files and colour menus close when scrolled away. On a 1440 px wide test board, an offscreen Files menu used to stretch the document to 3604 px. The same scroll now leaves it at 1440 px. A colour picker at the right edge brings all five choices into view.
 - Reopening a long desktop note shows the last line. A reply arriving while you edit the middle keeps the cursor, scroll and native Undo. A late cover error leaves focus on Files after Escape.
 - Desktop Sheet captions grow as you type. The cursor stays in view on a shorter window, and scrolling up to read a different line still works. A late Show more no longer forces a full Sheet rebuild on return from Week.
+- Updated from main again after eight new commits. Both branches had added to the repair log. Kept the main entries intact and renumbered only the new branch entries. Kept the shorter image wait and the updated review startup tests from main.
 
 ### Local measurements, 17 December 2026
 
@@ -200,7 +201,7 @@ The previous hosted resize and keyboard findings both passed on the next run. Th
 
 ## In progress
 
-Check switching clients with the real picker on two fictional boards. Follow search, keyboard focus, delayed replies, recent choices, pending edits and the remembered scroll position. Live checks stay on the single test board.
+Check switching clients with the real picker on two fictional boards. On the test board, Tab left the client dropdown open after focus moved into the main navigation. On the fixture, Enter after a search left the keyboard on the page background. Follow delayed replies, recent choices, pending edits and the remembered scroll position. Live checks stay on the single test board.
 
 ## Next
 

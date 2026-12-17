@@ -253,6 +253,16 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   eq(V.PARTS.map((p) => V.partWord(W[1], p, W, { cardLetter: 'A' })), ['Kasper Approval', 'For SMM Approval', 'Kasper Approval'], '... B\'s own parts go to Kasper; its thumbnail follows A (still with the SMM)');
   eq(AP(W, { stage: 'smm', kind: 'approve', letter: 'B', part: 'thumbnail' }), { error: 'part_inherited' }, 'v2 answer: an inherited part cannot be approved on B (it follows Version A)');
   eq(AP(W, { stage: 'client', kind: 'approve', letter: 'B' }), { error: 'nothing_waiting' }, 'v2 answer: the client cannot answer B while it is with Kasper');
+  {
+    // 17 Dec: B's video link changed after the SMM's OK. The read says it waits on the SMM again; the SMM's Approve must land.
+    const Wc = W.map((x) => (x.letter === 'B' ? Object.assign({}, x, { frame_url: 'https://f.io/fixture-b-new' }) : x));
+    const rd = V.ownPartWord(Wc[1], 'video', V.currentValues(Wc[1], Wc, { card: card2, cardLetter: 'A', mainLink: 'https://f.io/card-link' }).video);
+    eq(rd, 'For SMM Approval', 'v2 answer (17 Dec): a changed link reads as waiting on the SMM');
+    const rc = AP(Wc, { stage: 'smm', kind: 'approve', letter: 'B' });
+    ok(!rc.error && rc.patches.length === 1 && rc.patches[0].patch.parts.video.approved_value === V.valueKey('video', 'https://f.io/fixture-b-new'), 'v2 answer (17 Dec): the SMM approves the changed link, never nothing_waiting');
+    const ra = AP(Wc, { stage: 'smm', kind: 'approve_all' });
+    ok(!ra.error && ra.patches.some((c) => c.letter === 'B'), 'v2 answer (17 Dec): Approve all takes the changed version too');
+  }
   W = apply(W, AP(W, { stage: 'kasper', kind: 'approve', letter: 'B' }));
   W = apply(W, AP(W, { stage: 'smm', kind: 'approve', letter: 'A' }));
   W = apply(W, AP(W, { stage: 'kasper', kind: 'approve', letter: 'A' }));

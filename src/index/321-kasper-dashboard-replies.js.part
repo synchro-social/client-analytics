@@ -74,7 +74,10 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     const KASPER_HISTORY_KEY = 'syncview_kasper_approved_log_v1';
     const KASPER_HISTORY_CAP = 200;
     const KASPER_SUBTAB_KEY = 'syncview_kasper_subtab_v1';
-    const KASPER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;   // sanity bound; staleness is fine, ancient data is not
+    // A saved list from the last week is drawn at once (Sidney, 17 Dec 2026: the empty first frame "always" showed; a
+    // list over a day old, after a day away, still waited 6 to 9 s for the client list and the fresh read). Decisions
+    // on it wait for the fresh list (305 _kasperOldListHold), so its age only changes what he sees for a moment.
+    const KASPER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
     // A saved list from the last day is drawn at once and the fresh read updates it in place (Sidney, 16 Dec 2026). From
     // 20 Oct to 16 Dec a list older than three minutes was held back instead, so Kasper's tab sat on its empty first
     // frame for 6 to 9 s after every break (measured in Sidney's Chrome): the wait read as broken, more than a count

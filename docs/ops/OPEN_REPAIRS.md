@@ -38163,21 +38163,24 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Needs:** a fine-grained GitHub token in the Supabase vault as `github_backup_dispatch_token` with Actions read and write on client-analytics (the old `github_dispatch_token` belongs to the suspended account). Until it is there, the supervisor starts the night run and the GitLab copy by hand each morning.
 - **Guards:** `test/ci-runner-seats.js` now fails if the calendar workflow gets a `schedule:` block back.
 
-## 816. [2026-12-17 UTC, branch] Desktop review navigation and the comment menu
+## 816. [2026-12-17 UTC, OPEN (SyncView, PR 78)] Retirement contract freezes a stale body for one routine
+`production_retirement_contract_assert_v1` still freezes `production_native_assignment_receipt_guard` at md5 0afdad25, but the live body has been 62d0b4a3 (CRLF; 455a7395 without CR) since the 15 Dec creative-reassign migration. Re-freezing it needs a migration. Not on any request path: only `production_syncview_retirement_activate_v2`, `production_syncview_retirement_native_reopen_v1` (no trigger, no Edge Function calls them) and the by-hand `scripts/linear-exit-install-operator.js` call it. Until it is re-frozen, `test/retirement-contract-body-pins.js` names this routine as known drift.
+
+## 817. [2026-12-17 UTC, branch] Desktop review navigation and the comment menu
 
 - A delayed switch could undo the last choice. The client page and the staff review queue now apply it immediately at desktop widths. One draw shares its list of posts, then releases it before the next action.
 - Escape in Other ways to send cleared the selected part and left the menu up. It now closes the menu first and returns focus to the arrow.
 - Checks in `test/review-stage-smooth-browser.js`, `test/review-stage-kasper-layout2-browser.js` and `test/review-stage-client-ask-change-browser.js` cover repeated choices, keyboard focus, repeated work and keeping the draft. Local timings are in `POLISH_PROGRESS.md`.
 - The approval arrow now opens its option in place. The desktop list opens on the selected row and keeps focus through a refresh. The six new checks in `test/review-stage-curtain-seven-browser.js` failed before this change and passed afterwards.
 
-## 817. [2026-12-17 UTC, branch] Desktop Sheet dragging and the save notice
+## 818. [2026-12-17 UTC, branch] Desktop Sheet dragging and the save notice
 
 - A mouse sweep could skip most positions, and each crossing detached a card. On a regular desktop row the grip now tracks the mouse and the affected cards slide into position. The strip reads the last point on release and uses the existing save and Undo path. Other layouts keep their original drag handling.
 - A repaint during the gesture waits for release. A later server order cancels the move. Starting another move used to leave the previous success message visible until a new reply arrived. A changed order now retires the old Undo.
 - `test/helpers/calendar-sheet-reorder.js` checks pointer tracking out of a caption, an arriving title edit, conflicting positions, cancellation, edge scrolling, quick release, the number of writes and Undo. The measurements and limitations are in `POLISH_PROGRESS.md`.
 - Two hosted checks caught assumptions about the DOM. The grip test now requires the exact visible order while dragging, unchanged DOM order until drop and the original positions after Escape. The keyboard handler checks the focused queue button directly, so it no longer resembles a click on a dialog backdrop. Both checks passed locally at desktop sizes.
 
-## 818. [2026-12-17 UTC, branch] Starting and editing desktop suggestions
+## 819. [2026-12-17 UTC, branch] Starting and editing desktop suggestions
 
 - A refresh or the first save reply could erase the second suggestion. Give the name field focus immediately and wait for editing to finish before rebuilding the cards. The consecutive suggestion test in `test/client-calendar-read-only-browser.js` holds the first reply and checks that both names reach separate cards once each.
 - The first status change on a suggestion could claim another person edited it. The desktop staff check now reads the three component statuses and overall together and uses the same rule as the visible card. An empty component defaults to In Progress unless all three are empty, when the legacy overall applies. A changed legacy overall still stops the save. The new cases in `docs/syncview-design/tests/lost-work-conflict-browser.js` failed before and passed afterwards.
@@ -38185,60 +38188,60 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A pause longer than the autosave timer locked a suggestion to its first few words. The initial desktop name now waits in the existing save queue until Enter, leaving the field or leaving the page. It then locks like other client titles. Repeated clicks use the empty suggestion and Escape can dismiss it. The client no longer gets a staff-only Archive button during the first save.
 - The client Notes button could be replaced under an open dialog. On desktop, closing Notes can now return focus to the replacement on the same card. Both browser engines kept the unsent note and returned to the right card.
 
-## 819. [2026-12-17 UTC, branch] Desktop Month, Week and the post opened in Sheet
+## 820. [2026-12-17 UTC, branch] Desktop Month, Week and the post opened in Sheet
 
 - A repeated click on Month or Week rebuilt the grid. Moving to a new period also requested the same undated covers again. Keep the active grid on a repeated click. When paging, keep the undated list if its markup still matches, and reuse an image only for the same post and identical image markup on the same board. Format weekday labels with one formatter per desktop draw.
 - Confirmed the open filter question from cycle 2. After Open in Sheet a post could appear under both Scheduled and Unscheduled. A linked or previewed post still gets through saved filters. A later choice now ends that exception. Back and Forward and a keyboard filter choice were checked separately.
 - The desktop cases in `test/polish-calendar-browser.js` and `test/polish2-calendar-browser.js` cover the filter change, the shared list, keeping and replacing covers, and dragging after paging. Conditions and timings are in `POLISH_PROGRESS.md`.
 
-## 820. [2026-12-17 UTC, branch] Month and Week drag pickup and incoming changes
+## 821. [2026-12-17 UTC, branch] Month and Week drag pickup and incoming changes
 
 - A card moved by up to 142 px at pickup because its centre snapped to the pointer. The desktop preview now starts where the person pressed. The browser still carries the card and exposes no link or post identifier to other windows.
 - A quiet refresh could replace the source in the middle of a drag. Defer that draw until release. The drop checks the board and the day the person picked the post up from. If the post moved or disappeared, show the latest board and explain why the drop did not save. Losing the window cancels the gesture.
 - Fourteen checks in `test/polish2-calendar-browser.js` failed on the prior code across Chromium and WebKit, including the competing date and the window losing focus. Those cases now pass. See `POLISH_PROGRESS.md` for measurements.
 
-## 821. [2026-12-17 UTC, branch] Desktop Sheet filters
+## 822. [2026-12-17 UTC, branch] Desktop Sheet filters
 
 - Choosing a filter replaced every card and its controls, even when the choice was already checked. Keep the matching cards on a clean staff Sheet and reuse the existing brief return to Sheet when a filter has no results. Repeated choices leave the current position alone, with the explicit filter rule for a linked post from 819.
 - Every returning card must match the new markup. A changed field, pending edit, different identity, changed title or unrecognized layout takes the full render path. The same observer covers the detached controls and the visible ones. The client link never uses that staff cache.
 - The unchanged-card and empty-result cases failed before the changes in both browser engines. The desktop reorder helper also checks edits during filtering, the checked row, keyboard focus, the current marker and a subsequent drag. The desktop status filter passed 39 checks. See `POLISH_PROGRESS.md` for the measurements.
 
-## 822. [2026-12-17 UTC, branch] Keyboard position after Use theirs
+## 823. [2026-12-17 UTC, branch] Keyboard position after Use theirs
 
 - Accepting another editor's version removed the focused control. On a second caption, Chromium could skip the new platform label for a frame. Move focus to the new explanation if the old control disappeared and focus fell back to the page. This avoids activating the opposite decision on a second Enter.
 - The desktop navigation helper checks the label, the explanation, a second Enter, Tab and the original save count. The conflict choices and saved values are unchanged.
 
-## 823. [2026-12-17 UTC, branch] Desktop clicks when leaving a field
+## 824. [2026-12-17 UTC, branch] Desktop clicks when leaving a field
 
 - In WebKit the browser could stop drawing the inside of a visible staff card between mouse down and mouse up. A click on Put mine back or Remove caption could land on the card. Keep a pressed card and its recovery controls visible. Let other distant cards keep skipping layout.
 - The desktop Sheet navigation helper uses a real keyboard step to check focus rings after clicking. The existing tests for both actions passed in Chromium and in a local WebKit run. The desktop drag checks still covered all 54 pointer positions at both processor speeds.
 
-## 824. [2026-12-17 UTC, branch] Desktop review script arriving after the list
+## 825. [2026-12-17 UTC, branch] Desktop review script arriving after the list
 
 - Two hosted runs missed the 100 ms threshold on different visits. Local 4× CPU slowdown reproduced a gap over 300 ms. The loader now requests the matching script when it selects the files for the desktop staff review landing. It leaves the normal script execution order and staff checks in place.
 - The split loader test checks request order and the existing exceptions. The fast boot browser test also counts the actual download. The request moved ahead of the list on both addresses in the local median. See `POLISH_PROGRESS.md` for the timings.
 
-## 825. [2026-12-17 UTC, branch] A zoomed caption at the end of the desktop Sheet
+## 826. [2026-12-17 UTC, branch] A zoomed caption at the end of the desktop Sheet
 
 - A previously visible long caption could still be 135 px high for a frame after a jump at the smallest size. Its old Show more button was already visible. The desktop Sheet navigation test now checks the size before relying on that button. It failed on WebKit before the fix.
 - Observe only cards with a stale measurement. Recheck them as they enter their own strip. Reset thumbnail height before measuring the new width and leave vertical scroll anchoring alone at the top of the horizontal Sheet. The earlier scroll restoration still runs when the person has scrolled down.
 - Desktop Chromium and WebKit passed navigation and the fit checks. See `POLISH_PROGRESS.md` for the jumps, repeated clicks and slow processor comparison.
 
-## 826. [2026-12-17 UTC, branch] Desktop Sheet menus and scrolling
+## 827. [2026-12-17 UTC, branch] Desktop Sheet menus and scrolling
 
 - Status, Set all and alternate caption could miss a fast first click. The rows are now clickable when attached. A status check still repairs stale text and colours. A matching label keeps its text node.
 - Tab could leave Files and the colour picker open. Both menus now follow keyboard focus. A press in the colour name or above a status choice keeps keyboard control. Choosing the current colour skips the save.
 - A menu that followed a card offscreen stretched the whole page. The Files menu closes when its button leaves the window. The colour choices fit at the right edge and close on scrolling away. A late folder update keeps untouched links in place. Changing the selected destination sends focus back to Files.
 - The desktop navigation walk caught the edge cases in Chromium and WebKit. The Files walk reproduced eight failures per theme and passed after the fix.
 
-## 827. [2026-12-17 UTC, branch] Keyboard focus on Files and long Notes drafts
+## 828. [2026-12-17 UTC, branch] Keyboard focus on Files and long Notes drafts
 
 - An image error just after Escape removed the focused folder button for an instant. On desktop, replace only the media inside the cover. Keep the controls attached throughout. The two new checks failed before the change and the Files walk passed 95 checks after it.
 - Assign desktop colour menu labels on mount. This keeps the saved markup stable during a resize. The Files key handler now checks the focused control. The dialog dismissal rule and the original Sheet navigation check are unchanged.
 - Opening a long unsent note showed the first line while the cursor was on the last one. Scroll to the end only on a fresh opening. A refresh while typing keeps the same field when the restored notice has already gone. The editor can now grow with the text on desktop browsers that support it. Other browsers retain the measured height.
 - Both desktop browsers passed the new tests for reopening, reading the thread, Undo and shortening the note. No note was sent in the typing measurements.
 
-## 828. [2026-12-17 UTC, branch] Desktop caption typing, window size and a return from Week
+## 829. [2026-12-17 UTC, branch] Desktop caption typing, window size and a return from Week
 
 - A key in a full caption rewrote its size and arrow three times. While a desktop editor has focus, let the browser grow it inside the existing limits. Browsers without content sizing keep the measured layout. Change the words on the arrow in place. The new typing check went from three writes to zero.
 - Resizing from 1040 to 800 px tall left the lower 216 px outside the window. Refit the open captions. Keep a visible insertion point in view and respect anyone reading a different line. Measure wrapped lines only when needed, in one disabled field that clears immediately. Adding a temporary element on every resize was expensive on a large Sheet.

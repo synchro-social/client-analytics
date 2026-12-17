@@ -10319,6 +10319,12 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
    side panel, laid out top to bottom, over the page (the review page underneath keeps its size). The Alfred and Rocio
    boards and phones keep the bar as it is. */
 .sv-krail, .sv-kcurtain { display: none; }
+/* ROCIO'S BOARD (/rocio, Sidney 2026-12-17): on desktop it is Kasper's page (rail + side panel, html.sv-kpage);
+   on a phone, the board alone with no SyncView bar (003 sets the class). */
+@media (max-width: 767px) {
+    html.sv-rocio-board body > header.header { display: none !important; }
+    html.sv-rocio-board #mainWrap { padding-top: 14px; }
+}
 @media (min-width: 768px) {
     html.sv-kpage .sv-krail { display: flex; flex-direction: column; align-items: center; position: fixed; z-index: 1201; top: 0; left: 0; bottom: 0; width: 52px; padding-top: 14px; pointer-events: none; }
     html.sv-kpage .sv-krail-btn { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background-color .15s, color .15s, transform .2s cubic-bezier(.2,.7,.2,1); }

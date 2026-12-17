@@ -293,6 +293,41 @@ function extractConst(name) {
   ok(/const myGate = _prodState\.view === 'my' \? _prodMyQueueUnavailableText\(\) : ''/.test(source),
     'the personal-queue empty state distinguishes "not signed in / off roster" from "no work"');
 
+  /* 2026-12-17: Rocio Approval is a review gate. A same-team designer may
+     request changes on (or approve) a card assigned to the graphics bot. */
+  ok(policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', 'tweak',
+    { currentStatus: 'rocio_approval', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === true,
+    'a graphics designer may request changes on a Rocio Approval card assigned to someone else');
+  ok(policy.staffOperationAllowed('creative', 'status', 'video', 'graphics', 'tweak',
+    { currentStatus: 'rocio_approval', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === false,
+    'but the team match still applies at Rocio Approval');
+  ok(policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', 'tweak',
+    { currentStatus: 'in_progress', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === false,
+    'and every other status stays assignee-bound');
+
+  /* 2026-12-17 browser half: the role gate reads the RAW status (sourceStatus;
+     `status` holds the short UI name 'rocio') and offers only the review outcomes. */
+  const gate = vm.createContext({});
+  vm.runInContext([
+    extractConst('PROD_CREATIVE_STATUS_TRANSITIONS'),
+    extractConst('PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS'),
+    'var PROD_CREATIVE_STATUS_TRANSITIONS = globalThis.PROD_CREATIVE_STATUS_TRANSITIONS;',
+    'var PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS = globalThis.PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS;',
+    "function _syncviewStaffIdentityForHeaders() { return { role: 'creative', member: { id: 'me', team: 'graphics' } }; }",
+    "function _prodWriteTeam(t) { const v = String(t || '').toLowerCase(); return v.startsWith('gra') ? 'graphics' : (v.startsWith('vid') ? 'video' : ''); }",
+    extract('_prodCreativeNextStatuses'),
+    extract('_prodCreativeOwnsTarget'),
+    extract('_prodRoleCanWrite'),
+    'globalThis.canWrite = _prodRoleCanWrite; globalThis.nextFor = _prodCreativeNextStatuses;',
+  ].join('\n'), gate);
+  const rocioCard = { status: 'rocio', sourceStatus: 'rocio_approval', team: 'graphics', assignee: 'graphics-bot' };
+  ok(gate.canWrite(rocioCard, 'status') === true,
+    'browser: a designer may change the status of a Rocio Approval card assigned to the graphics bot');
+  ok(JSON.stringify([...gate.nextFor(rocioCard)].sort()) === JSON.stringify(['smm_approval', 'tweak']),
+    'browser: and is offered only request changes and approve on');
+  ok(gate.canWrite({ ...rocioCard, status: 'in_progress', sourceStatus: 'in_progress' }, 'status') === false,
+    'browser: every other status stays assignee-bound');
+
   if (failures) {
     console.error(`\nproduction-assignment-transition-policy: ${failures} check(s) failed`);
     process.exit(1);

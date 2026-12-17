@@ -143,6 +143,11 @@ ok(pinned.get('production_notification_intent_guard') === 'migrations/2026-09-18
      on top. Any other cited file outside the inventory still fails here. */
   const appliedOutsideInventory = new Set([
     'supabase/migrations/20261116200000_notify_skipped_outcome.sql',
+    /* Same kind of gap (17 Dec 2026): these replaced three pinned bodies live
+       (Rocio Approval status map; creative sub-issue reassign), and the gate
+       held every Edge Function deploy until the contract pinned them. */
+    'supabase/migrations/20261205000000_rocio_approval_status.sql',
+    'supabase/migrations/20261215160000_creative_reassign_subissue.sql',
   ]);
   const missing = citedFiles
     .filter(file => !appliedOutsideInventory.has(file))
