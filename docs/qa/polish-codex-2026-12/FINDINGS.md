@@ -106,9 +106,10 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, Week | Tab past the last visible card. | Tab and Enter reached cards in the hidden days beyond the clipped grid. | Only reach the days shown. | Medium | Fixed. The extra days become active as they enter the window, including after a resize. |
 | Calendar, Week | Hold Control while rolling the wheel. | The calendar used the browser zoom gesture to change dates. | Leave browser shortcuts alone. | Medium | Fixed. Control and Command pass through on both grids. |
 | Calendar, Week | Flick through more than seven days in a single gesture. | The last part of the motion could vanish as soon as the visible dates changed. Seven equal wheel steps lost roughly five days at 1280. | Keep the remaining distance when drawing the next set of days. | Medium | Fixed. Repeated in both directions and checked that no blank edge came into view. |
-| Calendar, Month and Week | Focus Next and press Enter three times, or Previous and press Space twice. | Only the first key changed the date. | One period per press. | Medium | Reproduced. |
-| Calendar, Month | Open another month, then select Today. | The right month appeared, with today's date below the bottom of the window. | Bring the date back into view as on first opening. | Medium | Reproduced. |
+| Calendar, Month and Week | Focus Next and press Enter three times, or Previous and press Space twice. | Only the first key changed the date. | One period per press. | Medium | Fixed. The replacement header keeps focus and names each arrow. Checked repeated presses on both views. |
+| Calendar, Month | Open another month, then select Today. | The right month appeared, with today's date below the bottom of the window. | Bring the date back into view as on first opening. | Medium | Fixed. Today brings the row into view, keeping the date above the posts visible even when the row is very tall. |
 | Calendar, preview | Open a post in Month or Week and press Tab, then Enter. | Tab kept moving through cards behind the preview. Enter could open a different post. | Move through the preview actions until dismissed. | High | Reproduced on staff calendars. |
+| Calendar, Month | Open a month with many posts on the same day. | The browser scrolled to the bottom of today's row. The date itself ended up more than two screens above the window. | Keep the date visible at the start of a tall row. | Medium | Fixed. Across the two desktop widths, the label now sits just under the header. |
 
 ## Browser notes
 

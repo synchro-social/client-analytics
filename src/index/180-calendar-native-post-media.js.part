@@ -41,7 +41,7 @@ import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
-  _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calThumbIconSvg, _calThumbImgTag
+  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
@@ -4082,9 +4082,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const monthRuns = _calPhoneEmptyRuns(cells, iso => iso.slice(0,7) === firstISO.slice(0,7) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month">‹</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(-1)" title="Previous month" aria-label="Previous month">‹</button>
                 <div class="cal-month-label">${_calEsc(monthLabel)}</div>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" title="Next month">›</button>
+                <button class="cal-nav-btn" onclick="calMonthShift(1)" title="Next month" aria-label="Next month">›</button>
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4232,8 +4232,21 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </section>`;
     }
-    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calMonthToday() { calState.monthCursor = _calIsoFirstOfMonth(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    // The header is part of the replaced grid. Put focus back on the same
+    // control so a second Enter or Space works, without scrolling it into view.
+    function _calDrawPeriod() {
+        const header = '#calBody .cal-month-header button';
+        const at = Array.from(document.querySelectorAll(header)).indexOf(document.activeElement);
+        _calRenderBody();
+        if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
+        if (_isClientLink) _calSaveClientFilters();
+    }
+    function calMonthShift(n) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(); }
+    function calMonthToday() {
+        calState.monthCursor = _calIsoFirstOfMonth(new Date());
+        _calDrawPeriod();
+        if (window.innerWidth >= 768) _calMonthRevealToday(true);
+    }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
     function renderCalWeek() {
@@ -4268,9 +4281,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" title="Previous week">‹</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(-1)" title="Previous week" aria-label="Previous week">‹</button>
                 <div class="cal-month-label">${_calEsc(rangeLabel)}</div>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" title="Next week">›</button>
+                <button class="cal-nav-btn" onclick="calWeekShift(1)" title="Next week" aria-label="Next week">›</button>
                 <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
@@ -4318,9 +4331,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             </div>
         </div>`;
     }
-    function calWeekShift(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n * 7); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
-    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calRenderBody(); if (_isClientLink) _calSaveClientFilters(); }
+    function calWeekShift(n) { calWeekShiftDays(n * 7); }
+    function calWeekShiftDays(n) { calState.weekCursor = _calAddDaysISO(calState.weekCursor, n); _calDrawPeriod(); }
+    function calWeekToday() { calState.weekCursor = _calIsoMondayOf(new Date()); _calDrawPeriod(); }
 
     /* ── Review tab ──────────────────────────────────────────────────
        Approval queue. Each card splits into three component panels (video /

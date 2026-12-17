@@ -92,9 +92,36 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
     expect(month.pills === 12 && month.strip > 200, 'the unscheduled strip is there with its 12 cards (' + month.strip + 'px tall)');
     expect(month.top >= 0 && month.bottom <= month.vh, 'today is on screen when Month opens (today ' + month.top + ' to ' + month.bottom + ' of ' + month.vh + ')');
 
+    const periodKeys = async view => {
+      const label = t.page.locator('#calBody .cal-month-label');
+      const start = await label.innerText();
+      await t.page.getByRole('button', { name: 'Next ' + view, exact: true }).focus();
+      await t.page.keyboard.press('Enter');
+      const next = await label.innerText();
+      await t.page.keyboard.press('Enter');
+      const later = await label.innerText();
+      expect(next !== start && later !== next && later !== start, 'two Enter presses move forward twice in ' + view);
+      await t.page.getByRole('button', { name: 'Previous ' + view, exact: true }).focus();
+      await t.page.keyboard.press('Space');
+      const back = await label.innerText();
+      await t.page.keyboard.press('Space');
+      expect(back === next && await label.innerText() === start, 'two Space presses return to the starting ' + view);
+      await t.page.getByRole('button', { name: 'Next ' + view, exact: true }).click();
+      await t.page.locator('.cal-today-btn').click();
+      expect(await label.innerText() === start, 'Today returns to the current ' + view);
+    };
+    await periodKeys('month');
+    await t.page.waitForFunction(() => {
+      const box = document.querySelector('.cal-month-cell.today')?.getBoundingClientRect();
+      return box && box.top >= 0 && box.bottom <= window.innerHeight;
+    }, null, { timeout: 3000 });
+    expect(await t.page.evaluate(() => document.activeElement.matches('.cal-today-btn')),
+      'Today reveals the date even below a long strip and retains focus');
+
     console.log('--- Week wheel, focus and a quick return to Sheet ---');
     await t.page.locator('[data-cal-view="week"]').click();
     await settled(t, 'week');
+    await periodKeys('week');
     await t.page.locator('.cal-week-col.today .cal-week-card').focus();
     await t.page.keyboard.press('Tab');
     expect(await t.page.evaluate(() => {

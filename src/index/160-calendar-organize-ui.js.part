@@ -2827,20 +2827,28 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
        first grid drawn, the loading skeleton included (the skeleton has the
        loaded shape), so nothing moves again when the posts land. */
     let _calMonthRevealSeq = 0;
-    function _calMonthRevealToday() {
+    function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
+        const month = calState.monthCursor;
         let tries = 0;
         const step = () => {
-            if (seq !== _calMonthRevealSeq || calState.view !== 'month') return;
+            if (seq !== _calMonthRevealSeq || calState.view !== 'month' || month !== calState.monthCursor) return;
             const cell = document.querySelector('#calBody .cal-month-cell.today');
             if (!cell) {
                 if (++tries < 240) requestAnimationFrame(step);
                 return;
             }
-            if ((window.scrollY || 0) > 2) return;
+            if (!requested && (window.scrollY || 0) > 2) return;
             const r = cell.getBoundingClientRect();
             const over = r.bottom + 12 - window.innerHeight;
-            if (over > 0) window.scrollBy(0, Math.ceil(over));
+            if (window.innerWidth >= 768 && (over > 0 || requested)) {
+                // A busy day can be taller than the window. Keep the date
+                // itself below the fixed bar even when the whole row won't fit.
+                const bar = document.querySelector('body > .header');
+                const room = r.top - (bar?.getBoundingClientRect().height || 0) - 12;
+                const shift = Math.min(Math.max(0, over), room);
+                if (shift > 0 || (requested && shift < 0)) window.scrollBy(0, Math.ceil(shift));
+            } else if (over > 0) window.scrollBy(0, Math.ceil(over));
         };
         requestAnimationFrame(step);
     }
