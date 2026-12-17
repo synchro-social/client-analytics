@@ -3391,9 +3391,12 @@
                 z-index: 40;
                 background: var(--bg);
             }
-            /* Scroll keyboard targets clear of both rows, including the
-               undated strip when tabbing back up from the last card. */
-            html:has(body.cal-page #calView > .cal-toolbar.is-picker-shell :is([data-cal-view="month"], [data-cal-view="week"]).active) {
+            /* Scroll keyboard targets clear of both rows. Follow only the
+               toolbar path so a change in a card or menu does not require
+               searching the entire board for an active view button. */
+            html:has(> body.cal-page > main > #content > #calView
+                > .cal-toolbar.is-picker-shell > .cal-toolbar-mid > .cal-view-toggle
+                > :is([data-cal-view="month"], [data-cal-view="week"]).active) {
                 scroll-padding-top: 202px;
             }
         }

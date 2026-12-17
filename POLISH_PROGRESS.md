@@ -24,6 +24,7 @@
 - Reopening a long desktop note shows the last line. A reply arriving while you edit the middle keeps the cursor, scroll and native Undo. A late cover error leaves focus on Files after Escape.
 - Desktop Sheet captions grow as you type. The cursor stays in view on a shorter window, and scrolling up to read a different line still works. A late Show more no longer forces a full Sheet rebuild on return from Week.
 - Updated from main again after eight new commits. Both branches had added to the repair log. Kept the main entries intact and renumbered only the new branch entries. Kept the shorter image wait and the updated review startup tests from main.
+- The desktop Calendar picker accepts the first key immediately. Up and Down keep the chosen name in view. If the roster arrives late, Enter still opens the highlighted client. Leaving the picker closes it. A keyboard choice returns focus to the badge. The sticky header still clears both rows when moving around Month or Week.
 
 ### Local measurements, 17 December 2026
 
@@ -199,9 +200,24 @@ With long captions, five out of five Week returns kept the same fields after a f
 
 The previous hosted resize and keyboard findings both passed on the next run. The expanded navigation test also rejects a button changed outside the renderer. The original viewport and comparison guards remain in place.
 
+### Desktop Calendar client picker
+
+The live test board left the picker open after Tab reached the navigation bar. In the local test, pressing Down while the roster was loading could move the highlight to a different name when the new section appeared. Eight new checks failed before the fix. The desktop picker passed in Chromium and WebKit, including wrapping a long list. With two fictional boards in the built-in browser, Enter, Up, Down and Enter again worked during a delayed read. Search had focus in the opening event on all five opens after the fix, up from zero.
+
+Chromium at 1440 × 900, medians of five runs after warm-up on a 164-card Sheet. Each time includes reading the highlighted row's layout. The picker column shows that change alone. The last column also limits the desktop sticky header rule to the toolbar path. The browser used to search the board for an active Month or Week button when a menu changed.
+
+| Operation at 4× CPU slowdown | Before | Picker | Picker and CSS |
+| --- | ---: | ---: | ---: |
+| Open from the badge | 55.5 ms | 58.1 ms | 44.5 ms |
+| Down | 54.0 ms | 1.2 ms | 1.2 ms |
+| First search result list | 52.8 ms | 52.4 ms | 36.3 ms |
+| Another letter with the same matches | 52.6 ms | 1.3 ms | 1.4 ms |
+
+The first frame after opening went from 121.7 to 58.7 ms at 4×. At normal speed Down took 8.0 → 0.3 ms on 164 cards and 2.0 → 0.3 ms on 14. The first frame stayed close to 17 ms. WebKit on the larger board took 7 → 1 ms for Down. Focusing search immediately added work on open in WebKit (15 → 24 ms to layout), while the next frame arrived sooner (67 → 47 ms). The 86 desktop date checks, 138 popup checks, dialog and write gateway checks passed.
+
 ## In progress
 
-Check switching clients with the real picker on two fictional boards. On the test board, Tab left the client dropdown open after focus moved into the main navigation. On the fixture, Enter after a search left the keyboard on the page background. Follow delayed replies, recent choices, pending edits and the remembered scroll position. Live checks stay on the single test board.
+Follow quick round trips, edits and remembered scroll positions on two fictional boards. When a client switch interrupts a field check, the existing warning correctly holds the edit for its own client. Returning displays the older caption until the fresh read finishes. Check typing during this gap and avoid drawing a throwaway empty board before the cached one. Keep the account and card ownership checks intact. Live work stays on the designated test board.
 
 ## Next
 

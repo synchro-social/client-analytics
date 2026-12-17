@@ -111,6 +111,8 @@ async function drags(engine, name, origin) {
     const state = newState();
     state.cards[0].thumbnail_url = 'https://media.fixture.test/poster-p.png';
     const t = await calendar(browser, origin, state, { width: 1440, height: 900 });
+    const scrollPadding = () => t.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    expect(await scrollPadding() < 202, 'Sheet does not reserve space for the date header');
     console.log('--- ' + name + ': drag onto a day, Month ---');
     await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
     await t.page.waitForFunction(() => calState.view === 'month' && !!document.querySelector('.cal-month-cell.today'), null, { timeout: 15000 });
@@ -125,6 +127,8 @@ async function drags(engine, name, origin) {
       const tab = t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]');
       await tab.click();
       const header = await t.page.locator('.cal-month-header').elementHandle();
+      expect(await scrollPadding() >= await header.evaluate(el => parseFloat(getComputedStyle(el).top) + el.offsetHeight),
+        view + ' keyboard targets clear both sticky rows');
       await tab.click();
       expect(await header.evaluate(h => h.isConnected), 'clicking the active ' + view + ' keeps its grid');
       const tray = await t.page.locator('.cal-unscheduled-list').elementHandle();

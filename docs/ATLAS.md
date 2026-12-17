@@ -81,6 +81,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - One "current client" for the whole site. Calendar, Samples, Templates, Filming Plans, Post and Analytics all open on it, so you pick a client once.
 - Opening it shows **My clients** (your own clients from the SMM roster, always listed, cannot be removed), then **Recent** (up to three; an × removes one, and there is a clear-recent option). Typing searches every current client.
+- On the desktop Calendar you can type as soon as the picker opens. Up and Down wrap through the names. If **My clients** loads while you use the arrows, the highlight follows the same name. Enter opens the highlighted client. Shift+Tab from search or Escape closes the list and returns to the badge. Tab past the last control continues into the navigation bar.
 - It is a per-browser convenience; nothing is saved to the server. Never shown on client links.
 
 #### "My clients": whose clients are whose

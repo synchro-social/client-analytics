@@ -38247,3 +38247,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Resizing from 1040 to 800 px tall left the lower 216 px outside the window. Refit the open captions. Keep a visible insertion point in view and respect anyone reading a different line. Measure wrapped lines only when needed, in one disabled field that clears immediately. Adding a temporary element on every resize was expensive on a large Sheet.
 - After a zoom or a long caption coming into view, the first Show more could invalidate the saved Sheet. Allow the sizing class and the initial collapsed state. The original checks for edits, labels, open controls, identity and fresh markup still run. The new navigation test failed in Chromium and WebKit before the repair and passed in both afterwards.
 - The sizing tests cover shortening the text, Undo, Escape, growing and shrinking the window, the middle and the end of the caption, and scrolling away from the cursor. Timings and the test conditions are in `POLISH_PROGRESS.md`.
+
+## 830. [2026-12-17 UTC, branch] Calendar client picker and a late roster
+
+- On the desktop Calendar, pressing Down before My clients loaded could land Enter on another name. Follow a keyboard choice by name through the update. Keep the highlighted row visible and use the existing options for arrow keys and searches with unchanged results.
+- Accept typing immediately. Keep the picker open when Enter finishes composed text. Close on Tab past the last control. Return to the badge on Shift+Tab from search, Escape or a keyboard pick unless a dialog has taken focus.
+- Limit the desktop root scroll rule to the toolbar path. The Month and Week tests check the sticky header still clears keyboard targets. The desktop picker regression covers the late roster, composition, focus and scrolling. See `POLISH_PROGRESS.md` for timings.
