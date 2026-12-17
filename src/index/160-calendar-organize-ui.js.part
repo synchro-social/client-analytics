@@ -2389,45 +2389,84 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
 
     /* Drag a post pill from one day cell to another to reschedule it. */
     let _calDayDragId = null;
+    let _calDayHover = null;
+    function _calSetDayHover(cell, target, x, y) {
+        if (_calDayHover?.cell !== cell) {
+            _calDayHover?.cell?.classList.remove('cal-day-drop');
+            cell?.classList.add('cal-day-drop');
+        }
+        _calDayHover = target ? { cell, target, x, y } : null;
+    }
     /* Auto-scroll the window while a card is being dragged. Without this, a
        pill dragged out of the bottom Unscheduled tray has no way to reach
        cells above the viewport — the browser only fires native
        autoscroll inside scrollable containers, and the calendar grid
        isn't one. */
     let _calDragScrollRAF = null;
+    let _calDragScrollDelay = null;
     let _calDragScrollSpeed = 0;
     function _calDragScrollStep() {
         if (!_calDragScrollSpeed) { _calDragScrollRAF = null; return; }
         window.scrollBy(0, _calDragScrollSpeed);
+        // A stationary pointer can stop producing dragover events while
+        // the next row scrolls into place. Highlight the date there now.
+        if (_calDayHover) {
+            const { x, y } = _calDayHover;
+            const target = document.elementFromPoint(x, y);
+            if (target && target !== _calDayHover.target) _calSetDayHover(target.closest('#calBody [data-iso]'), target, x, y);
+        }
         _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
     }
     function _calDragScrollFromY(y) {
-        const margin = 90;
+        // A day near the edge is still a drop target. Moving the page
+        // under the pointer on arrival could put the post a week away.
+        const margin = 40;
         const h = window.innerHeight;
-        let speed = 0;
-        if (y < margin) speed = -Math.max(4, Math.ceil((margin - y) / 4));
-        else if (y > h - margin) speed = Math.max(4, Math.ceil((y - (h - margin)) / 4));
-        _calDragScrollSpeed = speed;
-        if (speed && _calDragScrollRAF == null) _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
+        if (y < 0 || y >= h || (y >= margin && y <= h - margin)) return _calDragScrollStop();
+        const direction = y < margin ? -1 : 1;
+        if (direction * _calDragScrollSpeed < 0) _calDragScrollStop();
+        _calDragScrollSpeed = direction * Math.max(4, Math.ceil((margin - Math.min(y, h - y)) / 2));
+        if (_calDragScrollRAF == null && _calDragScrollDelay == null) {
+            _calDragScrollDelay = setTimeout(() => {
+                _calDragScrollDelay = null;
+                _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
+            }, 150);
+        }
     }
     function _calDragScrollStop() {
         _calDragScrollSpeed = 0;
-        if (_calDragScrollRAF) cancelAnimationFrame(_calDragScrollRAF);
+        if (_calDragScrollDelay != null) clearTimeout(_calDragScrollDelay);
+        _calDragScrollDelay = null;
+        if (_calDragScrollRAF != null) cancelAnimationFrame(_calDragScrollRAF);
         _calDragScrollRAF = null;
     }
     function _calOnDocDragOver(e) { if (_calDayDragId != null) _calDragScrollFromY(e.clientY); }
+    function _calOnDocDragLeave(e) { if (!e.relatedTarget && !_calDayHover?.cell) _calDragScrollStop(); }
+    function _calStopDayDrag() {
+        document.removeEventListener('dragover', _calOnDocDragOver);
+        document.removeEventListener('dragleave', _calOnDocDragLeave);
+        window.removeEventListener('blur', _calDragScrollStop);
+        _calDragScrollStop();
+        _calSetDayHover(null);
+        _calDayDragId = null;
+    }
     function _calWireDayDrag(root, withRoot) {
         if (!_calCanDragCards()) return;   // client-link view reschedules only in Collaborative mode
         // withRoot: root is itself a redrawn pill or day (a background refresh
         // redraws only the items that changed), so it is wired too.
         const all = sel => (withRoot && root.matches(sel) ? [root] : []).concat(Array.from(root.querySelectorAll(sel)));
         all('[data-cal-move]').forEach(el => {
+            // Drag the card itself, without copying an image, a private
+            // address or an internal post id into another field or window.
+            el.querySelectorAll('img').forEach(img => { img.draggable = false; });
             el.addEventListener('dragstart', (e) => {
                 _calDayDragId = el.getAttribute('data-cal-move');
                 el.classList.add('cal-card-dragging');
                 e.dataTransfer.effectAllowed = 'move';
-                try { e.dataTransfer.setData('text/plain', _calDayDragId); } catch {}
+                try { e.dataTransfer.setData('application/x-syncview-calendar', 'move'); } catch {}
                 document.addEventListener('dragover', _calOnDocDragOver);
+                document.addEventListener('dragleave', _calOnDocDragLeave);
+                window.addEventListener('blur', _calDragScrollStop);
                 // Force a deterministic drag image — the default snapshot of
                 // the pill can come out stretched / weird-height in browsers
                 // that don't honour `aspect-ratio` during drag-image capture
@@ -2454,25 +2493,29 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             });
             el.addEventListener('dragend', () => {
                 el.classList.remove('cal-card-dragging');
-                root.querySelectorAll('.cal-day-drop').forEach(c => c.classList.remove('cal-day-drop'));
-                document.removeEventListener('dragover', _calOnDocDragOver);
-                _calDragScrollStop();
-                _calDayDragId = null;
+                _calStopDayDrag();
             });
         });
         all('[data-iso]').forEach(cell => {
-            cell.addEventListener('dragover', (e) => {
+            const hover = e => {
                 if (!_calDayDragId) return;
                 e.preventDefault();
-                cell.classList.add('cal-day-drop');
+                _calSetDayHover(cell, e.target, e.clientX, e.clientY);
+            };
+            cell.addEventListener('dragenter', hover);
+            cell.addEventListener('dragover', hover);
+            cell.addEventListener('dragleave', e => {
+                // Moving between a tile's picture and title can enter
+                // the new child before the old one gets its leave event.
+                if (_calDayHover?.target === e.target && !cell.contains(e.relatedTarget)) _calSetDayHover(null);
             });
-            cell.addEventListener('dragleave', () => cell.classList.remove('cal-day-drop'));
-            cell.addEventListener('drop', (e) => {
+            cell.addEventListener('drop', e => {
+                if (!_calDayDragId) return;
                 e.preventDefault();
-                cell.classList.remove('cal-day-drop');
                 const id = _calDayDragId;
-                _calDayDragId = null;
-                if (id) _calMovePostToDate(id, cell.getAttribute('data-iso'));
+                const stillHere = _calDragScrollRAF == null || cell.contains(document.elementFromPoint(e.clientX, e.clientY));
+                _calStopDayDrag();
+                if (stillHere) _calMovePostToDate(id, cell.getAttribute('data-iso'));
             });
         });
     }

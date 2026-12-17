@@ -82,6 +82,7 @@ async function drags(engine, name, origin) {
   const browser = await engine.launch({ headless: true });
   try {
     const state = newState();
+    state.cards[0].thumbnail_url = 'https://media.fixture.test/poster-p.png';
     const t = await calendar(browser, origin, state, { width: 1440, height: 900 });
     console.log('--- ' + name + ': drag onto a day, Month ---');
     await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
@@ -113,6 +114,38 @@ async function drags(engine, name, origin) {
     await t.page.keyboard.press('Escape');
     await t.page.waitForFunction(() => !document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 5000 }).catch(() => {});
     expect(await dateOf(t, 'pd0') === above && await drawnOn(t, 'pd0') === above, 'the card is back on the day it had (' + await drawnOn(t, 'pd0') + ')');
+
+    // Use the neighbouring day on the same row. Its last 20 pixels
+    // used to move out from under the pointer during a brief pause.
+    const near = days[days.length - 9];
+    const target = '#calBody [data-iso="' + near + '"]';
+    const start = await t.page.evaluate(sel => {
+      const b = document.querySelector(sel).getBoundingClientRect();
+      scrollBy(0, Math.round(b.bottom - (innerHeight - 25)));
+      window.addEventListener('dragstart', e => {
+        window.plainDrag = e.dataTransfer.types.some(type => /^(text\/|Files$)/.test(type));
+      }, { once: true });
+      return scrollY;
+    }, target);
+    await sleep(100);
+    const src = await centre(t, '[data-cal-move="pd0"] img');
+    const x = (await centre(t, target)).x, y = t.page.viewportSize().height - 45;
+    await t.page.mouse.move(src.x, src.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(src.x - 15, src.y + 4, { steps: 5 });
+    await t.page.mouse.move(x, y, { steps: 10 });
+    for (let i = 0; i < 4; i++) {
+      await t.page.mouse.move(x + i % 2, y + 1);
+      await sleep(60);
+    }
+    expect(await t.page.evaluate(() => window.plainDrag === false), 'moving a cover offers no loose text, image file or image address');
+    expect(await t.page.evaluate(sel => document.querySelector(sel).classList.contains('cal-day-drop'), target) &&
+      await t.page.evaluate(y => Math.abs(scrollY - y) < 2, start), 'the intended date stays under the pointer near the bottom');
+    const prior = savesOf(state, 'pd0').length;
+    await t.page.mouse.up();
+    await sleep(700);
+    expect(await dateOf(t, 'pd0') === near && await drawnOn(t, 'pd0') === near &&
+      savesOf(state, 'pd0').length === prior + 1, 'the near-edge drop saves on that day once');
 
     console.log('--- ' + name + ': drag onto a day, Week ---');
     await t.page.evaluate(() => window.scrollTo(0, 0));
