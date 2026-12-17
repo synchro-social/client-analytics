@@ -581,8 +581,16 @@ module.exports = async function checkSheetNavigation(browser, origin) {
 
     await checkToolbar(page);
 
-    // Rapid view changes can use the last clean Sheet. A change in the
-    // meantime, even one made without an input event, must prevent reuse.
+    // An ordinary hover removes the native title, then puts it back.
+    // A genuinely changed title still prevents reuse, just like an edit.
+    const tag = page.locator('#calStrip .cal-card-color-tag').first();
+    await tag.hover();
+    const tooltip = page.locator('#globalTooltip');
+    await tooltip.waitFor();
+    const hint = await tooltip.textContent();
+    await page.mouse.move(18, 150);
+    await tooltip.waitFor({ state: 'hidden' });
+    assert(hint && await tag.getAttribute('title') === hint, 'leaving the color tag restores its title');
     const reuse = await page.evaluate(() => {
       const current = () => document.getElementById('calStrip');
       const move = (away, whileAway) => {
@@ -594,6 +602,7 @@ module.exports = async function checkSheetNavigation(browser, origin) {
         return detached && old === current();
       };
       const same = move('week');
+      const relabeled = move('week', old => { old.querySelector('.cal-card-color-tag').title = 'Outdated label'; });
       const field = () => current().querySelector('textarea.cal-fld-cap');
       const changed = move('month', old => { old.querySelector('textarea.cal-fld-cap').value = 'Old browser value'; });
       const value = field().value;
@@ -602,9 +611,10 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       const post = calState.posts.find(p => p.id === field().dataset.pid);
       const incoming = move('month', () => { post.caption = 'New caption received while away'; });
       const fresh = field().value;
-      return { same, changed, value, marked, dragging, incoming, fresh };
+      return { same, relabeled, changed, value, marked, dragging, incoming, fresh };
     });
     assert(reuse.same, 'keep the clean desktop strip through a quick view change');
+    assert(!reuse.relabeled, 'a different title rejects the old strip');
     assert(!reuse.changed && reuse.value !== 'Old browser value', 'an altered field cannot come back from a discarded view');
     assert(!reuse.marked && !reuse.dragging, 'an altered card cannot bring back a drag or a menu');
     assert(!reuse.incoming && reuse.fresh === 'New caption received while away', 'incoming work wins over the old Sheet');
