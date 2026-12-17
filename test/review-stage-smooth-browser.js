@@ -76,6 +76,36 @@ async function during(t, label, minOp, act, ms) {
     await during(t, 'client, step bar Video to Thumbnail', 0.99, () => inS(t.page, '.stp[data-step="graphic"]').click());
     await during(t, 'client, step bar Thumbnail to Caption', 0.99, () => inS(t.page, '.stp[data-step="caption"]').click());
     await during(t, 'client, step bar back to Video', 0.99, () => inS(t.page, '.stp[data-step="video"]').click());
+    // A second choice must see the first one, even before the browser has painted.
+    const rapid = await t.page.evaluate(() => {
+      const r = document.getElementById('svReviewStage').shadowRoot;
+      const step = k => r.querySelector('[data-step="' + k + '"]');
+      const current = () => r.querySelector('[data-step][aria-current="step"]').dataset.step;
+      const other = r.querySelector('[data-id]:not([aria-current="true"])').dataset.id;
+      const derive = _calDeriveThumbInfo;
+      let visits = 0;
+      step('graphic').focus();
+      try {
+        _calDeriveThumbInfo = p => { if (p.id === other) visits++; return derive(p); };
+        step('graphic').click();
+      } finally { _calDeriveThumbInfo = derive; }
+      const first = current();
+      step('video').click();
+      return { first, last: current(), visits };
+    });
+    expect(rapid.first === 'graphic' && rapid.last === 'video', 'the selection follows both clicks before the next frame');
+    expect(rapid.visits <= 2, 'a step checks the other posts at most once for selection and once for display (' + rapid.visits + ')');
+    await sleep(350);
+    expect(await inS(t.page, '.stp.on').getAttribute('data-step') === 'video', 'the last choice stays selected after the old fade interval');
+    await inS(t.page, '[data-step="video"]').click();
+    await t.page.keyboard.press('ArrowRight');
+    await t.page.keyboard.press('ArrowRight');
+    await sleep(350);
+    expect(await inS(t.page, '.stp.on').getAttribute('data-step') === 'caption', 'two quick Right presses reach Caption');
+    expect(await inS(t.page, '.stp.on').evaluate(e => e.getRootNode().activeElement === e), 'the step bar keeps keyboard focus');
+    await inS(t.page, '[data-step="video"]').click();
+    await sleep(350);
+    expect(t.state.writeAttempts === 0, 'moving between parts never answers one');
     await during(t, 'client, a strip chip opens another post', 0.35, () => inS(t.page, '.chipp').nth(2).click(), 1000);
     await during(t, 'client, a strip chip opens the first post again', 0.35, () => inS(t.page, '.chipp').nth(0).click(), 1000);
     await during(t, 'client, approve moves on to the next part', 0.99, () => inS(t.page, '[data-ok="video"]').click(), 1400);

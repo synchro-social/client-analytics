@@ -2026,6 +2026,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 
     // The posts on the strip, in the order the old page lists them.
     function _rsCalPosts() {
+        return _rsDrawList(_rsCollectCalPosts);
+    }
+    function _rsCollectCalPosts() {
         const mode = R.mode, S = R.S;
         const list = (calState.posts || []).filter(p => {
             if (!p || !p.id) return false;
@@ -2055,6 +2058,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }).map(p => _rsModel(p, mode, null));
     }
     function _rsKasperModels() {
+        return _rsDrawList(_rsCollectKasperModels);
+    }
+    function _rsCollectKasperModels() {
         const P = R.kparts || { urgent: [], waiting: [], tweaks: [] };
         const out = { urgent: [], waiting: [], tweaks: [] };
         ['urgent', 'waiting', 'tweaks'].forEach(sec => (P[sec] || []).forEach(it => {
@@ -2387,7 +2393,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', _rsRevealField);
             }
-            document.addEventListener('pointerdown', (e) => { if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose(); }, true);
+            document.addEventListener('pointerdown', (e) => {
+                if (R.S && R.S.qOpen && R.host && !e.composedPath().includes(R.host)) _rsQueueClose();
+                if (R.S && R.S.cmtMenu && _rsDesktopReview() && !e.composedPath().some(n => n.id === 'cmtMenuBtn' || n.id === 'cmtBtn')) _rsCmtMenu(false);
+            }, true);
             /* The arrow keys move between parts only while focus is inside the page (_rsKeys is bound to its shadow
                root), so right after a click on the page's background or a fresh load they did nothing. On the client
                link they work from anywhere on the page, unless a field, a dialog or the full screen player has the keys
@@ -2525,8 +2534,26 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             else localStorage.removeItem(RS_EMPTY_KEY);
         } catch (e) {}
     }
+    // The strip, decisions and conversation all ask for the same board. Both
+    // lists can keep a post which left the queue while it was on stage.
+    function _rsDrawList(collect) {
+        const draw = R.draw;
+        if (!draw || draw.collect !== collect) return collect();
+        if (!draw.list || draw.current !== R.S.curId) {
+            draw.list = collect();
+            draw.current = R.S.curId;
+        }
+        return draw.list;
+    }
     function _rsRender(opts) {
         if (!R.root || !R.S) return;
+        // Never carry models across events, even two clicks in the same frame.
+        const previous = R.draw;
+        R.draw = _rsDesktopReview() ? { collect: R.mode === 'kasper' ? _rsCollectKasperModels : _rsCollectCalPosts } : null;
+        try { return _rsRenderStage(opts); }
+        finally { R.draw = previous; }
+    }
+    function _rsRenderStage(opts) {
         _rsReportIssuesSoon();
         if (R.skel) { _rsHeader(); _rsSkeleton(); return; }   // the client page's Review while its cards load
         _rsSkeletonOff();
@@ -2832,8 +2859,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return (i ? '<li class="ln' + (prev.st === 'ok' ? ' ok' : '') + '" aria-hidden="true"></li>' : '')
                 + '<li><button class="stp' + (on ? ' on' : '') + _rsStCls(x) + '" type="button" data-step="' + x.key + '" style="' + _rsPv(x.key) + '" aria-current="' + (on ? 'step' : 'false') + '" title="' + RS_PART[x.key] + ', ' + label + '"><span class="sd">' + mark + '</span>' + RS_PART[x.key] + sv + '</button></li>';
         }).join('');
-        if (!_rsCalm(_rsQ('stepper'), stepHtml, m)) { _rsStepInView(m); return; }
-        _rsQ('stepper').querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => _rsSetStep(b.dataset.step)));
+        const bar = _rsQ('stepper'), focused = bar.contains(R.root.activeElement);
+        if (!_rsCalm(bar, stepHtml, m)) { _rsStepInView(m); return; }
+        bar.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => _rsSetStep(b.dataset.step)));
+        if (focused && _rsDesktopReview()) {
+            const active = bar.querySelector('[aria-current="step"]');
+            if (active) active.focus({ preventScroll: true });
+        }
         _rsFitSoon();
         _rsStepInView(m);
     }
@@ -3046,12 +3078,21 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (R.S.editing && R.S.editing !== k) R.S.editing = '';
         });
     }
-    /* Change what is on stage: only the media fades (out, the change, back in); everything around it stays put. */
+    function _rsDesktopReview() {
+        return (R.mode === 'client' || R.mode === 'kasper') && window.matchMedia && window.matchMedia('(min-width:1024px)').matches;
+    }
+    // On desktop the next click or key must see the selected post and part immediately.
+    // Delaying the selection until the fade finished could even undo a quick switch back.
     let _rsSwapT = null;
     function _rsSwap(apply) {
         const v = _rsQ(R.l2 ? 'l2g' : 'view');
-        if (!v || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { apply(); _rsRender({ force: true }); return; }
-        if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); }
+        if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); _rsSwapT = null; }
+        if (!v || _rsDesktopReview() || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            if (v) v.classList.remove('swap');
+            apply();
+            _rsRender({ force: true });
+            return;
+        }
         v.classList.add('swap');
         const job = { apply, t: 0 };
         job.t = setTimeout(() => {
@@ -4045,7 +4086,30 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         root.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { const S2 = R.S; S2.note.re = null; if (S2.note.part === b.dataset.pc) _rsClearChange(true, false); else { _rsClientSetPart(b.dataset.pc); _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); } }));
         const mb = q('cmtBtn'); if (mb) mb.addEventListener('click', () => { R.S.cmtMenu = false; _rsSendNote(true); });
         // The arrow opens its menu in place (no redraw), so it works while a save holds the page's redraws.
-        const mm = q('cmtMenuBtn'); if (mm) mm.addEventListener('click', (e) => { e.stopPropagation(); _rsCmtMenu(!R.S.cmtMenu); const c = q('cmtBtn'); if (c) c.focus({ preventScroll: true }); });
+        const mm = q('cmtMenuBtn');
+        if (mm) {
+            const show = open => {
+                _rsCmtMenu(open);
+                const item = q('cmtBtn');
+                if (item) item.focus({ preventScroll: true });
+            };
+            mm.addEventListener('click', (e) => { e.stopPropagation(); show(!R.S.cmtMenu); });
+            mm.closest('.csplit').addEventListener('keydown', e => {
+                if (!_rsDesktopReview()) return;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!R.S.cmtMenu) show(true);
+                }
+                if (!R.S.cmtMenu) return;
+                // Escape belongs to the menu before the underlying change request.
+                e.stopPropagation();
+                if (e.key === 'Escape' || e.key === 'Tab') {
+                    if (e.key === 'Escape') e.preventDefault();
+                    show(false);
+                    mm.focus({ preventScroll: true });
+                }
+            });
+        }
         const sb = q('sendBtn'); if (sb) sb.addEventListener('click', () => _rsAskChange(q));
         root.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => { _rsClientSetPart(b.dataset.ask); _rsSendNote(false); }));
         const px = q('clPickX'); if (px) px.addEventListener('click', () => _rsAskPickClose(true));
@@ -4872,6 +4936,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             return;
         }
         if (tag === 'textarea' || tag === 'input' || (e.target.closest && e.target.closest('.fv-player'))) return;
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        if (_rsDesktopReview() && (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented)) return;
         const m = _rsCur(); if (!m) return;
         // A trial card's video step: the arrow keys move through the versions first, then on to the next part.
         if (R.S.step === 'video' && m.trial && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && svTrialReviewStep(m, R.mode, e.key === 'ArrowRight' ? 1 : -1)) { e.preventDefault(); return; }

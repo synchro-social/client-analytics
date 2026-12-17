@@ -178,6 +178,24 @@ async function titles(page) { return (await look(page)).heading; }
 
     // ---------- the list: click, keyboard, scroll ----------
     const second = L.rows[1];
+    const rapid = await t.page.evaluate(() => {
+      const r = document.getElementById('svReviewStage').shadowRoot;
+      const other = r.querySelectorAll('#qlList [data-id]')[3].dataset.id;
+      const derive = _calDeriveThumbInfo;
+      return [2, 1, 0].map(i => {
+        const row = r.querySelectorAll('#qlList [data-id]')[i];
+        let visits = 0;
+        try {
+          _calDeriveThumbInfo = p => { if (p.id === other) visits++; return derive(p); };
+          row.click();
+        } finally { _calDeriveThumbInfo = derive; }
+        return { visits, selected: r.querySelector('#qlList [aria-current="true"]').dataset.id === row.dataset.id &&
+          r.querySelector('#side h2').innerText.endsWith(row.querySelector('.cn').textContent) };
+      });
+    });
+    expect(rapid.every(p => p.selected), 'three quick picks change both the selected row and the open card immediately');
+    expect(rapid.every(p => p.visits <= 2), 'other cards are checked at most once for selection and once for display (' + rapid.map(p => p.visits) + ')');
+    expect(t.state.writeAttempts === 0, 'rapid picks alone do not send any decisions');
     await inS(t.page, '#qlList [data-id="' + second.id + '"]').click();
     await sleep(700);
     L = await look(t.page);

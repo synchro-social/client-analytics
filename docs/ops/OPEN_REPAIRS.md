@@ -38162,3 +38162,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - **Also:** `test/higgsfield-oauth.js` "a changed token does not open" changed the last two characters to `AA`, a no-op when the token already ended so (a rare red). It now changes one character in the middle.
 - **Needs:** a fine-grained GitHub token in the Supabase vault as `github_backup_dispatch_token` with Actions read and write on client-analytics (the old `github_dispatch_token` belongs to the suspended account). Until it is there, the supervisor starts the night run and the GitLab copy by hand each morning.
 - **Guards:** `test/ci-runner-seats.js` now fails if the calendar workflow gets a `schedule:` block back.
+
+## 816. [2026-12-17 UTC, branch] Desktop review navigation and the comment menu
+
+- A delayed switch could undo the last choice. The client page and the staff review queue now apply it immediately at desktop widths. One draw shares its list of posts, then releases it before the next action.
+- Escape in Other ways to send cleared the selected part and left the menu up. It now closes the menu first and returns focus to the arrow.
+- Checks in `test/review-stage-smooth-browser.js`, `test/review-stage-kasper-layout2-browser.js` and `test/review-stage-client-ask-change-browser.js` cover repeated choices, keyboard focus, repeated work and keeping the draft. Local timings are in `POLISH_PROGRESS.md`.

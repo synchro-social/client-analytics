@@ -1,5 +1,7 @@
 # Repo map
 
+`POLISH_PROGRESS.md` tracks the desktop review and Calendar work, measurements and remaining checks.
+
 `test/review-stage-phone-browser.js` drives the shared mocked review-stage fixture in WebKit iPhone and Chromium Pixel device profiles. `test/fixtures/review-stage-phone-clip.mp4` is a generated H.264 copy of the existing fictional clip for Windows WebKit. Phone findings, repeat commands and before/after pictures live in `docs/audits/2026-10-18-review-stage-phones/`.
 
 `qa/staff-phone-collections.js` verifies Thumb's phone collection grid, retained

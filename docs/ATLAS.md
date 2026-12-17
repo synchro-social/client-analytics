@@ -395,6 +395,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - A fresh open always lands on **Review**.
 
 #### Review tab (client side): Approve, Ask for a change, notes
+- On desktop the latest click selects the post or part immediately. Left and Right move through the parts. In **Other ways to send**, Escape closes the menu and keeps both the words and the selected part. Up or Down on the arrow opens the comment option. These shortcuts have no separate switch.
 - **What the client sees:** a strip of posts waiting for them ("N waiting for you"). Each post has a step bar with its parts: **Video, Thumbnail, Caption**, plus **YouTube title** on YouTube posts. A part is waiting for the client when it is at **Client Approval**. A green check means the part is approved. Orange means a change was asked.
 - **Video player:** the same player as the staff Notes view. It never plays on its own; there is a play button, and on desktop a speed button.
 - **Thumbnail full screen (added 6 Nov, no switch, read only):** clicking the thumbnail picture opens it full screen on a dark backdrop, the same on the client link, the SMM's Review tab and Kasper's Review Session (and the older card lists). It closes with Esc, a click outside the picture, or the X, and a keyboard reaches the picture (Tab, then Enter or Space) and keeps focus inside the viewer until it closes. A trial version's own thumbnail opens the same way. A carousel (a Drive folder of images) shows and opens its first image with an **Open in Drive** link, for every client. It never approves or changes anything.
@@ -466,6 +467,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Close card**, which only hides the card;
   - an editor ping for urgent tweaks.
 - **Layout 2** (permanent since 15 Dec 2026, screens 1360 px and wider; `review_stage_kasper_layout2` is no longer read):
+  - clicking a row changes the card immediately. Up and Down move one row at a time, Home and End jump to the ends. Moving between cards sends no answer. Clients never see this staff list.
   - a list of waiting cards always shown on the left;
   - every part of the card on stage at once;
   - Finish and Close at the top right;
