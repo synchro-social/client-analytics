@@ -283,8 +283,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Call to action** field.
 - **Notes** button (bottom left). It shows open tweaks and unread replies. It opens the card's Notes:
   - **About the…** picker: Video, Thumbnail, Caption, or Title when title review is in use.
-  - The send arrow posts a comment. Staff choose who sees it with the lock/eye icon: **Team only** or **To client**.
-  - Choose **Request change** from the arrow beside Send to move that part to Tweaks Needed. The team sees it, the client does not. Your request appears right away. The sending mark disappears when the save finishes. You can scroll up or write another comment while you wait. The arrow for another request on the same part becomes available once the first one finishes.
+  - With the lock set to **Team only**, the orange button or Enter sends a **Request change**. This moves the chosen part to Tweaks Needed. Your request appears right away. Its sending mark disappears when the save finishes.
+  - To leave the status alone, open the small arrow and choose **Comment**. You can write a comment while another request is saving. A second request for the same part waits for the first one to finish.
+  - With the eye set to **To client**, Send and Enter send an ordinary comment the client can see. Replies stay in their own conversation.
   - Each note has Reply, Edit, **Mark done** / Reopen, and Delete. Resolved notes are kept under their own filter.
   - Frame.io comments appear as rows marked "Frame.io". No switch: permanent for every signed-in staff member since 2026-10-29, no switch; never the client.
 - **Frame.io viewer:** Notes, the thumbnail's play icon, the Review preview and Kasper's "Watch here" all open one view, with the video on the left and notes on the right. Opened from a play button (a card's play icon, the Review tab's preview, Kasper's "Watch here"), it starts playing at once, with sound if the browser allows, else muted with a button to turn the sound on (`_fvAutoStart`). Opened from the notes (the Notes button, a note's link, Messages), it waits for its play button. **Switch:** `frame_viewer_clients` (all clients). The client gets the player too, but never the Frame.io comments.

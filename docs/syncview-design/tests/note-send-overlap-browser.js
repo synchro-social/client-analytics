@@ -44,7 +44,8 @@ async function lane(view) {
     await page.evaluate(() => openCalComments('p_t1'));
     await page.waitForSelector('#calCommentsModal #calCommentComposer');
     await page.evaluate(() => _calSetComposeComp('video'));
-    const send = async text => { await page.fill('#calCommentComposer', text); await page.click('#calCommentsModal .cal-cm-send'); };
+    const send = async text => { await page.fill('#calCommentComposer', text); // Since 2026-12-16 (#64) the staff main button is Request change; a plain note is "Comment" in the arrow menu.
+      await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click()); };
     const thread = () => page.evaluate(() => [...document.querySelectorAll('#calCommentsModal .cal-cm-row')]
       .map(r => ((r.textContent || '').match(/Overlap note \w+/) || [''])[0]).filter(Boolean));
     const card = () => page.evaluate(() => { const p = calState.posts.find(x => x.id === 'p_t1'); return (p.comments || []).map(c => c.body).filter(b => /Overlap note/.test(b)); });

@@ -92,7 +92,14 @@ const crypto = require('node:crypto');
   assert.ok(!tok.access_token.includes(GOOD) && !tok.refresh_token.includes(GOOD));
   assert.equal(await o.passFromToken(tok.access_token), GOOD);
   assert.equal(await mk('another-secret').passFromToken(tok.access_token), null, 'a token from another key does not open');
-  assert.equal(await o.passFromToken(tok.access_token.slice(0, -2) + 'AA'), null, 'a changed token does not open');
+  // Change one character in the middle: the old 'AA' on the end was a no-op when the token already ended so,
+  // and the last base64 character can carry bits a decoder ignores.
+  const at = tok.access_token;
+  let ti = Math.floor(at.length / 2);
+  while (!/[A-Za-z0-9]/.test(at[ti])) ti++;
+  const tampered = at.slice(0, ti) + (at[ti] === 'A' ? 'B' : 'A') + at.slice(ti + 1);
+  assert.notEqual(tampered, at);
+  assert.equal(await o.passFromToken(tampered), null, 'a changed token does not open');
   assert.equal(await o.passFromToken(tok.refresh_token), null, 'a refresh token is not an access token');
 
   // Expired code; expired access token; refresh.

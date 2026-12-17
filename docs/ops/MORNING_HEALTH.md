@@ -28,20 +28,21 @@ It is one `select` and returns one row:
 ## 2. The night run and the morning walk (GitHub)
 
 ```
-gh api "repos/synchro-social/client-analytics/actions/workflows/calendar-unit-tests.yml/runs?event=schedule&per_page=1" \
+gh api "repos/synchro-social/client-analytics/actions/workflows/calendar-unit-tests.yml/runs?event=workflow_dispatch&branch=main&per_page=1" \
   --jq '.workflow_runs[0] | {conclusion, created_at, html_url}'
 gh api "repos/synchro-social/client-analytics/actions/workflows/dawn-check.yml/runs?per_page=1" \
   --jq '.workflow_runs[0] | {conclusion, created_at, html_url}'
 ```
 
-The night run starts at 08:23 UTC and runs every walk, the slow ones too. A red night run is a bug to fix the
+The night run starts at 08:23 UTC (a Supabase timer starts it as a manual run; there are no GitHub timers, see
+`docs/ops/ROBOT_TIMERS.sql`) and runs every walk, the slow ones too. A red night run is a bug to fix the
 same morning (`docs/ops/HOW_WE_SHIP.md`). The morning walk runs on weekdays at 11:30 UTC.
 
 ## 3. The backups
 
 | Backup | Where | Healthy when |
 |---|---|---|
-| Code copy to GitLab | `backup-to-gitlab.yml`, on every push to main | its last run is green: `gh api "repos/synchro-social/client-analytics/actions/workflows/backup-to-gitlab.yml/runs?per_page=1" --jq '.workflow_runs[0].conclusion'` |
+| Code copy to GitLab | `backup-to-gitlab.yml`, once a night (08:40 UTC, started by a Supabase timer) | its last run is green: `gh api "repos/synchro-social/client-analytics/actions/workflows/backup-to-gitlab.yml/runs?per_page=1" --jq '.workflow_runs[0].conclusion'` |
 | Database, off-site | GitLab project `synchro-social/supabase-offsite-backup`, scheduled pipelines at 08:10 and 14:10 UTC | the newest scheduled pipeline is `success` and less than a day old |
 | Database and files to Drive, weekly | Cloudflare Worker `syncview-weekly-backup`, Sundays 07:17 UTC | Monday's check finds Sunday's run in the Worker's logs |
 

@@ -6,9 +6,9 @@
 # A red run here means the backup is behind.
 name: Backup to GitLab
 
+# Once a night, not on every push (Overseer, 16 Dec 2026: 98 runs in one day), and no GitHub
+# timer: a Supabase pg_cron job starts it as a manual run. GitLab is at most a day behind.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
