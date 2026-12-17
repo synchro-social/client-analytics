@@ -347,7 +347,7 @@
             var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
             // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
             // admin (a paint hint only; the tab itself waits for the check).
-            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || /(^|[?&])board=rocio(&|$)/.test(location.search); } catch (e) { return false; } };
+            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || q.get('board') === 'rocio'; } catch (e) { return false; } };
             var sxrOn = function () {
                 // Must mirror _sxrEnabled(): GA default-ON, ?sxr=0 / sticky
                 // opt-out off, storage failure = ON (F73).
@@ -405,8 +405,8 @@
                     if (ksub) de.setAttribute('data-boot-subtab', ksub);
                     // Kasper's page stands on its own (Sidney, 2026-12-15): no SyncView bar, a side panel to reach it
                     // (030 #svKRail), and on the Review Session one calm frame until the page is ready (030
-                    // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred and Rocio boards keep the bar.
-                    if (!/(^|[?&])board=/.test(location.search)) {
+                    // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred board keeps the bar; Rocio's board gets this page too.
+                    if (!q.get('board') || q.get('board') === 'rocio') {   // Rocio's board gets the same rail and panel (Sidney, 17 Dec)
                         de.classList.add('sv-kpage');
                         if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
                     }
@@ -555,7 +555,8 @@
                     }
                 } catch (e) {}
             }
-            if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {
+            // Rocio's board (/rocio, 17 Dec 2026: "takes a lot of time to load") reads the same cards, so it starts them early too.
+            if (target === 'kasper' && (de.classList.contains('sv-kboot') || q.get('board') === 'rocio') && window.fetch) {
                 // Kasper's Review Session (Sidney, 16 Dec 2026: "it stays like this for a couple of seconds"). With no saved
                 // list in this browser (or one over a day old), the calm first frame stays up until the queue's read of
                 // every live card answers. That read used to start only after every script had run,
