@@ -10,6 +10,11 @@ module.exports = async function createPostDesktop({ page, ok, cors, clock }) {
   const x = '#calNativePostOverlay .cal-import-x';
   ok(await page.evaluate(() => document.getElementById('calNativePostOverlay').contains(document.activeElement)),
     'the form takes focus as soon as it opens');
+  ok(await page.locator(x).evaluate(el => {
+    const style = selector => getComputedStyle(document.querySelector(selector));
+    return getComputedStyle(el).borderRadius === '7px' && style('#calNativePostCreate').borderRadius === '7px' &&
+      style('.cal-native-name-optional').color === style('.cal-native-name-label').color;
+  }), 'desktop Close and Create use status corners and the optional hint uses label ink');
   await page.focus(x);
   await page.keyboard.press('Shift+Tab');
   ok(await focused('#calNativePostCreate'), 'Shift+Tab wraps to Create post');

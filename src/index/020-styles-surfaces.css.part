@@ -917,6 +917,25 @@
             .cal-native-mode-toggle, .cal-native-batch-tabs { grid-template-columns: 1fr; }
         }
         .cal-native-batch-panel { margin-top: 10px; display: grid; gap: 8px; }
+        @media (min-width: 1024px) {
+            #calNativePostOverlay :is(.cal-import-x, .cal-import-btn-primary, .cal-import-btn-ghost,
+                .sv-stepper, .sv-select-trigger, .sv-select-menu, .sv-select-option, .cal-native-mode-toggle,
+                .cal-native-batch-tabs, .cal-native-name-input, .cal-native-batch-filter, .cal-native-batch-name,
+                .cal-native-desc-box, .cal-native-desc-bar, .cal-native-desc-bar button, .cal-native-receipt) {
+                border-radius: 7px;
+            }
+            #calNativePostOverlay :is(.cal-native-name-optional, .cal-native-name-index, .cal-native-batch-filter-empty,
+                .cal-native-desc-note, .cal-native-desc-loading, .cal-native-desc-foot, .cal-native-receipt-cap,
+                .cal-native-receipt-more),
+            #calNativePostOverlay :is(.cal-native-name-input, .cal-native-batch-filter, .cal-native-batch-name)::placeholder,
+            #calNativePostOverlay .cal-native-desc-ed.is-empty::before {
+                color: var(--text-secondary);
+            }
+            #calNativePostOverlay .sv-select-trigger > span:first-child {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+        }
         .cal-native-batch-panel .cal-native-sublabel { margin: 2px 0 -4px; font-size: 0.74rem; }
         .cal-native-field-label { display: block; margin-bottom: 6px; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
         .cal-native-field-label .cal-native-name-optional { margin-left: 6px; }
