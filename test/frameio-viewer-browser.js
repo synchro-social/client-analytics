@@ -792,6 +792,10 @@ async function encoreRun(browser, origin, label, device) {
     await page.evaluate(() => openCalComments('v1'));
     await waitReady(page);
     const before = await playerTop(page);
+    if (phone) {
+      expect(await page.isVisible('#calNotesShell[role=dialog] .cal-comments-close:focus'),
+        'phone: opening the video puts focus in the dialog without starting the keyboard');
+    }
     await page.locator('#calNotesStage .fv-play').click();
     await page.waitForFunction(() => { const v = document.querySelector('#calNotesStage .fv-video'); return v && !v.paused && v.currentTime > 0.6; }, null, { timeout: 8000 });
     const playing = await playerTop(page);

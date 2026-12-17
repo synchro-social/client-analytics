@@ -906,8 +906,9 @@ function canonicalRow(body, extra) {
       return baseRead(id, readOpts);
     };
     let renders = 0;
+    let keptFocus = true;
     app._calOpenCommentsPid = 'card-1';
-    app._calRenderCommentsModal = () => { renders++; };
+    app._calRenderCommentsModal = opts => { renders++; if (!opts?.keepFocus) keptFocus = false; };
     app.calState.posts = [{ id: 'card-1', client: 'acme-co', video_deliverable_id: 'dlv-1', video_comments: [] }];
 
     await app._prodProjectCanonicalCardComments('calendar', 'card-1');
@@ -934,6 +935,8 @@ function canonicalRow(body, extra) {
     ok(post.video_comments.map(r => r.id).join() === 'c-first,c-later',
       'reopen: the note added since the first open is picked up');
     ok(renders > rendersBefore, 'reopen: the open modal repaints once the re-read lands');
+    ok(renders - rendersBefore <= 2 && keptFocus,
+      'reopen: draw at most once per loading state and leave focus with the reader');
     ok(inflightDuringCrosswalk.length === 1 && inflightDuringCrosswalk[0] === 1,
       'reopen: the crosswalk is re-checked and marked in flight while it runs (Send held)');
     ok(!post._canonicalCrosswalkInFlight, 'reopen: the in-flight marker clears once the lookup lands');

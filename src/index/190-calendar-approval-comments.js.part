@@ -1,4 +1,4 @@
-import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutThisPostHtml, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
@@ -2260,7 +2260,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         return String(c.author || fallback || '');
     }
     window.addEventListener('sv-staff-names', () => {
-        try { if (_calOpenCommentsPid) _calRenderCommentsModal(); } catch (e) {}
+        try { if (_calOpenCommentsPid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
     });
     function _calMintCommentId() { return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
 
@@ -2384,7 +2384,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     // Redraw whatever shows this card's notes.
     function _noteOutboxRepaint(pid) {
-        try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal(); } catch (e) {}
+        try { if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true }); } catch (e) {}
         try { _calReviewRepaintCard(pid); } catch (e) {}
         try { _calRefreshCommentsBtn(pid); } catch (e) {}
         try { window.dispatchEvent(new CustomEvent('sv-note-outbox', { detail: { pid } })); } catch (e) {}
@@ -2862,6 +2862,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
 
     let _calNotesHeld = '';
+    let _calNotesDoor = null;
     function openCalComments(pid) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
@@ -2904,6 +2905,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calNotesWarm(pid, true);           // the read the pointer already started, or a new one
         const ovl = _calEnsureCommentsOverlay();
         if (!ovl) return;
+        const active = document.activeElement;
+        _calNotesDoor = active?.dataset?.fvCard === pid || active?.dataset?.commentsBtn === pid ? active : null;
+        ovl.addEventListener('keydown', _calNotesNavigation);
         ovl.classList.add('open');
         document.body.classList.add('cal-modal-open');
         svFrameNotesUse(svFrameCommentsInNotesOn());   // 187 keeps a card's Frame.io comments for 5 minutes (switch on only)
@@ -2912,6 +2916,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const _calNm = document.getElementById('calCommentsModal');
         if (_calNm) _calNm.removeAttribute('data-feed-pid');   // a fresh opening starts at the newest message
         _calRenderCommentsModal();
+        // A phone with a video leaves the keyboard down. Keep focus in the
+        // dialog even then, and when there is no text box to focus.
+        if (!ovl.contains(document.activeElement)) _calNm?.querySelector('.cal-comments-close')?.focus({ preventScroll: true });
     }
     /* NOTES AS FAST AS POSSIBLE (Encore, 2026-10-16). Opening the dialog used to start the notes read: the card's
        link check, then the thread itself, one after the other (about 0.2 s and then about 1.8 s on the server). Now
@@ -2972,9 +2979,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function _calCommentsOverlayHtml() {
         return `<div class="cal-comments-overlay" id="calCommentsOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalComments()">
-                <div class="cal-notes-shell" id="calNotesShell">
+                <div class="cal-notes-shell" id="calNotesShell" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle">
                     <div class="cal-notes-stage" id="calNotesStage" role="region" aria-label="Video" hidden></div>
-                    <div class="cal-comments-modal" id="calCommentsModal" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle"></div>
+                    <div class="cal-comments-modal" id="calCommentsModal"></div>
                 </div>
             </div>`;
     }
@@ -3065,6 +3072,34 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
     });
+    function _calNotesNavigation(e) {
+        if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const more = e.target.closest('.cal-cm-send-more');
+        if (more && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            if (more.getAttribute('aria-expanded') !== 'true') _calToggleSendMenu(e);
+            return;
+        }
+        if (e.key !== 'Tab') return;
+        const root = document.fullscreenElement || e.currentTarget;
+        const inMenu = e.target.closest('.cal-cm-send-menu');
+        if (inMenu) {
+            _calCloseSendMenu();
+            if (e.shiftKey) {
+                e.preventDefault();
+                root.querySelector('.cal-cm-send-more')?.focus();
+                return;
+            }
+        }
+        // Leave ordinary movement to the browser. Check the ends only, so
+        // Tab need not measure every reply in a long conversation.
+        const controls = Array.from(root.querySelectorAll('button:enabled, a[href], input:enabled, textarea:enabled, [tabindex]'));
+        const visible = n => n.tabIndex >= 0 && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
+        if (!e.shiftKey) controls.reverse();
+        if (!inMenu && controls.find(visible) !== e.target) return;
+        e.preventDefault();
+        controls.reverse().find(visible)?.focus();
+    }
     /* The Notes panel is a layer: Escape and a click on the backdrop close it
        (closeCalComments keeps the typed note as a draft, as before), and focus
        goes back to the card's Notes button. While a reply or an edit is being
@@ -3072,11 +3107,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        and the next one closes the panel. Staff only. */
     function _calCommentsLayerOpen(pid) {
         if (_isClientLink) return;
+        const opener = _calNotesDoor;
         svLayerOpen({
             key: 'cal-notes',
             holdRefresh: false,   // lives outside the redrawn card list
             region: '#calNotesShell',
-            opener: () => document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
+            opener: () => opener?.isConnected ? opener
+                : document.querySelector('[data-comments-btn="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]'),
             isOpen: () => !!document.querySelector('#calCommentsOverlay.open'),
             escape: () => {
                 if (svFrameExitFullscreen()) return true;
@@ -3148,7 +3185,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calEnterWhenReady = '';
         _calFeedSize?.disconnect();
         _calFeedSize = null;
-        svLayerRelease('cal-notes');
+        _calCloseSendMenu();
+        svLayerRelease('cal-notes', { focus: true });
         const ovlOpen = document.getElementById('calCommentsOverlay');
         if (!ovlOpen || !ovlOpen.classList.contains('open')) return;
         _calCaptureModalDrafts();
@@ -3163,6 +3201,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // Caught up while it was open — re-stamp seen and refresh the button so
         // the unread dot clears immediately.
         if (pid) { _notesMarkSeen(pid); _calRefreshCommentsBtn(pid); }
+        if (_isClientLink && _calNotesDoor?.isConnected) _calNotesDoor.focus({ preventScroll: true });
+        _calNotesDoor = null;
     }
     // A load from the server can change the open card's notes: another tab
     // deleted or added one. The cards are redrawn on such a load, but the open
@@ -3443,6 +3483,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const keep = !!(opts && opts.keepFocus);
         const active = document.activeElement;
         const editing = prevFeed && active?.id === 'calCommentComposer';
+        const locate = keep && !editing && modal.contains(active) ? _calNotesControl(modal, active) : null;
         const selection = editing && [active.selectionStart, active.selectionEnd, active.selectionDirection];
         const scroll = editing && active.scrollTop;
         const menuOpen = prevFeed && modal.querySelector('.cal-cm-send-menu:not([hidden])');
@@ -3504,6 +3545,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 } else ta.setSelectionRange(ta.value.length, ta.value.length);
             }
         }
+        if (locate && !active.isConnected && document.activeElement === document.body) {
+            const control = locate();
+            (control && !control.disabled ? control : modal.querySelector('.cal-comments-close'))?.focus({ preventScroll: true });
+        }
         const feed = document.getElementById('calCommentsFeed');
         if (feed) feed.__calEditor = editor.layout;
         // 327 can dress a waiting row like its saved counterpart. These rows
@@ -3511,6 +3556,17 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
         _calPlaceNotesFeed(feed, atBottom, prevTop);
         svuNotesRendered();
+    }
+    function _calNotesControl(modal, active) {
+        // Decoration adds attributes after the redraw. A thread action must
+        // follow the same note and command even when its neighbours change.
+        const id = active.closest('[data-cm-row]')?.dataset.cmRow;
+        const command = active.getAttribute('onclick');
+        if (!id || !command) return svLayerLocate(active);
+        return () => {
+            const row = modal.querySelector('[data-cm-row="' + CSS.escape(id) + '"]');
+            return row && Array.from(row.querySelectorAll('button')).find(btn => btn.getAttribute('onclick') === command);
+        };
     }
     function _calFioSkeletonHtml() {
         const row = (long) => '<div class="cal-cm-skel-row"><span class="cal-cm-skel cal-cm-skel-avatar"></span><span class="cal-cm-skel-col"><span class="cal-cm-skel cal-cm-skel-line is-short"></span><span class="cal-cm-skel cal-cm-skel-line' + (long ? ' is-long' : '') + '"></span></span></div>';

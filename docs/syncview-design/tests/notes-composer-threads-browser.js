@@ -139,6 +139,22 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     await page.keyboard.press('Escape');
     check(!(await page.isVisible('#calCommentsModal .cal-cm-send-menu')), 'F: Escape closes the menu');
     check(await page.isVisible('#calCommentsModal .cal-cm-send-more:focus'), 'F: Escape returns to the arrow while Notes stays open');
+    await page.keyboard.press('ArrowDown');
+    check(await page.isVisible('.cal-cm-send-menu button:focus'), 'F: Down opens Comment from the arrow');
+    await page.keyboard.press('Shift+Tab');
+    check(!await page.isVisible('.cal-cm-send-menu') && await page.isVisible('.cal-cm-send-more:focus'),
+      'F: backwards Tab returns to the arrow and closes the menu');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab');
+    check(!await page.isVisible('.cal-cm-send-menu') && await page.isVisible('#calNotesShell :focus'),
+      'F: Tab leaves the menu and stays inside the dialog');
+    await page.keyboard.press('Shift+Tab');
+    check(await page.isVisible('.cal-cm-send-more:focus'), 'F: backwards Tab from the first control goes to the last');
+    await page.locator('#calCommentsModal .cal-comments-close').focus();
+    await page.evaluate(() => _calRefreshOpenNotesAfterLoad());
+    check(await page.isVisible('#calCommentsModal .cal-comments-close:focus'), 'F: background updates keep focus on Close');
+    await page.evaluate(() => window.dispatchEvent(new Event('sv-staff-names')));
+    check(await page.isVisible('#calCommentsModal .cal-comments-close:focus'), 'F: loading author names keeps focus on Close');
     // Block the reply rather than assuming the server is slow enough.
     let release;
     const held = new Promise(resolve => { release = resolve; });
