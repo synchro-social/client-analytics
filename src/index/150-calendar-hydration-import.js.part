@@ -1,4 +1,4 @@
-import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { svLayerClose, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
@@ -1499,6 +1499,13 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         _calV2RtLastReloadAt = 0;
         _calV2RtRecent = [];
         _calV2DropChannel();
+        // Back, Forward and client changes can leave without any outside click.
+        if (typeof svLayerClose === 'function') {
+            svLayerClose('arx-list', 'navigation');
+            if (document.getElementById('confirmOverlay')?.dataset?.confirmOwner === 'cal-archive') {
+                svLayerClose('confirm', 'navigation');
+            }
+        }
     }
     /* Console helper for the Phase 2 test week: window.calV2Status(). */
     window.calV2Status = function () {

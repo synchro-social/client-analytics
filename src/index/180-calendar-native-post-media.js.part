@@ -41,7 +41,7 @@ import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
-  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calThumbIconSvg, _calThumbImgTag
+  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
@@ -1382,7 +1382,8 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         return { parked, failed };
     }
 
-    function _calToggleSelectMode(action) {
+    function _calToggleSelectMode(action, event) {
+        const previous = calState.selectAction;
         if (_isClientLink) return;   // multi-select (archive/caption/link/color) is SMM-only
         if (action) {
             if (calState.selectMode && calState.selectAction === action) {
@@ -1411,7 +1412,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             );
             btn.classList.toggle('active', active);
         });
-        _calRenderBody({ preserveScroll: true });
+        if (!_calSyncSheetSelection()) { _calRenderBody({ preserveScroll: true }); return; }
+        if (!calState.selectMode) {
+            const old = previous === 'caption' ? 'caption' : 'archive';
+            document.querySelector('.cal-toolbar [data-select-action="' + old + '"]')?.focus({ preventScroll: true });
+        } else if (event?.detail === 0) {
+            document.querySelector('#calStrip .cal-card-select-overlay[tabindex="0"]')?.focus();
+        }
     }
     function _calCardSelectClick(e, pid) {
         e.preventDefault();
@@ -1424,7 +1431,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // truth; non-selectable cards never carry .cal-card-selectable.
         const order = Array.from(document.querySelectorAll('#calStrip .cal-card-selectable[data-pid]'))
             .map(el => el.getAttribute('data-pid'));
-        if (e.shiftKey && calState.lastSel && calState.lastSel !== pid) {
+        if (e.shiftKey && calState.lastSel !== pid && order.includes(calState.lastSel)) {
             const a = order.indexOf(calState.lastSel), b = order.indexOf(pid);
             if (a >= 0 && b >= 0) {
                 const lo = Math.min(a, b), hi = Math.max(a, b);
@@ -1439,7 +1446,10 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     }
     function _calSyncSelectionUI() {
         document.querySelectorAll('#calStrip .cal-card[data-pid]').forEach(card => {
-            card.classList.toggle('cal-card-selected', calState.selected.has(card.getAttribute('data-pid')));
+            const checked = calState.selected.has(card.getAttribute('data-pid'));
+            if (card.classList.contains('cal-card-selected') === checked) return;
+            card.classList.toggle('cal-card-selected', checked);
+            card.querySelector('.cal-card-select-overlay[role="checkbox"]')?.setAttribute('aria-checked', String(checked));
         });
         const n = calState.selected.size;
         const count = document.getElementById('calSelectCount');
@@ -1462,8 +1472,9 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // the action originated from.
         const slug = calClientSlug(calState.client);
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            _calStaffPhoneActive() ? "The posts are removed from this calendar. You can bring them back from Archived cards." : "They're removed from the calendar but kept (archived) in the Google Sheet on our server, so they can always be recovered.",
+            'The posts are removed from this calendar. You can bring them back from Archived cards.',
             async () => {
+                if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
                 const refsById = new Map();
                 // Captured in the SAME pass as refsById, before the filter below
@@ -1478,6 +1489,11 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     refsById.set(p.id, _calRefsForPost(p));
                     postsById.set(p.id, p);
                 });
+                if (postsById.size !== ids.length || !calState.selectMode
+                    || calState.selected.size !== ids.length || ids.some(id => !calState.selected.has(id))) {
+                    showToast('The selection changed. Check the cards and try again.');
+                    return;
+                }
                 // Pre-populate the ledger BEFORE the archive HTTPs fire.
                 // A background poll racing the writes would otherwise
                 // refetch the still-live rows and resurrect them; with
@@ -1517,16 +1533,18 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                     showNotify('Some posts were not archived', failedCount + ' of ' + ids.length + ' could not be archived — reloading the calendar.');
                     if (calClientSlug(calState.client) === slug) loadCalendarPosts();
                 }
-            }, 'Archive');
+            }, 'Archive', null, 'cal-archive');
     }
     function archiveCalPost(id) {
         if (_isClientLink) return;   // archiving is SMM-only in every mode (incl. collab)
         if (!id || _calIsBlankId(id)) return;
         const slug = calClientSlug(calState.client);
-        showConfirm('Archive this post?', _calStaffPhoneActive() ? "The post is removed from this calendar. You can bring it back from Archived cards." : "It's removed from the calendar but kept (archived) in the Google Sheet on our server, so it can always be recovered.", async () => {
-            const snapshot = calState.posts.slice();
+        showConfirm('Archive this post?', 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
+            if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
-            const refs = target ? _calRefsForPost(target) : [];
+            if (!target) { showToast('This card is no longer on the calendar.'); return; }
+            const snapshot = calState.posts.slice();
+            const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
             // can't resurrect this row. Rolled back on failure below.
             _calArchivedAdd(slug, refs);
@@ -1548,7 +1566,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                 showNotify('Archive failed', e.message || 'Could not archive this post — reloading the calendar.');
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
             }
-        }, 'Archive');
+        }, 'Archive', null, 'cal-archive');
     }
 
     /* ============================================================
@@ -4724,7 +4742,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calCapGenBtnRefresh, _calCapJobsRestore,
-  _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
+  _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
   _calMarkKasperSeen, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,

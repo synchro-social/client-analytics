@@ -250,6 +250,8 @@ const N = 40;
     // must also keep the scroll, menus and unfinished fields on the page.
     await checkSheetNavigation(browser, origin);
     await require('./helpers/calendar-sheet-reorder.js')(browser, origin);
+    await require('./helpers/calendar-sheet-selection.js')(browser, origin);
+    await require('./helpers/calendar-sheet-archive.js')(browser, origin);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
   console.log(`calendar-sheet-quick-repaint-browser: ${checks} checks passed`);

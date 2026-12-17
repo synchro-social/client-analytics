@@ -3,6 +3,7 @@
  * Repeatable interactions on a fictional Calendar. Run after npm run build:index.
  *   node qa/calendar-scroll-perf/actions.js
  *   PERF_ORDER=1 node qa/calendar-scroll-perf/actions.js
+ *   PERF_SELECT=1 node qa/calendar-scroll-perf/actions.js
  *   PERF_CPU=4 PERF_RUNS=5 PERF_CARDS=164 node qa/calendar-scroll-perf/actions.js
  *
  * Event Timing reports input to next paint, rounded to 8 ms. Durations below
@@ -152,9 +153,9 @@ async function run(browser, origin, rate) {
   } finally { await ctx.close(); }
 }
 
-// Alternate views of the very same scheduled cards. Check order after
-// each real click. Collect discarded strips outside the measured interval.
-async function runOrder(browser, origin, rate) {
+// Repeat on the very same scheduled cards. Collect discarded strips
+// outside the measured interval.
+async function runSheetTools(browser, origin, rate, select) {
   const rows = cards(n).map((p, i) => ({ ...p, client: slug,
     scheduled_date: '2026-12-' + String(28 - i % 25).padStart(2, '0'),
   }));
@@ -164,6 +165,24 @@ async function runOrder(browser, origin, rate) {
   try {
     const gc = await ctx.newCDPSession(page);
     const { measure, results } = await meter(page, rate);
+    if (select) {
+      const all = [];
+      const click = selector => page.locator(selector).first().click();
+      const state = () => page.evaluate(() => [calState.selectMode, calState.selected.size,
+        document.querySelectorAll('#calStrip .cal-card-select-overlay').length]);
+      for (let i = 0; i < runs; i++) {
+        await measure('Start selecting', () => click('.cal-select-btn[data-select-action="archive"]'));
+        assert.deepEqual(await state(), [true, 0, n]);
+        await measure('Select one', () => click('#calStrip .cal-card-select-overlay'));
+        assert.deepEqual(await state(), [true, 1, n]);
+        await measure('Finish selecting', () => click('#calSelectBar .cal-select-cancel'));
+        assert.deepEqual(await state(), [false, 0, 0]);
+        all.push(results.slice(-3));
+        await gc.send('HeapProfiler.collectGarbage');
+      }
+      assert.deepEqual(errors, []);
+      return all;
+    }
     const ids = list => list.map(row => row.id);
     const byDate = ids(rows.slice().sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)));
     const manual = ids(rows);
@@ -196,9 +215,10 @@ if (require.main === module) (async () => {
   try {
     for (const rate of rates) {
       const origin = 'http://127.0.0.1:' + server.address().port;
-      const order = process.env.PERF_ORDER === '1';
-      const all = order ? await runOrder(browser, origin, rate) : [];
-      if (!order) for (let i = 0; i < runs; i++) all.push(await run(browser, origin, rate));
+      const select = process.env.PERF_SELECT === '1';
+      const tools = select || process.env.PERF_ORDER === '1';
+      const all = tools ? await runSheetTools(browser, origin, rate, select) : [];
+      if (!tools) for (let i = 0; i < runs; i++) all.push(await run(browser, origin, rate));
       const summary = all[0].map(({ action }, i) => {
         const row = { action };
         for (const key of ['eventMs', 'frameMs', 'frozenMs', 'longestMs', 'busyMs', 'requests']) {

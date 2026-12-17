@@ -36,11 +36,11 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu,
-  _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard,
+  _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
   _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
-  COMP_LABELS, _calCapGenBtnRefresh, _calWireDragOnCard, _calWithUndatedReserve,
+  COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
 import { _calApprovalBadgeCount, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
@@ -746,10 +746,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // Keep both Sheet-only controls mounted across Review/Month/Week. A shell
         // first built in another view can then reveal them without a rebuild.
         const selectBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" onclick="_calToggleSelectMode()" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
+            ? `<button class="cal-select-btn${archiveActive ? ' active' : ''}" type="button" data-select-action="archive" aria-pressed="${!!archiveActive}" onclick="_calToggleSelectMode('archive',event)" title="Pick several cards to color, mark posted or archive"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3.2"/><path d="M4.8 8.1l2 2 4.4-4.8"/></svg></button>`
             : '';
         const bulkCapBtnHtml = (calState.client && !_isClientLink)
-            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" onclick="_calToggleSelectMode('caption')" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
+            ? `<button class="cal-select-btn${calState.selectMode && calState.selectAction === 'caption' ? ' active' : ''}" type="button" data-select-action="caption" aria-pressed="${!!calState.selectMode && calState.selectAction === 'caption'}" onclick="_calToggleSelectMode('caption',event)" title="Write captions for several cards"${calState.view === 'organizer' ? '' : ' style="display:none"'}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M8 3v10M5 5l6 6M11 5l-6 6"/></svg></button>`
             : '';
         const viewLabels = { review: 'Review', smmreview: 'Review', organizer: 'Sheet', month: 'Month', week: 'Week' };
         // The client link gets the client approval queue ('review'); the SMM
@@ -1095,7 +1095,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const pageEnd = main.getBoundingClientRect().bottom + window.scrollY;
         const over = pageEnd - window.innerHeight;
         const cur = parseFloat(getComputedStyle(view).getPropertyValue('--cal-thumb-h')) || range[0];
-        const next = Math.round(Math.max(range[1], Math.min(range[0], cur - over - 1)));
+        // Reserve a line for the selection actions on short desktop windows.
+        // Take only the space missing from the preview, never from a field.
+        const tools = strip.parentElement?.querySelector(':scope[data-picking] > #calSelectBar');
+        const minimum = tools ? Math.max(CAL_FIT_THUMB.xs[1], range[1] - tools.offsetHeight) : range[1];
+        const next = Math.round(Math.max(minimum, Math.min(range[0], cur - over - 1)));
         if (Math.abs(next - cur) >= 1) {
             if (next >= range[0]) view.style.removeProperty('--cal-fit-thumb-h');
             else view.style.setProperty('--cal-fit-thumb-h', next + 'px');
@@ -2305,6 +2309,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         svRsCalSync();   // the new review page (188) shows or steps aside with every paint
         // Dragging changes the live order without painting the strip.
         // A refusal can match the last markup but differ from what is shown.
+        if (!calState.selectMode && body.querySelector('.cal-organizer-wrap[data-picking]')) _calSyncSheetSelection();
         const lastPaint = opts?.orderChanged ? {} : _calLastBodyPaint;
         _calLastBodyPaint = { el: null, view: null, html: null };   // early returns below repaint without it
         const preserveScroll = !!(opts && opts.preserveScroll);
@@ -2395,7 +2400,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
             if (patched) {
                 _calLastBodyPaint = { el: body, view: calState.view, html: patched.html };
-                if (calState.view === 'organizer') _calSelectionFollowsTheSheet();
+                if (calState.view === 'organizer') {
+                    if (calState.selectMode) _calSyncSheetSelection();
+                    _calSelectionFollowsTheSheet();
+                }
                 _calRestoreLiveUi(body, liveSnap);
                 _calRestoreScroll(body, scrollSnap);
                 _calUpdateReviewBadge();
@@ -2434,6 +2442,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // The captured scroll is restored below, in this same task, so the
             // browser never paints the new strip at zero.
             wireCalOrganizerDrag(preserveScroll, sorted);
+            if (calState.selectMode) _calSyncSheetSelection();
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
             _calWatchSheet(body, sheetParts);
@@ -2463,7 +2472,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _calDayHover?.cell?.classList.remove('cal-day-drop');
             cell?.classList.add('cal-day-drop');
         }
-        _calDayHover = target ? { cell, target, x, y } : null;
+        _calDayHover = target ? { cell, hit: target, x, y } : null;
     }
     /* Auto-scroll the window while a card is being dragged. Without this, a
        pill dragged out of the bottom Unscheduled tray has no way to reach
@@ -2481,7 +2490,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (_calDayHover) {
             const { x, y } = _calDayHover;
             const target = document.elementFromPoint(x, y);
-            if (target && target !== _calDayHover.target) _calSetDayHover(target.closest('#calBody [data-iso]'), target, x, y);
+            if (target && target !== _calDayHover.hit) _calSetDayHover(target.closest('#calBody [data-iso]'), target, x, y);
         }
         _calDragScrollRAF = requestAnimationFrame(_calDragScrollStep);
     }
@@ -2575,7 +2584,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             cell.addEventListener('dragleave', e => {
                 // Moving between a tile's picture and title can enter
                 // the new child before the old one gets its leave event.
-                if (_calDayHover?.target === e.target && !cell.contains(e.relatedTarget)) _calSetDayHover(null);
+                const leaving = e.target;
+                if (_calDayHover?.hit === leaving && !cell.contains(e.relatedTarget)) _calSetDayHover(null);
             });
             cell.addEventListener('drop', e => {
                 if (!_calDayDragId) return;
@@ -2914,6 +2924,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (calState.selected.size) {
             const shown = new Set(Array.from(strip.querySelectorAll('.cal-card[data-pid]')).map(card => card.getAttribute('data-pid')));
             calState.selected = new Set(Array.from(calState.selected).filter(id => shown.has(id)));
+            if (!shown.has(calState.lastSel)) calState.lastSel = null;
         }
         const n = calState.selected.size;
         const count = document.getElementById('calSelectCount');
@@ -2923,6 +2934,110 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         const posted = document.getElementById('calSelectPosted');
         if (posted) posted.disabled = n === 0;
         document.querySelectorAll('#calSelectBar [data-bulk-color]').forEach(b => { b.disabled = n === 0; });
+    }
+    // Desktop selection is a temporary layer on the Sheet. Its controls
+    // follow the rendered cards, including replacements on a live refresh.
+    // Never turn a selection change into a redraw of every field and picture.
+    function _calUsesSheetSelection() {
+        return !_isClientLink && !calState.embedded && !_calStaffPhoneActive() && calState.view === 'organizer';
+    }
+    function _calSelectionBarHtml() {
+        const isCaptionAction = calState.selectAction === 'caption';
+        // The default multi-select bar carries the color swatches AND Archive
+        // together, so one selection can be color-tagged or archived.
+        const actionBtn = isCaptionAction
+                ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
+                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
+        return (calState.selectMode && !_isClientLink)
+            ? `<div class="cal-select-bar" id="calSelectBar">
+                    <span class="cal-select-count" id="calSelectCount" role="status">0 selected</span>
+                    ${actionBtn}
+                    <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
+                </div>`
+            : '';
+    }
+    // Only one card belongs to the tab order. Arrows move that stop, so
+    // the next Tab reaches the available actions even on a very long Sheet.
+    function _calPickTabStop(control) {
+        const prev = control.closest('#calStrip')?.querySelector('.cal-card-select-overlay[tabindex="0"]');
+        if (prev && prev !== control) prev.tabIndex = -1;
+        control.tabIndex = 0;
+    }
+    function _calPickInput(e) {
+        const control = e.currentTarget, card = control.parentElement;
+        if (!calState.selectMode || !card?.isConnected) return;
+        if (e.type === 'focus') { _calPickTabStop(control); return; }
+        if (e.type === 'click' || e.key === ' ' || e.key === 'Enter') {
+            if (e.repeat) { e.preventDefault(); return; }
+            _calPickTabStop(control);
+            _calCardSelectClick(e, card.dataset.pid);
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const buttons = Array.from(card.parentElement.querySelectorAll('.cal-card-select-overlay'));
+        const index = buttons.indexOf(control);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : index + (e.key === 'ArrowRight' ? 1 : -1);
+        if (buttons[next]) buttons[next].focus();
+    }
+    const _calHeldForSelection = new WeakSet();
+    function _calHoldForSelection(el, on) {
+        if (on && !el.inert) { _calHeldForSelection.add(el); el.inert = true; }
+        if (!on && _calHeldForSelection.delete(el)) el.inert = false;
+    }
+    function _calSyncSheetSelection() {
+        if (!_calUsesSheetSelection()) return false;
+        const strip = document.querySelector('#calView .cal-organizer-wrap > #calStrip');
+        if (!strip) return false;
+        const active = !!calState.selectMode;
+        const mode = active ? calState.selectAction : '';
+        const wrap = strip.parentElement;
+        if ((wrap.dataset.picking || '') !== mode) {
+            wrap.querySelector('#calSelectBar')?.remove();
+            if (active) {
+                wrap.dataset.picking = mode;
+                wrap.insertAdjacentHTML('beforeend', _calSelectionBarHtml());
+            } else delete wrap.dataset.picking;
+        }
+        strip.classList.toggle('cal-selecting', active);
+        const posts = active && new Map(calState.posts.map(p => [p.id, p]));
+        const cards = Array.from(strip.querySelectorAll('.cal-card[data-pid]:not(.is-blank)'));
+        const current = active && strip.querySelector('.cal-card-select-overlay[tabindex="0"]');
+        // Prefer the first full card in view. Read positions before changing
+        // the controls, keeping a mouse user's current scroll position.
+        const x = strip.getBoundingClientRect().left;
+        const first = active && !current && (cards.find(c => c.getBoundingClientRect().left >= x - 1) || cards[0]);
+        const sample = active && document.createElement('template');
+        if (sample) sample.innerHTML = _calSelectionOverlayHtml();
+        for (const card of cards) {
+            const id = card.dataset.pid;
+            let overlay = card.querySelector(':scope > .cal-card-select-overlay');
+            if (active && !overlay) {
+                card.draggable = false;
+                overlay = sample.content.firstElementChild.cloneNode(true);
+                for (const event of ['focus', 'click', 'keydown']) overlay.addEventListener(event, _calPickInput);
+                card.prepend(overlay);
+            } else if (!active && overlay) {
+                overlay.remove();
+                card.draggable = !_calIsAutoSortOn();
+            }
+            for (const child of card.children) if (child !== overlay) _calHoldForSelection(child, active);
+            const checked = active && calState.selected.has(id);
+            card.classList.toggle('cal-card-selectable', active);
+            card.classList.toggle('cal-card-selected', checked);
+            if (active) {
+                overlay.setAttribute('aria-label', posts.get(id)?.name || 'Untitled post');
+                overlay.setAttribute('aria-checked', String(checked));
+                if (card === first) overlay.tabIndex = 0;
+            }
+        }
+        const add = strip.querySelector('.cal-card-add');
+        if (add) _calHoldForSelection(add, active);
+        document.querySelectorAll('.cal-toolbar .cal-select-btn').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+        });
+        return true;
     }
     function _calResetSelection() {
         calState.selectMode = false;
@@ -3000,6 +3115,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                     : calState.selectAction === action
             );
             selBtn.classList.toggle('active', active);
+            selBtn.setAttribute('aria-pressed', String(active));
         });
         // The Organize pill only exists on the Sheet tab (order + month +
         // content all describe the strip), so it's added/removed as the view
@@ -3505,7 +3621,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             const img = _calThumbImgTag(info, onerror);
             const picture = info.carousel && info.carousel.state === 'ok' ? svCarouselOverImageHtml(img, info.carousel) : img;
             // The image sits under other controls. Give zoom its own target.
-            return canZoom && !calState.selectMode ? _calZoomHintHtml() + picture : picture;
+            return canZoom && (!calState.selectMode || _calUsesSheetSelection()) ? _calZoomHintHtml() + picture : picture;
         }
         if (info.frame) {
             const card = _calThumbFrameHtml(info.frame, info.frameKind);
@@ -3984,19 +4100,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : (canAddCard
                 ? `<button class="cal-card-add" type="button" onclick="addCalBlankCard()" title="${_isClientLink ? 'Suggest a post' : 'Create a new card'}">${plus}</button>`
                 : '');
-        const isCaptionAction = calState.selectAction === 'caption';
-        // The default multi-select bar carries the color swatches AND Archive
-        // together, so one selection can be color-tagged or archived.
-        const actionBtn = isCaptionAction
-                ? `<button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calBulkGenerateCaptions()" disabled>Generate captions</button>`
-                : `<span class="cal-bulk-color-label">Color${_calStaffPhoneActive() ? '' : ':'}</span><div class="cal-bulk-color-swatches" id="calBulkColorSwatches">${_calBulkColorSwatchesHtml()}</div><span class="cal-select-divider"></span><button type="button" class="cal-select-posted" id="calSelectPosted" onclick="_calMarkPostedSelected()" disabled>Mark posted</button><button type="button" class="cal-select-archive" id="calSelectArchive" onclick="_calArchiveSelected()" disabled>Archive</button>`;
-        const selectBar = (calState.selectMode && !_isClientLink)
-            ? `<div class="cal-select-bar" id="calSelectBar">
-                    <span class="cal-select-count" id="calSelectCount">0 selected</span>
-                    ${actionBtn}
-                    <button type="button" class="cal-select-cancel" onclick="_calToggleSelectMode()">Done</button>
-                </div>`
-            : '';
+        const separateSelection = _calUsesSheetSelection();
+        const selectBar = separateSelection ? '' : _calSelectionBarHtml();
         // A local status pick changes one post. Re-evaluate filters, order
         // and the next-post marker first. Only reuse the other cards if this
         // is still that exact post on the same plain desktop Sheet. Every
@@ -4014,9 +4119,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (!mounted.has(card.dataset.pid)) mounted.set(card.dataset.pid, card);
         });
         const cardHtml = posts.map((p, i) => same && p !== statusPost ? prior[i].html
-            : _calRenderInlineCard(p, false, i === currentIdx, mounted ? mounted.get(String(p.id)) || null : undefined));
+            : _calRenderInlineCard(p, false, i === currentIdx, mounted ? mounted.get(String(p.id)) || null : undefined, separateSelection));
         const before = `<div class="cal-organizer-wrap">
-            <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode ? ' cal-selecting' : ''}" id="calStrip">
+            <div class="cal-organizer-strip${empty ? ' is-empty' : ''}${calState.selectMode && !separateSelection ? ' cal-selecting' : ''}" id="calStrip">
                 `;
         const after = `
                 ${addBtn}
@@ -5098,7 +5203,7 @@ export {
   _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
-  _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection,
+  _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,
   _calResolveThumbnailFolder, _calReviewFrameHtml, _calScrollTabStripToActive, _calSetThumbMedia,
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,
   _calSyncClientLinks, _calTabScrollBy, _calThumbContent, _calThumbFolderIconSvg,

@@ -6935,6 +6935,23 @@
         .arx-wi-to.is-move { color: var(--sv-fg-166534); }
         .arx-wi-to.is-left { color: var(--sv-fg-854d0e); }
         .arx-note { font-size: 0.74rem; color: var(--text-secondary); margin: -6px 0 16px; line-height: 1.45; }
+        @media (min-width: 1024px) {
+            #arxOverlay[data-arx-kind="cal"] .arx-modal,
+            #arxDialog[data-arx-kind="cal"] .arx-confirm { border-radius: 12px; overflow-wrap: anywhere; }
+            #arxDialog[data-arx-kind="cal"] .arx-confirm { max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; }
+            #arxOverlay[data-arx-kind="cal"] .cal-prompt-body { padding-block: 0; gap: 0; overscroll-behavior: contain; }
+            #arxOverlay[data-arx-kind="cal"] .arx-row { flex: none; border: 0; border-radius: 0; padding: 15px 0; }
+            #arxOverlay[data-arx-kind="cal"] .arx-row + .arx-row { border-top: 1px solid var(--border); }
+            #arxOverlay[data-arx-kind="cal"] .arx-row-meta { margin: 4px 0 8px; }
+            #arxOverlay[data-arx-kind="cal"] :is(.cal-prompt-head-text p, .cal-prompt-hint, .arx-row-meta, .cal-prompt-close) { color: var(--text-secondary); }
+            #arxOverlay[data-arx-kind="cal"] :is(.arx-pill, button),
+            #arxDialog[data-arx-kind="cal"] button { border-radius: 7px; }
+            #arxOverlay[data-arx-kind="cal"] [data-arx-act="restore"] { width: 108px; flex: none; }
+            #arxOverlay[data-arx-kind="cal"] [data-arx-act="more"] { min-width: 108px; }
+            #arxOverlay[data-arx-kind="cal"] button[aria-busy] { cursor: progress; opacity: 0.8; }
+            #arxOverlay[data-arx-kind="cal"] button:focus-visible,
+            #arxDialog[data-arx-kind="cal"] button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        }
         /* FINCH-PHONE:BEGIN
            PHONE LAYOUT FOR THE STAFF TikTok/Instagram Upload, Analytics,
            Workload and SyncLinear screens (approved mock-up, layout A).
@@ -10396,6 +10413,39 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-row { grid-template-columns: minmax(120px, 0.8fr) minmax(160px, 1.2fr) minmax(160px, 1.2fr) auto; padding: 12px 18px; border-bottom-color: var(--ka-hair); }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] :is(.cc-secret code, .cc-handle code) { background: transparent; padding: 0; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credentials"] .cc-empty { text-align: center; padding: 40px 0; color: var(--text-secondary); }
+
+/* Desktop Sheet selection. Keep the check inside the painted card and
+   separate the group actions from the status rows and the scrollbar. */
+#calView .cal-organizer-wrap[data-picking] { display: flex; flex-direction: column; }
+#calView .cal-organizer-wrap[data-picking] .cal-select-bar {
+    order: -1; position: static; transform: none; align-self: center;
+    padding: 4px 0; gap: 10px; background: transparent; box-shadow: none; border-radius: 7px; }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-select-count, .cal-bulk-color-label) { color: var(--text-primary); }
+#calView .cal-organizer-wrap[data-picking] .cal-select-count { min-width: 78px; font-weight: 650; }
+#calView .cal-organizer-wrap[data-picking] .cal-select-divider { background: var(--border); }
+#calView .cal-organizer-wrap[data-picking] .cal-select-bar button { border-radius: 7px; }
+#calView .cal-organizer-wrap[data-picking] .cal-select-bar button:disabled { cursor: default; }
+#calView .cal-organizer-wrap[data-picking] .cal-select-bar .cal-bulk-color-swatch:not(:disabled):hover { border-color: var(--text-primary); }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-select-posted, .cal-select-cancel) {
+    background: var(--white); color: var(--text-primary); border: 1px solid var(--border); }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-select-posted, .cal-select-cancel):hover:not(:disabled) {
+    background: var(--surface-hover); border-color: var(--text-secondary); }
+#calView .cal-organizer-wrap[data-picking="caption"] .cal-select-archive {
+    background: var(--text-primary); color: var(--white); }
+#calView .cal-organizer-wrap[data-picking] .cal-bulk-color-swatch { border-color: var(--border); }
+#calView .cal-organizer-wrap[data-picking] .cal-select-bar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#calView .cal-organizer-wrap[data-picking] :is(.cal-card-link, .cal-card-grip, .cal-card-del, .cal-thumb-zoom, .cal-card-add) { visibility: hidden; }
+#calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay { border-radius: inherit; }
+#calView .cal-organizer-wrap[data-picking] .cal-card-select-check {
+    right: 9px; top: 9px; width: 24px; height: 24px; background: var(--white);
+    border: 1px solid var(--text-secondary); box-shadow: 0 1px 4px var(--overlay); }
+#calView .cal-organizer-wrap[data-picking] .cal-card-selected { outline: 2px solid var(--focus-ring); outline-offset: 0; box-shadow: none; }
+#calView .cal-organizer-wrap[data-picking] .cal-card-selected .cal-card-select-check {
+    background: var(--focus-ring); border-color: var(--white); color: var(--white); }
+#calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay:focus-visible {
+    outline: none; }
+#calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay:focus-visible .cal-card-select-check {
+    outline: 2px solid var(--text-primary); outline-offset: 2px; }
 
 /* Sheet controls use the same corners as the card status bars. Keep the
    card rows, large surfaces and member portraits at their existing size. */
