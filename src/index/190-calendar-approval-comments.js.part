@@ -1621,19 +1621,21 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         let trialPreview = '';
         try { trialPreview = svTrialPreviewHtml(p) || ''; } catch (e) { trialPreview = ''; }
         box.innerHTML = `
-            ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
-            <div class="cal-preview-body">
-                <div class="cal-preview-head">
-                    <div class="cal-preview-title">${_calEsc(p.name || 'Untitled')}</div>
-                    <button class="cal-preview-close" onclick="closeCalPreview()" title="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <div class="cal-preview-content">
+                ${thumb ? `<div class="cal-preview-thumb"${thumbLock ? ' data-cl-thumb-lock' : ''}><img src="${_calEscAttr(thumb)}" alt="" onerror="this.parentElement.style.display='none'"></div>` : ''}
+                <div class="cal-preview-body">
+                    <div class="cal-preview-head">
+                        <div class="cal-preview-title" id="calPreviewTitle">${_calEsc(p.name || 'Untitled')}</div>
+                        <button class="cal-preview-close" onclick="closeCalPreview()" title="Close" aria-label="Close preview"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+                    </div>
+                    <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
+                    ${trialPreview}
+                    ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
+                    ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
+                    ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
+                    ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
+                    ${capLock ? '' : textRow('Call to action', p.cta)}
                 </div>
-                <div class="cal-preview-meta">${trialPreview ? '' : _calClientCompPillsHtml(p)}<span>${_calEsc(dateStr)}</span></div>
-                ${trialPreview}
-                ${(!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnBannerHtml(p) : ''}
-                ${vidLock && String(p.asset_url || '').trim() ? lockedRow('Video') : linkRow('Video', p.asset_url, 'Open video')}
-                ${thumbLock && String(p.thumbnail_url || '').trim() ? lockedRow('Thumbnail') : linkRow('Thumbnail', p.thumbnail_url, 'Open thumbnail')}
-                ${capLock ? lockedRow('Caption') : textRow('Caption', p.caption)}
-                ${capLock ? '' : textRow('Call to action', p.cta)}
             </div>
             <div class="cal-preview-foot">
                 <button class="cal-btn cal-btn-secondary" onclick="closeCalPreview()">Close</button>
@@ -1643,13 +1645,20 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         `;
         ovl.classList.add('open');
         document.body.classList.add('cal-modal-open');
-        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview());
+        if (!_isClientLink) svLayerOverlay('cal-preview', '#calPreviewOverlay', '#calPreview', () => closeCalPreview(), {
+            tabBounds: '.cal-preview-close, .cal-preview-foot button',
+        });
+        box.querySelector('.cal-preview-close')?.focus({ preventScroll: true });
     }
 
     function closeCalPreview() {
         svLayerRelease('cal-preview', { focus: true });
         const ovl = document.getElementById('calPreviewOverlay');
         if (ovl) ovl.classList.remove('open');
+        if (_isClientLink && calState.previewId) {
+            const card = document.querySelector('#calBody [data-preview-post="' + CSS.escape(calState.previewId) + '"]');
+            card?.focus({ preventScroll: true });
+        }
         calState.previewId = null;
         document.body.classList.remove('cal-modal-open');
     }
@@ -2909,7 +2918,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const ovl = _calEnsureCommentsOverlay();
         if (!ovl) return;
         const active = document.activeElement;
-        _calNotesDoor = active?.dataset?.fvCard === pid || active?.dataset?.commentsBtn === pid ? active : null;
+        _calNotesDoor = active?.dataset?.fvCard === pid || active?.dataset?.commentsBtn === pid || active?.dataset?.previewPost === pid ? active : null;
         ovl.addEventListener('keydown', _calNotesNavigation);
         ovl.classList.add('open');
         ovl.addEventListener('focusin', _calNotesViewport);
@@ -3176,7 +3185,25 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
        nothing, and the "Your approval was not saved" box never closed on Escape at all (client gauntlet 2). Here the key
        closes whatever sits on top, the confirm or notice first, unless a field already used it. */
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !_isClientLink || !svRsClientReviewOn(calState.client)) return;   // the old client page (switch off) is left as it was
+        if (!_isClientLink || e.defaultPrevented || e.isComposing || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+        // The private page has no staff layers. Only the open preview owns
+        // these keys, and a message or confirmation above it still comes first.
+        if (calState.previewId && !document.querySelector('#confirmOverlay.active, #calCommentsOverlay.open')) {
+            const box = document.querySelector('#calPreviewOverlay.open #calPreview');
+            if (box) {
+                if (e.key === 'Escape') { e.preventDefault(); closeCalPreview(); return; }
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const first = box.querySelector('.cal-preview-close');
+                const last = box.querySelector('.cal-preview-foot button:last-child');
+                const active = document.activeElement;
+                if (!box.contains(active) || active === (e.shiftKey ? first : last)) {
+                    e.preventDefault();
+                    (e.shiftKey ? last : first)?.focus();
+                }
+                return;
+            }
+        }
+        if (e.key !== 'Escape' || !svRsClientReviewOn(calState.client)) return;
         if (svFrameExitFullscreen()) { e.preventDefault(); return; }
         const t = e.target, tag = ((t && t.tagName) || '').toLowerCase();
         if (tag === 'textarea' || tag === 'input' || (t && t.isContentEditable)) return;

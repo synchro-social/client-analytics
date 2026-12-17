@@ -14,7 +14,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, SLUG, STAFF, open, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, SLUG, STAFF, open, openClient, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -50,6 +50,26 @@ const settled = (t, view) => t.page.waitForFunction(v => typeof calState === 'ob
 const toolbar = t => t.page.evaluate(() => ['calOrganizeBtn', 'calNotifyClientBtn', 'calCardStatusBtn'].map(id => document.getElementById(id))
   .filter(el => el && el.getClientRects().length).map(el => ({ id: el.id, x: Math.round(el.getBoundingClientRect().left) })).sort((a, b) => a.x - b.x));
 const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
+
+async function previewKeys(page, source, label) {
+  await source.locator('.cal-month-pill-name').click();
+  const box = page.locator('#calPreviewOverlay.open #calPreview');
+  await box.waitFor({ state: 'visible' });
+  expect(await box.evaluate(el => el.getAttribute('role') === 'dialog' && el.querySelector('.cal-preview-close') === document.activeElement),
+    label + ' preview takes focus');
+  await page.keyboard.press('Shift+Tab');
+  expect(await box.evaluate(el => el.querySelector('.cal-preview-foot button:last-child') === document.activeElement),
+    label + ' Shift+Tab wraps to the last action');
+  await page.keyboard.press('Tab');
+  expect(await box.evaluate(el => el.querySelector('.cal-preview-close') === document.activeElement),
+    label + ' Tab wraps to Close');
+  await page.keyboard.press('Tab');
+  expect(await box.evaluate(el => el.contains(document.activeElement) && document.activeElement !== el.querySelector('.cal-preview-close')),
+    label + ' Tab advances inside the dialog');
+  await page.keyboard.press('Escape');
+  expect(!await box.count() && await source.evaluate(el => el === document.activeElement),
+    label + ' Escape returns to the same post');
+}
 
 (async () => {
   const server = await serveStatic();
@@ -165,6 +185,25 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
 
     console.log('--- the preview ---');
     await t.page.evaluate(() => window.scrollTo(0, 0));
+    await previewKeys(t.page, t.page.locator('.cal-unscheduled-list .cal-month-pill').first(), 'staff');
+    const wideTitle = await t.page.evaluate(() => {
+      const post = calState.posts.find(p => p.id === 'pu1');
+      const name = post.name, caption = post.caption;
+      post.name = 'W'.repeat(180);
+      post.caption = 'A long caption. '.repeat(300);
+      openCalPreview(post.id);
+      const box = document.querySelector('#calPreview');
+      const content = box.querySelector('.cal-preview-content');
+      const close = box.querySelector('.cal-preview-close');
+      const within = content.scrollWidth <= content.clientWidth && close.getBoundingClientRect().right <= box.getBoundingClientRect().right;
+      const footer = box.querySelector('.cal-preview-foot').getBoundingClientRect().top;
+      content.scrollTop = 500;
+      const kept = content.scrollTop > 0 && box.querySelector('.cal-preview-foot').getBoundingClientRect().top === footer;
+      closeCalPreview();
+      Object.assign(post, { name, caption });
+      return { within, kept };
+    });
+    expect(wideTitle.within && wideTitle.kept, 'a long word wraps, the content scrolls and the actions stay put');
     const preview = async id => {
       await t.page.evaluate(card => openCalPreview(card), id);
       await t.page.waitForSelector('#calPreviewOverlay.open');
@@ -219,6 +258,14 @@ const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
     expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
+
+    const client = await openClient(browser, origin, { flags: 'on', polish: true, unscheduled: 'approved', width: 1280, height: 800 });
+    await client.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length);
+    await client.page.evaluate(() => onCalViewChange('month'));
+    await previewKeys(client.page, client.page.locator('.cal-notyet-list .cal-month-pill').first(), 'client');
+    expect(!client.state.upserts.length && !client.state.gateway.length && !client.errors.length,
+      'the private preview works without writes or errors');
+    await client.ctx.close();
   } finally {
     await browser.close();
     server.close();

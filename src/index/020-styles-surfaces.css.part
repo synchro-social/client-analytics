@@ -3376,6 +3376,18 @@
         .cal-preview-val a { color: var(--sv-fg-4338ca); text-decoration: underline; }
         .cal-preview-foot { padding: 12px 22px 18px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); }
 
+        .cal-preview-content { display: contents; }
+        @media (min-width: 768px) {
+            /* One scroll area for the picture and text. A long caption used
+               to squeeze the picture down to the height of a line of text. */
+            #calPreview .cal-preview-content { display: block; overflow-y: auto; overscroll-behavior: contain; }
+            #calPreview .cal-preview-title { min-width: 0; overflow-wrap: anywhere; }
+            #calPreview .cal-preview-body { overflow: visible; }
+            #calPreview .cal-preview-foot { flex: none; }
+            #calPreview .cal-preview-close, #calPreview .cal-preview-foot .cal-btn { border-radius: 7px; }
+            #calPreview .cal-preview-close, #calPreview .cal-preview-label { color: var(--text-secondary); }
+        }
+
         /* Shared buttons (used by preview popover) */
         .cal-btn { padding: 9px 18px; border-radius: 99px; font-family: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); }
         .cal-btn:hover { border-color: var(--sv-border-aaa); }

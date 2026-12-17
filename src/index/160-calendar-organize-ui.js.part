@@ -792,7 +792,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             </div>
             <div class="cal-body" id="calBody">${_calLoaderHtml()}</div>
             <div class="cal-preview-overlay" id="calPreviewOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalPreview()">
-                <div class="cal-preview" id="calPreview"></div>
+                <div class="cal-preview" id="calPreview" role="dialog" aria-modal="true" aria-labelledby="calPreviewTitle"></div>
             </div>
             <div class="cal-import-overlay" id="calImportOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalImport()">
                 <div class="cal-import-modal" id="calImportModal"></div>

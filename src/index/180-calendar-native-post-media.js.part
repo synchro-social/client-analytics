@@ -3830,7 +3830,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // knows what its own batch colours mean, so it's client-only.
         const colorTitle = (_isClientLink && color) ? ' title="Color tag. Shows which batch this card is in."' : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
+        return `<button class="cal-month-pill${posted}"${colorAttr}${colorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${thumbDoor}<span class="cal-month-pill-meta"><span class="cal-month-pill-name" title="${_calEscAttr(p.name || 'Untitled')}">${_calEsc((p.name || 'Untitled').slice(0,40))}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, false)}${_calPillBadgeHtml(p, info)}</span>${warn}</button>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
@@ -4322,7 +4322,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                                 const wColorAttr = wColor ? ` data-color="${wColor}"` : '';
                                 const wColorTitle = (_isClientLink && wColor) ? ' title="Color tag. Shows which batch this card is in."' : '';
                                 const wWarn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
-                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
+                                return `<button class="cal-week-card${posted}"${wColorAttr}${wColorTitle}${ribbonAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')">${grip}${_isClientLink ? svTrialClientTagHtml(p, true) : ''}${_calClientThumbDoor(th, p)}<span class="cal-week-card-body"><span class="cal-week-card-name">${_calEsc(p.name || 'Untitled')}</span>${_isClientLink ? '' : svTrialMonthMarkHtml(p, true)}${_calPillBadgeHtml(p, info)}</span>${wWarn}</button>`;
                             }).join('')}${(phByDate.get(iso) || []).map(r => _calPhCardHtml(r, true)).join('')}
                         </div>
                     </div>`;

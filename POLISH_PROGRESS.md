@@ -1,0 +1,32 @@
+# Desktop polish handover
+
+## Where to resume
+
+The branch is `codex/syncview-polish`, pull request #63. The owner applied the first package. At 04:04 UTC on 17 December the published tip was `0669c71f98` with 72 commits. The review preview covers that published tip only. See [the findings and timings](docs/qa/polish-codex-2026-12/FINDINGS.md) for repeat steps, impact and remaining questions.
+
+## Done
+
+- Calendar Sheet and Review have had interaction, timing, save and recovery work. This includes switching views, zoom, history, duplicate painting, updates that used to disturb typing, menus, titles, captions, trial versions and media. A change request now appears while its confirmation is pending. A refused request retains its text.
+- The first package also includes the version reminder and saved-calendar checks. After that package, Create Post gained immediate access to names, safer late replies, a keyboard batch picker and one update for completed cards. Week stops sliding when you leave it and skips hidden days when tabbing. The date buttons accept repeated Enter and Space presses. Today also works on busy months.
+- Desktop lab checks use fictional cards. Real access was checked separately. No test rows were created on the shared service so far.
+
+## In progress
+
+Resolve the failures on the published tip first. The latest completed run has eight failed jobs before its summary, with several repeating the same cause. The useful breakdown is in the log below. Recheck the desktop tests and compare failures on unchanged code. Report anything that still needs a hosted run.
+
+## Next
+
+Finish Calendar dragging, search, filters, archive, posting simulations and recovery. Then finish the admin review queue, private client review, SyncLinear and Workload in that order. Repeat the desktop journeys, measure with five samples at normal and reduced processor speed, run the checks again and finish the private comparison gallery and public handover. This is ongoing work.
+
+## Decisions and handoff
+
+- Desktop only. Read existing failure logs to identify shared causes. No new work on small screens, no running those layouts locally, and no weakening checks. Keep any remaining size-specific issues visible for the separate project.
+- Only the designated test client may change. Use offline substitutes for contact, assignment, publishing and other unsafe actions. No real notifications or scheduling. No database or deployment changes.
+- Use the company connection for reading pull request status. No pushes from this workspace. No new pull request or merge. Use a fresh cumulative Git bundle from the latest confirmed published tip roughly hourly. Each later bundle with the same base supersedes earlier ones.
+- Backups are in the owner's private Google Drive, under **My Drive / SyncView polish backups 2026-12**. Keep the links out of this public repository. `polish.bundle` is the already published first package. The later files have UTC timestamps. The local copy is at the workspace root. Verify the downloaded package with `git bundle verify` in a checkout that has the published branch and current main. Fetch the bundle's HEAD and compare before applying it.
+- Waiting for the owner after the run only. Apply the latest verified package, allow the hosted checks to run and review the preview before deciding on release. Keep the pull request unmerged for review.
+
+## Work log in UTC
+
+- 17 Dec 04:04. Confirmed the 72 commits and checked the individual failures. The first Drive backup was downloaded and matched the local bytes. Two repeatable desktop failures concern the selection in a second note and exiting full screen. Also investigating loading geometry, quiet refreshes and controls that overlap.
+- 17 Dec 04:08. Finished the in-flight Month and Week preview repair. Keyboard focus returns to the post, long titles wrap and the image scrolls with the text above the actions. The desktop Calendar test passed 43 checks. The desktop loading-grid pass met 915 checks when rerun without parallel load. The gateway desktop run and the preview backdrop check passed.
