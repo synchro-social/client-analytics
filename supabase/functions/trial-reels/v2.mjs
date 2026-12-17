@@ -495,7 +495,11 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
       which = [part || "video"];
       if (inherits(v, which[0], cardLetter)) return { error: "part_inherited" };
     } else {
-      which = (part ? [part] : own).filter((p) => own.includes(p) && STAGE_WORD[stage].includes(ownPartWord(v, p)));
+      // Each part's word as readShapeV2 reads it (with what the part is now), so a part whose value changed since the
+      // SMM's OK, which the page shows as waiting on the SMM, is the part this approve takes (17 Dec: an SMM's Approve
+      // was refused nothing_waiting five times on a version the page said waited on them).
+      const now_ = currentValues(v, vs, { card, cardLetter, mainLink, settled });
+      which = (part ? [part] : own).filter((p) => own.includes(p) && STAGE_WORD[stage].includes(ownPartWord(v, p, now_[p])));
       if (!which.length) return { error: part && !own.includes(part) ? "part_inherited" : "nothing_waiting" };
     }
     const r = answerParts(v, { stage, kind: kind === "change" ? "change" : "approve", parts: which, note, toClient, needsClient, now,
@@ -510,7 +514,8 @@ export function answerPatchesV2(versions, { stage, kind, letter, note, part, toC
   };
   let targets;
   if (kind === "approve_all") {
-    targets = versions.filter((v) => counted(v) && !lifecycleOf(v) && PARTS.some((p) => !inherits(v, p, cardLetter) && STAGE_WORD[stage].includes(ownPartWord(v, p))) && clean(v.frame_url, 2048));
+    targets = versions.filter((v) => counted(v) && !lifecycleOf(v) && PARTS.some((p) => !inherits(v, p, cardLetter)
+      && STAGE_WORD[stage].includes(ownPartWord(v, p, currentValues(v, versions, { card, cardLetter, mainLink, settled })[p]))) && clean(v.frame_url, 2048));
     if (!targets.length) return { patches: [] };
   } else {
     const v = versions.find((x) => x.letter === letter);
