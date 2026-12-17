@@ -310,7 +310,7 @@
             if (!_svLayers.some(l => l.key === layer.key)) _svLayers.splice(Math.min(at == null ? _svLayers.length : at, _svLayers.length), 0, layer);
             return;
         }
-        if (!layer.focusOnClose) return;
+        if (!layer.focusOnClose || reason === 'navigation') return;
         const give = () => _svLayerGiveFocus(layer, openerBefore);
         if (reason === 'outside') {
             /* The person clicked somewhere else. If that click landed on
@@ -411,4 +411,4 @@
     window.svLayerCloseTop = svLayerCloseTop;
     window.svLayerIsOpen = svLayerIsOpen;
     window.svLayerKeys = svLayerKeys;
-export { svFocusKeep, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };
+export { svFocusKeep, svLayerClose, svLayerKeys, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease, svLayerTouches };

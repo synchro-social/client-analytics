@@ -517,6 +517,46 @@ async function checkCardFields(browser, origin) {
   } finally { await ctx.close(); }
 }
 
+async function checkHistoryWithCardOpen(browser, origin) {
+  const { page, ctx, errors } = await openSheet(browser, origin, 8, { width: 1280, height: 800 });
+  try {
+    page.setDefaultTimeout(8000);
+    await page.locator('#navToday').click();
+    await page.locator('#calView').waitFor({ state: 'detached' });
+    await page.locator('#navCalendar').click();
+    const notes = page.locator('#calStrip .cal-comments-btn').first();
+    const text = page.locator('#calCommentComposer');
+    await notes.click();
+    await text.fill('Still working on this');
+    // A second layer is mounted on the document itself, above Notes.
+    await page.evaluate(() => svThumbZoomOpen(document.querySelector('#calStrip .cal-card-thumb img').src));
+    await page.locator('#svThumbZoom.open').waitFor();
+    const awayAndBack = async selector => {
+      await page.locator(selector).first().waitFor();
+      await page.goBack();
+      await page.locator('#calView').waitFor({ state: 'detached' });
+      assert.equal(await page.locator(selector).count(), 0, 'no leftover ' + selector);
+      assert.equal(await page.locator('html.sv-tz-lock, body.cal-modal-open').count(), 0, 'the next page can scroll');
+      await page.goForward();
+      await notes.waitFor();
+      assert.equal(await page.locator(selector).count(), 0, 'Forward cannot restore a stale menu');
+    };
+    await awayAndBack('#svThumbZoom.open');
+    await notes.click();
+    assert.equal(await text.inputValue(), 'Still working on this');
+    await page.keyboard.press('Escape');
+    for (const [trigger, menu] of [
+      ['.cal-fld-substatus-trigger:enabled', '.cal-fld-status-menu.open'],
+      ['.cal-files-btn', '#calFilesMenu'],
+      ['.cal-card-thumb img', '#calLightbox.open'],
+    ]) {
+      await page.locator('#calStrip ' + trigger).first().click();
+      await awayAndBack(menu);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+}
+
 module.exports = async function checkSheetNavigation(browser, origin) {
   {
     const fixture = cards(36);
@@ -744,5 +784,6 @@ module.exports = async function checkSheetNavigation(browser, origin) {
     await page.context().close();
   }
   await checkCardFields(browser, origin);
+  await checkHistoryWithCardOpen(browser, origin);
   console.log('Calendar Sheet navigation passed');
 };

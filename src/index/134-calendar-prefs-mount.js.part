@@ -1,4 +1,4 @@
-import { svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
+import { svLayerClose, svLayerKeys, svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -19,9 +19,10 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calMonthRevealToday, _calNormZoom, _calRefreshOrganize, _calRenderBody, _calRenderClientSearchResults,
-  _calRenderShell, _calRenderTabs, _calResetSelection
+  _calRenderShell, _calRenderTabs, _calResetSelection, _thumbCompareClose
 } from './160-calendar-organize-ui.js';
 import { _calFlushCardSave, _calOpenStatusMenu, _calStatusSlug } from './170-calendar-links-status.js';
+import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 
     function _calLoadPrefs() { try { return JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}'); } catch { return {}; } }
@@ -529,6 +530,24 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         loadCalendarPosts();
     }
 
+    // Back and Forward can remove the whole calendar without a click.
+    // Close the lowest affected layer, including anything it opened above
+    // it, through its normal handler. In particular, Notes keeps the draft
+    // and stops the player. Popups attached to body would outlive the card.
+    function _calCloseForHistory() {
+        const key = svLayerKeys().find(k => [
+            'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
+            'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',
+            'trl-import', 'trl-compare',
+        ].includes(k));
+        if (key) svLayerClose(key, 'navigation');
+        if (document.querySelector('#thumbCompareOverlay.open')) _thumbCompareClose();
+        // The private link owns its Notes and Preview outside the staff stack.
+        if (_isClientLink) {
+            if (document.querySelector('#calCommentsOverlay.open')) closeCalComments();
+            if (document.querySelector('#calPreviewOverlay.open')) closeCalPreview();
+        }
+    }
     function renderCalendarView() {
         return `<div class="cal-view" id="calView">${_calLoaderHtml()}</div>`;
     }
@@ -1179,7 +1198,7 @@ export {
   WRITE_UI_LEGACY_COMMITTED_TWEAK_KEY, WRITE_UI_LEGACY_QUARANTINE_KEY,
   WRITE_UI_LEGACY_SOURCE_GATE_PENDING_MS, _calArchivedAdd, _calArchivedRefs, _calArchivedRemove,
   _calCleanArchiveLedger, _calClearFocusHighlight, _calCoerceDate, _calDedupeByLinearIssue,
-  _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calGetPins, _calGetSavedScroll,
+  _calCloseForHistory, _calDupeWarnText, _calFlushAllPending, _calFocusOutsideHandler, _calGetPins, _calGetSavedScroll,
   _calImportAoa, _calImportHeaders, _calImportLayout, _calImportMap, _calImportRows,
   _calImportSelectedIdx, _calImportSheetName, _calImportWorkbook, _calIsArchivedRef, _calIsCalBusy,
   _calLinkDuplicatePeers, _calLinkKey, _calLoadClientFilters, _calLoadXLSX,

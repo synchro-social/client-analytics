@@ -15,7 +15,7 @@ import { _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShare
 import { _calAbandonLinkOnCalendarExit, _calSetFocusRequest, _calSetPendingDeepLink } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
-import { _calResolvePendingDeepLink, mountCalendarEmbedded } from './134-calendar-prefs-mount.js';
+import { _calCloseForHistory, _calResolvePendingDeepLink, mountCalendarEmbedded } from './134-calendar-prefs-mount.js';
 import { _calV2Teardown } from './150-calendar-hydration-import.js';
 import { _svSaveIndApply } from './170-calendar-links-status.js';
 import { _kasperUnlocked } from './200-intake-data-startup.js';
@@ -1148,6 +1148,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         if (window.svThumbCollections?.consumeHistory(e)) return;
         if (window.svThumbMessagesConsumeHistory?.(e)) return;
         if (window.svMessagesConsumeReturn?.(e)) return;
+        // Close while the old card and its draft fields are still mounted.
+        if (document.getElementById('calView')) _calCloseForHistory();
         // The new review page's tabs on a client link (Review, Sheet, Month, Week): Back goes back a tab (195).
         if (window.svRsConsumeHistory?.(e)) return;
         // Several branches below route without navTo; keep the client bar in step.
