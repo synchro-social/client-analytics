@@ -3328,13 +3328,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (ev) { document.addEventListener(ev, release, true); });
         window.addEventListener('blur', release);
     })();
-    function wireCalOrganizerDrag(skipAutoCenter, sorted) {
+    function wireCalOrganizerDrag(skipAutoCenter, captionsReady) {
         const strip = document.getElementById('calStrip');
         if (!strip) return;
         strip.querySelectorAll('.cal-card[draggable="true"]').forEach(_calWireDragOnCard);
-        // The same width and the same observed captions need no second
-        // pass when sorting. Older engines still size the visible captions.
-        if (!sorted || !window.ResizeObserver) _calAutosizeTextareas(strip);
+        // A sort or filter keeps the same width and observers. Returning
+        // cards were sized together. Older engines still size the strip.
+        if (!captionsReady || !window.ResizeObserver) _calAutosizeTextareas(strip);
         _calWireShiftScroll(strip);
         _calWireDragEdgeScroll(strip, saveDrop);
         // Restore the previously-scrolled position (persisted across browser

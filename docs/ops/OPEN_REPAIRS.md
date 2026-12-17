@@ -38196,3 +38196,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A card moved by up to 142 px at pickup because its centre snapped to the pointer. The desktop preview now starts where the person pressed. The browser still carries the card and exposes no link or post identifier to other windows.
 - A quiet refresh could replace the source in the middle of a drag. Defer that draw until release. The drop checks the board and the day the person picked the post up from. If the post moved or disappeared, show the latest board and explain why the drop did not save. Losing the window cancels the gesture.
 - Fourteen checks in `test/polish2-calendar-browser.js` failed on the prior code across Chromium and WebKit, including the competing date and the window losing focus. Those cases now pass. See `POLISH_PROGRESS.md` for measurements.
+
+## 821. [2026-12-17 UTC, branch] Desktop Sheet filters
+
+- Choosing a filter replaced every card and its controls, even when the choice was already checked. Keep the matching cards on a clean staff Sheet and reuse the existing brief return to Sheet when a filter has no results. Repeated choices leave the current position alone, with the explicit filter rule for a linked post from 819.
+- Every returning card must match the new markup. A changed field, pending edit, different identity, changed title or unrecognized layout takes the full render path. The same observer covers the detached controls and the visible ones. The client link never uses that staff cache.
+- The unchanged-card and empty-result cases failed before the changes in both browser engines. The desktop reorder helper also checks edits during filtering, the checked row, keyboard focus, the current marker and a subsequent drag. The desktop status filter passed 39 checks. See `POLISH_PROGRESS.md` for the measurements.

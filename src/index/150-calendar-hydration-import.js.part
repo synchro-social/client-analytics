@@ -2372,7 +2372,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     function _calOrganizeContentSectionHtml() {
         const cur = _calNormStatusFilter(calState.statusFilter);
         return ['all', 'scheduled', 'unscheduled'].map(val =>
-            `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalStatusFilterChange('${val}')"><span>${_calStatusFilterLabel(val)}</span></button>`
+            `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" data-cal-content="${val}" onclick="onCalStatusFilterChange('${val}')"><span>${_calStatusFilterLabel(val)}</span></button>`
         ).join('');
     }
     function _calOrganizeHtml() {

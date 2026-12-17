@@ -14,6 +14,7 @@
 - A date change keeps the undated list when every item matches. A card keeps its picture only on the same board, with the same post and image attributes. A second click on an active Month or Week leaves the desktop grid in place. Today still returns to the current date.
 - After a jump to Sheet, changing a filter now removes the temporary exception for that card. The jump itself still works with saved filters. Keyboard choices also take the old card out of the address.
 - In Month and Week, the desktop drag preview stays at the pickup point. A title refresh waits until release. A conflicting date or a missing post stops the save. Losing window focus cancels the move.
+- A desktop staff Sheet keeps unchanged cards while filtering. Repeating a filter or switching Show only to Hide with no picks leaves the board alone. A linked post still loses its exception on an explicit choice.
 
 ### Local measurements, 17 December 2026
 
@@ -82,9 +83,28 @@ Compared the actual press with the offset passed to the browser's drag image at 
 
 In a second pass, change the dragged post's title during a 17-move sweep and request a background repaint, then cancel. Median synchronous repaint work during the gesture went from 17.4 ms to below 0.1 ms in Month and from 10.8 to 0.1 ms in Week. At 4× slowdown the results were 114.4 → 0.2 and 73.3 → 0.2 ms. The work moves to release. The new title showed up after cancellation, and the browser tests also cover dropping, a changed date, a refused save and leaving the window.
 
+### Desktop Sheet filters, 17 December 2026
+
+Chromium at 1440 × 900. Fourteen fictional cards with individual covers, eleven with a date. After one warm-up these are the median milliseconds in the click handler across five runs. The image count includes the next two frames and 80 ms to catch late requests. The local fixture intercepts requests, so the counts describe reloading work under test conditions.
+
+| Choice | Click before → after | 4× slowdown | Image requests before → after |
+| --- | ---: | ---: | ---: |
+| Scheduled | 18.9 → 3.1 | 122.5 → 20.4 | 7 → 0 |
+| Scheduled again | 17.9 → 0.2 | 127.2 → 0.8 | 7 → 0 |
+| All content | 19.6 → 9.3 | 115.1 → 45.9 | 10 → 0 |
+| Hide with nothing picked | 18.4 → 0.6 | 120.9 → 3.3 | 9 → 0 |
+| Hide Posted | 15.7 → 9.7 | 57.5 → 52.1 | 9 → 0 |
+| Clear two picks | 18.9 → 12.1 | 155.5 → 73.8 | 9 → 0 |
+
+On 164 fictional cards without pictures, Scheduled went from 73.0 to 20.2 ms and a second click from 61.8 to 0.2 ms. Returning to All months still cost 71.5 ms in that run, close to the previous 73.1 ms. The number of cards returning matters.
+
+On the 164-card fixture with covers, picking an unused status hid all the cards. Removing that pick immediately afterwards used to rebuild all 164. Returning took 188.8 → 62.6 ms at normal speed and 838.4 → 332.3 ms under slowdown. Image requests in the next two frames plus 70 ms went from 13 to zero. The empty message and the status menu both brought the cards back.
+
+Kept the existing staff identity check, 90-second expiry and clean Sheet requirement. A hidden card only returns if the new render still matches and the browser has left the old fields alone. Tested an incoming caption and a changed field while hidden. Both browser engines kept the right controls and passed the next drag. The built-in browser restored all 165 covers in a separate fixture after mixed status picks and a trip through an empty result. On the live test board, range selection and Escape worked in both selection modes without applying a bulk action. End reached the last card in caption mode.
+
 ## In progress
 
-The desktop Sheet rebuilds every card when a filter is selected, including a repeated choice. Measured a 164-post fixture before changing it. Check the saved position, pending fields, permission changes and the first drag after filtering. Use fictional boards for changes that might schedule a post or send a notification.
+On the live board, opening a card color picker with Enter and pressing Tab moved focus to a different action and left the picker open. Check keyboard and mouse behavior across the card menus. A status choice takes about 150 ms to finish appearing in a local fixture. Use fictional boards for changes that might schedule a post or send a notification.
 
 ## Next
 

@@ -58,6 +58,82 @@ async function checkSort(page) {
   await page.locator('#calOrganizeBtn').click();
 }
 
+// A narrowed Sheet still uses the original strip's drag listeners. An
+// incoming edit or a changed field must win over any detached controls.
+async function checkFilters(page) {
+  const menu = page.locator('#calOrganizeMenu');
+  const pick = name => menu.getByRole('menuitemradio', { name, exact: true }).click();
+  const ids = () => page.locator('#calStrip .cal-card').evaluateAll(list => list.map(el => el.dataset.pid));
+  const full = await ids();
+  await page.locator('#calOrganizeBtn').click();
+  const freshness = await page.evaluate(() => {
+    const field = () => document.querySelector('#calStrip .cal-card[data-pid="c7"] textarea.cal-fld-cap');
+    const post = calState.posts.find(p => p.id === 'c7');
+    const initial = post.caption, old = field();
+    onCalStatusFilterChange('scheduled');
+    const absent = !old.isConnected;
+    old.value = 'A stale browser value';
+    onCalStatusFilterChange('all');
+    const typed = field().value === initial && old !== field();
+    const waiting = field();
+    onCalStatusFilterChange('scheduled');
+    _calPendingEdits[post.id] = { caption: initial };
+    try { onCalStatusFilterChange('all'); } finally { delete _calPendingEdits[post.id]; }
+    const pending = field() !== waiting;
+    onCalStatusFilterChange('scheduled');
+    post.caption = 'A change while filtered';
+    onCalStatusFilterChange('all');
+    const received = field().value === post.caption;
+    post.caption = initial;
+    _calRenderBody();
+    return { absent, typed, pending, received };
+  });
+  assert.deepEqual(freshness, { absent: true, typed: true, pending: true, received: true });
+  const old = await page.locator('#calStrip .cal-card').elementHandles();
+  const kept = () => page.evaluate(cards => cards.map(c => c.isConnected), old);
+  const scheduled = await menu.getByRole('menuitemradio', { name: 'Scheduled', exact: true }).elementHandle();
+  const selected = el => el.evaluate(row => row.isConnected && row.matches('.active[aria-checked="true"]'));
+  await scheduled.press('Enter');
+  assert(await selected(scheduled), 'the same choice stays checked and focused');
+  assert(await scheduled.evaluate(row => row.matches(':focus')));
+  assert.deepEqual(await ids(), full.slice(0, 6));
+  assert.deepEqual(await kept(), full.map((_, i) => i < 6), 'the six matching cards remain mounted');
+  await scheduled.press('Space');
+  assert(await selected(scheduled));
+  assert.deepEqual(await kept(), full.map((_, i) => i < 6), 'repeating a filter keeps the six cards');
+  await pick('Unscheduled');
+  assert.equal(await scheduled.getAttribute('aria-checked'), 'false');
+  assert.equal(await page.locator('#calOrganizeBtn .cal-org-trigger-txt').textContent(), 'Unscheduled');
+  assert.deepEqual(await ids(), full.slice(6));
+  assert.deepEqual(await kept(), full.map((_, i) => i >= 6), 'the two undated cards return with their own controls');
+  assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c7');
+  await pick('All content');
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'a return to all content keeps the clean cards');
+  assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c1');
+  await page.keyboard.press('Escape');
+  await page.locator('#calCardStatusBtn').click();
+  for (const mode of ['Hide', 'Show only']) {
+    const choice = await page.getByRole('radio', { name: mode, exact: true }).elementHandle();
+    await choice.press('Enter');
+    assert(await selected(choice), 'switching mode keeps the same checked control');
+    assert(await choice.evaluate(row => row.matches(':focus')));
+    assert((await kept()).every(Boolean), 'switching mode with no choices keeps all cards');
+  }
+  const none = page.locator('#calCardStatusMenu [data-status="N/A"]');
+  await none.click();
+  assert.deepEqual(await ids(), []);
+  assert(!(await kept()).some(Boolean), 'no hidden card controls remain in an empty result');
+  await none.click();
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'an unchanged Sheet comes back after an empty result');
+  await none.click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'the empty message can bring the same clean Sheet back');
+}
+
 // The desktop Sheet should make space on screen without detaching a single
 // live card. A cancelled preview must not leave styles or a pending save.
 async function checkPreview(page) {
@@ -226,6 +302,7 @@ module.exports = async function checkSheetReorders(browser, origin) {
       }, indices);
     };
     await checkSort(page);
+    await checkFilters(page);
     assert.equal(calls.length, 0, 'switching views does not persist an order');
     await checkPreview(page);
     await checkMousePreview(page);
