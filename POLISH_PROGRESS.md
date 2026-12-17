@@ -8,11 +8,14 @@ The branch is `codex/syncview-polish`, pull request #63. The owner applied the f
 
 - Calendar Sheet and Review have had interaction, timing, save and recovery work. This includes switching views, zoom, history, duplicate painting, updates that used to disturb typing, menus, titles, captions, trial versions and media. A change request now appears while its confirmation is pending. A refused request retains its text.
 - The first package also includes the version reminder and saved-calendar checks. After that package, Create Post gained immediate access to names, safer late replies, a keyboard batch picker and one update for completed cards. Week stops sliding when you leave it and skips hidden days when tabbing. The date buttons accept repeated Enter and Space presses. Today also works on busy months.
+- All reproduced desktop failures on the published tip have a local fix. Both review layouts passed 2,024 desktop checks in Chromium and WebKit. The video player passed 267 desktop checks. Unchanged client requests passed all 37 checks. See the end of the log for the remaining hosted checks.
 - Desktop lab checks use fictional cards. Real access was checked separately. No test rows were created on the shared service so far.
 
 ## In progress
 
-Resolve the failures on the published tip first. The latest completed run has eight failed jobs before its summary, with several repeating the same cause. The useful breakdown is in the log below. Recheck the desktop tests and compare failures on unchanged code. Report anything that still needs a hosted run.
+Continue the desktop Calendar pass. Check the artwork and dates in Month and Week, drag to change dates, and interrupt saves. Keep a separate record of requests blocked by this workspace or outside the desktop scope.
+
+The hosted checks still cover the original tip. Some failed jobs were repeated at more than one width. The shared fixes have been exercised on desktop. The small-screen loading and scroll differences in those logs are outside this pass. No checks were disabled or excluded from the repository.
 
 ## Next
 
@@ -36,3 +39,4 @@ Finish Calendar dragging, search, filters, archive, posting simulations and reco
 - 17 Dec 04:26. Matched the desktop loading placeholders to the finished toolbar. The controls no longer grow by up to five pixels or push the cards down. The original desktop loading checks passed 239 comparisons, plus 216 at the two target sizes and 40 start and return checks. Desktop saving also passed. Next is separating picture controls from folder actions.
 - 17 Dec 04:30. Separated the expand button from Play, Open in Drive and the image count. Updated the keyboard tests to use the actual button and added checks for separate targets, protected pictures and a successful retry. The original image remains clickable. Both browser engines passed 125 desktop viewer checks. The cover, privacy, Files, trial, module and saving checks passed too. A broader review layout pass is running. Next is the single report of duplicate video notes.
 - 17 Dec 04:35. Reproduced the intermittent video Notes failure. A player retry removed three notes and drew the same three again. Kept the loaded rows when the player reuses the same read. Waiting reads still reach the new player. All five repeats in each order passed, with one update instead of three and no extra requests. The strengthened desktop comments suite passed 34 checks. A longer player run continues. Next is a second kind of false confirmation on older cards.
+- 17 Dec 04:40. Fixed a second request being blocked on older posts with a retired task link. The card itself still has to confirm the saved target and exact change. No new requests, delivery or permission changes. Both video and image requests worked in the desktop lab, with both messages saved once. Six saving suites, client request checks, version retries and the desktop gateway passed. All reproduced desktop failures now pass locally. The owner will need a hosted rerun after importing the package. Next up are Month and Week.

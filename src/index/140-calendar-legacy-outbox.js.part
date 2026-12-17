@@ -1105,7 +1105,12 @@ import {
         if (gate.principal && gate.principal !== _writeUiPrincipalKey()) return 'principal_mismatch';
         if (Object.prototype.hasOwnProperty.call(gate, 'approval_clears')
             && !_writeUiLegacyApprovalClearsValid(gate.surface, gate.approval_clears)) return 'conflict';
-        if (String(item.payload && item.payload.issue || '').trim() !== String(gate.linear_issue || '').trim()
+        // A source-only record always has an empty payload, even on a card
+        // with an old task link. Compare that link to the saved post below.
+        const invalidTarget = item.transport === 'source_only'
+            ? item.kind !== 'source_only' || Object.keys(item.payload || {}).length !== 0
+            : String(item.payload && item.payload.issue || '').trim() !== String(gate.linear_issue || '').trim();
+        if (invalidTarget
             || (item.kind === 'comment'
                 && (String(item.payload && item.payload.body || '').trim() !== String(gate.comment_body || '').trim()
                     || String(item.payload && item.payload.author || '') !== String(gate.comment_author || '')))
