@@ -308,6 +308,30 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
        same nice menu pattern used by the rest of the app. The menu is
        portaled to <body> so the card's overflow:hidden can't clip it. */
     let _calOpenStatusMenu = null;
+    function _calDesktopSheetMenu(trigger) {
+        return !!trigger?.closest('#calStrip') && matchMedia('(min-width: 1024px)').matches;
+    }
+    function _calPrepareSheetMenu(menu, trigger) {
+        if (!_calDesktopSheetMenu(trigger)) return false;
+        window.svDismissTriggerTip?.(trigger);
+        trigger.setAttribute('aria-expanded', 'true');
+        // Pressing a heading or a gap leaves focus on the current choice
+        // so the next arrow or Tab still belongs to the menu.
+        menu.addEventListener('mousedown', e => {
+            if (e.button === 0 && !e.target.closest('button, a')) e.preventDefault();
+        });
+        return true;
+    }
+    // A quick pick can land while the menu is transparent and still
+    // ignores clicks. Measure the desktop rows in their final state.
+    function _calAttachStatusMenu(menu, trigger) {
+        if (_calPrepareSheetMenu(menu, trigger)) {
+            menu.classList.add('open');
+        } else {
+            requestAnimationFrame(() => menu.classList.add('open'));
+        }
+        document.body.appendChild(menu);
+    }
     /* Every way of filling the one status-menu slot (a status pill, Set all,
        the alt-caption platform menu) goes through here, so each one is a
        layer: Escape and an outside click close it and focus returns to the
@@ -316,7 +340,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calOpenStatusMenu = value;
         if (!value) return;
         // The pill says its menu is open: assistive tech hears it, and the shared tooltip (345) shows nothing over it.
-        try { if (value.triggerEl && value.triggerEl.setAttribute) value.triggerEl.setAttribute('aria-expanded', 'true'); } catch (e) {}
+        try { if (value.triggerEl?.getAttribute('aria-expanded') !== 'true') value.triggerEl?.setAttribute('aria-expanded', 'true'); } catch (e) {}
         value.anchor ||= value.triggerEl?.getBoundingClientRect();
         const locate = svLayerLocate(value.triggerEl);
         if (value.triggerEl?.matches?.('.cal-fld-substatus-trigger, .cal-fld-setall')) {
@@ -399,7 +423,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // value the menu is about to highlight. If a background poll or
         // auto-status mutated post.* while the user wasn't actively
         // editing, the pill DOM may be stale relative to calState.posts.
-        _calUpdateCardStatusDisplay(pid);
+        _calUpdateCardStatusDisplay(pid, _calDesktopSheetMenu(triggerEl));
         const currentStatus = which
             ? (post[which + '_status'] || 'In Progress')
             : (post.status || 'In Progress');
@@ -434,7 +458,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // Measure at the final width. A wide trigger can be partly outside
         // the strip, even when the pointer is well inside the window.
         menu.style.minWidth = Math.min(window.innerWidth - 20, Math.max(rect.width, 200)) + 'px';
-        document.body.appendChild(menu);
+        _calAttachStatusMenu(menu, triggerEl);
         const menuW = Math.max(menu.offsetWidth, 200);
         const menuH = menu.offsetHeight;
         let left = rect.left;
@@ -460,7 +484,6 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             top = Math.max(10, rect.top - menuH - gap);
         }
         menu.style.top = top + 'px';
-        requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     function _calStatusPick(pid, status, comp) {
@@ -615,7 +638,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             : 'Apply to all three components';
         menu.innerHTML = _calStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_calEsc(headLabel)}</div>`
             + svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
-        document.body.appendChild(menu);
+        _calAttachStatusMenu(menu, triggerEl);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220);
         const menuH = menu.offsetHeight;
@@ -627,8 +650,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (top + menuH > window.innerHeight - 10) top = Math.max(10, rect.top - menuH - 6);
         menu.style.left = left + 'px';
         menu.style.top  = top + 'px';
-        requestAnimationFrame(() => menu.classList.add('open'));
-        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl, keyboard: event.detail === 0 });
+        _calSetOpenStatusMenu({ el: menu, key: menuKey, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
     /* Settable means "the pill for this component is not locked", so the ONE
        predicate has to be the one the pill uses. This tested the Linear URL
@@ -4427,5 +4449,5 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calRestoreParkedEdits, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
-  _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
+  _calAttachStatusMenu, _calPrepareSheetMenu, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml
 };

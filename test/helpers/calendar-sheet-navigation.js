@@ -358,6 +358,70 @@ async function checkAltCaption(page, row, writes) {
   for (let i = 0; i < zooms; i++) await page.locator('#calZoomIn').click();
 }
 
+async function checkCardColors(page, row, writes) {
+  const card = page.locator('#calStrip .cal-card').first();
+  const tag = card.locator('button.cal-card-color-tag');
+  const picker = card.locator('.cal-card-color-picker');
+  const focus = () => page.evaluate(() => document.activeElement.closest('.cal-card-color-pick')?.dataset.color ?? null);
+  const press = key => page.keyboard.press(key);
+  const count = writes.length;
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await tag.focus();
+    await press(key);
+    const next = await page.evaluateHandle(() => document.activeElement);
+    await tag.press('Enter');
+    await picker.click({ position: { x: 58, y: 9 } });
+    assert.equal(await focus(), '', 'pressing the color name keeps the current choice focused');
+    await press(key);
+    assert.equal(await picker.count(), 0, key + ' leaves the color row closed');
+    assert(await tag.evaluate((el, n) => el !== n && document.activeElement === n, next), key + ' continues from the color tag');
+    await next.dispose();
+  }
+  await tag.press('Space');
+  assert.equal(await tag.getAttribute('aria-expanded'), 'true');
+  assert.equal(await picker.getByRole('menuitemradio').count(), 5);
+  assert.equal(await focus(), '', 'start on the current choice');
+  assert.equal(await picker.getAttribute('data-choice'), 'No color');
+  await press('ArrowLeft');
+  assert.equal(await focus(), 'indigo');
+  assert.equal(await picker.getAttribute('data-choice'), 'indigo');
+  await picker.locator('[data-color="red"]').hover();
+  assert.equal(await picker.getAttribute('data-choice'), 'red');
+  await tag.hover();
+  assert.equal(await picker.getAttribute('data-choice'), 'indigo');
+  await press('ArrowRight');
+  assert.equal(await focus(), '');
+  await press('End');
+  await press('ArrowUp');
+  assert.equal(await focus(), 'emerald');
+  await press('Home');
+  await press('ArrowDown');
+  assert.equal(await focus(), 'red');
+  await press('Escape');
+  assert(await tag.evaluate(el => document.activeElement === el && el.getAttribute('aria-expanded') === 'false'));
+  assert.equal(writes.length, count, 'moving among colors makes no edits');
+
+  await tag.press('Enter');
+  await press('End');
+  await press('Enter');
+  await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  assert.equal(row.color, 'indigo');
+  assert.equal(writes.length, count + 1);
+  assert.equal(await tag.getAttribute('data-color'), 'indigo');
+  await tag.press('Enter');
+  assert.equal(await focus(), 'indigo');
+  assert.equal(await picker.locator('[aria-checked="true"]').getAttribute('data-color'), 'indigo');
+  await picker.locator('[data-color="indigo"]').click();
+  assert.equal(await picker.count(), 0);
+  await page.waitForTimeout(350);
+  assert.equal(writes.length, count + 1, 'choosing the current color again does not save a second time');
+  await tag.click();
+  await picker.locator('.is-clear').click();
+  await page.waitForFunction(id => !_calPendingEdits[id] && !_calSaveInFlight[id], row.id);
+  assert.equal(writes.length, count + 2);
+  assert(!row.color && !(await tag.getAttribute('data-color')), 'the pointer still clears a tag');
+}
+
 async function checkCardFields(browser, origin) {
   const fixture = cards(8);
   const clients = [NAME.toLowerCase().replace(/[^a-z0-9]/g, '')];
@@ -468,6 +532,7 @@ async function checkCardFields(browser, origin) {
     assert.equal(fixture[0].caption, captionText);
     await checkTextSaves(page, fixture[1], writes);
     await checkAltCaption(page, fixture[2], writes);
+    await checkCardColors(page, fixture[0], writes);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('button[aria-label="More options"]:visible').first().click();
@@ -725,6 +790,69 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       await settle();
     }
 
+    // The first draw must already have usable rows. Waiting for the
+    // browser to click a moving item would hide a missed quick press.
+    for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first(), page.locator('#calStrip .cal-altcap-add').first()]) {
+      const opened = await opener.evaluate(el => {
+        const labels = [...el.closest('.cal-card').querySelectorAll('.cal-fld-substatus-label')].map(label => label.firstChild);
+        el.click();
+        const menu = document.querySelector('.cal-fld-status-menu');
+        const choice = menu.querySelector('.cal-fld-status-item:enabled');
+        const box = choice.getBoundingClientRect();
+        return {
+          visible: getComputedStyle(menu).opacity === '1',
+          ready: choice.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+          stable: labels.length > 0 && labels.every(node => node?.isConnected),
+        };
+      });
+      assert.deepEqual(opened, { visible: true, ready: true, stable: true }, 'a desktop menu opens in place with its first row ready');
+      await press('Escape');
+    }
+
+    const repaired = await trigger.first().evaluate(el => {
+      const label = el.querySelector('.cal-fld-substatus-label');
+      const expected = label.textContent;
+      const wrap = el.closest('.cal-fld-substatus-wrap');
+      const saved = wrap.dataset.val;
+      const color = [...el.classList].find(c => c.startsWith('cal-fld-status-'));
+      el.classList.replace(color, 'cal-fld-status-other');
+      wrap.dataset.val = label.textContent = label.title = 'Old value';
+      el.click();
+      return wrap.dataset.val === saved && label.textContent === expected && label.title === expected
+        && el.classList.contains(color) && !el.classList.contains('cal-fld-status-other');
+    });
+    assert(repaired, 'a quick open still corrects stale status text and color');
+    await press('Escape');
+
+    for (const [button, popup] of [['.cal-files-btn', '#calFilesMenu'], ['.cal-card-color-tag', '.cal-card-color-picker']]) {
+      const atEdge = page.locator('#calStrip ' + button).nth(8);
+      await atEdge.evaluate(el => el.closest('.cal-card').scrollIntoView({ block: 'nearest', inline: 'center' }));
+      await settle();
+      await atEdge.evaluate(el => {
+        el.closest('#calStrip').scrollLeft += el.getBoundingClientRect().right - innerWidth + 10;
+      });
+      await settle();
+      const point = await atEdge.evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, gap: innerWidth - b.right };
+      });
+      assert(point.gap >= 0 && point.gap <= 20, 'place the trigger at the right edge');
+      await page.mouse.click(point.x, point.y);
+      await settle();
+      const fits = await page.locator(popup).evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth;
+      });
+      assert(fits, button + ' shows every choice near the right edge');
+      await press('ArrowDown');
+      await page.locator('#calStrip').evaluate(strip => { strip.scrollLeft = 0; });
+      await settle();
+      await page.locator(popup).waitFor({ state: 'detached', timeout: 1800 });
+      assert.equal(await atEdge.getAttribute('aria-expanded'), 'false');
+      assert(await page.evaluate(() => scrollX === 0 && document.documentElement.scrollWidth <= innerWidth),
+        button + ' cannot stretch the page after the card leaves the strip');
+    }
+
     for (const opener of [trigger.first(), page.locator('#calStrip .cal-fld-setall').first()]) {
       await opener.focus();
       await press('Tab');
@@ -735,6 +863,8 @@ module.exports = async function checkSheetNavigation(browser, origin) {
       const items = menu.locator('.cal-fld-status-item:enabled');
       const focused = () => items.evaluateAll(els => els.indexOf(document.activeElement));
       assert((await focused()) >= 0, 'opening with the keyboard focuses an enabled choice');
+      await menu.click({ position: { x: 36, y: 3 } });
+      assert((await focused()) >= 0, 'pressing the space above the choices keeps keyboard control');
       await press('Home');
       assert.equal(await focused(), 0);
       await press('ArrowUp');

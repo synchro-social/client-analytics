@@ -1368,6 +1368,12 @@
         .cal-card-color-picker { position: absolute; left: 8px; bottom: 36px; z-index: 5; background: var(--white); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px var(--sv-shadow-rgba-0-0-0-0_18); display: flex; flex-direction: row; gap: 5px; }
         .cal-card-color-pick { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--sv-border-fff); box-shadow: 0 0 0 1px var(--sv-shadow-rgba-0-0-0-0_1); cursor: pointer; padding: 0; transition: transform 0.08s; }
         .cal-card-color-pick:hover { transform: scale(1.12); }
+        @media (min-width: 1024px) {
+            .cal-card-color-picker[role="menu"] { left: 36px; bottom: 4px; padding-top: 23px; gap: 4px; }
+            .cal-card-color-picker[role="menu"]::before { content: attr(data-choice); position: absolute; inset: 3px 0 auto; text-align: center; text-transform: capitalize; color: var(--text-primary); font-size: 0.75rem; line-height: 16px; font-weight: 600; }
+            .cal-card-color-pick[aria-checked="true"] { box-shadow: 0 0 0 1px var(--text-primary); }
+            .cal-card-color-pick:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        }
         .cal-card-color-pick.is-clear { background: var(--bg); position: relative; }
         .cal-card-color-pick.is-clear::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: var(--text-secondary); transform: translateY(-50%) rotate(-45deg); }
         /* Month/week pills get a small color dot in the bottom-right

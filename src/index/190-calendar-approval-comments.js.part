@@ -4751,15 +4751,30 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(preview, comp, shown);
         }
     }
-    function _calUpdateCardStatusDisplay(pid) {
+    function _calUpdateCardStatusDisplay(pid, onlyChanged = false) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        // Opening a desktop menu checks the card for updates. Replacing
+        // the same text and colours would lay it out before the menu too.
+        const attr = (el, key, value) => {
+            if (!onlyChanged || el.getAttribute(key) !== value) el.setAttribute(key, value);
+        };
+        const text = (el, value) => {
+            if (!onlyChanged || el.textContent !== value) el.textContent = value;
+        };
+        const color = (el, status) => {
+            const next = 'cal-fld-status-' + _calStatusSlug(status);
+            for (const cls of Array.from(el.classList)) {
+                if (cls.startsWith('cal-fld-status-') && (!onlyChanged || cls !== next)) el.classList.remove(cls);
+            }
+            if (!onlyChanged || !el.classList.contains(next)) el.classList.add(next);
+        };
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
         if (wrap) {
-            wrap.setAttribute('data-val', post.status);
+            attr(wrap, 'data-val', post.status);
             const lbl = wrap.querySelector('.cal-fld-status-label');
-            if (lbl) lbl.textContent = _calStatusLabel(post.status);
+            if (lbl) text(lbl, _calStatusLabel(post.status));
         }
         // If the overall status is no longer Client Approval (e.g. the
         // client just added a tweak and the auto-status flipped a sub
@@ -4785,17 +4800,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // data-val stays the STORED status; only the visible pill is
             // substituted, and by the same helper the full render uses.
             const shown = _calPillDisplayStatus(post, c, cs);
-            subWrap.setAttribute('data-val', cs);
+            attr(subWrap, 'data-val', cs);
             const trigger = subWrap.querySelector('.cal-fld-substatus-trigger');
             if (trigger) {
-                // Replace any cal-fld-status-* class with the new slug so the
-                // pill picks up the colour for the new state.
-                Array.from(trigger.classList).forEach(cls => {
-                    if (cls.startsWith('cal-fld-status-')) trigger.classList.remove(cls);
-                });
-                trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
+                color(trigger, shown);
                 const labelEl = trigger.querySelector('.cal-fld-substatus-label');
-                if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(post, c, shown);
+                if (labelEl) {
+                    const label = _calCompStatusLabel(post, c, shown);
+                    attr(labelEl, 'title', label);
+                    text(labelEl, label);
+                }
             }
             // Reconcile the URGENT badge in place, same predicates as the full
             // render — otherwise it lingered next to "For Client Approval" after
@@ -4840,10 +4854,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         }
         if (titleSq) {
             const tcs = _calNormStatus(post.title_status || 'In Progress');
-            titleSq.setAttribute('data-val', tcs);
-            Array.from(titleSq.classList).forEach(cls => { if (cls.startsWith('cal-fld-status-')) titleSq.classList.remove(cls); });
-            titleSq.classList.add('cal-fld-status-' + _calStatusSlug(tcs));
-            titleSq.setAttribute('title', 'YouTube title: ' + _calStatusLabel(tcs));
+            attr(titleSq, 'data-val', tcs);
+            color(titleSq, tcs);
+            attr(titleSq, 'title', 'YouTube title: ' + _calStatusLabel(tcs));
         }
         // The Review tab badge counts by status — keep it in lockstep with the
         // in-place status change too (back-port of the samples port's tail call;

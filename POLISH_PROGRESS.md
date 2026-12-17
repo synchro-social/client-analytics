@@ -19,6 +19,8 @@
 - Desktop WebKit keeps the clicked control under the pointer when leaving a field. This covers restoring an edit and removing a second caption.
 - The desktop staff review session starts downloading its script when the loader chooses the files. It still runs through the normal staff and page checks. Other tools and client links keep their previous loading rules.
 - On the desktop Sheet, a long caption on a returning card fits the new zoom as the card enters the window. The thumbnail height resets with the new width. A Sheet already at the top avoids two unnecessary layout passes.
+- Desktop status, Set all and alternate captions accept a choice on their first frame. The colour menu names each option, shows the current choice and skips a duplicate save. Tab leaves both Files and the colour menu. A folder update keeps focus on an unchanged link.
+- Files and colour menus close when scrolled away. On a 1440 px wide test board, an offscreen Files menu used to stretch the document to 3604 px. The same scroll now leaves it at 1440 px. A colour picker at the right edge brings all five choices into view.
 
 ### Local measurements, 17 December 2026
 
@@ -145,13 +147,31 @@ Kept the center card on each step. Both browser engines passed desktop Sheet nav
 
 After zooming, three horizontal scrolls of 6,000 px and back at 3,000 px per second kept a median 95th percentile frame interval of 16.8 ms before and after. After seven full replacements, no discarded strip remained reachable in either build following garbage collection.
 
+### Sheet menus, 17 December 2026
+
+Chromium, 1440 × 900, 164 fictional cards. One warm-up then five runs per menu. The trigger starts focused in the middle of the Sheet. These are median milliseconds from dispatching a click to the first animation frame where the menu is fully visible. A second check hits the first enabled row at its screen coordinates. These are local measurements and exclude the server.
+
+| Menu | Before → after | 4× slowdown |
+| --- | ---: | ---: |
+| Caption status | 131.8 → 15.0 | 256.8 → 66.4 |
+| Set all | 140.0 → 14.7 | 180.0 → 61.4 |
+| Alternate caption | 141.3 → 15.1 | 184.3 → 61.8 |
+| Files, keyboard | 18.5 → 14.8 | 120.7 → 63.2 |
+| Color | 16.3 → 15.4 | 83.9 → 84.1 |
+
+The three status-style menus went from eight or nine frames to one. Caption status accepted the first hit at 18.8 → 15.0 ms or 141.7 → 66.4 ms at 4×. Set all already accepted a hit before the fade ended, 12.6 → 14.7 ms. Opening a status menu changed one attribute on the card, down from 16 changes. An intentionally stale label and colour still updated.
+
+Color stayed at one frame. Moving keyboard focus into the row adds synchronous work, 0.7 → 8.5 ms. A separate tip on the focused choice initially pushed the slower run above 200 ms. Showing the name in the row and dismissing the old tip before measuring removed that extra wait. On 14 fictional cards, five repeated choices made five saves before and zero after, and five actual changes still saved five times in each browser.
+
+An unchanged Files refresh through the next geometry read took 10.3 → 0.1 ms in Chromium and 20 → below 1 ms in WebKit. Changing a different folder took 10.1 → 8.8 and 20 → 6 ms. Both browsers kept focus on the same link in five out of five refreshes for each case, up from zero. The live desktop walk reproduced Tab leaving both menus open. No file link was followed.
+
 ## In progress
 
-On the live board, opening a card color picker with Enter and pressing Tab moved focus to a different action and left the picker open. Check keyboard and mouse behavior across the card menus. A status choice takes about 150 ms to finish appearing in a local fixture. Use fictional boards for changes that might schedule a post or send a notification.
+Check typing, focus and pending edits when switching between cards or boards. Use fictional boards for switches, delayed writes and changes that could schedule a post or send a notification. Live checks stay on the single test board.
 
 ## Next
 
-Continue testing refresh, history, typing, status menus, view changes and zoom. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Measure switching and editing on fictional boards. Revisit review drafts and menu performance.
+Continue testing refresh, history and view changes. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Revisit review drafts and menu performance.
 
 ## Waiting for the owner
 

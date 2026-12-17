@@ -1,4 +1,4 @@
-import { svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
+import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
 import { clientMap, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
@@ -35,7 +35,7 @@ import {
   _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts
 } from './150-calendar-hydration-import.js';
 import {
-  _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu,
+  _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
   _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
@@ -1950,6 +1950,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function _calRestoreLiveUi(body, snap) {
         if (_calOpenStatusMenu?.restore) _calOpenStatusMenu.restore();
+        if (_calFilesOpen?.desktop) _calFilesMenuRefresh();
         if (!snap) return;
         snap.open.forEach(path => {
             const ta = _calFindScroller(path, body);
@@ -4914,7 +4915,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : `<span class="dropdown-item cal-files-item is-missing" role="menuitem" aria-disabled="true" tabindex="-1" data-files-kind="${k}">${I[k]}<span>${label}</span><span class="cal-files-miss">not linked yet</span></span>`).join('');
         return `<div class="cal-org-sec">Files</div>${items}`;
     }
-    let _calFilesOpen = null;   // { pid, btn }
+    let _calFilesOpen = null;
     function _calCloseFilesMenu(opts) {
         svLayerRelease('cal-files');
         const menu = document.getElementById('calFilesMenu');
@@ -4928,10 +4929,17 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function _calPlaceFilesMenu(menu, btn) {
         const b = btn.getBoundingClientRect();
+        // The menu is on the page, outside the strip. Following a card
+        // offscreen used to stretch the document by thousands of pixels.
+        if (_calFilesOpen?.desktop && (b.left >= innerWidth || b.right <= 0 || b.top >= innerHeight || b.bottom <= 0)) {
+            _calCloseFilesMenu();
+            return;
+        }
         const w = menu.offsetWidth, h = menu.offsetHeight;
         let left = b.right + 8, top = b.top - 6;
         if (left + w > innerWidth - 8) left = Math.max(8, b.left - w - 8);
         if (top + h > innerHeight - 8) top = Math.max(8, innerHeight - h - 8);
+        if (_calFilesOpen?.desktop) top = Math.max(8, top);
         menu.style.left = (left + scrollX) + 'px';
         menu.style.top = (top + scrollY) + 'px';
     }
@@ -4947,15 +4955,20 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         menu.className = 'dropdown-menu open cal-files-menu';
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', 'Files for this card');
-        menu.innerHTML = _calFilesMenuHtml(pid);
+        const desktop = _calPrepareSheetMenu(menu, btn);
+        const markup = _calFilesMenuHtml(pid);
+        menu.innerHTML = markup;
         document.body.appendChild(menu);
+        const locate = svLayerLocate(btn);
+        _calFilesOpen = { pid, btn, markup, locate, desktop, client: calState.client };
+        if (!desktop) btn.setAttribute('aria-expanded', 'true');
         _calPlaceFilesMenu(menu, btn);
-        _calFilesOpen = { pid, btn };
-        btn.setAttribute('aria-expanded', 'true');
+        if (!_calFilesOpen) return;
         svLayerOpen({
             key: 'cal-files',
             region: '#calFilesMenu',
             opener: btn,
+            locate,
             isOpen: () => !!_calFilesOpen && !!document.getElementById('calFilesMenu'),
             close: () => _calCloseFilesMenu(),
         });
@@ -4965,8 +4978,38 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
     function _calFilesMenuRefresh() {
         const menu = document.getElementById('calFilesMenu');
-        if (!menu || !_calFilesOpen) return;
-        menu.innerHTML = _calFilesMenuHtml(_calFilesOpen.pid);
+        const open = _calFilesOpen;
+        if (!menu || !open) return;
+        if (!open.desktop) { menu.innerHTML = _calFilesMenuHtml(open.pid); return; }
+        if (open.client !== calState.client) { _calCloseFilesMenu(); return; }
+        const moved = !open.btn.isConnected;
+        if (moved) {
+            const btn = open.locate?.();
+            if (!btn?.closest('#calStrip')) { _calCloseFilesMenu(); return; }
+            open.btn = btn;
+            btn.setAttribute('aria-expanded', 'true');
+        }
+        const markup = _calFilesMenuHtml(open.pid);
+        if (markup === open.markup && !moved) return;
+        if (markup !== open.markup) {
+            // Plans and folders arrive separately. Each of the five slots
+            // stays in place until its own link changes.
+            const next = document.createElement('div');
+            next.innerHTML = markup;
+            for (const row of next.querySelectorAll('[data-files-kind]')) {
+                const old = menu.querySelector('[data-files-kind="' + row.dataset.filesKind + '"]');
+                if (old.isEqualNode(row)) continue;
+                const focused = old === document.activeElement;
+                old.replaceWith(row);
+                if (focused) {
+                    // Another Enter must never visit a replacement URL.
+                    const target = row.href && row.href === old.href ? row : open.btn;
+                    target.focus({ preventScroll: true });
+                }
+            }
+            open.markup = markup;
+        }
+        _calPlaceFilesMenu(menu, open.btn);
     }
     let _calFilesDismissWired = false;
     function _calWireFilesDismiss() {
@@ -4984,15 +5027,24 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (!_calFilesOpen) return;
             const menu = document.getElementById('calFilesMenu');
             if (!menu) return;
+            const { desktop, btn } = _calFilesOpen;
+            if (desktop) {
+                if (ev.defaultPrevented || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+                if (ev.target !== document.body && !btn.contains(ev.target) && !menu.contains(ev.target)) {
+                    _calCloseFilesMenu();
+                    return;
+                }
+            }
             if (ev.key === 'Escape') { ev.preventDefault(); _calCloseFilesMenu({ focus: true }); return; }
-            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || (desktop && (ev.key === 'Home' || ev.key === 'End'))) {
                 const items = [...menu.querySelectorAll('a.cal-files-item')];
                 if (!items.length) return;
                 ev.preventDefault();
                 const i = items.indexOf(document.activeElement);
-                const next = ev.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
+                const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? items.length - 1
+                    : ev.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
                 items[next].focus();
-            } else if (ev.key === 'Tab' && menu.contains(document.activeElement)) {
+            } else if (ev.key === 'Tab' && (desktop || menu.contains(document.activeElement))) {
                 _calCloseFilesMenu({ focus: true });
             }
         });

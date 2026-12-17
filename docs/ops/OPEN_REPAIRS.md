@@ -38223,3 +38223,10 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A previously visible long caption could still be 135 px high for a frame after a jump at the smallest size. Its old Show more button was already visible. The desktop Sheet navigation test now checks the size before relying on that button. It failed on WebKit before the fix.
 - Observe only cards with a stale measurement. Recheck them as they enter their own strip. Reset thumbnail height before measuring the new width and leave vertical scroll anchoring alone at the top of the horizontal Sheet. The earlier scroll restoration still runs when the person has scrolled down.
 - Desktop Chromium and WebKit passed navigation and the fit checks. See `POLISH_PROGRESS.md` for the jumps, repeated clicks and slow processor comparison.
+
+## 826. [2026-12-17 UTC, branch] Desktop Sheet menus and scrolling
+
+- Status, Set all and alternate caption could miss a fast first click. The rows are now clickable when attached. A status check still repairs stale text and colours. A matching label keeps its text node.
+- Tab could leave Files and the colour picker open. Both menus now follow keyboard focus. A press in the colour name or above a status choice keeps keyboard control. Choosing the current colour skips the save.
+- A menu that followed a card offscreen stretched the whole page. The Files menu closes when its button leaves the window. The colour choices fit at the right edge and close on scrolling away. A late folder update keeps untouched links in place. Changing the selected destination sends focus back to Files.
+- The desktop navigation walk caught the edge cases in Chromium and WebKit. The Files walk reproduced eight failures per theme and passed after the fix.
