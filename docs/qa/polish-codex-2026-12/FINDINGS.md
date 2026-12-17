@@ -1,5 +1,7 @@
 # SyncView polish, December 2026
 
+**Delivery pending.** Direct Git access from this workspace is blocked. The preview covers the last published commit only. The fixes and measurements below include local work. See the pull request for the latest published scope.
+
 This log covers the staff Calendar, the admin review queue, client review, SyncLinear and Workload. Repeated observations use the same steps at least twice. A single observation is marked **seen once**. The lab uses fictional data and intercepts network traffic. The live and preview sites share one database.
 
 | Page | What I tried | What happened | Expected | Impact | Status |
@@ -76,6 +78,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar and Notes | Enlarge a carousel cover from the Sheet and from Notes. | The Sheet stretched the small preview without a folder link. In Notes, closing dropped focus at the start of the page. | Show a screen-sized picture if available, keep the folder link and return to the cover. | Medium | Fixed. If the large image fails the original is still available. The close and folder buttons have 7 px corners. |
 | Calendar | Use Back to leave an enlarged picture, Notes, a thumbnail comparison or a Month preview. Return with Forward. | The next page could not scroll. Full-screen covers above Notes and thumbnail comparisons could stay on top of it. | Close the viewer, keep drafts and give the next page its scroll back. | High, blocked page | Fixed. Tested with the Notes draft open under the cover and a separate Month preview. |
 | Calendar | Open Files, status or Create Post and use Back. | The old menu or dialog stayed open over the next page. | Close it before leaving, with the normal protection for a save in progress. | High, wrong card | Fixed. The navigation walk checks that returning does not restore a stale menu. |
+| Calendar, trial versions | Edit a version caption or call to action and immediately click a different version. Start typing while the first reply is pending. | On desktop, the first click could be lost. A late reply could also remove all the version tabs while typing. | Keep the target until the click lands, save the original version and leave the new editor alone. | High, risk of editing the wrong version | Fixed. Tested with a delayed reply, clicks and keyboard on both layouts. |
 
 ## Browser notes
 

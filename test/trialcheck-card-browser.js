@@ -76,8 +76,22 @@ const runningSeed = (E) => { seed(E, ['A', 'B', 'C'], { approved: true }); E.M.v
         await tab(page, 'B');
         ok((await vis(page, C + ' .trl-cta-in').inputValue()) === 'B call, fixture', `${label} 1: Version B's tab shows Version B's`);
       }
-      // 9: a first own caption on a version nobody reviewed.
+      // Leaving the caption starts a save on pointer-down. Its repaint must
+      // leave the pressed tab in place and the reply must not remove the tabs.
+      E.M.delay = 850;
+      const edit = vis(page, C + ' .trl-cap-in');
+      await edit.fill('A caption for the second version.');
       await tab(page, 'C');
+      ok(await edit.getAttribute('data-letter') === 'C', label + ': one click during a save selects the next version');
+      await edit.fill('Still editing');
+      await sleep(1100);
+      ok(E.M.versions[1].caption === 'A caption for the second version.' && await edit.inputValue() === 'Still editing',
+        label + ': the reply updates only the version being saved');
+      ok(await vis(page, C + ' .trl-tab.on').textContent() === 'C' && await edit.evaluate(e => e === document.activeElement),
+        label + ': the version tabs and typing focus survive the save reply');
+      await edit.press('Escape');
+      E.M.delay = 0;
+      // 9: a first own caption on a version nobody reviewed.
       const cap = vis(page, C + ' .trl-cap-in');
       await cap.click(); await cap.fill('Version C words, fixture.'); await page.keyboard.press('Control+Enter'); await sleep(1300);
       let s = await seen(page);

@@ -724,6 +724,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return '';
     }
     function _trlRepaintField(pid) {
+        if (_trlHoldPaint(pid)) return;
+        _trlDressLater.delete(pid);
         try { _trlRepaintStatus(pid); } catch (e) {}
         const post = (calState.posts || []).find(p => p.id === pid);
         const field = document.querySelector('.cal-link-field[data-pid-wrap="' + pid + '"][data-fld-wrap="asset_url"]');
@@ -1036,25 +1038,47 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* A press on a tab is never lost to a redraw (Codex on PR 2663): leaving the caption box on pointer-down redraws
        the tabs, and a button replaced between pointer-down and pointer-up never gets its click. While a pointer is down
        on a tab, a redraw waits and runs once the press ends. */
-    let _trlTabPress = false;
+    let _trlTabPress = null;
     const _trlDressLater = new Set();
+    const TRL_EDITORS = '.trl-cap-in, .trl-cta-in, .trl-thumb-input';
+    // The desktop tabs now live inside the status row. Replacing that row
+    // can lose the click too, or remove all the tabs while the next edit
+    // keeps the rest of the card from repainting.
+    function _trlHoldPaint(pid) {
+        const el = document.activeElement;
+        if (_trlTabPress !== pid && !(el?.dataset?.pid === pid && el.matches(TRL_EDITORS))) return false;
+        _trlDressLater.add(pid);
+        return true;
+    }
     if (typeof document !== 'undefined') {
-        document.addEventListener('pointerdown', e => { if (e.target && e.target.closest && e.target.closest('.trl-tabs')) _trlTabPress = true; }, true);
-        const done = () => { if (!_trlTabPress) return; _trlTabPress = false; setTimeout(() => { const ids = [..._trlDressLater]; _trlDressLater.clear(); ids.forEach(_trlDress); }, 0); };
+        document.addEventListener('pointerdown', e => {
+            const control = e.target.closest?.('.trl-tabs, .trl-strip, .trl-parts, .trl-main button, .trl-thumb-edit');
+            if (control) _trlTabPress = control.closest('.cal-card')?.dataset.pid;
+        }, true);
+        const resume = () => {
+            if (!_trlDressLater.size) return;
+            setTimeout(() => {
+                for (const pid of [..._trlDressLater]) _trlRepaintField(pid);
+            }, 0);
+        };
+        const done = () => {
+            if (!_trlTabPress) return;
+            _trlTabPress = null;
+            resume();
+        };
         document.addEventListener('pointerup', done, true);
         document.addEventListener('pointercancel', done, true);
+        window.addEventListener('blur', done);
+        document.addEventListener('focusout', e => { if (e.target.matches?.(TRL_EDITORS)) resume(); }, true);
     }
     // Draws the tabs, and the picked version's picture and caption over the card's own, on every copy of the card.
     function _trlDress(pid) {
-        if (_trlTabPress) { _trlDressLater.add(pid); return; }
+        if (_trlHoldPaint(pid)) return;
         const post = _trlPost(pid);
         if (!post) return;
         if (_trlCmpPid === pid) _trlCmpRender();
         const shape = _trlShape(post), sel = _trlTabsSel(post, shape);
         document.querySelectorAll('.cal-card[data-pid="' + CSS.escape(pid) + '"]').forEach(card => {
-            // Never rebuilt under someone typing in the selected version's caption (step 3): the next draw after it.
-            const typing = document.activeElement;
-            if (typing && typing.classList && (typing.classList.contains('trl-cap-in') || typing.classList.contains('trl-thumb-input') || typing.classList.contains('trl-cta-in')) && card.contains(typing)) return;
             card.querySelectorAll('.trl-tabs, .trl-tab-img, .trl-cap-view, .trl-thumb-view, .trl-cta-in, .trl-cta-note').forEach(e => e.remove());
             // Polish (Sidney, 17 Nov, item 5): another version's caption takes exactly the place of the card's caption
             // box, so switching tabs moves nothing. The box's height is read while it shows (the card's version).
@@ -1818,6 +1842,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // Every copy of the card redraws its trial status block (a read landed, a tab changed, a write is in flight).
     function _trlRepaintStatus(pid) {
+        if (_trlHoldPaint(pid)) return;
         const post = _trlPost(pid);
         if (!post) return;
         const html = svTrialCardStatusHtml(post);
