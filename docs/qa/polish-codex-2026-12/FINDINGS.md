@@ -52,6 +52,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, video Notes | Reload as a change request leaves the browser and fail the simulated save. | The draft and the message were both missing. | Keep the text until confirmation. Never send automatically. | High | Fixed. There is a separate draft per request. It keeps the part you chose. A late copy of this request retires the draft. Another request with the same words does not. |
 | Calendar, video Notes | Send a team request, switch to writing to the client and let the first send fail. | The private words appeared in the box addressed to the client, for a different part. The browser did not send them. | Never put team feedback in that box. | High | Fixed. When the box no longer matches, the words stay in the team draft. Tested with the send refused in the lab. |
 | Calendar, video Notes | Edit the restored words after a reload. | The old warning still offered to discard the new text. A new tab could open on a different part of the post. | Retire the warning and keep the selected part. | Medium | Fixed for the staff text box. Covered with the interrupted send. |
+| Calendar, video Notes | Simulate pressing Enter to accept a word while a keyboard is composing text. | The app sent an unfinished team request. | Leave the word in the box. | High | Fixed for Notes, including keyboards that report only key code 229. Regular Enter still sends once. |
 
 ## Browser notes
 

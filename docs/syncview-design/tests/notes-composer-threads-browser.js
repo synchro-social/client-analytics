@@ -43,6 +43,12 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(shape.icon && shape.more, 'A: audience icon inside the box and the Send arrow are there');
     check(shape.quiet === 'Team only · Caption', 'A: quiet line reads "Team only · Caption"');
     await page.fill('#calCommentComposer', 'Fixture team note');
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      await page.dispatchEvent('#calCommentComposer', 'keydown', { key: 'Enter', code: 'Enter', cancelable: true, ...init });
+      check(await page.inputValue('#calCommentComposer') === 'Fixture team note'
+        && !await page.isVisible('#calCommentsFeed .is-sending') && !S.upserts.length,
+        'A: choosing a word with the keyboard leaves it in the box and sends nothing');
+    }
     check(await page.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send').classList.contains('is-tweak')), 'A: the main button is the orange Request change');
     await page.click('#calCommentsModal .cal-cm-send-more');
     await page.click('#calCommentsModal .cal-cm-send-menu button');

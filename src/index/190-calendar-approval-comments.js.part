@@ -3603,9 +3603,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
            at once and goes when the notes have loaded (_calNotesStillLoading). */
         const sendPending = _calCommentSendPending(post, canonicalGate) && !_calNotesStillLoading(post, canonicalGate);
         // Staff starting a new thread: the audience lives INSIDE the box as one
-        // icon (lock = team, eye = client) and "Request change" sits behind the
-        // small arrow of the Send button, so the default (a comment to Kasper /
-        // the team about the selected part) needs no clicks. A reply inherits
+        // icon (lock = team, eye = client). For a team request the orange
+        // button sends directly and Comment sits behind the arrow. A reply inherits
         // its root's audience and part, so it gets neither. The client has no
         // audience choice (everything they post is shared with them by nature).
         const staffRoot = !isReply && !isEdit && role !== 'client';
@@ -3699,6 +3698,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening } from './327-core-unread-b
         try { return !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); } catch (e) { return false; }
     }
     function _calOnComposerKey(e) {
+        // Enter and Escape can accept or cancel a word still being composed.
+        // Some keyboards report only the legacy composition code on Enter.
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' && !e.shiftKey && !_calClientTouchNewline()) {
             e.preventDefault();
             // Enter follows the send button: nothing is sent while it waits.
