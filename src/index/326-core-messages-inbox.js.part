@@ -457,7 +457,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const role = _msgRoleLabel(m);
             return `${dayRow}${m.id===firstUnread?'<div class="thumb-msg-new" role="separator">New messages</div>':''}<div class="msg-b${mine ? ' is-me' : ''}${isRoot ? '' : ' is-reply'}" data-msg-id="${_calEscAttr(m.id)}">
                 <div class="msg-b-meta"><b>${_calEsc(mine ? 'You' : _calNoteAuthorName(m))}</b>${role && !mine && (!phone || role.toLowerCase()!==_calNoteAuthorName(m).toLowerCase()) ? `<span>${_calEsc(role)}</span>` : ''}${isRoot ? _msgPartTag(m) + tweak + _msgToTag(m) : ''}<span>${_calEsc(_calFmtCommentTime(m.created_at))}</span></div>
-                <div class="msg-b-text">${_calEsc(m.body || '')}</div>
+                <div class="msg-b-text">${_calCaptionEditBodyHtml(m)}</div>
                 <button type="button" class="msg-b-reply" onclick="_msgSetReplyTo(${_jsAttrArg(m.root_id)})">Reply</button>
             </div>`;
         }).join('') + _noteOutboxFor(c.post_id, e => {
