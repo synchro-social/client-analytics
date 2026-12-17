@@ -67,6 +67,7 @@ const REAL = [
   grabConst('CAL_COMPONENTS'),
   grabConst('CAL_REVIEW_COMPONENTS'),
   grabFunc('_calIsYouTubeCard'),
+  grabFunc('_calTitleCardEligible'),
   grabFunc('_calTitleEngaged'),
   grabFunc('_calComponentsFor'),
   grabFunc('_calNormStatus'),

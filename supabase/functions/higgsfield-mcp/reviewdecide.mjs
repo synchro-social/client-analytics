@@ -168,7 +168,8 @@ export function hasContent(card, comp) {
   if (comp === "video") return !!clean(card.asset_url);
   if (comp === "graphic") return !!clean(card.thumbnail_url);
   if (comp === "caption") return !!(clean(card.caption) || clean(card.caption_alt));
-  return !!clean(card.name);
+  // The YouTube title: its own column since 17 Dec 2026; a row read before that has no key and the name is the title.
+  return !!clean(Object.prototype.hasOwnProperty.call(card, "youtube_title") ? card.youtube_title : card.name);
 }
 function parseList(s) { try { const a = JSON.parse(clean(s) || "[]"); return Array.isArray(a) ? a.filter((c) => c && c.id) : []; } catch { return []; }; }
 

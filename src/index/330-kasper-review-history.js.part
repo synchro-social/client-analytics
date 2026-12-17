@@ -7,7 +7,7 @@ import {
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
   _writeUiFailureSentence, _writeUiNativeId, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
-  _writeUiReviewEvent, computeOverallStatus
+  _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCapSecMeta, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound,
@@ -1648,7 +1648,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             return `<button type="button" class="kasper-hero-poster kasper-hero-poster-graphic" onclick="_kasperOpenLightbox('${escPid}')" aria-label="Open thumbnail full screen" title="Open full size"><img class="kasper-hero-poster-fg" src="${_calEscAttr(imgUrl || raw)}" alt="" onerror="this.parentElement.classList.add('kasper-hero-poster-empty');"><span class="kasper-hero-zoom-chip" aria-hidden="true">${zoomIco}</span></button>`;
         }
         if (comp === 'title') {
-            const t = String(p.name || '').trim();
+            const t = _calYtTitleOf(p).trim();
             return `<div class="kasper-hero-caption-card${t ? '' : ' kasper-hero-caption-empty'}">${t ? _calEsc(t) : 'No title yet.'}</div>`;
         }
         // caption

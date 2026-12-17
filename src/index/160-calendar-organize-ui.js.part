@@ -9,7 +9,7 @@ import {
   _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
 import {
-  CAL_COMPONENTS, CAL_STATUSES, _calComponentsFor, _calIsTitleReviewOn, _calNormStatus, _calTitlePillShown,
+  CAL_COMPONENTS, CAL_STATUSES, _calComponentsFor, _calIsTitleReviewOn, _calNormStatus, _calTitlePillShown, _calHasYtField,
   _calUpsertFetch, _prodCrosswalkVerdict, _syncviewClientWriteToken, _syncviewEfHeaders,
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiNativeId, _writeUiReportFailure, _writeUiTrackSave
@@ -1728,7 +1728,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                       'asset_url','thumbnail_url','thumb_rev','caption','caption_alt','caption_alt_platform','cta',
                       'thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at',
                       'linear_issue_id','video_deliverable_id','graphic_linear_issue_id','graphic_deliverable_id',
-                      'video_status','graphic_status','caption_status','title_status',
+                      'video_status','graphic_status','caption_status','title_status','youtube_title',
                       'updated_at'];
         for (let i = 0; i < a.length; i++) {
             for (const k of keys) {
@@ -5303,7 +5303,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         // The Linear sub-issue buttons that used to sit here now live on the
         // thumbnail (see _calLinearPileHtml).
         let titleSq = '';
-        if (!ro && !_isClientLink && _calTitlePillShown(p)) {
+        // Once the card has its own YouTube title field the square lives on the caption box's YouTube title tab (130).
+        if (!ro && !_isClientLink && _calTitlePillShown(p) && !_calHasYtField(p)) {
             const ts = _calNormStatus(p.title_status || 'In Progress');
             const slug = _calStatusSlug(ts);
             titleSq = `<button type="button" class="cal-title-status-sq cal-fld-status-${slug}" data-substatus-pid="${pid}" data-substatus-comp="title" data-val="${_calEscAttr(ts)}" onclick="_calStatusToggleMenu(event,'${pid}',this,'title')" title="YouTube title: ${_calEscAttr(_calStatusLabel(ts))}" aria-label="YouTube title status: ${_calEscAttr(_calStatusLabel(ts))}"></button>`;

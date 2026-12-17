@@ -2594,6 +2594,14 @@
         .cal-cap-tab:hover { color: var(--text-primary); }
         .cal-cap-tab.is-active { background: var(--field-bg); color: var(--text-primary); }
         .cal-capblock:focus-within .cal-cap-tab.is-active { background: var(--field-bg-focus); }
+        /* The YouTube title tab (17 Dec 2026): the title is its own field, its review status a square right after the tab. */
+        .cal-cap-tab.cal-yt-tab { gap: 5px; }
+        .cal-yt-tab-ico { width: 13px; height: 13px; flex: 0 0 auto; }
+        .cal-cap-tabs .cal-yt-tab-sq { width: 14px; height: 14px; min-width: 14px; border-radius: 4px; margin: 0 4px 0 2px; flex: 0 0 auto; }
+        .cal-cap-tabs .cal-title-urgent-btn { margin-left: 2px; }
+        .cal-yt-wrap:not(.captab-off) { box-sizing: border-box; display: flex; flex-direction: column; }
+        .cal-yt-wrap textarea.cal-fld-yt { flex: 1 1 auto; }
+        .cal-yt-wrap textarea.cal-fld-yt { font-weight: 600; }
         .cal-cap-tab-chev { display: inline-flex; }
         .cal-cap-tab-chev svg { width: 8px; height: 8px; }
         .cal-cap-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
