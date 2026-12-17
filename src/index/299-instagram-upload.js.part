@@ -827,7 +827,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
             const video = src.previewUrl
                 ? `<video id="${prefix}SrcPreview" src="${_igEsc(src.previewUrl)}" playsinline controls preload="metadata" muted></video>`
                 : '';
-            const fell = d.fell_back_from_original ? `<div class="tk-step-note">Frame did not allow its original file, so its full-size copy goes instead.</div>` : '';
+            const fell = d.fell_back_from_original ? `<div class="tk-step-note">Frame's full-size copy goes instead of its original file.</div>` : '';
             body = `<div class="tk-file-card" id="${prefix}SrcReady">${video}
                     <div class="tk-file-meta">
                         <div class="tk-file-meta-text">

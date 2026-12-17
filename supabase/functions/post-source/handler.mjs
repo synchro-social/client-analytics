@@ -176,19 +176,25 @@ export async function handlePostSource({ body, deps }) {
   const order = pickPostRendition(video.renditions, facts);
   if (!order.length) return refuse(409, 'no_h264_copy', 'Frame has no copy of this video that every network takes yet. Wait for Frame to finish processing, or ' + DOWNLOAD_INSTEAD.charAt(0).toLowerCase() + DOWNLOAD_INSTEAD.slice(1));
 
-  // Fetch the chosen file; a refused Original (no download right) falls to the largest proxy.
-  let source = null, rendition = '', fellBack = false;
-  for (const name of order) {
+  // Fetch the chosen file; a refused Original (no download right) falls to the largest proxy, and so does an
+  // Original over the size cap (Sidney, 17 Dec: Frame's full-size H.264 proxy is a fraction of the upload's size).
+  const cap = MAX_BYTES[side];
+  let source = null, rendition = '', fellBack = false, bytes = 0;
+  for (let i = 0; i < order.length; i++) {
+    const name = order[i];
     const resp = await deps.fetchFn(video.renditions[name], { method: 'GET' }).catch(() => null);
-    if (resp && resp.ok) { source = resp; rendition = name; break; }
-    if (resp && resp.body && typeof resp.body.cancel === 'function') { try { resp.body.cancel(); } catch { /* already closed */ } }
+    const drop = () => { if (resp && resp.body && typeof resp.body.cancel === 'function') { try { resp.body.cancel(); } catch { /* already closed */ } } };
+    if (resp && resp.ok) {
+      const size = Number(resp.headers && resp.headers.get && resp.headers.get('content-length')) || 0;
+      if (size > cap && i < order.length - 1) { drop(); fellBack = fellBack || name === 'original'; continue; }
+      source = resp; rendition = name; bytes = size; break;
+    }
+    drop();
     if (name === 'original' && resp && resp.status === 403) { fellBack = true; continue; }
     return refuse(502, 'frameio_unavailable', 'Frame.io did not hand over the file. Try again in a minute, or ' + DOWNLOAD_INSTEAD.charAt(0).toLowerCase() + DOWNLOAD_INSTEAD.slice(1));
   }
   if (!source) return refuse(502, 'frameio_unavailable', 'Frame.io did not hand over the file. ' + DOWNLOAD_INSTEAD);
 
-  const bytes = Number(source.headers && source.headers.get && source.headers.get('content-length')) || 0;
-  const cap = MAX_BYTES[side];
   const stop = () => { try { source.body && source.body.cancel && source.body.cancel(); } catch { /* already closed */ } };
   if (!bytes) { stop(); return refuse(502, 'copy_failed', 'Frame.io did not say how big the file is, so it cannot be copied. ' + DOWNLOAD_INSTEAD); }
   if (bytes > cap) {

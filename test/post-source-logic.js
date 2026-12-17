@@ -159,11 +159,17 @@ const ok = async (what, fn) => { await fn(); checks++; console.log('  ok  ' + wh
     assert.equal(r.status, 422); assert.equal(r.body.error, 'folder_link'); assert.equal(r.body.message, err.message);
     assert.equal(w.calls.mints, 0); assert.equal(w.calls.puts.length, 0);
   });
-  await ok('a file over the side\'s limit is refused before any upload, and Frame\'s download is stopped', async () => {
-    const w = world({ sizes: { original: 300 * MB } });
+  await ok('an Original over the side\'s limit falls to Frame\'s full-size proxy, which is copied instead', async () => {
+    const w = world({ sizes: { original: 300 * MB, high_quality: 51 * MB } });
+    const r = await run(w, { client: 'test-client', post_id: 'p_1', side: 'instagram' });
+    assert.equal(r.status, 200); assert.equal(r.body.rendition, 'high_quality'); assert.equal(r.body.fell_back_from_original, true);
+    assert.equal(w.calls.puts.length, 1);
+  });
+  await ok('when every copy Frame has is over the limit, it is refused before any upload, and the download is stopped', async () => {
+    const w = world({ sizes: { original: 300 * MB, high_quality: 295 * MB, efficient: 290 * MB } });
     const r = await run(w, { client: 'test-client', post_id: 'p_1', side: 'tiktok' });
     assert.equal(r.status, 413); assert.equal(r.body.error, 'too_large'); assert.match(r.body.message, /287 MB/);
-    assert.equal(w.calls.puts.length, 0); assert.equal(w.calls.cancelled, 'original');
+    assert.equal(w.calls.puts.length, 0); assert.equal(w.calls.cancelled, 'efficient');
   });
   await ok('Post for Me not giving an upload address, or refusing the upload, says to download from Frame instead', async () => {
     let w = world({ mintFails: true });
