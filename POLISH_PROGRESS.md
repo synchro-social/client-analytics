@@ -13,6 +13,7 @@
 - Closing client Notes after a redraw now returns to the new button on the same card. After accepting another editor's status, a fresh choice on the same part removes the old restore offer.
 - A date change keeps the undated list when every item matches. A card keeps its picture only on the same board, with the same post and image attributes. A second click on an active Month or Week leaves the desktop grid in place. Today still returns to the current date.
 - After a jump to Sheet, changing a filter now removes the temporary exception for that card. The jump itself still works with saved filters. Keyboard choices also take the old card out of the address.
+- In Month and Week, the desktop drag preview stays at the pickup point. A title refresh waits until release. A conflicting date or a missing post stops the save. Losing window focus cancels the move.
 
 ### Local measurements, 17 December 2026
 
@@ -73,9 +74,17 @@ On both live test pages, Open in Sheet left the same post under Scheduled and Un
 
 Chromium and WebKit kept the original picture through a round trip, showed a new one after a cover change and passed the drag, refusal and edge cases. The desktop date loading checks passed 915 assertions. The built-in browser also showed all 154 covers on a dense fictional month and all 118 after a trip from Week to the following week and back.
 
+### Date dragging, 17 December 2026
+
+On the same desktop size with 164 fictional posts and six undated, a sweep across all seven days and back already reached each date. Five measured runs after a warm-up. The 95th percentile frame interval was 16.7–16.8 ms before and after, including at 4× slowdown. Kept the native drag. The change corrects the grip position and handles interruptions.
+
+Compared the actual press with the offset passed to the browser's drag image at the top-left grip. The gap went from 91–92 px in Month and 142 px in Week to under 1 px in each, in both Chromium and WebKit.
+
+In a second pass, change the dragged post's title during a 17-move sweep and request a background repaint, then cancel. Median synchronous repaint work during the gesture went from 17.4 ms to below 0.1 ms in Month and from 10.8 to 0.1 ms in Week. At 4× slowdown the results were 114.4 → 0.2 and 73.3 → 0.2 ms. The work moves to release. The new title showed up after cancellation, and the browser tests also cover dropping, a changed date, a refused save and leaving the window.
+
 ## In progress
 
-All 28 hosted checks passed for the previous push. Measuring how the desktop date grids handle a rapid drag and a refresh at the same time. Use fictional boards for changes that might schedule a post or send a notification.
+The desktop Sheet rebuilds every card when a filter is selected, including a repeated choice. Measured a 164-post fixture before changing it. Check the saved position, pending fields, permission changes and the first drag after filtering. Use fictional boards for changes that might schedule a post or send a notification.
 
 ## Next
 

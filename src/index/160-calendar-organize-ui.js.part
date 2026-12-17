@@ -2307,9 +2307,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!body) return;
         if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
         _calPressWire();
-        // A native drag sends pointercancel on pickup. Keep the original
-        // Sheet mounted through release, including a long hold at the edge.
-        const drag = calState.view === 'organizer' && document.getElementById('calStrip')?._calPreview;
+        // Native pickup sends pointercancel. Keep the board under the
+        // mouse through release, including a long hold at the edge.
+        if (_calDayDrag?.desktop && !_calDayDragHere(_calDayDrag)) _calStopDayDrag();
+        const drag = calState.view === 'organizer' ? document.getElementById('calStrip')?._calPreview
+            : _calDayDrag?.desktop && _calDayDrag;
         const held = drag && drag.owner === calState.client;
         if ((_calPress.down || held) && body.isConnected) {
             if (held) drag.after = _calPressFlush;
@@ -2530,7 +2532,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     }
 
     /* Drag a post pill from one day cell to another to reschedule it. */
-    let _calDayDragId = null;
+    let _calDayDrag = null;
+    function _calDayDragHere(drag) {
+        return drag.owner === calState.client && drag.view === calState.view && !calState.loading && !calState.error
+            && drag.el.isConnected && document.getElementById('calBody')?.contains(drag.el);
+    }
     let _calDayHover = null;
     function _calSetDayHover(cell, target, x, y) {
         if (_calDayHover?.cell !== cell) {
@@ -2582,18 +2588,23 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (_calDragScrollRAF != null) cancelAnimationFrame(_calDragScrollRAF);
         _calDragScrollRAF = null;
     }
-    function _calOnDocDragOver(e) { if (_calDayDragId != null) _calDragScrollFromY(e.clientY); }
+    function _calOnDocDragOver(e) { if (_calDayDrag) _calDragScrollFromY(e.clientY); }
     function _calOnDocDragLeave(e) { if (!e.relatedTarget && !_calDayHover?.cell) _calDragScrollStop(); }
     function _calStopDayDrag() {
+        const drag = _calDayDrag;
+        _calDayDrag = null;
         document.removeEventListener('dragover', _calOnDocDragOver);
         document.removeEventListener('dragleave', _calOnDocDragLeave);
         window.removeEventListener('blur', _calDragScrollStop);
+        window.removeEventListener('blur', _calStopDayDrag);
+        window.removeEventListener('pagehide', _calStopDayDrag);
         _calDragScrollStop();
         _calSetDayHover(null);
-        _calDayDragId = null;
+        drag?.el.classList.remove('cal-card-dragging');
+        if (drag?.after) setTimeout(drag.after, 0);
     }
     function _calWireDayDrag(root, withRoot) {
-        if (!_calCanDragCards()) return;   // client-link view reschedules only in Collaborative mode
+        if (!_calCanDragCards()) return;   // Shared links never reschedule by dragging.
         // withRoot: root is itself a redrawn pill or day (a background refresh
         // redraws only the items that changed), so it is wired too.
         const all = sel => (withRoot && root.matches(sel) ? [root] : []).concat(Array.from(root.querySelectorAll(sel)));
@@ -2602,13 +2613,19 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // address or an internal post id into another field or window.
             el.querySelectorAll('img').forEach(img => { img.draggable = false; });
             el.addEventListener('dragstart', (e) => {
-                _calDayDragId = el.getAttribute('data-cal-move');
+                if (_calDayDrag) _calStopDayDrag();
+                const desktop = matchMedia('(min-width: 1024px)').matches;
+                _calDayDrag = {
+                    el, desktop, id: el.getAttribute('data-cal-move'), owner: calState.client, view: calState.view,
+                    date: el.closest('[data-iso]')?.dataset.iso || '',
+                };
                 el.classList.add('cal-card-dragging');
                 e.dataTransfer.effectAllowed = 'move';
                 try { e.dataTransfer.setData('application/x-syncview-calendar', 'move'); } catch {}
                 document.addEventListener('dragover', _calOnDocDragOver);
                 document.addEventListener('dragleave', _calOnDocDragLeave);
-                window.addEventListener('blur', _calDragScrollStop);
+                window.addEventListener('blur', desktop ? _calStopDayDrag : _calDragScrollStop);
+                if (desktop) window.addEventListener('pagehide', _calStopDayDrag);
                 // Force a deterministic drag image — the default snapshot of
                 // the pill can come out stretched / weird-height in browsers
                 // that don't honour `aspect-ratio` during drag-image capture
@@ -2627,20 +2644,24 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                         clone.style.margin = '0';
                         clone.style.pointerEvents = 'none';
                         clone.style.opacity = '0.92';
+                        if (desktop) clone.inert = true;
                         document.body.appendChild(clone);
-                        e.dataTransfer.setDragImage(clone, rect.width / 2, rect.height / 2);
+                        // Keep the picked-up corner under the pointer.
+                        const inside = desktop && e.clientX >= rect.left && e.clientX < rect.right
+                            && e.clientY >= rect.top && e.clientY < rect.bottom;
                         setTimeout(() => { if (clone.parentNode) clone.parentNode.removeChild(clone); }, 0);
+                        e.dataTransfer.setDragImage(clone, inside ? Math.round(e.clientX - rect.left) : rect.width / 2,
+                            inside ? Math.round(e.clientY - rect.top) : rect.height / 2);
                     }
                 } catch {}
             });
             el.addEventListener('dragend', () => {
-                el.classList.remove('cal-card-dragging');
-                _calStopDayDrag();
+                if (_calDayDrag?.el === el) _calStopDayDrag();
             });
         });
         all('[data-iso]').forEach(cell => {
             const hover = e => {
-                if (!_calDayDragId) return;
+                if (!_calDayDrag) return;
                 e.preventDefault();
                 _calSetDayHover(cell, e.target, e.clientX, e.clientY);
             };
@@ -2653,19 +2674,30 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 if (_calDayHover?.hit === leaving && !cell.contains(e.relatedTarget)) _calSetDayHover(null);
             });
             cell.addEventListener('drop', e => {
-                if (!_calDayDragId) return;
+                const drag = _calDayDrag;
+                if (!drag) return;
                 e.preventDefault();
-                const id = _calDayDragId;
-                const stillHere = _calDragScrollRAF == null || cell.contains(document.elementFromPoint(e.clientX, e.clientY));
+                const stillHere = (_calDragScrollRAF == null && !drag.desktop)
+                    || cell.contains(document.elementFromPoint(e.clientX, e.clientY));
                 _calStopDayDrag();
-                if (stillHere) _calMovePostToDate(id, cell.getAttribute('data-iso'));
+                if (!stillHere) return;
+                if (drag.desktop) {
+                    if (!_calDayDragHere(drag)) return;
+                    // The DOM stayed still. A refresh can have changed the
+                    // post underneath it. Never write over a later move.
+                    const post = calState.posts.find(p => p.id === drag.id);
+                    if (!post || String(post.scheduled_date || '').slice(0, 10) !== drag.date) {
+                        _calRenderBody({ preserveScroll: true });
+                        showToast(post ? 'The date changed. Check the new date before moving this post again.' : 'This post is no longer on the calendar.');
+                        return;
+                    }
+                }
+                _calMovePostToDate(drag.id, cell.getAttribute('data-iso'));
             });
         });
     }
     function _calMovePostToDate(id, iso) {
-        // Rescheduling by drag is allowed for the SMM always, and for a client
-        // only in Collaborative mode (mirrors _calCanDragCards / the tray gate).
-        // The handler-level check stops a read-only client bypassing the UI gate.
+        // Check permissions again at release, including calls from outside the grid.
         if (!_calCanDragCards()) return;
         const post = calState.posts.find(p => p.id === id);
         if (!post || !iso) return;

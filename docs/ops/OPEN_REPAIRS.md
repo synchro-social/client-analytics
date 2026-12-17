@@ -38190,3 +38190,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A repeated click on Month or Week rebuilt the grid. Moving to a new period also requested the same undated covers again. Keep the active grid on a repeated click. When paging, keep the undated list if its markup still matches, and reuse an image only for the same post and identical image markup on the same board. Format weekday labels with one formatter per desktop draw.
 - Confirmed the open filter question from cycle 2. After Open in Sheet a post could appear under both Scheduled and Unscheduled. A linked or previewed post still gets through saved filters. A later choice now ends that exception. Back and Forward and a keyboard filter choice were checked separately.
 - The desktop cases in `test/polish-calendar-browser.js` and `test/polish2-calendar-browser.js` cover the filter change, the shared list, keeping and replacing covers, and dragging after paging. Conditions and timings are in `POLISH_PROGRESS.md`.
+
+## 820. [2026-12-17 UTC, branch] Month and Week drag pickup and incoming changes
+
+- A card moved by up to 142 px at pickup because its centre snapped to the pointer. The desktop preview now starts where the person pressed. The browser still carries the card and exposes no link or post identifier to other windows.
+- A quiet refresh could replace the source in the middle of a drag. Defer that draw until release. The drop checks the board and the day the person picked the post up from. If the post moved or disappeared, show the latest board and explain why the drop did not save. Losing the window cancels the gesture.
+- Fourteen checks in `test/polish2-calendar-browser.js` failed on the prior code across Chromium and WebKit, including the competing date and the window losing focus. Those cases now pass. See `POLISH_PROGRESS.md` for measurements.
