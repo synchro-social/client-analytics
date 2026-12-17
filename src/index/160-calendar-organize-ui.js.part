@@ -3903,12 +3903,15 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             : 'The current thumbnail is available, but SyncView does not have a confirmed changed snapshot pair for this card.';
         content.innerHTML = `<div class="thumb-compare-empty"><span class="thumb-compare-empty-icon">${_thumbCompareIconSvg()}</span><strong>${_calEsc(title)}</strong><p>${_calEsc(copy)}</p><button type="button" class="thumb-compare-retry" onclick="_thumbCompareLoad()">Check again</button></div>`;
     }
+    // The Sheet uses fixed US weekday labels. Avoid building an international
+    // date formatter per scheduled card on every sort, filter or refresh.
+    const CAL_CARD_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     function _calFmtDateShort(iso) {
         if (!iso) return '';
         const s = String(iso).slice(0,10);
         const d = new Date(s + 'T00:00:00');
         if (isNaN(d)) return s;
-        const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+        const dayName = CAL_CARD_WEEKDAYS[d.getDay()];
         const day = String(d.getDate()).padStart(2, '0');
         const mon = String(d.getMonth() + 1).padStart(2, '0');
         const yr = String(d.getFullYear()).slice(2);

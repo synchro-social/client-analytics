@@ -135,6 +135,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, Sheet order | Wait over 12 seconds for a move and accept a newer title on the same card in the meantime. | A reload undid both waiting pairs on screen. The success message appeared with the wrong order still showing. | Apply the title and keep the positions until confirmation. | High | Fixed. Four of four failed before, all passed after. A newer title is also kept. |
 | Calendar, Sheet order | Leave one move waiting for a reply, then move another pair. | The first request never timed out. The next pair could not save and no warning appeared. | Bound the wait and free independent changes. Never send the uncertain move twice. | High | Fixed. Both repeats warned and released the next pair. One read checks an uncertain outcome. There is no automatic retry. |
 | Calendar, Order | Alternate Date and Manual five times each on a clean 164 card Sheet. | Each toggle replaced every control, including unchanged pictures and captions. | Rearrange the clean cards and keep the grip and current post correct. | Medium | Fixed for unchanged desktop staff cards. Changes to content, active edits and other layouts still get a fresh render. WebKit and Chromium both passed the date lock and return to dragging. |
+| Calendar, scheduled cards | Profile the same 164 scheduled cards while changing Order. | Rebuilding an English date formatter for each card took 77 to 130 ms per switch at 4×. | Use the existing local day and seven fixed US labels. | Low | Fixed. Checked the seven days, leap day, year boundary, empty and malformed values. |
 
 ## Browser notes
 
@@ -261,6 +262,8 @@ With the memory fix already in place, five Date and Manual pairs on 164 schedule
 | Manual, 4× slower | 1432 → 504 | 1417 → 478 | 1722 → 760 | 1 → 1 |
 
 The first attempt triggered a resize error in WebKit on all four desktop combinations. Deferring the caption width read until the next frame fixed all eight repeat runs. A separate size check passed 123 cases in both engines combined.
+
+Replacing the repeated desktop weekday formatter on the same 164 cards gave Date 112 → 96 ms and Manual 120 → 112 ms. With the slower processor these were 504 → 480 ms and 504 → 488 ms. Frozen time was 86 → 77 and 74 → 70 ms, or 518 → 563 and 478 → 454 ms at 4×. Processor work was 149 → 141 and 140 → 140 ms, or 674 → 692 and 760 → 631 ms. Request counts stayed at zero each, one each at 4×. The change to the click time is modest and some slower-processor work varied upwards.
 
 ## Where to repeat the checks
 

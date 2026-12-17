@@ -7,6 +7,10 @@ const { openSheet, cards, NAME } = require('../../qa/calendar-scroll-perf/measur
 // Compare the same controls with a fresh render, then exercise the normal
 // drag handler on the very same cards. The sort itself must send no write.
 async function checkSort(page) {
+  const dates = ['2024-02-29', '2026-03-08', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-11', '2026-12-12', '2027-01-01T00:00:00Z', '', 'invalid'];
+  assert.deepEqual(await page.evaluate(dates => dates.map(value => _calFmtDateShort(value)), dates),
+    ['Thu 02/29/24', 'Sun 03/08/26', 'Mon 12/07/26', 'Tue 12/08/26', 'Wed 12/09/26', 'Fri 12/11/26', 'Sat 12/12/26', 'Fri 01/01/27', '', 'invalid'],
+    'keep local weekdays and month first, including leap days and year changes');
   await page.locator('#calOrganizeBtn').click();
   const toggle = page.locator('#calOrganizeWrap .cal-org-toggle');
   await page.evaluate(() => {
