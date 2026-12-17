@@ -53,6 +53,23 @@ const html = `<!doctype html><style>
   ok(moved !== 'bcadefg', 'the drag moved the card on screen (' + moved + ')');
   ok(await page.evaluate('order()') === 'bcadefg', 'Escape restores the order from before the drag (' + await page.evaluate('order()') + ')');
   ok(await page.evaluate('window.__redraws') === 0, 'without redrawing the board');
+  // WebKit may report "move" on dragend after a card was released
+  // outside the strip. No drop event means the order never went out.
+  const cancelled = await page.evaluate(() => {
+    const strip = document.getElementById('calStrip');
+    const card = strip.firstElementChild;
+    const move = new DataTransfer();
+    card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: move }));
+    strip.insertBefore(card, strip.children[3]);
+    const proposed = window.order();
+    // Chromium resets synthetic transfers to "none" on dispatch.
+    const end = new Event('dragend', { bubbles: true });
+    Object.defineProperty(end, 'dataTransfer', { value: { dropEffect: 'move' } });
+    card.dispatchEvent(end);
+    return { proposed, atEnd: window.order(), effect: end.dataTransfer.dropEffect, drops: window.__drops, paints: window.__redraws };
+  });
+  ok(cancelled.effect === 'move' && cancelled.proposed !== 'bcadefg' && cancelled.atEnd === 'bcadefg' &&
+    cancelled.drops === 1 && !cancelled.paints, 'a move without a drop also restores the cards in place');
   // 3. holding at the right edge scrolls steadily, in pixels per second
   await page.evaluate('document.getElementById("calStrip").scrollLeft = 0');
   const f = await box('b'); const st = await page.locator('#calStrip').boundingBox();
@@ -64,6 +81,20 @@ const html = `<!doctype html><style>
   const t1 = await page.evaluate('document.getElementById("calStrip").scrollLeft');
   await page.keyboard.press('Escape'); await page.mouse.up();
   ok(t1 - t0 > 150 && t1 - t0 < 1400, 'the edge scroll moves the strip at a steady pace (' + Math.round(t1 - t0) + ' px in 0.8 s)');
+  // No animation frame between the last pointer move and the drop.
+  const quick = await page.evaluate(({ gapX, y }) => {
+    const strip = document.getElementById('calStrip');
+    for (const id of 'abcdefg') strip.appendChild(strip.querySelector('[data-pid="' + id + '"]'));
+    strip.scrollLeft = 0;
+    const card = strip.firstElementChild;
+    const drag = { clientX: gapX, clientY: y, bubbles: true, cancelable: true, dataTransfer: new DataTransfer() };
+    card.dispatchEvent(new DragEvent('dragstart', drag));
+    strip.dispatchEvent(new DragEvent('dragover', drag));
+    strip.dispatchEvent(new DragEvent('drop', drag));
+    card.dispatchEvent(new DragEvent('dragend', drag));
+    return window.order();
+  }, { gapX, y });
+  ok(quick === 'bcadefg', 'a release before the next frame uses the final gap (' + quick + ')');
   await browser.close();
   if (failures) { console.error(failures + ' failed'); process.exit(1); }
   console.log('calendar-strip-drag-browser: all checks passed');

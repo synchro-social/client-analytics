@@ -3348,11 +3348,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         strip.dataset.dropWired = '1';
         _calWireDragPlacement(strip);
         strip.addEventListener('drop', () => {
-            _calDragDropped = true;
+            if (!strip.querySelector('.cal-card.dragging')) return;
             // Reordering the Sheet is SMM-always / client-only-in-collab. It is NOT the Month and Week day drag
             // (_calCanDragCards, staff only since 2026-10-18): the Sheet reorder is a separate, earlier decision, so
             // it keeps its own gate (review of #2208: gating it on _calCanDragCards stopped a client's reorder saving).
             if (_isClientLink && !_calIsCollabOn()) return;
+            _calDragDropped = true;
             const ids = Array.from(strip.querySelectorAll('.cal-card[draggable="true"]')).map(c => c.dataset.pid).filter(Boolean);
             if (!ids.length) return;
             const byId = new Map(calState.posts.map(p => [p.id, p]));
@@ -3437,8 +3438,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
         return 'end';
     }
-    function _calPlaceDragged(strip) {
-        const st = _calDragPlace;
+    function _calPlaceDragged(strip, st = _calDragPlace) {
         if (!st) return;
         st.raf = null;
         const dragging = strip.querySelector('.cal-card.dragging');
@@ -3453,6 +3453,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         }
     }
     function _calWireDragPlacement(strip) {
+        // When moving the cards puts a different child under a still
+        // pointer, WebKit may release before the next dragover event.
+        strip.addEventListener('dragenter', e => {
+            if (strip.querySelector('.cal-card.dragging')) e.preventDefault();
+        });
+        // A quick release may beat the next animation frame. Finish
+        // placement before the strip reads the final order to save.
+        strip.addEventListener('drop', e => {
+            if (e.clientX || e.clientY) _calPlaceDragged(strip, { x: e.clientX, y: e.clientY });
+        });
         strip.addEventListener('dragover', (e) => {
             if (!strip.querySelector('.cal-card.dragging')) return;
             // Allow the drop everywhere in the strip, so a release in a gap is a drop and not a cancel.
@@ -3593,15 +3603,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             _calDragDropped = false;
             card.classList.add('dragging');
         });
-        card.addEventListener('dragend', (e) => {
+        card.addEventListener('dragend', () => {
             card.classList.remove('dragging');
             /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
                had already been moved on screen as the pointer passed over them. Put them back in the order they
                had when the drag began: by moving the existing cards, not by redrawing the whole board (the redraw
                is what kept the board busy for seconds after a cancelled drag). Falls back to a redraw only if the
                recorded order no longer matches the cards on screen. */
-            const noDrop = !_calDragDropped && (!e || !e.dataTransfer || e.dataTransfer.dropEffect === 'none');
-            if (!noDrop) return;
+            // WebKit can still report dropEffect "move" after Escape or
+            // a release outside. Only the strip's drop commits this order.
+            if (_calDragDropped) return;
             const origin = card._calDragOrigin || [];
             const byPid = new Map(Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).map(c => [c.dataset.pid, c]));
             if (origin.length && origin.length === byPid.size && origin.every(id => byPid.has(id))) {
