@@ -3120,7 +3120,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function _calNotesNavigation(e) {
         if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-        const more = e.target.closest('.cal-cm-send-more');
+        const control = e.target;
+        const more = control.closest('.cal-cm-send-more');
         if (more && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             e.preventDefault();
             if (more.getAttribute('aria-expanded') !== 'true') _calToggleSendMenu(e);
@@ -3128,7 +3129,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         }
         if (e.key !== 'Tab') return;
         const root = document.fullscreenElement || e.currentTarget;
-        const inMenu = e.target.closest('.cal-cm-send-menu');
+        const inMenu = control.closest('.cal-cm-send-menu');
         if (inMenu) {
             _calCloseSendMenu();
             if (e.shiftKey) {
@@ -3142,7 +3143,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const controls = Array.from(root.querySelectorAll('button:enabled, a[href], input:enabled, textarea:enabled, [tabindex]'));
         const visible = n => n.tabIndex >= 0 && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
         if (!e.shiftKey) controls.reverse();
-        if (!inMenu && controls.find(visible) !== e.target) return;
+        if (!inMenu && controls.find(visible) !== control) return;
         e.preventDefault();
         controls.reverse().find(visible)?.focus();
     }
@@ -3835,7 +3836,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
     function _calCheckHeldEnter(modal) {
         const held = _calEnterWhenReady;
-        const matches = () => held.text === modal.querySelector('#calCommentComposer')?.value && held.target === _calEnterTarget();
+        const matches = () => held.text === modal.querySelector('#calCommentComposer')?.value && held.destination === _calEnterTarget();
         const send = modal.querySelector('.cal-cm-send');
         if (!send || !matches()) return _calCancelHeldEnter();
         if (send.hasAttribute('data-send-pending')) {
@@ -3873,7 +3874,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 // and say nothing: the words stayed in the box, unsent, and the person believed they had sent
                 // them. It now counts as the send and goes the moment the notes finish loading.
                 if (_calOpenCommentsPid && e.target.value.trim()) {
-                    _calEnterWhenReady = { target: _calEnterTarget(), text: e.target.value };
+                    _calEnterWhenReady = { destination: _calEnterTarget(), text: e.target.value };
                     _calCheckHeldEnter(document.getElementById('calCommentsModal'));
                 }
                 return;

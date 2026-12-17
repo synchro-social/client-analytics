@@ -1265,11 +1265,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     document.addEventListener('keydown', e => {
         if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
         if (!['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-        const wrap = e.target.closest?.('#calOrganizeWrap, #calCardStatusWrap, .cal-kebab-wrap');
+        const control = e.target;
+        const wrap = control.closest?.('#calOrganizeWrap, #calCardStatusWrap, .cal-kebab-wrap');
         if (!wrap) return;
         const trigger = wrap.querySelector('.dropdown-trigger, .cal-kebab');
         const menu = wrap.querySelector('.dropdown-menu, .cal-kebab-menu');
-        if (!menu || !trigger || (e.target !== trigger && !menu.contains(e.target))) return;
+        if (!menu || !trigger || (control !== trigger && !menu.contains(control))) return;
         // On a phone More is a list inside the tools dialog, with no trigger.
         if (!trigger.getClientRects().length) return;
         const open = trigger.getAttribute('aria-expanded') === 'true';
@@ -1278,18 +1279,18 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             return;
         }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            if (!e.target.matches('.cal-sf-mode')) return;
-            const other = [...menu.querySelectorAll('.cal-sf-mode')].find(b => b !== e.target);
+            if (!control.matches('.cal-sf-mode')) return;
+            const other = [...menu.querySelectorAll('.cal-sf-mode')].find(b => b !== control);
             if (other) { e.preventDefault(); other.focus(); other.click(); }
             return;
         }
-        if ((e.key === 'Enter' || e.key === ' ') && (e.target !== trigger || open)) return;
+        if ((e.key === 'Enter' || e.key === ' ') && (control !== trigger || open)) return;
         e.preventDefault();
         e.stopPropagation();
         if (!open) trigger.click();
         const list = [...menu.querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
         if (!list.length) return;
-        const pos = list.indexOf(e.target);
+        const pos = list.indexOf(control);
         const next = e.key === 'End' ? list.length - 1
             : e.key === 'ArrowUp' ? (pos <= 0 ? list.length - 1 : pos - 1)
             : e.key === 'ArrowDown' ? (pos + 1) % list.length : 0;

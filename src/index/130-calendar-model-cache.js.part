@@ -411,14 +411,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     document.addEventListener('keydown', e => {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || !e.target.matches?.('.cal-cap-tab')) return;
-        const group = e.target.closest('.cal-cap-tabs');
+        const tab = e.target;
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || !tab.matches?.('.cal-cap-tab')) return;
+        const group = tab.closest('.cal-cap-tabs');
         const pid = group?.closest('[data-capblock]')?.dataset.capblock;
         if (!pid) return;
         e.preventDefault();
         e.stopPropagation();
-        if (_calOpenStatusMenu?.triggerEl === e.target) _calCloseStatusMenu();
-        const main = e.key === 'Home' || (e.key !== 'End' && e.target.dataset.captab === 'alt');
+        if (_calOpenStatusMenu?.triggerEl === tab) _calCloseStatusMenu();
+        const main = e.key === 'Home' || (e.key !== 'End' && tab.dataset.captab === 'alt');
         _calCapTabSwitch(pid, main ? 'main' : 'alt');
         group.querySelector('.is-active')?.focus({ preventScroll: true });
     });
