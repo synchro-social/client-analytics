@@ -293,6 +293,18 @@ function extractConst(name) {
   ok(/const myGate = _prodState\.view === 'my' \? _prodMyQueueUnavailableText\(\) : ''/.test(source),
     'the personal-queue empty state distinguishes "not signed in / off roster" from "no work"');
 
+  /* 2026-12-17: Rocio Approval is a review gate. A same-team designer may
+     request changes on (or approve) a card assigned to the graphics bot. */
+  ok(policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', 'tweak',
+    { currentStatus: 'rocio_approval', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === true,
+    'a graphics designer may request changes on a Rocio Approval card assigned to someone else');
+  ok(policy.staffOperationAllowed('creative', 'status', 'video', 'graphics', 'tweak',
+    { currentStatus: 'rocio_approval', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === false,
+    'but the team match still applies at Rocio Approval');
+  ok(policy.staffOperationAllowed('creative', 'status', 'graphics', 'graphics', 'tweak',
+    { currentStatus: 'in_progress', targetAssigneeId: 'graphics-bot', actorMemberId: 'me' }) === false,
+    'and every other status stays assignee-bound');
+
   if (failures) {
     console.error(`\nproduction-assignment-transition-policy: ${failures} check(s) failed`);
     process.exit(1);

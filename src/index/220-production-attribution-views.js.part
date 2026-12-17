@@ -2329,7 +2329,12 @@ import { _prodRender } from './260-production-refresh-boot.js';
             /* Hand a sub-issue on your own team to someone else on it (owner
                request 2026-12-15). Mirrors staffOperationAllowed. */
             if (operation === 'assignee') return true;
-            if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation)
+            /* Rocio Approval is a review gate: a same-team designer may move a
+               card out of it even when the card is assigned to someone else
+               (usually the graphics bot). Mirrors staffOperationAllowed. */
+            const reviewingGate = operation === 'status'
+                && String(issue.status || '').trim().toLowerCase() === 'rocio_approval';
+            if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation) && !reviewingGate
                 && !_prodCreativeOwnsTarget(issue)) return false;
             if (operation === 'comment') return true;
             if (operation === 'status') return _prodCreativeNextStatuses(issue).length > 0;
@@ -2344,6 +2349,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 return 'Your staff role cannot perform this action.';
             }
             if (PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS.includes(operation)
+                && !(operation === 'status' && String(issue.status || '').trim().toLowerCase() === 'rocio_approval')
                 && !_prodCreativeOwnsTarget(issue)) {
                 return 'This issue is not assigned to you.';
             }
