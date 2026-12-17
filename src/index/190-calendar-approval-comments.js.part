@@ -2909,10 +2909,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calNotesDoor = active?.dataset?.fvCard === pid || active?.dataset?.commentsBtn === pid ? active : null;
         ovl.addEventListener('keydown', _calNotesNavigation);
         ovl.classList.add('open');
+        ovl.addEventListener('focusin', _calNotesViewport);
+        window.visualViewport?.addEventListener('resize', _calNotesViewport);
+        window.visualViewport?.addEventListener('scroll', _calNotesViewport);
+        _calNotesViewport();
         document.body.classList.add('cal-modal-open');
         svFrameNotesUse(svFrameCommentsInNotesOn());   // 187 keeps a card's Frame.io comments for 5 minutes (switch on only)
         _calNotesStageSync(post);
         _calCommentsLayerOpen(pid);
+        const shell = document.getElementById('calNotesShell');
+        if (shell) shell.scrollTop = 0;
         const _calNm = document.getElementById('calCommentsModal');
         if (_calNm) _calNm.removeAttribute('data-feed-pid');   // a fresh opening starts at the newest message
         _calRenderCommentsModal();
@@ -3072,6 +3078,20 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calCaptureModalDrafts();
         _calRenderCommentsModal({ keepFocus: true });
     });
+    function _calNotesViewport(event) {
+        const viewport = window.visualViewport;
+        const overlay = document.getElementById('calCommentsOverlay');
+        if (!overlay || !viewport || innerWidth > 767 || viewport.scale > 1.05) return;
+        // On mobile the keyboard can shrink the visible area without
+        // changing the page height used by viewport units.
+        const height = Math.round(viewport.height) + 'px';
+        const top = Math.round(viewport.offsetTop) + 'px';
+        if (overlay.style.getPropertyValue('--notes-space') !== height) overlay.style.setProperty('--notes-space', height);
+        if (overlay.style.getPropertyValue('--notes-top') !== top) overlay.style.setProperty('--notes-top', top);
+        if (event?.type === 'scroll' || document.activeElement?.id !== 'calCommentComposer' || viewport.height > 720) return;
+        const shell = document.getElementById('calNotesShell');
+        if (shell?.hasAttribute('data-video')) shell.scrollTop = shell.scrollHeight;
+    }
     function _calNotesNavigation(e) {
         if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         const more = e.target.closest('.cal-cm-send-more');
@@ -3192,6 +3212,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         _calCaptureModalDrafts();
         const ovl = document.getElementById('calCommentsOverlay');
         if (ovl) ovl.classList.remove('open');
+        window.visualViewport?.removeEventListener('resize', _calNotesViewport);
+        window.visualViewport?.removeEventListener('scroll', _calNotesViewport);
         document.body.classList.remove('cal-modal-open');
         _calNotesStageSync(null);
         const pid = _calOpenCommentsPid;

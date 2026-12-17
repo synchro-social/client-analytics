@@ -795,6 +795,29 @@ async function encoreRun(browser, origin, label, device) {
     if (phone) {
       expect(await page.isVisible('#calNotesShell[role=dialog] .cal-comments-close:focus'),
         'phone: opening the video puts focus in the dialog without starting the keyboard');
+      const box = page.locator('#calCommentComposer');
+      await box.fill('Hold the shot for another second.\n'.repeat(12));
+      const fits = await page.evaluate(() => {
+        // The software keyboard can leave the page at its original height.
+        const vv = window.visualViewport;
+        try {
+          Object.defineProperty(vv, 'height', { configurable: true, value: 453 });
+          Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 48 });
+          vv.dispatchEvent(new Event('resize'));
+          return ['.cal-comments-close', '#calCommentComposer', '.cal-cm-send', '.cal-cm-send-more'].every(sel => {
+            const el = document.querySelector('#calNotesShell ' + sel);
+            const r = el.getBoundingClientRect();
+            return r.top >= vv.offsetTop && r.bottom <= vv.offsetTop + vv.height &&
+              el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+        } finally {
+          delete vv.height;
+          delete vv.offsetTop;
+          vv.dispatchEvent(new Event('resize'));
+        }
+      });
+      expect(fits, 'phone: the whole text box, Send and Close fit above the keyboard with a long draft');
+      await box.fill('');
     }
     await page.locator('#calNotesStage .fv-play').click();
     await page.waitForFunction(() => { const v = document.querySelector('#calNotesStage .fv-video'); return v && !v.paused && v.currentTime > 0.6; }, null, { timeout: 8000 });
