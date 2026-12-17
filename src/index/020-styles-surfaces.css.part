@@ -1318,6 +1318,8 @@
         .workload-popover-close, .wl-client-search-clear {
             display: inline-flex; align-items: center; justify-content: center; }
         .cal-card.dragging { opacity: 0.45; }
+        .cal-card.cal-mouse-drag { z-index: 5; opacity: 0.94; pointer-events: none; will-change: transform;
+            outline: 2px solid var(--focus-ring); box-shadow: 0 5px 18px var(--sv-shadow-rgba-0-0-0-0_07); }
         .cal-card.cal-card-posted { border-color: var(--sv-border-15803d); box-shadow: 0 0 0 1px var(--sv-shadow-15803d); }
         .cal-card.cal-card-posted:hover { box-shadow: 0 0 0 1px var(--sv-shadow-15803d), 0 4px 14px var(--sv-shadow-rgba-0-0-0-0_07); }
         /* Platform overlay — vertical column floating inside the thumbnail

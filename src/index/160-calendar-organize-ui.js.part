@@ -2296,7 +2296,12 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         if (!body) return;
         if (calState.view !== 'week' && _calWeekResize) _calStopWeekWheel();
         _calPressWire();
-        if (_calPress.down && body.isConnected) {
+        // A native drag sends pointercancel on pickup. Keep the original
+        // Sheet mounted through release, including a long hold at the edge.
+        const drag = calState.view === 'organizer' && document.getElementById('calStrip')?._calPreview;
+        const held = drag && drag.owner === calState.client;
+        if ((_calPress.down || held) && body.isConnected) {
+            if (held) drag.after = _calPressFlush;
             const prev = _calPress.pending, o = opts || {};
             _calPress.pending = {
                 preserveScroll: !!o.preserveScroll && (!prev || !!prev.preserveScroll),

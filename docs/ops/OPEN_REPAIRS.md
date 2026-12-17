@@ -38169,3 +38169,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - Escape in Other ways to send cleared the selected part and left the menu up. It now closes the menu first and returns focus to the arrow.
 - Checks in `test/review-stage-smooth-browser.js`, `test/review-stage-kasper-layout2-browser.js` and `test/review-stage-client-ask-change-browser.js` cover repeated choices, keyboard focus, repeated work and keeping the draft. Local timings are in `POLISH_PROGRESS.md`.
 - The approval arrow now opens its option in place. The desktop list opens on the selected row and keeps focus through a refresh. The six new checks in `test/review-stage-curtain-seven-browser.js` failed before this change and passed afterwards.
+
+## 817. [2026-12-17 UTC, branch] Desktop Sheet dragging and the save notice
+
+- A mouse sweep could skip most positions, and each crossing detached a card. On a regular desktop row the grip now tracks the mouse and the affected cards slide into position. The strip reads the last point on release and uses the existing save and Undo path. Other layouts keep their original drag handling.
+- A repaint during the gesture waits for release. A later server order cancels the move. Starting another move used to leave the previous success message visible until a new reply arrived. A changed order now retires the old Undo.
+- `test/helpers/calendar-sheet-reorder.js` checks pointer tracking out of a caption, an arriving title edit, conflicting positions, cancellation, edge scrolling, quick release, the number of writes and Undo. The measurements and limitations are in `POLISH_PROGRESS.md`.

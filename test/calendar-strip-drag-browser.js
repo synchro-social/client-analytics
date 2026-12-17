@@ -9,7 +9,7 @@ const { extractFunction } = require('./helpers/extract-function.js');
 const src = fs.readFileSync(path.join(__dirname, '..', 'src/index/180-calendar-native-post-media.js.part'), 'utf8');
 let failures = 0;
 function ok(c, m) { if (c) console.log('  ok  ' + m); else { failures++; console.error('FAIL  ' + m); } }
-const fns = ['_calDragSlot', '_calPlaceDragged', '_calWireDragPlacement', '_calWireDragEdgeScroll', '_calWireDragOnCard']
+const fns = ['_calSheetDragPreview', '_calDragSlot', '_calPlaceDragged', '_calWireDragPlacement', '_calWireDragEdgeScroll', '_calWireDragOnCard']
   .map(n => extractFunction(src, n)).join('\n');
 const html = `<!doctype html><style>
 #calStrip{display:flex;gap:40px;overflow-x:auto;width:900px;padding:10px;border:1px solid #000}

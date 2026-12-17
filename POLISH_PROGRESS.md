@@ -7,6 +7,7 @@
 - Escape closes the client's comment menu and keeps the chosen part and draft. Up and Down open it. Tab and clicking away dismiss it.
 - Staff can use the approval menu without rebuilding all the other controls. The desktop list opens on the current post, supports keyboard browsing and keeps its focus on refresh.
 - Updated the branch from main after #63 merged at 15:57 UTC. Kept its staff review optimizations and full-screen checks. The four targeted desktop review suites passed together on the new base.
+- A desktop Sheet grip now follows the mouse between slots. Cards keep their controls and pictures during a drag. Only the drop changes the order. Escape, releasing outside, a conflicting update and losing the pointer cancel safely. Moving on from a caption still works. A previous success message can no longer claim the next move has saved.
 
 ### Local measurements, 17 December 2026
 
@@ -24,13 +25,29 @@ The approval menu took 26.1 → 3.1 ms to open and 27.9 → 1.0 ms to close. Wit
 
 At 1280 × 900 a list refresh used to replace every row and lose focus. On 107 posts an unchanged refresh kept the same row and scroll position and went from 12.1 to 5.1 ms. Opening now focuses the current row, which added about 6 ms of work at click time. The two-frame measurement stayed around 33 ms at normal speed. Check this again under load.
 
+### Desktop Sheet dragging, 17 December 2026
+
+Compared the merged #63 build with this branch, offline in Chromium at 1440 × 900 on 164 fictional cards. Each number is the median of five runs after a warm-up. For the mouse test, start two thirds of the way along the Sheet, sweep across several cards and back five times in 54 mouse moves, then press Escape. The frame interval measures the time between animation frames during the gesture. The browser may combine input events. It delivered 12 positions before and all 54 here at both speeds.
+
+| Measurement | Before | After | 4× CPU slowdown, before → after |
+| --- | ---: | ---: | ---: |
+| Mouse drag, 95th percentile frame interval | 33.3 ms | 16.7 ms | 183.3 → 16.8 ms |
+| Mouse input to next frame callback, 95th percentile | 18.2 ms | 15.9 ms | 110.5 → 17.9 ms |
+| Changes to the strip's children during a cancelled move | 16 | 0 | 16 → 0 |
+| Scripted sweep, frames per second | 58 | 60 | 14 → 37 |
+| Scripted edge scroll, frames per second | 59 | 60 | 23 → 38 |
+
+The last two rows send a native drag event on each of 60 frames. The edge test holds 18 px from the right. It used to place the card 120 times in those 60 frames. It now does that 60 times. The mouse and native tests use different input paths. The timings exclude network saves and do not predict every computer's frame rate.
+
+Both browser engines passed the drop, pending refresh, conflicting move, cancellation and Undo tests. The desktop save gateway passed with a fictional backend. In the built-in browser the live test Sheet kept its original order after three cancelled sweeps. A separate 165-card fixture saved a move and reversed it with Undo.
+
 ## In progress
 
-Measure dragging across a long Sheet and holding a card at the edge. The first desktop profile of 164 fictional cards showed two placements per frame near the edge. In a 60-frame sweep on a 4× slower processor the median was 14 frames per second.
+On the live shared page, leaving the date field on a saved suggestion and starting another suggestion twice produced a blank that immediately vanished. The new card appeared 54 ms into the trace and disappeared around 140 ms. Check the pending repaint and protect the new draft. Keep live edits on the two disposable suggestions and archive them when done.
 
 ## Next
 
-Check dragging, refresh, history, editing, menus, view changes and zoom. Use fictional boards for switching clients and for actions that may send messages, publish or schedule. Revisit review drafts and menu performance on the branch preview.
+Continue refresh, history, typing, status menus, view changes, zoom and date dragging. One live refresh spent 77 seconds waiting for a single script. Five repeats including cache bypass restored all the cards and the scroll position without repeating the stall. Use fictional boards for switching clients and for actions that may send messages, publish or schedule. Revisit review drafts and menu performance.
 
 ## Waiting for the owner
 

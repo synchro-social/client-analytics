@@ -3,7 +3,7 @@ import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-desc
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
+import { _toastEl, hideToast, showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
 import {
   CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL,
@@ -3336,7 +3336,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // pass when sorting. Older engines still size the visible captions.
         if (!sorted || !window.ResizeObserver) _calAutosizeTextareas(strip);
         _calWireShiftScroll(strip);
-        _calWireDragEdgeScroll(strip);
+        _calWireDragEdgeScroll(strip, saveDrop);
         // Restore the previously-scrolled position (persisted across browser
         // refreshes); fall back to centring the "up next" card. Skipped on a
         // background refresh so the in-memory scroll position holds.
@@ -3373,12 +3373,16 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         if (strip.dataset.dropWired === '1') return;
         strip.dataset.dropWired = '1';
         _calWireDragPlacement(strip);
-        strip.addEventListener('drop', () => {
+        strip.addEventListener('drop', saveDrop);
+        function saveDrop() {
             if (!strip.querySelector('.cal-card.dragging')) return;
             // Reordering the Sheet is SMM-always / client-only-in-collab. It is NOT the Month and Week day drag
             // (_calCanDragCards, staff only since 2026-10-18): the Sheet reorder is a separate, earlier decision, so
             // it keeps its own gate (review of #2208: gating it on _calCanDragCards stopped a client's reorder saving).
             if (_isClientLink && !_calIsCollabOn()) return;
+            // The preview never changes the saved order. Commit only after the
+            // permission check, and only if this is still the original Sheet.
+            if (strip._calPreview && !strip._calPreview.commit()) return;
             _calDragDropped = true;
             const ids = Array.from(strip.querySelectorAll('.cal-card[draggable="true"]')).map(c => c.dataset.pid).filter(Boolean);
             if (!ids.length) return;
@@ -3438,10 +3442,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                row at a time, which is what made a drag lag on a long board. */
             const moved = items.filter(({ id, order_index }) => prevOrder.get(id) !== Number(order_index));
             if (!moved.length) return;
+            // A quick second move must not look confirmed by the first one's
+            // receipt. Its Undo also belongs to the previous order.
+            if (strip._calPreview && _toastEl?._calOrderSaved) hideToast();
             moved.forEach(({ id, order_index }) => { const p = byId.get(id); if (p) p.order_index = order_index; });
             try { _calCacheWrite(calClientSlug(calState.client), calState.posts); } catch {}
             persistCalReorder(moved, prevOrder);
-        });
+        }
     }
     /* Where the dragged card goes, decided on the STRIP, not on each card. The old rule lived on the
        cards only, so hovering the gap between two cards (or the strip's padding) proposed nothing and a
@@ -3451,6 +3458,129 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
        more than a slow one. Works along the row, or down a stacked column when the cards stack. */
     let _calDragPlace = null;   // { x, y, raf }
     let _calDragDropped = false; // a drop landed on the strip during this drag (set once, in the strip's drop wiring)
+    // The desktop Sheet is a single row of equal-width cards. Re-inserting a
+    // card on each crossing made the browser restyle its whole subtree. Slide
+    // the affected cards into their slots instead, then move one node on drop.
+    function _calSheetDragPreview(strip, card, cards, down) {
+        if (cards.length < 2 || !('translate' in card.style) || !strip.matches('#calView .cal-organizer-strip') ||
+            !matchMedia('(min-width: 1024px)').matches || cards.some((el, i) => el !== strip.children[i] || el.style.translate)) return null;
+        const from = cards.indexOf(card), last = cards.length - 1;
+        const first = cards[0].getBoundingClientRect(), second = cards[1].getBoundingClientRect();
+        const end = cards[last].getBoundingClientRect(), pitch = second.left - first.left;
+        if (from < 0 || !first.width || pitch < first.width || Math.abs(end.left - first.left - pitch * last) > 1 ||
+            Math.abs(end.width - first.width) > 1 || Math.abs(end.top - first.top) > 1) return null;
+        const scroll = strip.scrollLeft, mid = first.left + first.width / 2 + scroll;
+        const owner = calState.client, slots = new Map(calState.posts.map(p => [p.id, p.order_index]));
+        let at = from;
+        function move(to) {
+            if (to === at) return;
+            // Only the crossed neighbours have changed sides. Previously
+            // crossed cards stay put until the pointer passes them again.
+            for (let i = Math.min(at, to); i <= Math.max(at, to); i++) {
+                if (i === from) continue;
+                const step = i < from && i >= to ? 1 : i > from && i <= to ? -1 : 0;
+                cards[i].style.translate = step ? (step * pitch) + 'px' : '';
+            }
+            if (!down) card.style.translate = to === from ? '' : ((to - from) * pitch) + 'px';
+            at = to;
+        }
+        return {
+            card, owner, mouse: !!down,
+            place(x) {
+                // As in _calDragSlot, pass the next neighbour's midpoint to
+                // change sides. Holding still in the new slot cannot bounce.
+                const where = x + strip.scrollLeft;
+                const passed = Math.floor((where - mid) / pitch);
+                const to = passed > at ? passed : Math.min(at, passed + 1);
+                move(Math.max(0, Math.min(last, to)));
+                if (down) {
+                    const dx = Math.max(-from * pitch, Math.min((last - from) * pitch, where - scroll - down.clientX));
+                    card.style.translate = dx + 'px';
+                }
+            },
+            cancel() {
+                move(from);
+                if (down) card.style.translate = '';
+                if (this.after) setTimeout(this.after, 0);
+            },
+            commit() {
+                const to = at;
+                move(from);
+                if (!strip.isConnected || owner !== calState.client || calState.view !== 'organizer' || !card.draggable || card.parentElement !== strip) return false;
+                if (to === from) return !down;
+                // A quiet read can supply a newer title while this gesture is in
+                // progress. Accept that, but never overwrite somebody else's move.
+                if (slots.size !== calState.posts.length || calState.posts.some(p => !slots.has(p.id) || slots.get(p.id) !== p.order_index) ||
+                    cards.some((el, i) => el !== strip.children[i]) || cards[last].nextElementSibling?.matches('.cal-card')) {
+                    showToast('The card order changed. Try your move again.');
+                    return false;
+                }
+                strip.insertBefore(card, to < from ? cards[to] : cards[to].nextSibling);
+                return true;
+            },
+        };
+    }
+    // Browsers can skip most dragover events on a fast sweep. For a desktop
+    // mouse, capture the grip and use the latest pointer position each frame.
+    // The browser's regular drag remains available for other input and layouts.
+    function _calWireSheetPointer(strip, saveDrop, track, stop) {
+        strip.addEventListener('pointerdown', down => {
+            if (down.defaultPrevented || down.button !== 0 || !down.isPrimary || down.pointerType !== 'mouse' || strip._calPreview) return;
+            const card = down.target.closest('.cal-card-grip')?.closest('.cal-card');
+            if (!card || card.parentElement !== strip || !strip.setPointerCapture) return;
+            const active = document.activeElement;
+            // A focused caption temporarily disables native dragging so the
+            // user can select text. Only its grip gets the original permission.
+            if (!card.draggable && !(card.dataset.dragPrev === 'true' && card.contains(active))) return;
+            const cards = Array.from(strip.children).filter(el => el.classList.contains('cal-card'));
+            const preview = _calSheetDragPreview(strip, card, cards, down);
+            if (!preview) return;
+            try { strip.setPointerCapture(down.pointerId); } catch { return; }
+            down.preventDefault();
+            strip._calPreview = preview;
+            if (active && strip.contains(active) && active.matches('input, textarea, [contenteditable]')) active.blur();
+            const gesture = new AbortController(), options = { signal: gesture.signal };
+            let moving = false;
+            function move(e) {
+                if (e.pointerId !== down.pointerId) return;
+                if (!moving) {
+                    if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 4) return;
+                    moving = true;
+                    card.classList.add('dragging', 'cal-mouse-drag');
+                }
+                track(e);
+            }
+            function finish(e) {
+                if (e.pointerId != null && e.pointerId !== down.pointerId) return;
+                if (!moving && e.type === 'pointerup') move(e);
+                gesture.abort();
+                stop();
+                try {
+                    if (moving && e.type === 'pointerup' && strip.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+                        preview.place(e.clientX);
+                        saveDrop();
+                    }
+                } finally {
+                    strip._calPreview = null;
+                    preview.cancel();
+                    card.classList.remove('dragging', 'cal-mouse-drag');
+                    if (strip.hasPointerCapture(down.pointerId)) strip.releasePointerCapture(down.pointerId);
+                }
+            }
+            strip.addEventListener('pointermove', move, options);
+            for (const type of ['pointerup', 'pointercancel']) strip.addEventListener(type, finish, options);
+            // Capture can be lost on the document if the whole Sheet departed.
+            document.addEventListener('lostpointercapture', finish, options);
+            window.addEventListener('blur', finish, options);
+            window.addEventListener('pagehide', finish, options);
+            window.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                finish(e);
+            }, { ...options, capture: true });
+        });
+    }
     function _calDragSlot(strip, dragging, x, y) {
         const others = Array.from(strip.children).filter(c => c !== dragging && c.classList && c.classList.contains('cal-card'));
         if (!others.length) return null;
@@ -3466,6 +3596,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
     function _calPlaceDragged(strip, st = _calDragPlace) {
         if (!st) return;
         st.raf = null;
+        if (strip._calPreview) { strip._calPreview.place(st.x); return; }
         const dragging = strip.querySelector('.cal-card.dragging');
         if (!dragging) return;
         const slot = _calDragSlot(strip, dragging, st.x, st.y);
@@ -3481,7 +3612,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // When moving the cards puts a different child under a still
         // pointer, WebKit may release before the next dragover event.
         strip.addEventListener('dragenter', e => {
-            if (strip.querySelector('.cal-card.dragging')) e.preventDefault();
+            if (strip._calPreview || strip.querySelector('.cal-card.dragging')) e.preventDefault();
         });
         // A quick release may beat the next animation frame. Finish
         // placement before the strip reads the final order to save.
@@ -3489,10 +3620,12 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             if (e.clientX || e.clientY) _calPlaceDragged(strip, { x: e.clientX, y: e.clientY });
         });
         strip.addEventListener('dragover', (e) => {
-            if (!strip.querySelector('.cal-card.dragging')) return;
+            if (!strip._calPreview && !strip.querySelector('.cal-card.dragging')) return;
             // Allow the drop everywhere in the strip, so a release in a gap is a drop and not a cancel.
             e.preventDefault();
             try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+            // The desktop preview and edge scroll share one animation frame.
+            if (strip._calPreview && strip.dataset.dragScrollWired === '1') return;
             if (!_calDragPlace) _calDragPlace = { x: 0, y: 0, raf: null };
             _calDragPlace.x = e.clientX; _calDragPlace.y = e.clientY;
             if (_calDragPlace.raf == null) _calDragPlace.raf = requestAnimationFrame(() => _calPlaceDragged(strip));
@@ -3505,7 +3638,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
        no longer depends on how many frames the page manages: the old per-frame step crawled whenever a
        frame was slow and raced when frames were fast ("super fast, then super slow", 30 Nov). The card is
        re-placed after every scroll step, because the cards slide under a still pointer. */
-    function _calWireDragEdgeScroll(strip) {
+    function _calWireDragEdgeScroll(strip, saveDrop) {
         if (!strip || strip.dataset.dragScrollWired === '1') return;
         strip.dataset.dragScrollWired = '1';
         const EDGE_PX = 110;          // width of the hot zone at each end
@@ -3520,17 +3653,28 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const tick = (t) => {
             rafId = null;
             if (!active || lastClientX == null) return;
-            if (!strip.isConnected) { stop(); return; }
+            if (!strip.isConnected || (strip._calPreview && strip._calPreview.card.parentElement !== strip)) { stop(); return; }
             const max = strip.scrollWidth - strip.clientWidth;
-            if (max <= 0) { active = false; return; }
+            if (max <= 0 && !strip._calPreview) { active = false; return; }
             const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016);
             lastT = t;
             const rect = strip.getBoundingClientRect();
+            if (strip._calPreview?.mouse && (lastClientY < rect.top || lastClientY >= rect.bottom || lastClientX < rect.left || lastClientX >= rect.right)) {
+                active = false;
+                return;
+            }
             const fromLeft = lastClientX - rect.left;
             const fromRight = rect.right - lastClientX;
             let delta = 0;
             if (fromLeft < EDGE_PX && fromLeft > -EDGE_PX) delta = -speedFor((EDGE_PX - fromLeft) / EDGE_PX) * dt;
             else if (fromRight < EDGE_PX && fromRight > -EDGE_PX) delta = speedFor((EDGE_PX - fromRight) / EDGE_PX) * dt;
+            if (strip._calPreview) {
+                const next = Math.max(0, Math.min(max, strip.scrollLeft + delta));
+                if (next !== strip.scrollLeft) { strip.scrollLeft = next; rafId = requestAnimationFrame(tick); }
+                else active = false;
+                _calPlaceDragged(strip, { x: lastClientX, y: lastClientY });
+                return;
+            }
             if (delta !== 0) {
                 const next = Math.max(0, Math.min(max, strip.scrollLeft + delta));
                 if (next !== strip.scrollLeft) {
@@ -3545,7 +3689,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             }
         };
         const onDragOver = (e) => {
-            if (!strip.querySelector('.cal-card.dragging')) return;
+            if (!strip._calPreview && !strip.querySelector('.cal-card.dragging')) return;
             lastClientX = e.clientX; lastClientY = e.clientY;
             if (!active) { active = true; lastT = 0; if (rafId == null) rafId = requestAnimationFrame(tick); }
         };
@@ -3564,6 +3708,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         // dragend bubbles from the original card even on a cancelled
         // drop. A document listener here retained every replaced strip.
         strip.addEventListener('dragend', stop);
+        if (saveDrop) _calWireSheetPointer(strip, saveDrop, onDragOver, stop);
     }
     function _calVerticalScroller(node, strip) {
         for (let n = node; n && n !== strip && n.nodeType === 1; n = n.parentElement) {
@@ -3619,19 +3764,27 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         const strip = card.parentElement;
         card.addEventListener('dragstart', (e) => {
             if (!card.draggable) return;
+            if (strip._calPreview?.mouse) { e.preventDefault(); return; }
             const src = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
             if (src && src.closest('input, textarea, select, button')) { e.preventDefault(); return; }
             // A picture or link inside the card has a drag of its own; it must not carry the card. Only the card itself, picked up by its grip, does.
             if (src && src !== card && src.closest('img, a')) { e.preventDefault(); return; }
             e.dataTransfer.effectAllowed = 'move';
             // The order on screen before this drag, so a cancelled drag can put the cards back without a redraw.
-            card._calDragOrigin = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card')).map(c => c.dataset.pid);
+            const cards = Array.from(strip.children).filter(c => c.classList && c.classList.contains('cal-card'));
+            card._calDragOrigin = cards.map(c => c.dataset.pid);
+            strip._calPreview = _calSheetDragPreview(strip, card, cards);
             _calDragDropped = false;
             card.classList.add('dragging');
         });
         card.addEventListener('dragend', () => {
-            if (!card.classList.contains('dragging')) return;
+            if (!card.classList.contains('dragging') || strip._calPreview?.mouse) return;
             card.classList.remove('dragging');
+            const preview = strip._calPreview;
+            strip._calPreview = null;
+            if (preview) preview.cancel();
+            const origin = card._calDragOrigin || [];
+            delete card._calDragOrigin;
             /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
                had already been moved on screen as the pointer passed over them. Put them back in the order they
                had when the drag began: by moving the existing cards, not by redrawing the whole board (the redraw
@@ -3640,7 +3793,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             // WebKit can still report dropEffect "move" after Escape or
             // a release outside. Only the strip's drop commits this order.
             if (_calDragDropped) return;
-            const origin = card._calDragOrigin || [];
+            if (preview) return; // No DOM moves to undo. A concurrent refresh owns its own order.
             const byPid = new Map(Array.from(strip.children).filter(c => c.dataset && c.dataset.pid).map(c => [c.dataset.pid, c]));
             if (origin.length && origin.length === byPid.size && origin.every(id => byPid.has(id))) {
                 // Walk back to front: the last card stays where it is, and each earlier card goes just before the one after it.
@@ -3788,6 +3941,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
                         showToast(unconfirmed ? 'Latest move saved. Check the earlier order.' :
                             earlierFailure ? 'Latest move saved. An earlier move failed.' : 'New order saved',
                             { actionLabel: 'Undo', onAction: () => _calUndoReorder(latest, slug) });
+                        if (_toastEl) _toastEl._calOrderSaved = true;
                     }
                 } catch (e) {
                     earlierFailure = true;
