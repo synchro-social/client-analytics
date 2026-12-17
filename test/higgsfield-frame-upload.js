@@ -5,7 +5,7 @@ const assert = require('assert');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp');
-const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333', FOLD = '44444444-4444-4444-8444-444444444444', STK = '55555555-5555-4555-8555-555555555555', V1 = '66666666-6666-4666-8666-666666666666', V2 = '77777777-7777-4777-8777-777777777777';
+const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333', FOLD = '44444444-4444-4444-8444-444444444444', STK = '55555555-5555-4555-8555-555555555555', V1 = '66666666-6666-4666-8666-666666666666', V2 = '77777777-7777-4777-8777-777777777777', SUB = '88888888-8888-4888-8888-888888888888', OUT = '99999999-9999-4999-8999-999999999999';
 
 function fake(over = {}) {
   const tree = {
@@ -31,13 +31,13 @@ function fake(over = {}) {
       if (p.startsWith('/accounts/acct/workspaces?')) return { status: 200, json: { data: [{ id: 'ws' }] } };
       if (p.startsWith('/accounts/acct/workspaces/ws/projects')) return { status: 200, json: { data: [{ id: 'proj', name: 'Clients', root_folder_id: 'root' }] } };
       if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/children/.exec(p))) return { status: 200, json: { data: tree[m[1]] || [] } };
-      if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)$/.exec(p))) return { status: 200, json: { data: { id: m[1], name: m[1] === FOLD ? 'Client A' : 'Elsewhere' } } };
+      if (method === 'GET' && (m = /^\/accounts\/acct\/folders\/([^/?]+)$/.exec(p))) { const par = { [FOLD]: 'm11', m11: 'y26', m10: 'y26', y26: 'root', [SUB]: FOLD, ...(over.parents || {}) }; return { status: 200, json: { data: { id: m[1], name: m[1] === FOLD ? 'Client A' : m[1] === SUB ? 'Reels' : 'Elsewhere', parent_id: par[m[1]] } } }; }
       if (method === 'GET' && (m = /^\/accounts\/acct\/files\/([^/?]+)$/.exec(p))) return files[m[1]] ? { status: 200, json: { data: files[m[1]] } } : stacks[m[1]] ? { status: 422, json: { errors: [{ title: 'Unprocessable Content', detail: 'Entity is not a file.' }] } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
       if (method === 'POST' && (m = /^\/accounts\/acct\/folders\/([^/?]+)\/folders$/.exec(p))) { const nf = { type: 'folder', id: 'new-' + body.data.name, name: body.data.name }; tree[m[1]].push(nf); tree[nf.id] = []; return { status: 201, json: { data: nf } }; }
       if (method === 'POST' && /\/files\/local_upload$/.test(p)) return { status: 201, json: { data: { id: 'file-' + body.data.name, media_type: 'video/mp4', upload_urls: [{ size: body.data.file_size, url: 'https://s3.example/signed?sig=abc' }] } } };
       if (method === 'GET' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)\/children/.exec(p))) return stacks[m[1]] ? { status: 200, json: { data: stacks[m[1]].kids.map((id) => ({ id, type: 'file' })) } } : { status: 404, json: {} };
-      if (method === 'GET' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)$/.exec(p))) return stacks[m[1]] ? { status: 200, json: { data: { id: m[1], type: 'version_stack', name: 'reel-1.mp4', parent_id: FOLD } } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
-      if (method === 'PATCH' && (m = /^\/accounts\/acct\/files\/([^/?]+)\/move$/.exec(p))) { const st = stacks[body.data.parent_id]; if (!st) return { status: 404, json: {} }; if (over.moveOnTop) st.kids.push(m[1]); else st.kids.unshift(m[1]); if (files[m[1]]) files[m[1]].parent_id = body.data.parent_id; return { status: 200, json: { data: { id: m[1] } } }; }
+      if (method === 'GET' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)$/.exec(p))) return stacks[m[1]] ? { status: 200, json: { data: { id: m[1], type: 'version_stack', name: 'reel-1.mp4', parent_id: over.stackParent || FOLD } } } : { status: 404, json: { errors: [{ title: 'Not Found' }] } };
+      if (method === 'PATCH' && (m = /^\/accounts\/acct\/files\/([^/?]+)\/move$/.exec(p))) { const st = stacks[body.data.parent_id]; if (!st) { if (tree[body.data.parent_id] && files[m[1]]) { files[m[1]].parent_id = body.data.parent_id; return { status: 200, json: { data: { id: m[1] } } }; } return { status: 404, json: {} }; } if (over.moveOnTop) st.kids.push(m[1]); else st.kids.unshift(m[1]); if (files[m[1]]) files[m[1]].parent_id = body.data.parent_id; return { status: 200, json: { data: { id: m[1] } } }; }
       if (method === 'PATCH' && (m = /^\/accounts\/acct\/version_stacks\/([^/?]+)\/versions$/.exec(p))) { const st = stacks[m[1]]; st.kids = st.kids.filter((k) => k !== body.data.target_file_id).concat(body.data.target_file_id); return { status: 200, json: { data: {} } }; }
       if (method === 'POST' && /\/version_stacks$/.test(p)) return { status: 201, json: { data: { id: 'stack1' } } };
       if (method === 'GET' && /\/projects\/proj\/shares/.test(p)) return { status: 200, json: { data: shares } };
@@ -115,9 +115,57 @@ const posts = (d) => d.log.filter((l) => l.startsWith('POST'));
   assert(/^Stopped: that old file was already stacked/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
   assert(/^Give old_file_id/.test(await m.frameVersion(d, { old_file_id: 'x', new_file_id: U2 })));
   assert(/same file/.test(await m.frameVersion(d, { old_file_id: U2, new_file_id: U2 })));
-  d = fake({ files: { [U1]: { id: U1, parent_id: FOLD, status: 'processed', type: 'file' }, [U2]: { id: U2, parent_id: 'elsewhere', status: 'uploaded' } } });
+  d = fake({ parents: { elsewhere: 'zzz' }, files: { [U1]: { id: U1, parent_id: 'elsewhere', status: 'processed', type: 'file' }, [U2]: { id: U2, parent_id: FOLD, status: 'uploaded' } } });
   m.resetPacing();
-  assert(/not in the same folder/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
+  // different folders: not inside CLIENTS is refused untouched; inside CLIENTS the new file is moved next to the old one, then stacked
+  assert(/not inside the CLIENTS project/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })) && !d.log.some((l) => /^(PATCH|POST \/accounts\/acct\/folders)/.test(l)));
+  m.resetPacing();
+  d = fake({ tree: { [SUB]: [] }, files: { [U1]: { id: U1, name: 'a.mp4', parent_id: SUB, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'a.mp4', parent_id: FOLD, status: 'uploaded' } } });
+  t = await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 });
+  assert(/^Stacked/.test(t) && /moved into the old file's folder "Reels" first/.test(t), t);
+  assert.deepStrictEqual(d.log.filter((l) => /^(PATCH|POST \/accounts\/acct\/folders\/[^/]+\/version)/.test(l)), [`PATCH /accounts/acct/files/${U2}/move`, `POST /accounts/acct/folders/${SUB}/version_stacks`]);
+  assert(!d.log.some((l) => /^(DELETE|PUT)/.test(l)));
+  // the move is refused: nothing stacked
+  m.resetPacing();
+  d = fake({ tree: { [SUB]: [] }, files: { [U1]: { id: U1, parent_id: SUB, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'a.mp4', parent_id: FOLD, status: 'uploaded' } }, call: async (me, p) => (me === 'PATCH' && /\/move$/.test(p) ? { status: 403, json: { errors: [{ title: 'Forbidden', detail: 'no move' }] } } : null) });
+  t = await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 });
+  assert(/Failed at moving the new file next to the old one: Frame\.io answered 403 \(Forbidden: no move\)/.test(t) && /Nothing was stacked/.test(t) && !d.log.some((l) => /^POST .*version_stacks/.test(l)), t);
+  // old is a stack in another folder: the new file is moved to the stack's folder, then into the stack
+  m.resetPacing();
+  d = fake({ tree: { [SUB]: [] }, stackParent: SUB, files: { [V1]: { id: V1, parent_id: STK, status: 'processed', type: 'file' }, [U2]: { id: U2, name: 'a.mp4', parent_id: FOLD, status: 'processed' } }, stacks: { [STK]: { kids: [V1] } } });
+  t = await m.frameVersion(d, { old_file_id: STK, new_file_id: U2 });
+  assert(/^Stacked/.test(t) && /moved into the old file's folder "Reels" first/.test(t) && d.log.filter((l) => l === `PATCH /accounts/acct/files/${U2}/move`).length === 2, t + d.log.join('\n'));
+
+  // folder_id: any folder in CLIENTS, subfolders included
+  d = fake({ tree: { [FOLD]: [{ type: 'folder', id: SUB, name: 'Reels' }], [SUB]: [{ type: 'file', id: U1, name: 'reel-1.mp4', status: 'processed' }] } });
+  t = await m.framePlan(d, { folder_id: SUB, files });
+  assert(/the folder "Reels" you pointed at/.test(t) && /stack candidates\): reel-1\.mp4/.test(t) && t.includes('folder_id: ' + SUB) && posts(d).length === 0, t);
+  t = await m.frameUpload(d, { folder_id: SUB, files });
+  assert(/nothing is uploaded yet/.test(t) && /Folder: "Reels"/.test(t) && /Question: stack/.test(t) && posts(d).length === 0, t);
+  t = await m.frameUpload(d, { folder_id: SUB, files, stack: 'yes', go: true });
+  assert(/^Frame\.io is ready for 2 file\(s\)/.test(t) && /client "Reels"/.test(t), t);
+  let j = JSON.parse(/```json\n([\s\S]*)\n```/.exec(t)[1]);
+  assert.strictEqual(j.folder_id, SUB); assert.strictEqual(j.uploads[0].old_file_id, U1); assert.strictEqual(j.uploads[1].old_file_id, null);
+  assert.deepStrictEqual(posts(d), [`POST /accounts/acct/folders/${SUB}/files/local_upload`, `POST /accounts/acct/folders/${SUB}/files/local_upload`]);
+  // a folder outside CLIENTS, a bad id, the top folder, and trial_of with it: all refused, nothing written
+  for (const [a, re] of [[{ folder_id: OUT, parents: { [OUT]: 'zzz' } }, /not inside the CLIENTS project/], [{ folder_id: 'nope' }, /^Fix folder_id|Failed|Fix folder_id/], [{ folder_id: SUB, trial_of: 'Video 1' }, /trial_of cannot be combined/]]) {
+    d = fake({ parents: a.parents });
+    t = await m.frameUpload(d, { folder_id: a.folder_id, trial_of: a.trial_of, files, stack: 'no', go: true });
+    assert(re.test(t) && posts(d).length === 0, t);
+  }
+  d = fake();
+  assert(/top of the CLIENTS project/.test(await m.frameUpload(d, { folder_id: 'root', files, stack: 'no', go: true })) || /Fix folder_id/.test(await m.frameUpload(d, { folder_id: 'root', files, stack: 'no', go: true })));
+  // old_file_id: upload into that file's folder and stack on it
+  d = fake({ tree: { [SUB]: [] }, files: { [U1]: { id: U1, name: 'reel-1.mp4', parent_id: SUB, status: 'processed', type: 'file' } } });
+  t = await m.frameUpload(d, { old_file_id: U1, files: [files[0]], go: true });
+  j = JSON.parse(/```json\n([\s\S]*)\n```/.exec(t)[1]);
+  assert(j.folder_id === SUB && j.uploads[0].old_file_id === U1, t);
+  assert.deepStrictEqual(posts(d), [`POST /accounts/acct/folders/${SUB}/files/local_upload`]);
+  t = await m.framePlan(d, { old_file_id: U1 });
+  assert(/is in the folder "Reels" \(folder_id: /.test(t) && t.includes(SUB), t);
+  assert(/exactly one file/.test(await m.frameUpload(d, { old_file_id: U1, files, go: true })));
+  assert(/stack "no" does not fit/.test(await m.frameUpload(d, { old_file_id: U1, files: [files[0]], stack: 'no', go: true })));
+  assert(/Stopped: folder_id and the old file's own folder are different/.test(await m.frameUpload(d, { old_file_id: U1, folder_id: FOLD, files: [files[0]], go: true })));
   d = fake({ files: { [U1]: { id: U1, parent_id: FOLD, type: 'file' }, [U2]: { id: U2, name: 'n.mp4', parent_id: FOLD, status: 'created' } } });
   assert(/^Paused, call again/.test(await m.frameVersion(d, { old_file_id: U1, new_file_id: U2 })));
   assert(!d.log.some((l) => /version_stacks/.test(l)));

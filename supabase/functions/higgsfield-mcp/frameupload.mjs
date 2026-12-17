@@ -118,6 +118,48 @@ async function locate(deps, client, month) {
   return { acct, project, months, clientFolder: null, inMonth: "", newest: months[0], kids: null };
 }
 
+// ---------- any folder in the CLIENTS project (folder_id) or the folder of an old file (old_file_id) ----------
+
+const FOLDER_DEPTH = 14;
+const folderInfo = async (deps, acct, id) => {
+  const d = ((await ask(deps, "reading a folder", "GET", `/accounts/${acct}/folders/${id}`)).json || {}).data || {};
+  return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id) };
+};
+// The folder, only when it sits somewhere inside the CLIENTS project (any depth, subfolders included). Throws a Step otherwise.
+async function insideClients(deps, acct, root, folderId) {
+  const f = await folderInfo(deps, acct, folderId);
+  const top = clean(root).toLowerCase();
+  if (f.id.toLowerCase() === top) throw new Step("Stopped: that is the top of the CLIENTS project, not a client's folder. Nothing was changed.");
+  let cur = f;
+  for (let i = 0; i < FOLDER_DEPTH && cur.parent; i++) {
+    if (cur.parent.toLowerCase() === top) return f;
+    cur = await folderInfo(deps, acct, cur.parent);
+  }
+  throw new Step("Stopped: that folder is not inside the CLIENTS project, so I will not put anything in it. Nothing was changed.");
+}
+// null when neither folder_id nor old_file_id is given. Otherwise { where, oldRef|null } with a where like locate()'s, for that folder.
+// old_file_id may be a loose file, a file inside a version stack, or a stack id: oldRef is the file or stack a new version goes on.
+async function resolveDirect(deps, a) {
+  const fid = clean(a.folder_id), oid = clean(a.old_file_id);
+  if (!fid && !oid) return null;
+  if (fid && !UUID.test(fid)) throw new Step("Fix folder_id: a Frame.io folder id (folder_id from frame_plan). Nothing was changed.");
+  if (oid && !UUID.test(oid)) throw new Step("Fix old_file_id: a Frame.io file or version stack id (from frame_plan). Nothing was changed.");
+  const { acct, project, root } = await findProject(deps);
+  let folderId = fid, oldRef = null;
+  if (oid) {
+    const o = await readOld(deps, acct, oid);
+    let ref = o;
+    if (o.type !== "version_stack" && o.parent) { const s = await stackInfo(deps, acct, o.parent); if (s) ref = s; }
+    folderId = ref.type === "version_stack" ? ref.parent : o.parent;
+    if (!folderId) throw new Step("Stopped: Frame.io did not say which folder that old file is in. Nothing was changed.");
+    if (fid && fid.toLowerCase() !== folderId.toLowerCase()) throw new Step("Stopped: folder_id and the old file's own folder are different. Give only one of them, or the matching pair. Nothing was changed.");
+    oldRef = { id: ref.id, type: ref.type === "version_stack" ? "version_stack" : "file", name: ref.name || o.name };
+  }
+  const folder = await insideClients(deps, acct, root, folderId);
+  const kids = await folderIn(deps, "reading the folder", acct, folder.id);
+  return { where: { acct, project, months: [], clientFolder: folder, inMonth: "", newest: folder, kids, direct: true }, oldRef };
+}
+
 // For each wanted file name, the existing same-name files or stacks in the client folder.
 function matchesFor(kids, names) {
   const out = [];
@@ -128,7 +170,7 @@ function matchesFor(kids, names) {
   return out;
 }
 
-const describe = (where) => where.clientFolder
+const describe = (where) => where.direct ? `the folder "${nameOf(where.clientFolder)}" you pointed at` : where.clientFolder
   ? `found in "${where.inMonth}"`
   : `not there yet; it would be made in "${nameOf(where.newest)}" (looked in: ${where.months.map(nameOf).join(", ")})`;
 
@@ -158,14 +200,19 @@ const gate = async (deps) => ((await deps.allowed()) ? "" : NOT_ALLOWED);
 export async function framePlan(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   const no = await gate(deps); if (no) return no;
-  const client = clean(a.client);
-  if (!client) return "Give client: the client's name as it is written in the Frame.io folder. Nothing was changed.";
+  let client = clean(a.client);
+  const isDirect = !!(clean(a.folder_id) || clean(a.old_file_id));
+  if (!client && !isDirect) return "Give client: the client's name as it is written in the Frame.io folder (or folder_id / old_file_id to point at a folder). Nothing was changed.";
   const tl = trialLabel(a.trial_of); if (tl.error) return tl.error;
+  if (isDirect && tl.label) return "Fix this: trial_of cannot be combined with folder_id or old_file_id. Nothing was changed.";
   let names = [];
   if (a.files != null) { const p = parseFiles(a.files); if (p.error) return p.error; names = p.files.map((f) => f.name); }
   try {
-    const where = await locate(deps, client, a.month);
-    const lines = [`Frame.io plan for ${client} (read only, nothing changed):`, `Client folder: ${describe(where)}.`];
+    const dir = await resolveDirect(deps, a);
+    const where = dir ? dir.where : await locate(deps, client, a.month);
+    if (!client) client = nameOf(where.clientFolder);
+    const lines = [`Frame.io plan for ${client} (read only, nothing changed):`, `${dir ? "Folder" : "Client folder"}: ${describe(where)}.`];
+    if (dir && dir.oldRef) lines.push(`The old ${dir.oldRef.type === "version_stack" ? "version stack" : "file"} ${dir.oldRef.name || ""} (${dir.oldRef.id}) is in the folder "${nameOf(where.clientFolder)}" (folder_id: ${clean(where.clientFolder.id)}). A new file uploaded there stacks on it.`);
     if (where.kids) {
       const files = where.kids.filter((k) => k && k.type === "file"), stacks = where.kids.filter((k) => k && k.type === "version_stack"), dirs = where.kids.filter(isFolder);
       lines.push(`It holds ${files.length} file(s), ${stacks.length} version stack(s) and ${dirs.length} folder(s).`);
@@ -201,19 +248,28 @@ export async function framePlan(deps, args) {
 export async function frameUpload(deps, args) {
   const a = args && typeof args === "object" ? args : {};
   const no = await gate(deps); if (no) return no;
-  const client = clean(a.client);
-  if (!client) return "Give client: the client's name as it is written in the Frame.io folder. Nothing was changed.";
+  let client = clean(a.client);
+  const isDirect = !!(clean(a.folder_id) || clean(a.old_file_id));
+  if (!client && !isDirect) return "Give client: the client's name as it is written in the Frame.io folder (or folder_id / old_file_id to point at a folder). Nothing was changed.";
   const parsed = parseFiles(a.files); if (parsed.error) return parsed.error + " Nothing was changed.";
   const files = parsed.files;
-  const stack = clean(a.stack || "ask").toLowerCase();
+  let stack = clean(a.stack || "ask").toLowerCase();
   if (!["ask", "yes", "no"].includes(stack)) return 'Give stack as "ask", "yes" or "no". Nothing was changed.';
   const tl = trialLabel(a.trial_of); if (tl.error) return tl.error + " Nothing was changed.";
+  if (isDirect && tl.label) return "Fix this: trial_of cannot be combined with folder_id or old_file_id. Nothing was changed.";
+  if (clean(a.old_file_id)) {
+    if (files.length !== 1) return "Fix this: old_file_id stacks ONE new file on that old file. Give exactly one file, or use folder_id for several. Nothing was changed.";
+    if (stack === "no") return 'Fix this: old_file_id means "stack on that file", so stack "no" does not fit. Nothing was changed.';
+    stack = "yes";
+  }
   const go = a.go === true;
   const steps = [];
   try {
-    const where = await locate(deps, client, a.month);
+    const dir = await resolveDirect(deps, a);
+    const where = dir ? dir.where : await locate(deps, client, a.month);
+    if (!client) client = nameOf(where.clientFolder);
     const trial = tl.label && where.kids ? await findTrial(deps, where, tl.label) : { trials: null, sub: null, subKids: null };
-    const matches = matchesFor(tl.label ? trial.subKids : where.kids, files.map((f) => f.name));
+    const matches = dir && dir.oldRef ? [{ name: files[0].name, old: [{ id: dir.oldRef.id, type: dir.oldRef.type }] }] : matchesFor(tl.label ? trial.subKids : where.kids, files.map((f) => f.name));
     const many = matches.filter((m) => m.old.length > 1);
     if (stack === "yes" && many.length) {
       const w = many.map((m) => `${m.name} (${m.old.length} files with that name)`).join("; ");
@@ -223,6 +279,7 @@ export async function frameUpload(deps, args) {
     if (!go) {
       const lines = ["Frame.io upload plan (nothing is uploaded yet):", `Client: ${client}`,
         tl.label ? `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)}` : `"${nameOf(where.newest)}" > ${client} (will be created)`} > ${trial.trials ? `"${TRIALS_FOLDER}"` : `"${TRIALS_FOLDER}" (will be created)`} > ${trial.sub ? `"${tl.label}"` : `"${tl.label}" (will be created)`}. Trial versions go there, next to the batch videos, never mixed in with them.`
+        : dir ? `Folder: "${nameOf(where.clientFolder)}" (${describe(where)}; folder_id: ${clean(where.clientFolder.id)})${dir.oldRef ? `. The new file stacks on the old ${dir.oldRef.type === "version_stack" ? "version stack" : "file"} ${dir.oldRef.name || ""} in that folder.` : ""}`
         : `Folder: ${where.clientFolder ? `"${where.inMonth}" > ${nameOf(where.clientFolder)} (${describe(where)})` : `"${nameOf(where.newest)}" > ${client} (will be created: ${describe(where)})`}`,
         `Files (${files.length}):`, ...files.map((f, i) => `${i + 1}. ${sizeLine(f)}`)];
       if (stack === "yes") lines.push(matches.length ? `Stacking: YES. The new file goes on top of the old one for: ${matches.map((m) => m.name).join(", ")}. The old ones stay underneath.` : "Stacking: YES, but nothing has the same name yet, so these are plain new files.");
@@ -236,7 +293,8 @@ export async function frameUpload(deps, args) {
 
     // go: make the client folder if it is missing, then one local_upload per file
     let folder = where.clientFolder;
-    if (!folder) {
+    if (dir) steps.push(`used the folder "${nameOf(folder)}" you pointed at`);
+    else if (!folder) {
       const made = await ask(deps, `creating the client folder in "${nameOf(where.newest)}"`, "POST", `/accounts/${where.acct}/folders/${clean(where.newest.id)}/folders`, { data: { name: client } });
       folder = (made.json && made.json.data) || {};
       if (!clean(folder.id)) throw new Step(`Failed at creating the client folder: Frame.io answered ${made.status} but gave no folder. Check "${nameOf(where.newest)}" before trying again.`);
@@ -265,7 +323,7 @@ export async function frameUpload(deps, args) {
     return `Frame.io is ready for ${uploads.length} file(s) in ${tl.label ? `${client}'s "${TRIALS_FOLDER}" > "${tl.label}" folder` : `${client}'s folder${where.clientFolder ? "" : " (folder made just now)"}`}.\n`
       + "Upload addresses are one-time and expire, so the PC helper should send the bytes now: for each upload, PUT the file's bytes in order to its parts (part 1 first; each part is `size` bytes except the last) with headers Content-Type = content_type and x-amz-acl = private. File bytes never come here.\n"
       + (uploads.some((u) => u.old_file_id) ? "Then, for each upload that has old_file_id, call studio_action frame_version with old_file_id and new_file_id (file_id), one at a time.\n" : "")
-      + (tl.label ? `Then call frame_finish with this client, folder_id and trial_of "${tl.label}".\n` : "Then call frame_finish with this client and folder_id.\n") + "Nothing was deleted, renamed or overwritten.\n```json\n" + JSON.stringify(body, null, 1) + "\n```";
+      + (tl.label ? `Then call frame_finish with this client, folder_id and trial_of "${tl.label}".\n` : dir ? `Then call frame_finish with client "${nameOf(folder)}" (this folder's own name) and this folder_id.\n` : "Then call frame_finish with this client and folder_id.\n") + "Nothing was deleted, renamed or overwritten.\n```json\n" + JSON.stringify(body, null, 1) + "\n```";
   } catch (e) {
     const t = failText(e);
     if (t) return `Frame.io upload did not finish. ${t}\nDone before that: ${steps.length ? steps.join("; ") : "nothing"}. Nothing was deleted.`;
@@ -294,7 +352,13 @@ export async function frameVersion(deps, args) {
     if (st === "waiting") return `Paused, call again: the new file ${newF.name || ""} is still ${newF.status || "not finished"} in Frame.io. Check the helper has sent all its bytes, then try again in a minute. Nothing was changed.`;
     let stack = oldF.type === "version_stack" ? oldF : (oldF.parent && oldF.parent !== newF.parent ? await stackInfo(deps, acct, oldF.parent) : null);
     if (stack) return addToStack(deps, acct, stack, newF, now);
-    if (!oldF.parent || oldF.parent !== newF.parent) return "Stopped: the old and new files are not in the same folder (or Frame.io did not say which folder they are in), so they cannot be stacked. Nothing was changed.";
+    if (!oldF.parent) return "Stopped: Frame.io did not say which folder the old file is in, so it cannot be stacked. Nothing was changed.";
+    let movedNote = "";
+    if (oldF.parent !== newF.parent) { // different folders: bring the new file next to the old one first (a move only; nothing deleted or renamed)
+      const moved = await moveNewNextTo(deps, acct, newF, oldF.parent);
+      if (moved.error) return moved.error;
+      movedNote = moved.note;
+    }
     let res;
     try { res = await createStack(deps, acct, oldF.parent, oldId, newId); } catch (e) { return `Frame.io did not answer when stacking (${safeText({ text: e && e.message }) || "no reason given"}). Check the folder before trying again.`; }
     stackTimes.push(now);
@@ -302,7 +366,7 @@ export async function frameVersion(deps, args) {
     if (!res || res.status < 200 || res.status >= 300) return `Failed at making the version stack: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}. Nothing was deleted.`;
     stackedOld.add(oldId.toLowerCase());
     const id = clean(res.json && res.json.data && res.json.data.id);
-    return `Stacked: ${newF.name || "the new file"} is now a newer version on top, with the old file kept underneath.${id ? `\nstack_id: ${id}` : ""}\nThe order Frame.io puts on top was not confirmed live yet: open it once and check the new one is on top. Nothing was deleted or renamed.`;
+    return `Stacked: ${newF.name || "the new file"} is now a newer version on top, with the old file kept underneath.${movedNote}${id ? `\nstack_id: ${id}` : ""}\nThe order Frame.io puts on top was not confirmed live yet: open it once and check the new one is on top. Nothing was deleted or renamed.`;
   } catch (e) { const t = failText(e); if (t) return t; throw e; }
 }
 
@@ -320,11 +384,32 @@ async function readOld(deps, acct, id) {
   return { id: clean(d.id) || id, name: nameOf(d), parent: clean(d.parent_id), status: clean(d.status).toLowerCase(), type: clean(d.type) };
 }
 
+// The new file was uploaded somewhere else: move it into the old file's folder (only inside the CLIENTS project), then stack.
+// { note } on success, { error } (plain text, nothing changed) otherwise.
+async function moveNewNextTo(deps, acct, newF, folderId) {
+  let target;
+  try {
+    const { root } = await findProject(deps);
+    target = await insideClients(deps, acct, root, folderId);
+  } catch (e) { const t = failText(e); if (t) return { error: t }; throw e; }
+  let mv;
+  try { mv = await moveInto(deps, acct, newF.id, folderId); } catch (e) { return { error: `Frame.io did not answer when moving the new file next to the old one (${safeText({ text: e && e.message }) || "no reason given"}). Nothing was stacked. Check where ${newF.name || "the new file"} is before trying again.` }; }
+  if (mv && mv.status === 429) return { error: "Paused, call again: Frame.io says it is busy. Try again in a minute. Nothing was changed." };
+  if (!mv || mv.status < 200 || mv.status >= 300) return { error: `Failed at moving the new file next to the old one: Frame.io answered ${mv && mv.status ? mv.status : "nothing"}${safeText(mv) ? ` (${safeText(mv)})` : ""}. Nothing was stacked; the new file stays where it was. Nothing was deleted or renamed.` };
+  newF.parent = folderId;
+  return { note: `\nThe new file was in another folder, so it was moved into the old file's folder "${target.name}" first.` };
+}
+
 // Put the new file into an existing version stack, then on top. Never deletes, renames or overwrites.
 async function addToStack(deps, acct, stack, newF, now) {
   const fail = (what, res, tail) => `Failed at ${what}: Frame.io answered ${res && res.status ? res.status : "nothing"}${safeText(res) ? ` (${safeText(res)})` : ""}. ${tail}`;
   if (newF.parent === stack.id) return "Stopped: the new file is already inside that version stack. Nothing was changed.";
-  if (stack.parent && newF.parent && stack.parent !== newF.parent) return "Stopped: the version stack and the new file are not in the same folder, so the new file was not added. Nothing was changed.";
+  let movedNote = "";
+  if (stack.parent && newF.parent !== stack.parent) {
+    const moved = await moveNewNextTo(deps, acct, newF, stack.parent);
+    if (moved.error) return moved.error;
+    movedNote = moved.note;
+  }
   let mv;
   try { mv = await moveInto(deps, acct, newF.id, stack.id); } catch (e) { return `Frame.io did not answer when adding the file to the stack (${safeText({ text: e && e.message }) || "no reason given"}). Check the stack before trying again. Nothing was changed as far as known.`; }
   if (mv && mv.status === 429) return "Paused, call again: Frame.io says it is busy. Try again in a minute. Nothing was changed.";
@@ -332,12 +417,12 @@ async function addToStack(deps, acct, stack, newF, now) {
   const kids = (await stackKids(deps, acct, stack.id).catch((e) => { if (failText(e)) return null; throw e; }));
   const last = kids && kids.length ? clean(kids[kids.length - 1].id) : "";
   const head = `${newF.name || "the new file"} is now inside the version stack (stack_id: ${stack.id})`;
-  if (last.toLowerCase() === newF.id.toLowerCase()) return `Stacked: ${head}, already on top. The older versions stay underneath. Nothing was deleted or renamed.`;
+  if (last.toLowerCase() === newF.id.toLowerCase()) return `Stacked: ${head}, already on top. The older versions stay underneath.${movedNote} Nothing was deleted or renamed.`;
   stackTimes.push(now);
   let top;
   try { top = await moveToTop(deps, acct, stack.id, newF.id); } catch (e) { return `Added to the stack, but moving it to the top got no answer from Frame.io (${safeText({ text: e && e.message }) || "no reason given"}). ${head}; open it and check which version is on top. Nothing was deleted or renamed.`; }
   if (!top || top.status < 200 || top.status >= 300) return fail("moving the new version to the top", top, `${head} but may not be on top: open it and move it by hand if needed. Nothing was deleted or renamed.`);
-  return `Stacked: ${head} and moved to the top. The older versions stay underneath.\nThe stack order is read as oldest to newest; check once in Frame.io that the new one is on top. Nothing was deleted or renamed.`;
+  return `Stacked: ${head} and moved to the top. The older versions stay underneath.${movedNote}\nThe stack order is read as oldest to newest; check once in Frame.io that the new one is on top. Nothing was deleted or renamed.`;
 }
 
 // ---------- frame_finish ----------
