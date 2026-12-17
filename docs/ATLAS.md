@@ -833,6 +833,7 @@ Switch values below are the live values read on 2026-10-28.
   - **Analytics:** Ad Performance (parked 5 Dec 2026, code kept; the Leads page's Ads tab replaces it).
 - **Counts:** tabs show a count of what is waiting (Time Off and Onboarding show one only when it is above zero). The More button adds up the counts of the tabs inside it.
 - **Fast boot** (permanent since 15 Dec 2026; `kasper_fast_boot` is no longer read): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
+  - On a desktop return straight to the staff review session, the browser can download the review code while it loads the list. The usual staff check still applies. Other tools and the client link do not request this preload.
 - **`kasper_urgent_ping_enabled`** (on):
   - On a card part waiting at Kasper Approval, staff get an **URGENT** button. It sends Kasper a Slack ping and puts the card in an **Urgent** section at the top of Kasper's Review Session.
   - The card leaves Urgent by itself once Kasper decides.

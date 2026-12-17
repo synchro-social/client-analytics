@@ -148,6 +148,8 @@ const newTab = (browser, origin, o) => open(browser, origin, Object.assign({ sta
       // was asked for (2153 ms vs 2238 ms on a busy CI runner, run 41398021086).
       expect(await t.page.evaluate(() => window.__caughtUp) === false, label + ': no "All caught up" while the list is still being read (the skeleton stays until the cards land)');
       const posts = first(t.state, /calendar_posts/);
+      const downloads = t.state.reqLog.filter(r => /\/js\/sv-\d+-reviewstage-/.test(r.path));
+      expect(downloads.length === 1, label + ': the desktop review script is requested just once (' + downloads.length + ' requests)');
       timing[label] = {
         code: first(t.state, /reviewstage/) - posts,
         frameFlag: first(t.state, /syncview_runtime_flags\?eq\.frame_viewer_clients/) - posts,

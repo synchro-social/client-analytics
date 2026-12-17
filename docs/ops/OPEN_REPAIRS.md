@@ -38212,3 +38212,8 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 - In WebKit the browser could stop drawing the inside of a visible staff card between mouse down and mouse up. A click on Put mine back or Remove caption could land on the card. Keep a pressed card and its recovery controls visible. Let other distant cards keep skipping layout.
 - The desktop Sheet navigation helper uses a real keyboard step to check focus rings after clicking. The existing tests for both actions passed in Chromium and in a local WebKit run. The desktop drag checks still covered all 54 pointer positions at both processor speeds.
+
+## 824. [2026-12-17 UTC, branch] Desktop review script arriving after the list
+
+- Two hosted runs missed the 100 ms threshold on different visits. Local 4× CPU slowdown reproduced a gap over 300 ms. The loader now requests the matching script when it selects the files for the desktop staff review landing. It leaves the normal script execution order and staff checks in place.
+- The split loader test checks request order and the existing exceptions. The fast boot browser test also counts the actual download. The request moved ahead of the list on both addresses in the local median. See `POLISH_PROGRESS.md` for the timings.

@@ -17,6 +17,7 @@
 - A desktop staff Sheet keeps unchanged cards while filtering. Repeating a filter or switching Show only to Hide with no picks leaves the board alone. A linked post still loses its exception on an explicit choice.
 - After Use theirs on a desktop Sheet, the explanation keeps focus. The accepted caption's platform is visible immediately. Tab reaches Put mine back. Another Enter cannot undo the choice.
 - Desktop WebKit keeps the clicked control under the pointer when leaving a field. This covers restoring an edit and removing a second caption.
+- The desktop staff review session starts downloading its script when the loader chooses the files. It still runs through the normal staff and page checks. Other tools and client links keep their previous loading rules.
 
 ### Local measurements, 17 December 2026
 
@@ -111,6 +112,16 @@ An intermittent navigation failure showed a blank platform after accepting a sec
 In WebKit, pressing Put mine back could land on the right button and releasing without moving could hit the card instead. The same happened when removing a second caption. Leaving a field could make the browser skip the visible card's contents. Keep the card drawn during the press and while it shows recovery choices. Both actions completed in a desktop navigation pass. The extra WebKit pass checked the custom property that sets placeholder color. That browser reports the ordinary text color even for a transparent placeholder. Chromium checked the rendered style as usual.
 
 Repeated the 164-card mouse drag with the extra rule. Both builds received all 54 positions at both speeds. The 95th percentile frame interval stayed at 16.7 ms and 16.8 ms with slowdown. Both browser engines passed the reorder checks. The desktop save gateway, 33 Sheet checks and 57 calendar checks passed.
+
+### Starting staff review, 17 December 2026
+
+The hosted startup test saw the review script requested 113 ms after the list on the old address, then 141 ms after the list on a different case. Its 100 ms limit is unchanged. With the script in parts, the list already started in the page head while the script waited for all the core files to run. The desktop review landing now asks for the correct file as soon as its name is available. The same file is used once. This starts no additional data read.
+
+Local Chromium at 1440 × 900. Alternate the two builds on a repeat visit with a fictional staff account and a warm queue. Median of five runs after a warm-up on each route. The review request moved from 74 ms after the list to 39 ms before. On the older address it moved from 59 ms after to 39 ms before. At 4× CPU slowdown the two gaps went from 338 and 337 ms after to 15 and 13 ms before. Each run requested the script once.
+
+With a 180 ms delay on the first core file and a 400 ms delay on review, the browser started fetching review at 305 → 61 ms. From navigation to the first visible review, including test setup in the page, took 794 → 566 ms. Without added delays, the same local measurement varied by route, 367 → 377 ms and 344 → 322 ms. The main benefit is overlapping downloads. The loader tests cover other tools, signed-out visitors, client links and the single-file fallback.
+
+On the live shared review page, two quick Right presses stopped at Visual. Escape left the comment menu open. The desktop changes in this branch address both. The unsent draft stayed with the original post during a trip through all four test posts. Cleared it and verified the empty composer after reloading.
 
 ## In progress
 

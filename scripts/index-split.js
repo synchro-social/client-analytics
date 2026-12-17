@@ -211,6 +211,20 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         }
         var list = useParts() ? PARTS : [FULL];
         self.__svLoad = { mode: list === PARTS ? 'parts' : 'full', files: list, lazy: list === PARTS ? LAZY : {}, client: list === PARTS && isClient };
+        // The desktop review list can already be loading from the head.
+        // This is the first point that knows the matching script name and
+        // the split choice. Download it now, leaving execution to svArea
+        // after the core scripts and the usual staff checks.
+        try {
+            if (list === PARTS && !isClient && LAZY.reviewstage && document.documentElement.classList.contains('sv-kboot')
+                && self.matchMedia('(min-width: 1024px)').matches) {
+                var review = document.createElement('link');
+                review.rel = 'preload';
+                review.as = 'script';
+                review.href = '/' + LAZY.reviewstage;
+                document.head.appendChild(review);
+            }
+        } catch (e) {}
         for (var i = 0; i < list.length; i++) document.write('<script src="/' + list[i] + '"><\\/script>');
         document.write('<script>(' + function () {
             try {
