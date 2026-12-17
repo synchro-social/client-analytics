@@ -3,8 +3,8 @@
 --
 -- A card's YouTube title as its own field (17 Dec 2026). Until now the card's NAME was the YouTube title when title
 -- review was on; the name now stays the post's name and the title lives here, reviewed with the existing
--- title_status / title_tweaks / client_title_approved_at columns. The saving functions accept the column but the page
--- only sends it while the switch youtube_title_field lists the client, so they work before this is applied.
+-- title_status / title_tweaks / client_title_approved_at columns. calendar-card-write accepts the column; the page only
+-- shows and sends it for a row that has the key (read after this is applied), so everything works before it is.
 --
 -- Backfill: a card already in title review keeps what was being reviewed (its name) as its YouTube title.
 begin;

@@ -2446,7 +2446,9 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
     parts: async (stage?: string) => {
       const at = stage === "alfred" ? "Alfred Review" : "Kasper Approval";
       const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts")
-        .select("id,client,name,status,video_status,graphic_status,title_status,caption_status,video_status_at,graphic_status_at,title_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt,video_deliverable_id")
+        .select("*")
+        // "*": youtube_title (17 Dec 2026) is read when the column exists, without failing before the migration.
+        // (was the listed columns id,client,name,the four statuses and their times,asset_url,thumbnail_url,captions,video_deliverable_id)
         .or(`video_status.eq.${at},graphic_status.eq.${at},title_status.eq.${at},caption_status.eq.${at}`).or("status.is.null,status.not.ilike.archived").order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
       return data || [];

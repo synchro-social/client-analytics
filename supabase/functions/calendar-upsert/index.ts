@@ -55,7 +55,7 @@ const ALLOWED = [
   "graphic_linear_issue_id", "graphic_deliverable_id",
   "video_tweaks", "graphic_tweaks", "caption_tweaks",
   "client_video_approved_at", "client_graphic_approved_at", "client_caption_approved_at",
-  "title_status", "title_tweaks", "client_title_approved_at", "youtube_title",
+  "title_status", "title_tweaks", "client_title_approved_at",
   "kasper_seen", "kasper_approved_after_tweaks",
   "thumb_rev",
   "kasper_finished_at", "kasper_closed_at", "kasper_finish_log",
@@ -65,7 +65,7 @@ const ALLOWED = [
 
 const CONTENT_FIELDS = [
   "caption", "caption_alt", "name", "asset_url", "thumbnail_url", "linear_issue_id", "scheduled_date",
-  "cta", "color", "platforms", "graphic_linear_issue_id", "youtube_title",
+  "cta", "color", "platforms", "graphic_linear_issue_id",
 ];
 
 const SCALAR_FIELDS = [

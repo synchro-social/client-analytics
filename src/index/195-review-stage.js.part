@@ -4746,7 +4746,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         S.editing = '';
         if (!t || t === before.trim()) { _rsEditDiscard(key); _rsRender({ force: true }); return; }
         if (R.mode === 'client' && k === 'title') {
-            // A client link never renames a card (the YouTube title is the card's name, and a rename moves the
+            // A client link never renames a card nor rewrites its YouTube title (a rename moves the
             // Production work items with it), so a title edit still goes to the team as a change request.
             _rsEditDraftDrop(key);   // the change request keeps its own words (retryText) if it is refused
             _rsSendChange(m, k, 'Please use this title:\n\n' + t, { where: 'stage' });

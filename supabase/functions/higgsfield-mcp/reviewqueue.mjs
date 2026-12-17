@@ -94,6 +94,8 @@ const AT_OF = { kasper: "Kasper Approval", alfred: "Alfred Review" };
 // The Calendar card parts waiting on Kasper that the video list does not cover: thumbnails, titles,
 // captions, and a video on a card that has no video work item. A part counts only when there is
 // something for him to look at (the same rule the /kasper page uses). Archived cards are skipped.
+// The YouTube title: its own column since 17 Dec 2026; a row read before that has no key and the name is the title.
+function ytTitle(c) { return clean(Object.prototype.hasOwnProperty.call(c, "youtube_title") ? c.youtube_title : c.name); }
 function cardParts(cards, names, videoItemIds, want, now, AT) {
   const out = [];
   for (const c of cards) {
@@ -104,7 +106,7 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
     for (const [part, kind, statusCol, atCol] of PARTS) {
       if (clean(c[statusCol]) !== AT) continue;
       if (part === "video" && (clean(c.video_deliverable_id) && videoItemIds.has(clean(c.video_deliverable_id)))) continue;
-      const has = part === "video" ? clean(c.asset_url) : part === "graphic" ? clean(c.thumbnail_url) : part === "title" ? clean(c.name) : (clean(c.caption) || clean(c.caption_alt));
+      const has = part === "video" ? clean(c.asset_url) : part === "graphic" ? clean(c.thumbnail_url) : part === "title" ? ytTitle(c) : (clean(c.caption) || clean(c.caption_alt));
       if (!has) continue;
       const t = new Date(clean(c[atCol])).getTime();
       const o = {
@@ -114,7 +116,7 @@ function cardParts(cards, names, videoItemIds, want, now, AT) {
         syncview_card: `${SYNCVIEW}/#calendar/${encodeURIComponent(slug)}/${encodeURIComponent(clean(c.id))}`,
       };
       if (part === "graphic") o.image = firstLink(c.thumbnail_url) || clean(c.thumbnail_url);
-      if (part === "title") o.title = clean(c.name).slice(0, 300);
+      if (part === "title") o.title = ytTitle(c).slice(0, 300);
       if (part === "caption") o.caption = (clean(c.caption) || clean(c.caption_alt)).slice(0, 1500);
       if (part === "video") o.latest_edit = firstLink(c.asset_url) || clean(c.asset_url);
       out.push(o);
