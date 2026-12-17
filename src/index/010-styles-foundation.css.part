@@ -1999,6 +1999,15 @@
         .cal-sk-tb-mid { flex: 1 1 auto; min-width: 0; }
         .cal-sk-viewtoggle { margin-right: auto; }
         .cal-sk-tb-icon { width: 32px; height: 32px; border-radius: 8px; }
+        /* Match the desktop Sheet picker before the scripts arrive. */
+        @media (min-width: 1120px) {
+            .boot-skeleton-calendar .cal-sk-toolbar { gap: 10px; }
+            .boot-skeleton-calendar .cal-sk-tb-mid { gap: 8px; }
+            .boot-skeleton-calendar .cal-sk-toolbar .sv-skeleton { border-radius: 7px; }
+            .boot-skeleton-calendar .cal-sk-tb-mid > :not(.cal-sk-viewtoggle) { min-height: 36px; }
+            .boot-skeleton-calendar .cal-sk-tb-mid > :last-child { min-width: 96px; }
+            .boot-skeleton-calendar .cal-sk-tb-icon { width: 36px; height: 36px; }
+        }
         .cal-sk-direction { height: 55px; margin-top: 6px; border-radius: 10px; }
         .cal-sk-foot.is-notes { height: 24px; padding-left: 0; }
         .cal-sk-review-list { display: flex; flex-direction: column; gap: 14px; }
