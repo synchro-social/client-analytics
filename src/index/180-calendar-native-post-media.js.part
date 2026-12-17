@@ -3310,11 +3310,13 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         ['mouseup', 'dragend', 'drop', 'contextmenu'].forEach(function (ev) { document.addEventListener(ev, release, true); });
         window.addEventListener('blur', release);
     })();
-    function wireCalOrganizerDrag(skipAutoCenter) {
+    function wireCalOrganizerDrag(skipAutoCenter, sorted) {
         const strip = document.getElementById('calStrip');
         if (!strip) return;
         strip.querySelectorAll('.cal-card[draggable="true"]').forEach(_calWireDragOnCard);
-        _calAutosizeTextareas(strip);
+        // The same width and the same observed captions need no second
+        // pass when sorting. Older engines still size the visible captions.
+        if (!sorted || !window.ResizeObserver) _calAutosizeTextareas(strip);
         _calWireShiftScroll(strip);
         _calWireDragEdgeScroll(strip);
         // Restore the previously-scrolled position (persisted across browser
@@ -3592,6 +3594,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
         card.dataset.dragWired = '1';
         const strip = card.parentElement;
         card.addEventListener('dragstart', (e) => {
+            if (!card.draggable) return;
             const src = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
             if (src && src.closest('input, textarea, select, button')) { e.preventDefault(); return; }
             // A picture or link inside the card has a drag of its own; it must not carry the card. Only the card itself, picked up by its grip, does.
@@ -3603,6 +3606,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
             card.classList.add('dragging');
         });
         card.addEventListener('dragend', () => {
+            if (!card.classList.contains('dragging')) return;
             card.classList.remove('dragging');
             /* A drag that ended with no drop (Escape, or released outside the strip) saved nothing, but the cards
                had already been moved on screen as the pointer passed over them. Put them back in the order they

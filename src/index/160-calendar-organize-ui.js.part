@@ -451,7 +451,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         _calSaveClientFilters();
         // Scroll is deliberately NOT preserved: the strip has just been
         // reordered, so the old horizontal offset points at unrelated cards.
-        _calRenderBody({ preserveScroll: false });
+        _calRenderBody({ preserveScroll: false, orderOnly: true });
         _calSyncOrganizeSwitch();
     }
     function onCalMonthFilterChange(v) {
@@ -2077,22 +2077,73 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             if (_calRecentSheet?.watch === watch && changed(records)) _calDropRecentSheet();
         });
         watch.observe(strip, { subtree: true, attributes: true, attributeOldValue: true, childList: true, characterData: true });
-        _calRecentSheet = { watch, changed, owner, strip, titles, html: parts.html, expire: setTimeout(_calDropRecentSheet, 90000) };
+        _calRecentSheet = { watch, changed, owner, strip, titles, client: calState.client, html: parts.html, expire: setTimeout(_calDropRecentSheet, 90000) };
     }
-    function _calTakeRecentSheet(parts) {
+    function _calTakeCleanStrip(parts, connected) {
         const last = _calRecentSheet;
         if (!last) return null;
         const changed = last.changed(last.watch.takeRecords());
         _calDropRecentSheet();
-        if (changed || last.strip.isConnected || last.owner !== _calSheetOwner(parts) || last.html !== parts.html) return null;
+        if (changed || last.strip.isConnected !== connected || last.client !== calState.client ||
+            last.owner !== _calSheetOwner(parts) || last.html !== parts.html) return null;
         for (const [el, title] of last.titles) if (el.getAttribute('title') !== title) return null;
         // A field's value can change without a mutation (e.g. autofill).
         for (const el of last.strip.querySelectorAll('textarea, input')) if (el.value !== el.defaultValue) return null;
+        return last.strip;
+    }
+    function _calTakeRecentSheet(parts) {
+        const strip = _calTakeCleanStrip(parts, false);
+        if (!strip) return null;
         // The old loading animation belongs to the previous wrapper.
         const wrap = document.createElement('div');
         wrap.className = 'cal-organizer-wrap';
-        wrap.appendChild(last.strip);
+        wrap.appendChild(strip);
         return wrap;
+    }
+    // Sorting a plain staff Sheet changes only the order, the "up next"
+    // marker and the drag handles. Require a clean, current board AND the
+    // complete freshly rendered content for every card. If anything else
+    // differs, including the template itself, use the usual replacement.
+    function _calSortCleanSheet(body, parts, lastPaint) {
+        const shown = _calSheetShown;
+        if (!parts?.layout || !shown?.layout || !body.isConnected || lastPaint.el !== body ||
+            lastPaint.html !== shown.html || parts.items.length !== shown.items.length ||
+            parts.frame.length !== shown.frame.length || parts.frame.some((s, i) => s !== shown.frame[i])) return false;
+        const strip = _calTakeCleanStrip(shown, true);
+        if (!strip || strip.parentNode !== body.firstElementChild || _calPatchItemInUse(strip) ||
+            !strip.lastElementChild?.matches('.cal-card-add') || strip.childElementCount !== parts.items.length + 1) return false;
+        const old = new Map(), ordered = [];
+        for (const [i, item] of shown.items.entries()) {
+            const card = strip.children[i];
+            if (!item.key || old.has(item.key) || _calPatchKey(card) !== item.key) return false;
+            old.set(item.key, { card, html: item.html });
+        }
+        const header = /^<div class="cal-card cal-card-edit(?<current> cal-card-current)?(?<fixed>(?: cal-card-posted)?" data-pid="[^"]+") draggable="(?<drag>true|false)">\s*<span class="cal-card-grip(?<locked> is-locked)?" title="(?<title>[^"&<>]+)">/;
+        for (const item of parts.items) {
+            const prev = old.get(item.key);
+            if (!prev) return false;
+            old.delete(item.key);
+            const a = header.exec(prev.html), b = header.exec(item.html);
+            const grip = prev.card.firstElementChild;
+            if (!a || !b || a.groups.fixed !== b.groups.fixed || !grip?.matches('.cal-card-grip') ||
+                prev.html.slice(a[0].length) !== item.html.slice(b[0].length)) return false;
+            const { current, drag, locked, title } = b.groups;
+            ordered.push({ card: prev.card, grip, current: !!current, drag: drag === 'true', locked: !!locked, title });
+        }
+        let next = strip.lastElementChild;
+        for (let i = ordered.length - 1; i >= 0; i--) {
+            const { card, grip, current, drag, locked, title } = ordered[i];
+            card.classList.toggle('cal-card-current', current);
+            card.draggable = drag;
+            grip.classList.toggle('is-locked', locked);
+            grip.title = title;
+            if (card.nextElementSibling !== next) {
+                if (strip.moveBefore) strip.moveBefore(card, next);
+                else strip.insertBefore(card, next);
+            }
+            next = card;
+        }
+        return true;
     }
     // The viewer already toggled its own play icons (187). If that and a
     // late Trial button are the entire difference, keep the real card,
@@ -2246,6 +2297,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             _calPress.pending = {
                 preserveScroll: !!o.preserveScroll && (!prev || !!prev.preserveScroll),
                 orderChanged: !!(o.orderChanged || prev?.orderChanged),
+                orderOnly: !!o.orderOnly && !prev,
                 skipIfUnchanged: !!o.skipIfUnchanged && (!prev || !!prev.skipIfUnchanged),
             };
             return o.patchOnly ? false : undefined;
@@ -2357,6 +2409,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         if (patchOnly) { _calLastBodyPaint = lastPaint; return false; }
         if (quickSheet && !scrollSnap) scrollSnap = _calCaptureScroll(body);
+        const sorted = opts?.orderOnly && _calSortCleanSheet(body, sheetParts, lastPaint);
         _calSheetShown = null;
         const undatedReserveH = _calUndatedReserveHeight(body);
         _calLastBodyPaint = { el: body, view: calState.view, html: viewHtml };
@@ -2369,16 +2422,18 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             // A quick swap keeps its own pictures. Only a full repaint needs
             // the decoded pictures from the rest of the board.
             const harvestedThumbs = (preserveScroll && stripBefore) ? _calHarvestThumbs() : null;
-            const recent = _calTakeRecentSheet(sheetParts);
-            if (recent) body.replaceChildren(recent);
-            else body.innerHTML = viewHtml;
+            if (!sorted) {
+                const recent = _calTakeRecentSheet(sheetParts);
+                if (recent) body.replaceChildren(recent);
+                else body.innerHTML = viewHtml;
+            }
             // Re-insert previously-loaded <img> elements into the new cards
             // (same pid + same src) so the browser doesn't have to repaint
             // thumbnails from the cache — no card-height shift on refresh.
             _calRestoreThumbs(harvestedThumbs);
             // The captured scroll is restored below, in this same task, so the
             // browser never paints the new strip at zero.
-            wireCalOrganizerDrag(preserveScroll);
+            wireCalOrganizerDrag(preserveScroll, sorted);
             _calSelectionFollowsTheSheet();
             _calSheetNoteShown(body, sheetParts);
             _calWatchSheet(body, sheetParts);

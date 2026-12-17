@@ -2,6 +2,7 @@
 /*
  * Repeatable interactions on a fictional Calendar. Run after npm run build:index.
  *   node qa/calendar-scroll-perf/actions.js
+ *   PERF_ORDER=1 node qa/calendar-scroll-perf/actions.js
  *   PERF_CPU=4 PERF_RUNS=5 PERF_CARDS=164 node qa/calendar-scroll-perf/actions.js
  *
  * Event Timing reports input to next paint, rounded to 8 ms. Durations below
@@ -151,14 +152,53 @@ async function run(browser, origin, rate) {
   } finally { await ctx.close(); }
 }
 
+// Alternate views of the very same scheduled cards. Check order after
+// each real click. Collect discarded strips outside the measured interval.
+async function runOrder(browser, origin, rate) {
+  const rows = cards(n).map((p, i) => ({ ...p, client: slug,
+    scheduled_date: '2026-12-' + String(28 - i % 25).padStart(2, '0'),
+  }));
+  const { ctx, page, errors } = await openSheet(browser, origin, n, {
+    flags, cards: rows, width: Number(process.env.PERF_VW || 1920), height: Number(process.env.PERF_VH || 1080),
+  });
+  try {
+    const gc = await ctx.newCDPSession(page);
+    const { measure, results } = await meter(page, rate);
+    const ids = list => list.map(row => row.id);
+    const byDate = ids(rows.slice().sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)));
+    const manual = ids(rows);
+    const observe = async () => {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await gc.send('HeapProfiler.collectGarbage');
+      await gc.send('HeapProfiler.collectGarbage');
+      return page.locator('#calStrip .cal-card').evaluateAll(els => els.map(el => el.dataset.pid));
+    };
+    await page.locator('#calOrganizeBtn').click();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await observe(), manual);
+    const all = [];
+    for (let i = 0; i < runs; i++) {
+      for (const action of ['Date', 'Manual']) {
+        await measure(action, () => page.locator('#calOrganizeWrap .cal-org-toggle').click());
+        assert.deepEqual(await observe(), action === 'Date' ? byDate : manual);
+      }
+      all.push(results.slice(-2));
+    }
+    assert.deepEqual(errors, []);
+    return all;
+  } finally { await ctx.close(); }
+}
+
 module.exports = { meter, median };
 if (require.main === module) (async () => {
   const server = await serveStatic();
   const browser = await chromium.launch();
   try {
     for (const rate of rates) {
-      const all = [];
-      for (let i = 0; i < runs; i++) all.push(await run(browser, 'http://127.0.0.1:' + server.address().port, rate));
+      const origin = 'http://127.0.0.1:' + server.address().port;
+      const order = process.env.PERF_ORDER === '1';
+      const all = order ? await runOrder(browser, origin, rate) : [];
+      if (!order) for (let i = 0; i < runs; i++) all.push(await run(browser, origin, rate));
       const summary = all[0].map(({ action }, i) => {
         const row = { action };
         for (const key of ['eventMs', 'frameMs', 'frozenMs', 'longestMs', 'busyMs', 'requests']) {

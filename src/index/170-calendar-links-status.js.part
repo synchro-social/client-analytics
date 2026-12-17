@@ -1233,16 +1233,21 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
                     if (ta._capContentW === contentWidth) continue;
                     ta._capContentW = contentWidth;
                 }
-                const w = Math.round(ta.clientWidth);
-                if (!phone && ta._capLastW === w) continue;
-                ta._capLastW = w;
                 pending.add(ta);
             }
-            // A newly visible card can change both its own height and the
-            // Sheet's. Writing during delivery starts a resize loop in WebKit.
+            // Moving a card on screen can reveal its skipped contents.
+            // Even reading clientWidth during delivery can force layout and
+            // start another resize in WebKit. Read together before writing.
             if (!frame && pending.size) frame = requestAnimationFrame(() => {
                 frame = 0;
-                const due = [...pending].filter(ta => ta.isConnected);
+                const due = [];
+                for (const ta of pending) {
+                    if (!ta.isConnected) continue;
+                    const w = Math.round(ta.clientWidth);
+                    if (!phone && ta._capLastW === w) continue;
+                    ta._capLastW = w;
+                    due.push(ta);
+                }
                 pending.clear();
                 if (due.length) _calRefreshCaptionsTogether(due, false, true);
             });

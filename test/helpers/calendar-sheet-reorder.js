@@ -4,10 +4,62 @@
 const assert = require('node:assert/strict');
 const { openSheet, cards, NAME } = require('../../qa/calendar-scroll-perf/measure.js');
 
+// Compare the same controls with a fresh render, then exercise the normal
+// drag handler on the very same cards. The sort itself must send no write.
+async function checkSort(page) {
+  await page.locator('#calOrganizeBtn').click();
+  const toggle = page.locator('#calOrganizeWrap .cal-org-toggle');
+  await page.evaluate(() => {
+    window.__orderOriginals = new Set(document.querySelectorAll('#calStrip .cal-card'));
+  });
+  const manual = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
+  for (const byDate of [true, false, true, false]) {
+    await toggle.click();
+    const result = await page.evaluate(() => {
+      const shape = root => Array.from(root.querySelectorAll('.cal-card'), card => {
+        const handle = card.querySelector('.cal-card-grip');
+        return [card.dataset.pid, card.classList.contains('cal-card-current'), card.draggable,
+          handle.classList.contains('is-locked'), handle.title];
+      });
+      const strip = document.getElementById('calStrip');
+      const expected = document.createElement('template');
+      expected.innerHTML = renderCalOrganizer();
+      const live = shape(strip);
+      return { live, expected: shape(expected.content), ids: live.map(row => row[0]),
+        kept: Array.from(strip.querySelectorAll('.cal-card')).every(card => window.__orderOriginals.has(card)) };
+    });
+    assert.deepEqual(result.ids, byDate ? ['c6', 'c5', 'c4', 'c3', 'c2', 'c1', 'c7', 'c8'] : manual);
+    assert.deepEqual(result.live, result.expected, 'current marker, drag controls and titles match a fresh Sheet');
+    assert(result.kept, 'a clean Order switch keeps the same cards');
+    assert.equal(await toggle.getAttribute('aria-checked'), String(byDate));
+  }
+  // The client and count can match while a new title is still to be painted.
+  const original = await page.evaluate(() => {
+    const card = calState.posts.find(p => p.id === 'c2');
+    const name = card.name;
+    card.name = 'Revised title';
+    return name;
+  });
+  await toggle.click();
+  assert.equal(await page.evaluate(() => [...window.__orderOriginals].some(card => card.isConnected)), false,
+    'a content change disqualifies the old strip');
+  assert(await page.locator('#calStrip .cal-card[data-pid="c2"]').evaluate(el => el.innerHTML.includes('Revised title')));
+  await page.evaluate(name => {
+    delete window.__orderOriginals;
+    calState.posts.find(p => p.id === 'c2').name = name;
+  }, original);
+  await toggle.click();
+  await toggle.click();
+  await toggle.click();
+  await page.locator('#calOrganizeBtn').click();
+}
+
 module.exports = async function checkSheetReorders(browser, origin) {
   const slug = NAME.toLowerCase().replace(/[^a-z0-9]/g, '');
   const other = 'secondfixture';
-  const rows = cards(8).map(row => ({ ...row, client: slug }));
+  const rows = cards(8).map((row, i) => ({ ...row, client: slug,
+    scheduled_date: i < 6 ? '2026-12-0' + (6 - i) : '',
+  }));
   const { ctx, page, errors } = await openSheet(browser, origin, rows.length, {
     width: 1280, height: 800, cards: rows,
     flags: { calendar_upsert_ef_clients: { clients: [slug, other] }, write_ui_reroute_clients: { clients: [slug] } },
@@ -50,6 +102,8 @@ module.exports = async function checkSheetReorders(browser, origin) {
         }
       }, indices);
     };
+    await checkSort(page);
+    assert.equal(calls.length, 0, 'switching views does not persist an order');
     await changes([0, 2, 4]);
     await message.filter({ hasText: 'New order saved' }).waitFor({ timeout: 5000 });
     assert.deepEqual(await screen(), ['c2', 'c1', 'c4', 'c3', 'c6', 'c5', 'c7', 'c8']);

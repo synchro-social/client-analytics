@@ -134,6 +134,7 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar, quick Sheet drop | Release a card in a gap before the next animation frame. | WebKit could miss the drop or keep the previous position even though the pointer moved. | The last position determines the saved order. | High | Fixed. Finish positioning on drop and accept entry into a new card. Two new drag cases failed before and passed after. Six quick releases saved once apiece in each browser. |
 | Calendar, Sheet order | Wait over 12 seconds for a move and accept a newer title on the same card in the meantime. | A reload undid both waiting pairs on screen. The success message appeared with the wrong order still showing. | Apply the title and keep the positions until confirmation. | High | Fixed. Four of four failed before, all passed after. A newer title is also kept. |
 | Calendar, Sheet order | Leave one move waiting for a reply, then move another pair. | The first request never timed out. The next pair could not save and no warning appeared. | Bound the wait and free independent changes. Never send the uncertain move twice. | High | Fixed. Both repeats warned and released the next pair. One read checks an uncertain outcome. There is no automatic retry. |
+| Calendar, Order | Alternate Date and Manual five times each on a clean 164 card Sheet. | Each toggle replaced every control, including unchanged pictures and captions. | Rearrange the clean cards and keep the grip and current post correct. | Medium | Fixed for unchanged desktop staff cards. Changes to content, active edits and other layouts still get a fresh render. WebKit and Chromium both passed the date lock and return to dragging. |
 
 ## Browser notes
 
@@ -248,6 +249,19 @@ After ten clicks the browser retained 441,062 page elements and text nodes befor
 
 After hovering a color tag and moving away on 164 cards, returning from Week to Sheet took 344 → 136 ms. Frozen time was 270 → 63 ms and processor time 530 → 170 ms. At 4× the same click took 1504 → 600 ms, frozen time 1488 → 578 ms and processor time 2315 → 997 ms. All four samples are medians of five at 1920 × 1080 with one background request in the middle run.
 
+### Keeping the cards while sorting
+
+With the memory fix already in place, five Date and Manual pairs on 164 scheduled cards at 1920 × 1080 gave these medians. Columns show before → after in milliseconds except for request counts. Background reads are counted. Changing Order never writes positions.
+
+| Order | Input to picture | Frozen | Processor | Requests |
+| --- | ---: | ---: | ---: | ---: |
+| Date | 264 → 112 | 199 → 86 | 314 → 149 | 1 → 0 |
+| Manual | 248 → 120 | 191 → 74 | 305 → 140 | 1 → 0 |
+| Date, 4× slower | 1296 → 504 | 1328 → 518 | 1557 → 674 | 1 → 1 |
+| Manual, 4× slower | 1432 → 504 | 1417 → 478 | 1722 → 760 | 1 → 1 |
+
+The first attempt triggered a resize error in WebKit on all four desktop combinations. Deferring the caption width read until the next frame fixed all eight repeat runs. A separate size check passed 123 cases in both engines combined.
+
 ## Where to repeat the checks
 
 Run `npm run build:index` first. The browser walks use Playwright and local test data.
@@ -271,3 +285,5 @@ The desktop part of `node test/create-post-batch-description-browser.js` also ex
 `node test/frame-comments-in-notes-browser.js` holds a video failure until after the comments arrive, then checks both the update count and that the same comment stays mounted when the player retries.
 
 `node test/legacy-route-deferred-source-checkpoint.js` checks the saved entry with its actual empty payload, an invalid payload, a different note and a changed target. `node test/review-stage-client-composer-browser.js` sends two different change requests on the same older post. `node test/client-review-requests-unchanged-browser.js` checks both review surfaces against their recorded writes.
+
+`PERF_ORDER=1 node qa/calendar-scroll-perf/actions.js` times the Date and Manual pairs. It checks the exact card order after each click and clears discarded objects between samples.
