@@ -216,6 +216,8 @@ Chromium at 1440 × 900, medians of five runs after warm-up on a 164-card Sheet.
 
 The first frame after opening went from 121.7 to 58.7 ms at 4×. At normal speed Down took 8.0 → 0.3 ms on 164 cards and 2.0 → 0.3 ms on 14. The first frame stayed close to 17 ms. WebKit on the larger board took 7 → 1 ms for Down. Focusing search immediately added work on open in WebKit (15 → 24 ms to layout), while the next frame arrived sooner (67 → 47 ms). The 86 desktop date checks, 138 popup checks, dialog and write gateway checks passed.
 
+GitHub found a title issue in the desktop header portion of the shared picker test. The first local run had left that section out along with unrelated sizes. Four checks failed locally at 1366 and 1440 px after adding the desktop header cases to the run. Returning focus after closing the picker opened a tooltip and removed the badge title. Returning focus while the picker is still expanded keeps the title. All four original checks now pass locally. The test also checks the title immediately after a keyboard pick.
+
 ### Switching during a save
 
 In the built-in browser, leaving a fictional board during a caption check produced the expected warning. Returning showed the older caption until the read finished. Typing during that gap could leave the newest words on screen while the server held the earlier ones. With the fix the unfinished caption appeared immediately, the extra words survived Tab and a reload, and the other board stayed unchanged.

@@ -453,15 +453,17 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
                 } else if (e.key === 'Enter') {
                     e.preventDefault();
                     if (flat[_svClientActive]) {
+                        // Focus while still expanded. Once closed, keyboard
+                        // focus would open a tip and strip the badge title.
+                        // A dialog opened by the pick keeps its own focus.
+                        if (desktop) document.getElementById('svClientBadge')?.focus({ preventScroll: true });
                         svSharedClientPick(flat[_svClientActive]);
-                        if (desktop && (document.activeElement === document.body || document.activeElement === input)) {
-                            document.getElementById('svClientBadge')?.focus({ preventScroll: true });
-                        }
                     }
                 } else if (e.key === 'Escape' || (desktop && e.key === 'Tab' && e.shiftKey)) {
                     e.preventDefault();
+                    if (desktop) document.getElementById('svClientBadge')?.focus({ preventScroll: true });
                     _svClientPopClose();
-                    document.getElementById('svClientBadge')?.focus();
+                    if (!desktop) document.getElementById('svClientBadge')?.focus();
                 }
             });
         }

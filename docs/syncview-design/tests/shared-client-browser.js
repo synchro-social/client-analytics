@@ -78,6 +78,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       await pick(FIRST);
       expect(await page.evaluate(() => calState.client) === FIRST, 'calendar: picking in the top bar did not switch the calendar');
       expect(await page.evaluate(() => document.activeElement.id === 'svClientBadge'), 'calendar: a keyboard pick returns to the badge');
+      expect(await page.getAttribute('#svClientBadge', 'title') === FIRST, 'calendar: returning focus keeps the full badge title');
       expect(await page.getAttribute('#svClientBadge', 'data-sv-current') === FIRST, 'calendar: the badge does not hold the picked client');
       expect((await page.textContent('#svClientBadgeLabel')).trim() === FIRST.split(' ')[0], 'calendar: the badge should show the first name only');
       await page.click('#svClientBadge');

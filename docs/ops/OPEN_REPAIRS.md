@@ -38259,3 +38259,7 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 - A client switch can interrupt a field check. When the editor returned before the fresh board arrived, the input showed the older saved caption. A new edit could save before the held edit resumed. The held edit then overwrote it. A quicker round trip during the original write could leave stale text on screen even when the right words were saved.
 - In the editor, show the value already held for that account, board and card. Further typing updates the same held edit. Leave the live card check, missing-card and account checks and the conflict decision in charge of any write. An in-flight save lends its value only for the lifetime of its promise.
 - The two-board desktop test holds each reply until the action it could interrupt. It checks the screen, stored text, write count, changed account and removed card. The original switch checks still run.
+
+## 832. [2026-12-17 UTC, branch] Full client name after a keyboard choice
+
+- The desktop header check found a missing badge title after Enter. Focus opened the badge's tooltip, temporarily taking the title off the button. Return focus just before closing the expanded picker so the tooltip stays closed and a dialog opened during the switch keeps focus. Both name lengths passed at 1366 and 1440 px with the original title checks.
