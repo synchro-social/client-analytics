@@ -517,7 +517,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
            KASPER_TRIAL_WAIT_MS after the cards are in; a read still out by then, or failed, leaves its cards as their
            status says (as a failed read always did). Every card read below answers { client, json }; the queue is cut
            from them once both reads are in. */
-        const trialRead = Promise.resolve().then(() => svTrialPrimeWait(WL_CLIENT_NAMES)).catch(() => {});
+        const trialRead = (typeof window !== 'undefined' && window.__svRocioBoard) ? Promise.resolve()   // graphics only: no trial reels
+            : Promise.resolve().then(() => svTrialPrimeWait(WL_CLIENT_NAMES)).catch(() => {});
         // Fast path: ONE batched webhook call covers every client needing a
         // network read (two Google API calls server-side) instead of a
         // calendar-get round trip per client. The 5-min cache is honoured
@@ -601,12 +602,15 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (workerCount > 0) await Promise.all(Array.from({ length: workerCount }, worker));
         let trialIn = false;
         trialRead.then(() => { trialIn = true; });
-        await Promise.race([trialRead, new Promise(r => setTimeout(r, KASPER_TRIAL_WAIT_MS))]);
+        // Rocio's board lists graphics only, so trial reels (videos) never change it: it does not wait on their read
+        // (Sidney, 17 Dec 2026: the board sat on its empty frame; with no saved list the wait was about 2 s of 6).
+        const trialWaitMs = (typeof window !== 'undefined' && window.__svRocioBoard) ? 0 : KASPER_TRIAL_WAIT_MS;
+        if (trialWaitMs) await Promise.race([trialRead, new Promise(r => setTimeout(r, trialWaitMs))]);
         /* The trial reads landed after the wait: this queue is cut by the cards' status for now, then once more when they
            are in, from the cards just read (the 5-minute cache, no new card read). A v2 card is listed only by its
            versions, so without this a slow read hid it until Kasper came back to the board (live check 10 Nov: the read
            landed at about 7 s, the queue was cut at 4 s). The next load finds the reads in and does not ask again. */
-        if (!trialIn) trialRead.then(() => setTimeout(() => _kasperLoadReview(false), 0));
+        if (!trialIn && trialWaitMs) trialRead.then(() => setTimeout(() => _kasperLoadReview(false), 0));
         for (const s of settled) {
             if (s.status !== 'fulfilled' || !s.value || !s.value.json) continue;
             const client = s.value.client;
