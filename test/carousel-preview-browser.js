@@ -152,6 +152,11 @@ async function openClientMonth(browser, origin, { width, height }) {
       const badge = (await page.locator('#calNotesStage .sv-car-pill').first().textContent()).trim();
       ok(/Carousel\s+·\s+3 images/.test(badge), label + ': badge reads "Carousel · 3 images" (got ' + badge + ')');
       ok((await page.locator('#calNotesStage a.is-open').getAttribute('href')) === SHARED_URL, label + ': "Open in Drive" opens the folder');
+      const first = page.locator('#calNotesStage .sv-car-frame img');
+      await first.press('Space');
+      ok(await page.locator('#svThumbZoom.open .sv-tz-x:focus').count() === 1, label + ': Space opens the first picture and focuses Close');
+      await page.keyboard.press('Escape');
+      ok(await first.evaluate(img => img === document.activeElement) && await page.locator('#calCommentsOverlay.open').count() === 1, label + ': Escape returns to the picture with Notes still open');
       ok(await page.locator('#calCommentsModal .sv-car-about').count() === 1, label + ': About this post is in the Notes column');
       ok((await page.locator('.sv-car-about-cap').textContent()).includes('calmer morning'), label + ': About this post shows the caption');
       ok(await page.locator('.sv-car-about textarea, .sv-car-about input').count() === 0, label + ': About this post is read only');
@@ -287,6 +292,14 @@ async function openClientMonth(browser, origin, { width, height }) {
       await page.waitForFunction(() => document.querySelector('.cal-card[data-pid="p_car_shared"] .sv-car-long')?.textContent.includes('7 images'));
       ok(await current.evaluate(el => el.isConnected && el === document.activeElement && el.value.includes(' New')), 'staff: a folder answer leaves the typing field, focus and text in place');
       ok(!/No (video|media) linked/.test(await warnOf('p_car_shared')), 'staff: the cover clears the missing media warning in place');
+      const sheetImage = page.locator('.cal-card[data-pid="p_car_shared"] .cal-card-thumb img').first();
+      await sheetImage.press('Enter');
+      const viewer = page.locator('#calLightbox.open');
+      ok(await viewer.locator('.sv-tz-x:focus').count() === 1 && (await viewer.locator('img').getAttribute('src')).includes('w2400'), 'staff: Enter opens a screen-size picture with focus inside');
+      await page.keyboard.press('Shift+Tab');
+      ok(await viewer.locator('a:focus').getAttribute('href') === SHARED_URL, 'staff: the matching folder is reachable inside the viewer');
+      await page.keyboard.press('Escape');
+      ok(await sheetImage.evaluate(el => el === document.activeElement), 'staff: closing returns to the thumbnail');
       await held[0](2);
       await page.waitForTimeout(180);
       ok((await cover.textContent()).includes('7 images'), 'staff: a late older reply cannot replace the new cover count');

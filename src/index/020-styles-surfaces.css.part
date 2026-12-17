@@ -4315,13 +4315,18 @@
         .sv-tz.open { display: flex; }
         /* About 80% of the window, with the page dimmed around it (Sidney, 12 Nov: full screen should not fill the whole browser). */
         .sv-tz-img { max-width: 80vw; max-height: 80vh; max-height: 80dvh; width: auto; height: auto; object-fit: contain; cursor: default; touch-action: pinch-zoom; -webkit-user-select: none; user-select: none; }
-        .sv-tz-x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .sv-tz-x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 7px; border: 1px solid var(--sv-bg-rgba-255-255-255-0_28); background: var(--sv-bg-333); color: var(--sv-fg-fff); display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .sv-tz-x:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
         .sv-tz-x:focus-visible, .sv-tz-open:focus-visible { outline: 2px solid var(--sv-fg-fff); outline-offset: 2px; }
         .sv-tz-x svg { width: 16px; height: 16px; }
-        .sv-tz-open { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); padding: 10px 16px; border-radius: 999px; background: var(--sv-bg-rgba-255-255-255-0_16); color: var(--sv-fg-fff); font: 600 14px/1 inherit; text-decoration: none; }
+        .sv-tz-open { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); padding: 10px 16px; border-radius: 7px; border: 1px solid var(--sv-bg-rgba-255-255-255-0_28); background: var(--sv-bg-333); color: var(--sv-fg-fff); font: 600 14px/1.25 'Plus Jakarta Sans', sans-serif; white-space: nowrap; text-decoration: none; }
         .sv-tz-open:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
         .sv-tz-open[hidden], .sv-tz[hidden] { display: none; }
+        #calLightbox .sv-tz-x { display: inline-flex; align-items: center; justify-content: center; }
+        #calLightbox:has(.sv-tz-open:not([hidden])) .sv-tz-img { max-width: 80vw; max-height: min(80dvh, calc(100dvh - 140px)); }
+        .cal-card-thumb img[role="button"]:focus-visible, .sv-car-frame img[role="button"]:focus-visible {
+            outline: 3px solid var(--accent); outline-offset: -4px;
+        }
         html.sv-tz-lock, html.sv-tz-lock body { overflow: hidden; }
         .kcard-thumb:has(.kcard-thumb-zoom) img, .kcard-thumb[data-tz], .kcard-thumb[data-tz] img, .cal-review-preview-thumb img, .sv-car-frame img { cursor: zoom-in; }
         .kcard-thumb[data-tz]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

@@ -972,7 +972,13 @@
                 const card = document.createElement('template'); card.innerHTML = renderCard(post);
                 const media = card.content.querySelector('.cal-card-thumb img');
                 const image = media?.cloneNode(true);
-                if (image) { image.removeAttribute('onclick'); image.alt = ''; image.loading = 'lazy'; }
+                if (image) {
+                    // The whole grid tile is one button. Only the opened
+                    // card has a separate action to enlarge its picture.
+                    for (const name of ['onclick', 'tabindex', 'role', 'aria-label']) image.removeAttribute(name);
+                    image.alt = '';
+                    image.loading = 'lazy';
+                }
                 const title = post.name || 'Untitled card';
                 const status = post.status || 'In progress';
                 const date = type === 'calendar' && post.scheduled_date ? window.svPhoneDate(post.scheduled_date) : '';

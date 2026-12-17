@@ -1082,7 +1082,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             else if (thumb) thumb.insertAdjacentHTML('beforeend', tabs);
             if (!sel || sel.on_card) return;
             const pic = _trlTabPic(post, sel);
-            if (thumb && pic) thumb.insertAdjacentHTML('afterbegin', '<img class="trl-tab-img" alt="" src="' + _calEscAttr(pic) + '" onerror="this.remove()">');
+            if (thumb && pic) {
+                const zoom = card.hasAttribute('data-cl-thumb-lock') ? '' : ' role="button" tabindex="0" aria-label="View version picture full screen"';
+                thumb.insertAdjacentHTML('afterbegin', '<img class="trl-tab-img" alt=""' + zoom + ' src="' + _calEscAttr(pic) + '" onerror="this.remove()">');
+            }
             /* Sidney, 18 Nov (the versions list is gone from the card): another version's own thumbnail is set where a
                normal card's is, in the Thumbnail row, which stands in the card's own row's place while that version is
                on show. Its pencil saves to that version only (version_fields_set); with none of its own the row opens

@@ -37,7 +37,7 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calWireDragOnCard, _calWithUndatedReserve,
@@ -797,9 +797,10 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             <div class="cal-import-overlay" id="calImportOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalImport()">
                 <div class="cal-import-modal" id="calImportModal"></div>
             </div>
-            <div class="cal-lightbox" id="calLightbox" onclick="closeCalLightbox()">
-                <img alt="" onclick="event.stopPropagation()">
-                <button class="cal-lightbox-close" type="button" onclick="closeCalLightbox()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <div class="cal-lightbox" id="calLightbox" role="dialog" aria-modal="true" aria-label="Post picture, full screen" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalLightbox()">
+                <img class="sv-tz-img" alt="Post picture" draggable="false">
+                <a class="sv-tz-open" target="_blank" rel="noopener noreferrer" hidden>Open in Drive</a>
+                <button class="cal-lightbox-close sv-tz-x" type="button" onclick="closeCalLightbox()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             </div>
             <div class="cal-comments-overlay" id="calCommentsOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)closeCalComments()">
                 <div class="cal-notes-shell" id="calNotesShell" role="dialog" aria-modal="true" aria-labelledby="calCommentsTitle">
@@ -3035,7 +3036,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
             }
             if (info.carousel) {
                 const focused = thumb.contains(document.activeElement) ? document.activeElement : null;
-                _calSetThumbMedia(thumb, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+                _calSetThumbMedia(thumb, _calThumbMediaHtml(info, '_calOnThumbImgError', true));
                 if (focused) (focused.isConnected ? focused : thumb.querySelector('a'))?.focus({ preventScroll: true });
             }
             _calRefreshMediaWarning(post.id);
@@ -3288,8 +3289,11 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
     /* The right media for the card thumb stage: a real <img> when an image URL is
        derivable, the Frame.io click-to-open card for Frame.io links, else the
        placeholder icon. */
-    function _calThumbMediaHtml(info, onerror) {
-        if (info.url) return info.carousel && info.carousel.state === 'ok' ? svCarouselOverImageHtml(_calThumbImgTag(info, onerror), info.carousel) : _calThumbImgTag(info, onerror);
+    function _calThumbMediaHtml(info, onerror, canZoom) {
+        if (info.url) {
+            const img = _calThumbImgTag(info, onerror, canZoom);
+            return info.carousel && info.carousel.state === 'ok' ? svCarouselOverImageHtml(img, info.carousel) : img;
+        }
         if (info.frame) {
             const card = _calThumbFrameHtml(info.frame, info.frameKind);
             const note = svCarouselShareNoteHtml(info);
@@ -3297,8 +3301,9 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         }
         return _calThumbIconHtml();
     }
-    function _calThumbImgTag(info, onerror) {
-        return `<img loading="lazy" src="${_calEscAttr(info.url)}" alt=""${info.isDrive ? ' data-drive="1"' : ''} onerror="${onerror}(this)">`;
+    function _calThumbImgTag(info, onerror, zoom) {
+        const action = zoom ? ' role="button" tabindex="0" aria-label="View picture full screen"' : '';
+        return `<img${action} loading="lazy" src="${_calEscAttr(info.url)}" alt=""${info.isDrive ? ' data-drive="1"' : ''} onerror="${onerror}(this)">`;
     }
     function _calOnMiniThumbError(img) {
         const parent = img.parentElement;
@@ -3325,7 +3330,7 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
         return `<span class="cal-thumb-zoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></span>`;
     }
     function _calThumbContent(p) {
-        return _calThumbMediaHtml(_calDeriveThumbInfo(p), '_calOnThumbImgError');
+        return _calThumbMediaHtml(_calDeriveThumbInfo(p), '_calOnThumbImgError', !_calClientThumbLocked(p));
     }
 
     /* ── Previous/current thumbnail comparison ─────────────────────────────
@@ -4878,7 +4883,7 @@ export {
   _calResolveThumbnailFolder, _calReviewFrameHtml, _calScrollTabStripToActive, _calSetThumbMedia,
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,
   _calSyncClientLinks, _calTabScrollBy, _calThumbContent, _calThumbFolderIconSvg,
-  _calThumbFrameHtml, _calThumbIconHtml, _calThumbIconSvg, _calThumbImgTag, _calThumbMediaHtml,
+  _calThumbIconHtml, _calThumbIconSvg, _calThumbImgTag, _calThumbMediaHtml,
   _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
   _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,

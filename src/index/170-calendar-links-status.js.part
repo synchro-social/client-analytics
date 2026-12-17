@@ -1,6 +1,7 @@
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
-import { svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
 import { showConfirm, showNotify } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import {
@@ -1305,11 +1306,12 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         // clicking the padded stage around it does nothing.
         // On a trial card the picture on show can be another version's: full screen opens the picture that was clicked.
         const shown = e.target.tagName === 'IMG' && e.target.classList.contains('trl-tab-img') ? (e.target.currentSrc || e.target.getAttribute('src') || '') : '';
-        if (e.target.tagName === 'IMG' || e.target.closest('.cal-thumb-zoom')) _calOpenThumbLightbox(pid, shown);
+        if (e.target.tagName === 'IMG' || e.target.closest('.cal-thumb-zoom')) _calOpenThumbLightbox(pid, shown, e.target);
     }
-    function _calOpenThumbLightbox(pid, shownUrl) {
+    function _calOpenThumbLightbox(pid, shownUrl, opener) {
         let info = null;
         const post = calState.posts.find(p => p.id === pid);
+        if (_calClientThumbLocked(post)) return;
         if (shownUrl) {
             info = { url: shownUrl };
         } else if (post) {
@@ -1325,17 +1327,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!info || !info.url) return;
         const ovl = document.getElementById('calLightbox');
         if (!ovl) return;
-        const img = ovl.querySelector('img');
-        img.src = info.url;
-        ovl.classList.add('open');
-        document.body.classList.add('cal-modal-open');
-        if (!_isClientLink) svLayerOverlay('cal-lightbox', '#calLightbox', '#calLightbox img', () => closeCalLightbox());
+        svThumbZoomOpen(info.url, { calendar: ovl, opener, openUrl: info.carousel?.folderUrl });
     }
     function closeCalLightbox() {
-        svLayerRelease('cal-lightbox', { focus: true });
-        const ovl = document.getElementById('calLightbox');
-        if (ovl) { ovl.classList.remove('open'); const img = ovl.querySelector('img'); if (img) img.src = ''; }
-        document.body.classList.remove('cal-modal-open');
+        if (document.querySelector('#calLightbox.open')) svThumbZoomClose();
     }
     function _calOpenUrlField(btn) {
         const wrap = btn.closest('.cal-fld-url-wrap');
@@ -1394,6 +1389,10 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         _calRefreshUrlWrapState(el);
         _calLivePreviewThumb(el.dataset.pid);
     }
+    function _calReplaceCardThumb(card, thumbDiv, info) {
+        const canZoom = !card.matches('[data-cl-thumb-lock], .thumb-grid-card');
+        _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError', canZoom));
+    }
     function _calLivePreviewThumb(pid) {
         const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
         if (!card) return;
@@ -1413,11 +1412,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (info.url) {
             const existing = thumbDiv.querySelector('img:not(.trl-tab-img)');
             if (existing && existing.getAttribute('src') === info.url) return;
-            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+            _calReplaceCardThumb(card, thumbDiv, info);
         } else if (info.frame) {
             const existing = thumbDiv.querySelector('.cal-thumb-frame');
             if (existing && existing.getAttribute('href') === info.frame) return;
-            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+            _calReplaceCardThumb(card, thumbDiv, info);
         } else if (thumbDiv.querySelector('img') || thumbDiv.querySelector('.cal-thumb-frame')) {
             _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
         }
@@ -3329,11 +3328,11 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         const existing = thumbDiv.querySelector('img:not(.trl-tab-img)');
         if (info.url) {
             if (existing && _calThumbSrcBase(existing.getAttribute('src')) === _calThumbSrcBase(info.url)) return;
-            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+            _calReplaceCardThumb(card, thumbDiv, info);
         } else if (info.frame) {
             const existingFrame = thumbDiv.querySelector('.cal-thumb-frame');
             if (existingFrame && existingFrame.getAttribute('href') === info.frame) return;
-            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+            _calReplaceCardThumb(card, thumbDiv, info);
         } else if (existing || thumbDiv.querySelector('.cal-thumb-frame')) {
             _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
         }
@@ -3371,7 +3370,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
         if (!info.url) {
             if (info.frame) {
                 const existingFrame = thumbDiv.querySelector('.cal-thumb-frame');
-                if (!existingFrame || existingFrame.getAttribute('href') !== info.frame) _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+                if (!existingFrame || existingFrame.getAttribute('href') !== info.frame) _calReplaceCardThumb(card, thumbDiv, info);
             } else if (thumbDiv.querySelector('img') || thumbDiv.querySelector('.cal-thumb-frame')) {
                 _calSetThumbMedia(thumbDiv, _calThumbIconHtml());
             }
@@ -3388,7 +3387,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
             else existing.removeAttribute('data-drive');
             existing.setAttribute('src', info.url);
         } else {
-            _calSetThumbMedia(thumbDiv, _calThumbMediaHtml(info, '_calOnThumbImgError'));
+            _calReplaceCardThumb(card, thumbDiv, info);
         }
     }
 

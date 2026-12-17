@@ -183,6 +183,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
             };
             const timer = setTimeout(() => finish(false), SV_CAR_WAIT);
             next.alt = img.alt;
+            for (const name of ['aria-label', 'role', 'tabindex']) next.setAttribute(name, img.getAttribute(name));
             next.onload = () => finish(true);
             next.onerror = () => finish(false);
             next.src = img.src;
@@ -193,7 +194,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }, true);
     // The first image with its badge row: the card view's stage, and the client's expanded thumbnail.
     function svCarouselBigHtml(look, width) {
-        return `<div class="sv-car-frame has-stack"><img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel">${svCarouselBadgeHtml(look)}</div>`;
+        return `<div class="sv-car-frame has-stack"><img src="${_calEscAttr(svCarouselImageUrl(look.fileId, width || 1000))}" alt="First image of the carousel" role="button" tabindex="0" aria-label="View first image full screen">${svCarouselBadgeHtml(look)}</div>`;
     }
 
     /* THE CARD VIEW'S STAGE for a post with no playable video (187's door opens the card view for it, and 190 asks here

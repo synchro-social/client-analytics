@@ -72,6 +72,8 @@ This log covers the staff Calendar, the admin review queue, client review, SyncL
 | Calendar and client Notes | Hold an older folder read, request the same folder again, then release the older result last. | The old picture and image count replaced the new ones. | Keep the latest lookup for this client and folder. | Medium | Fixed. Simulated two overlapping reads in both orders. |
 | Calendar | Break just the first picture of an accessible folder. | The Sheet told the reader to change sharing permissions even though the folder had already opened. | Keep the usable folder link and avoid suggesting access changes. | Medium | Fixed. A private folder still has the staff-only sharing hint. |
 | Calendar | Open a carousel on the phone. | The Open in Drive symbol sat to one side of a round button. The count also had round ends. | Centre the icon and follow the card corners. | Low | Fixed on the calendar and in Notes. |
+| Calendar and client Sheet | Tab to a picture, open it and use Tab, Shift+Tab and Escape. | Pictures were skipped, Tab reached controls behind the viewer and Escape did nothing on the client link. | Open with Enter or Space, stay inside and return to the picture. | High for keyboard users | Fixed. Restricted pictures stay locked and the phone grid keeps a single button per tile. |
+| Calendar and Notes | Enlarge a carousel cover from the Sheet and from Notes. | The Sheet stretched the small preview without a folder link. In Notes, closing dropped focus at the start of the page. | Show a screen-sized picture if available, keep the folder link and return to the cover. | Medium | Fixed. If the large image fails the original is still available. The close and folder buttons have 7 px corners. |
 
 ## Browser notes
 
