@@ -2074,7 +2074,8 @@ import { svTrialClientTagHtml, svTrialSwitchHtml, svTrialVideoRowHtml } from './
                 if (!titles.has(r.target)) titles.set(r.target, r.oldValue);
                 return false;
             }
-            return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap')) &&
+            // The picture's full screen button is placed from the picture's box (_calThumbZoomPlace).
+            return !(r.attributeName === 'style' && r.target.matches('textarea.cal-fld-cap, .cal-card-thumb > .cal-thumb-zoom')) &&
                 !(r.attributeName === 'hidden' && r.target.matches('.cal-cap-toggle'));
         });
         const watch = new MutationObserver(records => {
