@@ -1144,12 +1144,14 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         window.scrollTo({top:0,behavior:'instant'});
     }
 
+    // Register before either router. The phone card can consume Back itself.
+    window.addEventListener('popstate', () => {
+        if (typeof _calCloseForHistory === 'function') _calCloseForHistory();
+    }, true);
     window.addEventListener('popstate',(e)=>{
         if (window.svThumbCollections?.consumeHistory(e)) return;
         if (window.svThumbMessagesConsumeHistory?.(e)) return;
         if (window.svMessagesConsumeReturn?.(e)) return;
-        // Close while the old card and its draft fields are still mounted.
-        if (document.getElementById('calView')) _calCloseForHistory();
         // The new review page's tabs on a client link (Review, Sheet, Month, Week): Back goes back a tab (195).
         if (window.svRsConsumeHistory?.(e)) return;
         // Several branches below route without navTo; keep the client bar in step.

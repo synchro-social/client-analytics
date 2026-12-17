@@ -535,6 +535,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     // it, through its normal handler. In particular, Notes keeps the draft
     // and stops the player. Popups attached to body would outlive the card.
     function _calCloseForHistory() {
+        if (!document.getElementById('calView')) return;
         const key = svLayerKeys().find(k => [
             'cal-status', 'cal-files', 'cal-lightbox', 'sv-thumb-zoom',
             'cal-preview', 'cal-notes', 'cal-import', 'cal-nativepost',

@@ -518,7 +518,7 @@ async function checkCardFields(browser, origin) {
 }
 
 async function checkHistoryWithCardOpen(browser, origin) {
-  const { page, ctx, errors } = await openSheet(browser, origin, 8, { width: 1280, height: 800 });
+  const { page, ctx, errors } = await openSheet(browser, origin, 8, { width: 1280, height: 800, hasTouch: true, flags: { phone_polish_staff: { all: true } } });
   try {
     page.setDefaultTimeout(8000);
     await page.locator('#navToday').click();
@@ -553,6 +553,16 @@ async function checkHistoryWithCardOpen(browser, origin) {
       await page.locator('#calStrip ' + trigger).first().click();
       await awayAndBack(menu);
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const tile = page.locator('#calStrip [data-thumb-card]').first();
+    await tile.tap();
+    await page.locator('#calStrip .cal-card-thumb img').first().tap();
+    await page.locator('#calLightbox.open').waitFor();
+    await page.goBack();
+    await tile.waitFor();
+    await page.locator('#calLightbox.open, html.sv-phone-locked, body.cal-modal-open').first().waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#calLightbox.open, html.sv-phone-locked, body.cal-modal-open').count(), 0,
+      'Back from the phone detail closes the picture before restoring the grid');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 }
