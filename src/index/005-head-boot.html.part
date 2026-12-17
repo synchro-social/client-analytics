@@ -555,7 +555,8 @@
                     }
                 } catch (e) {}
             }
-            if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {
+            // Rocio's board (/rocio, 17 Dec 2026: "takes a lot of time to load") reads the same cards, so it starts them early too.
+            if (target === 'kasper' && (de.classList.contains('sv-kboot') || q.get('board') === 'rocio') && window.fetch) {
                 // Kasper's Review Session (Sidney, 16 Dec 2026: "it stays like this for a couple of seconds"). With no saved
                 // list in this browser (or one over a day old), the calm first frame stays up until the queue's read of
                 // every live card answers. That read used to start only after every script had run,

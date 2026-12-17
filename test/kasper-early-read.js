@@ -29,8 +29,8 @@ const KQ_SRC = fs.readFileSync(path.join(ROOT, 'src/index/330-kasper-review-hist
 let passed = 0;
 const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
 
-const branchAt = HEAD_SRC.indexOf("if (target === 'kasper' && de.classList.contains('sv-kboot') && window.fetch) {");
-ok(branchAt > 0, 'the head starts the read only on a landing that shows the Review Session\'s first frame');
+const branchAt = HEAD_SRC.indexOf("if (target === 'kasper' && (de.classList.contains('sv-kboot') || q.get('board') === 'rocio') && window.fetch) {");
+ok(branchAt > 0, 'the head starts the read on a landing that shows the Review Session\'s first frame, or on Rocio\'s board');
 const startAt = HEAD_SRC.indexOf('var kqId = JSON.parse', branchAt);
 const block = HEAD_SRC.slice(startAt, HEAD_SRC.indexOf('} catch (e) {}', startAt));
 
