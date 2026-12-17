@@ -1183,6 +1183,14 @@
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-organizer-strip { gap: 10px; }
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) :is(.cal-card-body, .cal-sk-body) { padding-left: 11px; padding-right: 11px; }
         }
+        @media (min-width: 1024px) {
+            /* WebKit can skip an onscreen card when a field loses focus
+               during a press. Keep the target through mouse up and keep
+               recovery actions available until the decision is settled. */
+            html.sv-sheet-fit:not(.boot-client) body.cal-page #calView:not(.cal-embedded) #calStrip > .cal-card:is(:active, :has(> .cal-card-body > .cal-recovery:not(:empty))) {
+                content-visibility: visible; contain: content;
+            }
+        }
         /* THE SHEET FITS THE WINDOW (session Sheetzoom round 2, 2026-10-31): only where the runtime switch sheet_fit_v1
            names this staff member or this client link (188 marks the page html.sv-sheet-fit), desktop only. The Sheet
            ends where the cards end, so a Sheet whose cards fit never scrolls up or down and its sideways scrollbar sits
@@ -1318,6 +1326,8 @@
         .workload-popover-close, .wl-client-search-clear {
             display: inline-flex; align-items: center; justify-content: center; }
         .cal-card.dragging { opacity: 0.45; }
+        .cal-card.cal-mouse-drag { z-index: 5; opacity: 0.94; pointer-events: none; will-change: transform;
+            outline: 2px solid var(--focus-ring); box-shadow: 0 5px 18px var(--sv-shadow-rgba-0-0-0-0_07); }
         .cal-card.cal-card-posted { border-color: var(--sv-border-15803d); box-shadow: 0 0 0 1px var(--sv-shadow-15803d); }
         .cal-card.cal-card-posted:hover { box-shadow: 0 0 0 1px var(--sv-shadow-15803d), 0 4px 14px var(--sv-shadow-rgba-0-0-0-0_07); }
         /* Platform overlay — vertical column floating inside the thumbnail
@@ -1358,6 +1368,12 @@
         .cal-card-color-picker { position: absolute; left: 8px; bottom: 36px; z-index: 5; background: var(--white); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px var(--sv-shadow-rgba-0-0-0-0_18); display: flex; flex-direction: row; gap: 5px; }
         .cal-card-color-pick { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--sv-border-fff); box-shadow: 0 0 0 1px var(--sv-shadow-rgba-0-0-0-0_1); cursor: pointer; padding: 0; transition: transform 0.08s; }
         .cal-card-color-pick:hover { transform: scale(1.12); }
+        @media (min-width: 1024px) {
+            .cal-card-color-picker[role="menu"] { left: 36px; bottom: 4px; padding-top: 23px; gap: 4px; }
+            .cal-card-color-picker[role="menu"]::before { content: attr(data-choice); position: absolute; inset: 3px 0 auto; text-align: center; text-transform: capitalize; color: var(--text-primary); font-size: 0.75rem; line-height: 16px; font-weight: 600; }
+            .cal-card-color-pick[aria-checked="true"] { box-shadow: 0 0 0 1px var(--text-primary); }
+            .cal-card-color-pick:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+        }
         .cal-card-color-pick.is-clear { background: var(--bg); position: relative; }
         .cal-card-color-pick.is-clear::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: var(--text-secondary); transform: translateY(-50%) rotate(-45deg); }
         /* Month/week pills get a small color dot in the bottom-right
@@ -1399,13 +1415,17 @@
            it or the parent card. */
         .cal-card-thumb { width: 100%; height: calc(var(--cal-thumb-h, 184px) + 16px); background: var(--media-tub-bg); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; flex-shrink: 0; padding: 8px 14px; box-sizing: border-box; }
         .cal-card-thumb img { display: block; max-width: 100%; max-height: var(--cal-thumb-h, 184px); width: auto; height: auto; object-fit: contain; object-position: center; border-radius: 10px; box-shadow: 0 10px 26px var(--sv-shadow-rgba-0-0-0-0_20); }
-        .cal-thumb-zoom { position: absolute; top: 50%; left: 8px; z-index: 2; transform: translateY(-50%); width: 27px; height: 27px; padding: 0; border: none; border-radius: 7px; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.12s; cursor: pointer; }
+        /* Small, in the top right corner of the picture (Sidney, 17 Dec): never on the platform icons or the file buttons.
+           _calThumbZoomPlace() sets --zx/--zy from the picture's own box; until then it sits at the top middle. */
+        .cal-thumb-zoom { position: absolute; top: var(--zy, 12px); left: var(--zx, calc(50% - 9px)); z-index: 2; width: 18px; height: 18px; padding: 0; border: none; border-radius: 5px; background: var(--sv-bg-rgba-0-0-0-0_55); color: var(--sv-fg-fff); display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.12s; cursor: pointer; }
         .cal-thumb-zoom:hover { background: var(--sv-bg-rgba-0-0-0-0_78); }
         .sv-car-frame > .cal-thumb-zoom { inset: 8px 8px auto auto; transform: none; }
         .cal-card-thumb:hover .cal-thumb-zoom, .sv-car-frame:hover .cal-thumb-zoom, .cal-thumb-zoom:focus-visible { opacity: 1; }
         .cal-thumb-zoom:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-thumb:has(> .trl-tab-img) > .cal-thumb-zoom { display: none; }
-        .cal-thumb-zoom svg { width: 14px; height: 14px; }
+        .cal-thumb-zoom svg { width: 10px; height: 10px; }
+        .sv-car-frame > .cal-thumb-zoom { width: 27px; height: 27px; border-radius: 7px; }
+        .sv-car-frame > .cal-thumb-zoom svg { width: 14px; height: 14px; }
         /* Drag handle, top-left */
         .cal-card-grip { position: absolute; top: 7px; left: 7px; z-index: 4; width: 24px; height: 24px; border-radius: 6px;
             background: var(--sv-bg-rgba-255-255-255-0_92); box-shadow: 0 1px 5px var(--sv-shadow-rgba-0-0-0-0_22); color: var(--text-muted);
@@ -3383,9 +3403,12 @@
                 z-index: 40;
                 background: var(--bg);
             }
-            /* Scroll keyboard targets clear of both rows, including the
-               undated strip when tabbing back up from the last card. */
-            html:has(body.cal-page #calView > .cal-toolbar.is-picker-shell :is([data-cal-view="month"], [data-cal-view="week"]).active) {
+            /* Scroll keyboard targets clear of both rows. Follow only the
+               toolbar path so a change in a card or menu does not require
+               searching the entire board for an active view button. */
+            html:has(> body.cal-page > main > #content > #calView
+                > .cal-toolbar.is-picker-shell > .cal-toolbar-mid > .cal-view-toggle
+                > :is([data-cal-view="month"], [data-cal-view="week"]).active) {
                 scroll-padding-top: 202px;
             }
         }
@@ -3601,6 +3624,9 @@
         .cal-cm-composer:focus-within { border-color: var(--text-primary); background: var(--white); }
         .cal-cm-composer textarea { flex: 1; min-width: 0; border: none; outline: none; resize: none; background: transparent; font-family: inherit; font-size: 0.88rem; line-height: 1.45; color: var(--text-primary); padding: 4px 0; max-height: 160px; overflow-y: auto; }
         .cal-cm-composer textarea::placeholder { color: var(--text-muted); }
+        @media (min-width: 1024px) {
+            .cal-cm-composer #calCommentComposer { field-sizing: content; }
+        }
         /* Hide the native scroll-bar (its up/down arrows) in the Notes composer — the
            textarea still autosizes + scrolls, just without the chrome. Shared by the
            SMM/calendar composer and the Samples composer (both use .cal-cm-composer). */

@@ -169,9 +169,16 @@ async function run(browser, origin, theme) {
   await page.mouse.move(gb.x + 80, gb.y + 20, { steps: 6 });
   await page.mouse.move(c3.x + c3.width * 0.7, gb.y + 20, { steps: 14 });
   await page.waitForTimeout(150);
-  const during = await order();
+  // The preview moves the cards on screen. Their DOM order stays put
+  // until the drop so crossing a neighbour never detaches its controls.
+  const visibleOrder = () => page.evaluate(() => Array.from(document.querySelectorAll('#calStrip > .cal-card'))
+    .map(c => ({ id: c.dataset.pid, x: c.getBoundingClientRect().left }))
+    .sort((a, b) => a.x - b.x).map(c => c.id).join(','));
+  const during = await visibleOrder();
+  expect(during === 'hv2,hv3,hv1', 'the grip carries the card past both neighbours (' + during + ')');
+  expect(await order() === start, 'the preview keeps the original elements in place until drop');
   await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(300);
-  expect(during !== start, 'dragging by the grip still moves the card (' + during + ')');
+  expect(await visibleOrder() === start && await order() === start, 'Escape restores the original positions');
 
   // Title tooltip
   await page.mouse.move(5, 5); await page.waitForTimeout(100);

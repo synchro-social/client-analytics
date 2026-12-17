@@ -58,6 +58,201 @@ async function checkSort(page) {
   await page.locator('#calOrganizeBtn').click();
 }
 
+// A narrowed Sheet still uses the original strip's drag listeners. An
+// incoming edit or a changed field must win over any detached controls.
+async function checkFilters(page) {
+  const menu = page.locator('#calOrganizeMenu');
+  const pick = name => menu.getByRole('menuitemradio', { name, exact: true }).click();
+  const ids = () => page.locator('#calStrip .cal-card').evaluateAll(list => list.map(el => el.dataset.pid));
+  const full = await ids();
+  await page.locator('#calOrganizeBtn').click();
+  const freshness = await page.evaluate(() => {
+    const field = () => document.querySelector('#calStrip .cal-card[data-pid="c7"] textarea.cal-fld-cap');
+    const post = calState.posts.find(p => p.id === 'c7');
+    const initial = post.caption, old = field();
+    onCalStatusFilterChange('scheduled');
+    const absent = !old.isConnected;
+    old.value = 'A stale browser value';
+    onCalStatusFilterChange('all');
+    const typed = field().value === initial && old !== field();
+    const waiting = field();
+    onCalStatusFilterChange('scheduled');
+    _calPendingEdits[post.id] = { caption: initial };
+    try { onCalStatusFilterChange('all'); } finally { delete _calPendingEdits[post.id]; }
+    const pending = field() !== waiting;
+    onCalStatusFilterChange('scheduled');
+    post.caption = 'A change while filtered';
+    onCalStatusFilterChange('all');
+    const received = field().value === post.caption;
+    post.caption = initial;
+    _calRenderBody();
+    return { absent, typed, pending, received };
+  });
+  assert.deepEqual(freshness, { absent: true, typed: true, pending: true, received: true });
+  const old = await page.locator('#calStrip .cal-card').elementHandles();
+  const kept = () => page.evaluate(cards => cards.map(c => c.isConnected), old);
+  const scheduled = await menu.getByRole('menuitemradio', { name: 'Scheduled', exact: true }).elementHandle();
+  const selected = el => el.evaluate(row => row.isConnected && row.matches('.active[aria-checked="true"]'));
+  await scheduled.press('Enter');
+  assert(await selected(scheduled), 'the same choice stays checked and focused');
+  assert(await scheduled.evaluate(row => row.matches(':focus')));
+  assert.deepEqual(await ids(), full.slice(0, 6));
+  assert.deepEqual(await kept(), full.map((_, i) => i < 6), 'the six matching cards remain mounted');
+  await scheduled.press('Space');
+  assert(await selected(scheduled));
+  assert.deepEqual(await kept(), full.map((_, i) => i < 6), 'repeating a filter keeps the six cards');
+  await pick('Unscheduled');
+  assert.equal(await scheduled.getAttribute('aria-checked'), 'false');
+  assert.equal(await page.locator('#calOrganizeBtn .cal-org-trigger-txt').textContent(), 'Unscheduled');
+  assert.deepEqual(await ids(), full.slice(6));
+  assert.deepEqual(await kept(), full.map((_, i) => i >= 6), 'the two undated cards return with their own controls');
+  assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c7');
+  await pick('All content');
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'a return to all content keeps the clean cards');
+  assert.equal(await page.locator('#calStrip .cal-card-current').getAttribute('data-pid'), 'c1');
+  await page.keyboard.press('Escape');
+  await page.locator('#calCardStatusBtn').click();
+  for (const mode of ['Hide', 'Show only']) {
+    const choice = await page.getByRole('radio', { name: mode, exact: true }).elementHandle();
+    await choice.press('Enter');
+    assert(await selected(choice), 'switching mode keeps the same checked control');
+    assert(await choice.evaluate(row => row.matches(':focus')));
+    assert((await kept()).every(Boolean), 'switching mode with no choices keeps all cards');
+  }
+  const none = page.locator('#calCardStatusMenu [data-status="N/A"]');
+  await none.click();
+  assert.deepEqual(await ids(), []);
+  assert(!(await kept()).some(Boolean), 'no hidden card controls remain in an empty result');
+  await none.click();
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'an unchanged Sheet comes back after an empty result');
+  await none.click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.deepEqual(await ids(), full);
+  assert((await kept()).every(Boolean), 'the empty message can bring the same clean Sheet back');
+}
+
+// The desktop Sheet should make space on screen without detaching a single
+// live card. A cancelled preview must not leave styles or a pending save.
+async function checkPreview(page) {
+  const result = await page.evaluate(async () => {
+    const strip = document.getElementById('calStrip');
+    strip.scrollLeft = 0;
+    const list = () => Array.from(strip.querySelectorAll('.cal-card'));
+    const original = list(), [a, b, c] = original;
+    const rect = el => el.getBoundingClientRect();
+    const left = original.map(el => rect(el).left);
+    const dataTransfer = new DataTransfer();
+    const fire = (target, type, x) => target.dispatchEvent(new DragEvent(type, {
+      bubbles: true, cancelable: true, clientX: Math.round(x), clientY: Math.round(rect(a).top + 45), dataTransfer,
+    }));
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    let changes = 0;
+    const watch = new MutationObserver(entries => { changes += entries.length; });
+    watch.observe(strip, { childList: true });
+    const same = (el, n) => Math.abs(rect(el).left - left[n]) < 1;
+    fire(a, 'dragstart', left[0] + 20);
+    fire(strip, 'dragover', left[2] + rect(c).width * 0.7);
+    await frame();
+    const forward = same(a, 2) && same(b, 0) && same(c, 1);
+    fire(strip, 'dragover', left[0] + 120);
+    await frame();
+    const back = same(a, 0) && same(b, 1) && same(c, 2);
+    fire(strip, 'dragover', left[1] + rect(b).width * 0.8);
+    await frame();
+    const crossed = same(a, 1) && same(b, 0);
+    fire(a, 'dragend', 0);
+    await frame();
+    watch.disconnect();
+    const restored = list().every((el, i) => el === original[i] && same(el, i) && !el.style.translate);
+    return { forward, back, crossed, restored, changes };
+  });
+  assert.deepEqual(result, { forward: true, back: true, crossed: true, restored: true, changes: 0 },
+    'crossing and recrossing cards moves them visually, without removing or inserting rows while dragging');
+}
+
+async function checkMousePreview(page) {
+  const controls = page.locator('#calStrip .cal-card-grip');
+  const grip = await controls.nth(1).boundingBox();
+  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+  const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const left = async () => (await controls.nth(1).boundingBox()).x;
+  await page.locator('#calStrip [data-pid="c2"] textarea.cal-fld-cap').first().focus();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 74, y + 8);
+  await frame();
+  const moved = await left();
+  await page.mouse.move(x + 102, y - 1);
+  await frame();
+  const next = await left();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await frame();
+  assert(Math.abs(moved - grip.x - 74) < 1 && Math.abs(next - grip.x - 102) < 1,
+    'the grip tracks the mouse even before crossing the next midpoint');
+  assert.equal(await left(), grip.x, 'Escape brings the card back to the exact starting point');
+
+  // A quiet reply should not replace a card underneath a held grip.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 560, y + 10, { steps: 6 });
+  await frame();
+  const held = await page.evaluate(() => {
+    const card = document.querySelector('#calStrip .cal-card.dragging');
+    const post = calState.posts.find(p => p.id === 'c2');
+    post.name = 'A newer title';
+    _calRenderBody({ preserveScroll: true });
+    return !!card && card.isConnected && !!document.querySelector('#calStrip .cal-card.dragging');
+  });
+  const strip = await page.locator('#calStrip').boundingBox();
+  await page.mouse.move(x, strip.y - 10);
+  await page.mouse.up();
+  await frame();
+  assert(held, 'a passive refresh leaves the held card in place');
+  await page.waitForFunction(() => document.querySelector('#calStrip [data-pid="c2"]')?.innerHTML.includes('A newer title'));
+  assert.equal(await left(), grip.x, 'releasing over the toolbar cancels the move and displays the newer title');
+  assert.equal(await page.locator('#calStrip .dragging').count(), 0);
+
+  // A remote move arriving during this drag owns the new positions.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 560, y + 10);
+  await frame();
+  await page.evaluate(() => {
+    const [a, b] = ['c1', 'c2'].map(id => calState.posts.find(p => p.id === id));
+    [a.order_index, b.order_index] = [b.order_index, a.order_index];
+    _calRenderBody({ preserveScroll: true });
+  });
+  await page.mouse.up();
+  await frame();
+  const ids = () => page.locator('#calStrip .cal-card').evaluateAll(es => es.map(el => el.dataset.pid));
+  assert.deepEqual((await ids()).slice(0, 3), ['c2', 'c1', 'c3'], 'an incoming order is not overwritten by an older drag');
+  await page.evaluate(() => {
+    const [a, b] = ['c1', 'c2'].map(id => calState.posts.find(p => p.id === id));
+    [a.order_index, b.order_index] = [b.order_index, a.order_index];
+    _calRenderBody({ preserveScroll: true });
+  });
+
+  // A long hold must keep moving the strip without more pointer events.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(strip.x + strip.width - 20, y);
+  await page.waitForFunction(() => document.getElementById('calStrip').scrollLeft > 120, null, { timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await frame();
+  const scroll = () => page.locator('#calStrip').evaluate(el => el.scrollLeft);
+  const end = await scroll();
+  await frame();
+  assert.equal(await scroll(), end, 'a cancelled edge hold stops scrolling on release');
+  assert.deepEqual((await ids()).slice(0, 3), ['c1', 'c2', 'c3']);
+  await page.locator('#calStrip').evaluate(el => { el.scrollLeft = 0; });
+  await frame();
+}
+
 module.exports = async function checkSheetReorders(browser, origin) {
   const slug = NAME.toLowerCase().replace(/[^a-z0-9]/g, '');
   const other = 'secondfixture';
@@ -107,7 +302,28 @@ module.exports = async function checkSheetReorders(browser, origin) {
       }, indices);
     };
     await checkSort(page);
+    await checkFilters(page);
     assert.equal(calls.length, 0, 'switching views does not persist an order');
+    await checkPreview(page);
+    await checkMousePreview(page);
+    assert.equal(calls.length, 0, 'cancellation and a conflicting refresh send no reorder');
+
+    const posts = page.locator('#calStrip .cal-card');
+    const grip = await posts.first().locator('.cal-card-grip').boundingBox();
+    const next = await posts.nth(1).boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(next.x + next.width * 0.75, next.y + 48);
+    await page.mouse.up();
+    await message.filter({ hasText: 'New order saved' }).waitFor({ timeout: 5000 });
+    assert.deepEqual((await screen()).slice(0, 3), ['c2', 'c1', 'c3'], 'a quick mouse release uses its final position');
+    assert.deepEqual(saved(), await screen());
+    assert.deepEqual(calls.map(body => body.items.length), [2], 'one drop saves just the two moved positions once');
+    await page.locator('.sv-toast.show .sv-toast-action').click();
+    await message.filter({ hasText: 'New order saved' }).waitFor({ timeout: 5000 });
+    assert.deepEqual(saved(), rows.map(row => row.id), 'Undo restores the original order after a mouse drop');
+    assert.deepEqual(saved(), await screen());
+
     await changes([0, 2, 4]);
     await message.filter({ hasText: 'New order saved' }).waitFor({ timeout: 5000 });
     assert.deepEqual(await screen(), ['c2', 'c1', 'c4', 'c3', 'c6', 'c5', 'c7', 'c8']);

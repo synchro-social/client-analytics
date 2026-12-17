@@ -218,6 +218,29 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     }
 
     let _svClientActive = 0;
+    let _svClientMoved = false;
+    function _svDesktopCalendarPicker() {
+        return currentNav === 'calendar' && !calState.embedded && !_svClientLinkMode() && window.innerWidth >= 1024;
+    }
+    function _svHighlightClient(input, box) {
+        const row = document.getElementById('svClientOpt' + _svClientActive);
+        if (!row || !box.contains(row) || row.dataset.svClient !== box._svFlat?.[_svClientActive]) return false;
+        const old = box.querySelector('.sv-client-row.is-active');
+        if (old !== row) {
+            old?.classList.remove('is-active');
+            old?.parentElement.classList.remove('is-active');
+            row.classList.add('is-active');
+            row.parentElement.classList.add('is-active');
+            input.setAttribute('aria-activedescendant', row.id);
+        }
+        if (!_svClientActive) box.scrollTop = 0;
+        else if (box.scrollHeight > box.clientHeight) {
+            const bounds = box.getBoundingClientRect(), item = row.getBoundingClientRect();
+            if (item.top < bounds.top) box.scrollTop += item.top - bounds.top;
+            else if (item.bottom > bounds.bottom) box.scrollTop += item.bottom - bounds.bottom;
+        }
+        return true;
+    }
     function _svClientMatches(q) {
         const all = [...new Set(WL_CLIENT_NAMES.map(_svCanon).filter(Boolean))];
         const needle = String(q || '').trim().toLowerCase();
@@ -253,7 +276,12 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
                 const names = [...new Set((r.names || []).map(n => _svCanon(n) || String(n).trim()).filter(Boolean))];
                 _svMine = { id: meId, names: names.sort((x, y) => x.localeCompare(y)) };
                 const pop = document.getElementById('svClientPop');
-                if (pop && !pop.hidden) _svClientRenderResults();
+                if (pop && !pop.hidden) {
+                    const desktop = _svDesktopCalendarPicker();
+                    // The roster changes the sections, never a typed search.
+                    if (desktop && document.getElementById('svClientSearch')?.value.trim()) return;
+                    _svClientRenderResults(desktop);
+                }
             }).catch(() => { _svMineLoading = null; });
         }
         return [];
@@ -265,7 +293,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     // Accessibility (review on #1782): each listbox holds options only. The
     // remove buttons sit beside their option, not inside it, and Clear recent
     // sits outside every listbox, so screen readers announce both.
-    function _svClientRenderResults() {
+    function _svClientRenderResults(keepChoice = false) {
         const input = document.getElementById('svClientSearch');
         const box = document.getElementById('svClientResults');
         if (!input || !box) return;
@@ -285,7 +313,17 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
             if (recent.length) sections.push({ key: 'recent', label: mine.length ? 'Recent' : '', names: recent, removable: true });
         }
         const flat = [].concat(...sections.map(sec => sec.names));
+        const desktop = _svDesktopCalendarPicker();
+        // A late My clients section can move the highlighted row. Keep
+        // Enter on the same client, even if the row changed sections.
+        if (!keepChoice) _svClientMoved = false;
+        const wanted = _svClientMoved && box._svFlat?.[_svClientActive];
+        if (wanted) _svClientActive = flat.indexOf(wanted);
         if (_svClientActive >= flat.length) _svClientActive = 0;
+        const layout = desktop ? JSON.stringify([cur, sections]) : null;
+        if (desktop && layout === box._svLayout && box.firstElementChild &&
+            (!flat.length || _svHighlightClient(input, box))) return;
+        const control = keepChoice && box.contains(document.activeElement) ? document.activeElement : null;
         const forgetBtn = n => `<button type="button" class="sv-client-forget" data-sv-forget="${_calEscAttr(n)}" aria-label="Remove ${_calEscAttr(n)} from recent" title="Remove from recent"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>`;
         let html = '';
         let idx = 0;
@@ -308,9 +346,17 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         if (!q && sections.some(sec => sec.removable && sec.names.some(n => n !== cur))) html += '<button type="button" class="sv-client-clear" data-sv-forget-all="1">Clear recent</button>';
         box.innerHTML = html;
         box._svFlat = flat;
+        box._svLayout = layout;
         input.setAttribute('aria-controls', ids.join(' ') || 'svClientResults');
-        if (flat.length) input.setAttribute('aria-activedescendant', 'svClientOpt' + _svClientActive);
+        if (flat[_svClientActive]) input.setAttribute('aria-activedescendant', 'svClientOpt' + _svClientActive);
         else input.removeAttribute('aria-activedescendant');
+        if (control) {
+            const forget = control.dataset.svForget;
+            const next = forget ? Array.from(box.querySelectorAll('[data-sv-forget]')).find(el => el.dataset.svForget === forget)
+                : box.querySelector('[data-sv-forget-all]');
+            (next || input).focus({ preventScroll: true });
+        } else if (wanted && flat.length) _svHighlightClient(input, box);
+        else if (desktop) box.scrollTop = 0;
     }
     function svClientPopToggle(e) {
         if (e) e.stopPropagation();
@@ -318,18 +364,26 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         if (!pop) return;
         if (!pop.hidden) { _svClientPopClose(); return; }
         // Fixed, not absolute: the bar scrolls sideways on a phone and would clip it.
-        const r = document.getElementById('svClientBadge')?.getBoundingClientRect();
+        const badge = document.getElementById('svClientBadge');
+        const r = badge?.getBoundingClientRect();
+        const desktop = _svDesktopCalendarPicker();
+        if (desktop) window.svDismissTriggerTip?.(badge);
         if (r) {
             const w = Math.min(280, window.innerWidth - 28);
             pop.style.left = Math.max(14, Math.min(r.left, window.innerWidth - w - 14)) + 'px';
             pop.style.top = Math.round(r.bottom + 6) + 'px';
         }
         pop.hidden = false;
-        document.getElementById('svClientBadge')?.setAttribute('aria-expanded', 'true');
-        document.getElementById('svClientBadge')?.classList.add('is-open');
+        badge?.setAttribute('aria-expanded', 'true');
+        badge?.classList.add('is-open');
         const input = document.getElementById('svClientSearch');
         _svClientActive = 0;
-        if (input) { input.value = ''; _svClientRenderResults(); setTimeout(() => input.focus(), 0); }
+        if (input) {
+            input.value = '';
+            _svClientRenderResults();
+            if (desktop) input.focus({ preventScroll: true });
+            else setTimeout(() => input.focus(), 0);
+        }
         /* A layer: Escape closes it (even before the search box has focus),
            a click outside closes it, and focus goes back to the client badge. */
         svLayerOpen({
@@ -377,22 +431,39 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
             e.stopPropagation(); handleClientClick(e);
         });
         const input = document.getElementById('svClientSearch');
+        const wrap = document.getElementById('svClientBadgeWrap');
+        wrap?.addEventListener('focusout', e => {
+            if (!e.relatedTarget || wrap.contains(e.relatedTarget) || !_svDesktopCalendarPicker()) return;
+            if (!document.getElementById('svClientPop')?.hidden) _svClientPopClose();
+        });
         if (input) {
             input.addEventListener('input', () => { _svClientActive = 0; _svClientRenderResults(); });
             input.addEventListener('keydown', e => {
-                const flat = (document.getElementById('svClientResults') || {})._svFlat || [];
+                const desktop = _svDesktopCalendarPicker();
+                if (desktop && e.isComposing) return;
+                const box = document.getElementById('svClientResults');
+                const flat = box?._svFlat || [];
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault();
                     if (!flat.length) return;
+                    if (desktop) _svClientMoved = true;
+                    if (_svClientActive < 0 && e.key === 'ArrowUp') _svClientActive = 0;
                     _svClientActive = (_svClientActive + (e.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length;
-                    _svClientRenderResults();
+                    if (!desktop || !_svHighlightClient(input, box)) _svClientRenderResults();
                 } else if (e.key === 'Enter') {
                     e.preventDefault();
-                    if (flat[_svClientActive]) svSharedClientPick(flat[_svClientActive]);
-                } else if (e.key === 'Escape') {
+                    if (flat[_svClientActive]) {
+                        // Focus while still expanded. Once closed, keyboard
+                        // focus would open a tip and strip the badge title.
+                        // A dialog opened by the pick keeps its own focus.
+                        if (desktop) document.getElementById('svClientBadge')?.focus({ preventScroll: true });
+                        svSharedClientPick(flat[_svClientActive]);
+                    }
+                } else if (e.key === 'Escape' || (desktop && e.key === 'Tab' && e.shiftKey)) {
                     e.preventDefault();
+                    if (desktop) document.getElementById('svClientBadge')?.focus({ preventScroll: true });
                     _svClientPopClose();
-                    document.getElementById('svClientBadge')?.focus();
+                    if (!desktop) document.getElementById('svClientBadge')?.focus();
                 }
             });
         }

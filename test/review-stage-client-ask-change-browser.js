@@ -64,6 +64,32 @@ const box = t => R(t.page, (r) => {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
+    if (run('menu')) {
+      const t = await openIt(browser, origin, {});
+      const { page } = t;
+      const arrow = F.inS(page, '#cmtMenuBtn');
+      const menu = F.inS(page, '#cmtBtn');
+      const part = F.inS(page, '[data-pc="graphic"]');
+      await typeIn(t, 'Keep this draft.');
+      await part.click();
+      await arrow.click();
+      await page.keyboard.press('Escape');
+      const closed = await box(t);
+      expect(!await menu.count() && await arrow.getAttribute('aria-expanded') === 'false' && closed.focus === 'cmtMenuBtn',
+        'menu: Escape closes only the comment menu and returns to its arrow');
+      expect(closed.words === 'Keep this draft.' && await part.getAttribute('aria-pressed') === 'true',
+        'menu: Escape keeps both the words and the chosen part');
+      await arrow.press('ArrowDown');
+      expect((await box(t)).focus === 'cmtBtn', 'menu: Down opens the comment option and puts focus on it');
+      await page.keyboard.press('Tab');
+      expect(!await menu.count(), 'menu: tabbing out dismisses the menu');
+      await arrow.click();
+      await F.inS(page, '#rsName').click();
+      expect(!await menu.count() && (await box(t)).words === 'Keep this draft.' && !t.state.writeAttempts,
+        'menu: clicking away dismisses the menu without sending or losing the draft');
+      expect(!t.errors.length, 'menu: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
     if (run('hint') || run('pick') || run('escape') || run('comment')) {
       const t = await openIt(browser, origin, {});
       const empty = await box(t);

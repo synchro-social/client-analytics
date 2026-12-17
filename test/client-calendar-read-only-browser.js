@@ -140,13 +140,22 @@ const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption
       console.log('--- client Sheet, notes ---');
       const t = await openClient(browser, origin, { flags: 'off', collab: true });
       await ready(t, 'organizer');
-      await t.page.locator('.cal-card[data-pid="rs1"] .cal-comments-btn, .cal-card[data-pid="rs1"] [onclick*="openCalComments"]').first().click();
+      const notes = t.page.locator('.cal-card[data-pid="rs1"] .cal-comments-btn');
+      await notes.click();
       const box = t.page.locator('#calCommentsOverlay textarea, .cal-comments-overlay textarea, .cal-cm-input textarea, textarea[id*="omment"]').first();
       await box.waitFor({ timeout: 15000 });
       expect(await box.isEditable(), 'notes: the client can type in the Notes box');
       const req = [];
       t.page.on('request', r => { if (r.method() === 'POST' && /production-comments|calendar-upsert|calendar-card-write|production-write/.test(r.url())) req.push(r.postData() || ''); });
       await box.fill('A note from the client.');
+      // A quiet refresh can replace the button under the open dialog.
+      await t.page.evaluate(() => _calRenderBody({ preserveScroll: true }));
+      await t.page.keyboard.press('Escape');
+      expect(await notes.evaluate(el => el === document.activeElement), 'notes: Escape returns focus to the same card after a refresh');
+      await notes.click();
+      expect(await box.inputValue() === 'A note from the client.' && !req.some(b => /A note from the client/.test(b)),
+        'notes: closing keeps the unsent draft on its own card');
+      await box.focus();
       await t.page.keyboard.press('Enter');
       for (let i = 0; i < 50 && !req.some(b => /A note from the client/.test(b)); i++) await sleep(100);
       expect(req.some(b => /A note from the client/.test(b)), 'notes: sending a note reaches the backend');
@@ -208,15 +217,79 @@ const textWrites = (t, from) => t.state.upserts.slice(from).filter(u => 'caption
       console.log('--- client Sheet, suggesting a post ---');
       const t = await openClient(browser, origin, { flags: 'off', collab: true, finished: true });
       await ready(t, 'organizer');
-      await t.page.locator('.cal-card-add').click();
-      await t.page.locator('.cal-card.is-blank .cal-fld-name').click();
-      await t.page.keyboard.type('My suggested post');
-      await sleep(2500);   // the name's first save turns the blank card into a real one, in place
+      const add = t.page.locator('.cal-card-add');
+      await add.click();
+      await add.click();
+      expect(await t.page.locator('.cal-card.is-blank').count() === 1, 'suggest: repeated clicks reuse the empty suggestion');
+      await t.page.keyboard.press('Escape');
+      expect(!await t.page.locator('.cal-card.is-blank').count() && !t.state.upserts.length
+        && await add.evaluate(el => el === document.activeElement), 'suggest: Escape leaves a blank without a write and returns to the button');
+      await add.click();
+      await t.page.keyboard.type('My suggested');
+      await sleep(1100);   // longer than a normal autosave
+      await t.page.keyboard.type(' post');
+      await t.page.keyboard.press('Enter');
+      for (let i = 0; i < 40 && !t.state.upserts.length; i++) await sleep(100);
+      expect(t.state.upserts.length === 1 && t.state.upserts[0].name === 'My suggested post',
+        'suggest: a pause in the middle of the title still saves one complete name');
+      const created = t.page.locator('.cal-card[data-pid^="p_"]:not(.is-blank)').first();
+      expect(!await created.locator('.cal-fld-name').isEditable(), 'suggest: the saved title is read only straight away');
+      expect(await created.locator('.cal-card-del').count() === 0, 'suggest: a newly saved post has no staff-only Archive action');
       const mine = t.page.locator('.cal-card[data-pid^="p_"]:not(.is-blank) textarea[data-fld="caption"]').first();
       await mine.click(); await t.page.keyboard.type('Caption typed after the name saved');
       await t.page.locator('body').click({ position: { x: 5, y: 5 } });
       for (let i = 0; i < 40 && !t.state.upserts.some(u => u.caption === 'Caption typed after the name saved'); i++) await sleep(100);
       expect(t.state.upserts.some(u => u.caption === 'Caption typed after the name saved'), 'suggest: a caption typed after the name has saved still saves');
+      await t.page.waitForFunction(() => !Object.keys(_calSaveInFlight).length);
+      await t.page.evaluate(() => { calState.posts = []; _calRenderBody(); });
+      await add.click();
+      await t.page.keyboard.type('A');
+      await t.page.keyboard.press('Backspace');
+      await t.page.keyboard.press('Escape');
+      expect(await t.page.locator('#calStrip.is-empty .cal-card-add-hero:focus').count() === 1
+        && await t.page.evaluate(() => !Object.keys(_calPendingEdits).length),
+        'suggest: cancelling the first blank restores the empty board invitation');
+      await t.ctx.close();
+    }
+
+    // Start a second suggestion from the first one's date. A pending quiet
+    // refresh and the first save reply can both arrive while naming it.
+    {
+      const t = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, width: 1440 });
+      await ready(t, 'organizer');
+      const add = t.page.locator('.cal-card-add');
+      const name = t.page.locator('.cal-card.is-blank .cal-fld-name');
+      const writes = /\/functions\/v1\/calendar-(upsert|card-write)$/;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await t.page.route(writes, async route => {
+        if (route.request().method() === 'POST') await gate;
+        await route.fallback();
+      });
+      await add.click();
+      await name.fill('First suggestion');
+      const started = t.page.waitForRequest(r => r.method() === 'POST' && writes.test(r.url()));
+      await t.page.keyboard.press('Tab');
+      await started;
+      await t.page.evaluate(() => { _calSetPendingBackgroundRender(true); _calSchedulePendingRender(); });
+      await add.click();
+      await t.page.keyboard.type('Second');
+      await sleep(180);
+      const current = () => t.page.evaluate(() => {
+        const el = document.activeElement;
+        return el.matches('.cal-card.is-blank .cal-fld-name') && el.value;
+      });
+      expect(await current() === 'Second', 'suggest: the next title takes immediate typing and survives a pending refresh');
+      release();
+      await t.page.waitForFunction(() => !Object.keys(_calSaveInFlight).length);
+      expect(await current() === 'Second', 'suggest: the first reply keeps the next title and caret in place');
+      await t.page.keyboard.type(' suggestion');
+      await t.page.keyboard.press('Tab');
+      for (let i = 0; i < 40 && t.state.upserts.length < 2; i++) await sleep(100);
+      expect(t.state.upserts.length === 2 && t.state.upserts[0].name === 'First suggestion'
+        && t.state.upserts[1].name === 'Second suggestion' && t.state.upserts[0].id !== t.state.upserts[1].id,
+        'suggest: each title saves on its own card exactly once');
+      expect(t.errors.length === 0, 'suggest: no page errors during consecutive suggestions');
       await t.ctx.close();
     }
 

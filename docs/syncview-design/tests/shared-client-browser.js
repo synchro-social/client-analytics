@@ -77,6 +77,8 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       expect(!!(await page.$('#calView .cal-kebab-wrap')), 'calendar: the first top-bar pick did not draw the client controls');
       await pick(FIRST);
       expect(await page.evaluate(() => calState.client) === FIRST, 'calendar: picking in the top bar did not switch the calendar');
+      expect(await page.evaluate(() => document.activeElement.id === 'svClientBadge'), 'calendar: a keyboard pick returns to the badge');
+      expect(await page.getAttribute('#svClientBadge', 'title') === FIRST, 'calendar: returning focus keeps the full badge title');
       expect(await page.getAttribute('#svClientBadge', 'data-sv-current') === FIRST, 'calendar: the badge does not hold the picked client');
       expect((await page.textContent('#svClientBadgeLabel')).trim() === FIRST.split(' ')[0], 'calendar: the badge should show the first name only');
       await page.click('#svClientBadge');
@@ -183,6 +185,45 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
         await page.waitForTimeout(300);
       }
       const recentNames = () => page.$$eval('#svClientResults [data-sv-client]:not(.is-current)', els => els.map(e => e.getAttribute('data-sv-client')));
+      const keyboard = await page.evaluate(() => {
+        const badge = document.getElementById('svClientBadge');
+        const search = document.getElementById('svClientSearch');
+        const rows = document.getElementById('svClientResults');
+        badge.click();
+        const focused = document.activeElement === search;
+        const first = rows.querySelector('[role=option]');
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        const active = rows.querySelector('[role=option].is-active');
+        return {
+          focused, same: first === rows.querySelector('[role=option]'),
+          current: active !== first && active.parentElement.classList.contains('is-active') &&
+            search.getAttribute('aria-activedescendant') === active.id,
+        };
+      });
+      expect(keyboard.focused, 'calendar: the search box accepts the first key immediately');
+      expect(keyboard.same && keyboard.current, 'calendar: Down moves the highlight without replacing the rows');
+      await page.focus('#svClientSearch');
+      await page.keyboard.press('Shift+Tab');
+      expect(await page.isHidden('#svClientPop') && await page.evaluate(() => document.activeElement.id === 'svClientBadge'), 'calendar: Shift+Tab returns to the closed badge');
+      if (await page.isVisible('#svClientPop')) await page.keyboard.press('Escape');
+      await page.click('#svClientBadge');
+      await page.focus('#svClientResults [data-sv-forget-all]');
+      await page.keyboard.press('Tab');
+      expect(await page.isHidden('#svClientPop') && await page.evaluate(() => !document.getElementById('svClientBadgeWrap').contains(document.activeElement)), 'calendar: Tab from the last control continues outside the closed menu');
+      if (await page.isVisible('#svClientPop')) await page.keyboard.press('Escape');
+      await page.click('#svClientBadge');
+      await page.fill('#svClientSearch', FIRST);
+      const stable = await page.evaluate(() => {
+        const input = document.getElementById('svClientSearch');
+        const row = document.querySelector('#svClientResults [role=option]');
+        input.value += ' ';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+        return { same: !!row && document.querySelector('#svClientResults [role=option]') === row, open: !document.getElementById('svClientPop').hidden };
+      });
+      expect(stable.same, 'calendar: unchanged search results stay attached');
+      expect(stable.open, 'calendar: confirming composed text does not pick a client');
+      if (await page.isVisible('#svClientPop')) await page.keyboard.press('Escape');
       await page.click('#svClientBadge');
       expect(!(await page.$(`#svClientResults .is-current .sv-client-forget`)), 'recent: the current client must not offer a remove button');
       expect(JSON.stringify(await recentNames()) === JSON.stringify([SECOND, THIRD]), `recent: expected two recent clients, got ${await recentNames()}`);
@@ -272,9 +313,35 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       // Admin on the roster (the owner is an admin and an SMM): My clients
       // shows, with no remove button.
       await asStaff('admin', 'QA Staff');
-      await openPop();
+      const wanted = await page.evaluate(() => {
+        // Move in Recent during the same task as opening, before the
+        // promise that supplies the first section can resolve.
+        document.getElementById('svClientBadge').click();
+        document.getElementById('svClientSearch').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        return document.querySelector('#svClientResults [role=option].is-active')?.dataset.svClient;
+      });
       await page.waitForFunction(() => document.querySelector('#svClientResults [data-sv-section="mine"]'), null, { timeout: 10000 })
         .catch(() => failures.push('rostered admin: My clients never appeared'));
+      expect(wanted && await page.evaluate(n => {
+        const search = document.getElementById('svClientSearch');
+        const active = document.getElementById(search.getAttribute('aria-activedescendant'));
+        return active?.dataset.svClient === n && active.classList.contains('is-active');
+      }, wanted), 'calendar: a late section cannot change the client selected with Down');
+      await openPop();
+      // Make just the menu scroll, keeping the desktop window the same size.
+      await page.$eval('#svClientResults', box => { box.style.maxHeight = '98px'; });
+      await page.keyboard.press('ArrowUp');
+      expect(await page.$eval('#svClientResults', box => {
+        const options = box.querySelectorAll('[role=option]');
+        const active = box.querySelector('[role=option].is-active');
+        const item = active.getBoundingClientRect(), view = box.getBoundingClientRect();
+        return box.scrollTop > 0 && active === options[options.length - 1] && item.bottom <= view.bottom + 1 && item.top >= view.top - 1;
+      }), 'calendar: Up from the first row reveals the last option in a long list');
+      await page.keyboard.press('ArrowDown');
+      expect(await page.$eval('#svClientResults', box => {
+        box.style.maxHeight = '';
+        return box.scrollTop === 0 && box.querySelector('[role=option]').classList.contains('is-active');
+      }), 'calendar: Down wraps back to the first option and its section label');
       rows = await sections();
       expect(JSON.stringify(rows.filter(r => r.sec === 'mine').map(r => r.n)) === JSON.stringify(MINE), `rostered admin: My clients should be ${MINE}, got ${rows.filter(r => r.sec === 'mine').map(r => r.n)}`);
       expect(rows.filter(r => r.sec === 'mine').every(r => !r.forget), 'rostered admin: My clients must not offer a remove button');

@@ -79,6 +79,15 @@ const snap = page => page.evaluate(sel => [...document.querySelectorAll(sel)].ma
     expect(pinned.before.top > 0 && pinned.before.flow === 'auto', `(the pinned caption scrolls inside itself: ${JSON.stringify(pinned.before)})`);
     expect(pinned.after.h === pinned.before.h && parseFloat(pinned.after.h) > pinned.collapsed, `a pinned-open caption keeps its open height (${JSON.stringify(pinned)})`);
     expect(pinned.after.top === pinned.before.top, `a pinned-open caption keeps its inner scroll place (${pinned.before.top} then ${pinned.after.top})`);
+    const resize = async height => {
+      await page.setViewportSize({ width: 1440, height });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    };
+    await resize(1000);
+    const resized = await page.locator('#calStrip .cal-cap-wrap.expanded textarea').first().evaluate(t => ({
+      height: t.offsetHeight, max: _calCapOpenMaxH(t), top: t.scrollTop,
+    }));
+    expect(resized.height === resized.max && resized.top === pinned.before.top, 'a pinned caption uses a taller window without losing the current line');
 
     // The hidden "Refreshing" pill: nothing animates out of sight; shown, its spinner turns.
     const spin = await page.evaluate(async () => {
@@ -91,6 +100,74 @@ const snap = page => page.evaluate(sel => [...document.querySelectorAll(sel)].ma
     });
     expect(spin.hidden === 0, `the hidden Refreshing pill animates nothing (${spin.hidden})`);
     expect(spin.shown > 0, `the Refreshing pill's spinner turns when the pill shows (${spin.shown})`);
+
+    // The same caption grows, scrolls and shrinks while typing. A steady
+    // key should not have to collapse and rebuild the box to find its size.
+    const editor = page.locator('#calStrip textarea.cal-fld-cap:not([readonly])').first();
+    await editor.fill('Short');
+    const read = () => editor.evaluate(t => {
+      const btn = t.closest('.cal-cap-wrap').querySelector('.cal-cap-toggle');
+      return {
+        height: t.offsetHeight, min: _calCapCollapsedH(t), max: _calCapOpenMaxH(t),
+        more: !btn.hidden, open: btn.getAttribute('aria-expanded') === 'true',
+        scroll: t.scrollHeight - t.clientHeight, focused: t === document.activeElement,
+      };
+    });
+    const short = await read();
+    expect(short.height === short.min && !short.more && short.focused, 'a short edit stays at the resting height');
+    await editor.fill('Line\n'.repeat(7) + 'Rest');
+    const medium = await read();
+    expect(medium.height > short.height && medium.open && medium.more, 'the caption grows and shows the collapse action');
+    const long = 'Longer line\n'.repeat(60) + 'End';
+    await editor.fill(long);
+    const tall = await read();
+    expect(tall.height === tall.max && tall.scroll > 100 && tall.focused, 'a long edit stops at the window limit');
+    const steady = await editor.evaluate(t => {
+      const observer = new MutationObserver(() => {});
+      observer.observe(t.closest('.cal-cap-wrap'), { attributes: true, subtree: true, attributeFilter: ['style', 'aria-expanded'] });
+      t.setRangeText('!', t.value.length, t.value.length, 'end');
+      t.dispatchEvent(new InputEvent('input', { data: '!', inputType: 'insertText', bubbles: true }));
+      const writes = observer.takeRecords().length;
+      observer.disconnect();
+      return { native: CSS.supports('field-sizing', 'content'), writes };
+    });
+    expect(!steady.native || steady.writes === 0, `typing in a full caption leaves its size and arrow alone (${steady.writes} writes)`);
+    await editor.press('Control+a');
+    await editor.press('Backspace');
+    const empty = await read();
+    expect(empty.height === short.height && !empty.more && empty.focused, 'clearing the text shrinks the same editor');
+    await editor.press('Control+z');
+    expect(await editor.inputValue() === long + '!' && (await read()).height === tall.height, 'Undo restores the long caption and size');
+    await editor.press('Control+End');
+    await resize(800);
+    const end = await editor.evaluate(t => ({
+      fits: Math.abs(t.getBoundingClientRect().bottom - (innerHeight - 24)) <= 1,
+      tail: t.scrollHeight - t.clientHeight - t.scrollTop,
+      caret: document.activeElement === t && t.selectionStart === t.value.length,
+    }));
+    expect(end.fits && end.tail < 20 && end.caret, 'the last line stays visible when the window gets shorter');
+    await resize(1000);
+    await editor.evaluate(t => {
+      // Choose a line that is fully visible before the window shrinks.
+      const style = getComputedStyle(t);
+      const visible = (t.clientHeight - parseFloat(style.paddingTop)) / parseFloat(style.lineHeight);
+      const at = 'Longer line\n'.repeat(Math.floor(visible) - 4).length;
+      t.setSelectionRange(at, at);
+      t.scrollTop = 0;
+    });
+    await resize(800);
+    const beforeKey = await editor.evaluate(t => t.scrollTop);
+    await editor.press('ArrowRight');
+    const afterKey = await editor.evaluate(t => t.scrollTop);
+    expect(beforeKey > 0 && Math.abs(beforeKey - afterKey) < 2, 'the next key in the middle of the caption does not jump after resizing');
+    await resize(1000);
+    await editor.press('Control+End');
+    await editor.evaluate(t => { t.scrollTop = 0; });
+    await resize(800);
+    expect(await editor.evaluate(t => !t.scrollTop), 'resizing leaves the reader at the top after scrolling away from the cursor');
+    await editor.press('Escape');
+    const closed = await read();
+    expect(!closed.focused && !closed.open && closed.more && closed.height === short.height, 'Escape returns to the resting height and Show more');
 
     expect(!errors.length, `no page error (${errors.join(' | ')})`);
     await ctx.close();

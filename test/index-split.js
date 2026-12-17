@@ -111,24 +111,44 @@ for (const force of ['split', 'parts']) {
     const start = html.indexOf('    /* SyncView loader.');
     return html.slice(start, html.indexOf('\n    })();\n', start) + '\n    })();\n'.length);
   };
-  const run = (src, { url, staff, off }) => {
+  const run = (src, { url, staff, off, review }) => {
     const u = new URL('https://example.invalid' + url);
     const store = new Map(off ? [['syncview_split_off', '1']] : []);
     if (staff) store.set('syncview_staff_identity_v1', '{}');
-    const written = [], replaced = [];
+    const written = [], replaced = [], hints = [];
     const ctx = {
       location: { search: u.search, hash: u.hash, pathname: u.pathname },
       localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-      document: { write: s => written.push(s) }, URLSearchParams,
+      matchMedia: () => ({ matches: true }),
+      document: {
+        write: s => written.push(s),
+        documentElement: { classList: { contains: name => review && name === 'sv-kboot' } },
+        createElement: tag => ({ tag }),
+        head: { appendChild: el => hints.push({ ...el, written: written.length }) },
+      }, URLSearchParams,
       history: { state: null, replaceState: (_s, _t, url) => { replaced.push(url); } },
     };
     ctx.self = ctx;
     vm.runInNewContext(src, ctx);
-    return { mode: ctx.__svLoad.mode, client: ctx.__svLoad.client, lazy: Object.keys(ctx.__svLoad.lazy).length, files: ctx.__svLoad.files.length, sticky: store.get('syncview_split_off') === '1', replaced, store };
+    return { mode: ctx.__svLoad.mode, client: ctx.__svLoad.client, lazy: Object.keys(ctx.__svLoad.lazy).length, files: ctx.__svLoad.files.length, sticky: store.get('syncview_split_off') === '1', replaced, store, hints, stage: ctx.__svLoad.lazy.reviewstage };
   };
   const CLIENT = '/index.html?c=Some+Client&t=tok&v=calendar';
   const on = loaderFor(true), offCfg = loaderFor(false), unset = loaderFor(undefined);
+  const review = run(on, { url: '/', staff: true, review: true });
+  if (review.stage) {
+    const [hint] = review.hints;
+    t(review.hints.length === 1 && hint.tag === 'link' && hint.rel === 'preload' && hint.as === 'script'
+      && hint.href === '/' + review.stage && hint.written === 0, 'desktop review requests the matching file once before core scripts run');
+  }
+  for (const [label, opts] of [
+    ['another staff page', { url: '/', staff: true }],
+    ['a signed-out visitor', { url: '/', review: true }],
+    ['a client link', { url: CLIENT, staff: true, review: true }],
+    ['the full build', { url: '/', staff: true, review: true, off: true }],
+  ]) {
+    t(run(on, opts).hints.length === 0, 'no desktop review preload for ' + label);
+  }
   t(/var CLIENTS = true;/.test(on) && /var CLIENTS = false;/.test(offCfg) && /var CLIENTS = false;/.test(unset), 'the loader records "clients" from split.json (missing means false: client links keep the single file)');
   const cases = [
     ['client link, clients on', on, { url: CLIENT }, 'parts', true],

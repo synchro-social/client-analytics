@@ -81,6 +81,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - One "current client" for the whole site. Calendar, Samples, Templates, Filming Plans, Post and Analytics all open on it, so you pick a client once.
 - Opening it shows **My clients** (your own clients from the SMM roster, always listed, cannot be removed), then **Recent** (up to three; an × removes one, and there is a clear-recent option). Typing searches every current client.
+- On the desktop Calendar you can type as soon as the picker opens. Up and Down wrap through the names. If **My clients** loads while you use the arrows, the highlight follows the same name. Enter opens the highlighted client. Shift+Tab from search or Escape closes the list and returns to the badge. Tab past the last control continues into the navigation bar.
 - It is a per-browser convenience; nothing is saved to the server. Never shown on client links.
 
 #### "My clients": whose clients are whose
@@ -205,6 +206,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### The Calendar page: client picker, views and toolbar
 - Browser Back and Forward close open pictures, Notes, file and status menus before switching pages. Reopen Notes on the same card to continue your draft.
+- If **That edit is not saved yet** appears after switching clients, return to the original client in the same tab. On desktop the unfinished text is already in its field. You can keep typing while the board checks that the card still exists. If someone else changed the same field, review both versions before choosing one.
 - While editing a caption, click **Copy caption** once to copy the current text. Tab moves from the caption to the next available control.
 - Tab to the date on a card and press Enter or Space. Move by day with the arrows or by month with Page Up and Page Down. Enter picks the date. Escape leaves it unchanged. Tab leaves the date in one step.
 - When you refresh a staff Sheet, the post positions and status colors can stay on screen while SyncView checks access. Titles, pictures, notes and editing return after the check. This short preview works only in the tab you were using.
@@ -214,12 +216,18 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - On Month and Week, staff drag a post onto a day to schedule or move it. Posts with no date sit in a tray you can drag from. Hold a card at the very top or bottom of the window to scroll. Move over the date you want and drop it when it lights up. Clients can never drag dates. Desktop Month and Week fit the whole cover inside the same space so headlines at the edges stay visible.
   - Roll the wheel over **Week** to slide through days. In **Month**, hold Shift while scrolling to move between months. Browser zoom leaves the dates alone. Tab skips the days beyond the sides of the grid. On desktop the view tabs and date buttons stay in reach when you scroll. The arrows start you at the top of the new period. On either view use Enter or Space repeatedly on **Previous** or **Next**. **Today** returns to this week or month and brings today into view on the month grid.
   - Click a post's name in **Month** or **Week** for a preview. The picture and text scroll together. **Close**, **Notes** and **Open in Sheet** stay at the bottom. Tab and Shift+Tab stay inside the preview. Escape returns to the post.
+  - On desktop, clicking the active **Month** or **Week** button keeps your place. Use **Today** to return to the current date.
+  - On the staff desktop calendar, drag a post onto a date to schedule it. Escape or switching away cancels the drag. If someone changes the date while you carry the post, the calendar keeps their date and tells you what happened. Check the new date before trying again.
+  - A card link or **Open in Sheet** can show you a post your saved filters hide. Choosing a month, content or status filter on desktop applies it to every post again, including the one you opened.
 - **Toolbar (Sheet view):**
+  - In manual order, drag by the grip. The desktop card follows the mouse. Holding it near an edge scrolls the Sheet. Escape or releasing outside the Sheet cancels the move. If the order changed elsewhere, try again on the updated Sheet. **Undo** belongs to the last saved move and disappears when you make another one.
   - Open **Organize**, **Status** or **More** with Enter, Space or the up or down arrow. Move through the choices with the arrows, Home or End. In **Status**, left and right switch between Show only and Hide. Escape returns to the button and Tab moves on.
   - In **Organize**, choose **Custom** to pick a month. The arrows by the year and Page Up or Page Down change years. **This month** and **All months** are shortcuts. This filters the Sheet and leaves every card date alone.
+  - On desktop, you can keep choosing filters while the menu stays open. Repeating the same choice leaves your place alone unless you just opened a card through a link or preview. Choosing a filter again ends that temporary exception.
   - **Organize** menu: **Order**: "Auto-organize by date" (oldest first, unscheduled last) or "Off — your drag order". Your manual order is kept and comes back when you turn auto-organize off. On a clean desktop Sheet the existing cards change places without reloading. While sorting by date, cards can't be dragged. **Month**: All months, This month, Previous/Next, or Custom. **Content**: All, scheduled only, or unscheduled only (the reserve pile). When a month filter hides cards, a small chip says so.
   - **Status filter** (funnel): "Show only" or "Hide" cards by their overall status. Clear it with the x.
   - **Card size** zoom (- / +) has four sizes for staff and three on the client link. The smallest fits about six cards on a laptop. The desktop Sheet fills the width of the window. Zoom keeps the card in the middle in view. If you are at the start, the first card stays on the left. Switch views or clients and the Sheet remembers where you were for each client.
+    - On desktop you can zoom at one end of the Sheet and go straight to the other. Captions fit the new size as the cards come back into view.
   - **Sheet fits the window** (switch `sheet_fit_v1`, on for everyone since 31 Oct: every staff Sheet and every client link, desktop only). On a desktop: the Sheet ends where the cards end, so when the cards fit the page does not scroll up or down and the sideways scrollbar sits right under the cards; spacing is tighter at every size, and the thumbnail gives up a little height so the cards fit the window (the default size shows every card in full on a 1920 x 1000 screen; the smallest fits a MacBook Air); the wheel follows the gesture wherever the pointer is: up and down scrolls the page, a sideways swipe, tilt wheel or Shift+wheel slides the cards, an opened caption scrolls first, and when nothing scrolls up or down a normal wheel slides the cards. Client links also get the smallest card size while it is on. Phones are unchanged. With the switch off, the Sheet is exactly as it was before.
   - **Globe** ("Open profiles"): opens the client's Instagram, TikTok, YouTube and other profiles.
   - **Bell** (admins and SMMs only): sends the client one Slack alert that new content is ready for review.
@@ -239,7 +247,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **On, the client also sees:**
   - Posts still being worked on, with their in-progress status pills.
   - The unscheduled posts.
-  - A **Suggest a post** button. It adds a blank card they can name and fill in. It is a calendar card only; no sub-issues are made.
+  - A **Suggest a post** button. It adds a calendar card without creating any sub-issues. On a computer, start typing the name as soon as you click. Enter saves it and takes you to the caption. Leaving the field also saves the name. You can start another suggestion while the first one saves. Escape closes an empty suggestion.
   - They can edit the **caption** on existing cards. Name, date, call to action, links and statuses stay locked.
   - A post is only fully visible once its part has reached Client Approval (or Approved, Scheduled, Posted). A part that has not (In Progress, For SMM Approval, Alfred Review, Rocio Approval, Kasper Approval, Tweaks Needed) is shown **blurred with "In production"**: no video link, no caption, and the picture cannot be opened. The title and date stay visible. The Review tab's queue picture is blurred the same way. Staff views are unchanged. (OPEN_REPAIRS 741, 746.)
 - **What it does NOT change:**
@@ -263,7 +271,10 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### The post card: every field and button
 - **Editing text.** Tab through a title, caption or call to action without saving over a change from another tab. Typing saves after a pause or as you leave the box. If interrupted text comes back, the message over the preview names the field and offers **Discard**. You can use it while the field is focused. Otherwise, leaving the restored box saves it.
 - **Two edits to one field.** If the Sheet finds someone else saved a different version of your title, caption or call to action, it shows both. **Keep mine** sends your text. **Use theirs** leaves their text in place. You can bring your text back with **Put mine back**.
+  - On desktop, **Use theirs** moves focus to the explanation. Press Tab to reach **Put mine back**.
 - **Status menus** open with a click, Enter or Space. Use Up and Down to move between available choices, Home and End for the first and last, and Enter to choose. Escape returns to the button. Tab continues through the card. In a short window, scroll inside the list to see the remaining options.
+- On the desktop Sheet, staff can open the **colour dot** on a thumbnail with Enter or Space. The current colour has a ring. Move with the arrows, Home or End. Enter applies the colour. Choose **No color** to clear it. Escape goes back to the dot and Tab moves on without changing the colour.
+- In **Files**, Up and Down move through available links. On desktop, Home and End take you to the first and last link. Tab and Shift+Tab leave the menu from the folder button. If the selected file disappears while the list updates, focus goes back to the folder button.
 - **Grip** (drag to reorder on the Sheet, press Escape or release outside the strip to cancel), **link icon** ("Copy a link to this card") and **x** ("Archive"). The link icon and x are staff only.
   - Keep moving cards while a save finishes. **Undo** after confirmation reverses the last move. If the server refuses a change, the affected cards go back, including later moves that needed those same cards. Separate moves can still finish. If confirmation is missing after 20 seconds, check the refreshed order before moving the same cards again.
 - **Title (name):** type to rename the card. If the card is linked to work items, the new name is copied to its sub-issue titles automatically: "Video 2 — old" becomes "Video 2 — new". While this happens the card shows "Name syncing…". If it fails it shows "Name didn't sync · **Retry**". This also works the other way: renaming the sub-issue renames the card. **Switch:** `rename_propagation` (card to sub-issue and sub-issue to card both on). Clients cannot rename cards.
@@ -280,6 +291,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Click the picture on the Sheet or the carousel cover in Notes to see it full screen. The expand button appears on hover or keyboard focus. Press Enter or Space to open it. **Open in Drive** takes you to the carousel folder. Escape closes the picture and returns to the same spot.
 - **Caption box:**
   - The arrow appears when the text runs past the last line. Click to expand it and again to collapse it. Typing in an editable caption also opens it.
+  - On the desktop Sheet, the caption grows as you type. A long caption scrolls inside its box. The box adjusts if you resize the window. Press Escape to fold it back and save as you would by clicking away.
   - **Generate** opens "Generate caption" with Platform, Call to action, "Note for the AI", and a transcript box. The transcript is required if no Frame.io video is linked.
   - While it runs, the pill shows progress and an x to stop it.
   - **Regenerate with a note** (circular arrow, shown once a caption exists) opens "Redo with a note".
@@ -289,6 +301,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Switches:** `caption_generate_ef_clients` (all clients). Caption history has no switch: permanent for every signed-in staff member since 2026-10-29, no switch.
 - **Call to action** field.
 - **Notes** button (bottom left). It shows open tweaks and unread replies. It opens the card's Notes:
+  - On desktop, a long draft reopens at the last line. If you are editing the middle when new replies arrive, your place and keyboard Undo stay available.
   - **About the…** picker: Video, Thumbnail, Caption, or Title when title review is in use.
   - With the lock set to **Team only**, the orange button or Enter sends a **Request change**. This moves the chosen part to Tweaks Needed. Your request appears right away. Its sending mark disappears when the save finishes.
   - If you reload before confirmation, reopen Notes in the same browser. Check the thread before resending any restored request. The draft remembers the part you chose and opens for the team only. **Discard** removes your copy.
@@ -421,6 +434,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - A fresh open always lands on **Review**.
 
 #### Review tab (client side): Approve, Ask for a change, notes
+- On desktop the latest click selects the post or part immediately. Left and Right move through the parts. In **Other ways to send**, Escape closes the menu and keeps both the words and the selected part. Up or Down on the arrow opens the comment option. These shortcuts have no separate switch.
 - **What the client sees:** a strip of posts waiting for them ("N waiting for you"). Each post has a step bar with its parts: **Video, Thumbnail, Caption**, plus **YouTube title** on YouTube posts. A part is waiting for the client when it is at **Client Approval**. A green check means the part is approved. Orange means a change was asked.
 - **Video player:** the same player as the staff Notes view. It never plays on its own; there is a play button, and on desktop a speed button.
 - **Thumbnail full screen (added 6 Nov, no switch, read only):** clicking the thumbnail picture opens it full screen on a dark backdrop, the same on the client link, the SMM's Review tab and Kasper's Review Session (and the older card lists). It closes with Esc, a click outside the picture, or the X, and a keyboard reaches the picture (Tab, then Enter or Space) and keeps focus inside the viewer until it closes. A trial version's own thumbnail opens the same way. A carousel (a Drive folder of images) shows and opens its first image with an **Open in Drive** link, for every client. It never approves or changes anything.
@@ -492,7 +506,10 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Finish reviewing**;
   - **Close card**, which only hides the card;
   - an editor ping for urgent tweaks.
+- On desktop, Up or Down on the approval arrow opens **Approve after tweaks**. Escape closes it. Tab moves on without approving.
+- With the desktop strip, **Your review list** opens on the current row. Up and Down browse, Home and End go to the first and last rows, and Enter opens the chosen post. Escape goes back to the list button. An unchanged refresh keeps your place.
 - **Layout 2** (permanent since 15 Dec 2026, screens 1360 px and wider; `review_stage_kasper_layout2` is no longer read):
+  - clicking a row changes the card immediately. Up and Down move one row at a time, Home and End jump to the ends. Moving between cards sends no answer. Clients never see this staff list.
   - a list of waiting cards always shown on the left;
   - every part of the card on stage at once;
   - Finish and Close at the top right;
@@ -823,6 +840,7 @@ Switch values below are the live values read on 2026-10-28.
   - **Analytics:** Ad Performance (parked 5 Dec 2026, code kept; the Leads page's Ads tab replaces it).
 - **Counts:** tabs show a count of what is waiting (Time Off and Onboarding show one only when it is above zero). The More button adds up the counts of the tabs inside it.
 - **Fast boot** (permanent since 15 Dec 2026; `kasper_fast_boot` is no longer read): the Kasper tab opens fast from a saved list. A saved list older than 3 minutes is not shown as if it were current.
+  - On a desktop return straight to the staff review session, the browser can download the review code while it loads the list. The usual staff check still applies. Other tools and the client link do not request this preload.
 - **`kasper_urgent_ping_enabled`** (on):
   - On a card part waiting at Kasper Approval, staff get an **URGENT** button. It sends Kasper a Slack ping and puts the card in an **Urgent** section at the top of Kasper's Review Session.
   - The card leaves Urgent by itself once Kasper decides.

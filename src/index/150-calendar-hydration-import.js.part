@@ -10,7 +10,7 @@ import {
 import {
   CAL_STATUSES, _calNormStatus, _calUpsertFetch,
   _prodStripEphemeralCanonicalPosts, _prodCarryEphemeralCanonicalState, _writeUiAuthoritySnapshot, _writeUiFilterCachedPosts,
-  _writeUiIdentifierAllowed, _writeUiLinkSlotSealed, _writeUiNativeId, _writeUiRefreshAuthority,
+  _writeUiAuthorityPromise, _writeUiIdentifierAllowed, _writeUiLinkSlotSealed, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRefreshAuthority,
   _writeUiSnapshotRepairRefs
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -1600,7 +1600,18 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         _calSyncTitleReviewSwitch();
         const cached = !opts.skipCache ? _calCacheRead(slug) : null;
         const haveCache = !!(cached && Array.isArray(cached.posts) && cached.posts.length > 0);
-        if (haveCache && calState.posts.length === 0) {
+        // A fresh visit or a different board in a tab that was previously
+        // reloaded must not opt into the delayed cache paint.
+        let sheetReload = false;
+        if (!opts.skipCache && !_isClientLink && !calState.embedded && calState.view === 'organizer'
+            && typeof window !== 'undefined' && window.innerWidth >= 1024) {
+            try {
+                const nav = performance.getEntriesByType('navigation')[0];
+                sheetReload = nav?.type === 'reload' && new URL(nav.name).pathname === '/calendar/' + slug;
+            } catch {}
+        }
+        let previewRows;
+        const paintCached = cached => {
             const cacheSplit = _calSplitSettings(cached.posts);
             // Cache.settings only overrides defaults; localStorage already took
             // priority above. Skip the override entirely if localStorage had a
@@ -1620,6 +1631,16 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                     _calMigratePostShape(p);
                     return p;
                 });
+            if (sheetReload) {
+                // Only a clean, last-read value can be a preview. Retain its
+                // original contents for this read so an edit always wins a tie.
+                previewRows = new WeakMap();
+                for (const p of calState.posts) {
+                    if (p._baseAt && p._baseAt === p.updated_at && !p._saveError && !p._writeUiRetrySourceAt) {
+                        previewRows.set(p, JSON.stringify(p));
+                    }
+                }
+            }
             calState.fromCache = true;
             calState.postsClient = calState.client;
             // The shell put a loader in #calBody — paint the cached cards
@@ -1631,11 +1652,12 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             calState.error = null;
             _calRenderBody();
             setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
-        }
+        };
+        if (haveCache && calState.posts.length === 0) paintCached(cached);
         // Background refresh (tab regained focus, or we just primed cache):
         // keep the current calendar on screen and show a small spinner
         // instead of blanking to "Loading".
-        const background = (!!opts.background && calState.posts.length > 0) || (calState.posts.length > 0 && haveCache)
+        let background = (!!opts.background && calState.posts.length > 0) || (calState.posts.length > 0 && haveCache)
             || (_calStaffPhoneActive() && calState.posts.length > 0);
         if (background) {
             _calBgLoadInFlight = true;
@@ -1698,7 +1720,31 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                 // downstream handling. Falls back to the webhook on error.
                 return _calV2FetchPosts(slug, ctrl ? ctrl.signal : null);
             })();
-            const json = await Promise.race([fetchPromise, timeoutPromise]);
+            const response = Promise.race([fetchPromise, timeoutPromise]);
+            // On a desktop reload, staff verification can finish just before
+            // the boot authority read. Retry the same filtered cache once if
+            // that read succeeds first. Never hold up the fresh posts.
+            if (sheetReload && !background && !haveCache && _writeUiAuthorityPromise && !_writeUiAuthoritySnapshot()) {
+                const principal = _writeUiPrincipalKey();
+                const verified = Symbol('cal-authority-ready');
+                const first = await Promise.race([response, _writeUiAuthorityPromise.then(value => value ? verified : null)]);
+                if (first === verified && principal && principal === _writeUiPrincipalKey()
+                    && _calLoadRunCurrent(loadRun) && calState.loading && !calState.posts.length) {
+                    const saved = _calCacheRead(slug);
+                    if (saved && saved.posts.length) {
+                        paintCached(saved);
+                        if (calState.posts.length) {
+                            background = true;
+                            _calBgLoadInFlight = true;
+                            _calSetRefreshing(!opts.quiet);
+                        } else {
+                            calState.loading = true;
+                            _calRenderBody();
+                        }
+                    }
+                }
+            }
+            const json = await response;
             if (!_calLoadRunCurrent(loadRun)) return; // replacement/route/client ownership superseded this one
             if (json === TIMEOUT_SENTINEL) throw new Error('Load timed out');
             if (!json || !json.ok) throw new Error((json && json.error) || 'load failed');
@@ -1812,6 +1858,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         }
                         return lp;
                     }
+                    // A reload preview isn't a local edit. The live row can
+                    // have a different link or status under the same stamp.
+                    if (previewRows && lT === fT && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length
+                        && previewRows.has(lp) && previewRows.get(lp) === JSON.stringify(lp)) return fp;
                     // Last-write-wins fallback: keep local if its updated_at
                     // is newer than — or equal to — the server's. On an exact
                     // tie the two are almost always the same version (so the
@@ -2261,6 +2311,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             wlNormalizeClient(calState.client) === wlNormalizeClient(focusClient);
         const focusWhenPainted = () => {
             if (!focusClientStillActive()) return;   // the reader moved on; leave their calendar alone
+            if (req.cardId && calState.focusPid !== post.id && window.matchMedia?.('(min-width: 1024px)').matches) return;
             const safe = (window.CSS && CSS.escape) ? CSS.escape(post.id) : post.id;
             const card = document.querySelector('.cal-card[data-pid="' + safe + '"]');
             if (!card) {
@@ -2371,7 +2422,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
     function _calOrganizeContentSectionHtml() {
         const cur = _calNormStatusFilter(calState.statusFilter);
         return ['all', 'scheduled', 'unscheduled'].map(val =>
-            `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" onclick="onCalStatusFilterChange('${val}')"><span>${_calStatusFilterLabel(val)}</span></button>`
+            `<button type="button" class="dropdown-item${val === cur ? ' active' : ''}" role="menuitemradio" aria-checked="${val === cur ? 'true' : 'false'}" data-cal-content="${val}" onclick="onCalStatusFilterChange('${val}')"><span>${_calStatusFilterLabel(val)}</span></button>`
         ).join('');
     }
     function _calOrganizeHtml() {

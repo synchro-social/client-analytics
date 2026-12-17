@@ -75,6 +75,7 @@ async function open(browser, origin, o) {
       const raw = sp.get('key') || '';
       const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
       state.reads.push({ at: Date.now(), keys, search: u.search });
+      if (o.authority && keys.includes('prod_authority')) await o.authority;
       if (keys.includes(RS) || keys.includes(FV)) await sleep(o.flagsMs);
       if (o.failFirst && keys.includes(RS) && !state.failed) { state.failed = true; return json({ message: 'fixture failure' }, 500); }
       if (o.dropFirstViewer && keys.includes(FV) && !state.dropped) { state.dropped = true; return route.abort(); }
@@ -83,7 +84,12 @@ async function open(browser, origin, o) {
     if (r.method() === 'POST') return json({ ok: true });
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
     if (p === '/rest/v1/team_members') return json([Object.assign({ active: true }, ME)]);
-    if (p === '/rest/v1/calendar_posts') { const one = String(sp.get('id') || '').replace(/^eq\./, ''); return json(CARDS.filter(c => !one || c.id === one)); }
+    if (p === '/rest/v1/calendar_posts') {
+      if (o.posts) await o.posts;
+      const one = String(sp.get('id') || '').replace(/^eq\./, '');
+      const rows = CARDS.filter(c => !one || c.id === one);
+      return json(o.freshTitle ? rows.map(c => c === CARDS[0] ? { ...c, name: o.freshTitle } : c) : rows);
+    }
     if (/\/rest\/v1\//.test(p)) return json([]);
     if (/\/functions\/v1\/|\/webhook\//.test(p) || /n8n\.cloud$/.test(u.hostname)) return json({});
     if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
@@ -167,6 +173,83 @@ async function open(browser, origin, o) {
       }
       expect(!t.errors.length, 'no reload errors: ' + t.errors.join(' | '));
       await t.ctx.close();
+    }
+
+    // The saved board is still gated when verification beats the authority
+    // read. Release the authority first, while the posts are still in flight.
+    {
+      const opts = { keyVerifyMs: 50, flagsMs: 5 };
+      const t = await open(browser, origin, opts);
+      let releaseAuthority, releasePosts;
+      try {
+        await t.page.route(origin + '/calendar/**', r => r.fulfill({ path: require.resolve('../index.html'), contentType: 'text/html' }));
+        await t.visit(false);
+        // Give the clean URL a matching roster entry before verification.
+        await t.page.addInitScript(name => document.addEventListener('DOMContentLoaded', () => {
+          if (location.protocol === 'about:') return;
+          WL_CLIENT_NAMES.splice(0, WL_CLIENT_NAMES.length, name);
+        }, { once: true }), NAME);
+        opts.authority = new Promise(resolve => { releaseAuthority = resolve; });
+        opts.posts = new Promise(resolve => { releasePosts = resolve; });
+        await t.page.reload({ waitUntil: 'domcontentloaded' });
+        await t.page.waitForFunction(() => typeof calState === 'object' && calState.loading && !!document.getElementById('calBody'));
+        const cards = t.page.locator('#calStrip .cal-card');
+        expect(!await cards.count(), 'desktop reload keeps the saved cards hidden until the live check succeeds');
+        releaseAuthority();
+        await cards.first().waitFor({ state: 'visible', timeout: 3500 }).catch(() => {});
+        const cached = await cards.count() === N && await t.page.evaluate(() => calState.fromCache);
+        expect(cached, 'desktop reload shows the saved board when the live check arrives before the posts');
+        if (cached) {
+          const point = await t.page.evaluate(() => {
+            const r = Array.from(document.querySelectorAll('#calStrip .cal-card-grip'), el => el.getBoundingClientRect())
+              .find(b => b.width && b.left > 80 && b.right < innerWidth - 400);
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          });
+          await t.page.mouse.move(point.x, point.y);
+          await t.page.mouse.down();
+          await t.page.mouse.move(point.x + 300, point.y + 10, { steps: 8 });
+        }
+        // Same timestamp as the saved card. A preview alone isn't an edit.
+        opts.freshTitle = 'Updated while the board loaded';
+        if (cached) await t.page.evaluate(() => {
+          calState.posts[1].caption = 'Changed here during the read';
+        });
+        releasePosts();
+        await t.page.waitForFunction(() => !calState.fromCache && !calState.loading);
+        if (cached) {
+          expect(await t.page.locator('#calStrip .cal-card.dragging').count() === 1,
+            'the fresh reply leaves a desktop drag on the saved Sheet in progress');
+          await t.page.keyboard.press('Escape');
+          await t.page.mouse.up();
+          expect(!await t.page.locator('#calStrip .cal-card.dragging').count(), 'Escape still cancels the move after revalidation');
+        }
+        expect(await cards.count() === N && !t.errors.length, 'the fresh reply settles on the verified desktop Sheet without errors');
+        expect(await t.page.evaluate(title => calState.posts.some(p => p.name === title), opts.freshTitle),
+          'a fresh value with the same timestamp replaces an untouched saved value');
+        expect(await t.page.evaluate(() => calState.posts[1].caption === 'Changed here during the read'),
+          'a local change while waiting still wins a timestamp tie');
+        const visible = await t.page.waitForFunction(title =>
+          [...document.querySelectorAll('#calStrip .cal-fld-name')].some(el => el.value === title),
+        opts.freshTitle, { timeout: 3500 }).then(() => true, () => false);
+        expect(visible, 'the fresh title is on the Sheet after canceling the drag');
+        // A separate visit shares storage but did not reload this page.
+        const url = t.page.url();
+        opts.authority = new Promise(resolve => { releaseAuthority = resolve; });
+        opts.posts = new Promise(resolve => { releasePosts = resolve; });
+        await t.page.goto('about:blank');
+        await t.page.goto(url, { waitUntil: 'domcontentloaded' });
+        await t.page.waitForFunction(() => typeof calState === 'object' && calState.loading);
+        releaseAuthority();
+        await t.page.waitForFunction(() => !!_writeUiAuthoritySnapshot());
+        expect(!await cards.count(), 'a fresh visit does not retry the saved board from a previous visit');
+        releasePosts();
+        await t.page.waitForFunction(() => !calState.loading && !calState.fromCache);
+        expect(await cards.count() === N && !t.errors.length, 'a fresh visit opens the live board');
+      } finally {
+        releaseAuthority?.();
+        releasePosts?.();
+        await t.ctx.close();
+      }
     }
 
     // 1. The usual case: a switch read answers well before the staff check does.

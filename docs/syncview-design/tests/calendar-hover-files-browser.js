@@ -198,6 +198,66 @@ async function staff(browser, origin, theme) {
   await page.keyboard.press('Escape');
   expect(await page.locator('#calFilesMenu').count() === 0, theme + ': Escape closes it');
 
+  const trigger = filesBtn('hv1');
+  const press = key => page.keyboard.press(key);
+  const kind = () => page.evaluate(() => document.activeElement.dataset.filesKind);
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await trigger.focus();
+    await press(key);
+    const next = await page.evaluateHandle(() => document.activeElement);
+    await trigger.click();
+    await press(key);
+    expect(!await page.locator('#calFilesMenu').count(), theme + ' ' + key + ' closes a mouse-opened menu');
+    expect(await trigger.evaluate((b, el) => el !== b && document.activeElement === el, next), theme + ' ' + key + ' continues from Files');
+    await next.dispose();
+    await press('Escape');
+  }
+
+  await trigger.press('Enter');
+  await press('End');
+  expect(await kind() === 'thumb', theme + ' End skips an unlinked folder');
+  await press('Home');
+  expect(await kind() === 'plan', theme + ' Home reaches the first link');
+  await press('ArrowDown');
+  expect(await kind() === 'raw', theme + ' Down reaches the next folder');
+  const held = await page.evaluate(() => {
+    const before = document.activeElement;
+    _calFilesMenuRefresh();
+    return document.activeElement === before && before.dataset.filesKind === 'raw';
+  });
+  expect(held, theme + ' identical folder data leaves the focused row attached');
+  await page.evaluate(() => {
+    _calFrameFolders[calState.client].url = '';
+    _calFilesMenuRefresh();
+  });
+  expect(await kind() === 'raw', theme + ' a different link disappearing keeps focus on the current file');
+  await page.evaluate(url => {
+    _calFrameFolders[calState.client].url = url;
+    _calFrameFolders[calState.client].raw = '';
+    _calFilesMenuRefresh();
+  }, FRAME_URL);
+  expect(await trigger.evaluate(el => document.activeElement === el), theme + ' a disappearing selection returns focus to Files');
+  await press('End');
+  expect(await kind() === 'thumb', theme + ' keep browsing after a folder disappears');
+  await trigger.evaluate((btn, raw) => {
+    _calFrameFolders[calState.client].raw = raw;
+    calState.posts.find(p => p.id === btn.dataset.filesPid).name += ' changed';
+    _calRenderBody({ preserveScroll: true });
+  }, RAW_URL);
+  expect(await trigger.getAttribute('aria-expanded') === 'true' && await kind() === 'thumb', theme + ' a redrawn card still owns its menu');
+  await press('Escape');
+  expect(await trigger.evaluate(el => document.activeElement === el), theme + ' Escape returns to the visible card');
+  const kept = await trigger.evaluate(btn => {
+    const thumb = btn.closest('.cal-card-thumb');
+    const pile = btn.closest('.cal-linear-pile');
+    _calSetThumbMedia(thumb, '<span data-cover-test></span>');
+    _calSetThumbMedia(thumb, '<span data-cover-test="new"></span>');
+    return thumb.querySelectorAll('[data-cover-test]').length === 1 &&
+      thumb.firstElementChild.dataset.coverTest === 'new' &&
+      thumb.contains(pile) && document.activeElement === btn;
+  });
+  expect(kept, theme + ' a late cover swap keeps the Files button focused and replaces just the media');
+
   await filesBtn('hv3').click();
   await page.locator('#calFilesMenu').waitFor({ timeout: 5000 });
   const thumbMissing = await page.$eval('#calFilesMenu [data-files-kind="thumb"]', e => ({ tag: e.tagName, text: e.innerText, disabled: e.getAttribute('aria-disabled') }));

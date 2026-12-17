@@ -50,6 +50,37 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     await sleep(150);
     const c3 = await box();
     check(c3.comp === 'Video' && !c3.eye && c3.quiet === 'Team only · Video', 'picking the linked Video again takes the eye button away and is team only (' + c3.quiet + ')');
+    const note = page.locator('#calCommentComposer');
+    const height = () => note.evaluate(el => el.clientHeight);
+    const short = await height();
+    const long = Array.from({ length: 18 }, (_, i) => 'A line of the draft ' + (i + 1)).join('\n');
+    await note.fill(long);
+    check(await height() === 160, 'a long draft scrolls within the editor');
+    await note.press('Escape');
+    await page.locator('#calStrip .cal-comments-btn').first().click({ timeout: 3000 });
+    const restored = await note.evaluate(el => ({
+      text: el.value,
+      caret: document.activeElement === el && el.selectionStart === el.value.length && el.selectionEnd === el.value.length,
+      gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }));
+    check(restored.text === long && restored.caret && restored.gap < 16, 'reopening shows the last line at the caret');
+    await page.keyboard.press('PageUp');
+    // Use a single insertion. The browser can group separate key presses
+    // into two Undo steps even without a refresh.
+    await page.keyboard.insertText('abc');
+    const held = await note.evaluate(el => {
+      const state = () => [el.value, el.selectionStart, el.selectionEnd, el.scrollTop];
+      const before = state();
+      _calRenderCommentsModal({ keepFocus: true });
+      return el === document.activeElement && before[1] < el.value.length && JSON.stringify(before) === JSON.stringify(state());
+    });
+    check(held, 'a thread refresh keeps the middle of the draft in view');
+    await page.keyboard.press('Control+z');
+    check(await note.inputValue() === long, 'native Undo still works after reading the thread');
+    await note.fill('Short again');
+    check(await height() === short, 'shortening the note releases space for the thread');
+    await note.fill('');
+    check(await page.locator('#calCommentsModal .cal-cm-send').isDisabled(), 'an empty draft cannot send');
     check(!page.errors.length, 'no page errors ' + JSON.stringify(page.errors));
   } catch (e) {
     failures.push(String(e && e.stack || e));
