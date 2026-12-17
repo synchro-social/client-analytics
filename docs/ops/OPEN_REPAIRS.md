@@ -38279,3 +38279,9 @@ From 22:28 UTC on 2 Dec, two SMM browsers on a 160-card calendar got `repair_sto
 
 - Both desktop review pages parsed a whole list to move the selection. When changing just the two buttons would exactly match the full new list, update their current state and tab order in place. Changes to a badge, post or list order still use the full comparison.
 - The new checks verify that the original buttons stay connected through a selection and that the wide list has one keyboard entry point. Both failed before the change. See `POLISH_PROGRESS.md` for the measurements and rapid draft checks.
+
+## 836. [2026-12-17 UTC, branch] A saved preview could win over the live row
+
+- Desktop trial card checks caught a previous visit's status or link returning. The extra chance to show saved cards now runs only on a browser reload of that same Sheet. A fresh visit no longer takes that path.
+- If the saved card was a clean copy of the last server read and stayed untouched, the fresh response wins a timestamp tie. Edits, failed saves, pending repairs and newer local values keep their protection. A test holds the reply during a drag, changes a second card locally and checks both after Escape. It also opens a fresh visit with the same storage.
+- The reload tests reproduced both failures before the change. Eight desktop trial card suites passed locally after the correction, including the approval control in Chromium and WebKit. No trial or approval rules changed.

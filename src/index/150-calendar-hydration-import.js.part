@@ -1600,6 +1600,17 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
         _calSyncTitleReviewSwitch();
         const cached = !opts.skipCache ? _calCacheRead(slug) : null;
         const haveCache = !!(cached && Array.isArray(cached.posts) && cached.posts.length > 0);
+        // A fresh visit or a different board in a tab that was previously
+        // reloaded must not opt into the delayed cache paint.
+        let sheetReload = false;
+        if (!opts.skipCache && !_isClientLink && !calState.embedded && calState.view === 'organizer'
+            && typeof window !== 'undefined' && window.innerWidth >= 1024) {
+            try {
+                const nav = performance.getEntriesByType('navigation')[0];
+                sheetReload = nav?.type === 'reload' && new URL(nav.name).pathname === '/calendar/' + slug;
+            } catch {}
+        }
+        let previewRows;
         const paintCached = cached => {
             const cacheSplit = _calSplitSettings(cached.posts);
             // Cache.settings only overrides defaults; localStorage already took
@@ -1620,6 +1631,16 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                     _calMigratePostShape(p);
                     return p;
                 });
+            if (sheetReload) {
+                // Only a clean, last-read value can be a preview. Retain its
+                // original contents for this read so an edit always wins a tie.
+                previewRows = new WeakMap();
+                for (const p of calState.posts) {
+                    if (p._baseAt && p._baseAt === p.updated_at && !p._saveError && !p._writeUiRetrySourceAt) {
+                        previewRows.set(p, JSON.stringify(p));
+                    }
+                }
+            }
             calState.fromCache = true;
             calState.postsClient = calState.client;
             // The shell put a loader in #calBody — paint the cached cards
@@ -1703,9 +1724,7 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
             // On a desktop reload, staff verification can finish just before
             // the boot authority read. Retry the same filtered cache once if
             // that read succeeds first. Never hold up the fresh posts.
-            if (typeof _writeUiAuthorityPromise !== 'undefined' && _writeUiAuthorityPromise
-                && !background && !opts.skipCache && !haveCache && !_isClientLink
-                && !calState.embedded && window.innerWidth >= 1024 && !_writeUiAuthoritySnapshot()) {
+            if (sheetReload && !background && !haveCache && _writeUiAuthorityPromise && !_writeUiAuthoritySnapshot()) {
                 const principal = _writeUiPrincipalKey();
                 const verified = Symbol('cal-authority-ready');
                 const first = await Promise.race([response, _writeUiAuthorityPromise.then(value => value ? verified : null)]);
@@ -1839,6 +1858,10 @@ import { _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
                         }
                         return lp;
                     }
+                    // A reload preview isn't a local edit. The live row can
+                    // have a different link or status under the same stamp.
+                    if (previewRows && lT === fT && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length
+                        && previewRows.has(lp) && previewRows.get(lp) === JSON.stringify(lp)) return fp;
                     // Last-write-wins fallback: keep local if its updated_at
                     // is newer than — or equal to — the server's. On an exact
                     // tie the two are almost always the same version (so the

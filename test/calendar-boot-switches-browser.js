@@ -87,7 +87,8 @@ async function open(browser, origin, o) {
     if (p === '/rest/v1/calendar_posts') {
       if (o.posts) await o.posts;
       const one = String(sp.get('id') || '').replace(/^eq\./, '');
-      return json(CARDS.filter(c => !one || c.id === one));
+      const rows = CARDS.filter(c => !one || c.id === one);
+      return json(o.freshTitle ? rows.map(c => c === CARDS[0] ? { ...c, name: o.freshTitle } : c) : rows);
     }
     if (/\/rest\/v1\//.test(p)) return json([]);
     if (/\/functions\/v1\/|\/webhook\//.test(p) || /n8n\.cloud$/.test(u.hostname)) return json({});
@@ -185,6 +186,7 @@ async function open(browser, origin, o) {
         await t.visit(false);
         // Give the clean URL a matching roster entry before verification.
         await t.page.addInitScript(name => document.addEventListener('DOMContentLoaded', () => {
+          if (location.protocol === 'about:') return;
           WL_CLIENT_NAMES.splice(0, WL_CLIENT_NAMES.length, name);
         }, { once: true }), NAME);
         opts.authority = new Promise(resolve => { releaseAuthority = resolve; });
@@ -207,6 +209,11 @@ async function open(browser, origin, o) {
           await t.page.mouse.down();
           await t.page.mouse.move(point.x + 300, point.y + 10, { steps: 8 });
         }
+        // Same timestamp as the saved card. A preview alone isn't an edit.
+        opts.freshTitle = 'Updated while the board loaded';
+        if (cached) await t.page.evaluate(() => {
+          calState.posts[1].caption = 'Changed here during the read';
+        });
         releasePosts();
         await t.page.waitForFunction(() => !calState.fromCache && !calState.loading);
         if (cached) {
@@ -217,6 +224,27 @@ async function open(browser, origin, o) {
           expect(!await t.page.locator('#calStrip .cal-card.dragging').count(), 'Escape still cancels the move after revalidation');
         }
         expect(await cards.count() === N && !t.errors.length, 'the fresh reply settles on the verified desktop Sheet without errors');
+        expect(await t.page.evaluate(title => calState.posts.some(p => p.name === title), opts.freshTitle),
+          'a fresh value with the same timestamp replaces an untouched saved value');
+        expect(await t.page.evaluate(() => calState.posts[1].caption === 'Changed here during the read'),
+          'a local change while waiting still wins a timestamp tie');
+        const visible = await t.page.waitForFunction(title =>
+          [...document.querySelectorAll('#calStrip .cal-fld-name')].some(el => el.value === title),
+        opts.freshTitle, { timeout: 3500 }).then(() => true, () => false);
+        expect(visible, 'the fresh title is on the Sheet after canceling the drag');
+        // A separate visit shares storage but did not reload this page.
+        const url = t.page.url();
+        opts.authority = new Promise(resolve => { releaseAuthority = resolve; });
+        opts.posts = new Promise(resolve => { releasePosts = resolve; });
+        await t.page.goto('about:blank');
+        await t.page.goto(url, { waitUntil: 'domcontentloaded' });
+        await t.page.waitForFunction(() => typeof calState === 'object' && calState.loading);
+        releaseAuthority();
+        await t.page.waitForFunction(() => !!_writeUiAuthoritySnapshot());
+        expect(!await cards.count(), 'a fresh visit does not retry the saved board from a previous visit');
+        releasePosts();
+        await t.page.waitForFunction(() => !calState.loading && !calState.fromCache);
+        expect(await cards.count() === N && !t.errors.length, 'a fresh visit opens the live board');
       } finally {
         releaseAuthority?.();
         releasePosts?.();

@@ -250,16 +250,18 @@ The extra desktop picker, navigation and ownership cases passed in Chromium and 
 
 ### Desktop refresh and final drag checks
 
-On a reload the staff check sometimes finished just before the live authority read. That left the saved cards unused for the entire board download. Give the same filtered cache one more chance when that read succeeds, only if the same staff member and board are still loading. Keep the live request running and use its reply immediately if it wins. No new requests or retries.
+On a reload the staff check sometimes finished just before the live authority read. That left the saved cards unused for the entire board download. Give the same filtered cache one more chance when that read succeeds, only for a reload of the same desktop Sheet with the same staff member. Keep the live request running and use its reply immediately if it wins. No new network requests.
 
-Chromium, 1440 × 900, 14 fictional cards, five reloads of each kind. Medians from navigation to the first frame with a card grip. Normal reload transferred no script bodies. Hard refresh bypassed the HTTP cache and fetched 17 scripts.
+Chromium, 1440 × 900, 14 fictional cards. Medians from navigation to the first frame with a card grip. Normal reload transferred no script bodies. Hard refresh bypassed the HTTP cache and fetched 17 scripts. Nine measurements per case at 100 ms and five per case at 900 ms.
 
 | Delay on the board read | Normal before → after | Hard before → after |
 | --- | ---: | ---: |
-| 100 ms | 376 → 275 ms | 507 → 477 ms |
-| 900 ms | 1176 → 283 ms | 1305 → 469 ms |
+| 100 ms | 383 → 289 ms | 505 → 473 ms |
+| 900 ms | 1196 → 308 ms | 1338 → 534 ms |
 
-All 40 reloads kept the expected card count and position, with no early cards, errors or writes. With 164 cards and pictures, four repeats at 100 ms gave 523 → 403 ms normal and 644 → 579 ms hard. Six more Chromium and three WebKit reloads had the saved position at the first layout before paint. One WebKit run reported a page error without details. Eleven repeats with error capture passed. The live site had one 77 second script stall that did not repeat. The cache change only helps once the scripts run.
+All 56 reloads kept the expected card count and position, with no early cards, errors or writes. With 164 cards and pictures, six measurements per case at 100 ms gave 527 → 405 ms normal and 622 → 607 ms hard. The smaller gain on fast hard reloads varied. A previous five-run check at 100 ms was slower, 511 → 524 ms, so the table uses alternating builds. One earlier WebKit run reported a page error without details. Eleven repeats with error capture passed. The live site had one 77 second script stall that did not repeat. The cache change only helps once the scripts run.
+
+GitHub caught stale trial links and statuses when the previous board also appeared on a new visit. The additional cache read now requires an actual reload of that board. An unchanged saved row cannot win a tie with the live row. A newer or locally changed card, pending write, repair or failed save keeps its protection. The new checks reproduced both problems before the fix. Afterward, 50 desktop boot checks, 28 checks of missing, late or invalid data and 253 desktop trial checks passed locally. The trial checks included the approval control in both Chromium and WebKit. No approval, notification or trial code changed for this fix.
 
 Across eight switches between fictional 164-card boards in Chromium and WebKit, canceling kept the original order with zero writes and zero page errors. Each measured drag followed 54 of 54 mouse movements. A final Chromium run kept the 95th percentile frame interval at 16.8 ms at normal speed and 4× CPU slowdown. The reload test holds both reads, releases the live check, starts a drag and releases the fresh posts before Escape.
 
@@ -277,7 +279,7 @@ Median click time in ms, after the earlier review improvements. One warm-up, nin
 
 WebKit on the two wider pages took 65 → 27 ms and 62 → 34 ms. The smaller desktop strip had variable media delays in that engine. Two runs after the change took 219 ms and 18 ms, so no consistent timing claim there. Selection, focus and the tab order passed. In a separate check, 324 rapid picks across the three layouts and both engines kept three distinct drafts per session, with zero decisions, writes or page errors.
 
-The two new selection checks failed before the change and passed afterwards. The desktop review tests covered 185 wide list and layout checks, 17 quiet refresh checks, badges, composer, player departure, draft recovery, keyboard choices and the comment menu. The live shared page was exercised only with the designated test account and board. The live staff queue would read other clients, so only fictional boards were used for that queue. The built-in browser disconnected after the live passes. The final comparisons used local builds with simulated replies.
+The two new selection checks failed before the change and passed afterwards. The desktop review tests covered 185 wide list and layout checks, 17 quiet refresh checks, badges, composer, player departure, draft recovery, keyboard choices and the comment menu. Another 61 WebKit checks covered refusals, double clicks and changes elsewhere. A final 107-post queue refresh took 3.7 ms, or 23.8 ms with 4× slowdown, with focus and scroll intact. The live shared page was exercised only with the designated test account and board. The live staff queue would read other clients, so only fictional boards were used for that queue. The built-in browser disconnected after the live passes. The final comparisons used local builds with simulated replies.
 
 ## In progress
 
