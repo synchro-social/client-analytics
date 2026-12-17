@@ -347,7 +347,7 @@
             var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
             // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
             // admin (a paint hint only; the tab itself waits for the check).
-            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || /(^|[?&])board=rocio(&|$)/.test(location.search); } catch (e) { return false; } };
+            var kasperOk = function () { try { return localStorage.getItem('syncview_kasper_admin_seen') === '1' || q.get('board') === 'rocio'; } catch (e) { return false; } };
             var sxrOn = function () {
                 // Must mirror _sxrEnabled(): GA default-ON, ?sxr=0 / sticky
                 // opt-out off, storage failure = ON (F73).
@@ -406,7 +406,7 @@
                     // Kasper's page stands on its own (Sidney, 2026-12-15): no SyncView bar, a side panel to reach it
                     // (030 #svKRail), and on the Review Session one calm frame until the page is ready (030
                     // #svKCurtain). Mirror of 092 _svKasperPageSync. The Alfred and Rocio boards keep the bar.
-                    if (!/(^|[?&])board=/.test(location.search)) {
+                    if (!q.get('board')) {
                         de.classList.add('sv-kpage');
                         if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
                     }
