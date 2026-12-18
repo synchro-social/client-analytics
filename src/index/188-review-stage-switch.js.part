@@ -886,24 +886,31 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             } catch (e) { imgs = []; }
             // Lift only onto a drawn page: a repaint can swap the stage between the images landing and this call
             // (seen at about 1 boot in 3 in kasper-page-shell-browser.js: two frames of an empty stage). Wait for the
-            // parts, the step bar or a settled caught-up card, for at most two seconds.
-            let waited = 0;
+            // parts, the step bar or a settled caught-up card. An empty read can finish just before
+            // the roster starts another load. Spend a little of the picture budget on that case only.
+            const de = document.documentElement;
+            const start = performance.now();
+            let emptySince = 0;
             const done = () => {
+                if (!de.classList.contains('sv-kboot') || de.classList.contains('sv-kboot-out')) return;
                 const r = document.getElementById('svReviewStage')?.shadowRoot;
                 const app = r && r.getElementById('rsApp');
                 // "All caught up" counts only once the list has really been read: an empty first paint while the
                 // read is still running (or the client list is still arriving) is followed by the cards.
                 let settled = true;
                 try { settled = !!_kasperState.lastLoaded && !_kasperState.loading && !_kasperState.rosterPending; } catch (e) {}
-                const drawn = !!(r && !(app && app.classList.contains('skel')) && (r.querySelector('.pn, #stepper > *') || (settled && r.querySelector('.rc-card'))));
-                if (!drawn && waited++ < 120) { requestAnimationFrame(done); return; }
+                const now = performance.now();
+                const empty = settled && r?.querySelector('#recap:not([hidden]) .rc-card');
+                emptySince = empty ? emptySince || now : 0;
+                const drawn = app && !app.classList.contains('skel') && (empty ? now - emptySince >= 240 : r.querySelector('.pn, #stepper > *'));
+                if (!drawn && now - start < 2000) { requestAnimationFrame(done); return; }
                 try { window.svKasperReady(); } catch (e) {}
             };
             if (!imgs.length) return done();
             let left = imgs.length;
-            const one = () => { if (--left <= 0) done(); };
+            const timer = setTimeout(() => { left = 0; done(); }, 300);
+            const one = () => { if (--left === 0) { clearTimeout(timer); done(); } };
             imgs.forEach(i => { i.addEventListener('load', one, { once: true }); i.addEventListener('error', one, { once: true }); });
-            setTimeout(done, 300);
         });
     }
     /* The Kasper tab's one header (owner feedback 2026-10-17, session Curtain Five): while his switch is on, every

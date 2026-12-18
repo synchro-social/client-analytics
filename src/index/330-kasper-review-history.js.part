@@ -268,7 +268,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         } catch (e) {
             _kasperState.error = e && e.message ? e.message : String(e);
             const body2 = document.getElementById('kasperReviewBody');
-            if (body2) body2.innerHTML = `<div class="kasper-empty"><div class="kasper-empty-title">Couldn't load the queue</div><div class="kasper-empty-sub">${_calEsc(_kasperState.error)}</div></div>`;
+            if (body2) body2.innerHTML = `<div class="kasper-empty"><div class="kasper-empty-title">Couldn't load the queue</div><div class="kasper-empty-sub">${_calEsc(_kasperState.error)} <button type="button" class="cal-link" onclick="_kasperLoadReview(true)">Try again</button></div></div>`;
         } finally {
             // Another load is still running: the loading flag, the spinning button and the pill are its to end.
             if (--_kasperReviewRunsOpen <= 0) {

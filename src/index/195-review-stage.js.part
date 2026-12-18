@@ -4772,12 +4772,31 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         });
         if (S.note.text) grow();
     }
+    // A partial read with zero visible cards is not evidence that the queue is clear.
+    // Keep the editor list usable and retry through the normal read, without touching a decision.
+    function _rsQueueGap() {
+        if (_kasperState.error || _kasperState.unloaded?.length) return 'incomplete';
+        if (_kasperState.rosterPending || (_kasperState.loading && !_kasperState.lastLoaded)) return 'waiting';
+        return '';
+    }
     function _rsRecap() {
         const r = _rsQ('recap');
         if (R.mode === 'kasper') {
             const ed = _rsKasperModels().tweaks;
-            r.innerHTML = '<div class="rc-card"><div class="ei">' + RI.check + '</div><h3>All caught up.</h3><p>Nothing is waiting for your review. New cards show up here as soon as an SMM sends them.</p>'
+            const gap = _rsQueueGap();
+            const message = gap === 'incomplete'
+                ? '<h3 role="alert">Couldn’t load every card</h3><p>Some cards may still need your review.</p><button type="button" class="b-ask b-edr" data-qretry>Try again</button>'
+                : gap ? '<h3 role="status">' + RS_SPIN + ' Checking for cards</h3>'
+                : '<div class="ei">' + RI.check + '</div><h3>All caught up.</h3><p>Nothing is waiting for your review. New cards show up here as soon as an SMM sends them.</p>';
+            r.innerHTML = '<div class="rc-card">' + message
                 + (ed.length ? '<div class="recent"><div class="recent-h"><span>With the editors</span></div>' + ed.map(m => '<button class="rc" type="button" data-id="' + _re(m.id) + '" style="cursor:pointer;width:100%;text-align:left"><span class="sw"><span class="slot' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</span></span><span class="rx"><span class="rt">' + (m.client ? '<span class="ck">' + _re(m.client) + '</span><span class="ct"> · ' + _re(m.title) + '</span>' : _re(m.title)) + '</span>' + (m.since ? '<span class="rw wt">' + _re(m.since) + '</span>' : '') + '</span></button>').join('') + '</div>' : '') + '</div>';
+            const retry = r.querySelector('[data-qretry]');
+            if (retry) retry.addEventListener('click', async () => {
+                retry.disabled = true;
+                retry.textContent = 'Checking…';
+                try { await _kasperReloadReview(true); }
+                finally { retry.disabled = false; retry.textContent = 'Try again'; }
+            });
             r.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => { R.S.edOpen = true; _rsGo(b.dataset.id); }));
             return;
         }
@@ -5728,7 +5747,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!ql || !list || !head) return;
         const cur = _rsCur(), k = _rsKasperModels();
         const open = k.urgent.length + k.waiting.length;
-        _rsPut(head, '<b class="num">' + open + '</b> <span>' + (open === 1 ? 'card to review' : 'cards to review') + '</span>');
+        const gap = !open && _rsQueueGap();
+        _rsPut(head, gap ? '<span>Review queue</span>' : '<b class="num">' + open + '</b> <span>' + (open === 1 ? 'card to review' : 'cards to review') + '</span>');
         const a = R.root.activeElement;
         const hadFocus = !!(a && a.closest && a.closest('#qlList'));
         const keep = list.scrollTop;
@@ -5738,7 +5758,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             ? '<button class="ql-g" type="button" id="edTog" aria-expanded="' + !!R.S.edOpen + '"><span class="r">With the editors <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span><span class="c num">' + k.tweaks.length + ' tweaks pending</span></button>'
                 + (R.S.edOpen || (cur && cur.sec === 'tweaks') ? k.tweaks.map(m => _rsL2EdRow(m, cur)).join('') : '')
             : '';
-        const added = _rsPatch(list, (rows || (k.tweaks.length ? '' : '<div class="ql-empty">Nothing is waiting on you.</div>')) + eds, cur);
+        const empty = gap === 'incomplete' ? 'Some cards may be missing.' : gap ? 'Checking for cards…' : 'Nothing is waiting on you.';
+        const added = _rsPatch(list, (rows || (k.tweaks.length ? '' : '<div class="ql-empty">' + empty + '</div>')) + eds, cur);
         if (added.changed) {
             list.scrollTop = keep;
             _rsEachIn(added, '[data-id]', b => b.addEventListener('click', () => _rsGo(b.dataset.id)));

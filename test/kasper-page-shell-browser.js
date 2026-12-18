@@ -157,7 +157,38 @@ async function hardRefresh(browser, origin, o) {
       expect(caught, 'empty: the page says All caught up');
       expect(!F.some(f => f.mainShown && (f.grey || f.skeleton || f.oldList)), 'empty: no skeleton, grey tiles or old page once the page shows');
       expect(!F.some(f => f.header && !f.panelOpen), 'empty: the header never shows');
+      const stage = t.page.locator('#svReviewStage');
+      await t.page.setViewportSize({ width: 1600, height: 900 });
+      await stage.locator('.ql-empty').waitFor({ timeout: 5000 });
+      const heading = stage.locator('#recap h3');
+      await t.page.evaluate(() => { _kasperState.rosterPending = true; _kasperPaintReview(); });
+      await heading.filter({ hasText: /Checking for cards/ }).waitFor({ timeout: 4000 });
+      expect(!/All caught up/.test(await heading.innerText()), 'pending: no false all clear before the roster arrives');
+      await t.page.evaluate(() => { _kasperState.rosterPending = false; _kasperState.unloaded = ['fixture']; _kasperPaintReview(); });
+      const retry = stage.locator('[data-qretry]');
+      await retry.waitFor({ timeout: 4000 });
+      expect(/load every card/.test(await heading.innerText()) && /missing/.test(await stage.locator('.ql-empty').innerText()), 'partial read: neither panel claims an empty queue');
+      await retry.click();
+      await stage.getByText('All caught up.').waitFor({ timeout: 6000 });
+      expect(!await retry.count() && !t.state.upserts.length, 'retry: a fresh empty answer clears the warning without a write');
       expect(t.errors.length === 0, 'empty: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    }
+
+    console.log('--- a second read just after an empty answer ---');
+    {
+      const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true });
+      const cards = t.state.cards.splice(0);
+      await t.page.addInitScript(FRAMES);
+      await t.page.addInitScript(() => { localStorage.setItem('syncview_kasper_admin_seen', '1'); });
+      await t.page.goto(origin + '/index.html#kasper', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => !!document.getElementById('svReviewStage')?.shadowRoot?.querySelector('#recap:not([hidden]) .rc-card') && !_kasperState.loading);
+      t.state.cards.push(...cards);
+      await t.page.evaluate(name => { wlMergeClientsFromSheet([name]); return _kasperLoadReview(true); }, CLIENT);
+      await stageUp(t.page);
+      await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
+      const shown = await t.page.evaluate(() => window.__frames.filter(f => f.mainShown));
+      expect(shown.length && shown.every(f => f.stageUp), 'second read: no flash of a false empty answer before the cards');
       await t.ctx.close();
     }
 
