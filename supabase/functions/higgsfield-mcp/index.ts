@@ -1599,7 +1599,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -1763,11 +1763,30 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown) {
   };
 }
 
-function trialDeps(author: string) {
+function trialDeps(author: string, member = "", teamLink = false) {
+  const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const roleKey = String(Deno.env.get("ROLE_KEY_SMM") || "").trim();
+  const serviceKey = String(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "");
   const gone = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(String(e.message)));
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   return {
     author,
+    // "New cut ready" on a card's version, through the trial-reels function itself (action version_new_cut, part video),
+    // the same call SyncView's button makes, under the member's own name (as calendar_trial_only does).
+    newCut: async (q: { client: string; post_id: string; letter: string; by_bot: boolean }) => {
+      if (!roleKey || !supabaseUrl || teamLink) return { ok: false, error: "no SyncView key here" };
+      const actor = String(member || author || "").trim() || String(await fpSetting("review_bot_actor") || "").trim();
+      if (!actor) return { ok: false, error: "no name to save under" };
+      const who = await calendarWriter(member || author, teamLink, roleKey);
+      const r = await fetch(supabaseUrl + "/functions/v1/trial-reels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey, "x-syncview-key": who.key, "x-syncview-actor": who.rosterName || actor, "x-syncview-role": who.role, "x-syncview-source": "calendar" },
+        body: JSON.stringify({ action: "version_new_cut", client: q.client, post_id: q.post_id, letter: q.letter, part: "video", ...(q.by_bot ? { by: "trial_bot" } : {}) }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const j = await r.json().catch(() => ({})) as JsonMap;
+      return { ok: r.ok && j.ok === true, error: j.error ? String(j.error) : r.ok ? undefined : "status " + r.status };
+    },
     insert: async (rows: JsonMap[]) => {
       let { error } = await db().from("studio_trial_versions").insert(rows);
       // post_id and deliverable_id arrive with SyncView's migration; either merge order is safe.

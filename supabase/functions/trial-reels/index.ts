@@ -1553,6 +1553,11 @@ Deno.serve(async (req: Request) => {
       let rows = action === "version_status_set" ? statusLedgerRows(client, postId, changes, principal!, now)
         : ledgerRows(client, postId, changes, principal!, now, action === "answer" ? clean(body.kind, 20).toLowerCase() : action);
       // v2: each row names its part, and a move past Kasper by anyone else says so (Kasper's history, plan step 1b).
+      // The trial bot's new cut (higgsfield-mcp trialreels.mjs, a replace after a change was asked) says so in the line.
+      if (action === "version_new_cut" && clean(body.by, 20) === "trial_bot") {
+        rows = (rows as JsonMap[]).map((row) => ({ ...row, payload: { ...((row.payload as JsonMap) || {}), by: "trial_bot",
+          note: `Version ${(row.payload as JsonMap)?.letter || letter} new cut by the trial bot` } }));
+      }
       if (isV2(sw) && (action === "answer" || action === "version_status_set")) {
         const part = changePart(body.part).part || null;
         rows = (rows as JsonMap[]).map((row, i) => ({ ...row, payload: { ...((row.payload as JsonMap) || {}),
