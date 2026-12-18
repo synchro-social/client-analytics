@@ -48,6 +48,8 @@ const FRAMES = () => {
         const tile = Array.from(curtain.querySelectorAll(sel)).find(vis);
         return tile && getComputedStyle(tile, '::after').animationName === 'sv-shimmer-sweep';
       }),
+      // This base is also the permanent visible color when motion is reduced.
+      tone: curtainUp && ['.sv-kc-chat', '.sv-kc-input'].map(s => getComputedStyle(curtain.querySelector(s)).backgroundColor),
       stageTop: curtainUp ? curtain.querySelector('.sv-kc-stage')?.getBoundingClientRect().top : r?.querySelector('.card')?.getBoundingClientRect().top,
       card: box(curtainUp ? curtain.querySelector('.sv-kc-stage') : r?.querySelector('.card')),
       chat: box(curtainUp ? curtain.querySelector('.sv-kc-chat') : r?.querySelector('.chat')),
@@ -143,6 +145,8 @@ async function hardRefresh(browser, origin, o) {
       const first = F.find(f => f.curtainUp);
       expect(first && !!first.art && first.motion === (board !== 'alfred'), board + ': artwork on first frame, follows reduced motion');
       expect(first && first.header === (board === 'alfred'), board + ': keeps the correct header');
+      const [panel, hint] = first.tone.map(rgb => rgb.match(/\d+/g).slice(0, 3).map(Number));
+      expect(hint.every((v, i) => v >= panel[i] + 14), board + ': dark shapes stand out from the panel before the sweep starts');
       expect(!t.errors.length, board + ': no page errors');
       await t.ctx.close();
     }
