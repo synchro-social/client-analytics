@@ -79,6 +79,7 @@ step('Branch merges into origin/main with no conflict',
   'git fetch -q origin main && git merge-tree --write-tree origin/main HEAD >/dev/null || { echo "CONFLICT with origin/main: merge main into this branch first. GitHub runs no checks until you do."; exit 1; }',
   { stop: true });
 step('Page builds and matches its fragments', 'node scripts/build-index.js | tail -n 2 && npm run -s check:index', { stop: true });
+step('Four safety checks (fixture months, revoke roles, repair numbers, built page)', 'node scripts/safety-checks.js --diff=origin/main');
 step('Public repo check (no client slug or colleague name added)', 'node scripts/repo-identity-exposure-check.js --diff=origin/main | tail -n 3');
 if (!args['skip-unit'] && !grep) step('Unit suite', 'node test/run-all.js');
 const list = suites();

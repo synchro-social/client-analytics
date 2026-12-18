@@ -279,6 +279,8 @@ jobs:
           node-version: '22'
       - name: Build index.html and js/ from src/index/ (build output, not committed)
         uses: ./.github/actions/build-index
+      - name: Four small safety checks (fixture months, revoke roles, repair numbers, built page)
+        run: node scripts/safety-checks.js --diff="origin/${{ github.base_ref }}"
       - name: Does this change name a client or a colleague?
         run: |
           set +e
