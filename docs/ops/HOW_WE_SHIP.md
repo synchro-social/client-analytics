@@ -30,6 +30,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 
 ## What runs when
 
+- **Fewer runs (owner's go 18 Dec 2026, OPEN_REPAIRS 837).** A **draft** pull request runs no checks until it is marked ready for review, so open a pull request as a draft while it is still changing. A push to main whose files are exactly the files of the pull request that was just merged, when that pull request was green, runs nothing again (the `gate` job in the workflow decides; any doubt runs everything). **Batching rule:** push once when the work is ready, not after every small edit; every push to a ready pull request starts a full run.
 - **Every pull request:** the fast tests and the preview build. A careful change (or one that edits a browser walk) also runs the browser walks its files can reach. `calendar-ci-result` reports on every pull request, quick or not.
 - **No GitHub timers (Sidney, 16 Dec 2026).** The night run, the morning walk and the GitLab code copy are started by Supabase timers (`docs/ops/ROBOT_TIMERS.sql`) as manual runs. A push to main that changes only docs runs no checks.
 - **Every night (08:23 UTC):** every walk, the slow ones too, and the wider review Gauntlet (two browsers). Nobody is paged; the supervisor's morning check (`docs/ops/MORNING_HEALTH.md`) reads the result and opens a fix the same morning.

@@ -76,7 +76,7 @@ on:
       - 'docs/syncview-design/**'
       - '!**/*.md'
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   # The nightly deep run (OPEN_REPAIRS 799): every suite, the slow walks marked [night], the
   # staff phone matrix and the two Gauntlet legs, on main. No GitHub timer (Sidney, 16 Dec 2026:
@@ -89,7 +89,62 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  gate:
+    # Fewer runs (owner's go 18 Dec 2026, OPEN_REPAIRS 837). Two cases skip the whole run, and it
+    # fails SAFE: any doubt or error leaves skip=false and everything runs as before.
+    #  1. A DRAFT pull request runs nothing; marking it ready for review runs the checks.
+    #  2. A push to main whose tree is byte for byte the tree of the pull request head that was
+    #     merged, when that head already passed calendar-ci-result, tests the same files again.
+    #     (A squash merge of a branch that was behind main has a different tree and still runs.)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      skip: ${{ steps.same.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: same
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          skip=false
+          if [[ "$EVENT" == "pull_request" && "$DRAFT" == "true" ]]; then
+            skip=true
+            echo "Draft pull request: no checks until it is marked ready for review."
+          elif [[ "$EVENT" == "push" ]]; then
+            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
+            if [[ -n "$pr" ]]; then
+              head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha 2>/dev/null || true)
+              if [[ -n "$head" ]] && git fetch -q origin "refs/pull/$pr/head" 2>/dev/null; then
+                t1=$(git rev-parse "$head^{tree}" 2>/dev/null || true)
+                t2=$(git rev-parse "$SHA^{tree}" 2>/dev/null || true)
+                if [[ -n "$t1" && "$t1" == "$t2" ]]; then
+                  # Every calendar-ci-result on that head must be a success (none failed or pending), and a real
+                  # `unit` job must have passed there: a draft's skipped run reports a green result that tested nothing.
+                  ok=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name=="calendar-ci-result")] as $r | [.check_runs[] | select((.name|startswith("unit")) and .conclusion=="success")] as $u | if ($r|length) >= 1 and ([$r[] | select(.conclusion!="success")] | length) == 0 and ($u|length) >= 1 then 1 else 0 end' 2>/dev/null || echo 0)
+                  if [[ "$ok" == "1" ]]; then
+                    skip=true
+                    echo "Same tree as the green head of pull request $pr: nothing new to test."
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   changes:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     # What this change can break (scripts/ci-changes.js). A pull request that
     # only touches docs, or Edge Functions no browser suite loads, skips the
     # browser jobs; page code, the build or the shared browser helpers run
@@ -190,6 +245,8 @@ jobs:
 
 
   unit:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     # The expanded classified suite completed close to the ten-minute limit.
     # Keep a bounded margin for runner variance without changing any assertions.
@@ -266,7 +323,8 @@ jobs:
     # forked pull request with no network gets exit 2 rather than a false green
     # or a false red. The tree-mode baseline in PRE_FLIP_HEALTH_CHECK.md is the
     # backstop for anything a skipped run would have missed.
-    if: github.event_name == 'pull_request'
+    needs: gate
+    if: needs.gate.outputs.skip != 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -321,6 +379,8 @@ jobs:
           exit 0
 
   module-check:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     # Phase C step C3 (docs/plans/2026-09-24-modularization-c3-plan.md). Proves
     # the src/index/ script fragments can be converted to ES modules one at a
     # time: each parses on its own, the assembled script parses as a module, no
@@ -971,7 +1031,8 @@ jobs:
 
 
   f27-team-rollback-proof:
-    if: contains(github.event.head_commit.message || '', 'F27') || github.event_name == 'pull_request'
+    needs: gate
+    if: needs.gate.outputs.skip != 'true' && (contains(github.event.head_commit.message || '', 'F27') || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -1111,7 +1172,7 @@ jobs:
     # Make this the required check, not the individual parts: a part a change
     # does not need is skipped, and its matrix names never appear.
     if: always()
-    needs: [changes, unit, identity-exposure, module-check, entry-links-boot, browser-guards, review-stage-phones, repair-checkpoint, split-preview, staff-phone-rules, f27-team-rollback-proof, review-gauntlet-pr, review-gauntlet-three]
+    needs: [gate, changes, unit, identity-exposure, module-check, entry-links-boot, browser-guards, review-stage-phones, repair-checkpoint, split-preview, staff-phone-rules, f27-team-rollback-proof, review-gauntlet-pr, review-gauntlet-three]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
