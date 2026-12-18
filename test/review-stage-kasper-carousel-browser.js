@@ -65,7 +65,7 @@ const look = page => R(page, r => {
   return {
     label: pill ? pill.textContent.trim() : '',
     row: row ? row.textContent.replace(/\s+/g, ' ').trim() : '',
-    count: row ? (row.querySelector('.sv-car-pill.is-count') || {}).title || '' : '',
+    count: row ? (row.querySelector('.sv-car-pill.is-count') || {}).dataset?.tip || '' : '',
     href: a ? a.getAttribute('href') : '',
     target: a ? a.getAttribute('target') : '',
     visible: !!(ab && ab.width > 0 && ab.height > 0 && getComputedStyle(a).visibility !== 'hidden'),

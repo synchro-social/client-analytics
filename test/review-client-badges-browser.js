@@ -39,7 +39,7 @@ async function openClient(browser, origin, o) {
   return t;
 }
 const R = (page, fn, arg) => page.evaluate(([src, a]) => { const r = document.getElementById('svReviewStage').shadowRoot; return (0, eval)('(' + src + ')')(r, a); }, [fn.toString(), arg]);
-const chips = (page) => R(page, (r) => Array.from(r.querySelectorAll('.chipp[data-id]')).map(c => ({ id: c.dataset.id, cur: c.classList.contains('cur'), corner: Array.from(c.querySelectorAll('.cpb-c')).map(b => b.textContent), plain: Array.from(c.querySelectorAll('.cpb-n:not(.cpb-c)')).map(b => b.textContent), pics: c.querySelectorAll('.cpb .cpm-av').length, title: c.getAttribute('title') })));
+const chips = (page) => R(page, (r) => Array.from(r.querySelectorAll('.chipp[data-id]')).map(c => ({ id: c.dataset.id, cur: c.classList.contains('cur'), corner: Array.from(c.querySelectorAll('.cpb-c')).map(b => b.textContent), plain: Array.from(c.querySelectorAll('.cpb-n:not(.cpb-c)')).map(b => b.textContent), pics: c.querySelectorAll('.cpb .cpm-av').length, title: c.getAttribute('data-tip') })));
 
 async function shots(browser, origin) {
   fs.mkdirSync(SHOTS, { recursive: true });

@@ -995,9 +995,9 @@ import {
                     <img src="${_tkEscape(p.objectUrl)}" alt="Image ${i + 1}">
                     <div class="tk-photo-badge">${i + 1}</div>
                     <div class="tk-photo-actions">
-                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-earlier" onclick="_tkMovePhoto(${i},-1)" ${(i === 0 || tkState.submitting) ? 'disabled' : ''} title="Move earlier">&larr;</button>
-                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-later" onclick="_tkMovePhoto(${i},1)" ${(i === tkState.photos.length - 1 || tkState.submitting) ? 'disabled' : ''} title="Move later">&rarr;</button>
-                        <button type="button" class="tk-photo-btn tk-photo-btn-remove" data-photo-idx="${i}" data-action="remove" onclick="_tkRemovePhoto(${i})" ${tkState.submitting ? 'disabled' : ''} title="Remove">&times;</button>
+                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-earlier" onclick="_tkMovePhoto(${i},-1)" ${(i === 0 || tkState.submitting) ? 'disabled' : ''} data-tip="Move earlier">&larr;</button>
+                        <button type="button" class="tk-photo-btn" data-photo-idx="${i}" data-action="move-later" onclick="_tkMovePhoto(${i},1)" ${(i === tkState.photos.length - 1 || tkState.submitting) ? 'disabled' : ''} data-tip="Move later">&rarr;</button>
+                        <button type="button" class="tk-photo-btn tk-photo-btn-remove" data-photo-idx="${i}" data-action="remove" onclick="_tkRemovePhoto(${i})" ${tkState.submitting ? 'disabled' : ''} data-tip="Remove">&times;</button>
                     </div>
                 </div>`).join('')}
             </div>` : '';
@@ -1025,7 +1025,7 @@ import {
                         <div class="search-bar-pill">
                             <input class="search-bar-input" id="tkClientInput" type="text" placeholder="Search clients…" value="${_tkEscape(tkState.client || '')}" autocomplete="off" aria-label="Client" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tkClientResults" ${tkState.submitting ? 'disabled' : ''}>
                             <div class="search-ghost-overlay" id="tkClientGhost"></div>
-                            <button type="button" class="search-bar-icon" id="tkClientIcon" title="Search" aria-label="Search clients" ${tkState.submitting ? 'disabled' : ''}>
+                            <button type="button" class="search-bar-icon" id="tkClientIcon" data-tip="Search" aria-label="Search clients" ${tkState.submitting ? 'disabled' : ''}>
                                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                             </button>
                         </div>
@@ -2480,7 +2480,7 @@ import {
             if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(`<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
             if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
             if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
-            if (!readOnly) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" title="Dismiss" aria-label="Dismiss">&times;</button>`);
+            if (!readOnly) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
             const tz = r.scheduled_for && r.timezone ? ` · ${_tkEscape(r.timezone.split('/').pop().replace(/_/g, ' '))}` : '';
             return `
                 <div class="tk-queue-item${readOnly ? ' tk-queue-item-cached' : ''}">

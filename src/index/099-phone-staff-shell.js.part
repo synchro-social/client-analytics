@@ -183,7 +183,7 @@ import { wlState } from './066-core-workload-state.js';
             if (!valEl || valEl.getAttribute('data-fph-views')) return;
             valEl.setAttribute('data-fph-views', '1');
             valEl.textContent = '\u2014';
-            valEl.setAttribute('title', FPH_VIEWS_REASON);
+            valEl.setAttribute('data-tip', FPH_VIEWS_REASON);
             valEl.setAttribute('aria-label', label + ': ' + FPH_VIEWS_REASON);
         };
         document.querySelectorAll('.card-metric').forEach(box => {

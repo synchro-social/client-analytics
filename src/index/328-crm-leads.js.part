@@ -350,11 +350,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                         const shut = _crmSubFolded(g.title);
                         const here = t === 'step' && CRM_STEPS[_crmState.stepIdx] && CRM_STEPS[_crmState.stepIdx][0] === g.title;
                         return '<div class="crm-tree-g' + (shut ? ' is-folded' : '') + '"><button type="button" class="crm-tree-head" aria-expanded="' + !shut + '"' + (here ? ' aria-current="page"' : '') + ' onclick="_crmFoldGroup(' + _jsAttrArg(g.title) + ')">' + CRM_CHEVRON + '<span>' + _calEsc(g.title) + '</span><span class="crm-tree-n">' + g.items.length + '</span></button>'
-                            + (shut ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + g.title) + '" title="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(g.title) + ')"></button>'
+                            + (shut ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + g.title) + '" data-tip="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(g.title) + ')"></button>'
                             + _crmWithSubs(g.items, x => _crmSideItem(x.key, x.short || x.name, t === 'seq' && k === x.key), (n, html, c) => {
                                 const fk = g.title + ' / ' + n, sh = _crmSubFolded(fk);
                                 return '<div class="crm-tree-g crm-tree-subg' + (sh ? ' is-folded' : '') + '"><button type="button" class="crm-tree-head" aria-expanded="' + !sh + '" onclick="_crmFoldGroup(' + _jsAttrArg(fk) + ')">' + CRM_CHEVRON + '<span>' + _calEsc(n) + '</span><span class="crm-tree-n">' + c + '</span></button>'
-                                    + (sh ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + n) + '" title="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(fk) + ')"></button>' + html + '</div>') + '</div>';
+                                    + (sh ? '' : '<div class="crm-tree-body"><button type="button" class="crm-tree-line" aria-label="' + _calEscAttr('Fold ' + n) + '" data-tip="Fold" onclick="_crmFoldGroup(' + _jsAttrArg(fk) + ')"></button>' + html + '</div>') + '</div>';
                             }) + '</div>') + '</div>';
                     }).join('') + '</div>';
             }
@@ -401,7 +401,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* Sending or not, as a dot and one word; where it runs is in the hover. */
     function _crmLiveDot(live, where) {
-        return '<span class="crm-live' + (live ? ' is-on' : '') + '" title="' + _calEscAttr(where === 'n8n' ? 'Runs in n8n, changed there' : 'Runs in SyncView') + '"><i aria-hidden="true"></i>' + (live ? 'Sending' : 'Off') + '</span>';
+        return '<span class="crm-live' + (live ? ' is-on' : '') + '" data-tip="' + _calEscAttr(where === 'n8n' ? 'Runs in n8n, changed there' : 'Runs in SyncView') + '"><i aria-hidden="true"></i>' + (live ? 'Sending' : 'Off') + '</span>';
     }
     /* One place that moves between views: "today", "pipeline", or a
        sequence as "n8n:<key>" / "own:<id>". */
@@ -635,7 +635,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const type = _crmLabel(CRM_LEAD_TYPES, p.lead_type);
         let src = _crmSourceName(p.source_id);
         if (src && String(src).trim().toLowerCase() === String(type).trim().toLowerCase()) src = '';   // "Referral Referral" reads as a typo
-        return '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(p.lead_type || '') + '"><span class="crm-from-type" title="' + _calEscAttr(CRM_TYPE_HINTS[p.lead_type] || '') + '">' + _calEsc(type) + '</span>'
+        return '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(p.lead_type || '') + '"><span class="crm-from-type" data-tip="' + _calEscAttr(CRM_TYPE_HINTS[p.lead_type] || '') + '">' + _calEsc(type) + '</span>'
             + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>';
     }
     function _crmMoney(v) {
@@ -646,15 +646,15 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const overdue = _crmOverdue(p);
         return '<div class="crm-lead' + (overdue ? ' is-overdue' : '') + '" role="listitem" draggable="true" tabindex="0" data-crm-card="' + _calEscAttr(p.id) + '" aria-label="' + _calEscAttr(_crmName(p) + ', ' + _crmLabel(CRM_STAGES, p.stage) + (overdue ? ', overdue' : '')) + '">'
             + '<span class="crm-lead-name">' + _calEsc(_crmName(p)) + '</span>'
-            + '<span class="crm-lead-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '" title="' + _calEscAttr(CRM_STAGE_HINTS[p.stage] || '') + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span>'
+            + '<span class="crm-lead-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '" data-tip="' + _calEscAttr(CRM_STAGE_HINTS[p.stage] || '') + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span>'
             + _crmFromHtml(p)
-            + '<span class="crm-lead-ad" title="' + _calEscAttr(p.source_ad || '') + '">' + _calEsc(p.source_ad || '') + '</span>'
+            + '<span class="crm-lead-ad" data-tip="' + _calEscAttr(p.source_ad || '') + '">' + _calEsc(p.source_ad || '') + '</span>'
             + '<span class="crm-lead-showed">' + _calEsc(p.call_showed === true ? 'Yes' : p.call_showed === false ? 'No' : '') + '</span>'
             + '<span class="crm-lead-outcome">' + _calEsc(p.call_outcome ? _crmLabel(CRM_OUTCOMES, p.call_outcome) : '') + '</span>'
             + '<span class="crm-lead-cash">' + _calEsc(_crmMoney(p.cash_collected)) + '</span>'
             + '<span class="crm-lead-niche">' + _calEsc(p.niche || '') + '</span>'
-            + (p.next_step ? '<span class="crm-lead-step" title="' + _calEscAttr(p.next_step) + '">' + _calEsc(p.next_step) + '</span>'
-                : '<span class="crm-lead-step is-auto" title="Suggested from the stage; set your own in the person panel">' + _calEsc(p.next_step_due ? 'Next step' : (CRM_AUTO_STEP[p.stage] || '')) + '</span>')
+            + (p.next_step ? '<span class="crm-lead-step" data-tip="' + _calEscAttr(p.next_step) + '">' + _calEsc(p.next_step) + '</span>'
+                : '<span class="crm-lead-step is-auto" data-tip="Suggested from the stage; set your own in the person panel">' + _calEsc(p.next_step_due ? 'Next step' : (CRM_AUTO_STEP[p.stage] || '')) + '</span>')
             + _crmDueHtml(p) + '</div>';
     }
     /* Which stage sections are folded, remembered on this browser only. */
@@ -729,7 +729,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             const on = c[2] === 'filter' ? !!_crmState.col[c[0]] : c[2] === 'sort' ? _crmState.sort.split(':')[0] === c[0] : false;
             const label = c[2] === 'filter' && _crmState.col[c[0]] ? _crmColLabel(c[0], _crmState.col[c[0]]) : c[1];
             const arrow = c[2] === 'sort' && on ? (_crmState.sort.endsWith(':desc') ? ' \u2193' : ' \u2191') : '';
-            const inner = c[2] ? '<button type="button" class="crm-col-btn' + (on ? ' is-on' : '') + '" data-crm-col="' + c[0] + '"' + (c[2] === 'filter' ? ' aria-haspopup="listbox" aria-expanded="' + (_crmState.colMenu === c[0]) + '"' : '') + ' title="' + _calEscAttr(c[2] === 'sort' ? 'Sort by ' + c[1].toLowerCase() : 'Filter by ' + c[1].toLowerCase()) + '" onclick="_crmColClick(' + _jsAttrArg(c[0]) + ')">' + _calEsc(label + arrow) + '</button>' : '<span class="crm-col-label">' + _calEsc(c[1]) + '</span>';
+            const inner = c[2] ? '<button type="button" class="crm-col-btn' + (on ? ' is-on' : '') + '" data-crm-col="' + c[0] + '"' + (c[2] === 'filter' ? ' aria-haspopup="listbox" aria-expanded="' + (_crmState.colMenu === c[0]) + '"' : '') + ' data-tip="' + _calEscAttr(c[2] === 'sort' ? 'Sort by ' + c[1].toLowerCase() : 'Filter by ' + c[1].toLowerCase()) + '" onclick="_crmColClick(' + _jsAttrArg(c[0]) + ')">' + _calEsc(label + arrow) + '</button>' : '<span class="crm-col-label">' + _calEsc(c[1]) + '</span>';
             const menu = _crmState.colMenu === c[0] ? '<div class="crm-col-menu" id="crmColMenu" role="listbox" aria-label="' + _calEscAttr('Filter by ' + c[1].toLowerCase()) + '">'
                 + '<button type="button" class="crm-col-opt' + (!_crmState.col[c[0]] ? ' is-on' : '') + '" role="option" aria-selected="' + !_crmState.col[c[0]] + '" onclick="_crmColPick(' + _jsAttrArg(c[0]) + ',\'\')">Everyone</button>'
                 + _crmColChoices(c[0]).map(o => '<button type="button" class="crm-col-opt' + (_crmState.col[c[0]] === o.v ? ' is-on' : '') + '" role="option" aria-selected="' + (_crmState.col[c[0]] === o.v) + '" onclick="_crmColPick(' + _jsAttrArg(c[0]) + ',' + _jsAttrArg(o.v) + ')"><span>' + _calEsc(_crmColLabel(c[0], o.v)) + '</span><span class="crm-col-n">' + o.n + '</span></button>').join('') + '</div>' : '';
@@ -781,7 +781,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 if (!rows.length) return '';
                 const open = !_crmState.tempFold[t[0]];
                 return '<section class="crm-stage crm-temp' + (open ? '' : ' is-folded') + '" data-crm-temp="' + t[0] + '" aria-label="' + _calEscAttr(t[1] + ', ' + rows.length) + '">'
-                    + '<h2 class="crm-stage-head"><button type="button" class="crm-stage-toggle" aria-expanded="' + open + '" title="' + _calEscAttr(t[2]) + '" onclick="_crmToggleTemp(' + _jsAttrArg(t[0]) + ')">'
+                    + '<h2 class="crm-stage-head"><button type="button" class="crm-stage-toggle" aria-expanded="' + open + '" data-tip="' + _calEscAttr(t[2]) + '" onclick="_crmToggleTemp(' + _jsAttrArg(t[0]) + ')">'
                     + CRM_CHEVRON + '<span class="crm-stage-name">' + _calEsc(t[1]) + '</span><span class="crm-count">' + rows.length + '</span></button></h2>'
                     + (open ? '<div class="crm-stage-body" role="rowgroup">' + rows.map(_crmLeadHtml).join('') + '</div>' : '') + '</section>';
             }).join('')) : '<div class="crm-empty"><p>Nobody matches these filters.</p></div>')
@@ -884,18 +884,18 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return '<div class="crm-cols crm-cl" role="row">' + CRM_CL_COLS.map(c => {
             const on = k === c[0];
             const arrow = on ? (d === 'desc' ? ' ↓' : ' ↑') : '';
-            return '<span class="crm-col crm-clcol-' + c[0] + '" role="columnheader"' + (on ? ' aria-sort="' + (d === 'desc' ? 'descending' : 'ascending') + '"' : '') + '><button type="button" class="crm-col-btn' + (on ? ' is-on' : '') + '" data-crm-clcol="' + c[0] + '" title="' + _calEscAttr('Sort by ' + c[1].toLowerCase()) + '" onclick="_crmClColClick(' + _jsAttrArg(c[0]) + ')">' + _calEsc(c[1] + arrow) + '</button></span>';
+            return '<span class="crm-col crm-clcol-' + c[0] + '" role="columnheader"' + (on ? ' aria-sort="' + (d === 'desc' ? 'descending' : 'ascending') + '"' : '') + '><button type="button" class="crm-col-btn' + (on ? ' is-on' : '') + '" data-crm-clcol="' + c[0] + '" data-tip="' + _calEscAttr('Sort by ' + c[1].toLowerCase()) + '" onclick="_crmClColClick(' + _jsAttrArg(c[0]) + ')">' + _calEsc(c[1] + arrow) + '</button></span>';
         }).join('') + '</div>';
     }
     function _crmClRowHtml(r) {
         const linked = !!r.person_id;
-        const signed = r.signed_at ? _calEsc(_crmDay(r.signed_at)) + (r.signed_kind === 'added' ? ' <span class="crm-cl-added" title="No signed date yet; this is the day they were added to SyncView">added</span>' : '') : '';
+        const signed = r.signed_at ? _calEsc(_crmDay(r.signed_at)) + (r.signed_kind === 'added' ? ' <span class="crm-cl-added" data-tip="No signed date yet; this is the day they were added to SyncView">added</span>' : '') : '';
         const type = r.lead_type ? _crmLabel(CRM_LEAD_TYPES, r.lead_type) : '';
         const src = _crmClSource(r);
-        const from = (type || src) ? '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(r.lead_type || '') + '"><span class="crm-from-type" title="' + _calEscAttr(CRM_TYPE_HINTS[r.lead_type] || '') + '">' + _calEsc(type) + '</span>' + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>' : '<span class="crm-lead-from"></span>';
+        const from = (type || src) ? '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(r.lead_type || '') + '"><span class="crm-from-type" data-tip="' + _calEscAttr(CRM_TYPE_HINTS[r.lead_type] || '') + '">' + _calEsc(type) + '</span>' + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>' : '<span class="crm-lead-from"></span>';
         const open = _crmState.linkFor === r.slug;
         return '<div class="crm-lead crm-cl-row' + (linked ? '' : ' is-unlinked') + '" role="listitem" tabindex="0" data-crm-client="' + _calEscAttr(r.slug) + '" aria-label="' + _calEscAttr(r.name + (linked ? '' : ', not linked to a lead')) + '" onclick="_crmClientRow(' + _jsAttrArg(r.slug) + ')" onkeydown="if(event.key===\'Enter\'&&event.target===this){_crmClientRow(' + _jsAttrArg(r.slug) + ')}">'
-            + '<span class="crm-lead-name" title="' + _calEscAttr(r.name) + '">' + _calEsc(r.name) + '</span>'
+            + '<span class="crm-lead-name" data-tip="' + _calEscAttr(r.name) + '">' + _calEsc(r.name) + '</span>'
             + '<span class="crm-cl-signed">' + signed + '</span>'
             + '<span class="crm-cl-value">' + _calEsc(_crmMoney(r.deal_value)) + '</span>'
             + from
@@ -969,7 +969,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (!rows.length) return '';
             const open = !_crmState.clFold[key];
             return '<section class="crm-stage crm-temp' + (open ? '' : ' is-folded') + '" data-crm-clsec="' + key + '" aria-label="' + _calEscAttr(title + ', ' + rows.length) + '">'
-                + '<h2 class="crm-stage-head"><button type="button" class="crm-stage-toggle" aria-expanded="' + open + '" title="' + _calEscAttr(hint) + '" onclick="_crmToggleClientSection(' + _jsAttrArg(key) + ')">' + CRM_CHEVRON + '<span class="crm-stage-name">' + _calEsc(title) + '</span><span class="crm-count">' + rows.length + '</span></button></h2>'
+                + '<h2 class="crm-stage-head"><button type="button" class="crm-stage-toggle" aria-expanded="' + open + '" aria-label="' + _calEscAttr(hint) + '" data-tip="' + _calEscAttr(hint) + '" onclick="_crmToggleClientSection(' + _jsAttrArg(key) + ')">' + CRM_CHEVRON + '<span class="crm-stage-name">' + _calEsc(title) + '</span><span class="crm-count">' + rows.length + '</span></button></h2>'
                 + (open ? '<div class="crm-stage-body" role="rowgroup">' + _crmClSorted(rows).map(_crmClRowHtml).join('') + '</div>' : '') + '</section>';
         };
         el.innerHTML = head + (_crmState.clientsError ? '<p class="crm-stale" role="status">' + _calEsc(_crmState.clientsError) + ' Showing the last list.</p>' : '')
@@ -1161,7 +1161,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + (_crmState.noteOpen || keep.crmPNote || _crmState.drafts[p.id]
                     ? '<div class="crm-note"><label for="crmPNote" class="crm-sr">Note</label><textarea id="crmPNote" class="crm-input" rows="3" maxlength="4000" placeholder="What happened on a call or in a message, so whoever opens them next knows">' + _calEsc(keep.crmPNote != null ? keep.crmPNote : (_crmState.drafts[p.id] || '')) + '</textarea>'
                       + '<button type="button" class="crm-btn crm-btn-primary" onclick="_crmAddNote()"' + (_crmState.saving ? ' disabled' : '') + '>Save note</button></div>'
-                    : '<div class="crm-panel-actions">' + (_crmState.editing ? '' : '<button type="button" class="crm-btn crm-btn-soft crm-edit" data-crm-edit onclick="_crmEditPanel(true)" title="Change the stage, next step or due date">Edit</button>') + '<button type="button" class="crm-btn crm-btn-soft" onclick="_crmOpenNote()" title="Write down what happened on a call or in a message, so whoever opens them next knows">Add a note</button></div>')
+                    : '<div class="crm-panel-actions">' + (_crmState.editing ? '' : '<button type="button" class="crm-btn crm-btn-soft crm-edit" data-crm-edit onclick="_crmEditPanel(true)" data-tip="Change the stage, next step or due date">Edit</button>') + '<button type="button" class="crm-btn crm-btn-soft" onclick="_crmOpenNote()" data-tip="Write down what happened on a call or in a message, so whoever opens them next knows">Add a note</button></div>')
                 + '<h3 class="crm-section-title">What\u2019s happened</h3>' + timeline
                 + _crmPanelSeqHtml()
                 + '</div>';
@@ -1359,7 +1359,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!t && _crmLoadingOr(el, true, _crmState.todayError, '_crmLoadToday(false)', 'today')) return;
         const calls = t.calls.map(p => {
             const busy = _crmState.marking === p.id;
-            return '<li class="crm-row crm-agenda" data-crm-call="' + _calEscAttr(p.id) + '"><span class="crm-when">' + _calEsc(_crmTime(p.call_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')" title="' + _calEscAttr('Call 1 was ' + _crmWhen(p.call_at)) + '"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">Did they show?</span></button>'
+            return '<li class="crm-row crm-agenda" data-crm-call="' + _calEscAttr(p.id) + '"><span class="crm-when">' + _calEsc(_crmTime(p.call_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(p.id) + ')" data-tip="' + _calEscAttr('Call 1 was ' + _crmWhen(p.call_at)) + '"><span class="crm-row-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-row-meta">Did they show?</span></button>'
                 + '<span class="crm-row-actions is-always"><button type="button" class="crm-btn crm-btn-ok" data-crm-outcome="showed"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'showed\')">Showed</button>'
                 + '<button type="button" class="crm-btn crm-btn-soft" data-crm-outcome="no_show"' + (busy ? ' disabled' : '') + ' onclick="_crmMarkCall(' + _jsAttrArg(p.id) + ',\'no_show\')">No-show</button></span></li>';
         }).join('');
@@ -1372,7 +1372,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const total = t.calls.length + t.due.length;
         const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
         const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? '' : ', nothing needs you') + '</p></header>';
-        const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' title="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
+        const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' data-tip="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
         if (!total && !t.sends.length) {
             const now = _crmToday();
             const next = (_crmState.people || []).filter(p => p.next_step_due && p.next_step_due > now).sort((a, b) => String(a.next_step_due).localeCompare(String(b.next_step_due))).slice(0, 3);
@@ -1504,7 +1504,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const n = s.steps.length;
         const days = s.steps.reduce((m, st) => Math.max(m, Number(st.day_offset) || 0), 0);
         el.innerHTML = '<article class="crm-seq" data-crm-seq="' + _calEscAttr(s.key) + '">'
-            + '<header class="crm-view-head crm-seq-head"><div><h2' + (s.description ? ' title="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h2></div>'
+            + '<header class="crm-view-head crm-seq-head"><div><h2' + (s.description ? ' data-tip="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h2></div>'
             + '<button type="button" class="crm-switch" role="switch" aria-checked="' + (!!s.active) + '" aria-label="' + _calEscAttr(s.name + ' on or off') + '" onclick="_crmToggleSequence(' + _jsAttrArg(s.id) + ')"' + (_crmState.seqBusy === s.id ? ' disabled' : '') + '><span class="crm-switch-label">' + (s.active ? 'Sending' : 'Off') + '</span><span class="crm-switch-track" aria-hidden="true"><span class="crm-switch-knob"></span></span></button></header>'
             + _crmSeqFacts([[s.people_now || '', 'in it now'], [n, n === 1 ? 'message' : 'messages'], [days ? days : '', days === 1 ? 'day' : 'days'], [n && approved < n ? (n - approved) : '', 'waiting for approval']])
             + (n ? '<ol class="crm-steps">' + s.steps.map(st => _crmStepHtml(st, admin)).join('') + '</ol>' : '<p class="crm-none">No messages yet.</p>') + '</article>';
@@ -1517,7 +1517,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         /* Same header as the Automations and step pages: big centred title, one line under it. */
         const st = _crmStepOf('n8n:' + s.key), sub = _crmN8nGroup(s.key)[1];
         return '<article class="crm-seq is-n8n crm-seq-detail-tint" data-crm-seq="' + _calEscAttr(s.key) + '">'
-            + '<header class="crm-home-head crm-auto-head crm-seq-head"><h1' + (s.description ? ' title="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h1><p>' + (st >= 0 ? _calEsc('Step ' + (st + 1) + ', ' + CRM_STEPS[st][0].toLowerCase() + (sub ? ', ' + sub.toLowerCase() : '') + '. ') : '') + _crmLiveDot(!!s.active, 'n8n') + '</p></header>'
+            + '<header class="crm-home-head crm-auto-head crm-seq-head"><h1' + (s.description ? ' data-tip="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h1><p>' + (st >= 0 ? _calEsc('Step ' + (st + 1) + ', ' + CRM_STEPS[st][0].toLowerCase() + (sub ? ', ' + sub.toLowerCase() : '') + '. ') : '') + _crmLiveDot(!!s.active, 'n8n') + '</p></header>'
             + (s.stops_when ? '<p class="crm-seq-stop"><span>Stops when</span> ' + _calEsc(s.stops_when) + '</p>' : '')
             + '<ol class="crm-steps">' + msgs.map(m => '<li class="crm-step' + (m.live === false ? ' is-off' : '') + '"><div class="crm-step-when"><span class="crm-step-day">' + _calEsc(m.label || (m.channel === 'sms' ? 'Text' : 'Email')) + '</span><span class="crm-step-hour">' + _calEsc(m.when || '') + '</span></div>'
                 + '<div class="crm-step-main">' + _crmMsgHtml(m.channel, m.subject, m.text, m.sender) + '</div></li>').join('') + '</ol>'
@@ -1968,7 +1968,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const others = _crmSamePerson(p);
         if (!others.length) return '';
         return others.map(o => '<div class="crm-same"><span>Also in Leads as <button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc([_crmLabel(CRM_LEAD_TYPES, o.lead_type), _crmSourceName(o.source_id)].filter(Boolean).join(' · ')) + '</span></span>'
-            + '<button type="button" class="crm-btn crm-btn-soft" title="Keeps this person and moves the other one’s history, contact details and tags here"' + (_crmState.merging ? ' disabled' : '') + ' onclick="_crmMerge(' + _jsAttrArg(p.id) + ',' + _jsAttrArg(o.id) + ')">' + (_crmState.mergeArm === o.id ? 'Yes, merge' : 'Merge') + '</button></div>').join('');
+            + '<button type="button" class="crm-btn crm-btn-soft" data-tip="Keeps this person and moves the other one’s history, contact details and tags here"' + (_crmState.merging ? ' disabled' : '') + ' onclick="_crmMerge(' + _jsAttrArg(p.id) + ',' + _jsAttrArg(o.id) + ')">' + (_crmState.mergeArm === o.id ? 'Yes, merge' : 'Merge') + '</button></div>').join('');
     }
     async function _crmMerge(keep, drop) {
         if (_crmState.merging) return;
@@ -2032,16 +2032,16 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const tot = rows.reduce((a, r) => ({ people: a.people + r.people, form: a.form + (r.form || 0), booked: a.booked + r.booked, showed: a.showed + r.showed, won: a.won + r.won }), { people: 0, form: 0, booked: 0, showed: 0, won: 0 });
         // Stages left to right, each with its own colour; Total sits last.
         const cols = [['form', 'Filled in the form', 'auto', 'filled in the form', 'Sent the form, or came from an ad form'], ['booked', 'Booked', 'leads', 'booked a call', 'Booked a call at some point'], ['showed', 'Showed up', 'today', 'had a call', 'Had at least one call'], ['won', 'Signed', 'report', 'signed', 'Became a client']];
-        const cell = (n, of, c) => '<td class="crm-num crm-rep-' + c[2] + '"' + (n && of ? ' title="' + _calEscAttr(_crmPct(n, of) + ' of the people from here ' + c[3]) + '"' : '') + '>' + (n ? n : '') + '</td>';
+        const cell = (n, of, c) => '<td class="crm-num crm-rep-' + c[2] + '"' + (n && of ? ' data-tip="' + _calEscAttr(_crmPct(n, of) + ' of the people from here ' + c[3]) + '"' : '') + '>' + (n ? n : '') + '</td>';
         const line = r => cols.map(c => cell(r[c[0]] || 0, r.people, c)).join('') + '<td class="crm-num crm-rep-total">' + r.people + '</td>';
         const dupes = (_crmState.dupes || []).filter(g => g.length > 1);
         el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Report</h1><p class="crm-sub">Where people came from, and how far they got.</p></header>'
-            + '<table class="crm-report"><thead><tr><th scope="col">Where they came from</th>' + cols.map(c => '<th scope="col" class="crm-num" title="' + _calEscAttr(c[4]) + '"><i class="crm-dot crm-c-' + c[2] + '" aria-hidden="true"></i>' + _calEsc(c[1]) + '</th>').join('') + '<th scope="col" class="crm-num">Total</th></tr></thead><tbody>'
+            + '<table class="crm-report"><thead><tr><th scope="col">Where they came from</th>' + cols.map(c => '<th scope="col" class="crm-num" data-tip="' + _calEscAttr(c[4]) + '"><i class="crm-dot crm-c-' + c[2] + '" aria-hidden="true"></i>' + _calEsc(c[1]) + '</th>').join('') + '<th scope="col" class="crm-num">Total</th></tr></thead><tbody>'
             + rows.map(r => '<tr><th scope="row">' + _calEsc(_crmReportSource(r)) + '</th>' + line(r) + '</tr>').join('')
             + '</tbody><tfoot><tr><th scope="row">All</th>' + line(tot) + '</tr></tfoot></table>'
             + (dupes.length ? '<section class="crm-group"><h3 class="crm-group-title">Same person twice?</h3><ul class="crm-rows">'
                 + dupes.map(g => '<li class="crm-row crm-dup"><span class="crm-dup-names">' + g.map(o => '<button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc(_crmSourceName(o.source_id) || _crmLabel(CRM_LEAD_TYPES, o.lead_type)) + '</span>').join('<span class="crm-dotsep" aria-hidden="true">+</span>') + '</span>'
-                + '<button type="button" class="crm-btn crm-btn-soft"' + (_crmState.merging ? ' disabled' : '') + ' title="Keeps the first one and moves the other’s history, contact details and tags into it" onclick="_crmMerge(' + _jsAttrArg(g[0].id) + ',' + _jsAttrArg(g[1].id) + ')">' + (_crmState.mergeArm === g[1].id ? 'Yes, merge' : 'Merge') + '</button></li>').join('') + '</ul></section>' : '');
+                + '<button type="button" class="crm-btn crm-btn-soft"' + (_crmState.merging ? ' disabled' : '') + ' data-tip="Keeps the first one and moves the other’s history, contact details and tags into it" onclick="_crmMerge(' + _jsAttrArg(g[0].id) + ',' + _jsAttrArg(g[1].id) + ')">' + (_crmState.mergeArm === g[1].id ? 'Yes, merge' : 'Merge') + '</button></li>').join('') + '</ul></section>' : '');
     }
 
     /* Ads tab: every iClosed strategy call, read live through crm-leads `ads`

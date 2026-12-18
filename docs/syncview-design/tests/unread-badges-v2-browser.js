@@ -267,7 +267,7 @@ const cardState = page => page.evaluate(() => {
     ok(/class="sv-spin"/.test(r7.sending) && !/>\s*Sending/.test(r7.sending), 'I. a note on its way shows the spinner, not the word "Sending": ' + r7.sending);
     await page.mouse.move(5, 5);
     const notesE = await page.evaluate(() => ({
-      lock: !!document.querySelector('#calCommentsModal .cal-cm-row[data-cm-row="n_team"] .svu-lock[title]'),
+      lock: !!document.querySelector('#calCommentsModal .cal-cm-row[data-cm-row="n_team"] .svu-lock[data-tip]'),
       teamWord: !!document.querySelector('#calCommentsModal .cal-cm-row[data-cm-row="n_team"] .cal-cm-head-line .cal-cm-to-tag.is-team'),
       tweak: (document.querySelector('#calCommentsModal .cal-cm-row[data-cm-row="n_change"] .cal-cm-type-tag.is-tweak') || {}).textContent,
       qTags: [...document.querySelectorAll('#calCommentsModal .cal-cm-row[data-cm-row="n_question"] .svu-tags .svu-tag')].map(t => t.textContent),
@@ -342,7 +342,7 @@ const cardState = page => page.evaluate(() => {
       const keep = _msgState.scope;
       const rows = scope => { _msgState.scope = scope; _msgState.openId = ''; _msgSetFilter('new'); return document.querySelectorAll('#msgPage .svu-conv').length; };
       const reviewer = rows('all'), smm = rows('own');
-      const title = (document.querySelector('#msgPage .svu-conv .svu-bub') || {}).title || '';
+      const title = (document.querySelector('#msgPage .svu-conv .svu-bub') || {}).dataset?.tip || '';
       _msgState.scope = keep; _msgSetFilter('all');
       return { reviewer, smm, title };
     }).catch(e => ({ error: String(e) }));
@@ -364,7 +364,7 @@ const cardState = page => page.evaluate(() => {
       const acts = team && team.querySelector('.svu-msg-acts');
       return {
         name: meta && meta.querySelector('b').textContent,
-        lock: !!(meta && meta.querySelector('.svu-lock[title]')), teamWord: !!(meta && meta.querySelector('.cal-cm-to-tag.is-team')),
+        lock: !!(meta && meta.querySelector('.svu-lock[data-tip]')), teamWord: !!(meta && meta.querySelector('.cal-cm-to-tag.is-team')),
         role: meta ? [...meta.children].filter(x => x.tagName === 'SPAN' && !x.className).length : -1,
         time: meta && (meta.querySelector('.svu-time') || {}).textContent,
         partLast: meta && meta.lastElementChild.classList.contains('cal-cm-comp-label'),

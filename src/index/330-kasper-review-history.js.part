@@ -1239,7 +1239,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const stamp = _calKasperUrgentStamp(p), by = stamp.by;
         const at = _kasperClock(stamp.at);
         const who = by ? ' by ' + by : '';
-        return `<span class="kcard-urgent-tag" data-kasper-urgent-tag title="${_calEscAttr('Marked urgent' + who + (at ? ' at ' + at : ''))}">Urgent${by ? ' · ' + _calEsc(by) : ''}${at ? ' · ' + _calEsc(at) : ''}</span>`;
+        return `<span class="kcard-urgent-tag" data-kasper-urgent-tag data-tip="${_calEscAttr('Marked urgent' + who + (at ? ' at ' + at : ''))}">Urgent${by ? ' · ' + _calEsc(by) : ''}${at ? ' · ' + _calEsc(at) : ''}</span>`;
     }
 
     /* ── A save that did not land is never quiet ──────────────────────────
@@ -1461,9 +1461,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 ? _calMiniLinkBadgeHtml('kcard-thumb-fallback', thumbInfo.frameKind)
                 : `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 17l-5-5L5 21"/></svg>`;
         const zoomBtnHtml = hasThumbUrl
-            ? `<button class="kcard-thumb-zoom" type="button" onclick="event.stopPropagation();_kasperOpenLightbox('${_calEscAttr(pid)}')" title="View thumbnail full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>`
+            ? `<button class="kcard-thumb-zoom" type="button" onclick="event.stopPropagation();_kasperOpenLightbox('${_calEscAttr(pid)}')" aria-label="View thumbnail full screen" data-tip="View thumbnail full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg></button>`
             : thumbInfo.frame
-                ? `<a class="kcard-thumb-zoom" href="${_calEscAttr(thumbInfo.frame)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" title="${_calEscAttr(_calOpenCardMeta(thumbInfo.frameKind).title)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><path d="M9.5 2.5H13.5V6.5"/><path d="M13.5 2.5L7.5 8.5"/></svg></a>`
+                ? `<a class="kcard-thumb-zoom" href="${_calEscAttr(thumbInfo.frame)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" aria-label="${_calEscAttr(_calOpenCardMeta(thumbInfo.frameKind).title)}" data-tip="${_calEscAttr(_calOpenCardMeta(thumbInfo.frameKind).title)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><path d="M9.5 2.5H13.5V6.5"/><path d="M13.5 2.5L7.5 8.5"/></svg></a>`
                 : '';
         const videoUrl = String(p.asset_url || '').trim();
         // SMM row — Slack link removed 2026-08-20; see the samples twin above.
@@ -1473,7 +1473,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             : '';
         const watchBtn = videoUrl
             ? `<a class="kcard-watch-btn" href="${_calEscAttr(videoUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation();"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>Watch video</a>`
-            : `<span class="kcard-watch-btn is-disabled" title="No video Frame link on this card"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>No video URL</span>`;
+            : `<span class="kcard-watch-btn is-disabled" data-tip="No video Frame link on this card"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>No video URL</span>`;
         // "Finish reviewing" — Kasper's explicit "I'm done with this card"
         // exit. Always shown, but enabled only once EVERY component has had an
         // explicit action (approve / request change / comment). There is no
@@ -1492,8 +1492,8 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // handed-off state instead (it returns to Waiting if the SMM replies or
         // sends a component back to Kasper Approval).
         const doneBtn = isFinished
-            ? `<button type="button" class="kcard-done-btn" disabled title="Done. The tweaks are with the SMM. This card comes back to you if they reply or send a part back."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 4.5"/></svg>Sent to SMM</button>`
-            : `<button type="button" class="kcard-done-btn" ${canFinish ? '' : 'disabled'} onclick="event.stopPropagation();_kasperDismiss('${_calEscAttr(pid)}')" title="${_calEscAttr(finishTitle)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 4.5"/></svg>Finish reviewing</button>`;
+            ? `<button type="button" class="kcard-done-btn" disabled data-tip="Done. The tweaks are with the SMM. This card comes back to you if they reply or send a part back."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 4.5"/></svg>Sent to SMM</button>`
+            : `<button type="button" class="kcard-done-btn" ${canFinish ? '' : 'disabled'} onclick="event.stopPropagation();_kasperDismiss('${_calEscAttr(pid)}')" data-tip="${_calEscAttr(finishTitle)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 4.5"/></svg>Finish reviewing</button>`;
         // URGENT ping — the same affordance as the SMM's calendar button, surfaced
         // in Kasper's queue so he can flag a video tweak straight to the editor in
         // Slack (#video-editing) himself instead of waiting on the SMM to click it.
@@ -1507,10 +1507,10 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const calUrl = svRoute.fast(`/#calendar/${encodeURIComponent(item.slug)}/${encodeURIComponent(pid)}`);
         const openTweaks = _kasperOpenTweakCount(p);
         const tweaksChip = openTweaks > 0
-            ? `<span class="kcard-tweaks-chip" title="${openTweaks} open tweak${openTweaks === 1 ? '' : 's'}"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>${openTweaks}</span>`
+            ? `<span class="kcard-tweaks-chip" data-tip="${openTweaks} open tweak${openTweaks === 1 ? '' : 's'}"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>${openTweaks}</span>`
             : '';
         const aatChip = _calComponentsFor(p).some(c => _calShowApprovedAfterTweaks(p, c))
-            ? `<span class="kcard-aat-chip" title="Kasper approved it for the client. No more tweaks."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`
+            ? `<span class="kcard-aat-chip" data-tip="Kasper approved it for the client. No more tweaks."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>`
             : '';
         const dateHtml = dateNice
             ? `<span class="kcard-date"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>${_calEsc(dateNice)}</span>`
@@ -1518,7 +1518,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const expandedHtml = item._expanded ? _kasperRenderExpanded(item) : '';
         const returnInfo = _kasperReturnInfo(item);
         return `<div class="kcard${item._expanded ? ' expanded' : ''}" data-kasper-pid="${_calEscAttr(pid)}">
-            <button class="kcard-close-btn" type="button" onclick="event.stopPropagation();_kasperClose('${_calEscAttr(pid)}')" title="Hide this card. It returns if someone writes on it." aria-label="Close card"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+            <button class="kcard-close-btn" type="button" onclick="event.stopPropagation();_kasperClose('${_calEscAttr(pid)}')" data-tip="Hide this card. It returns if someone writes on it." aria-label="Close card"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
             <div class="kcard-strip" onclick="_kasperToggleCard('${_calEscAttr(pid)}')">
                 <div class="kcard-thumb${hasThumbUrl || thumbInfo.frame ? '' : ' is-no-image'}">${thumbHtml}${zoomBtnHtml}</div>
                 <div class="kcard-main">
@@ -1527,11 +1527,11 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                         <span class="kcard-dot">·</span>
                         ${dateHtml}
                         ${_kasperUrgentTagHtml(p)}
-                        ${returnInfo ? '<span class="kcard-returned-chip" title="You decided on this card before. Something came back to you.">Sent back to you</span>' : ''}
+                        ${returnInfo ? '<span class="kcard-returned-chip" data-tip="You decided on this card before. Something came back to you.">Sent back to you</span>' : ''}
                         ${tweaksChip}
                         ${aatChip}
                         ${_kasperHasUnreadReply(p) ? '<span class="kcard-newreply-chip">New message</span>' : ''}
-                        ${undecidedComps.length ? `<span class="kcard-comp-pills" title="Awaiting your decision">${undecidedComps.map(c => `<span class="kcard-comp-pill">${_calEsc(COMP_LABELS[c])}</span>`).join('')}</span>` : ''}
+                        ${undecidedComps.length ? `<span class="kcard-comp-pills" data-tip="Awaiting your decision">${undecidedComps.map(c => `<span class="kcard-comp-pill">${_calEsc(COMP_LABELS[c])}</span>`).join('')}</span>` : ''}
                     </div>
                     <div class="kcard-title">${_calEsc(title)}</div>
                     <div class="kcard-meta-row">${smmHtml}${_kasperReturnLineHtml(returnInfo)}</div>
@@ -1645,7 +1645,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 }
             }
             const escPid = _calEscAttr(p.id);
-            return `<button type="button" class="kasper-hero-poster kasper-hero-poster-graphic" onclick="_kasperOpenLightbox('${escPid}')" aria-label="Open thumbnail full screen" title="Open full size"><img class="kasper-hero-poster-fg" src="${_calEscAttr(imgUrl || raw)}" alt="" onerror="this.parentElement.classList.add('kasper-hero-poster-empty');"><span class="kasper-hero-zoom-chip" aria-hidden="true">${zoomIco}</span></button>`;
+            return `<button type="button" class="kasper-hero-poster kasper-hero-poster-graphic" onclick="_kasperOpenLightbox('${escPid}')" aria-label="Open thumbnail full screen" data-tip="Open full size"><img class="kasper-hero-poster-fg" src="${_calEscAttr(imgUrl || raw)}" alt="" onerror="this.parentElement.classList.add('kasper-hero-poster-empty');"><span class="kasper-hero-zoom-chip" aria-hidden="true">${zoomIco}</span></button>`;
         }
         if (comp === 'title') {
             const t = _calYtTitleOf(p).trim();
@@ -1737,13 +1737,13 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                     ${stateLabel ? `<span class="cal-review-panel-status">${_calEsc(stateLabel)}</span>` : ''}
                 </div>
                 ${showApprove ? `<div class="cal-review-approve-split">
-                    <button type="button" class="cal-review-approve-btn cal-review-approve-main kasper-hero-approve" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardNext() : 'Client') + '</span>'}</button>
+                    <button type="button" class="cal-review-approve-btn cal-review-approve-main kasper-hero-approve" ${approveEnabled ? '' : 'disabled'} data-idle-title="" data-tip="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardNext() : 'Client') + '</span>'}</button>
                 </div>` : ''}
                 <div class="cal-review-panel-compose">
                     <textarea class="cal-review-textarea" placeholder="${_calEscAttr(placeholder)}" oninput="_kasperOnPanelDraftInput(this,'${escId}','${escComp}')">${_calEsc(draft)}</textarea>
                     <div class="cal-review-tweak-actions">
-                        <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" title="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
-                        <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
+                        <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" data-tip="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
+                        <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" data-tip="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
                         <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperRequestTweakComp('${escId}','${escComp}')">${sendIco}Request change</button>
                     </div>
                 </div>
@@ -1793,13 +1793,13 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             </div>
             <div class="cal-review-panel-preview">${previewHtml}</div>
             ${showApprove ? `<div class="cal-review-approve-split">
-                <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${approveEnabled ? '' : 'disabled'} data-idle-title="" title="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardNext() : 'Client') + '</span>'}</button>
+                <button type="button" class="cal-review-approve-btn cal-review-approve-main" ${approveEnabled ? '' : 'disabled'} data-idle-title="" data-tip="${hasDraft ? _calEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_kasperApproveComp('${escId}','${escComp}','${(typeof window !== 'undefined' && window.__svAlfredBoard) ? 'kasper' : 'client'}')">${checkIco}<span class="cal-ap-verb">${saving ? svBusyHtml('Saving…') : 'Approve'}</span>${saving ? '' : '<span class="cal-ap-route">' + ((typeof window !== 'undefined' && window.__svAlfredBoard) ? window.__svBoardNext() : 'Client') + '</span>'}</button>
             </div>` : ''}
             <div class="cal-review-panel-compose">
                 <textarea class="cal-review-textarea" placeholder="${_calEscAttr(placeholder)}" oninput="_kasperOnPanelDraftInput(this,'${escId}','${escComp}')">${_calEsc(draft)}</textarea>
                 <div class="cal-review-tweak-actions">
-                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" title="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
-                    <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" title="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
+                    <button type="button" class="cal-review-comment-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperAddCommentComp('${escId}','${escComp}')" data-tip="Team-only comment. It doesn’t change the status or tell the editor. The card stays waiting for your approval."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Comment</button>
+                    <button type="button" class="cal-review-aat-btn"${(typeof window !== 'undefined' && window.__svAlfredBoard) ? ' hidden' : ''} ${tweakEnabled ? '' : 'disabled'} onclick="_kasperApproveAfterTweaksComp('${escId}','${escComp}')" data-tip="Send these tweaks to the editor. After the fix, the card goes straight to the client with no second look from Kasper.">${checkIco}Approve after tweaks</button>
                     <button type="button" class="cal-review-tweak-btn" ${tweakEnabled ? '' : 'disabled'} onclick="_kasperRequestTweakComp('${escId}','${escComp}')">${sendIco}Request change</button>
                 </div>
             </div>
@@ -1905,7 +1905,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         if (!panel) return;
         panel.querySelectorAll('.cal-review-approve-btn, .cal-review-approve-alt').forEach(b => {
             b.disabled = saving || nowHasDraft;
-            b.title = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
+            b.dataset.tip = nowHasDraft ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
         // Comment + both tweak actions (Request change, Approve after tweaks) require a draft.
         panel.querySelectorAll('.cal-review-tweak-btn, .cal-review-aat-btn, .cal-review-comment-btn').forEach(b => { b.disabled = saving || !nowHasDraft; });
@@ -2615,7 +2615,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                         <button type="button" class="ked-avgtoggle-btn${_kasperState.editorsAvgMode ? '' : ' is-active'}" data-mode="total" onclick="_kasperSetEditorsAvg(false)">Totals</button>
                         <button type="button" class="ked-avgtoggle-btn${_kasperState.editorsAvgMode ? ' is-active' : ''}" data-mode="avg" onclick="_kasperSetEditorsAvg(true)">Per day</button>
                     </div>
-                    <button type="button" class="ked-info-btn" id="kedInfoBtn" onclick="_kedToggleInfo()" aria-label="About this view" title="About this view">
+                    <button type="button" class="ked-info-btn" id="kedInfoBtn" onclick="_kedToggleInfo()" aria-label="About this view" data-tip="About this view">
                         <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="5.5"/><path d="M7 9.7V6.4M7 4.5v.05"/></svg>
                     </button>
                     <button type="button" class="kasper-refresh-btn" id="kedRefresh" onclick="_kasperLoadEditors(true)">

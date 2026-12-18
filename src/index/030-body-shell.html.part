@@ -55,7 +55,7 @@
      route is picked. -->
 <div class="confirm-overlay" id="resolveDestOverlay" data-backdrop-dismiss onclick="if(event.target===this&&this._backdropPressBegan)_calDismissResolveDest()">
     <div class="confirm-box resolve-dest-box">
-        <button type="button" class="resolve-dest-close" id="resolveDestClose" aria-label="Close" title="Close" onclick="_calDismissResolveDest()">
+        <button type="button" class="resolve-dest-close" id="resolveDestClose" aria-label="Close" data-tip="Close" onclick="_calDismissResolveDest()">
             <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg>
         </button>
         <div id="resolveDestMain">
@@ -66,7 +66,7 @@
                 <button class="brief-action-btn" type="button" id="resolveDestClient">Client approval</button>
                 <button class="brief-action-btn" type="button" id="resolveDestApprove">Approve</button>
             </div>
-            <button type="button" class="resolve-dest-stay" id="resolveDestStay" title="Mark these tweaks as done. The card stays in its stage.">Mark done — don’t change the status</button>
+            <button type="button" class="resolve-dest-stay" id="resolveDestStay" data-tip="Mark these tweaks as done. The card stays in its stage.">Mark done — don’t change the status</button>
         </div>
     </div>
 </div>
@@ -95,7 +95,7 @@
 </div>
 
 <header class="header" style="display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;">
-    <a class="logo" href="/" onclick="if(_modClick(event))return;event.preventDefault();goHome();" style="cursor:pointer;text-decoration:none;color:inherit;" title="Back to overview">
+    <a class="logo" href="/" onclick="if(_modClick(event))return;event.preventDefault();goHome();" style="cursor:pointer;text-decoration:none;color:inherit;" aria-label="Back to overview" data-tip="Back to overview">
         <img src="/syncview-favicon.png" alt="SyncView">
         <span class="logo-text">SyncView</span>
     </a>
@@ -139,11 +139,11 @@
             <span class="header-nav-ico ico-templates" aria-hidden="true"></span>
             Templates
         </a>
-        <a class="header-nav-btn" id="navFilmingPlans" title="Filming Plans" aria-label="Filming Plans" href="/filming-plans" onclick="if(_modClick(event))return;event.preventDefault();navTo('filming-plans')">
+        <a class="header-nav-btn" id="navFilmingPlans" data-tip="Filming Plans" aria-label="Filming Plans" href="/filming-plans" onclick="if(_modClick(event))return;event.preventDefault();navTo('filming-plans')">
             <span class="header-nav-ico ico-filmingplans" aria-hidden="true"></span>
             Filming
         </a>
-        <a class="header-nav-btn" id="navTiktokUpload" title="Post to TikTok or Instagram" aria-label="Post" href="/post" onclick="if(_modClick(event))return;event.preventDefault();navTo('tiktok-upload')">
+        <a class="header-nav-btn" id="navTiktokUpload" data-tip="Post to TikTok or Instagram" aria-label="Post" href="/post" onclick="if(_modClick(event))return;event.preventDefault();navTo('tiktok-upload')">
             <span class="header-nav-ico ico-post" aria-hidden="true"></span>
             Post
         </a>
@@ -160,7 +160,7 @@
             <span class="header-nav-ico ico-workload" aria-hidden="true"></span>
             Workload
         </a>
-        <a class="header-nav-btn" id="navProd" title="SyncLinear" aria-label="SyncLinear" href="/synclinear" onclick="if(_modClick(event))return;event.preventDefault();navTo('production')">
+        <a class="header-nav-btn" id="navProd" data-tip="SyncLinear" aria-label="SyncLinear" href="/synclinear" onclick="if(_modClick(event))return;event.preventDefault();navTo('production')">
             <span class="header-nav-ico ico-synclinear" aria-hidden="true"></span>
             SyncLinear
         </a>
@@ -174,13 +174,13 @@
         </a>
     </div>
     <div class="header-actions">
-        <button class="theme-toggle msg-nav-btn" id="navMessages" type="button" data-staff-capability="messages-button" onclick="_msgOpenPage()" title="Messages" aria-label="Messages" hidden>
+        <button class="theme-toggle msg-nav-btn" id="navMessages" type="button" data-staff-capability="messages-button" onclick="_msgOpenPage()" data-tip="Messages" aria-label="Messages" hidden>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>
             <span class="msg-nav-label">Messages</span>
             <span class="msg-unread" data-msg-count hidden>0</span>
         </button>
         <div class="staff-identity-wrap" id="staffIdentityWrap">
-            <button class="theme-toggle staff-identity-btn" id="headerMenuButton" type="button" onclick="_syncviewOpenStaffAccount()" title="Open staff menu" aria-label="Open staff menu" aria-haspopup="menu" aria-expanded="false">
+            <button class="theme-toggle staff-identity-btn" id="headerMenuButton" type="button" onclick="_syncviewOpenStaffAccount()" data-tip="Open staff menu" aria-label="Open staff menu" aria-haspopup="menu" aria-expanded="false">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.3" r="2.5" stroke="currentColor" stroke-width="1.45"/><path d="M3.2 13.2c.35-2.35 2.1-3.7 4.8-3.7s4.45 1.35 4.8 3.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
             </button>
             <div class="staff-account-popover" id="staffAccountPopover" role="menu" aria-labelledby="headerMenuButton" hidden>
@@ -202,13 +202,13 @@
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="11" height="7" rx="1.4"/><path d="M5 7V5.2a3 3 0 0 1 6 0V7"/><path d="M8 10v1.5"/></svg>
                     <span>Client Credentials</span>
                 </button>
-                <button class="staff-account-action" id="themeToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewTheme()" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+                <button class="staff-account-action" id="themeToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewTheme()" data-tip="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
                     <svg class="theme-icon-moon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 10.4A5.8 5.8 0 0 1 5.6 2.8 5.8 5.8 0 1 0 13.2 10.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
                     <svg class="theme-icon-sun" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="3.1" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8V3M8 13v1.2M13 8h1.2M1.8 8H3M11.7 4.3l.8-.8M3.5 12.5l.8-.8M11.7 11.7l.8.8M3.5 3.5l.8.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                     <span class="staff-account-action-copy"><span id="themeToggleLabel">Dark mode</span><span class="staff-account-action-note">Adjust SyncView's appearance</span></span>
                     <span class="staff-account-action-state" id="themeToggleState">Off</span>
                 </button>
-                <button class="staff-account-action palette-toggle" id="statusPaletteToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewStatusPalette()" title="Use the old status colors" aria-label="Use the old status colors" aria-pressed="false">
+                <button class="staff-account-action palette-toggle" id="statusPaletteToggle" type="button" role="menuitemcheckbox" onclick="toggleSyncViewStatusPalette()" data-tip="Use the old status colors" aria-label="Use the old status colors" aria-pressed="false">
                     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.1" fill="currentColor"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.1" stroke="currentColor" stroke-width="1.35"/></svg>
                     <span class="staff-account-action-copy"><span>Original status colors</span><span class="staff-account-action-note">Use the classic workflow palette</span></span>
                     <span class="staff-account-action-state" id="statusPaletteToggleState">Off</span>
@@ -257,7 +257,7 @@
      this one button on the left opens it as a side panel instead (the same bar, laid out top to bottom, 020
      html.sv-kpage). html.sv-kpage is set before the first paint (005) and by every navigation (092). -->
 <div class="sv-krail" id="svKRail" aria-hidden="true">
-    <button type="button" class="sv-krail-btn" id="svKRailBtn" aria-label="Show the SyncView menu" title="Menu" aria-controls="svKPanelHost" aria-expanded="false" tabindex="-1">
+    <button type="button" class="sv-krail-btn" id="svKRailBtn" aria-label="Show the SyncView menu" data-tip="Menu" aria-controls="svKPanelHost" aria-expanded="false" tabindex="-1">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.4"/><path d="M7.75 4v12"/></svg>
     </button>
 </div>
@@ -373,7 +373,7 @@
                         oninput="onSearchInput()" onkeydown="onSearchKey(event)"
                         onfocus="onSearchFocus()" autocomplete="off">
                     <div class="search-ghost-overlay" id="searchGhost"></div>
-                    <button class="search-bar-icon" onclick="onSearchIconClick()" title="Search">
+                    <button class="search-bar-icon" onclick="onSearchIconClick()" aria-label="Search" data-tip="Search">
                         <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                     </button>
                 </div>

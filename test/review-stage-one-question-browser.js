@@ -225,7 +225,7 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < m
     const layout = await t.page.evaluate(async () => {
       const labels = [...document.querySelectorAll('#calCommentsFeed .cal-cm-comp-label')];
       const room = labels.filter(el => parseFloat(el.parentElement.style.paddingRight) >= el.scrollWidth).length;
-      const stamps = document.querySelectorAll('#calCommentsFeed .cal-cm-time[data-svu-ago][title]').length;
+      const stamps = document.querySelectorAll('#calCommentsFeed .cal-cm-time[data-svu-ago][data-tip]').length;
       let reads = 0;
       const width = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth').get;
       for (const el of labels) Object.defineProperty(el, 'scrollWidth', {

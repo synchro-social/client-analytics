@@ -614,7 +614,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const away = absences.filter(row => String(row.start_date || '') <= iso && String(row.end_date || '') >= iso);
             const events = holidayRows.map(row => ({ holiday: true, label: row.name || row.label || 'Company holiday' }))
                 .concat(away.map(row => ({ holiday: false, label: row.member_name || row.name || 'Team member' })));
-            const visible = events.slice(0, 3).map(event => '<div class="pto-cal-event' + (event.holiday ? ' holiday' : '') + '" title="' + _ptoAttr(event.label) + '">' + _ptoEsc(event.label) + '</div>').join('');
+            const visible = events.slice(0, 3).map(event => '<div class="pto-cal-event' + (event.holiday ? ' holiday' : '') + '" data-tip="' + _ptoAttr(event.label) + '">' + _ptoEsc(event.label) + '</div>').join('');
             const dayClass = 'pto-cal-day' + (date.getMonth() !== month.getMonth() ? ' outside' : '') + ((date.getDay() === 0 || date.getDay() === 6) ? ' weekend' : '') + (iso === today ? ' today' : '');
             if (phone) {
                 cells.push('<div class="' + dayClass + '"><span class="sr-only">' + _ptoEsc(_ptoFmtDate(iso)) + (events.length ? ', ' + events.length + ' calendar events; details below.' : '') + '</span><div class="pto-cal-num" aria-hidden="true">' + date.getDate() + '</div>' + (events.length ? '<span class="pto-cal-count" aria-hidden="true">' + events.length + '</span>' : '') + '</div>');
@@ -1139,7 +1139,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 })));
             // The sr-only summary on the button already names everyone on this
             // day, so the visible chips stay out of its accessible name.
-            const visible = chips.slice(0, 3).map(chip => '<span class="pto-cal-event' + (chip.tone ? ' ' + chip.tone : '') + '" aria-hidden="true" title="' + _ptoAttr(chip.label + ' — ' + chip.hint) + '">' + _ptoEsc(chip.label) + '</span>').join('');
+            const visible = chips.slice(0, 3).map(chip => '<span class="pto-cal-event' + (chip.tone ? ' ' + chip.tone : '') + '" aria-hidden="true" data-tip="' + _ptoAttr(chip.label + ' — ' + chip.hint) + '">' + _ptoEsc(chip.label) + '</span>').join('');
             const more = chips.length > 3 ? '<span class="pto-cal-more" aria-hidden="true">+' + (chips.length - 3) + ' more</span>' : '';
             const body = '<span class="pto-cal-num" aria-hidden="true">' + date.getDate() + '</span>' + visible + more;
             if (outside) {
@@ -1227,7 +1227,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                     + ', ' + _ptoCalRangeLabel(event) + (event.days != null ? ', ' + _ptoFmtDays(event.days) + ' days' : '');
                 return '<button type="button" class="pto-people-bar' + (tone ? ' ' + tone : '') + '" data-pto-cal-bar="' + _ptoAttr(startIso) + '"'
                     + ' style="grid-column: ' + (startIndex + 2) + ' / span ' + ((endIndex - startIndex) + 1) + '; grid-row: ' + gridRow + ';"'
-                    + ' title="' + _ptoAttr(label) + '" aria-label="' + _ptoAttr(label) + '" onclick="_ptoCalPickDay(' + _jsAttrArg(startIso) + ')"></button>';
+                    + ' data-tip="' + _ptoAttr(label) + '" aria-label="' + _ptoAttr(label) + '" onclick="_ptoCalPickDay(' + _jsAttrArg(startIso) + ')"></button>';
             }).join('');
             const spoken = mine.length ? name : name + ': no time off in ' + monthLabel;
             return '<div class="pto-people-name" style="grid-column: 1; grid-row: ' + gridRow + ';"><span class="sr-only">' + _ptoEsc(spoken) + '</span><span aria-hidden="true">' + _ptoEsc(name) + '</span></div>' + cells + bars;
@@ -1479,7 +1479,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 const deny = card.querySelector('button.deny');
                 if (approve) {
                     approve.disabled = true;
-                    approve.title = 'Inactive staff profiles cannot be approved';
+                    approve.dataset.tip = 'Inactive staff profiles cannot be approved';
                 }
                 if (note) note.disabled = false;
                 if (deny) deny.disabled = false;

@@ -200,7 +200,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         badge.hidden = total === 0;
         const activeLabel = trigger.querySelector('[data-kasper-more-label]');
         const label = activeLabel ? activeLabel.textContent : 'More';
-        trigger.title = total ? label + ': ' + total + ' notification' + (total === 1 ? '' : 's') : (label === 'More' ? 'More sections' : label);
+        trigger.dataset.tip = total ? label + ': ' + total + ' notification' + (total === 1 ? '' : 's') : (label === 'More' ? 'More sections' : label);
         trigger.setAttribute('aria-label', total ? label + ', ' + total + ' notification' + (total === 1 ? '' : 's') : label);
     }
     function _kasperOnboardingStamp(submission) {
@@ -881,7 +881,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const input = document.getElementById(id); if (!input) return;
         const show = input.type === 'password';
         input.type = show ? 'text' : 'password';
-        if (btn) { btn.innerHTML = show ? CC_ICON_EYE_OFF : CC_ICON_EYE; btn.setAttribute('aria-pressed', show ? 'true' : 'false'); btn.title = show ? 'Hide password' : 'Show password'; }
+        if (btn) { btn.innerHTML = show ? CC_ICON_EYE_OFF : CC_ICON_EYE; btn.setAttribute('aria-pressed', show ? 'true' : 'false'); btn.dataset.tip = show ? 'Hide password' : 'Show password'; }
     }
     function _svOpenStaffPage(page) {
         _syncviewCloseStaffAccount();

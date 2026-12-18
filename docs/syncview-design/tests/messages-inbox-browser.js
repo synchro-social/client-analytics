@@ -43,7 +43,7 @@ const SHOTS = process.env.SCREENSHOTS || '';
 const T = d => `2026-10-${String(d).padStart(2, '0')}T10:00:00.000Z`;
 
 async function markUnread(page){
- const direct=page.locator('#msgPage .msg-act[title="Mark as unread"]');
+ const direct=page.locator('#msgPage .msg-act[data-tip="Mark as unread"]');
  if(await direct.isVisible())await direct.click();
  else {await page.getByRole('button',{name:'More conversation actions'}).click();await page.locator('.thumb-msg-more').getByRole('button',{name:'Mark as unread',exact:true}).click();}
 }

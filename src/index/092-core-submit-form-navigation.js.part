@@ -219,7 +219,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             _linearResolvedPlanUrl = '';
             el.textContent = (window.svIsStaffPhone && window.svIsStaffPhone()) ? 'Found from the client you pick' : 'Select a client…';
             el.classList.add('empty'); el.classList.remove('warn');
-            el.removeAttribute('title');
+            el.removeAttribute('data-tip');
             saveLinearForm();
             return;
         }
@@ -227,14 +227,14 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             _linearResolvedPlanUrl = '';
             el.textContent = 'Resolved securely when submitted.';
             el.classList.add('empty'); el.classList.remove('warn');
-            el.removeAttribute('title');
+            el.removeAttribute('data-tip');
             saveLinearForm();
             return;
         }
         if (_linearPlanMapState === 'failed') {
             _linearResolvedPlanUrl = '';
             el.innerHTML = '<span class="linear-warn-glyph" aria-hidden="true">⚠</span> Could not load filming plans. The server will resolve this when submitted.';
-            el.title = _linearPlanMapError;
+            el.dataset.tip = _linearPlanMapError;
             el.classList.add('warn'); el.classList.remove('empty');
             saveLinearForm();
             return;
@@ -249,11 +249,11 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         _linearResolvedPlanUrl = url;
         if (url) {
             el.textContent = url;
-            el.title = url;
+            el.dataset.tip = url;
             el.classList.remove('empty', 'warn');
         } else {
             el.innerHTML = '<span class="linear-warn-glyph" aria-hidden="true">⚠</span> No filming plan found for this client';
-            el.removeAttribute('title');
+            el.removeAttribute('data-tip');
             el.classList.add('warn'); el.classList.remove('empty');
         }
         saveLinearForm();
@@ -355,7 +355,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             if (!nav) return;
             nav.querySelectorAll(':scope > .header-nav-btn').forEach(b => {
                 const name = String(b.textContent || '').replace(/\s+/g, ' ').trim();
-                if (!b.title) b.title = name;
+                if (!b.dataset.tip) b.dataset.tip = name;
                 // Icon-only tabs on touch have no hover title: keep an explicit name.
                 if (!b.getAttribute('aria-label') && name) b.setAttribute('aria-label', name);
             });

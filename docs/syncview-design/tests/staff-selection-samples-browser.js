@@ -51,8 +51,8 @@ async function shot(page, label) {
         const node = walker.currentNode;
         if (!node.parentElement.closest('script,style') && node.textContent.includes(label)) node.textContent = node.textContent.replaceAll(label, 'Reviewer');
       }
-      document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(node => {
-        for (const name of ['placeholder','title','aria-label']) {
+      document.querySelectorAll('[placeholder],[data-tip],[title],[aria-label]').forEach(node => {
+        for (const name of ['placeholder','data-tip','title','aria-label']) {
           const value = node.getAttribute(name);
           if (value?.includes(label)) node.setAttribute(name, value.replaceAll(label, 'Reviewer'));
         }

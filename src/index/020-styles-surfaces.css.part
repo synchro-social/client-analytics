@@ -3028,7 +3028,7 @@
         .global-tip[data-placement="above"]::before { top: 100%; border-top-color: var(--sv-border-0f172a); }
         .global-tip[data-placement="below"]::before { bottom: 100%; border-bottom-color: var(--sv-border-0f172a); }
         @media (prefers-reduced-motion: reduce) {
-            .global-tip[data-label-explainer="true"] { animation: none !important; transition: none !important; }
+            .global-tip { animation: none !important; transition: none !important; }
         }
 
         /* Month + Week shared header */
@@ -9178,8 +9178,8 @@ html.fph-on[data-fph="tiktok-upload"] .tk-help{font-size:13px;color:var(--text-s
 
 /* PRISM-ANALYTICS-CONTROLS-PHONE: consistent icon and supporting-label scale. */
 @media (max-width:767px) {
- html.fph-on[data-fph="home"] .card-head [title] svg {width:18px;height:18px;}
- html.fph-on[data-fph="home"] .card-head :is(a[title],span[title],.card-eye-btn) {color:var(--text-secondary)!important;}
+ html.fph-on[data-fph="home"] .card-head [data-tip] svg {width:18px;height:18px;}
+ html.fph-on[data-fph="home"] .card-head :is(a[data-tip],span[data-tip],.card-eye-btn) {color:var(--text-secondary)!important;}
  html.fph-on[data-fph="home"] .card-head .card-date {font-size:13px;}
  html.fph-on[data-fph="home"] .pin-add-btn>span {font-size:13px!important;opacity:1!important;color:var(--text-secondary);}
  html.fph-on[data-fph="home"] [data-analytics-period] {font-size:13px!important;}

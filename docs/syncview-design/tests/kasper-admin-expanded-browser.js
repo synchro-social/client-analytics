@@ -396,7 +396,7 @@ async function capture(page,label,width,theme) {
   await page.evaluate(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) { const n = walker.currentNode; if (!n.parentElement.closest('style,script')) {const text=n.textContent.replace(/\bKasper\b/g,'Reviewer');if(text!==n.textContent)n.textContent=text;} }
-    document.querySelectorAll('[aria-label],[title],[placeholder]').forEach(n => { for (const attr of ['aria-label','title','placeholder']) if (n.hasAttribute(attr)) n.setAttribute(attr,n.getAttribute(attr).replace(/\bKasper\b/g,'Reviewer')); });
+    document.querySelectorAll('[aria-label],[data-tip],[title],[placeholder]').forEach(n => { for (const attr of ['aria-label','data-tip','title','placeholder']) if (n.hasAttribute(attr)) n.setAttribute(attr,n.getAttribute(attr).replace(/\bKasper\b/g,'Reviewer')); });
     document.querySelectorAll('#kasperContent video').forEach(video => { video.pause();video.poster='https://images.example.invalid/phone.png'; });
     // Preserve phone menu/editor focus: blurring to body before keyboard
     // actions produces an artificial Escape failure outside the dialog.
