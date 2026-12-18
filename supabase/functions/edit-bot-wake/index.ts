@@ -1,6 +1,6 @@
 // edit-bot-wake: wakes the Claude edit bot once when a video card is assigned to Editor Bot (AI editor lane, 5 Dec 2026).
 // Rules: logic.mjs. Called only by the database trigger zzz_edit_bot_wake (migration 20261205040000) with the vault key
-// in X-Edit-Bot-Wake-Key and { deliverable_id }. One POST to the routine, never retried (the routine has no duplicate
+// in X-Edit-Bot-Wake-Key and { deliverable_id, reason? } (reason "tweaks" since 17 Dec 2026). One POST to the routine, never retried (the routine has no duplicate
 // guard); skipped quietly when the secrets are unset; a 429 is logged as the daily cap.
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Optional: CLAUDE_EDIT_BOT_URL, CLAUDE_EDIT_BOT_TOKEN,
 // CLAUDE_EDIT_BOT_CLIENTS (comma list of slugs or "all"; the test client when unset).
@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
     supabase.from("clients").select("display_name").eq("slug", slug).maybeSingle(),
   ]);
   const text = wakeText({ postId, client: clean((cl as JsonMap | null)?.display_name, 80) || slug,
-    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200), by: "" });
+    cardName: clean((card as JsonMap | null)?.name, 200) || clean(del!.title, 200), by: "", tweaks: clean(body.reason, 20) === "tweaks" });
   try {
     const r = await fetch(url, {
       method: "POST",
@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
       signal: AbortSignal.timeout(8000),
     });
     await r.body?.cancel();
-    log({ event: "bot_" + outcome(r.status), status: r.status, id, post_id: postId });
+    log({ event: "bot_" + outcome(r.status), status: r.status, id, post_id: postId, reason: clean(body.reason, 20) || "assigned" });
     return json({ ok: true, status: r.status });
   } catch (e) {
     log({ event: "bot_unsent", message: String((e as Error)?.name || e).slice(0, 80), id });
