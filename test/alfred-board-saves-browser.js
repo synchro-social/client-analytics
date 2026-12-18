@@ -85,6 +85,8 @@ async function openBoard(browser, server, { cardSaveFails }) {
 }
 
 async function approve(page, part) {
+  const { pickReviewPart } = require('./fixtures/review-stage-fixture.js');
+  await pickReviewPart(page, part);
   await page.locator(`button.b-ok[data-ok="${part}"]`).first().click();
   await page.waitForFunction(p => { const it = _kasperState.items.find(x => x.post.id === 'p_a'); return !it || !it._saving || !it._saving[p]; }, part, { timeout: 30000 });
   await page.waitForTimeout(500);
