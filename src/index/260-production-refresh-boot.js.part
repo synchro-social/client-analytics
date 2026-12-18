@@ -1,3 +1,4 @@
+import { svSharedClientGet } from './095-shared-client.js';
 import { _prodTtRowChipHTML, _prodTtSubheadHTML } from './255-production-thumbnail-titles.js';
 import {
   ANALYTICS_CACHE_KEY, _analyticsAppliedFp, _analyticsHoldExtras, _analyticsHydrateFromCache,
@@ -2325,6 +2326,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     // SMM): the allowlist is still seed-only on this fast path, so
                     // the slug won't have matched above. Resolve and open it as a
                     // tab once fetchAll folds in the Clients Info sheet.
+                    // The client you were just on is the one this address names: open it at once,
+                    // without waiting for the roster (a plain refresh on a sheet-only client's calendar).
+                    else if (slug && !cardId && svSharedClientGet() && wlNormalizeClient(svSharedClientGet()) === slug) { /* mountCalendar opens the shared client */ }
                     else if (slug) {
                         _calSetPendingDeepLink({ slug, cardId: cardId || null });
                         // Listen to essentials itself, not the full analytics
