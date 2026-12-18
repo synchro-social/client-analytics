@@ -431,6 +431,14 @@
                     && (window.__svAlfredBoard || !ksub || ksub === 'review' || ksub === 'samples')) {
                 if (q.get('board') === 'alfred') de.classList.add('sv-kbar');
                 if (!de.classList.contains('sv-kboot')) de.classList.add('sv-kpre');
+                // On a desktop refresh reserve space for the last first row's parts. A size hint only.
+                // No card details, permission check, fetch or decision depends on this.
+                if (window.innerWidth >= 1360 && !window.__svRocioBoard) {
+                    try {
+                        var panes = sessionStorage.getItem(q.get('board') === 'alfred' ? 'sv-review-panes-side' : 'sv-review-panes');
+                        if (/^(v|g|t|vg|vt|gt)$/.test(panes)) de.setAttribute('data-sv-panes', panes);
+                    } catch (e) {}
+                }
                 firstFrame('svKPaintReady');
             }
             if (target === 'workload' && window.fetch) {

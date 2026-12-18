@@ -42,6 +42,7 @@ const FRAMES = () => {
       panelOpen: de.classList.contains('sv-kpanel-open'),
       curtainUp,
       tabIcons: curtainUp && Array.from(curtain.querySelectorAll('.sv-kc-tab:not(.sv-kc-more) svg')).filter(vis).length,
+      player: box(curtainUp ? curtain.querySelector('.sv-kc-clip') : r?.querySelector('.fv-player')),
       art: curtainUp && Array.from(curtain.querySelectorAll('.sv-kc-preview svg')).filter(vis).length,
       motion: curtainUp && ['.sv-kc-thumb', '.sv-kc-preview > div', '.sv-kc-input'].every(sel => {
         const tile = Array.from(curtain.querySelectorAll(sel)).find(vis);
@@ -189,6 +190,33 @@ async function hardRefresh(browser, origin, o) {
       await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
       const shown = await t.page.evaluate(() => window.__frames.filter(f => f.mainShown));
       expect(shown.length && shown.every(f => f.stageUp), 'second read: no flash of a false empty answer before the cards');
+      await t.ctx.close();
+    }
+
+    for (const count of [1, 2]) {
+      const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true, width: 1440, height: 900 });
+      for (const c of t.state.cards) {
+        c.caption_status = 'Approved';
+        c.graphic_status = count === 1 ? 'Approved' : c.status;
+      }
+      await t.page.addInitScript(FRAMES);
+      await t.page.addInitScript(name => {
+        localStorage.setItem('syncview_kasper_admin_seen', '1');
+        const timer = setInterval(() => { if (typeof wlMergeClientsFromSheet === 'function') { wlMergeClientsFromSheet([name]); clearInterval(timer); } }, 10);
+      }, CLIENT);
+      await t.page.goto(origin + '/index.html#kasper', { waitUntil: 'domcontentloaded' });
+      await stageUp(t.page);
+      const hint = await t.page.evaluate(() => sessionStorage.getItem('sv-review-panes'));
+      expect(hint === (count === 1 ? 'v' : 'vg'), count + ' part refresh: only the shape is remembered');
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await stageUp(t.page);
+      await t.page.waitForFunction(() => !document.documentElement.classList.contains('sv-kboot'));
+      await t.page.waitForFunction(() => window.__frames.some(f => f.mainShown && f.player && f.player[2] > f.player[0]));
+      const f = await t.page.evaluate(() => window.__frames);
+      const first = f.find(x => x.curtainUp);
+      const last = f[f.length - 1];
+      expect(first && first.art === count && last.stageUp && first.player.every((v, i) => Math.abs(v - last.player[i]) <= 1),
+        count + ' part refresh: the right number of placeholders and the same player edges (' + first?.player + ' to ' + last.player + ')');
       await t.ctx.close();
     }
 

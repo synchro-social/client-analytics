@@ -10363,7 +10363,7 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
 }
 @media (min-width: 768px) {
     html.sv-kpage .sv-krail { display: flex; flex-direction: column; align-items: center; position: fixed; z-index: 1201; top: 0; left: 0; bottom: 0; width: 52px; padding-top: 14px; pointer-events: none; }
-    html.sv-kpage .sv-krail-btn { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background-color .15s, color .15s, transform .2s cubic-bezier(.2,.7,.2,1); }
+    html.sv-kpage .sv-krail-btn { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background-color .15s, color .15s, transform .2s cubic-bezier(.2,.7,.2,1); }
     html.sv-kpage .sv-krail-btn:hover { background: var(--surface-subtle); color: var(--text-primary); }
     html.sv-kpage .sv-krail-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
     /* Open: the button rides along to the panel's top right corner, where it closes it again. */
@@ -10418,6 +10418,13 @@ html .cal-notes-nav-btn { pointer-events: auto; width: 32px; height: 32px; min-w
     .sv-kc-preview > div, .sv-kc-person, .sv-kc-action { display: grid; place-items: center; color: var(--text-secondary); }
     .sv-kc-preview svg { width: 24px; height: 24px; }
     .sv-rocio-board .sv-kc-preview:not(:nth-child(2)) { display: none; }
+    @media (min-width: 1360px) {
+        html[data-sv-panes]:not([data-sv-panes*="v"]) .sv-kc-preview:first-child,
+        html[data-sv-panes]:not([data-sv-panes*="g"]) .sv-kc-preview:nth-child(2),
+        html[data-sv-panes]:not([data-sv-panes*="t"]) .sv-kc-preview:last-child { display: none; }
+        html[data-sv-panes] .sv-kc-preview:first-child { flex-grow: 1.35; }
+        html[data-sv-panes] .sv-kc-caption { width: 100%; height: 100%; }
+    }
     .sv-kc-foot { display: flex; justify-content: flex-end; gap: 8px; }
     .sv-kc-action { width: min(36%, 144px); height: 40px; }
     .sv-kc-action svg, .sv-kc-person svg { width: 16px; height: 16px; }

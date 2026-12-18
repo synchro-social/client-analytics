@@ -5740,12 +5740,27 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return '<div class="edw">' + row.replace('class="chipp k', 'class="chipp k hb')
             + '<button class="edping' + (sent ? ' sent' : work ? ' busy' : '') + '" type="button" data-ping="' + _re(m.id) + '"' + (sent || work ? ' disabled' : '') + (work ? ' aria-busy="true"' : '') + ' aria-label="' + (sent ? 'Editor pinged about ' : 'Ping the editor about ') + _re(m.title) + '" data-tip="' + (sent ? 'Editor pinged' : work ? _re(work) : 'Ping the editor for urgent tweaks') + '">' + (sent ? RI.check : RI.bell) + '</button></div>';
     }
+    // On reload the first waiting card opens. Remember only its panel shapes in this tab.
+    // A new queue or a blocked store falls back to the three neutral placeholders in 030.
+    let _rsPaneHint;
+    function _rsRememberPanes(first) {
+        if (window.__svRocioBoard || !R.kparts?.fresh || _rsQueueGap()) return;
+        const types = { video: 'v', graphic: 'g', caption: 't' };
+        const hint = first && !first.gone && !first.land && !first.sample && !first.trial
+            ? first.parts.map(x => types[x.key] || '-').join('') : '';
+        const value = /^(v|g|t|vg|vt|gt)$/.test(hint) ? hint : '';
+        if (_rsPaneHint === value) return;
+        _rsPaneHint = value;
+        const key = window.__svAlfredBoard ? 'sv-review-panes-side' : 'sv-review-panes';
+        try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) {}
+    }
     // `still`: the list is drawn again for a reason that is not a different card (opening or closing With the editors):
     // it must not move, so the current card is not scrolled back into view and the toggle keeps its place on screen.
     function _rsL2List(still) {
         const ql = _rsQ('ql'), list = _rsQ('qlList'), head = _rsQ('qlHead');
         if (!ql || !list || !head) return;
         const cur = _rsCur(), k = _rsKasperModels();
+        _rsRememberPanes(k.urgent[0] || k.waiting[0]);
         const open = k.urgent.length + k.waiting.length;
         const gap = !open && _rsQueueGap();
         _rsPut(head, gap ? '<span>Review queue</span>' : '<b class="num">' + open + '</b> <span>' + (open === 1 ? 'card to review' : 'cards to review') + '</span>');
