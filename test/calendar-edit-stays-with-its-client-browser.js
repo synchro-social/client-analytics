@@ -32,6 +32,11 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function hold() {
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  return { waiting, release };
+}
 
 const card = (id, slug, name) => ({
   id, client: slug, name, status: 'In Progress', order_index: 1, updated_at: '2026-09-20T12:00:00.000Z',
@@ -42,6 +47,7 @@ const card = (id, slug, name) => ({
 
 async function open(browser, origin, behave) {
   const state = { cards: { [A.slug]: [card('a1', A.slug, 'Alpha card')], [B.slug]: [card('b1', B.slug, 'Beta card')] }, upserts: [] };
+  if (behave.noCovers) for (const list of Object.values(state.cards)) list[0].thumbnail_url = '';
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const pageErrors = [];
@@ -58,6 +64,7 @@ async function open(browser, origin, behave) {
       let body = {}; try { body = JSON.parse(r.postData() || '{}'); } catch (e) {}
       const post = body.post || {};
       state.upserts.push({ client: body.client, id: post.id, keys: Object.keys(post).filter(k => k !== 'id'), post });
+      if (behave.save) await behave.save.waiting;
       if (behave.upsertDelay) await sleep(behave.upsertDelay);
       const list = state.cards[body.client] || [];
       let row = list.find(c => c.id === post.id);
@@ -78,6 +85,8 @@ async function open(browser, origin, behave) {
       const slug = String(sp.get('client') || '').replace(/^eq\./, '');
       const one = String(sp.get('id') || '').replace(/^eq\./, '');
       // The one-card read is the "did someone else change this field" check.
+      if (one && behave.check) await behave.check.waiting;
+      if (!one && slug === A.slug && behave.board) await behave.board.waiting;
       if (one && behave.freshDelay) await sleep(behave.freshDelay);
       const rows = (state.cards[slug] || []).filter(c => !one || c.id === one);
       return json(rows);
@@ -178,6 +187,137 @@ function judge(tag, t, typedField, typedValue) {
     judge('S2 after return', t, 'cta', 'First and second');
     expect(t.pageErrors.length === 0, 'S2: no page errors (' + t.pageErrors.join(' | ') + ')');
     await t.ctx.close();
+
+    // Hold the return read until the newer edit has left the field. A
+    // premature save used to empty the pending queue, so restoring the
+    // original bucket then overwrote the newer caption.
+    const caption = '.cal-card[data-pid="a1"] textarea.cal-fld-cap';
+    const cardB = '.cal-card[data-pid="b1"]';
+    for (const scenario of ['continue', 'removed', 'different account']) {
+      const gates = { check: hold() };
+      t = await open(browser, origin, gates);
+      try {
+        await t.page.fill(caption, 'Work in progress');
+        await t.page.locator(caption).blur();
+        await t.goTo(B.name);
+        await t.page.waitForSelector(cardB);
+        gates.check.release();
+        await t.page.waitForSelector('#confirmOverlay.active');
+        expect(/not saved yet/i.test((await t.notices()).title), 'S3: the interrupted edit is held for its own client');
+        await t.closeNotice();
+        gates.board = hold();
+        if (scenario === 'removed') t.state.cards[A.slug] = [];
+        if (scenario === 'different account') await t.page.evaluate(() => {
+          const id = _syncviewStaffIdentityLoad();
+          _syncviewStaffIdentitySave({ ...id, member: { ...id.member, id: 'm2' } });
+        });
+        await t.goTo(A.name);
+        const field = t.page.locator(caption);
+        if (scenario === 'different account') {
+          expect(await field.inputValue() === 'Original caption', 'S3: a second account cannot see the held text');
+        } else {
+          expect(await field.inputValue() === 'Work in progress', 'S3: the cached card shows the held caption on return');
+          await field.fill('Newer caption');
+          await field.blur();
+        }
+        expect(!t.state.upserts.length, 'S3: the returning card has not been verified yet, so no write');
+        gates.board.release();
+        await t.page.waitForFunction(() => !calState.fromCache && !calState.loading);
+        await t.page.evaluate(() => _calAwaitCardSave('a1'));
+        if (scenario === 'continue') {
+          expect(t.state.upserts.length === 1, 'S3: the two versions become a single save');
+          expect(judge('S3', t, 'caption', 'Newer caption') && await field.inputValue() === 'Newer caption',
+            'S3: the newer caption wins both on screen and on the server');
+        } else {
+          expect(!t.state.upserts.length && /discarded/i.test((await t.notices()).title), 'S3: no write after ' + scenario);
+        }
+        expect(t.pageErrors.length === 0, 'S3: no page errors after ' + scenario);
+      } finally {
+        gates.check.release();
+        gates.board?.release();
+        await t.ctx.close();
+      }
+    }
+
+    // A second round trip, this time before the first save returns.
+    const sent = { save: hold() };
+    t = await open(browser, origin, sent);
+    try {
+      await t.page.fill(caption, 'Still saving');
+      await t.page.locator(caption).blur();
+      for (let i = 0; !t.state.upserts.length && i < 100; i++) await sleep(50);
+      expect(t.state.upserts.length === 1, 'S4: the first write is in flight');
+      await t.goTo(B.name);
+      await t.page.waitForSelector(cardB);
+      await t.goTo(A.name);
+      const field = t.page.locator(caption);
+      expect(await field.inputValue() === 'Still saving', 'S4: returning while a write is in flight keeps the right text');
+      sent.save.release();
+      await t.page.evaluate(() => _calAwaitCardSave('a1'));
+      expect(judge('S4', t, 'caption', 'Still saving') && await field.inputValue() === 'Still saving',
+        'S4: the saved text and the input still agree');
+      expect(t.state.upserts.length === 1 && !t.pageErrors.length, 'S4: one save and no page errors');
+    } finally {
+      sent.save.release();
+      await t.ctx.close();
+    }
+
+    // The picker calls the same client change as this test. The new board
+    // or its loader must be in place before returning from the handler.
+    t = await open(browser, origin, { noCovers: true });
+    try {
+      const switchBoard = (name, id) => t.page.evaluate(({ name, id }) => {
+        const body = document.getElementById('calBody');
+        const observer = new MutationObserver(() => {});
+        observer.observe(body, { childList: true });
+        onCalClientChange(name);
+        const added = observer.takeRecords().flatMap(r => Array.from(r.addedNodes));
+        observer.disconnect();
+        const cards = [...body.querySelectorAll('.cal-card[data-pid]')];
+        const links = document.getElementById('calClientLinksWrap');
+        return {
+          mounts: added.filter(el => el.matches?.('.cal-organizer-wrap')).length,
+          loading: calState.loading && !cards.length && !!body.firstElementChild,
+          ready: cards.length === 1 && cards[0].dataset.pid === id,
+          rightLinks: !links || links.dataset.client === name,
+        };
+      }, { name, id });
+      const cold = await switchBoard(B.name, 'b1');
+      expect(cold.loading && !cold.mounts && cold.rightLinks, 'S5: a cold switch goes directly to the new loader and links');
+      await t.page.waitForSelector(cardB);
+      for (const [client, pid] of [[A, 'a1'], [B, 'b1'], [A, 'a1']]) {
+        const warm = await switchBoard(client.name, pid);
+        expect(warm.mounts === 1 && warm.ready && warm.rightLinks, 'S5: a warm switch mounts only the requested Sheet');
+      }
+      await t.page.waitForFunction(() => !calState.fromCache && !calState.loading);
+      expect(await t.page.locator(caption).count() === 1 && !await t.page.locator(cardB).count(),
+        'S5: the last choice wins over delayed reads');
+      const reuse = await t.page.evaluate(({ first, next }) => {
+        const roundTrip = change => {
+          const before = document.querySelector('#calStrip [data-fld="caption"]');
+          onCalClientChange(next);
+          if (!before || before.isConnected) throw new Error('the outgoing card is still mounted');
+          if (change) change(before);
+          onCalClientChange(first);
+          return before === document.querySelector('#calStrip [data-fld="caption"]');
+        };
+        return {
+          clean: roundTrip(),
+          value: roundTrip(el => { el.value = 'Unsent autofill'; }),
+          changed: roundTrip(el => { el.setAttribute('aria-label', 'Unrelated label'); }),
+          account: roundTrip(() => {
+            const id = _syncviewStaffIdentityLoad();
+            _syncviewStaffIdentitySave({ ...id, member: { ...id.member, id: 'm2' } });
+          }),
+        };
+      }, { first: A.name, next: B.name });
+      expect(reuse.clean, 'S5: the same account can return to unchanged controls');
+      expect(!reuse.value && !reuse.changed && !reuse.account, 'S5: a changed field, label or account prevents reuse');
+      expect(await t.page.inputValue(caption) === 'Original caption', 'S5: a detached field cannot carry a change back in');
+      expect(!t.state.upserts.length && !t.pageErrors.length, 'S5: switching alone made no writes and raised no errors');
+    } finally {
+      await t.ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();

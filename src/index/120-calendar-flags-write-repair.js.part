@@ -3700,6 +3700,15 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
         } catch (e) { return false; }
     }
     async function _calUpsertPost(url, payload, source) {
+        /* The frozen calendar-upsert does not know youtube_title (17 Dec 2026) and would drop it while answering ok, and the
+           page would then forget the edit. So any send that carries the field is refused here (in _calUpsertPost, not _calUpsertFetchGuarded, so the client approve / request-changes path stays byte-identical) (the page keeps it unsaved
+           and says so), and the next try, once calendar-card-write answers again, saves it. Only a card read after the
+           column exists carries the key, and calendar-card-write is on for every client, so this is the rare fallback. */
+        const sent = payload && payload.post;
+        if (url === CALENDAR_UPSERT_EF_URL && sent && typeof sent === 'object' && Object.prototype.hasOwnProperty.call(sent, 'youtube_title')) {
+            try { showNotify('Not saved yet', 'Saving is in a backup mode for a moment, and the YouTube title cannot be saved in it. Your changes are kept on this card: press Retry in a minute.'); } catch (e) {}
+            return new Response(JSON.stringify({ ok: false, error: 'youtube_title_needs_card_write' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+        }
         // Caption history: only calendar-card-write learns how a caption save came about (calendar-upsert never does).
         // Done here, not in _calUpsertFetchGuarded, so the client approve / request-changes path stays byte-identical
         // (test/client-review-requests-unchanged-browser.js).
@@ -4005,14 +4014,27 @@ import { svRsCalOn, svRsClientPolishOn } from './188-review-stage-switch.js';
        status row uses _calTitlePillShown instead, so the SMM can engage the
        title before it carries any status.) */
     function _calComponentsFor(post) {
-        return (_calIsYouTubeCard(post) && _calTitleEngaged(post)) ? CAL_REVIEW_COMPONENTS : CAL_COMPONENTS;
+        return (_calTitleCardEligible(post) && _calTitleEngaged(post)) ? CAL_REVIEW_COMPONENTS : CAL_COMPONENTS;
     }
     /* Does the SMM calendar show a title status pill for this card? Toggle-gated
        (calState.settings is the right client in the calendar view), OR whenever
        the title already carries review state — so an in-flight review stays
        visible even if the feature is later toggled off. */
     function _calTitlePillShown(post) {
-        return _calIsYouTubeCard(post) && (_calIsTitleReviewOn() || _calTitleEngaged(post));
+        return _calTitleCardEligible(post) && (_calIsTitleReviewOn() || _calTitleEngaged(post));
+    }
+    /* A card can carry a YouTube title when YouTube is one of its platforms, or when no platform is set yet (Sidney,
+       17 Dec 2026: with no platforms picked, YouTube counts as picked by default). */
+    function _calTitleCardEligible(post) {
+        return _calIsYouTubeCard(post) || _calPostPlatforms(post).length === 0;
+    }
+    /* The YouTube title being reviewed. Since 17 Dec 2026 it is its own field (calendar_posts.youtube_title) and the
+       card's name stays the post's name. A row read before that column existed has no key at all, and then the name is
+       the title, exactly as before; so the page works on either side of the migration. */
+    function _calHasYtField(post) { return !!post && Object.prototype.hasOwnProperty.call(post, 'youtube_title'); }
+    function _calYtTitleOf(post) {
+        if (!post) return '';
+        return String((_calHasYtField(post) ? post.youtube_title : post.name) || '');
     }
     /* Map any legacy / external status string onto the current set.
        "Draft" was retired — those posts become "In Progress". */
@@ -4145,7 +4167,7 @@ export {
   _calPrefetchSaveGuards, _calAssertFlagAllows, _calAssertSavingOn, _calSaveSignal, _settingsAssertSavingOn, _calPrimeUpsertRoutingFlag, _calReadFreshCardStamp, _urgentReadCardRow,
   _calRuntimeFlagClient, _calRuntimeFlagClients, _calRuntimeFlagRawMembers, _calRuntimeFlagSlug, _calSetCapJobBatch, _calSetCapJobPollBusy,
   _calSetCapJobPollTimer, _calSetCapJobTicker, _calSetCapJobsRestored, _calSetCaptionPrompts,
-  _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown,
+  _calSetCaptionPromptsInFlight, _calSetCaptionPromptsLoaded, _calTitleEngaged, _calTitlePillShown, _calTitleCardEligible, _calHasYtField, _calYtTitleOf,
   _calCapOriginMark, _calUnionCommentCell, _calUpsertFetch, _calUpsertFetchPinned, _calUpsertHeaders,
   _clientCommentGatewayOn, _kasperUrgentPingOn, _kasperUrgentPingOnLive,
   _prodCanonicalCoversLegacy, _prodDropCanonicalTwins, _prodServerParentRef, _prodCardBindingToken, _prodCommentAddRoutesLegacy,
@@ -4155,7 +4177,7 @@ export {
   _settingsWriteHeaders, _syncviewClientWriteToken, _syncviewEfHeaders,
   _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
-  _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
+  _writeUiAuthorityPromise, _writeUiAuthoritySnapshot, _writeUiBindRepairAck, _writeUiBuildSourceRepair,
   _writeUiClassifyTargetless, _writeUiCompleteSourceRepairRefs, _writeUiComponentHasWorkItem,
   _writeUiExpireV1Caches, _writeUiFailureSentence, _writeUiFreeRebuildableStorage, _writeUiFailureText, _writeUiFilterCachedPosts,
   _writeUiGatewayError, _writeUiGatewayPost, _writeUiGatewayWithRepair, _writeUiHasCredential,

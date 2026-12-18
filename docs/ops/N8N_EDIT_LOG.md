@@ -716,3 +716,13 @@ Why: step 4 of the HubSpot exit moves the gate checks from HubSpot to Leads, one
 Not changed: every existing HubSpot step, email, Slack alert and CRM log node.
 Tested: onboarding_check probed live with the server key after the deploy (unknown address: not found; three real people by email, one also by phone only, each matched what Leads holds; no key: 401). Draft read back before publishing (connections, credentials, live version untouched). Not run by hand (they write HubSpot and send emails); the next real signature or payment is the end-to-end check.
 Undo: restore the "before" version of a workflow in n8n's workflow history and publish.
+
+## 2026-12-17 22:00 UTC, Call Booked (iClosed) and Normal Sales Booking Handler: the new or returning caller check also asks Leads (owner's go, 17 Dec 21:34 and 21:37 UTC, HubSpot exit step 4)
+Why: step 4 of the HubSpot exit moves the gate checks from HubSpot to Leads. These two decide whether a booked caller gets the full welcome and nurture or the short "reconnecting" email. For now they ask both; HubSpot's half goes in step 5.
+- Each workflow gets a new HTTP Request node "Check Leads Returning" just before its HubSpot "Find Contact": crm-leads `returning_check` (PR 86) with the booking email and phone, Supabase credential, 10 second timeout, 2 tries, `onError` continueRegularOutput (on an error the gate falls back to HubSpot alone, as before).
+- "Same Lead Rebooking?" now also treats the caller as new when Leads answers `returning: false` (Leads does not know them, or knows them with no earlier booking a day or more old and no past call). So a caller only gets the short email when HubSpot AND Leads both say returning.
+- Call Booked (iClosed) (`xoPqojySDriQ8Mzh`): before `b0d5de90-c361-4a4e-86a4-a2c2341c5f5e`, after `13faad0f-1193-4af9-bd7e-3830d70dae97` (published). Check node on "Is Sales Call Event?" output 0.
+- Normal Sales Booking Handler (`ghpbQQJizAnR6p2b`): before `e94d1808-76b5-41b0-a1f0-fec0b9d1ff71`, after `4ef6e4ff-e614-4181-9bb8-4be069a7aed7` (published). Check node on "Test Booking?" output 1.
+Not changed: HubSpot contact and deal creation, every email, Slack alert and CRM log node.
+Tested: returning_check probed live with the server key after the deploy (unknown address: not found, not returning; a past client by email and by phone only: returning; unknown email with a known phone: matched by phone; no key: 401). Not run by hand (they write HubSpot and send emails); the next real booking is the end-to-end check.
+Undo: restore the "before" version of a workflow in n8n's workflow history and publish.

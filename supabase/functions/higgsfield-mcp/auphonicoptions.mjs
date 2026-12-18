@@ -70,7 +70,16 @@ export function parseOptions(raw) {
       continue;
     }
     const spec = Object.prototype.hasOwnProperty.call(AUPHONIC_OPTIONS, key) ? AUPHONIC_OPTIONS[key] : null;
-    if (!spec) return { error: `"${String(name).slice(0, 40)}" is not an Auphonic setting I can set. Settings: ${Object.keys(AUPHONIC_OPTIONS).join(", ")}.` };
+    if (!spec) {
+      // Full flexibility (Sidney 2026-12-17): a setting that is not in the table above (a new Auphonic one, or a
+      // multitrack one) is passed on as given when it is a plain name with a plain value. Auphonic refuses a
+      // wrong one with a sentence and nothing is spent. Links and anything with symbols never go through.
+      const okName = /^[a-z][a-z0-9_]{0,40}$/.test(key);
+      const okValue = typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)) || (typeof value === "string" && /^[A-Za-z0-9_.\-]{1,40}$/.test(value));
+      if (!okName || !okValue || key === "preset") return { error: `"${String(name).slice(0, 40)}" is not an Auphonic setting I can set: use a plain setting name (letters, numbers, underscores) and a true/false, number or short word value. Known settings: ${Object.keys(AUPHONIC_OPTIONS).join(", ")}.` };
+      algorithms[key] = value;
+      continue;
+    }
     if (spec.t === "bool") {
       if (value !== true && value !== false) return { error: `${key} must be true or false.` };
       algorithms[key] = value;

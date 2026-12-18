@@ -21,7 +21,7 @@ const src = stripComments(raw);
 let failures = 0;
 const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) failures++; };
 
-ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt'\];/.test(src)
+ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt', 'youtube_title'\];/.test(src)
   && /const CAL_CONFLICT_FIELDS = \[\.\.\.CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'\];/.test(src),
   'covers both captions, title, call to action and four component statuses, nothing else');
 const gate = (src.match(/async function _calConflictGate\([\s\S]*?\n    \}\n/) || [''])[0];

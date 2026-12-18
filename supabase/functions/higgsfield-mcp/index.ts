@@ -2388,7 +2388,7 @@ function reviewDecideDeps(member: string) {
       return data;
     },
     card: async (id: string) => {
-      const { data, error } = await db().from("calendar_posts").select("id,client,status,name,video_status,graphic_status,caption_status,title_status,asset_url,thumbnail_url,caption,caption_alt,video_tweaks,graphic_tweaks,caption_tweaks,title_tweaks,client_video_approved_at,client_graphic_approved_at,client_caption_approved_at,client_title_approved_at,kasper_approved_at,kasper_approved_after_tweaks,updated_at,video_deliverable_id,graphic_deliverable_id").eq("id", id).maybeSingle();
+      const { data, error } = await db().from("calendar_posts").select("*").eq("id", id).maybeSingle();
       if (error) throw new Error(`Could not read the card: ${error.message}`);
       return data;
     },
@@ -2446,7 +2446,9 @@ function reviewQueueDeps(member: string, teamLink: boolean) {
     parts: async (stage?: string) => {
       const at = stage === "alfred" ? "Alfred Review" : "Kasper Approval";
       const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts")
-        .select("id,client,name,status,video_status,graphic_status,title_status,caption_status,video_status_at,graphic_status_at,title_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt,video_deliverable_id")
+        .select("*")
+        // "*": youtube_title (17 Dec 2026) is read when the column exists, without failing before the migration.
+        // (was the listed columns id,client,name,the four statuses and their times,asset_url,thumbnail_url,captions,video_deliverable_id)
         .or(`video_status.eq.${at},graphic_status.eq.${at},title_status.eq.${at},caption_status.eq.${at}`).or("status.is.null,status.not.ilike.archived").order("id").range(from, to));
       if (error) throw fail("the calendar cards", error);
       return data || [];

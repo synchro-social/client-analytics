@@ -53,11 +53,22 @@ const savesOf = (state, id) => state.upserts.filter(u => u.id === id && 'schedul
 
 /* Carry a card to a day the way a hand does. When the day is off screen the pointer waits at the bottom (or top)
    edge and the page scrolls itself; nothing here scrolls the page by script after the press. */
-async function carry(t, id, iso) {
+async function carry(t, id, iso, opts = {}) {
   const from = '#calBody [data-cal-move="' + id + '"]', to = '#calBody [data-iso="' + iso + '"]';
   await t.page.locator(from).first().scrollIntoViewIfNeeded();
   await sleep(150);
-  const a = await centre(t, from);
+  const a = await centre(t, from + (opts.grip ? ' .cal-move-grip' : ''));
+  if (opts.grip) await t.page.evaluate(sel => {
+    window.dragJump = null;
+    document.addEventListener('dragstart', e => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      const setImage = e.dataTransfer.setDragImage.bind(e.dataTransfer);
+      e.dataTransfer.setDragImage = (image, x, y) => {
+        window.dragJump = Math.hypot(x - (e.clientX - r.left), y - (e.clientY - r.top));
+        setImage(image, x, y);
+      };
+    }, { once: true, capture: true });
+  }, from);
   await t.page.mouse.move(a.x, a.y);
   await t.page.mouse.down();
   await t.page.mouse.move(a.x + 8, a.y + 8, { steps: 3 });
@@ -73,6 +84,22 @@ async function carry(t, id, iso) {
   // A hand never stops dead: a browser tells a day it is under a carried card on the pointer's next move over it.
   for (let i = 0; i < 4; i++) { await sleep(60); await t.page.mouse.move(b.x + 1 + (i % 2), b.y + 1); }
   const lit = await t.page.evaluate(sel => document.querySelector(sel).classList.contains('cal-day-drop'), to);
+  if (opts.grip) {
+    const gap = await t.page.evaluate(() => window.dragJump);
+    expect(gap != null && gap < 1, 'the picture stays under the grip at pickup (' + gap + ' px away)');
+  }
+  if (opts.refresh || opts.moved) {
+    const kept = await t.page.evaluate(({ id, from, moved }) => {
+      const source = document.querySelector(from);
+      const post = calState.posts.find(p => p.id === id);
+      if (moved) post.scheduled_date = moved;
+      else post.name = 'A new title during the drag';
+      _calRenderBody({ preserveScroll: true });
+      return source.isConnected && source.classList.contains('cal-card-dragging');
+    }, { id, from, moved: opts.moved });
+    expect(kept, 'a refresh leaves the moving card in place until release');
+  }
+  if (opts.blur) await t.page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await t.page.mouse.up();
   await sleep(700);
   return { lit, onScreen: b.top >= 0 && b.bottom <= height };
@@ -84,6 +111,8 @@ async function drags(engine, name, origin) {
     const state = newState();
     state.cards[0].thumbnail_url = 'https://media.fixture.test/poster-p.png';
     const t = await calendar(browser, origin, state, { width: 1440, height: 900 });
+    const scrollPadding = () => t.page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    expect(await scrollPadding() < 202, 'Sheet does not reserve space for the date header');
     console.log('--- ' + name + ': drag onto a day, Month ---');
     await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
     await t.page.waitForFunction(() => calState.view === 'month' && !!document.querySelector('.cal-month-cell.today'), null, { timeout: 15000 });
@@ -91,9 +120,38 @@ async function drags(engine, name, origin) {
     const days = await t.page.evaluate(() => Array.from(document.querySelectorAll('#calBody .cal-month-cell[data-iso]')).map(c => c.getAttribute('data-iso')));
     const last = days[days.length - 1], above = days[days.length - 8];
     await t.page.evaluate(() => window.scrollTo(0, 0));
+    const cover = t.page.locator('.cal-unscheduled-list [data-preview-post="pd0"] img');
+    await t.page.waitForFunction(() => document.querySelector('.cal-unscheduled-list [data-preview-post="pd0"] img')?.naturalWidth);
+    const original = await cover.elementHandle();
+    for (const view of ['month', 'week']) {
+      const tab = t.page.locator('.cal-view-btn[data-cal-view="' + view + '"]');
+      await tab.click();
+      const header = await t.page.locator('.cal-month-header').elementHandle();
+      expect(await scrollPadding() >= await header.evaluate(el => parseFloat(getComputedStyle(el).top) + el.offsetHeight),
+        view + ' keyboard targets clear both sticky rows');
+      await tab.click();
+      expect(await header.evaluate(h => h.isConnected), 'clicking the active ' + view + ' keeps its grid');
+      const tray = await t.page.locator('.cal-unscheduled-list').elementHandle();
+      for (const dir of ['Next', 'Previous']) {
+        await t.page.getByRole('button', { name: dir + ' ' + view, exact: true }).click();
+        expect(await tray.evaluate(el => el.isConnected), dir + ' ' + view + ' leaves the unchanged undated list in place');
+        expect(await cover.evaluate((img, old) => img === old && img.naturalWidth > 0, original),
+          dir + ' ' + view + ' keeps the decoded cover through the change of dates');
+      }
+    }
+    const swap = url => t.page.evaluate(src => { calState.posts.find(p => p.id === 'pd0').thumbnail_url = src; }, url);
+    await swap('https://media.fixture.test/poster-l.png');
+    await t.page.getByRole('button', { name: 'Next week', exact: true }).click();
+    expect(await cover.evaluate((img, old) => img !== old && img.src.includes('poster-l.png'), original),
+      'changing the cover replaces the picture on the same post');
+    await swap(state.cards[0].thumbnail_url);
+    await t.page.getByRole('button', { name: 'Previous week', exact: true }).click();
+    await t.page.locator('.cal-view-btn[data-cal-view="month"]').click();
+    await sleep(500);
+    await t.page.evaluate(() => window.scrollTo(0, 0));
     const lastStart = await centre(t, '#calBody [data-iso="' + last + '"]');
     expect(lastStart.top > 900, 'the last day of the grid starts off screen, below the strip of ' + (await t.page.locator('.cal-unscheduled-list [data-cal-move]').count()) + ' undated cards');
-    const one = await carry(t, 'pd0', last);
+    const one = await carry(t, 'pd0', last, { grip: true });
     expect(one.onScreen && one.lit, 'holding the card at the bottom edge scrolls the page to that day, and the day lights up under it');
     expect(await dateOf(t, 'pd0') === last && await drawnOn(t, 'pd0') === last, 'dropped, the card is on that day (' + await drawnOn(t, 'pd0') + ')');
     expect(savesOf(state, 'pd0').length === 1 && savesOf(state, 'pd0')[0].scheduled_date === last, 'and one save went out with that day (' + savesOf(state, 'pd0').length + ')');
@@ -147,6 +205,21 @@ async function drags(engine, name, origin) {
     expect(await dateOf(t, 'pd0') === near && await drawnOn(t, 'pd0') === near &&
       savesOf(state, 'pd0').length === prior + 1, 'the near-edge drop saves on that day once');
 
+    const count = savesOf(state, 'pd0').length;
+    await carry(t, 'pd0', above, { refresh: true, grip: true });
+    expect(await drawnOn(t, 'pd0') === above && savesOf(state, 'pd0').length === count + 1 &&
+      (await t.page.locator('[data-cal-move="pd0"]').innerText()).includes('A new title'),
+      'a title refresh appears after the drop and the date is saved just once');
+    await carry(t, 'pd0', near, { blur: true });
+    expect(await drawnOn(t, 'pd0') === above && savesOf(state, 'pd0').length === count + 1,
+      'losing the window cancels a date move even when the button is released over another day');
+    await carry(t, 'pd0', near, { moved: last });
+    expect(await drawnOn(t, 'pd0') === last && savesOf(state, 'pd0').length === count + 1,
+      'a newer date from another editor wins over a stale drop without another save');
+    expect(await t.page.locator('.sv-toast').filter({ hasText: 'The date changed' }).count() === 1,
+      'a conflicting drop explains why the date did not change');
+    expect(!await t.page.locator('.cal-card-dragging,.cal-day-drop').count(), 'the date move leaves no highlight or dragged card behind');
+
     console.log('--- ' + name + ': drag onto a day, Week ---');
     await t.page.evaluate(() => window.scrollTo(0, 0));
     await t.page.locator('.cal-view-btn[data-cal-view="week"]').click();
@@ -154,9 +227,13 @@ async function drags(engine, name, origin) {
     await sleep(600);
     const today = ymd(new Date());
     const before = savesOf(state, 'pd1').length;
-    await carry(t, 'pd1', today);
+    await carry(t, 'pd1', today, { grip: true });
     expect(await dateOf(t, 'pd1') === today && await drawnOn(t, 'pd1') === today, 'an undated card dropped on today is on today (' + await drawnOn(t, 'pd1') + ')');
     expect(savesOf(state, 'pd1').length === before + 1 && savesOf(state, 'pd1').pop().scheduled_date === today, 'and one save went out with today');
+    const other = await t.page.locator('.cal-week-col:not([inert]):not(.today)').first().getAttribute('data-iso');
+    await carry(t, 'pd1', other, { grip: true, refresh: true });
+    expect(await drawnOn(t, 'pd1') === other && savesOf(state, 'pd1').length === before + 2,
+      'a dated Week card still moves once after a refresh during pickup');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
   } finally { await browser.close(); }

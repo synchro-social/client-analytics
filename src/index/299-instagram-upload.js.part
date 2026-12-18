@@ -84,7 +84,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         // Which side this panel is (OPEN_REPAIRS 687): 'instagram', or 'youtube' / 'linkedin' behind post_networks_v1.
         network: 'instagram',
         // The YouTube side's title (the caption's first line until typed into) and format.
-        yt: { title: '', edited: false, format: 'short' },
+        yt: { title: '', edited: false, format: 'short', fromCard: '' },
         videoDims: null,             // { w, h } of the dropped video, once its metadata is read
         // P4: a trial card picked "From a card" with Trial reel on posts each approved version as its own trial reel.
         // { cardId, state: 'loading'|'ready'|'failed', isTrial, versions, off: { letter: true }, res: { letter: { state, message } } }
@@ -667,6 +667,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
                     id: String(p.id), date: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '', order: p.order_index,
                     name: String(p.name || '').replace(/\s+/g, ' ').trim() || 'Untitled card',
                     caption: String(p.caption || '').trim(),
+                    ytTitle: String(p.youtube_title || '').replace(/\s+/g, ' ').trim(),
                     captionAlt: String(p.caption_alt || '').trim(),
                     captionAltPlatform: String(p.caption_alt_platform || '').trim().toLowerCase(),
                     link: String(p.asset_url || '').trim(),
@@ -980,7 +981,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
     function _igLeaveClient() {
         igState.error = null; igState.notice = null;
         igState.facebookOff = false;
-        igState.yt = { title: '', edited: false, format: 'short' };
+        igState.yt = { title: '', edited: false, format: 'short', fromCard: '' };
         if (igState.cover.source === 'calendar') _igCoverClear(true);
         igState.cover.cardId = ''; igState.cover.note = '';
         if (igState.titleFromCard && igState.title === igState.titleFromCard) igState.title = '';
@@ -999,6 +1000,14 @@ import { svTrialListShared } from './189-trial-reels-card.js';
         c.cardId = cardId;
         // The card's caption fills the caption box, but only while that box is empty: typed text is never overwritten.
         if (!igState.title.trim() && card.caption) { igState.title = card.caption.slice(0, IG_MAX_CAPTION); igState.titleFromCard = igState.title; }
+        // The card's own YouTube title (17 Dec 2026) fills the YouTube title box, unless the person already typed one.
+        // A title a previous card filled in (yt.fromCard) is replaced; one the person typed is kept.
+        if (card.ytTitle && (!igState.yt.edited || igState.yt.title === igState.yt.fromCard)) {
+            igState.yt.title = card.ytTitle.replace(/[<>]/g, '').slice(0, IG_YT_TITLE_MAX); igState.yt.fromCard = igState.yt.title; igState.yt.edited = true;
+        } else if (!card.ytTitle && igState.yt.fromCard && igState.yt.title === igState.yt.fromCard) {
+            // This card has none: drop the previous card's, and the box follows the caption again.
+            igState.yt.title = ''; igState.yt.fromCard = ''; igState.yt.edited = false;
+        }
         if (!card.thumb) { c.note = 'This card has no thumbnail yet' + (card.caption ? ', so only its caption was used.' : '.'); _igRenderForm(); return; }
         c.note = 'Copying the Calendar thumbnail…'; _igRenderForm();
         /* The copy belongs to this client and this card. A client change (or
@@ -1715,7 +1724,7 @@ import { svTrialListShared } from './189-trial-reels-card.js';
             igState.notice = names.length > 1
                 ? (utc ? 'Scheduled for ' + _igAnd(names) + '. It will appear in the queue.' : 'Sent to ' + _igAnd(names) + '. Each shows as Posted here once it confirms.')
                 : (utc ? 'Scheduled. It will appear in the queue.' : 'Sent to ' + names[0] + '. It will show as Posted here once ' + names[0] + ' confirms.');
-            igState.yt = { title: '', edited: false, format: igState.yt.format }; igState.videoDims = null;
+            igState.yt = { title: '', edited: false, format: igState.yt.format, fromCard: '' }; igState.videoDims = null;
             igState.queueTab = 'upcoming';
             _igRenderForm(); _igRenderQueue(); _igSchedulePoll();
         } catch (e) {

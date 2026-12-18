@@ -13,7 +13,7 @@ const start = s180.indexOf('(function setupGripOnlyCardDrag()');
 const end = s180.indexOf('})();', start) + 5;
 if (start < 0) { console.error('FAIL  the grip-only drag block is missing'); process.exit(1); }
 const iife = s180.slice(start, end);
-const fns = ['_calDragSlot', '_calPlaceDragged', '_calWireDragPlacement', '_calWireDragEdgeScroll', '_calWireDragOnCard']
+const fns = ['_calSheetDragPreview', '_calDragSlot', '_calPlaceDragged', '_calWireDragPlacement', '_calWireDragEdgeScroll', '_calWireDragOnCard']
   .map(n => extractFunction(s180, n)).concat([extractFunction(s170, '_calCaptionDragLock')]).join('\n');
 let failures = 0;
 function ok(c, m) { if (c) console.log('  ok  ' + m); else { failures++; console.error('FAIL  ' + m); } }

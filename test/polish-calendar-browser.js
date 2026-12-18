@@ -51,6 +51,28 @@ const toolbar = t => t.page.evaluate(() => ['calOrganizeBtn', 'calNotifyClientBt
   .filter(el => el && el.getClientRects().length).map(el => ({ id: el.id, x: Math.round(el.getBoundingClientRect().left) })).sort((a, b) => a.x - b.x));
 const names = list => list.map(b => b.id.replace(/^cal|Btn$/g, '')).join(', ');
 
+async function content(page, choice) {
+  await page.locator('#calOrganizeBtn').click();
+  await page.locator('#calOrganizeMenu').getByRole('menuitemradio', { name: choice, exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+
+async function jumpAndFilter(page, label, id) {
+  const card = page.locator('#calStrip .cal-card[data-pid="' + id + '"]');
+  await page.locator('.cal-view-btn[data-cal-view="month"]:visible, #rsTabs [data-tab="month"]:visible').click();
+  const tray = page.locator('.cal-unscheduled-top [data-preview-post="' + id + '"]');
+  await tray.locator('.cal-month-pill-name').click();
+  await page.locator('#calPreview').getByRole('button', { name: 'Open in Sheet' }).click();
+  await card.waitFor({ state: 'visible' });
+  expect(await page.evaluate(() => calState.statusFilter === 'scheduled'),
+    label + ' jump reveals the undated card without clearing the saved Scheduled filter');
+  await content(page, 'Scheduled');
+  expect(!await card.count(), label + ' explicitly choosing Scheduled again removes the exception');
+  await content(page, 'Unscheduled');
+  expect(await card.count() === 1, label + ' Unscheduled shows that card again');
+  await content(page, 'All content');
+}
+
 async function previewKeys(page, source, label) {
   await source.locator('.cal-month-pill-name').click();
   const box = page.locator('#calPreviewOverlay.open #calPreview');
@@ -270,13 +292,36 @@ async function previewKeys(page, source, label) {
     await settled(t);
     await sleep(500);
     expect(await t.page.evaluate(() => calState.view) === 'organizer', 'a link to one card still opens the Sheet');
+    await t.page.locator('#calOrganizeBtn').press('Enter');
+    await t.page.locator('#calOrganizeMenu').getByRole('menuitemradio', { name: 'Scheduled', exact: true }).press('Enter');
+    await t.page.keyboard.press('Escape');
+    expect(await t.page.locator('#calStrip .cal-card').count() === 2, 'a later filter ends the exception from the card link');
+    expect(await t.page.evaluate(() => location.pathname) === '/calendar/' + SLUG, 'a keyboard filter change removes the old card from the address');
+    await jumpAndFilter(t.page, 'staff', 'pu1');
+    await t.page.evaluate(() => _calReviewOpenInSheet('pu1'));
+    await t.page.locator('#calCardStatusBtn').click();
+    await t.page.locator('#calCardStatusMenu [data-status="Approved"]').click();
+    expect(!await t.page.locator('#calStrip .cal-card').count(), 'the selected status also applies to a post opened from Review');
+    await t.page.locator('#calCardStatusMenu .cal-sf-menu-clear').click();
+    await t.page.keyboard.press('Escape');
     expect(t.errors.length === 0, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
     await t.ctx.close();
 
     const client = await openClient(browser, origin, { flags: 'on', polish: true, unscheduled: 'approved', width: 1280, height: 800 });
     await client.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length);
     await client.page.evaluate(() => onCalViewChange('month'));
+    const picture = client.page.locator('.cal-notyet-list [data-preview-post="ru1"] img');
+    await picture.scrollIntoViewIfNeeded();
+    await client.page.waitForFunction(() => document.querySelector('.cal-notyet-list [data-preview-post="ru1"] img')?.naturalWidth);
+    const loaded = await picture.elementHandle();
+    await client.page.getByRole('button', { name: 'Next month', exact: true }).click();
+    await client.page.getByRole('button', { name: 'Previous month', exact: true }).click();
+    expect(await picture.evaluate((img, old) => img === old && !img.closest('[data-cal-move]'), loaded),
+      'the client keeps the read-only picture when paging through months');
     await previewKeys(client.page, client.page.locator('.cal-notyet-list .cal-month-pill').first(), 'client');
+    await client.page.locator('#rsTabs [data-tab="organizer"]').click();
+    await content(client.page, 'Scheduled');
+    await jumpAndFilter(client.page, 'client', 'ru1');
     expect(!client.state.upserts.length && !client.state.gateway.length && !client.errors.length,
       'the private preview works without writes or errors');
     await client.ctx.close();

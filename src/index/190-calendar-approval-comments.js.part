@@ -6,9 +6,9 @@ import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, _calClearStaleApprovals, _calComponentsFor, _prodCrosswalkInFlight,
-  _calIsYouTubeCard, _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
+  _calNormStatus, _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _writeUiBindRepairAck,
   _writeUiComponentHasWorkItem, _writeUiFailureSentence, _writeUiMergeCommittedBatch, _writeUiNativeId,
-  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus
+  _writeUiRecordFailure, _writeUiReportFailure, _writeUiSourceClientSlug, _writeUiUnlinkedStatusRefused, computeOverallStatus, _calYtTitleOf, _calTitleCardEligible
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCommentsFor, _calCommentsForView, _calCompLinked, _calLinearUrlFor, _calMsgAudience,
@@ -37,7 +37,7 @@ import {
   _kcardReuseThumbInto, _thumbCompareSlotHtml, onCalViewChange
 } from './160-calendar-organize-ui.js';
 import {
-  _calAutoResolveDestStatus, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
+  _calAutoResolveDestStatus, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
@@ -190,7 +190,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // title-only review never reaches the queue once the other three are
             // already approved.
             const surf = (mode === 'smm') ? 'smm' : 'client';
-            const titlePending = _calIsYouTubeCard(p) && _calReviewComponentActive(p, 'title', surf);
+            const titlePending = _calTitleCardEligible(p) && _calReviewComponentActive(p, 'title', surf);
             if ((s === 'Approved' || s === 'Scheduled' || s === 'Posted') && !titlePending && !phoneSaving) return false;
             // SMM Review tab: only posts with a component awaiting SMM
             // approval (or sent back for tweaks), AND that actually have
@@ -236,7 +236,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         return (calState.posts || []).filter(p => {
             if (!p) return false;
             const s = _calNormStatus(p.status || '');
-            const titlePending = _calIsYouTubeCard(p) && _calReviewComponentActive(p, 'title', 'smm');
+            const titlePending = _calTitleCardEligible(p) && _calReviewComponentActive(p, 'title', 'smm');
             if ((s === 'Approved' || s === 'Scheduled' || s === 'Posted') && !titlePending) return false;
             if (_calHasMedia(p)) return false;
             return _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'smm'));
@@ -640,7 +640,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             return `<div class="cal-review-preview-thumb"><button type="button" class="cal-review-preview-thumb-btn" onclick="_calOpenThumbLightbox('${escPid}')" aria-label="Open thumbnail full screen">${_calThumbImgTag(imgInfo, '_calOnReviewThumbError')}</button></div>`;
         }
         if (comp === 'title') {
-            const t = String(p.name || '').trim();
+            const t = _calYtTitleOf(p).trim();
             if (!t) return `<div class="cal-review-preview-empty">No title yet.</div>`;
             return `<div class="cal-review-preview-caption cal-review-preview-title">${_calEsc(t)}</div>`;
         }
@@ -1666,7 +1666,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     /* From a review card → jump to the Sheet and centre that card. Sets a
        transient focus pid so the Sheet shows the card even if the client's
        "ready only" filter (or an active month filter) would otherwise hide an
-       in-review post; the focus clears when the user leaves the Sheet. */
+       in-review post. Leaving the Sheet or choosing a desktop filter
+       ends the exception. */
     function _calReviewOpenInSheet(pid) {
         /* Through the one road every other view change takes. This used to
            switch the view by hand, which skipped what onCalViewChange also
@@ -1678,6 +1679,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (calState.view !== 'organizer') onCalViewChange('organizer');
         else _calRenderBody();
         setTimeout(() => {
+            if (calState.focusPid !== pid && matchMedia('(min-width: 1024px)').matches) return;
             const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
             if (!card) return;
             // Centre the card horizontally within the Sheet's strip only. The
@@ -1706,6 +1708,7 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         if (calState.view !== 'organizer') onCalViewChange('organizer');
         else _calRenderBody({ preserveScroll: true });
         setTimeout(() => {
+            if (calState.focusPid !== id && matchMedia('(min-width: 1024px)').matches) return;
             const card = document.querySelector(`.cal-card[data-pid="${id}"]`);
             if (card) {
                 card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
@@ -1980,11 +1983,13 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         send.classList.toggle('is-tweak', !toClient);
         more.classList.toggle('is-tweak', !toClient);
         send.disabled = loading || empty || waiting;
-        if (!loading) send.title = waiting ? 'This part is still saving'
-            : (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        const desktop = _calDesktopEditing();
+        const title = waiting ? 'This part is still saving' : (toClient ? 'Send' : 'Request change') + ' (Enter)';
+        if (!loading && (!desktop || send.title !== title)) send.title = title;
         // A plain comment stays available during a team change request.
         more.disabled = toClient || loading || empty;
-        more.title = toClient ? 'Change requests are team only' : 'More send options';
+        const options = toClient ? 'Change requests are team only' : 'More send options';
+        if (!desktop || more.title !== options) more.title = options;
         if (more.disabled && more.getAttribute('aria-expanded') === 'true') _calCloseSendMenu();
     }
     function _calToggleSendMenu(ev) {
@@ -2755,7 +2760,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     function _kasperCompReviewable(post, comp) {
         if (comp === 'video') return String((post && post.asset_url) || '').trim() !== '';
         if (comp === 'graphic') return String((post && post.thumbnail_url) || '').trim() !== '';
-        if (comp === 'title') return String((post && post.name) || '').trim() !== '';
+        // The YouTube title: its own field once the row has the column, the card's name on a row read before it.
+        if (comp === 'title') return String((post && (Object.prototype.hasOwnProperty.call(post, 'youtube_title') ? post.youtube_title : post.name)) || '').trim() !== '';
         if (comp === 'caption') {
             return String((post && post.caption) || '').trim() !== ''
                 || String((post && post.caption_alt) || '').trim() !== '';
@@ -3278,7 +3284,15 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         // the unread dot clears immediately.
         if (pid) { _notesMarkSeen(pid); _calRefreshCommentsBtn(pid); }
         svLayerRelease('cal-notes', { focus: true });
-        if (_isClientLink && _calNotesDoor?.isConnected) _calNotesDoor.focus({ preventScroll: true });
+        if (_isClientLink) {
+            // Repainting the card or its unread badge can replace the button
+            // while the client writes. Find that same card in the new Sheet.
+            let opener = _calNotesDoor;
+            if (!opener?.isConnected && pid && window.matchMedia?.('(min-width: 1024px)').matches) {
+                opener = document.querySelector('#calStrip [data-comments-btn="' + CSS.escape(pid) + '"]');
+            }
+            if (opener?.isConnected) opener.focus({ preventScroll: true });
+        }
         _calNotesDoor = null;
     }
     // A load from the server can change the open card's notes: another tab
@@ -3589,6 +3603,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         const wrap = prevFeed?.nextElementSibling;
         const reuse = keep && (editing || menuOpen) && wrap?.parentElement === modal && wrap.matches('.cal-cm-composer-wrap')
             && editor.layout && prevFeed.__calEditor === editor.layout
+            // Typing in a restored draft removes its notice in place.
+            // The next read must keep that textarea and its native Undo.
+            && (prevFeed.__calDraftNotice === editor.notice ||
+                (_calDesktopEditing() && !editor.notice && !wrap.querySelector('[data-sv-draft-note]')))
             && wrap.querySelector('#calCommentComposer')?.value === editor.text;
         if (reuse) {
             while (modal.firstChild !== wrap) modal.firstChild.remove();
@@ -3612,7 +3630,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
                 if (editing && ta.value === active.value) {
                     ta.setSelectionRange(...selection);
                     ta.scrollTop = scroll;
-                } else ta.setSelectionRange(ta.value.length, ta.value.length);
+                } else {
+                    ta.setSelectionRange(ta.value.length, ta.value.length);
+                    if (ta.value && _calDesktopEditing()) ta.scrollTop = ta.scrollHeight;
+                }
             }
         }
         if (locate && !active.isConnected && document.activeElement === document.body) {
@@ -3620,7 +3641,10 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             (control && !control.disabled ? control : modal.querySelector('.cal-comments-close'))?.focus({ preventScroll: true });
         }
         const feed = document.getElementById('calCommentsFeed');
-        if (feed) feed.__calEditor = editor.layout;
+        if (feed) {
+            feed.__calEditor = editor.layout;
+            feed.__calDraftNotice = editor.notice;
+        }
         // 327 can dress a waiting row like its saved counterpart. These rows
         // belong to this rendering only, never to the post or unread counts.
         if (feed && waitingRows.size) feed.__svuWaiting = waitingRows;
@@ -3800,7 +3824,8 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             ? _svDraftNoteHtml(`onclick="_calNoteDraftDiscard()"`, _calRootDraftRestored === 'sending' ? '(it may already have been sent: check the thread before sending again)' : '')
             : '';
         editor.text = draft;
-        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, draftNote, compPicker, changeToggle,
+        editor.notice = draftNote;
+        editor.layout = JSON.stringify([role, initial, isEdit, targetId, replyingTo, compPicker, changeToggle,
             audienceIcon, placeholder, toClient, sendPending, staffRoot && _calComposeQuietLine()]);
         return `<div class="cal-cm-composer-wrap">
             ${replyingTo}
@@ -3821,6 +3846,12 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
     }
 
     function _calAutosizeComposer(ta) {
+        // At desktop widths the browser can grow the field up to the
+        // existing scroll limit without shrinking it first on every key.
+        if (_calContentSizing()) {
+            if (ta.style.height) ta.style.removeProperty('height');
+            return;
+        }
         ta.style.height = 'auto';
         ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
     }
@@ -4740,15 +4771,29 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(preview, comp, shown);
         }
     }
-    function _calUpdateCardStatusDisplay(pid) {
+    function _calUpdateCardStatusDisplay(pid, onlyChanged = false) {
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        // Opening a desktop menu checks the card for updates. Replacing
+        // the same text and colours would lay it out before the menu too.
+        const attr = (el, key, value) => {
+            if (!onlyChanged || el.getAttribute(key) !== value) el.setAttribute(key, value);
+        };
+        const text = (el, value) => {
+            if (!onlyChanged || el.textContent !== value) el.textContent = value;
+        };
+        const resetColor = (el, status) => {
+            const colors = Array.from(el.classList).filter(cls => cls.startsWith('cal-fld-status-'));
+            if (onlyChanged && colors.length === 1 && colors[0] === 'cal-fld-status-' + _calStatusSlug(status)) return false;
+            for (const cls of colors) el.classList.remove(cls);
+            return true;
+        };
         const sel = (window.CSS && CSS.escape) ? CSS.escape(pid) : pid;
         const wrap = document.querySelector(`.cal-fld-status-wrap[data-status-pid="${sel}"]`);
         if (wrap) {
-            wrap.setAttribute('data-val', post.status);
+            attr(wrap, 'data-val', post.status);
             const lbl = wrap.querySelector('.cal-fld-status-label');
-            if (lbl) lbl.textContent = _calStatusLabel(post.status);
+            if (lbl) text(lbl, _calStatusLabel(post.status));
         }
         // If the overall status is no longer Client Approval (e.g. the
         // client just added a tweak and the auto-status flipped a sub
@@ -4774,17 +4819,16 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
             // data-val stays the STORED status; only the visible pill is
             // substituted, and by the same helper the full render uses.
             const shown = _calPillDisplayStatus(post, c, cs);
-            subWrap.setAttribute('data-val', cs);
+            attr(subWrap, 'data-val', cs);
             const trigger = subWrap.querySelector('.cal-fld-substatus-trigger');
             if (trigger) {
-                // Replace any cal-fld-status-* class with the new slug so the
-                // pill picks up the colour for the new state.
-                Array.from(trigger.classList).forEach(cls => {
-                    if (cls.startsWith('cal-fld-status-')) trigger.classList.remove(cls);
-                });
-                trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
+                if (resetColor(trigger, shown)) trigger.classList.add('cal-fld-status-' + _calStatusSlug(shown));
                 const labelEl = trigger.querySelector('.cal-fld-substatus-label');
-                if (labelEl) labelEl.textContent = labelEl.title = _calCompStatusLabel(post, c, shown);
+                if (labelEl) {
+                    const label = _calCompStatusLabel(post, c, shown);
+                    attr(labelEl, 'title', label);
+                    text(labelEl, label);
+                }
             }
             // Reconcile the URGENT badge in place, same predicates as the full
             // render — otherwise it lingered next to "For Client Approval" after
@@ -4829,10 +4873,9 @@ import { svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from '.
         }
         if (titleSq) {
             const tcs = _calNormStatus(post.title_status || 'In Progress');
-            titleSq.setAttribute('data-val', tcs);
-            Array.from(titleSq.classList).forEach(cls => { if (cls.startsWith('cal-fld-status-')) titleSq.classList.remove(cls); });
-            titleSq.classList.add('cal-fld-status-' + _calStatusSlug(tcs));
-            titleSq.setAttribute('title', 'YouTube title: ' + _calStatusLabel(tcs));
+            attr(titleSq, 'data-val', tcs);
+            if (resetColor(titleSq, tcs)) titleSq.classList.add('cal-fld-status-' + _calStatusSlug(tcs));
+            attr(titleSq, 'title', 'YouTube title: ' + _calStatusLabel(tcs));
         }
         // The Review tab badge counts by status — keep it in lockstep with the
         // in-place status change too (back-port of the samples port's tail call;

@@ -126,7 +126,7 @@ const notes = stripComments(frag('190-calendar-approval-comments.js.part'));
 const prodC = stripComments(frag('230-production-create-comments.js.part'));
 const prodD = stripComments(frag('240-production-description.js.part'));
 const post = stripComments(frag('180-calendar-native-post-media.js.part'));
-ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt'\]/.test(cal)
+ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt', 'youtube_title'\]/.test(cal)
   && cal.split('_calRememberText(el, pid, fld, val);').length === 3
   && /_calTextDraftWrite\(pid, field, value\);/.test(cal) && /_calTextDraftWrite\(pid, 'caption', val\);/.test(cal)
   && /for \(const field of CAL_TEXT_FIELDS\) \{\s*if \(!\(field in edits\)\) continue;\s*if \(field === 'caption_alt'\) \{/.test(cal)
