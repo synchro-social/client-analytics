@@ -2105,6 +2105,7 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261210000000_graphic_kit_versions.sql -->[`supabase/migrations/20261210000000_graphic_kit_versions.sql`](../supabase/migrations/20261210000000_graphic_kit_versions.sql) | `public.graphic_kit_versions` (version history for the graphic kits) |
 | <!-- atlas:migration supabase/migrations/20261211070000_hf_tool_versions.sql -->[`supabase/migrations/20261211070000_hf_tool_versions.sql`](../supabase/migrations/20261211070000_hf_tool_versions.sql) | `public.hf_tool_versions` (version history for shared team tools and client kits) |
 | <!-- atlas:migration migrations/2026-12-14-robots-on-supabase-1-database.sql -->[`migrations/2026-12-14-robots-on-supabase-1-database.sql`](../migrations/2026-12-14-robots-on-supabase-1-database.sql) | `public.robot_state`, `card_calendar_drift_report_v1` and the hourly `robot-card-calendar-drift` pg_cron job (the card-vs-calendar drift check moved off GitHub Actions). | Applied 2026-12-15 by hand after the owner's go. |
+| <!-- atlas:migration supabase/migrations/20261218000000_youtube_title_prompts.sql -->[`supabase/migrations/20261218000000_youtube_title_prompts.sql`](../supabase/migrations/20261218000000_youtube_title_prompts.sql) | `public.youtube_title_prompts` (each client's YouTube title prompt, read and saved by caption-generate) |
 
 ## Verification limits and keeping this map true
 
