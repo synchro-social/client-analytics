@@ -10546,12 +10546,13 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     }
 }
 
-/* The menu sits above the entire writing area, including the part picker.
-   It must not cover a line of the draft as the box grows. */
-#calCommentsModal .cal-cm-composer-wrap { position: relative; }
+/* The menu opens just above the writing box, its right edge lined up with the arrow that opens it
+   (owner, 18 Dec 2026: anchored to the whole writing area it floated far from the arrow). Sitting
+   above the box, it never covers a line of the draft as the box grows. */
+#calCommentsModal .cal-cm-composer { position: relative; }
 #calCommentsModal .cal-cm-composer-actions.is-split { position: static; }
 #calCommentsModal .cal-cm-send-menu {
-    bottom: calc(100% - 4px); right: 18px; min-width: min(230px, calc(100% - 36px)); max-width: calc(100% - 36px);
+    bottom: calc(100% + 6px); right: 8px; min-width: min(230px, calc(100% - 16px)); max-width: calc(100% - 16px);
 }
 #calNotesShell {
     --text-muted: var(--text-secondary);
@@ -10614,6 +10615,15 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-hea
 .cal-cap-edit{display:block}
 .cal-cap-edit-head{display:block;font-weight:600;color:var(--ok-solid-bg);margin-bottom:4px}
 .cal-cap-edit-now{display:block;white-space:pre-wrap}
+.cal-cap-edit-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
+.cal-cap-edit-fold>summary::-webkit-details-marker{display:none}
+.cal-cap-edit-fold>summary .cal-cap-edit-head{display:inline;margin-bottom:0}
+.cal-cap-edit-toggle{font-size:12px;font-weight:500;color:var(--text-secondary)}
+.cal-cap-edit-fold>summary:hover .cal-cap-edit-toggle{color:var(--text-primary)}
+.cal-cap-edit-fold[open]>summary{margin-bottom:4px}
+.cal-cap-edit-fold:not([open]) .cal-cap-edit-toggle-hide,.cal-cap-edit-fold[open] .cal-cap-edit-toggle-show{display:none}
 .cal-cap-edit-was{margin-top:6px;color:var(--text-secondary)}
 .cal-cap-edit-was summary{cursor:pointer;font-size:12px}
 .cal-cap-edit-old{display:block;white-space:pre-wrap;margin-top:4px;opacity:.8}
+/* The Notes panel's title is the post's own name, big and bold (owner, 18 Dec 2026: the word "Notes" told him nothing). */
+#calCommentsModal .cal-comments-head-text h3 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

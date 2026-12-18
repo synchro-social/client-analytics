@@ -49,9 +49,10 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     check(await page.evaluate(() => {
       const bounds = s => document.querySelector('#calCommentsModal ' + s).getBoundingClientRect();
       const menu = bounds('.cal-cm-send-menu');
-      return menu.width > 0 && menu.top >= 0 && menu.bottom <= bounds('[data-cm-toggle="comp"]').top
-        && menu.bottom <= bounds('textarea').top;
-    }), 'A: even a tall draft and its part picker remain visible below the open menu');
+      const more = bounds('.cal-cm-send-more'), box = bounds('.cal-cm-composer');
+      return menu.width > 0 && menu.top >= 0 && menu.bottom <= box.top && box.top - menu.bottom <= 12
+        && Math.abs(menu.right - more.right) <= 2 && menu.bottom <= bounds('textarea').top;
+    }), 'A: the open menu sits just above the box, lined up with its arrow, and never covers the draft');
     await page.keyboard.press('Escape');
     await page.fill('#calCommentComposer', 'Fixture team note');
     for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
