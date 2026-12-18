@@ -8,6 +8,7 @@
 // their own name.
 
 import { RECAP_MARK, isRecapSave } from "./recap.mjs";
+import { planLogSummary } from "./planlog.mjs";
 
 export const TEAM_NAME = "Team";
 
@@ -69,6 +70,7 @@ export const WHO_REQUIRED_ACTIONS = new Set([
   "review_decide", "calendar_move", "calendar_caption", "calendar_placeholder", "calendar_day_label", "calendar_trial_only",
   "frame_comment", "frame_upload_test", "frame_upload", "frame_version", "frame_finish",
   "vault_save", "vault_upload_link", "vault_link_videos", "vault_delete",
+  "plan_log",
 ]);
 // trial_reels is one action with steps: log and update change a client's rows, guide and list only read.
 const WHO_REQUIRED_STEPS = { trial_reels: new Set(["log", "update"]) };
@@ -173,7 +175,8 @@ export function activityRow({ member, tool, args, ok, error }) {
   // summary ("[review_notes] ...") so the daily check can tell actions apart.
   const inner = tool === "studio_action" && a.args && typeof a.args === "object" && !Array.isArray(a.args) ? a.args : {};
   const action = tool === "studio_action" ? cleanLine(typeof a.action === "string" ? a.action : "", 40).toLowerCase().replace(/[\s-]+/g, "_") : "";
-  const said = cleanSummary(a.summary);
+  // plan_log: a fixed-words summary built from its own args, so the report can read it back (planlog.mjs).
+  const said = action === "plan_log" && planLogSummary(inner) ? planLogSummary(inner) : cleanSummary(a.summary);
   const client = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || cleanLine(inner.client_slug, 120) || null;
   const guessed = said || !args || typeof args !== "object" || Array.isArray(args) ? "" : fallbackSummary(tool, action, a, inner, client);
   return {

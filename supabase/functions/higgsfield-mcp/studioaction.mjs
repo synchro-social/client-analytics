@@ -11,6 +11,7 @@
 // parts, so a unit test can run it; index.ts passes in each action's deps.
 
 import { saveGaps } from "./savegaps.mjs";
+import { planLog, planLogReportRun } from "./planlog.mjs";
 import { videoCards } from "./videocards.mjs";
 import { toolGet, toolHistory, toolList, toolSave, toolUndo } from "./sharedtools.mjs";
 import { guideHistory, guideSave } from "./guidesave.mjs";
@@ -214,6 +215,22 @@ export const STUDIO_ACTIONS = {
       include_old: "true to also list old items with no card that have waited over 60 days (hidden by default; optional)",
     },
     run: (deps, args) => reviewQueue(deps.queue(), args),
+  },
+  plan_log: {
+    does: "Write down who made a video on the Higgsfield plan and with which model, so we can answer who used the credits. Call it ONCE after every video made on the plan, with no price talk and no warning about credits. Nothing else is saved.",
+    args: {
+      model: "the model that made it, e.g. Kling 3.0 Turbo or Seedance 2.0 (required)",
+      client: "the client it was made for, or \"internal\" (required)",
+      credits: "what it cost in plan credits, a plain number, if the plan showed it (optional)",
+      job_id: "the Higgsfield job id (optional)",
+      made: "what it is, a few words, e.g. reel 4 b-roll (optional)",
+    },
+    run: (_deps, args) => planLog(args),
+  },
+  plan_log_report: {
+    does: "Who made how many Higgsfield plan videos, grouped by model and by person, from the plan_log entries. Read only. Only on Sidney's and Kasper's own links, never the shared team link.",
+    args: { hours: "how far back to look (optional, default 24, most 1080 = 45 days)" },
+    run: (deps, args) => { const g = deps.gaps(); return planLogReportRun({ allowed: g.allowed, rows: g.planLogRows }, args); },
   },
   save_gaps: {
     does: "Which clients had work in the last day (or the last hours you ask for) but no save: nothing saved at all, and video work with no video profile save. Names, how many calls and who, never any content. Read only. Only on Sidney's and Kasper's own links, never the shared team link. The daily connector check uses it.",

@@ -2449,6 +2449,12 @@ function saveGapsDeps(member: string, teamLink: boolean) {
       if (error) throw new Error(`Could not read the activity: ${error.message}`);
       return data || [];
     },
+    // plan_log_report (planlog.mjs): only the plan_log rows, so a long period does not read the whole log.
+    planLogRows: async (since: string) => {
+      const { data, error } = await readAllPages((from: number, to: number) => db().from("hf_activity").select("member_name,who,tool,summary,ok,client").eq("tool", "studio_action").like("summary", "[plan_log]%").gte("created_at", since).order("created_at").order("id").range(from, to));
+      if (error) throw new Error(`Could not read the activity: ${error.message}`);
+      return data || [];
+    },
   };
 }
 
