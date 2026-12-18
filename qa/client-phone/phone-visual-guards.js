@@ -50,7 +50,7 @@ async function check(page) {
       const a=lum(rgb(style.color)),b=lum(back);if(Number(style.opacity)!==1||(Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)failures.push('Comment and Analytics placeholders require unfaded readable contrast');
     });
     minimum('html.fph-on #pinDropCloseBtn svg','width',18);
-    minimum('html.fph-on[data-fph="home"] .card-head [title] svg','width',18);
+    minimum('html.fph-on[data-fph="home"] .card-head [data-tip] svg','width',18);
     minimum('html.fph-on[data-fph="home"] :is(.card-date,.pin-add-btn>span,[data-analytics-period])','fontSize',13);
     nodes('html.fph-on[data-fph="home"] .card-head a[href]').forEach(node=>{if(node.getBoundingClientRect().height<44)failures.push('Analytics card links need a complete 44px hit target');});
     minimum('html.sv-staff-phone :is(.cal-altcap-add,.cal-cap-tab), html.boot-client .cal-review-cap-head, html.fph-on[data-fph="tiktok-upload"] .tk-help','fontSize',13);

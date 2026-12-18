@@ -14,7 +14,7 @@ async function anonymizePlaceholders(page) {
       window.__phoneFixtureReviewerLabel=label;
       const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
       while(walker.nextNode()){const node=walker.currentNode;if(!node.parentElement.closest('script,style') && node.textContent.includes(label))node.textContent=node.textContent.replaceAll(label,'Reviewer');}
-      document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(node=>{for(const name of ['placeholder','title','aria-label']){const value=node.getAttribute(name);if(value?.includes(label))node.setAttribute(name,value.replaceAll(label,'Reviewer'));}});
+      document.querySelectorAll('[placeholder],[data-tip],[data-prod-tip],[title],[aria-label]').forEach(node=>{for(const name of ['placeholder','data-tip','data-prod-tip','title','aria-label']){const value=node.getAttribute(name);if(value?.includes(label))node.setAttribute(name,value.replaceAll(label,'Reviewer'));}});
     }
     const prompts=[
       typeof _calComposePlaceholder==='function' && typeof _calComposeAudience!=='undefined' && _calComposeAudience!=='client' ? _calComposePlaceholder('smm') : null,

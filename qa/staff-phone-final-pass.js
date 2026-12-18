@@ -517,9 +517,9 @@ async function verify(page, name, width, theme) {
   }
   if (!before && name === 'analytics-overview' && [390,393,412].includes(width) && theme === 'light') {
     const saved = await page.evaluate(()=>localStorage.getItem('syncview_viewMode'));
-    await page.getByTitle('Show as table').click(); await settle(page);
+    await page.locator('button[aria-label="Show as table"][data-tip="Show as table"]').click(); await settle(page);
     assert.equal(await page.locator('.overview-table').count(),1,'table choice was removed');
-    await page.getByTitle('Show as cards').click(); await settle(page);
+    await page.locator('button[aria-label="Show as cards"][data-tip="Show as cards"]').click(); await settle(page);
     await page.setViewportSize({width:1024,height:844});await settle(page);
     assert.equal(await page.locator('.overview-table').count(),1,'phone overwrote desktop view choice');
     await page.setViewportSize({width,height:heightFor(width,arg('height'))});await settle(page);

@@ -561,7 +561,7 @@ async function runTheme(port, browser, theme) {
     const projectReason = await wired.evaluate(() => PROD_PROJECT_MOVE_UNSUPPORTED);
     const projectAffordance = await projectEntry.evaluate((el, reason) =>
       el.classList.contains('disabled') && !el.hasAttribute('data-prod-ctx') && !el.querySelector('.chev')
-      && el.getAttribute('title') === reason && el.getAttribute('data-prod-tip') === reason, projectReason);
+      && !el.hasAttribute('title') && el.getAttribute('aria-description') === reason && el.getAttribute('data-prod-tip') === reason, projectReason);
     if (!projectAffordance) gaps.push({ rank: 1, state: 'project unsupported guard', message: 'Project must explain the unsupported action without a submenu promise' });
     const projectGuard = await signedOutGuardState(wired, () => projectEntry.dispatchEvent('click'));
     if (!projectGuard.signedOut || projectGuard.toast !== projectReason || !projectGuard.same || projectGuard.pickerCount) {
