@@ -86,6 +86,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(tc3.ok && tc3.card.tweaks === 'Card note', 'unreadable comments never block the claim');
   const plain = await G.graphicBotClaim(world().deps, { deliverable_id: 'd1' });
   ok(plain.card.tweaks === null, 'a card with no notes answers tweaks null');
+  const raw = JSON.stringify([{ body: 'Use other screenshot', done: false, is_tweak: true }, { body: 'Old note', done: true }, { body: '[Review bot] Brighter', done: false }]);
+  ok(G.cardTweakText(raw) === 'Use other screenshot\n\nBrighter', 'a JSON list of notes on the card reads as plain words, done notes skipped');
+  ok(G.cardTweakText('Plain words') === 'Plain words' && G.cardTweakText('[not json') === '[not json' && G.cardTweakText('') === '', 'plain text and broken JSON pass through');
+  const jw = world({ items: { d5: { id: 'd5', kind: 'thumbnail', assignee_id: BOT, card_id: 'p5', client_slug: 'fixtureco', title: 'T5', status: 'tweak' } } });
+  jw.cards.p5 = { id: 'p5', name: 'T5', graphic_tweaks: raw }; jw.deps.tweakNotes = async () => [{ body: 'Use other screenshot' }];
+  ok((await G.graphicBotClaim(jw.deps, { deliverable_id: 'd5' })).card.tweaks === 'Use other screenshot\n\nBrighter', 'claim shows JSON card notes as words and does not repeat the same comment');
   const names = S.ACTION_NAMES;
   ok(['graphic_bot_queue', 'graphic_bot_claim', 'graphic_bot_finish'].every((n) => names.includes(n)), 'the three actions are registered');
   console.log('\ngraphic-bot-actions: ' + passed + ' passed, ' + failures.length + ' failed');

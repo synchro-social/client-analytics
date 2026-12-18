@@ -24,9 +24,21 @@ export function isBotThumbnail(d) {
 }
 // The designer's note can sit on the card (graphic_tweaks) or only in the comments (production_comments, is_tweak true,
 // component graphic). Show both, card text first, without repeating the same text.
+// The card field can hold a JSON list of notes ([{ body, done, ... }]) instead of plain text: read it as words, skipping
+// notes already marked done.
+export function cardTweakText(raw) {
+  const t = clean(raw);
+  if (!t || t[0] !== "[") return t;
+  try {
+    const list = JSON.parse(t);
+    if (!Array.isArray(list)) return t;
+    return list.filter((n) => n && typeof n === "object" && n.done !== true && n.is_tweak !== false)
+      .map((n) => clean(n.body).replace(/^\[Review bot\]\s*/i, "")).filter(Boolean).join("\n\n");
+  } catch (_e) { return t; }
+}
 async function tweakText(deps, d, card) {
   const parts = [];
-  const onCard = clean(card && card.graphic_tweaks);
+  const onCard = cardTweakText(card && card.graphic_tweaks);
   if (onCard) parts.push(onCard);
   if (typeof deps.tweakNotes === "function" && (d.status === "tweak" || d.status === "in_progress")) {
     try {
@@ -40,7 +52,7 @@ async function tweakText(deps, d, card) {
 }
 const view = (d, card, client, tweaks) => ({
   deliverable_id: d.id, card_id: clean(d.card_id) || null, client_slug: d.client_slug, client: client || d.client_slug,
-  title: clean(d.title), brief: clean(d.brief), status: d.status, tweaks: tweaks !== undefined ? tweaks : (clean(card && card.graphic_tweaks) || null),
+  title: clean(d.title), brief: clean(d.brief), status: d.status, tweaks: tweaks !== undefined ? tweaks : (cardTweakText(card && card.graphic_tweaks) || null),
 });
 
 export async function graphicBotQueue(deps) {
