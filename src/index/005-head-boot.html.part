@@ -216,6 +216,9 @@
                     var svId = JSON.parse(localStorage.getItem('syncview_staff_identity_v1') || 'null');
                     if (svId && svId.key && svId.member && svId.member.id) {
                         var svVerify = fetch(svBase + '/functions/v1/key-verify', {
+                            // The saved cards can paint as soon as this answer arrives. Give the
+                            // existing check priority over scripts and the background switch reads.
+                            priority: smmSeg === 'kasper' && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches ? 'high' : 'auto',
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(svId.key) },
                             body: JSON.stringify({ surface: 'staff-boot', member: { id: svId.member.id } })

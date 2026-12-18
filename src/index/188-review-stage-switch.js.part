@@ -872,18 +872,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         });
         return true;
     }
-    /* The review page has drawn real cards (or "All caught up"): lift the first frame (030 svKasperReady) once the
-       pictures in view have arrived, so the page appears in one step instead of grey tiles filling in. 0.3 s at most:
-       Sidney (17 Dec 2026) would rather see the cards with a picture still filling in than wait on the empty frame. */
+    // A desktop card is ready when it can be read. Pictures finish in their reserved slots.
+    // Keep checking for a real draw during a remount and for a settled answer on an empty board.
     function _rsKasperReadySoon() {
         if (!document.documentElement.classList.contains('sv-kboot') || typeof window.svKasperReady !== 'function') return;
         requestAnimationFrame(() => {
-            let imgs = [];
-            try {
-                const root = document.getElementById('svReviewStage')?.shadowRoot;
-                const h = window.innerHeight || 900;
-                if (root) imgs = Array.from(root.querySelectorAll('img')).filter(i => !i.complete && i.getAttribute('src') && i.getBoundingClientRect().top < h).slice(0, 16);
-            } catch (e) { imgs = []; }
             // Lift only onto a drawn page: a repaint can swap the stage between the images landing and this call
             // (seen at about 1 boot in 3 in kasper-page-shell-browser.js: two frames of an empty stage). Wait for the
             // parts, the step bar or a settled caught-up card. An empty read can finish just before
@@ -906,6 +899,13 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 if (!drawn && now - start < 2000) { requestAnimationFrame(done); return; }
                 try { window.svKasperReady(); } catch (e) {}
             };
+            if (window.matchMedia('(min-width: 1024px)').matches) return done();
+            let imgs = [];
+            try {
+                const root = document.getElementById('svReviewStage')?.shadowRoot;
+                const h = window.innerHeight || 900;
+                if (root) imgs = Array.from(root.querySelectorAll('img')).filter(i => !i.complete && i.getAttribute('src') && i.getBoundingClientRect().top < h).slice(0, 16);
+            } catch (e) { imgs = []; }
             if (!imgs.length) return done();
             let left = imgs.length;
             const timer = setTimeout(() => { left = 0; done(); }, 300);
