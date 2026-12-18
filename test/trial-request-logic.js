@@ -66,6 +66,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(L.wokenBy(C, [V({ change_part: 'thumbnail' }), C]) === null, 'a thumbnail change on B never woke it');
   const ct = L.changeText({ postId: 'p_t1', client: 'Fixture Client', cardName: 'Video 3', letter: 'B', by: 'kasper', note: 'a calmer hook' });
   ok(ct === 'Trial reel change asked on card p_t1: Fixture Client, Video 3, version B (asked by kasper): "a calmer hook". Do the CHANGE JOB: every version of this card with a change asked.', 'the change wake text (' + ct + ')');
+  // v2 cards keep the change in parts, with change_note empty (live test, 18 Dec).
+  const v2 = { change_note: null, change_by: null, change_part: null, parts: { thumbnail: { change: null }, video: { change: { by: 'smm', note: 'shorter intro', at: 'x' } } } };
+  ok(JSON.stringify(L.changeOf(v2)) === JSON.stringify({ by: 'smm', note: 'shorter intro' }), 'v2 note read from parts');
+  ok(JSON.stringify(L.changeOf({ change_by: 'kasper', change_note: 'top', parts: v2.parts })) === JSON.stringify({ by: 'kasper', note: 'top' }), 'v1 note wins');
+  ok(L.changeOf({ change_part: 'caption', parts: { caption: { change: { note: 'cap' } }, video: { change: { note: 'vid' } } } }).note === 'cap', 'the asked part first');
+  ok(L.changeOf({ parts: [] }).note === '' && L.changeOf(null).note === '', 'nothing to read');
+  ok(/"shorter intro"/.test(L.changeText({ postId: 'p', letter: 'C', ...L.changeOf(v2) })), 'the wake text carries the v2 note');
   ok(!L.ACTIONS.includes(L.WAKE_ACTION), 'change_wake is never a browser action');
   console.log('\ntrial-request-logic: ' + passed + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);

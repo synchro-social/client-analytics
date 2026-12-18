@@ -152,7 +152,9 @@ export async function trialReels(deps, args) {
     const restarted = [], notRestarted = [];
     for (const sw of swaps.filter((x) => x.restart)) {
       if (typeof deps.newCut !== "function") { notRestarted.push(`${sw.letter} (restart it with New cut ready)`); continue; }
-      const bot = await hasRunnerClaim(deps, sw.restart.post_id);
+      // The studio's trial log is the trial bot's tool, and its runner claim is often closed by the time a change job
+      // logs the new cut (live test, 18 Dec), so a new cut logged here is always marked as the trial bot's.
+      const bot = true;
       let res;
       try { res = await deps.newCut({ ...sw.restart, letter: sw.letter, by_bot: bot }); } catch (_e) { res = { ok: false, error: "no answer" }; }
       if (res && res.ok) restarted.push(sw.letter);
@@ -162,6 +164,16 @@ export async function trialReels(deps, args) {
     for (const f of fills) await deps.update(f.id, f.patch);
     const filled = fills.length ? `; filled in ${fills.map((f) => f.letter).join(", ")} already on the card` : "";
     if (!fresh.length) return swaps.length ? `Replaced ${swaps.length} version${swaps.length === 1 ? "" : "s"} after a change was asked: ${swaps.length === clean.length ? clean.map((r) => r.letter).join(", ") : clean.filter((x) => x.__replace).map((r) => r.letter).join(", ")}${filled}${restartNote}.` : `Nothing new to add${filled}.`;
+    // Version A is the card's own video. A card whose versions were logged from B on had no A, so switching the trial
+    // on made B the card version and wrote the card's link over B's own cut (live test, 18 Dec). Log A first.
+    for (const pid of [...new Set(fresh.filter((r) => r.post_id && r.letter !== "A").map((r) => r.post_id))]) {
+      if (clean.some((r) => r.post_id === pid && r.letter === "A")) continue;
+      const a = await deps.findByPost({ post_id: pid, letter: "A" });
+      if (a && a.missing) return "The trial reels log is not switched on yet (its table is waiting to be applied). Nothing logged.";
+      if (a) continue;
+      const first = fresh.find((r) => r.post_id === pid);
+      fresh.unshift({ post_id: pid, ...(first.deliverable_id ? { deliverable_id: first.deliverable_id } : {}), client: first.client, batch: first.batch, video: first.video, letter: "A", hook: null, hook_type: "original", other_change: null, status: "waiting", member: first.member });
+    }
     const res = await deps.insert(fresh);
     if (res && res.missing) return "The trial reels log is not switched on yet (its table is waiting to be applied). Nothing logged; keep the rows file and log it later.";
     if (res && res.duplicate) return "Refused, nothing logged: a version with that client, batch, video and letter is already logged. Use step update with its id.";
