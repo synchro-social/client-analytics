@@ -99,6 +99,8 @@ assert.equal(markedSites.length, CASES.length + 1,
 // backdrop click, so a new one forces a decision instead of passing unseen.
 const NOT_A_BACKDROP_CLICK = [
   ['345-core-tooltip-date-picker', 'target === activeTarget', 'tooltip hover bookkeeping'],
+  ['345-core-tooltip-date-picker', 'if (activeTarget === e.target) hide();', 'focusin hides the hint on the field being edited'],
+  ['195-review-stage', "if (e.target === b) _rsShowPop(b, e.key === 'ArrowUp' || e.key === 'End');", 'keyboard navigation opens the menu from its trigger'],
   ['100-onboarding-staff-controls', "e.target!==body || e.propertyName", 'waits for a CSS transition to end'],
   ['096-quick-jump', "e.target !== input", 'Escape key from a non-input element'],
   ['092-core-submit-form-navigation', 'r.target !== nav', 'a MutationObserver record of the header tab row, not a pointer event'],
