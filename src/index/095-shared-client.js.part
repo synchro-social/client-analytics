@@ -260,7 +260,8 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
      * on the next open. Anyone on the SMM roster gets My clients, admins
      * included (an admin can also be an SMM). Anyone not on the roster, or
      * with no listed client, gets search and Recent only. */
-    let _svMine = null;          // { id, names } once loaded
+    let _svMine = null;          // { id, names, fresh } once loaded (fresh=false: remembered copy)
+    const SV_MY_CLIENTS_KEY = 'sv_my_clients_v1';
     let _svMineLoading = null;
     function svMyClients() {
         let me = null;
@@ -268,13 +269,26 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         try { const id = _syncviewStaffIdentityForHeaders(); me = id && id.member; role = String(id && id.role || me && me.role || '').toLowerCase(); } catch (e) {}
         if (!me || !me.id) return [];
         const meId = String(me.id) + '|' + role + '|' + String(me.name || '');   // a role or name change re-reads
-        if (_svMine && _svMine.id === meId) return _svMine.names;
+        if (_svMine && _svMine.id === meId && _svMine.fresh) return _svMine.names;
+        // Show the list remembered from the last load at once (owner ask
+        // 2026-12-18: the picker showed Recent first and My clients only
+        // seconds later). It is kept per member and refreshed below.
+        if (!_svMine || _svMine.id !== meId) {
+            _svMine = null;
+            try {
+                const kept = JSON.parse(localStorage.getItem(SV_MY_CLIENTS_KEY) || 'null');
+                if (kept && kept.id === meId && Array.isArray(kept.names)) _svMine = { id: meId, names: kept.names, fresh: false };
+            } catch (e) {}
+        }
         if (!_svMineLoading && typeof tdyMyClientNames === 'function') {
             _svMineLoading = Promise.resolve().then(() => tdyMyClientNames()).then(r => {
                 _svMineLoading = null;
                 if (!r || String(r.id) + '|' + role + '|' + String(me.name || '') !== meId) return;
                 const names = [...new Set((r.names || []).map(n => _svCanon(n) || String(n).trim()).filter(Boolean))];
-                _svMine = { id: meId, names: names.sort((x, y) => x.localeCompare(y)) };
+                const same = _svMine && _svMine.id === meId && JSON.stringify(_svMine.names) === JSON.stringify(names.sort((x, y) => x.localeCompare(y)));
+                _svMine = { id: meId, names: names.sort((x, y) => x.localeCompare(y)), fresh: true };
+                try { localStorage.setItem(SV_MY_CLIENTS_KEY, JSON.stringify({ id: meId, names: _svMine.names })); } catch (e) {}
+                if (same) return;
                 const pop = document.getElementById('svClientPop');
                 if (pop && !pop.hidden) {
                     const desktop = _svDesktopCalendarPicker();
@@ -284,7 +298,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
                 }
             }).catch(() => { _svMineLoading = null; });
         }
-        return [];
+        return _svMine ? _svMine.names : [];
     }
     // No query: My clients (if any), then Recent (at most three rows, the
     // current client first when it is not one of My clients). The current
