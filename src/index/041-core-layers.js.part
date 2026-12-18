@@ -118,7 +118,10 @@
         if (!el || el.nodeType !== 1) return null;
         let anchor = el;
         const steps = [];
-        const dataAttrs = n => Array.from(n.attributes).filter(a => a.name.indexOf('data-') === 0);
+        // Explanations can change or repeat on every card. Locate the actual
+        // control by its stable attributes or its position in the card.
+        const dataAttrs = n => Array.from(n.attributes).filter(a =>
+            a.name.startsWith('data-') && a.name !== 'data-tip' && a.name !== 'data-prod-tip');
         while (anchor && anchor !== document.body && !anchor.id && !dataAttrs(anchor).length) {
             const parent = anchor.parentElement;
             if (!parent) return null;

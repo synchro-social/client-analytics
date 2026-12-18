@@ -52,6 +52,28 @@ async function run(browser, origin) {
     const { q, page } = t;
     const height = (await q('.card').boundingBox()).height;
     assert.equal(await q('#approveTogether, #scrapBtn, [data-alt="aat"]').count(), 0);
+    // The real review stage lives inside a shadow root. Moving from one
+    // control to another in there does not send a mouseover to the document.
+    const menu = q('[data-rpop="more"]'), redo = q('[data-redo="graphic"]');
+    const tip = page.locator('#globalTooltip');
+    assert.equal(await page.locator('[title]').count(), 0, 'no native tooltips at rest, including in the stage');
+    await menu.click();
+    await redo.locator('small').hover();
+    await tip.waitFor();
+    assert.match(await tip.textContent(), /No note needed/);
+    assert.equal(await redo.getAttribute('title'), null);
+    assert.equal(await page.locator('[role="tooltip"]:visible').count(), 1);
+    await menu.hover();
+    await tip.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Escape');
+    await menu.press('ArrowDown');
+    assert(await redo.evaluate(el => el.matches(':focus')));
+    await tip.waitFor();
+    assert.match(await tip.textContent(), /No note needed/);
+    await page.keyboard.press('Escape');
+    await tip.waitFor({ state: 'hidden' });
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('[title]').count(), 0, 'leaving and Escape never restore native titles');
     await t.start();
     assert.equal(await q('#scopeItem').getAttribute('aria-pressed'), 'true');
     assert.equal(await q('#scopeItem').innerText(), 'This thumbnail only');

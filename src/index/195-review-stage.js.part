@@ -1,3 +1,4 @@
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { showConfirm, showNotify, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
 import { _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
@@ -1303,7 +1304,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     /* Kasper has two buttons that send a part back, Redo and Ask for a change. Each one's tooltip says what it sends,
        so the difference is one hover away (polish audit 18 Nov 2026, finding 18). Everyone else keeps what they had:
        the label as the tooltip where the button is only an icon, none otherwise. */
-    function _rsAskTitle() { return R.mode === 'kasper' ? ' title="Ask for a change: you write what to change"' : R.l2 ? ' title="Ask for a change"' : ''; }
+    function _rsAskTitle() { return R.mode === 'kasper' ? ' data-tip="Ask for a change: you write what to change"' : R.l2 ? ' data-tip="Ask for a change"' : ''; }
     function _rsRedoHtml(x, busy) {
         if (R.mode !== 'kasper') return '';
         // A v2 trial card: Redo only on the video row (a version's thumbnail or caption takes Ask for a change).
@@ -1313,7 +1314,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             + '" aria-label="' + word + '" data-tip="No note needed. Choose Redo again within 4 seconds to send it back."' + _rsBusyAttr(busy, false)
             + '>' + RS_BAN + '<span>' + word + '<small>' + (armed ? 'Choose again to confirm.' : 'Send back for a fresh take.') + '</small></span></button>';
         return '<button class="b-redo' + (armed ? ' armed' : '') + '" type="button" data-redo="' + x.key + '"' + _rsBusyAttr(busy, false)
-            + ' title="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
+            + ' data-tip="Redo: nothing to write. Sends it back with a general note: not there yet, no one thing to fix"' + _rsLblAttr(word) + '>' + RS_BAN + _rsLbl(word, armed ? 'Send?' : 'Redo') + '</button>';
     }
     function _rsSv(p, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2.2) + '" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; }
     const RI = {
@@ -2241,8 +2242,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Calendar's own bar, the same one Sheet, Month and Week show (188), so nothing moves between the tabs.
         if (R.mode !== 'client') return '';
         const tabs = [['review', 'Review'], ['organizer', 'Sheet'], ['month', 'Month'], ['week', 'Week']];
-        const right = '<a class="help-btn" id="rsHelp" href="/start#review" target="_blank" rel="noopener" aria-label="How this page works" title="How this page works" hidden>?</a>'
-            + '<button class="theme-btn" id="rsTheme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"></button>';
+        const right = '<a class="help-btn" id="rsHelp" href="/start#review" target="_blank" rel="noopener" aria-label="How this page works" data-tip="How this page works" hidden>?</a>'
+            + '<button class="theme-btn" id="rsTheme" type="button" aria-label="Switch to dark mode" data-tip="Switch to dark mode"></button>';
         // The client link's header is its only one on all four tabs (188): a fixed slot holds the old bar's tools on
         // Sheet, Month and Week, left of the pill toggle, so neither the toggle nor the sun/moon button ever moves.
         const tools = '<div class="hdr-tools" id="rsTools" hidden><slot name="tools"></slot></div>';
@@ -2329,6 +2330,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 R.host.id = 'svReviewStage';
                 R.host.className = 'sv-review-stage';
                 R.root = R.host.attachShadow({ mode: 'open' });
+                window.svBindTipRoot?.(R.root);
             }
             if (above) container.before(R.host); else container.after(R.host);
         }
@@ -2363,7 +2365,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const dark = document.documentElement.getAttribute('data-theme') === 'dark';
         R.host.setAttribute('data-theme', dark ? 'dark' : 'light');
         const b = _rsQ('rsTheme');
-        if (b && b.__rsDark !== dark) { b.__rsDark = dark; b.innerHTML = dark ? RI.sun : RI.moon; const l = dark ? 'Switch to light mode' : 'Switch to dark mode'; b.setAttribute('aria-label', l); b.title = l; }
+        if (b && b.__rsDark !== dark) { b.__rsDark = dark; b.innerHTML = dark ? RI.sun : RI.moon; const l = dark ? 'Switch to light mode' : 'Switch to dark mode'; b.setAttribute('aria-label', l); b.dataset.tip = l; }
     }
     function _rsWire() {
         const tabs = _rsQ('rsTabs');
@@ -2810,9 +2812,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     }
     function _rsChip(m, cur) {
         const on = cur && m.id === cur.id;
-        if (R.mode !== 'kasper') { const b = _rsCpBubbles(m, on); return _rsChipStart(m.id, 'chipp', on) + ' title="' + _re(m.title) + (b.said ? ': ' + _re(b.said) : '') + '">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + (svTrialReviewChipHtml(m) ? '<span class="cm trv-cm">' + svTrialReviewChipHtml(m) + _rsDots(m) + '</span>' : _rsDots(m)) + '</span>' + b.html + '</button>'; }
+        if (R.mode !== 'kasper') { const b = _rsCpBubbles(m, on); return _rsChipStart(m.id, 'chipp', on) + ' data-tip="' + _re(m.title) + (b.said ? ': ' + _re(b.said) : '') + '">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + (svTrialReviewChipHtml(m) ? '<span class="cm trv-cm">' + svTrialReviewChipHtml(m) + _rsDots(m) + '</span>' : _rsDots(m)) + '</span>' + b.html + '</button>'; }
         const classes = 'chipp k' + (m.sec === 'urgent' ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '');
-        return _rsChipStart(m.id, classes, on) + ' title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + (m.sec === 'tweaks' ? _rsKRowHead(m) + _rsKRowMeta(m) : _rsKRowMeta(m) + _rsKRowHead(m)) + '</span></button>';
+        return _rsChipStart(m.id, classes, on) + ' data-tip="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + (m.sec === 'tweaks' ? _rsKRowHead(m) + _rsKRowMeta(m) : _rsKRowMeta(m) + _rsKRowHead(m)) + '</span></button>';
     }
     function _rsStrip() {
         if (R.l2) { _rsL2List(); return; }
@@ -2832,7 +2834,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // The divider stands between waiting and reviewed posts, never alone before the reviewed ones.
             added = _rsPatch(sl, q.map(m => _rsChip(m, cur)).join('') + (fin.length ? (q.length ? '<span class="sk-sep" aria-hidden="true"></span>' : '') + fin.map(m => {
                 const ch = m.parts.some(x => x.st === 'chg');
-                return '<button class="chipp done" type="button" data-reopen="' + _re(m.id) + '" title="Open it again" aria-label="' + _re(m.title) + ', done. Open it again">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + _rsDots(m) + '</span><span class="dk' + (ch ? ' chg' : '') + '">' + (ch ? RI.back : RI.check) + '</span></button>';
+                return '<button class="chipp done" type="button" data-reopen="' + _re(m.id) + '" data-tip="Open it again" aria-label="' + _re(m.title) + ', done. Open it again">' + _rsChipImg(m) + '<span class="cx"><span class="cn">' + _re(m.title) + '</span>' + _rsDots(m) + '</span><span class="dk' + (ch ? ' chg' : '') + '">' + (ch ? RI.back : RI.check) + '</span></button>';
             }).join('') : ''), cur);
         } else {
             const k = _rsKasperModels();
@@ -2840,7 +2842,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // No "9 to review" and no section labels on the strip (owner feedback 2026-10-17 23:20): a small list button
             // with the count opens his sections as a list (_rsQueuePanel).
             sh.className = 'sk-head k';
-            if (_rsPut(sh, '<button class="qbtn" type="button" id="qBtn" aria-haspopup="dialog" aria-expanded="' + !!R.S.qOpen + '" aria-controls="qPanel" aria-label="Your review list, ' + open + ' to review" title="Your review list">' + RI.list + (open ? '<b class="qb num">' + open + '</b>' : '') + '</button>')) {
+            if (_rsPut(sh, '<button class="qbtn" type="button" id="qBtn" aria-haspopup="dialog" aria-expanded="' + !!R.S.qOpen + '" aria-controls="qPanel" aria-label="Your review list, ' + open + ' to review" data-tip="Your review list">' + RI.list + (open ? '<b class="qb num">' + open + '</b>' : '') + '</button>')) {
                 const qb = _rsQ('qBtn');
                 if (qb) qb.addEventListener('click', (e) => { e.stopPropagation(); R.S.qOpen = !R.S.qOpen; _rsQueuePanel(true); });
             }
@@ -2984,7 +2986,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 ? '<span class="svd' + (x.st === 'chg' ? ' chg' : '') + '" style="animation-delay:-' + (Date.now() - S.saved.t) + 'ms">' + (x.st === 'chg' ? 'Sent' : 'Saved') + '</span>' : '';
             const label = x.st === 'ok' ? 'approved' : (x.st === 'chg' || x.st === 'tweak') ? 'change asked' : 'waiting for an answer';
             return (i ? '<li class="ln' + (prev.st === 'ok' ? ' ok' : '') + '" aria-hidden="true"></li>' : '')
-                + '<li><button class="stp' + (on ? ' on' : '') + _rsStCls(x) + '" type="button" data-step="' + x.key + '" style="' + _rsPv(x.key) + '" aria-current="' + (on ? 'step' : 'false') + '" title="' + RS_PART[x.key] + ', ' + label + '"><span class="sd">' + mark + '</span>' + RS_PART[x.key] + sv + '</button></li>';
+                + '<li><button class="stp' + (on ? ' on' : '') + _rsStCls(x) + '" type="button" data-step="' + x.key + '" style="' + _rsPv(x.key) + '" aria-current="' + (on ? 'step' : 'false') + '" data-tip="' + RS_PART[x.key] + ', ' + label + '"><span class="sd">' + mark + '</span>' + RS_PART[x.key] + sv + '</button></li>';
         }).join('');
         const bar = _rsQ('stepper'), focused = bar.contains(R.root.activeElement);
         if (!_rsCalm(bar, stepHtml, m)) { _rsStepInView(m); return; }
@@ -3445,7 +3447,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const menu = open ? _rsApprovalChoice(k) : '';
         const on = busy === 'ok' || busy === 'client' || busy === 'aat';
-        return '<div class="split' + (open ? ' open' : '') + (on ? ' busy' : '') + '"><button class="b-ok' + (on ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsLblAttr(label) + _rsBusyAttr(busy, on) + '>' + (on ? RS_SPIN : RI.check) + _rsLbl(label, on ? 'Approved' : 'Approve') + '</button><button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" title="' + (R.mode === 'smm' ? 'Approve to client' : 'Approve after tweaks') + '"' + (busy ? ' disabled' : '') + '>' + RI.down + '</button>' + menu + '</div>';
+        return '<div class="split' + (open ? ' open' : '') + (on ? ' busy' : '') + '"><button class="b-ok' + (on ? ' busy' : '') + '" type="button" data-ok="' + k + '"' + _rsLblAttr(label) + _rsBusyAttr(busy, on) + '>' + (on ? RS_SPIN : RI.check) + _rsLbl(label, on ? 'Approved' : 'Approve') + '</button><button class="sarr" type="button" data-menu="' + k + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to approve the ' + n + '" data-tip="' + (R.mode === 'smm' ? 'Approve to client' : 'Approve after tweaks') + '"' + (busy ? ' disabled' : '') + '>' + RI.down + '</button>' + menu + '</div>';
     }
     // In Kasper's all-parts layout a button's label has a long and a short form (the part's column decides which shows,
     // so a label is never on two lines) and the long one is its accessible name.
@@ -3468,7 +3470,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const pw = x.key === 'graphic' ? 'thumbnail' : 'caption', nm = svTrialReviewWord(_rsCur()) + _re(vw.letter);
             if (vw.answer === 'ok') return tabs + '<span class="dst ok"><span class="ck">' + RI.check + '</span>' + nm + ' approved</span>';
             if (vw.answer === 'chg') return tabs + '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + nm + (vw.part === 'thumbnail' || vw.part === 'caption' ? "'s " + vw.part : '') + '</span>'
-                + (vw.part === pw && vw.note ? '<span class="dq" title="' + _re(vw.note) + '">' + _re(vw.note) + '</span>' : '');
+                + (vw.part === pw && vw.note ? '<span class="dq" data-tip="' + _re(vw.note) + '">' + _re(vw.note) + '</span>' : '');
             if (vw.answer !== 'wait') return tabs + '<span class="dst">' + (vw.answer === 'team' ? 'With the team' : nm + ' is not waiting for you') + '</span>';
             /* Step 8 (plan 6, Q4): on a v2 card each part answers by itself. A part that waits on this reviewer has its own
                Approve beside Ask for a change; a part already past them says so. The video row keeps "Approve Version B". */
@@ -3504,7 +3506,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const m0 = _rsCur(), re = svTrialReviewNoteRe(asked.letter);
             const last = m0 && m0.thread.filter(t => t.part === 'video' && t.change && re.test(t.text)).slice(-1)[0];
             const q = asked.note || (last ? last.text.replace(re, '') : '');
-            return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + svTrialReviewWord(_rsCur()) + _re(asked.letter) + (asked.part === 'thumbnail' || asked.part === 'caption' ? "'s " + asked.part : '') + '</span>' + (q ? '<span class="dq" title="' + _re(q) + '">' + _re(q) + '</span>' : '');
+            return '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked on ' + svTrialReviewWord(_rsCur()) + _re(asked.letter) + (asked.part === 'thumbnail' || asked.part === 'caption' ? "'s " + asked.part : '') + '</span>' + (q ? '<span class="dq" data-tip="' + _re(q) + '">' + _re(q) + '</span>' : '');
         }
         // The client said "Not this one" on the version on screen (owner, 2026-10-28): said, and the team takes it out.
         if (x.key === 'video' && svTrialReviewPassed(_rsCur(), R.mode)) return R.mode === 'client'
@@ -3517,11 +3519,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
            here, naming the version on stage. */
         const tiles = R.l2 && x.key === 'video' && R.mode === 'kasper' && !!svTrialReviewTilesHtml(_rsCur(), R.mode);
         const on = tiles ? ': ' + svTrialReviewWord(_rsCur()) + svTrialReviewLetter(_rsCur(), R.mode) : '';
-        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + '" type="button" data-frame="' + x.key + '"' + _rsBusyAttr(busy, fr) + ' title="Your notes are in Frame.io: sends the change without typing"' + _rsLblAttr('Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
+        const frame = R.mode === 'kasper' && x.key === 'video' ? '<button class="b-frame' + (fr ? ' busy' : '') + '" type="button" data-frame="' + x.key + '"' + _rsBusyAttr(busy, fr) + ' data-tip="Your notes are in Frame.io: sends the change without typing"' + _rsLblAttr('Tweaks are on Frame' + on) + '>' + (fr ? RS_SPIN : RI.frame) + (R.l2 ? 'Frame tweaks' + on : 'Tweaks are on Frame' + on) + '</button>' : '';
         const redo = _rsRedoHtml(x, busy), left = R.l2 ? _rsReviewMore(x, busy, redo, !tiles) + frame : frame + redo;
         if (tiles) return left;
         const pass = x.key === 'video' && svTrialReviewCanPass(_rsCur(), R.mode)
-            ? '<button class="b-ask b-pass" type="button" data-pass="video" title="You do not want this version: the team takes it out"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Not this one</button>' : '';
+            ? '<button class="b-ask b-pass" type="button" data-pass="video" data-tip="You do not want this version: the team takes it out"' + _rsBusyAttr(busy, false) + '>' + RI.x + 'Not this one</button>' : '';
         // S1: a Scheduled v2 trial card takes notes only from the client: its Approve stays, no Ask for a change.
         if (svTrialReviewNotesOnly(_rsCur(), R.mode)) return approve + left;
         if (R.l2) {
@@ -3576,7 +3578,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         else if (x.st === 'chg' && x.frame) d = '<span class="dst chg"><span class="ck chg">' + RI.frame + '</span>Tweaks are on Frame</span>' + (m.post.asset_url ? '<a class="rlink" href="' + _re(m.post.asset_url) + '" target="_blank" rel="noopener noreferrer">' + RI.ext + 'Your notes in Frame.io</a>' : '');
         else if (x.st === 'chg') {
             const last = m.thread.filter(t => t.part === x.key && t.change).slice(-1)[0];
-            d = '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked</span>' + (last ? '<span class="dq" title="' + _re(last.text) + '">' + _re(last.text) + '</span>' : '');
+            d = '<span class="dst chg"><span class="ck chg">' + RI.back + '</span>Change asked</span>' + (last ? '<span class="dq" data-tip="' + _re(last.text) + '">' + _re(last.text) + '</span>' : '');
         } else {
             d = _rsActions(x, '');
         }
@@ -3606,7 +3608,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.l2) return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" role="menuitem" aria-label="' + (armed ? 'Scrap it?' : 'Scrap clip') + '" id="scrapBtn"' + (sending ? ' disabled' : '')
             + '>' + RS_SCRAP_ICO + '<span>' + (armed ? 'Scrap it?' : 'Scrap clip') + '<small>' + (armed ? 'Choose again to confirm.' : 'Mark all parts N/A and tell the team.') + '</small></span></button>';
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
-            + ' title="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
+            + ' data-tip="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
     }
     /* One row for the selected part, one menu for the card. Keep the player and the text scroll
        position when switching. A kept part can be selected even after it has left the live queue. */
@@ -3629,6 +3631,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         svLayerRelease(RS_ACTION_LAYER);
         if (!trigger) return;
         trigger.setAttribute('aria-expanded', 'false');
+        window.svDismissTriggerTip?.(trigger.nextElementSibling);
         trigger.nextElementSibling.hidden = true;
         // An abandoned second press never survives Escape, moving to another part or reopening the menu.
         if (reset && R.l2 && R.S && R.S.curId) _rsL2Decide();
@@ -4184,7 +4187,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             : R.mode === 'smm' ? (nt.vis === 'client' ? 'Leave a note the client will see too' : 'Leave a note for the team')
             : R.mode === 'kasper' ? (active ? 'Message the team' : 'Message the editor') : 'Message your team';
         const why = nt.aat ? 'Approved once the editor fixes it' : reopenNote ? 'Your team will reopen it' : x && x.st === 'ok' ? 'This takes back the approval' : R.mode === 'client' ? 'Your team will edit it' : 'The editor will change it';
-        const chip = chg ? '<span class="tochip">' + _rsDot(k) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[k] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" title="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
+        const chip = chg ? '<span class="tochip">' + _rsDot(k) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[k] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" data-tip="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
         // V4: a trial card's change on a version picks its part (Video, Thumbnail, Caption) under the chip (194).
         const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
         // Step 8 (16.2): a staff send-back on a Scheduled v2 trial card asks whether the client must approve again (off:
@@ -4193,7 +4196,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             ? '<label class="nc-row"><input type="checkbox" id="ncBox"' + (_rsNcOn(m) ? ' checked' : '') + '> Needs the client\'s OK again</label>' : '';
         const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(scope, false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
         const seg = R.mode === 'smm' ? (chg
-            ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled title="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
+            ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled data-tip="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
         const sendLabel = nt.aat ? 'Approve after tweaks' : reopenNote ? 'Send to your team' : R.l2 ? 'Send request' : 'Ask for change';
         const opts = active ? m.parts.filter(q => q.st !== 'chg' && q.st !== 'tweak' && !(R.mode === 'client' && q.st === 'ok')) : [];
@@ -4205,7 +4208,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (R.mode === 'client' && nt.where !== 'stage') return _rsClientComposer(m, opts, ph, paused, typed, cpst);
         // Polish (round 3, Kasper): a reply says whom it answers, with a cross to make it a plain message again.
         const re = R.cp && !chg && nt.re ? nt.re : null;
-        const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" title="Not a reply">' + RI.x + '</button></div>' : '';
+        const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" data-tip="Not a reply">' + RI.x + '</button></div>' : '';
         const ph2 = re ? 'Reply to ' + re.who : ph;
         const prefix = R.mode === 'kasper' && chg && (k === 'video' || k === 'graphic')
             ? '<div class="rv-prefix" id="kitGuard" role="alert"' + (RS_KIT_WORDS.test(nt.text) ? '' : ' hidden') + '>'
@@ -4227,7 +4230,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const open = !!R.S.cmtMenu && typed;
         const menu = open ? '<div class="apmenu cmenu" role="menu"><button role="menuitem" type="button" id="cmtBtn">' + RI.send + 'Send as a comment only</button></div>' : '';
         return '<div class="csplit' + (open ? ' open' : '') + '"><button class="b-send-chg" type="button" id="sendBtn"' + (typed ? '' : ' disabled') + (k || pick ? '' : ' aria-describedby="clHint"') + (pick ? ' aria-expanded="true" aria-controls="clPick"' : '') + '>' + RI.back + chgLabel + '</button>'
-            + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" title="Send as a comment only"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
+            + '<button class="carr" type="button" id="cmtMenuBtn" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Other ways to send" data-tip="Send as a comment only"' + (typed ? '' : ' disabled') + '>' + RI.down + '</button>' + menu + '</div>';
     }
     function _rsCmtMenu(open) {
         R.S.cmtMenu = !!open;
@@ -4253,7 +4256,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const keys = notesOnly ? [] : opts.map(q => q.key);
         if (!notesOnly && k && keys.indexOf(k) < 0) keys.push(k);
         // While "What should change?" is open, its row is the only place the parts are named (no second row of chips).
-        const chips = keys.length && !(!k && nt.pick && keys.length > 1) ? '<div class="cl-parts" role="group" aria-label="What is this about?"><span class="lbl">About</span>' + keys.map(q => '<button class="pchip" type="button" data-pc="' + q + '" aria-pressed="' + (q === k) + '"' + (q === k ? ' title="Clear: send it as a comment"' : '') + '>' + _rsDot(q) + RS_PART[q] + '<span class="px" aria-hidden="true">' + RI.x + '</span></button>').join('')
+        const chips = keys.length && !(!k && nt.pick && keys.length > 1) ? '<div class="cl-parts" role="group" aria-label="What is this about?"><span class="lbl">About</span>' + keys.map(q => '<button class="pchip" type="button" data-pc="' + q + '" aria-pressed="' + (q === k) + '"' + (q === k ? ' data-tip="Clear: send it as a comment"' : '') + '>' + _rsDot(q) + RS_PART[q] + '<span class="px" aria-hidden="true">' + RI.x + '</span></button>').join('')
             + (k ? (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || '<span class="why">' + (reopenNote ? 'Your team will reopen it' : 'Your team will edit it') + '</span>') + (R.cp ? '</span>' : '') : '') + '</div>' : '';
         const chgLabel = reopenNote ? 'Send to your team' : 'Ask for a change';
         const tparts = k === 'video' && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
@@ -4263,7 +4266,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         R.S.askKeys = keys.slice();
         const pick = !k && nt.pick && keys.length > 1 ? '<div class="cl-pick" id="clPick" role="group" aria-labelledby="clPickH"><span class="lbl" id="clPickH">What should change?</span>'
             + keys.map(q => '<button class="pk" type="button" data-ask="' + q + '">' + _rsDot(q) + RS_PART[q] + '</button>').join('')
-            + '<button class="pk-x" type="button" id="clPickX" aria-label="Not now" title="Not now (Esc)">' + RI.x + '</button></div>' : '';
+            + '<button class="pk-x" type="button" id="clPickX" aria-label="Not now" data-tip="Not now (Esc)">' + RI.x + '</button></div>' : '';
         const hint = !k && keys.length && !pick ? '<span class="cl-hint" id="clHint">A comment is just a message. To get something changed, use Ask for a change.</span>' : '';
         const looksChange = !k && !notesOnly && keys.length && _rsLooksLikeChange(nt.text);
         const chgHint = keys.length && !k ? '<div class="cl-chghint" id="chgHint"' + (looksChange ? '' : ' hidden') + '>This sounds like a change. Use <b>Ask for a change</b> so your team fixes it. A comment is only a message.</div>' : '';
@@ -4272,7 +4275,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 : '<button class="b-cmt" type="button" id="cmtBtn"' + (typed ? '' : ' disabled') + '>' + RI.send + 'Send comment</button>') + '</div>';
         // Polish: a reply says whom it answers, with a cross to make it a plain comment again.
         const re = R.cp && !k && nt.re ? nt.re : null;
-        const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" title="Not a reply">' + RI.x + '</button></div>' : '';
+        const reLine = re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" data-tip="Not a reply">' + RI.x + '</button></div>' : '';
         const ph2 = re ? 'Reply to ' + re.who : ph;
         return '<div class="compose cl' + (k ? ' chg' : '') + (typed ? ' typed' : '') + '" id="compose"><div class="cbox">' + chips + tparts + reLine + '<div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + _re(ph2) + '" aria-label="' + _re(ph2) + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div>' + foot + '</div></div>';
     }
@@ -4401,7 +4404,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         let lastDay = seedRoot ? _rsDayLabel(seedRoot.at) : '';
         list.forEach(t => {
             const day = t.rep ? '' : _rsDayLabel(t.at);
-            if (day && day !== lastDay) { out += '<div class="cpm-day" role="separator" title="' + _re(_rsFullDate(t.at).replace(/,? \d{2}:\d{2}$/, '')) + '"><span>' + _re(day) + '</span></div>'; prev = null; }
+            if (day && day !== lastDay) { out += '<div class="cpm-day" role="separator" data-tip="' + _re(_rsFullDate(t.at).replace(/,? \d{2}:\d{2}$/, '')) + '"><span>' + _re(day) + '</span></div>'; prev = null; }
             if (day) lastDay = day;
             // A reply continues only a reply of the same thread; a root never continues a reply.
             const cont = !!prev && !!prev.rep === !!t.rep && (!t.rep || prev.root === t.root) && _rsWhoKey(prev) === _rsWhoKey(t) && !!prev.change === !!t.change && !t.sending && !prev.sending
@@ -4414,18 +4417,18 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
     function _rsCpMsg(t, old, cont) {
         const S = R.S, isChg = t.change && t.part;
         const asking = t.canDelete && t.id && S.cpDel === t.id;
-        const cpx = t.canDelete && t.id && !asking ? '<button class="cp-x" type="button" data-cp-del="' + _re(t.id) + '" aria-label="Delete note" title="Delete note">' + RI.x + '</button>' : '';
+        const cpx = t.canDelete && t.id && !asking ? '<button class="cp-x" type="button" data-cp-del="' + _re(t.id) + '" aria-label="Delete note" data-tip="Delete note">' + RI.x + '</button>' : '';
         const cpAsk = asking ? '<div class="cp-ask" role="group" aria-label="Delete this note?"><span>Delete this note?</span><button class="cp-yes" type="button" data-cp-yes="' + _re(t.id) + '">Delete</button><button class="cp-no" type="button" data-cp-no="1">Cancel</button></div>' : '';
-        const kind = isChg ? '<span class="cpm-k chg" title="' + (t.frame ? 'The notes for this change are in Frame.io' : t.you ? 'You asked your team to change this. They mark it done once it is fixed.' : 'A change asked on this part') + '">' + (t.frame ? 'Tweaks on Frame' : 'Change request') + (t.past && !t.done ? ', last round' : '') + '</span>' : '';
-        const done = t.done ? '<span class="cpm-k ok" title="Your team marked this change done">Done</span>' : '';
-        const when = t.sending ? _rsSpinner('Sending') : '<span class="cpm-t" title="' + _re(_rsFullDate(t.at)) + '">' + _re(_rsAgo(t.at) || t.time) + '</span>';
+        const kind = isChg ? '<span class="cpm-k chg" data-tip="' + (t.frame ? 'The notes for this change are in Frame.io' : t.you ? 'You asked your team to change this. They mark it done once it is fixed.' : 'A change asked on this part') + '">' + (t.frame ? 'Tweaks on Frame' : 'Change request') + (t.past && !t.done ? ', last round' : '') + '</span>' : '';
+        const done = t.done ? '<span class="cpm-k ok" data-tip="Your team marked this change done">Done</span>' : '';
+        const when = t.sending ? _rsSpinner('Sending') : '<span class="cpm-t" data-tip="' + _re(_rsFullDate(t.at)) + '">' + _re(_rsAgo(t.at) || t.time) + '</span>';
         // Reply on a message from the team. Staff (SMM, Kasper) may also answer a team-only change request and reply inside its
         // thread (OPEN_REPAIRS 744); never one the client can see, and the client never gets Reply on a change request. Kasper
         // (round 3) answers only in the team's own threads: never one the client can see, and not on a sample.
         const canReply = !t.you && (!(t.change || t.inChg) || (R.mode !== 'client' && (t.rep ? t.rootAud : t.aud) !== 'client')) && !t.sending && t.id && t.role !== 'client'
             && !(R.mode === 'kasper' && (t.sx || (t.rep ? t.rootAud : t.aud) === 'client'));
-        const acts = canReply ? '<span class="cpm-acts"><button class="cpm-act" type="button" data-cp-reply="' + _re(t.id) + '" title="Answer ' + _re(_rsFirst(t)) + ' about the ' + _re(_rsLname(t.part || 'video')) + ', under this message">Reply</button></span>' : '';
-        const part = t.part ? '<span class="cpm-p" title="About the ' + _re(_rsLname(t.part)) + '">' + RS_PART[t.part] + '</span>' : '';
+        const acts = canReply ? '<span class="cpm-acts"><button class="cpm-act" type="button" data-cp-reply="' + _re(t.id) + '" data-tip="Answer ' + _re(_rsFirst(t)) + ' about the ' + _re(_rsLname(t.part || 'video')) + ', under this message">Reply</button></span>' : '';
+        const part = t.part ? '<span class="cpm-p" data-tip="About the ' + _re(_rsLname(t.part)) + '">' + RS_PART[t.part] + '</span>' : '';
         const long = !t.edit && _rsLongNote(t.text), open = long && !!(t.id && S.exp['note:' + t.id]);
         const more = long && t.id ? '<button class="bmore" type="button" data-more="' + _re(t.id) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show all') + '</button>' : '';
         const body = t.edit
@@ -4433,14 +4436,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
             : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>';
         const av = '<span class="cpm-av' + (t.you ? ' me' : t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '" aria-hidden="true">' + _re(t.you ? 'Y' : _rsFirst(t).charAt(0).toUpperCase()) + '</span>';
-        const name = '<b' + (!t.you && _rsFirst(t) !== String(t.who || '').trim() ? ' title="' + _re(t.who) + '"' : '') + '>' + _re(_rsFirst(t)) + '</b>';
-        const fresh = R.cpNewFrom !== null && R.cpNewFrom !== undefined && _rsCpIsNew(t, R.cpNewFrom) ? '<span class="cpm-k new" title="New since you last looked">New</span>' : '';
+        const name = '<b' + (!t.you && _rsFirst(t) !== String(t.who || '').trim() ? ' data-tip="' + _re(t.who) + '"' : '') + '>' + _re(_rsFirst(t)) + '</b>';
+        const fresh = R.cpNewFrom !== null && R.cpNewFrom !== undefined && _rsCpIsNew(t, R.cpNewFrom) ? '<span class="cpm-k new" data-tip="New since you last looked">New</span>' : '';
         const head = cont ? '' : '<div class="cpm-h">' + name + kind + done + fresh + when + acts + part + '</div>';
         // A follow-up is always the same kind as the message it continues, so its kind word is not repeated (owner,
         // 2026-10-24); it keeps only "Done", a late spinner and its actions, on one quiet line.
         const contMeta = cont && (done || fresh || acts || t.sending) ? '<div class="cpm-h cpm-hc">' + done + fresh + (t.sending ? when : '') + acts + '</div>' : '';
         return '<div class="cpm' + (t.rep ? ' rep' : '') + (cont ? ' cont' : '') + (old ? ' old' : '') + (isChg ? ' chg' : '') + (isChg && (t.done || t.past) ? ' handled' : '') + (t.you ? ' me' : '') + (asking ? ' cp-asking' : '') + '"'
-            + (cpx || acts ? ' data-cp-note="' + _re(t.id) + '"' : '') + (cont ? ' title="' + _re(_rsFullDate(t.at)) + '"' : '') + '>' + av + '<div class="cpm-b">' + cpx + head + contMeta + body + more
+            + (cpx || acts ? ' data-cp-note="' + _re(t.id) + '"' : '') + (cont ? ' data-tip="' + _re(_rsFullDate(t.at)) + '"' : '') + '>' + av + '<div class="cpm-b">' + cpx + head + contMeta + body + more
             + (t.failed ? '<div class="err" role="alert">Not sent. Your words are kept here. <button type="button" class="retry" data-note-retry="' + _re(t.id) + '">Try again</button></div>' : '') + cpAsk + '</div></div>';
     }
     function _rsBubble(t, old) {
@@ -4453,7 +4456,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const del = t.canDelete && t.id && !R.cp ? '<button class="btn-quiet" type="button" data-delete-note="' + _re(t.id) + '">Delete note</button>' : '';
         // Polish: a small cross at the note's top right on hover, focus or a long press; it asks before it deletes.
         const asking = R.cp && t.canDelete && t.id && R.S.cpDel === t.id;
-        const cpx = R.cp && t.canDelete && t.id && !asking ? '<button class="cp-x" type="button" data-cp-del="' + _re(t.id) + '" aria-label="Delete note" title="Delete note">' + RI.x + '</button>' : '';
+        const cpx = R.cp && t.canDelete && t.id && !asking ? '<button class="cp-x" type="button" data-cp-del="' + _re(t.id) + '" aria-label="Delete note" data-tip="Delete note">' + RI.x + '</button>' : '';
         const cpAsk = asking ? '<div class="cp-ask" role="group" aria-label="Delete this note?"><span>Delete this note?</span><button class="cp-yes" type="button" data-cp-yes="' + _re(t.id) + '">Delete</button><button class="cp-no" type="button" data-cp-no="1">Cancel</button></div>' : '';
         const when = R.cp && t.sending ? _rsSpinner('Sending') : '<span>' + (t.spin ? svSpinHtml('Sending') : _re(t.time)) + '</span>';
         const av = t.you ? '' : '<span class="av' + (t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '">' + _re(String(t.who || '?').charAt(0).toUpperCase()) + '</span>';
@@ -5597,10 +5600,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const urg = m.sec === 'urgent';
         const head = m.sec === 'tweaks' ? _rsKRowHead(m) : '<span class="cn">' + _re(m.title) + '</span>';
         const meta = m.sec === 'tweaks' ? _rsKRowMeta(m)
-            : '<span class="cm' + (urg ? ' urg' : '') + '">' + (urg ? '<span class="ub" title="' + _re(m.flag) + '">' + RI.bell + '</span>' : '') + '<span>' + _re(m.client) + '</span>' + (m.sample ? '<b class="tag">Sample</b>' : '')
+            : '<span class="cm' + (urg ? ' urg' : '') + '">' + (urg ? '<span class="ub" data-tip="' + _re(m.flag) + '">' + RI.bell + '</span>' : '') + '<span>' + _re(m.client) + '</span>' + (m.sample ? '<b class="tag">Sample</b>' : '')
                 + (svTrialReviewChipHtml(m) || (m.trial && !m.trial.winner && m.trial.versions.length > 1 ? '<span class="trv-vn">' + m.trial.versions.length + ' versions</span>' : '')) + _rsDots(m) + '</span>';
         const classes = 'chipp k ql-r' + (urg ? ' urgc' : '') + (m.sec === 'tweaks' ? ' edc' : '');
-        return _rsChipStart(m.id, classes, on, true) + ' title="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + head + meta + '</span></button>';
+        return _rsChipStart(m.id, classes, on, true) + ' data-tip="' + _re(m.client + ': ' + m.title) + '">' + _rsChipImg(m) + '<span class="cx">' + head + meta + '</span></button>';
     }
     // The bell on a card with the editors: the same urgent ping the held card's "Ping editor" sends (_rsPingHtml), shown
     // only where that ping can go (the video is at Tweaks Needed and has an editor to reach).
@@ -5632,7 +5635,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         if (!_rsL2CanPing(m)) return row;
         const sent = !!R.S.pinged[m.id], work = !sent && R.S.pinging && R.S.pinging[m.id];
         return '<div class="edw">' + row.replace('class="chipp k', 'class="chipp k hb')
-            + '<button class="edping' + (sent ? ' sent' : work ? ' busy' : '') + '" type="button" data-ping="' + _re(m.id) + '"' + (sent || work ? ' disabled' : '') + (work ? ' aria-busy="true"' : '') + ' aria-label="' + (sent ? 'Editor pinged about ' : 'Ping the editor about ') + _re(m.title) + '" title="' + (sent ? 'Editor pinged' : work ? _re(work) : 'Ping the editor for urgent tweaks') + '">' + (sent ? RI.check : RI.bell) + '</button></div>';
+            + '<button class="edping' + (sent ? ' sent' : work ? ' busy' : '') + '" type="button" data-ping="' + _re(m.id) + '"' + (sent || work ? ' disabled' : '') + (work ? ' aria-busy="true"' : '') + ' aria-label="' + (sent ? 'Editor pinged about ' : 'Ping the editor about ') + _re(m.title) + '" data-tip="' + (sent ? 'Editor pinged' : work ? _re(work) : 'Ping the editor for urgent tweaks') + '">' + (sent ? RI.check : RI.bell) + '</button></div>';
     }
     // `still`: the list is drawn again for a reason that is not a different card (opening or closing With the editors):
     // it must not move, so the current card is not scrolled back into view and the toggle keeps its place on screen.
