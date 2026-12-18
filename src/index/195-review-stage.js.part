@@ -3638,6 +3638,27 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return '<button class="btn-scrap' + (armed ? ' armed' : '') + '" type="button" id="scrapBtn"' + (sending ? ' disabled' : '')
             + ' data-tip="Scrap this clip: sets the video, thumbnail and caption to N/A and tells the team">' + RS_SCRAP_ICO + (armed ? 'Scrap it?' : 'Scrap clip') + '</button>';
     }
+    // Local press counts fill gaps in status history (especially a clean Finish). Count at the
+    // controls, never in a writer, retry or replay. No text, identity, card reference or network.
+    // A browser that does not declare automation is unknown, never assumed to be a person.
+    function _rsCountPress(action, part = 'card') {
+        if (R.mode !== 'kasper' || !['card', 'video', 'graphic', 'caption', 'title'].includes(part)
+                || !['approve', 'both', 'all', 'frame', 'redo', 'after', 'request', 'close', 'scrap',
+                    'finish', 'finishChanges', 'kitRequest', 'kitDraft'].includes(action)) return;
+        try {
+            const key = 'syncview_review_counts_v1', now = Date.now();
+            const day = t => new Date(t).toISOString().slice(0, 10);
+            const today = day(now), since = day(now - 89 * 86400000);
+            const days = JSON.parse(localStorage.getItem(key) || '{}');
+            for (const d of Object.keys(days)) if (d < since || d > today) delete days[d];
+            const counts = days[today] || (days[today] = {});
+            const board = window.__svRocioBoard ? 'graphics' : window.__svAlfredBoard ? 'internal' : 'review';
+            const channel = navigator.webdriver ? 'automated' : 'unknown';
+            const bucket = [board, part, action, channel].join('.');
+            counts[bucket] = (Number(counts[bucket]) || 0) + 1;
+            localStorage.setItem(key, JSON.stringify(days));
+        } catch (e) { /* Counting never blocks a decision. */ }
+    }
     /* One row for the selected part, one menu for the card. Keep the player and the text scroll
        position when switching. A kept part can be selected even after it has left the live queue. */
     const RS_CARD_DOTS = _rsSv('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>');
@@ -3786,6 +3807,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                     stopped = 'Review paused. Check the remaining parts individually.';
                     break;
                 }
+                if (i === 0) _rsCountPress(rendered.parts.length === 2 ? 'both' : 'all');
                 part = m.parts[i].key;
                 S.choice = { id, key: part };
                 const save = _rsApprove(m, part);
@@ -3850,6 +3872,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const cur = _rsModelById(m.id) || m;
             if (!_rsScrapOffered(cur) || sb.disabled) return;
             if (_rsScrapArmed(cur)) {
+                _rsCountPress('scrap');
                 R.S.scrapArm = null;
                 if (R.l2) _rsDismissPop(false);
                 const S0 = R.S;
@@ -3878,6 +3901,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
             if (_rsHeldForFreshList(m)) return;   // closed only on the fresh list: the card may have come back with a new ask
+            _rsCountPress('close');
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
             S.keepK = null; S.curId = null; S.note = _rsBlankNote();
@@ -3922,7 +3946,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const S = R.S;
         // A button that stays across refreshes (_rsCalm) keeps its handler, so the post is looked up when it is pressed, never held from when the button was drawn: a refresh replaces the post's objects.
         const cur = () => _rsModelById(m.id) || m;
-        el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => _rsApprove(cur(), b.dataset.ok, R.mode === 'smm' ? 'kasper' : '')));
+        el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => {
+            _rsCountPress('approve', b.dataset.ok);
+            _rsApprove(cur(), b.dataset.ok, R.mode === 'smm' ? 'kasper' : '');
+        }));
         // Polish: the save's live permission read starts at the press, not the release, so the click finds it under way
         // (the write path still reads it live for this very save; it only starts sooner). The circle starts at the button's width.
         if (R.cp) el.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('pointerdown', () => { S.cpW = b.offsetWidth; try { _writeUiRefreshAuthority(); } catch (e) {} }));
@@ -3951,12 +3978,15 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             b.addEventListener('click', e => { e.stopPropagation(); show(S.menu !== b.dataset.menu); });
             _rsMenuKeys(b, show);
         });
-        el.querySelectorAll('[data-frame]').forEach(b => b.addEventListener('click', () => _rsSendChange(cur(), b.dataset.frame, RS_FRAME_NOTE, { where: 'stage' })));
+        el.querySelectorAll('[data-frame]').forEach(b => b.addEventListener('click', () => {
+            _rsCountPress('frame', b.dataset.frame);
+            _rsSendChange(cur(), b.dataset.frame, RS_FRAME_NOTE, { where: 'stage' });
+        }));
         // Redo (694): the first click arms it in place, the second within RS_REDO_ARM_MS sends the fixed note once.
         el.querySelectorAll('[data-redo]').forEach(b => b.addEventListener('click', () => {
             const c = cur(), k = b.dataset.redo;
             if (!c || b.disabled) return;
-            if (_rsRedoArmed(c, k)) { const l = R.S.redoArm.letter; R.S.redoArm = null; if (R.l2) _rsDismissPop(false); _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
+            if (_rsRedoArmed(c, k)) { _rsCountPress('redo', k); const l = R.S.redoArm.letter; R.S.redoArm = null; if (R.l2) _rsDismissPop(false); _rsSendChange(c, k, RS_REDO_NOTE, Object.assign({ where: 'stage' }, l ? { trialLetter: l } : {})); return; }
             const key = _rsRedoKey(c, k), S0 = R.S;
             // The redraw replaces the button: focus goes to its replacement, so a second Enter or Space confirms (Codex on #2588).
             const refocus = () => { if (!R.root || R.root.activeElement || (document.activeElement && document.activeElement !== document.body && document.activeElement !== R.host)) return; const nb = R.root.querySelector('[data-redo="' + k + '"]'); if (nb) nb.focus({ preventScroll: true }); };
@@ -4154,7 +4184,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             if (kit.stored !== _rsStaffDraft(kit.key, true)) return tell('The saved draft changed. Copy your words and reopen the request.');
             const command = 'KIT CHANGE: ' + kit.text.trim();
             const ok = _rsStaffDraft(kit.key, true, command);
-            if (ok) { kit.stored = command; const clear = _rsQ('kitClear'); if (clear) clear.hidden = false; }
+            if (ok) { _rsCountPress('kitDraft', 'video'); kit.stored = command; const clear = _rsQ('kitClear'); if (clear) clear.hidden = false; }
             return tell(ok ? 'Draft saved on this browser. Nothing sent.' : 'Could not save here. Copy your words before leaving.');
         }
         if (_rsHeldForFreshList(m) || !R.kparts?.fresh) return tell('Wait for the board to refresh, then review the request again.');
@@ -4177,6 +4207,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         }
         const where = R.S.note.where;
         R.S.note = _rsBlankNote();
+        _rsCountPress('kitRequest', 'graphic');
         _rsSendChange(cur, 'graphic', 'KIT CHANGE: ' + text, { where, kit });
     }
     function _rsBindScope(root) {
@@ -5371,6 +5402,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Kasper's "Approve after tweaks" is a decision, not one more change: it goes as it always did.
         const nc = _rsNcOn(m);
         if (S.ncFor) delete S.ncFor[m.id];
+        if (k) _rsCountPress(aat ? 'after' : 'request', k);
         if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc); return; }
         if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, needsClient: nc }); return; }
         // a plain note goes on the part it is about, else the part on stage (every note belongs to a part on a card)
@@ -5521,6 +5553,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         let msg;
         if (R.mode === 'kasper') {
             const back = m.parts.some(x => x.st === 'chg' || (x.st === 'ok' && x.dec === 'aat'));
+            _rsCountPress(back ? 'finishChanges' : 'finish');
             if (m.sample) window._sxrKasperDismiss(m.id); else window._kasperDismiss(m.id);
             msg = back ? 'Sent to the editors' : 'Approved, sent to ' + (window.__svAlfredBoard ? window.__svBoardNext() : 'the client');
         } else {

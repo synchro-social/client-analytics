@@ -135,6 +135,13 @@ async function run(browser, origin) {
     const t = await launched(browser, origin, 'rocio');
     await t.start();
     await t.q('#ta').fill('Make just this one bigger');
+    await t.page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'syncview_review_counts_v1') throw new DOMException('Blocked', 'SecurityError');
+        return set.call(this, key, value);
+      };
+    });
     await t.q('#sendBtn').click();
     await t.q('#cpSt').filter({ hasText: 'Sent' }).waitFor();
     for (let i = 0; i < 100 && !JSON.parse(t.card.graphic_tweaks).some(n => n.is_tweak); i++) await sleep(80);

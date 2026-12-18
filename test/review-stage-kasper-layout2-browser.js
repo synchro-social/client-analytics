@@ -315,6 +315,13 @@ async function titles(page) { return (await look(page)).heading; }
     await sleep(1200);
     L = await look(t.page);
     expect(L.rows.length === 5, 'Close card closes the card on stage (' + L.rows.length + ' left)');
+    const presses = await t.page.evaluate(() => JSON.parse(localStorage.getItem('syncview_review_counts_v1') || '{}'));
+    const totals = Object.values(presses)[0] || {};
+    expect(Object.keys(presses).length === 1 && /^\d{4}-\d\d-\d\d$/.test(Object.keys(presses)[0]) &&
+      Object.entries(totals).every(([k, v]) => /^review\.(card|video|graphic|caption)\.\w+\.automated$/.test(k) && Number.isInteger(v)) &&
+      totals['review.card.finishChanges.automated'] === 1 && totals['review.card.close.automated'] === 1 &&
+      totals['review.graphic.request.automated'] === 1 && totals['review.caption.approve.automated'] === 1,
+      'counts contain only a day, board, part, action, channel and totals, including Finish and Close');
     expect(t.errors.length === 0, 'saves: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 
@@ -630,6 +637,9 @@ async function titles(page) { return (await look(page)).heading; }
       await sleep(800);
       const updates = t.state.upserts.filter(u => u.id === id);
       const statuses = t.state.gateway.map(raw => JSON.parse(raw)).filter(b => b.operation === 'status' && !b.reconcile_only);
+      const counts = await t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('syncview_review_counts_v1') || '{}'))[0] || {});
+      expect(Object.keys(counts).length === 1 && counts['review.card.' + (parts.length === 2 ? 'both' : 'all') + '.automated'] === 1,
+        label + ' counts just the one press, no per-part presses');
       expect(parts.every(k => c[k + '_status'] === 'Client Approval') && !c.kasper_finished_at, label + ' saves each waiting part and no finish');
       expect(updates.length === parts.length && updates.every((u, i) => u[parts[i] + '_status'] === 'Client Approval') &&
         statuses.length === (id === 'rs1' ? 2 : 1) && new Set(statuses.map(b => b.id)).size === statuses.length, label + ' writes in order exactly once per part');
