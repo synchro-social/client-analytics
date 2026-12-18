@@ -109,6 +109,13 @@ async function hardRefresh(browser, origin, o) {
       const bad = F.filter(f => f.mainShown && (f.grey || f.skeleton || f.oldList || !f.stageUp));
       expect(bad.length === 0, w + ': once the page shows, no skeleton, grey tiles or old page on any frame (' + bad.length + ' frames: ' + JSON.stringify(bad[0] || null) + ')');
       expect(F.slice(firstMain).every(f => f.mainShown), w + ': the page never goes back under the loading frame once shown');
+      const order = await t.page.evaluate(() => {
+        const root = document.getElementById('svReviewStage').shadowRoot;
+        const box = selector => root.querySelector(selector)?.getBoundingClientRect();
+        const ask = box('[data-chg="video"]'), ok = box('[data-ok="video"]');
+        return ask && ok && ask.right <= ok.left && Math.abs(ask.top - ok.top) <= 1;
+      });
+      expect(order, w + ': Request change and Approve stay together in reading order');
       const c = await cls(t.page);
       expect(/\bsv-kpage\b/.test(c) && !/\bsv-kboot\b/.test(c), w + ': the page is marked as Kasper\'s own and the boot screen is gone (' + c + ')');
       expect(t.errors.length === 0, w + ': no page errors (' + t.errors.join(' | ') + ')');
