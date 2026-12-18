@@ -3026,7 +3026,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             // One row (owner feedback 2026-10-17 23:20, session Curtain Seven): "Client · Title", no initials badge; the
             // round ("Back after tweaks, round 3") and an urgent ping sit beside the date at the stage's top left.
             _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
-            const extra = (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
+            const checking = R.kparts?.fresh === false && !m.sample && window.matchMedia('(min-width: 1024px)').matches;
+            const extra = checking ? '<span class="sdn" data-k-checking role="status">Checking latest version…</span>'
+                : (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
             _rsCalm(d, (m.date ? RI.cal + _re(m.date) : '') + extra, m);
             d.hidden = !m.date && !extra;
             return;
@@ -5789,7 +5791,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const cur = _rsCur(), k = _rsKasperModels();
         _rsRememberPanes(k.urgent[0] || k.waiting[0]);
         const open = _rsKasperRemaining(k);
-        const gap = !open && _rsQueueGap();
+        const gap = R.kparts?.preview || (!open && _rsQueueGap());
         _rsPut(head, gap ? '<span>Review queue</span>' : '<b class="num">' + open + '</b> <span>' + (open === 1 ? 'card to review' : 'cards to review') + '</span>');
         const a = R.root.activeElement;
         const hadFocus = !!(a && a.closest && a.closest('#qlList'));

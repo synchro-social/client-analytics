@@ -59,6 +59,12 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
     async function _kasperRenderReview() {
         const root = document.getElementById('kasperContent');
         if (!root) return;
+        // The route and the late tab setup can both mount this same visit. Reuse its
+        // read without replacing a visible card or its input between the two mounts.
+        const desktop = window.matchMedia('(min-width: 1024px)').matches
+            && (!window.__svAlfredBoard || window.__svRocioBoard);
+        const body = document.getElementById('kasperReviewBody');
+        if (desktop && body && body.__entryRead && body.__entryRead === _kasperReviewInFlight) return;
         const hasCached = !!_kasperState.lastLoaded;
         root.innerHTML = `
             <span class="app-refresh-pill" id="kasperReviewRefreshPill" hidden><span class="cal-refresh-spin"></span>Refreshing…</span>
@@ -73,7 +79,54 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // changes elsewhere — we want fresh sheet data, not whatever
         // was cached during a previous session. The pill shows during
         // the fetch so the SMM/Kasper can see what's happening.
-        _kasperLoadReview(true);
+        const read = _kasperLoadReview(true);
+        const mounted = document.getElementById('kasperReviewBody');
+        if (!desktop || !mounted) return;
+        mounted.__entryRead = read;
+        if (!hasCached) _kasperShowFirstCards(mounted, read).catch(() => {});   // the full read handles errors
+    }
+
+    // With no saved list, ask only for parts directly at this board's status. The normal read
+    // still checks all pages, trial versions, history and arrival order. Use the same card
+    // rules for both. A partial answer never enters items, storage, counts or the write path.
+    async function _kasperShowFirstCards(body, read) {
+        const who = _syncviewStaffIdentityForHeaders();
+        if (!who?.member?.id || !who.key) return;
+        const here = () => {
+            const now = _syncviewStaffIdentityForHeaders();
+            return now?.member?.id === who.member.id && now.key === who.key
+                && body === document.getElementById('kasperReviewBody') && _kasperIsReviewMounted()
+                && read === _kasperReviewInFlight && _kasperState.loading && !_kasperState.lastLoaded;
+        };
+        // A fast local answer needs no intermediate draw.
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (!here()) return;
+        const dest = encodeURIComponent(window.__svRocioBoard ? window.__svBoardAt() : 'Kasper Approval');
+        const cols = window.__svRocioBoard ? ['graphic'] : _KASPER_PARTS;
+        const where = cols.map(c => c + '_status.eq.' + dest).join(',');
+        const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)'
+            + '&or=(' + where + ')&order=id.asc,client.asc&limit=1000';
+        const ctrl = new AbortController();
+        const stop = () => ctrl.abort();
+        read.then(stop, stop);
+        const res = await fetch(url, { signal: ctrl.signal, headers: { apikey: CAL_SUPABASE_ANON_KEY,
+            Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+        if (!res.ok || !here()) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length || !here()) return;
+        let first = await _kasperFetchAllRelevantPosts(false, rows);
+        // A new client may only be in the live roster. Never display an unknown client.
+        if (!first.length && !wlRosterIsReady() && here()) {
+            await Promise.race([wlRosterReady(), read]);
+            if (!here()) return;
+            first = await _kasperFetchAllRelevantPosts(false, rows);
+        }
+        if (!first.length || !here()) return;
+        const parts = _kasperPartitionItems(first);
+        if (!parts.urgent.length && !parts.waiting.length) return;
+        _kasperState.oldList = true;
+        _kasperState.firstCards = parts;
+        _kasperPaintReview();
     }
 
     // The in-flight review load, so background tab counts can queue behind it.
@@ -105,7 +158,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         const hasContent = _kasperState.items.length > 0 || _kasperState.history.length > 0;
         // Only before the first answer: a later refresh of an empty queue keeps "All caught up" on screen instead of
         // flashing the grey list above it every 30 s (2026-12-15).
-        if (!hasContent && body && !_kasperState.lastLoaded) body.innerHTML = _svLoadingSkeletonHtml('kasper', { label: 'Loading Kasper review' });
+        if (!hasContent && body && !_kasperState.lastLoaded && !_kasperState.firstCards) body.innerHTML = _svLoadingSkeletonHtml('kasper', { label: 'Loading Kasper review' });
         else if (!svRsKasperFast()) { const pill = document.getElementById('kasperReviewRefreshPill'); if (pill) pill.hidden = false; }   // no pill on the fast boot (owner, 2026-10-20)
 
         _kasperState.loading = true;
@@ -124,6 +177,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // await can invalidate this load before its results are applied.
         _kasperSetLoadGen(_kasperLoadGen + 1);
         const myGen = _kasperLoadGen;
+        let recheckPending = false;
 
         try {
             // SMM sheet + every client's calendar in parallel, but only the
@@ -151,7 +205,12 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             // cards on screen stay as they are and the read is repeated at once with the whole list.
             const rosterGrew = () => WL_CLIENT_NAMES.length > rosterAtStart && (setTimeout(() => _kasperLoadReview(true), 0), true);
             if (rosterGrew()) return;
-            smmPromise.then(fresh => _kasperApplySMMMap(fresh, myGen));
+            // A timeout cannot turn a provisional card into an actionable one. The missing
+            // roster or version read starts a fresh load on arrival. Keep the slow retry too.
+            if (_kasperState.oldList && (!rosterIn || fetched.trialsPending)) {
+                recheckPending = true;
+                return;
+            }
             // Honour explicit "Done reviewing" dismissals across refreshes.
             // The fetch re-includes any card with an unresolved Kasper tweak,
             // so without this a dismissed card would pop straight back into
@@ -186,7 +245,9 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             // falls back to the status stamps already on the post.
             let sentEvents = [];
             try { sentEvents = await _kasperFetchSentEvents(items); } catch (_) { sentEvents = []; }
-            if (myGen !== _kasperLoadGen) return;
+            const skipsRead = await skipsPromise;
+            // Finish the waits before swapping any items. A newer press or roster wins.
+            if (myGen !== _kasperLoadGen || rosterGrew()) return;
             _kasperSortBySentAt(items, sentEvents);
             // Preserve expanded / drafts / touched-comps across refreshes.
             // Also use last-write-wins for the post itself: if local stamped
@@ -224,6 +285,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             // panels lingering after the SMM had moved a component to
             // Client Approval. Fresh server state is the source of
             // truth on every refresh.
+            _kasperState.firstCards = null;
             _kasperState.items = items;
             // Replies inbox — decorate with SMM info and preserve any in-flight
             // reply draft across the refresh. Not filtered by dismissals; it's
@@ -252,13 +314,12 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             _kasperState.unlisted = Array.isArray(fetched.unlisted) ? fetched.unlisted : [];
             _kasperState.rosterPending = !wlRosterIsReady();
             // Parts moved past Kasper Approval without his decision, for the history.
-            const skipsRead = await skipsPromise;   // notes are an extra; the queue must still paint
             if (skipsRead) _kasperState.skips = skipsRead.skips;
-            if (myGen !== _kasperLoadGen) return;
-            if (rosterGrew()) return;   // the client list landed during the reads above: not drawn, read again
             _kasperState.history = _kasperApplySkipsToHistory(_kasperState.history, _kasperState.skips, fetched.postIndex);
             _kasperState.lastLoaded = Date.now();
             _kasperFreshLanded();   // before the paint: the list it draws is the fresh one
+            // A decoration arriving before the cards must never save an empty list as the current one.
+            smmPromise.then(fresh => _kasperApplySMMMap(fresh, myGen));
             _kasperOldListRereads = 0;
             _kasperPersistCache();
             _kasperPaintReview();
@@ -266,6 +327,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             _kasperRefreshTabCounts();   // keep review/samples/filming pills live even when those tabs aren't mounted
             if (_kasperState.tab === 'replies') _kasperRenderReplies();
         } catch (e) {
+            if (myGen !== _kasperLoadGen) return;
             _kasperState.error = e && e.message ? e.message : String(e);
             const body2 = document.getElementById('kasperReviewBody');
             if (body2) body2.innerHTML = `<div class="kasper-empty"><div class="kasper-empty-title">Couldn't load the queue</div><div class="kasper-empty-sub">${_calEsc(_kasperState.error)} <button type="button" class="cal-link" onclick="_kasperLoadReview(true)">Try again</button></div></div>`;
@@ -282,7 +344,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 // 30 s (review of PR 61).
                 if (_kasperState.oldList) {
                     // At once the first few times; after that (or after a failed read) every 20 s while the old list is up.
-                    const soon = !_kasperState.error && _kasperOldListRereads < 5;
+                    const soon = !recheckPending && !_kasperState.error && _kasperOldListRereads < 5;
                     if (soon) _kasperOldListRereads++;
                     // Only while his review is on screen in a visible tab; coming back starts a read of its own.
                     setTimeout(() => { if (_kasperState.oldList && !_kasperState.loading && _kasperIsReviewMounted() && !document.hidden) _kasperLoadReview(true); }, soon ? 0 : 20000);
@@ -363,7 +425,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         }
     }
 
-    async function _kasperFetchAllRelevantPosts(forceRefresh) {
+    async function _kasperFetchAllRelevantPosts(forceRefresh, firstRows) {
         // Fetch every allowed client's calendar and split the result into the
         // live review queue ("Kasper Approval") and a history slice (anything
         // Kasper has previously approved, identified by either an explicit
@@ -509,6 +571,26 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
             _kasperCalCacheWrite(slug, json);
             return { client, json };
         };
+        if (firstRows) {
+            const byClient = new Map();
+            for (const row of firstRows) {
+                if (!row || !row.client) continue;
+                if (!byClient.has(row.client)) byClient.set(row.client, []);
+                byClient.get(row.client).push(row);
+            }
+            const first = [];
+            const ids = new Set();
+            for (const client of WL_CLIENT_NAMES) {
+                const posts = byClient.get(wlNormalizeClient(client));
+                if (!posts) continue;
+                for (const it of extract(client, { posts }).queue) {
+                    if (ids.has(it.post.id) || _kasperIsClosed(it.post)) continue;
+                    ids.add(it.post.id);
+                    first.push(it);
+                }
+            }
+            return _kasperSortBySentAt(first, []);
+        }
         /* Per-version routing (189): a card already with the client still lands in this queue while one of its versions
            waits for Kasper, so each card is sorted only once its client's trial versions are read. The trial reads run
            BESIDE the card reads, never before them: with trial reels on for every client (trial_reels_pages "all"), the
@@ -524,6 +606,11 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // calendar-get round trip per client. The 5-min cache is honoured
         // exactly as before, and any batch failure falls back to the
         // per-client fan-out below — the batch is purely an upgrade.
+        // A desktop revisit uses the saved review list. Writing every whole calendar
+        // into the same limited space evicts that list, often just by visiting the other board.
+        // A late version read on these boards rechecks against live rows below.
+        const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches
+            && (!window.__svAlfredBoard || window.__svRocioBoard);
         const settled = [];
         let remaining = WL_CLIENT_NAMES.slice();
         const unlistedOut = [];
@@ -571,7 +658,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 const covered = [];
                 for (const client of remaining) {
                     const shaped = { ok: true, posts: byClient.get(wlNormalizeClient(client)) || [] };
-                    _kasperCalCacheWrite(wlNormalizeClient(client), shaped);
+                    if (!desktop) _kasperCalCacheWrite(wlNormalizeClient(client), shaped);
                     settled.push({ status: 'fulfilled', value: { client, json: shaped } });
                     covered.push(client);
                 }
@@ -605,11 +692,15 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // Rocio's board lists graphics only, so trial reels (videos) never change it: it does not wait on their read
         // (Sidney, 17 Dec 2026: the board sat on its empty frame; with no saved list the wait was about 2 s of 6).
         await Promise.race([trialRead, new Promise(r => setTimeout(r, KASPER_TRIAL_WAIT_MS))]);   // already in on Rocio's board
-        /* The trial reads landed after the wait: this queue is cut by the cards' status for now, then once more when they
-           are in, from the cards just read (the 5-minute cache, no new card read). A v2 card is listed only by its
-           versions, so without this a slow read hid it until Kasper came back to the board (live check 10 Nov: the read
-           landed at about 7 s, the queue was cut at 4 s). The next load finds the reads in and does not ask again. */
-        if (!trialIn) trialRead.then(() => setTimeout(() => _kasperLoadReview(false), 0));
+        // A late version may add or remove a card. Recheck live rows before releasing
+        // the desktop hold. A newer user action or load supersedes this one.
+        const trialsPending = !trialIn;
+        if (trialsPending) {
+            const generation = _kasperLoadGen;
+            trialRead.then(() => setTimeout(() => {
+                if (generation === _kasperLoadGen) _kasperLoadReview(!!desktop);
+            }, 0));
+        }
         for (const s of settled) {
             if (s.status !== 'fulfilled' || !s.value || !s.value.json) continue;
             const client = s.value.client;
@@ -647,7 +738,7 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
                 }
             }
         }
-        return { queue: queueOut, history: historyOut, replies: repliesOut, stranded: strandedOut, unloaded: unloadedOut, unlisted: unlistedOut, postIndex };
+        return { queue: queueOut, history: historyOut, replies: repliesOut, stranded: strandedOut, unloaded: unloadedOut, unlisted: unlistedOut, postIndex, trialsPending };
     }
 
     function _kasperHistoryEntryFromPost(post, client, slug, approvedAt) {
@@ -887,11 +978,12 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // The first queue read is still running (it may be waiting for the client
         // list): an empty or samples-only list now would read as the whole queue.
         // The skeleton stays until the read lands.
-        if (_kasperState.loading && !_kasperState.lastLoaded) {
+        const first = !_kasperState.lastLoaded && _kasperState.firstCards;
+        if (!first && _kasperState.loading && !_kasperState.lastLoaded) {
             if (!body.querySelector('.kasper-skeleton-list')) body.innerHTML = _svLoadingSkeletonHtml('kasper', { label: 'Loading Kasper review' });
             return;
         }
-        const _cal = _kasperPartitionItems(_kasperState.items);
+        const _cal = first || _kasperPartitionItems(_kasperState.items);
         const _sxr = _kasperSamplePartition();
         const urgent = _kasperMergeBySentAt(_cal.urgent, _sxr.urgent);
         const waiting = _kasperMergeBySentAt(_cal.waiting, _sxr.waiting);
@@ -899,17 +991,17 @@ import { svTrialIsV2, svTrialPrime, svTrialPrimeWait } from './189-trial-reels-c
         // Both counters cover urgent + waiting: the ping changes where a card
         // SITS, never whether it is still his to do.
         const openCount = urgent.length + waiting.length;
-        if (count) count.textContent = String(openCount);
+        if (count && !first) count.textContent = String(openCount);
         const tabCount = document.querySelector('[data-kasper-count="review"]');
-        if (tabCount) tabCount.textContent = String(openCount);
+        if (tabCount && !first) tabCount.textContent = String(openCount);
         // The new review page (188/195), when its switch names the signed-in staff member: it takes the queue,
         // and this body keeps only the notices above it (save alerts, freshness, what could not be read).
         // Fast boot: the first card's video is asked for while the list is still being drawn.
         if (svRsKasperFast()) _kasperWarmFirstVideo(urgent.concat(waiting));
         // Trial reels (189): each client's versions are asked for now, with the queue, so a trial card's tiles draw with it.
-        svTrialPrime(urgent.concat(waiting, tweaks).map(i => i && i.client));
+        if (typeof window === 'undefined' || !window.__svRocioBoard) svTrialPrime(urgent.concat(waiting, tweaks).map(i => i && i.client));
         // fresh: drawn from the fresh read; the Review Session's first full draw of it releases held presses (305).
-        if (svRsKasperPaint({ urgent, waiting, tweaks, fresh: !_kasperState.oldList })) {
+        if (svRsKasperPaint({ urgent, waiting, tweaks, fresh: !_kasperState.oldList, preview: !!first })) {
             if (_kasperState.lastLoaded && typeof _analyticsReleaseExtras === 'function') _analyticsReleaseExtras();
             // The notices above the page are drawn again on every refresh, and the freshness note fades in each time it is
             // written, which read as a flicker. The notices are written only when they changed; a new "Updated" time only

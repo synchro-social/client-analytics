@@ -78,14 +78,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
     // list over a day old, after a day away, still waited 6 to 9 s for the client list and the fresh read). Decisions
     // on it wait for the fresh list (305 _kasperOldListHold), so its age only changes what he sees for a moment.
     const KASPER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-    // A saved list from the last day is drawn at once and the fresh read updates it in place (Sidney, 16 Dec 2026). From
-    // 20 Oct to 16 Dec a list older than three minutes was held back instead, so Kasper's tab sat on its empty first
-    // frame for 6 to 9 s after every break (measured in Sidney's Chrome): the wait read as broken, more than a count
-    // changing once read as wrong.
-    // Such a list can be out of date, so a decision pressed on it is not sent: he is told the tab is checking, and once
-    // the fresh list is drawn he presses again on what it shows. Running the press later instead could approve a part the
-    // SMM had since moved, or a newer version he never saw (reviews of PR 61). A list from the last three minutes is
-    // pressable at once, as before.
+    // On desktop even a seconds-old copy may show an earlier version. Paint it behind the
+    // usual staff check, and hold every decision until this visit's full list is on screen.
+    // Keep the existing grace period on narrow screens.
     const KASPER_PRESS_SAFE_MS = 3 * 60 * 1000;
     // The hold itself (_kasperOldListHold, _kasperFreshLanded, _kasperFreshDrawn) lives in 305, beside _kasperState.
     // "Last week's editor labour" never changes once a week has passed, so
@@ -416,9 +411,9 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
         // shows last-known cards while the network re-validation is in
         // flight. Subsequent tab switches in the same page reuse the
         // in-memory state.
-        if (!_kasperState.lastLoaded) _kasperHydrateCache();
+        if (!_kasperState.lastLoaded && !_kasperState.loading) _kasperHydrateCache();
         // Reaching the Review Session with no list in hand: the calm first frame (030) until the page is ready.
-        if (_kasperState.tab === 'review' && !_kasperState.lastLoaded) { try { window.svKasperHold?.(); } catch (e) {} }
+        if (_kasperState.tab === 'review' && !_kasperState.lastLoaded && !_kasperState.firstCards) { try { window.svKasperHold?.(); } catch (e) {} }
         _kasperRenderTab();
         // Paint every subtab's count from whatever state we already have (review
         // comes straight from the entry cache), then fetch the rest in the
@@ -690,8 +685,11 @@ import { svRsKasperHeadSync, svRsKasperLeave, svRsKasperOn, svStaffNoAnalytics }
                 ? new Map(parsed.smmByClient)
                 : new Map();
             _kasperState.sxrRepairs = Array.isArray(parsed.sxrRepairs) ? parsed.sxrRepairs : [];
-            _kasperState.lastLoaded = stale ? 0 : parsed.savedAt;
-            _kasperState.oldList = !stale && items.length > 0 && Date.now() - parsed.savedAt > KASPER_PRESS_SAFE_MS;
+            const desktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches
+                && (!window.__svAlfredBoard || window.__svRocioBoard);
+            _kasperState.lastLoaded = stale || (desktop && !items.length) ? 0 : parsed.savedAt;
+            _kasperState.oldList = !stale && items.length > 0
+                && (desktop || Date.now() - parsed.savedAt > KASPER_PRESS_SAFE_MS);
         } catch (e) { /* corrupt cache — ignore */ }
     }
 

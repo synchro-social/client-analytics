@@ -107,8 +107,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         if (d && (d.video || d.graphic || d.caption)) return true;
         return !!(_kasperState.saveAlerts && _kasperState.saveAlerts[String(p.id)]);
     }
-    /* Kasper's tab draws a saved list from the last day at once (321 _kasperHydrateCache sets _kasperState.oldList for one
-       over three minutes old). Such a list can be out of date and status writes carry no expected-status check, so a
+    /* The desktop board can open with a saved list or the first waiting cards (321 and 330).
+       Both are read-only until the full check. Status writes carry no expected-status check, so a
        decision pressed on it is not sent: he is told the tab is checking and presses again on the fresh list. Running
        the press later instead could approve a part the SMM had since moved, or a version he never saw (reviews of
        PR 61). The hold lasts until the fresh list is DRAWN: while he types, the page keeps the old cards on screen. */
