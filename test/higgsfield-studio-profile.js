@@ -132,7 +132,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   const idx = read('index.ts');
   const ci = read('studioprofile.ts');
   assert.ok(/name: "studio_profile",/.test(idx) && /name: "studio_profile_save",/.test(idx));
-  assert.ok(/if \(name === "studio_profile"\) return await studioProfile\(db\(\), String\(args\.client \|\| ""\)\);/.test(idx));
+  assert.ok(/if \(name === "studio_profile"\) return await withClientCard\(db\(\), [^\n]*await studioProfile\(db\(\), String\(args\.client \|\| ""\)\)\);/.test(idx));
   assert.ok(/if \(name === "studio_profile_save"\) return await studioProfileSave\(db\(\), String\(args\.client \|\| ""\), args\.profile, args\.replace === true, author\);/.test(idx),
     'the save is signed with the same author brain_change uses');
   // Reads the one profile file; saves only through recordChange; never writes a client file directly.
