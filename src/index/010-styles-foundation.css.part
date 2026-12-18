@@ -1831,14 +1831,14 @@
         .sv-rs-boot { display: none; }
         html.sv-rs-paint .client-link-verify-skeleton { min-height: 0; display: block; }
         html.sv-rs-paint .client-link-verify-card { display: none; }
-        html.sv-rs-paint .sv-rs-boot { display: flex; flex-direction: column; gap: 10px; position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--bg); padding: 6px max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
+        html.sv-rs-paint .sv-rs-boot { display: flex; flex-direction: column; gap: 10px; position: fixed; inset: 0; z-index: 1; overflow: hidden; background: var(--bg); padding: 6px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
         .sv-rs-veil .sv-rs-boot { z-index: 40; transition: opacity 0.18s ease-out; }
         .sv-rs-veil.is-out .sv-rs-boot { opacity: 0; pointer-events: none; }
         html.sv-rs-paint:not(.sv-rs-paint-stage) .sv-rs-boot-strip, html.sv-rs-paint:not(.sv-rs-paint-stage) .sv-rs-boot-stage { display: none; }
         .sv-rs-boot-hdr { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 2px; }
         .sv-rs-boot-who { display: flex; align-items: flex-end; gap: 12px; }
         .sv-rs-boot-r { display: flex; align-items: center; gap: 10px; }
-        .sv-rs-boot-tabs { width: 311px; height: 38px; border-radius: 7px; background: var(--border-light); padding: 4px; box-sizing: border-box; display: flex; align-items: center; }
+        .sv-rs-boot-tabs { width: 312px; height: 38px; border-radius: 7px; background: var(--border-light); padding: 4px; box-sizing: border-box; display: flex; align-items: center; }
         .sv-rs-boot-tabs span { display: grid; place-items: center; flex: 1; height: 100%; border-radius: 7px; font-size: .8rem; font-weight: 600; color: var(--text-secondary); }
         .sv-rs-boot-tabs span:first-child { background: var(--surface-raised); color: var(--text-primary); }
         .sv-rs-boot-round { width: 38px; height: 38px; flex: none; border-radius: 7px; background: var(--border-light); display: grid; place-items: center; font-weight: 700; }
@@ -1848,14 +1848,14 @@
         .sv-rs-boot .sv-skeleton svg, .client-link-verify-mark svg, .cal-sk-viewtoggle svg,
         .cal-skeleton-thumb svg, .cal-sk-kcard-thumb svg, .kasper-skeleton-thumb svg, .cal-skeleton-review-thumb svg { position: absolute; inset: 0; margin: auto; }
         .sv-rs-boot-top > svg { width: 14px; height: 14px; margin-right: 6px; }
-        .sv-rs-boot-video svg { width: 38px; height: 38px; }
+        .sv-rs-boot-video svg { width: 24px; height: 24px; }
         html:not([data-theme="dark"]) .sv-rs-boot-theme svg:last-child, html[data-theme="dark"] .sv-rs-boot-theme svg:first-child { display: none; }
 
         /* The "?" button, drawn only where this browser last saw the page's help button shown (html.sv-rs-paint-help, set
            by the head script from the same hint); the live page shows it, and it moves the tabs left (session Dusk). */
         .sv-rs-boot-help { display: none; }
         html.sv-rs-paint-help .sv-rs-boot-help { display: grid; }
-        .sv-rs-boot-strip { height: 62px; flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; }
+        .sv-rs-boot-strip { height: 62px; flex: none; display: flex; align-items: center; gap: 9px; min-width: 0; }
         .sv-rs-boot-count { flex: none; }
         .sv-rs-boot-chips { display: flex; gap: 6px; overflow: hidden; min-width: 0; padding-left: 3px; }
         .sv-rs-boot-chip { flex: 0 0 228px; height: 56px; box-sizing: border-box; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
@@ -1864,7 +1864,7 @@
         .sv-rs-boot-chiptext { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
         .sv-rs-boot-stage { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; }
         .sv-rs-boot-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-        .sv-rs-boot-main > .sv-skeleton-line { margin: 2px 0 0 4px; flex: none; }
+        .sv-rs-boot-main > .sv-skeleton-line { margin: 3px 0 0 4px; flex: none; }
         .sv-rs-boot-card, .sv-rs-boot-chat { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 18px; min-height: 0; box-sizing: border-box; }
         .sv-rs-boot-card { flex: 1; display: flex; flex-direction: column; padding: 12px 14px 16px; gap: 12px; }
         .sv-rs-boot-top { position: relative; display: flex; align-items: center; height: 34px; padding-left: 6px; }
@@ -1873,10 +1873,10 @@
         .sv-rs-boot-s2 { width: 86px; height: 34px; }
         .sv-rs-boot-s3 { width: 99px; height: 34px; }
         .sv-rs-boot-a1 { width: 187px; height: 42px; }
-        .sv-rs-boot-a2 { width: 150px; height: 42px; }
+        .sv-rs-boot-a2 { width: 151px; height: 42px; }
         .sv-rs-boot-media { flex: 1; min-height: 0; position: relative; }
-        .sv-rs-boot-video { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); aspect-ratio: 9 / 16; max-width: 100%; border-radius: 12px; }
-        .sv-rs-boot-acts { display: flex; justify-content: center; align-items: center; gap: 6px; flex: none; padding-bottom: 75px; }
+        .sv-rs-boot-video { position: absolute; top: 1px; bottom: 0; left: 50%; transform: translateX(-50%); aspect-ratio: 9 / 16; max-width: 100%; border-radius: 12px; }
+        .sv-rs-boot-acts { display: flex; justify-content: center; align-items: center; gap: 6px; flex: none; padding-bottom: 79px; }
         .sv-rs-boot-chat { display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
         .sv-rs-boot-chathead { display: flex; align-items: center; gap: 12px; height: 62px; padding: 0 16px; border-bottom: 1px solid var(--border-light); box-sizing: border-box; }
         .sv-rs-boot-chatfoot { padding: 10px; border-top: 1px solid var(--border-light); }
@@ -1914,15 +1914,13 @@
             /* Phone controls keep a 44 px hit area on the page (session Pocket), so the placeholders are that size too. */
             .sv-rs-boot-round { width: 44px; height: 44px; }
             .sv-rs-boot-tabs span { min-width: 0; font-size: clamp(.6rem, 3.1vw, .8rem); }
-            .sv-rs-boot-strip { height: 90px; flex-direction: column; align-items: flex-start; gap: 9px; }
+            .sv-rs-boot-strip { height: 91px; flex-direction: column; align-items: flex-start; gap: 11px; }
             .sv-rs-boot-count { margin-top: 3px; }
             .sv-rs-boot-chips { width: 100%; padding-left: 0; }
             .sv-rs-boot-chip { flex-basis: 190px; }
             .sv-rs-boot-stage { display: flex; flex-direction: column; gap: 16px; flex: none; }
-            /* The phone page's sizes follow the screen, not one phone (session Dawn): the video is 46vh tall (width 46vh x 9/16,
-               centred in a box of min(46vh, 420px)), the card is as tall as what is in it, and the two answer buttons share a
-               row where the card is wide enough (430 px and up) and stack where it is not (390), as the page's own do. */
-            .sv-rs-boot-card { flex: none; height: auto; gap: 0; padding: 14px 10px 12px; }
+            /* The phone card grows with the player. Its answer buttons wrap at the same width as the real pair. */
+            .sv-rs-boot-card { flex: none; height: auto; gap: 0; padding: 13px 10px 13px; }
             .sv-rs-boot-top > svg { position: absolute; top: -1px; left: 0; }
             .sv-rs-boot-top > .sv-skeleton-line { margin-left: 20px; }
             .sv-rs-boot-top { flex-direction: column; align-items: flex-start; height: auto; gap: 16px; padding-left: 0; }
@@ -1931,13 +1929,25 @@
             .sv-rs-boot-s2 { width: 80px; }
             .sv-rs-boot-s3 { width: 93px; }
             .sv-rs-boot-s1, .sv-rs-boot-s2, .sv-rs-boot-s3, .sv-rs-boot-a1, .sv-rs-boot-a2 { height: 44px; }
-            /* Since Pocket's phone work the page's video fills the card's width and is 56% of the screen tall (at most 480 px). */
+            /* Use the two player sizes from the review stage, including its shorter client phone layout. */
             .sv-rs-boot-media { flex: none; height: clamp(220px, 56vh, 480px); height: clamp(220px, 56svh, 480px); margin-top: 10px; }
+            @media (max-width: 767px) {
+                html.sv-rs-paint-compact .sv-rs-boot-media { height: clamp(220px, calc(100svh - 480px), 480px); }
+            }
             .sv-rs-boot-video { top: 0; bottom: 0; left: 0; transform: none; width: 100%; aspect-ratio: auto; max-width: none; }
             .sv-rs-boot-acts { flex-wrap: wrap; gap: 4px 6px; padding: 10px 0 101px; }
             .sv-rs-boot-chat { height: 480px; flex: none; }
             html.sv-rs-paint-empty .sv-rs-boot-strip { height: 31px; }
             html.sv-rs-paint-empty .sv-rs-boot-empty { align-items: flex-start; padding-top: 24px; flex: none; }
+        }
+        /* On the smallest phones the help and theme controls move up beside the name (195). */
+        @media (max-width: 360px) {
+            .sv-rs-boot-hdr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; }
+            .sv-rs-boot-who { height: 46px; flex-direction: column; gap: 5px; align-items: flex-start; justify-content: center; }
+            .sv-rs-boot-r { display: contents; }
+            .sv-rs-boot-tabs { grid-column: 1 / -1; grid-row: 2; }
+            .sv-rs-boot-help { grid-column: 2; grid-row: 1; }
+            .sv-rs-boot-theme { grid-column: 3; grid-row: 1; }
         }
         .client-profile-boot-skeleton { display: flex; flex-direction: column; gap: 16px; }
         .client-profile-boot-skeleton .detail-hero { min-height: 112px; margin-bottom: 0; }

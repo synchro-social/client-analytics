@@ -40,7 +40,7 @@ const SHOTS = process.env.FIRST_PAINT_SHOTS || '';
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 const HELP = 'https://example.test/start#review';
-const HINT = help => JSON.stringify({ clients: [fx.SLUG], help });
+const HINT = (help, phoneFit) => JSON.stringify({ clients: [fx.SLUG], help, phoneFit });
 const PAINT = JSON.stringify([fx.CLIENT.toLowerCase()]);
 
 // In-page log of what each animation frame shows, and the loading screen's boxes while it is on screen.
@@ -163,10 +163,10 @@ const bright = lum => lum.map((l, i) => [i, l]).filter(([, l]) => l > 0.4).map((
 const dim = lum => lum.map((l, i) => [i, l]).filter(([, l]) => l < 0.6).map(([i, l]) => i + '=' + l.toFixed(2)).join(', ');
 
 // The loading screen's boxes against the loaded page's, once the page has drawn.
-async function shapeOf(browser, origin, dark, w, h, empty) {
-  const t = await fx.open(browser, origin, { stage: 'client', flags: 'on', flagDelay: 1500, help: HELP, width: w, height: h });
+async function shapeOf(browser, origin, dark, w, h, empty, polish) {
+  const t = await fx.open(browser, origin, { stage: 'client', flags: 'on', flagDelay: 1500, help: HELP, width: w, height: h, polish });
   if (empty) t.state.cards.length = 0;
-  await t.page.addInitScript(([d, c, hint, e]) => { try { if (d) localStorage.setItem('syncview_theme', 'dark'); localStorage.setItem('syncview_rs_paint_v1', c); localStorage.setItem('sv-rs-on-clients', hint); if (e) localStorage.setItem('syncview_rs_empty_v1', c); } catch (err) {} }, [dark, PAINT, HINT(true), !!empty]);
+  await t.page.addInitScript(([d, c, hint, e]) => { try { if (d) localStorage.setItem('syncview_theme', 'dark'); localStorage.setItem('syncview_rs_paint_v1', c); localStorage.setItem('sv-rs-on-clients', hint); if (e) localStorage.setItem('syncview_rs_empty_v1', c); } catch (err) {} }, [dark, PAINT, HINT(true, polish && w === 390 ? undefined : polish), !!empty]);
   await t.page.addInitScript(IN_PAGE, { pairs: PAIRS.concat(BARS, EMPTY_PAIRS, EMPTY_BARS).map(p => [p[0], p[1]]), tones: empty ? TONES_EMPTY : TONES });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: fx.CLIENT, v: 'calendar', t: fx.TOKEN }), { waitUntil: 'domcontentloaded' });
   if (empty) await t.page.waitForFunction(() => { const hh = document.getElementById('svReviewStage'); return !!(hh && hh.shadowRoot && hh.shadowRoot.querySelector('.rc-card')); }, null, { timeout: 30000 });
@@ -347,11 +347,15 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
     // ---------- the loading screen has the page's shape, and its placeholders can be seen ----------
     for (const empty of [false, true]) {
       for (const dark of [true, false]) {
-        for (const [w, h] of [[1440, 900], [430, 932], [390, 844]]) {
+        // Keep the full original comparisons with the taller player. The shorter phone player also
+        // has to match, both with an old size-less hint and with a hint from the current switch read.
+        const sizes = [[1440, 900], [430, 932], [390, 844]];
+        if (!empty) sizes.push([430, 932, true], [390, 844, true], [375, 667, true], [360, 720, true]);
+        for (const [w, h, polish = false] of sizes) {
           if (empty && w === 430 && !dark) continue;
-          const tag = (empty ? 'nothing waiting, ' : '') + (dark ? 'dark ' : 'light ') + w;
+          const tag = (empty ? 'nothing waiting, ' : '') + (dark ? 'dark ' : 'light ') + w + (polish ? ' compact' : '');
           console.log('--- shape, ' + tag + ' ---');
-          const { boot, loaded, tone } = await shapeOf(browser, origin, dark, w, h, empty);
+          const { boot, loaded, tone } = await shapeOf(browser, origin, dark, w, h, empty, polish);
           expect(!!boot, tag + ': the loading screen was on screen');
           const pairs = empty ? PAIRS.filter(p => COMMON.includes(p[0])).concat(EMPTY_PAIRS) : PAIRS;
           const bars = empty ? BARS.slice(0, 1).concat(EMPTY_BARS) : BARS;

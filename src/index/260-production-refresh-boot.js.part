@@ -2786,7 +2786,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const de = document.documentElement;
         if (!on && de.classList.contains('sv-rs-paint')) {
             _syncviewRsVeilDrop(false);
-            de.classList.remove('sv-rs-paint', 'sv-rs-paint-stage', 'sv-rs-paint-help', 'sv-rs-paint-guess', 'sv-rs-paint-empty');
+            de.classList.remove('sv-rs-paint', 'sv-rs-paint-stage', 'sv-rs-paint-help', 'sv-rs-paint-guess', 'sv-rs-paint-empty', 'sv-rs-paint-compact');
             try { _syncviewApplyTheme(_syncviewStoredTheme(), false); } catch (e) {}
         } else if (on && svRsFlagsLoaded()) {
             // The guess came true: from here the saved theme counts like any remembered link's.
