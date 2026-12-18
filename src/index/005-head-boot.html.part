@@ -11,6 +11,16 @@
         try {
             var de = document.documentElement;
             var q = new URLSearchParams(svRoute.search());
+            // On a streamed document let the browser wait for the inline drawing, never a bundle or a data read.
+            function firstFrame(id) {
+                try {
+                    var link = document.createElement('link');
+                    link.rel = 'expect';
+                    link.setAttribute('blocking', 'render');
+                    link.href = '#' + id;
+                    document.head.appendChild(link);
+                } catch (e) {}
+            }
             if (q.has('c')) {
                 // A client query owns the document from its first frame, even
                 // when c is empty/malformed. The strict entry preflight later
@@ -18,6 +28,7 @@
                 // with the terminal invalid/retry surface; staff chrome and
                 // the Analytics overview must never appear in between.
                 de.classList.add('boot-client');
+                firstFrame('svClientPaintReady');
                 de.setAttribute('data-boot-nav', 'client');
                 de.setAttribute('data-boot-subtab', 'verify');
                 // Start the link check NOW, while the document still parses,
@@ -411,6 +422,16 @@
                         if (!ksub || ksub === 'review' || ksub === 'samples') de.classList.add('sv-kboot');
                     }
                 }
+            }
+            if (target === 'calendar') firstFrame('svCalendarPaintReady');
+            if (target === 'sample-reviews') firstFrame('svSamplesPaintReady');
+            // A direct review address can precede the admin hint. Only draw the inert shape here.
+            // The role check and the early-read guard below are unchanged. Both side boards always open Review.
+            if (seg === 'kasper' && (window.__svAlfredBoard || !hashParts[1] || hashParts[1] === 'review' || hashParts[1] === 'samples')
+                    && (window.__svAlfredBoard || !ksub || ksub === 'review' || ksub === 'samples')) {
+                if (q.get('board') === 'alfred') de.classList.add('sv-kbar');
+                if (!de.classList.contains('sv-kboot')) de.classList.add('sv-kpre');
+                firstFrame('svKPaintReady');
             }
             if (target === 'workload' && window.fetch) {
                 // Start the Workload issue read NOW, while the rest of this

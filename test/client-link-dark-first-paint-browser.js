@@ -58,7 +58,10 @@ const IN_PAGE = ({ pairs, tones }) => {
       const chk = document.querySelector('.client-link-verify-card');
       const host = document.getElementById('svReviewStage'); const sr = host && host.shadowRoot; const app = sr && sr.getElementById('rsApp');
       const page = !!(host && host.offsetHeight && app && app.offsetHeight && ((sr.getElementById('stepper') && sr.getElementById('stepper').children.length) || sr.querySelector('.rc-card')));
-      window.__fpLog.push({ dark: de.getAttribute('data-theme') === 'dark', veil: !!document.getElementById('svRsBootVeil'), oldShown,
+      const icon = sel => b && Array.from(b.querySelectorAll(sel)).filter(e => e.getBoundingClientRect().width).length;
+      window.__fpLog.push({ themeIcon: icon('.sv-rs-boot-theme svg'), play: icon('.sv-rs-boot-video svg'),
+        shimmer: !!b && getComputedStyle(b.querySelector('.sv-rs-boot-video'), '::after').animationName === 'sv-shimmer-sweep',
+        dark: de.getAttribute('data-theme') === 'dark', veil: !!document.getElementById('svRsBootVeil'), oldShown,
         check: !!chk && chk.getBoundingClientRect().height > 0 && getComputedStyle(chk).display !== 'none', boot: !!b, page, empty: de.classList.contains('sv-rs-paint-empty') });
       if (b) {
         const o = {};
@@ -260,6 +263,8 @@ async function shapeOf(browser, origin, dark, w, h, empty) {
       const name = 'first-' + w;
       console.log('--- a first visit, nothing remembered, ' + w + 'x' + h + ' ---');
       const r = await visit(browser, origin, { width: w, height: h, name, flagDelay: 1800 });
+      expect(r.log.filter(f => f.boot).every(f => f.themeIcon === 1 && f.play === 1 && f.shimmer),
+        name + ': one theme icon, play mark and animated media from the first frame through the handoff');
       expect(!!firstShown(r.log) && firstShown(r.log).boot, name + ': the review page\'s shape is the first thing on screen (' + JSON.stringify(firstShown(r.log)) + ')');
       expect(!r.log.some(f => f.check), name + ': the small check card never shows');
       expect(!r.log.some(f => f.oldShown), name + ': the old calendar\'s loader and list never show');

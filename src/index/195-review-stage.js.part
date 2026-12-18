@@ -249,6 +249,7 @@ svg{display:block;flex-shrink:0}
 .sk-b{display:block;border-radius:6px;height:10px;background:var(--fill);background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
 @keyframes skShim{from{background-position:130% 0}to{background-position:-130% 0}}
 .app.skel .mbox,.app.skel #flash{visibility:hidden}
+.skm svg{position:absolute;inset:0;margin:auto;width:38px;height:38px;color:var(--text-secondary)}
 .skm{--aw:9;--ah:16;position:absolute;inset:0;margin:auto;height:auto;width:min(100cqw,calc(100cqh * var(--aw) / var(--ah)));aspect-ratio:var(--aw)/var(--ah);border-radius:12px}
 .skm.land{--aw:16;--ah:9}
 /* The line under the buttons that says what Approve does: its real words, unseen, so the box is the width and the lines the real one has. */
@@ -2510,7 +2511,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const d = _rsQ('sdate'); d.hidden = false; d.innerHTML = RI.cal + '<span>' + T('64px') + '</span>';
         _rsQ('stepper').innerHTML = [0, 1, 2].map(i => (i ? '<li class="ln" aria-hidden="true"></li>' : '') + '<li><span class="stp skp" aria-hidden="true"><span class="sd"></span>' + B('28px', '9px') + '</span></li>').join('');
         const v = _rsQ('view');
-        if (!_rsQ('skMedia')) v.insertAdjacentHTML('beforeend', '<i class="sk-b skm" id="skMedia" aria-hidden="true"></i>');
+        if (!_rsQ('skMedia')) v.insertAdjacentHTML('beforeend', '<i class="sk-b skm" id="skMedia" aria-hidden="true">' + RI.play + '</i>');
         // The media's shape: the first post's own when this browser already holds the cards (a YouTube card is wide),
         // else a vertical video's, the usual shape.
         let land = false;
