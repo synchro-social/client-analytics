@@ -2367,8 +2367,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 // The queue reuses loaded images as its order changes. Keep the result on the image itself.
                 const thumbReady = e => {
                     if (!e.target.matches?.('.si img')) return;
-                    if (e.type === 'load') e.target.dataset.loaded = '1';
-                    else e.target.hidden = true;
+                    e.target.hidden = e.type === 'error';
+                    if (e.target.hidden) delete e.target.dataset.loaded;
+                    else e.target.dataset.loaded = '1';
                 };
                 R.root.addEventListener('load', thumbReady, true);
                 R.root.addEventListener('error', thumbReady, true);
@@ -2777,6 +2778,23 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         el.__rsHtml = html;
         return true;
     }
+    // Image completion and keyboard help are live state, not changes to the post. Compare the
+    // detached candidate with those same attributes so a rename elsewhere keeps this exact button.
+    // Leave a genuinely new row clean, especially when an old thumbnail failed to load.
+    function _rsSameRow(row, candidate) {
+        if (!row.classList.contains('chipp')) return row.isEqualNode(candidate);
+        const image = row.querySelector('.si img:is([data-loaded],[hidden])');
+        const fresh = image && candidate.querySelector('.si img:not([data-loaded],[hidden])');
+        const flag = image?.hidden ? 'hidden' : 'data-loaded';
+        const tip = row.getAttribute('aria-description');
+        const explained = tip && tip === row.getAttribute('data-tip') && !candidate.hasAttribute('aria-description');
+        if (fresh) fresh.setAttribute(flag, image.getAttribute(flag));
+        if (explained) candidate.setAttribute('aria-description', tip);
+        if (row.isEqualNode(candidate)) return true;
+        if (fresh) fresh.removeAttribute(flag);
+        if (explained) candidate.removeAttribute('aria-description');
+        return false;
+    }
     /* The same, for a list of cards: only the cards whose markup changed are replaced, new ones are added, gone ones
        removed; every other card stays the very same element, so nothing under the pointer or the keyboard is torn down.
        Return the added elements for the caller to wire up. `.changed` reports a structural change, including
@@ -2801,13 +2819,13 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 let cur = nn;
                 if (on && !placed.has(on)) {
                     if (on.nodeType !== 1 || nn.nodeType !== 1) { if (on.nodeType === nn.nodeType && on.textContent === nn.textContent) cur = on; }
-                    else if (on.outerHTML === nn.outerHTML) cur = on;
+                    else if (_rsSameRow(on, nn)) cur = on;
                     else if (on.classList.contains('sk-grp') && nn.classList.contains('sk-grp')) { walk(on, nn); cur = on; }
                     else {
                         // A picture already decoded on screen is moved into the new card instead of being loaded again.
                         const have = new Map();
                         on.querySelectorAll('img[src]').forEach(im => { if (im.complete && im.naturalWidth && !have.has(im.getAttribute('src'))) have.set(im.getAttribute('src'), im); });
-                        nn.querySelectorAll('img[src]').forEach(im => { const o = have.get(im.getAttribute('src')); if (o) { o.className = im.className; im.replaceWith(o); have.delete(im.getAttribute('src')); } });
+                        nn.querySelectorAll('img[src]').forEach(im => { const o = have.get(im.getAttribute('src')); if (o) { if (o.className !== im.className) o.className = im.className; im.replaceWith(o); have.delete(im.getAttribute('src')); } });
                     }
                 }
                 if (cur === nn) { added.push(nn); added.changed = true; }
