@@ -29,7 +29,10 @@ const stateWith = stage => { const cards = F.cards(stage); cards[0].thumbnail_ur
 const frame = t => t.page.evaluate(() => {
   const root = document.getElementById('svReviewStage').shadowRoot, bt = root.getElementById('bigthumb'), img = root.getElementById('bigthumbImg');
   const r = bt.getBoundingClientRect(), cs = getComputedStyle(bt);
-  return { shown: r.width > 0 && r.height > 0, loading: bt.classList.contains('loading'), sheen: cs.backgroundImage !== 'none', moving: cs.animationName !== 'none' && parseFloat(cs.animationDuration) > 0.5,
+  const visible = el => !!el?.getClientRects().length;
+  return { art: visible(bt.querySelector('.si-art svg')), inList: visible(root.querySelector('.si .si-art svg')),
+    unavailable: img.hidden && visible(root.getElementById('tframe')) && /unavailable/.test(root.getElementById('tframe').textContent),
+    shown: r.width > 0 && r.height > 0, loading: bt.classList.contains('loading'), sheen: cs.backgroundImage !== 'none', moving: cs.animationName !== 'none' && parseFloat(cs.animationDuration) > 0.5,
     picture: !!(img.complete && img.naturalWidth) && getComputedStyle(img).opacity === '1' && !img.hidden, box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(',') };
 });
 
@@ -51,12 +54,15 @@ async function clientThumb(engine, name, origin, size, how) {
     await F.sleep(500);
     const waiting = await frame(t);
     expect(waiting.shown && !waiting.picture, 'after Approve the video the page is on the thumbnail and its picture has not arrived yet');
+    expect(waiting.art && waiting.inList, 'the waiting thumbnail and its queue entry keep their picture icons');
     expect(waiting.loading && waiting.sheen, 'the frame shows it is loading instead of standing empty');
     expect(how.calm ? !waiting.moving : waiting.moving, how.calm ? 'with reduce motion nothing moves' : 'the sheen moves');
     release();
     await t.page.waitForFunction(() => !document.getElementById('svReviewStage').shadowRoot.getElementById('bigthumb').classList.contains('loading'), null, { timeout: 10000 }).catch(() => {});
     await F.sleep(300);
     const done = await frame(t);
+    expect(!done.art && (how.fail ? done.unavailable && done.inList : !done.inList),
+      how.fail ? 'the frame reports the missing picture and the queue keeps an icon' : 'the pictures replace both icons');
     expect(!done.loading && !done.sheen, how.fail ? 'when the picture fails the sheen stops' : 'when the picture arrives the sheen is gone');
     if (!how.fail) expect(done.picture, 'and the picture is shown');
     if (!how.fail) expect(done.box === waiting.box, 'the frame did not move or change size when the picture arrived (' + waiting.box + ' then ' + done.box + ')');

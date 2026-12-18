@@ -151,6 +151,14 @@ svg{display:block;flex-shrink:0}
 .chipp .si{height:44px;width:25px;border-radius:5px;overflow:hidden;background:var(--media-bg);box-shadow:0 0 0 1px var(--border-light)}
 .chipp .si.l{width:44px;height:25px}
 .chipp .si img{width:100%;height:100%;object-fit:cover;max-width:none}
+.si{position:relative}
+.si .si-art,.bigthumb .si-art{display:grid;position:absolute;inset:0;place-items:center;pointer-events:none;height:100%;color:var(--text-secondary);background-color:var(--surface-subtle)}
+.si-art svg{width:16px;height:16px}
+.bigthumb .si-art{background:none}
+.bigthumb .si-art svg{width:24px;height:24px}
+.si img:not([data-loaded]){opacity:0}
+.si img[data-loaded]+.si-art,.bigthumb:not(.loading) .si-art{display:none}
+.si img[hidden]+.si-art{animation:none;background-image:none}
 .chipp:not(.cur){opacity:.7}
 .chipp:not(.cur):hover{opacity:1}
 .chipp .cx{flex:1}
@@ -251,6 +259,8 @@ svg{display:block;flex-shrink:0}
 .sk-b{display:block;border-radius:6px;height:10px;background:var(--fill);background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
 @keyframes skShim{from{background-position:130% 0}to{background-position:-130% 0}}
 .app.skel .mbox,.app.skel #flash{visibility:hidden}
+.app.skel .sk-answer{display:grid;place-items:center;height:42px;border-radius:7px;color:var(--text-secondary)}
+.sk-answer svg{width:16px;height:16px}
 .skm svg{position:absolute;inset:0;margin:auto;width:24px;height:24px;color:var(--text-secondary)}
 .skm{--aw:9;--ah:16;position:absolute;inset:0;margin:auto;height:auto;width:min(100cqw,calc(100cqh * var(--aw) / var(--ah)));aspect-ratio:var(--aw)/var(--ah);border-radius:12px}
 .skm.land{--aw:16;--ah:9}
@@ -269,7 +279,7 @@ svg{display:block;flex-shrink:0}
 .player{container-type:inline-size}
 .player img.poster,.bigthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
 .bigthumb img#bigthumbImg:not([hidden]){cursor:zoom-in}
-.bigthumb.loading{background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
+.bigthumb.loading{background-color:var(--surface-subtle);background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
 .bigthumb.loading img#bigthumbImg{opacity:0}
 /* The "Thumbnail" label on the picture lets a click through to it, so pressing the label zooms too (Layoutpass, 714). */
 .bigthumb>.mpill{pointer-events:none}
@@ -1336,6 +1346,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         moon: _rsSv('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', 2),
         sun: _rsSv('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>', 2),
         list: _rsSv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="18" r=".6"/>', 2.2),
+        picture: _rsSv('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 3 3 4-4 6 6"/>', 2),
         play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>'
     };
     const _re = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2278,7 +2289,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             + '<div class="view" id="view"><div class="mbox">'
             + '<div class="rs-fv" id="fvHost"></div>'
             + '<div class="player rs-novid" id="novid"><img class="poster" id="poster" alt=""><div class="vignette"></div><span class="mpill" style="--pc:var(--pd-video)"><i></i>Video</span><div class="nv" id="novidMsg"></div></div>'
-            + '<div class="bigthumb" id="bigthumb"><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
+            + '<div class="bigthumb" id="bigthumb"><span class="si-art" aria-hidden="true">' + RI.picture + '</span><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
             + '<div class="tcard" id="tcard"></div>'
             + '</div></div>'
             + '<div class="drow" id="drow"></div>'
@@ -2331,6 +2342,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
                 R.host.className = 'sv-review-stage';
                 R.root = R.host.attachShadow({ mode: 'open' });
                 window.svBindTipRoot?.(R.root);
+                // The queue reuses loaded images as its order changes. Keep the result on the image itself.
+                const thumbReady = e => {
+                    if (!e.target.matches?.('.si img')) return;
+                    if (e.type === 'load') e.target.dataset.loaded = '1';
+                    else e.target.hidden = true;
+                };
+                R.root.addEventListener('load', thumbReady, true);
+                R.root.addEventListener('error', thumbReady, true);
             }
             if (above) container.before(R.host); else container.after(R.host);
         }
@@ -2550,7 +2569,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         // Text placeholders sit inside a real line of the same text style, so they take its exact height.
         const T = (w) => B(w, '.8em', '5px', ';display:inline-block;vertical-align:middle');
         _rsQ('skHead').innerHTML = '<b class="num">' + T('112px') + '</b><span class="num"></span>';
-        _rsQ('skList').innerHTML = Array.from({ length: 6 }, () => '<span class="chipp skc" aria-hidden="true"><span class="sl"><span class="si"></span></span><span class="cx">' + B('120px') + B('34px', '6px') + '</span></span>').join('');
+        _rsQ('skList').innerHTML = Array.from({ length: 6 }, () => '<span class="chipp skc" aria-hidden="true"><span class="sl"><span class="si"><span class="si-art sk-b">' + RI.picture + '</span></span></span><span class="cx">' + B('120px') + B('34px', '6px') + '</span></span>').join('');
         _rsQ('side').innerHTML = '<div class="sd-t"><h2>' + B('340px', '.8em', '8px', ';display:inline-block;vertical-align:middle;max-width:70vw') + '</h2></div>';
         const d = _rsQ('sdate'); d.hidden = false; d.innerHTML = RI.cal + '<span>' + T('64px') + '</span>';
         _rsQ('stepper').innerHTML = [0, 1, 2].map(i => (i ? '<li class="ln" aria-hidden="true"></li>' : '') + '<li><span class="stp skp" aria-hidden="true"><span class="sd"></span>' + B('28px', '9px') + '</span></li>').join('');
@@ -2565,7 +2584,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         const app = _rsQ('rsApp');
         app.setAttribute('aria-busy', 'true');
         if (!_rsQ('skSay')) app.insertAdjacentHTML('afterbegin', '<span id="skSay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Loading your posts</span>');
-        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + B('192px', '42px', '11px') + B('150px', '42px', '11px') + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
+        const A = (width, icon) => '<i class="sk-b sk-answer" aria-hidden="true" style="width:' + width + 'px">' + icon + '</i>';
+        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + A(187, RI.check) + A(151, RI.back) + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
         _rsQ('chat').innerHTML = '<div class="ch-head"><span class="avs">' + B('28px', '28px', '50%') + '</span><span class="who">' + B('90px', '12px') + B('150px', '9px', '', ';margin-top:6px') + '</span></div>'
             + '<div class="ch-scroll" id="tscroll" style="justify-content:flex-end">' + '<div class="sk-bub">' + B('26px', '26px', '50%') + B('62%', '58px') + '</div><div class="sk-bub" style="justify-content:flex-end">' + B('48%', '40px') + '</div></div>'
             + '<div class="ch-foot">' + B('100%', '46px', '14px') + '</div>';
@@ -2795,7 +2815,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
         return true;
     }
     function _rsChipImg(m) {
-        return '<span class="sl"><span class="si' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" loading="lazy" src="' + _re(m.thumb) + '">' : '') + '</span></span>';
+        const img = m.thumb ? '<img alt="" loading="lazy" src="' + _re(m.thumb) + '">' : '';
+        return '<span class="sl" aria-hidden="true"><span class="si' + (m.land ? ' l' : '') + '">' + img
+            + '<span class="si-art' + (img ? ' sk-b' : '') + '">' + RI.picture + '</span></span></span>';
     }
     // The client's strip names each part with its state dot: what is still waiting reads at full strength.
     function _rsPartTags(m) { return '<span class="cd ct" aria-hidden="true">' + m.parts.map(x => '<span class="pt' + (x.st === 'wait' ? ' w' : '') + '"><i class="' + (x.st === 'ok' ? 'ok' : (x.st === 'chg' || x.st === 'tweak') ? 'chg' : '') + '"></i>' + RS_PART[x.key] + '</span>').join('') + '</span>'; }
@@ -3168,13 +3190,19 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             tf.hidden = true; img.hidden = false;
             // Thumbzoom (192): the picture itself opens full screen; a keyboard reaches it too.
             img.setAttribute('role', 'button'); img.setAttribute('tabindex', '0'); img.setAttribute('aria-label', 'View thumbnail full screen');
+            // Keep the label and frame on failure. Never borrow a different version's thumbnail (688).
+            const unavailable = () => {
+                if (img.getAttribute('src') !== m.thumb) return;
+                bt.classList.remove('loading');
+                img.hidden = true;
+                tf.hidden = false;
+                tf.textContent = 'Thumbnail unavailable.';
+            };
             if (img.getAttribute('src') !== m.thumb) {
                 img.onload = () => { bt.classList.remove('loading'); if (img.naturalWidth) bt.classList.toggle('land', img.naturalWidth > img.naturalHeight * 1.05); fitShape(); };
-                // A version's own thumbnail that does not load leaves the part empty, never a broken image (688).
-                const versionOwn = !!m._vw;
-                img.onerror = () => { bt.classList.remove('loading'); if (versionOwn) img.hidden = true; };
+                img.onerror = unavailable;
                 img.src = m.thumb;
-            }
+            } else if (img.complete && !img.naturalWidth) unavailable();
         } else {
             img.hidden = true; img.removeAttribute('src'); img.removeAttribute('role'); img.removeAttribute('tabindex'); img.removeAttribute('aria-label');
             tf.hidden = false;
@@ -5702,7 +5730,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
             const inner = kind === 'video'
                 ? '<div class="rs-fv" id="fvHost"></div><div class="player rs-novid" id="novid"><img class="poster" id="poster" alt=""><div class="vignette"></div><span class="mpill" style="--pc:var(--pd-video)"><i></i>Video</span><div class="nv" id="novidMsg"></div></div>'
                 : kind === 'thumb'
-                    ? '<div class="bigthumb" id="bigthumb"><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
+                    ? '<div class="bigthumb" id="bigthumb"><span class="si-art" aria-hidden="true">' + RI.picture + '</span><img id="bigthumbImg" alt="The thumbnail at full size"><span class="mpill" style="--pc:var(--pd-thumbnail)"><i></i>Thumbnail</span><div class="tframe" id="tframe" hidden></div></div>'
                     : '<div class="tcard" id="tcard-' + k + '"></div>';
             return '<section class="pn pn-' + kind + '" data-part="' + k + '" style="' + _rsPv(k) + ';--c:' + (i + 1) + ';--o:' + (kind === 'video' ? 1 : other) + '" aria-label="' + RS_PART[k] + '"><div class="pn-m view k-' + kind + '"' + (kind === 'video' ? ' id="view"' : '') + '><div class="mbox">' + inner + '</div></div></section>';
         }).join('');
