@@ -4,7 +4,7 @@
  * batch page the "Missing" asset label showed the app's styled tip AND the browser's own plain tooltip, because the
  * label carried both data-prod-tip and title. The browser paints its tooltip from the nearest `title` on the hovered
  * element or any parent, so the rule checked here is: whenever a styled tip is on screen, nothing from the hovered
- * element up to the page carries a `title`; and once the pointer leaves, every title is back.
+ * element up to the page carries a `title`; leaving keeps the hint and never restores a native tooltip.
  * Fully offline, in a real browser: every Production tip target on the list and on a batch page, every shared-tip
  * target on the Calendar, plus the two shapes that used to double (a titled tip target in Production, and a
  * styled tip inside a titled parent).
@@ -72,9 +72,10 @@ async function sweep(page, sel0, label, limit) {
     const page = await S.newPage();
     await page.setViewportSize({ width: 1440, height: 900 });
     await S.openProduction(page);
+    ok(!await page.locator('[title]').count(), 'Production initially has no native tooltips');
     await sweep(page, '[data-prod-tip]', 'Production list', 60);
 
-    // The exact shape from the screenshot: a titled tip target. Hover hides the title; leaving brings it back.
+    // The exact shape from the screenshot: a titled tip target. Hover permanently converts the legacy title.
     const made = await page.evaluate(() => {
       const root = document.getElementById('prodRoot');
       const host = root.querySelector('.prod-view') || root;
@@ -95,7 +96,7 @@ async function sweep(page, sel0, label, limit) {
     ok(!(await page.evaluate(() => document.getElementById('fxDouble').hasAttribute('title'))), 'titled Production label: its title is set aside while hovered');
     await page.mouse.move(2, 2);
     await sleep(80);
-    ok(await page.evaluate(() => document.getElementById('fxDouble').getAttribute('title') === 'Not provided yet'), 'titled Production label: title is back after the pointer leaves');
+    ok(await page.evaluate(() => !document.getElementById('fxDouble').hasAttribute('title') && document.getElementById('fxDouble').getAttribute('data-prod-tip') === 'Not provided yet'), 'titled Production label: leaving keeps only the branded hint');
 
     // A batch page.
     await page.evaluate(() => _prodOpenBatch('b1'));
@@ -108,7 +109,8 @@ async function sweep(page, sel0, label, limit) {
     const cal = await S.newPage();
     await cal.setViewportSize({ width: 1440, height: 900 });
     await S.openCalendar(cal);
-    await sweep(cal, '[title], [data-tip]', 'Calendar', 60);
+    ok(!await cal.locator('[title]').count(), 'Calendar initially has no native tooltips');
+    await sweep(cal, '[data-tip]', 'Calendar', 60);
     await cal.evaluate(() => {
       const p = document.createElement('div');
       p.id = 'fxParent';
@@ -128,7 +130,7 @@ async function sweep(page, sel0, label, limit) {
     ok(!(await cal.evaluate(() => document.getElementById('fxParent').hasAttribute('title'))), 'titled parent: the parent title is set aside while the inner tip shows');
     await cal.mouse.move(2, 2);
     await sleep(80);
-    ok(await cal.evaluate(() => document.getElementById('fxParent').getAttribute('title') === 'Parent says this'), 'titled parent: title is back after the pointer leaves');
+    ok(await cal.evaluate(() => !document.getElementById('fxParent').hasAttribute('title') && document.getElementById('fxParent').getAttribute('data-tip') === 'Parent says this'), 'titled parent: leaving keeps only the branded hint');
     // A plain titled control with no other tip keeps working through the shared layer.
     await cal.evaluate(() => {
       const b = document.createElement('button');
@@ -144,7 +146,7 @@ async function sweep(page, sel0, label, limit) {
     ok(await cal.evaluate(() => { const g = document.getElementById('globalTooltip'); return !!(g && g.isConnected && g.textContent === 'Plain title') && !document.getElementById('fxPlain').hasAttribute('title'); }), 'plain titled control: the shared tip shows its title and the browser one is off');
     await cal.mouse.move(2, 2);
     await sleep(80);
-    ok(await cal.evaluate(() => document.getElementById('fxPlain').getAttribute('title') === 'Plain title'), 'plain titled control: title is back after the pointer leaves');
+    ok(await cal.evaluate(() => !document.getElementById('fxPlain').hasAttribute('title') && document.getElementById('fxPlain').getAttribute('data-tip') === 'Plain title'), 'plain titled control: leaving keeps only the branded hint');
     ok(!cal.errors.length, 'Calendar: no page errors' + (cal.errors.length ? ' (' + cal.errors[0] + ')' : ''));
   } finally {
     await S.close();
