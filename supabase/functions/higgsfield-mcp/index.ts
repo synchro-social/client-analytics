@@ -42,6 +42,7 @@ import { writerIdentity } from "./calendaridentity.mjs";
 import { clientRecord, feedbackNote, feedbackNotes } from "./filmingrecord.mjs";
 import { ACTION_NAMES as STUDIO_ACTION_NAMES, TOOL_DESCRIPTION as STUDIO_TOOL_DESCRIPTION, studioAction } from "./studioaction.mjs";
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
+import { frameAccessAllowed, frameAccessLookup } from "./frameaccess.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
 import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, gh, handbookChange, handbookRead, listClients } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
@@ -1599,7 +1600,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await studioAction({ reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member)), watchOrder: watchOrderDeps, frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who) }, args.action, args.args));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2316,7 +2317,7 @@ function watchOrderDeps() {
 
 // studio_action "frame_comment" (framecomment.mjs): posts on Frame.io only, for the filming plan user list.
 // Reuses the Watch here lookup (token from the frameio-token key keeper, never returned or logged).
-function frameWriteDeps(member: string, teamLink: boolean) {
+function frameWriteDeps(member: string, teamLink: boolean, frameOk: () => Promise<boolean> = async () => false) {
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const brokerKey = String(Deno.env.get("FRAMEIO_BROKER_KEY") || "").trim();
   const clientId = String(Deno.env.get("FRAMEIO_CLIENT_ID") || "").trim();
@@ -2325,7 +2326,7 @@ function frameWriteDeps(member: string, teamLink: boolean) {
     if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
   };
   return {
-    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null,
+    allowed: async () => (await pipelineGate(fpSetting, { member, teamLink })) === null || (await frameOk()),
     lookup: async (link: string) => {
       ready();
       return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "video", strict: true });
@@ -2596,6 +2597,22 @@ async function advisorFor(req: Request): Promise<boolean> {
     const { data, error } = await db().from("hf_team_members").select("name,active,advisor_access").eq("token", pass).maybeSingle();
     if (error || !data || !data.active) return false;
     return advisorAllowed(String(data.name), data.advisor_access);
+  } catch (_e) {
+    return false;
+  }
+}
+
+// May this caller use the Frame.io studio actions without being on the filming plan user list? Data, not code:
+// a personal link whose own row has frame_access = true, or the Team link with a first name in "who" whose row has
+// it (frameaccess.mjs). Any failure (including a missing column) answers no.
+async function frameAccessFor(member: string, who: unknown, passOf: () => Promise<string | null>): Promise<boolean> {
+  try {
+    const lookup = frameAccessLookup(member, who, isTeamLink(member) ? null : await passOf());
+    if (!lookup) return false;
+    const q = db().from("hf_team_members").select("name,active,frame_access");
+    const { data, error } = await (lookup.column === "name" ? q.ilike("name", lookup.value) : q.eq("token", lookup.value)).limit(2);
+    if (error || !Array.isArray(data) || data.length !== 1) return false;
+    return frameAccessAllowed(data[0], lookup);
   } catch (_e) {
     return false;
   }
