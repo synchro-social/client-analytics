@@ -1796,7 +1796,7 @@ function trialDeps(author: string, member = "", teamLink = false) {
     // The card's client slug, by its id (trialreels.mjs saves a card's versions under it). Null when there is no such card.
     cardClient: async (postId: string) => {
       const { data, error } = await db().from("calendar_posts").select("client").eq("id", postId).limit(1);
-      if (error) throw fail("read the card", error);
+      if (error) return null;
       return (data && data[0] && String((data[0] as JsonMap).client || "")) || null;
     },
     insert: async (rows: JsonMap[]) => {

@@ -113,13 +113,13 @@ export async function trialReels(deps, args) {
     // row with the display name or a free-text batch never showed on the card (live test, 18 Dec). The card decides both.
     const slugs = new Map();
     for (const r of clean.filter((x) => x.post_id)) {
-      if (!slugs.has(r.post_id)) slugs.set(r.post_id, typeof deps.cardClient === "function" ? await deps.cardClient(r.post_id) : null);
+      if (!slugs.has(r.post_id)) { let c = null; try { c = typeof deps.cardClient === "function" ? await deps.cardClient(r.post_id) : null; } catch (_e) { c = null; } slugs.set(r.post_id, c); }
       const slug = slugs.get(r.post_id);
       if (!slug) return `Refused, nothing logged: version ${r.letter}: no SyncView card found for post_id ${r.post_id}. Check the card id (review_notes shows it).`;
       r.client = slug; r.batch = r.post_id;
     }
-    const seen = new Set(clean.map((r) => r.client.toLowerCase() + "|" + r.batch + "|" + r.video + "|" + r.letter));
-    if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video.";
+    const seen = new Set(clean.map((r) => (r.post_id ? "card|" + r.post_id : r.client.toLowerCase() + "|" + r.batch + "|" + r.video) + "|" + r.letter));
+    if (seen.size !== clean.length) return "Refused, nothing logged: the same letter twice for one video (or one card).";
     const swaps = [];
     for (const r of clean.filter((x) => x.__replace)) {
       // A version on a card is found by its card (post_id), as the add path does; others by client, batch, video and letter.

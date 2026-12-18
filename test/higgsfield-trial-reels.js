@@ -262,6 +262,26 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.ok(/^Refused, nothing logged: .*no SyncView card/.test(gone), gone);
     assert.strictEqual(table.filter((t) => t.post_id === 'p_gone').length, 0, 'nothing saved');
   }
+  // Review of PR 103: one letter per card whatever the video; a failing card read refuses plainly; old rows relabelled.
+  {
+    const P = 'p_two';
+    const d = () => ({ ...deps(false)(), cardClient: async (id) => (id === P ? 'fixture_slug' : id === 'p_err' ? (() => { throw new Error('db down'); })() : null) });
+    const two = await sa.studioAction({ trials: d }, 'trial reels', { step: 'log', rows: [{ client: 'X', batch: 'b', video: '1', letter: 'A', post_id: P }, { client: 'X', batch: 'b', video: '2', letter: 'A', post_id: P }] });
+    assert.ok(/same letter twice/.test(two), 'two A rows on one card refused: ' + two);
+    assert.strictEqual(table.filter((t) => t.post_id === P).length, 0);
+    const err = await sa.studioAction({ trials: d }, 'trial reels', { step: 'log', rows: [{ client: 'X', batch: 'b', video: '1', letter: 'B', post_id: 'p_err', hook: 'h' }] });
+    assert.ok(/^Refused, nothing logged: .*no SyncView card/.test(err), 'read error refuses plainly: ' + err);
+    // Fill: a SyncView-seeded-shaped row under an old display name is moved under the slug and card id.
+    table.push({ id: '00000000-0000-0000-0000-0000000007a1', client: 'Old Name', batch: 'old batch', video: 'card', letter: 'A', post_id: P, status: 'waiting', hook: null, hook_type: null });
+    assert.ok(/filled in A/.test(await sa.studioAction({ trials: d }, 'trial reels', { step: 'log', rows: [{ client: 'X', batch: 'b', video: '1', letter: 'A', post_id: P, hook_type: 'original' }] })));
+    const a = table.find((t) => t.id === '00000000-0000-0000-0000-0000000007a1');
+    assert.ok(a.client === 'fixture_slug' && a.batch === P, 'fill relabels');
+    // Replace: an old row at change asked is moved under the slug and card id too.
+    table.push({ id: '00000000-0000-0000-0000-0000000007b1', client: 'Old Name', batch: 'old batch', video: '1', letter: 'C', post_id: P, status: 'change asked', hook: 'old', member: 'Bot' });
+    assert.ok(/^Replaced 1 version/.test(await sa.studioAction({ trials: d }, 'trial reels', { step: 'log', rows: [{ client: 'X', batch: 'b', video: '1', letter: 'C', post_id: P, hook: 'new', replace: true }] })));
+    const c = table.find((t) => t.id === '00000000-0000-0000-0000-0000000007b1');
+    assert.ok(c.client === 'fixture_slug' && c.batch === P && c.hook === 'new', 'replace relabels');
+  }
   const tr = fs.readFileSync(path.join(dir, '..', 'trial-reels', 'index.ts'), 'utf8');
   assert.ok(/new cut by the trial bot/.test(tr), 'trial-reels writes the trial bot ledger line');
 
